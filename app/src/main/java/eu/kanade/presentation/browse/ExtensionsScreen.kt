@@ -66,6 +66,7 @@ import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
 import mihon.domain.extension.model.ExtensionStore
 import mihon.domain.extension.model.KOMIKKU_SIGNATURE
+import mihon.domain.extension.model.label
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
@@ -532,10 +533,20 @@ private fun ExtensionItemContent(
                 }
 
                 // KMK -->
+                fun storeLabel(name: String) =
+                    "@" + if (evaluationModeEnabled) EvaluationModeFormatter.repoLabel(name) else name
+                val installedStore = extension.storeName?.let(::storeLabel) ?: "(?)"
+                // For an update, name the store it comes from, which is not always the installed one's
+                val updateStore = (extension as? Extension.Installed)
+                    ?.takeIf { it.hasUpdate }
+                    ?.store
+                    ?.label
                 Text(
-                    text = extension.storeName?.let { storeName ->
-                        "@" + if (evaluationModeEnabled) EvaluationModeFormatter.repoLabel(storeName) else storeName
-                    } ?: "(?)",
+                    text = when (updateStore) {
+                        null -> installedStore
+                        extension.storeName -> storeLabel(updateStore)
+                        else -> "$installedStore → ${storeLabel(updateStore)}"
+                    },
                 )
                 // KMK <--
 
