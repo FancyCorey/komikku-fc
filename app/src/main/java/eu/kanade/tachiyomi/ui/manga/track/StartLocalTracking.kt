@@ -1,0 +1,176 @@
+package eu.kanade.tachiyomi.ui.manga.track
+
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.domain.track.interactor.SyncLocalTrackingFromExternal
+import eu.kanade.domain.track.model.LocalTrackingActionPolicy
+import eu.kanade.tachiyomi.source.model.SManga
+import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
+import exh.recs.matching.ConfirmedMangaGroupTargets
+import kotlinx.coroutines.CancellationException
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.history.interactor.GetHistory
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.tracker.model.LocalTrackedWork
+import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
+import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation
+import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.util.UUID
+
+// KMK v0.9.0 -->
+/**
+ * Starting local tracking for a manga, moved unchanged out of the Trackers sheet so the group picker and Track locally for
+ * several manga create records exactly the way the sheet always has: the status worked out from what was read, one shared
+ * record across the versions tracked together, seeded from the furthest read chapter, then the group's rating, chapter and
+ * tracker entry shared.
+ */
+class StartLocalTracking(
+    private val localTrackerRepository: LocalTrackerRepository = Injekt.get(),
+    private val sourcePreferences: SourcePreferences = Injekt.get(),
+    private val confirmedMangaGroupTargets: ConfirmedMangaGroupTargets = Injekt.get(),
+    private val confirmedGroupLocalTrackingPropagator: ConfirmedGroupLocalTrackingPropagator =
+        ConfirmedGroupLocalTrackingPropagator(Injekt.get<LocalTrackerRepository>()),
+    private val getHistory: GetHistory = Injekt.get(),
+    private val getChaptersByMangaId: GetChaptersByMangaId = Injekt.get(),
+    private val syncLocalTrackingFromExternal: SyncLocalTrackingFromExternal = Injekt.get(),
+) {
+    /** The status a new record starts with, from reading history and the source's status. */
+    suspend fun inferStatus(manga: Manga): LocalTrackedWorkStatus {
+        val targets = if (sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
+            confirmedMangaGroupTargets.await(manga)
+        } else {
+            listOf(manga)
+        }
+        val chapterSets = targets.associateWith { getChaptersByMangaId.await(it.id) }
+        val hasGenuineProgress = chapterSets.values.flatten().any { it.read || it.lastPageRead > 0L } ||
+            targets.any { LocalTrackingHistoryProgressPolicy.resolve(getHistory.await(it.id)) != null }
+        val hasReadFinalChapter = chapterSets.any { (target, chapters) ->
+            val finalChapter = chapters.filter { it.isRecognizedNumber }.maxByOrNull { it.chapterNumber }
+            target.status == SManga.COMPLETED.toLong() &&
+                finalChapter != null && finalChapter.read
+        }
+        val inferredStatus = AutomaticLocalTrackingStatusPolicy.resolve(
+            enabled = true,
+            existingStatus = null,
+            hasGenuineProgress = hasGenuineProgress,
+            hasReadFinalChapter = hasReadFinalChapter,
+            metadataStatusCompleted = targets.any { it.status == SManga.COMPLETED.toLong() },
+        )
+        return inferredStatus
+    }
+
+    /** Creates or joins the record for [manga] (and the versions tracked with it); returns those versions. */
+    suspend fun create(manga: Manga, status: LocalTrackedWorkStatus): List<Manga> {
+        val now = System.currentTimeMillis()
+        val targets = if (sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
+            confirmedMangaGroupTargets.await(manga)
+        } else {
+            listOf(manga)
+        }
+        // Reuse an already tracked sibling before creating the current source's work.
+        // Without this pre-attachment, iterating origin-first can create a second work
+        // and leave the confirmed group split instead of sharing one local tracker row.
+        if (targets.size > 1) {
+            confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked(targets)
+        }
+        // Seed a newly created shared work from the latest read across the confirmed
+        // versions. Reading one version must not lose progress when tracking another.
+        // KMK v0.8.24: chapters marked read further than anything with reading history (marked by hand, restored
+        // or synced) count too; see LocalTrackingHistoryProgressPolicy.seed.
+        val seed = LocalTrackingHistoryProgressPolicy.seed(
+            targets.map { target ->
+                LocalTrackingHistoryProgressPolicy.VersionProgress(
+                    version = target,
+                    history = getHistory.await(target.id),
+                    chapters = getChaptersByMangaId.await(target.id),
+                )
+            },
+            now = now,
+        )
+        var sharedWorkId = localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url)
+        var sharedWorkInitialized = false
+        for (target in targets) {
+            val existingId = localTrackerRepository.getWorkIdBySourceUrl(target.source, target.url)
+            val workId = existingId ?: sharedWorkId ?: UUID.randomUUID().toString().also { sharedWorkId = it }
+            val existingWork = existingId?.let { localTrackerRepository.getWork(it) }
+            if (existingWork != null) {
+                sharedWorkInitialized = true
+                if (sharedWorkId == null) sharedWorkId = existingId
+                localTrackerRepository.upsertWork(
+                    existingWork.copy(
+                        status = status,
+                        startDate = existingWork.startDate
+                            ?: now.takeIf { status != LocalTrackedWorkStatus.PLANNED },
+                        finishDate = LocalTrackingActionPolicy.finishDateForStatus(status, now),
+                        updatedAt = now,
+                    ),
+                )
+            } else if (!sharedWorkInitialized) {
+                // KMK v0.8.24: the source is the version the chapter was read on (it was the loop target before)
+                val seedSource = seed?.version?.source
+                val seedChapter = seed?.chapter
+                val seedProgressAt = seed?.progressAt
+                localTrackerRepository.upsertWork(
+                    LocalTrackedWork(
+                        id = workId,
+                        title = target.title,
+                        normalizedTitle = target.title.trim().lowercase(),
+                        status = status,
+                        lastChapterSource = seedChapter?.let { seedSource },
+                        lastChapterNumber = seedChapter
+                            ?.takeIf { it.isRecognizedNumber }
+                            ?.chapterNumber,
+                        lastChapterUrl = seedChapter?.url,
+                        lastChapterLabel = seedChapter?.name,
+                        lastProgressAt = seedChapter?.let { seedProgressAt },
+                        startDate = seed?.firstReadAt
+                            ?: now.takeIf { status != LocalTrackedWorkStatus.PLANNED },
+                        finishDate = LocalTrackingActionPolicy.finishDateForStatus(status, now),
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                )
+                sharedWorkInitialized = true
+            }
+            localTrackerRepository.upsertSource(
+                LocalTrackedWorkSource(
+                    workId = workId,
+                    source = target.source,
+                    url = target.url,
+                    title = target.title,
+                    confidence = 100,
+                    confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED,
+                    createdAt = existingWork?.createdAt ?: now,
+                    updatedAt = now,
+                ),
+            )
+        }
+        return targets
+    }
+
+    /** After creating: replays progress for this manga and shares the group with the versions tracked together. */
+    suspend fun finish(manga: Manga, targets: List<Manga>) {
+        syncLocalTrackingFromExternal.synchronizeFor(manga)
+        if (targets.size > 1) syncTrackedVersions(manga, targets)
+    }
+
+    suspend fun start(manga: Manga, status: LocalTrackedWorkStatus) = finish(manga, create(manga, status))
+
+    private suspend fun syncTrackedVersions(manga: Manga, targets: List<Manga>) {
+        try {
+            val groupId = Injekt.get<tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks>()
+                .awaitBySourceUrl(manga.source, manga.url)?.groupId ?: return
+            exh.recs.matching.ConfirmedGroupJoinSynchronizer()
+                .onMembersJoined(groupId, targets.map { it.source to it.url })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "KMK tracking: could not share the group with the tracked versions" }
+        }
+    }
+}
+// KMK <--

@@ -305,6 +305,8 @@ fun LibraryBottomActionMenu(
     onClickResetInfo: (() -> Unit)?,
     // SY <--
     modifier: Modifier = Modifier,
+    // KMK v0.9.0
+    onTrackLocallyClicked: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -457,6 +459,13 @@ fun LibraryBottomActionMenu(
                             DropdownMenuItem(
                                 text = { Text(text = stringResource(SYMR.strings.reset_info)) },
                                 onClick = onClickResetInfo,
+                            )
+                        }
+                        // KMK v0.9.0
+                        if (onTrackLocallyClicked != null) {
+                            DropdownMenuItem(
+                                text = { Text(text = stringResource(KMR.strings.track_locally)) },
+                                onClick = onTrackLocallyClicked,
                             )
                         }
                         // KMK <--

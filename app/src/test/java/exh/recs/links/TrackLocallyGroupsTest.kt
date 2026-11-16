@@ -1,0 +1,222 @@
+package exh.recs.links
+
+import exh.recs.matching.ConfirmedGroupJoinSynchronizer
+import exh.recs.matching.GroupJoinConfirmations
+import exh.util.GroupJournalActionType
+import exh.util.GroupUndoJournal
+import exh.util.GroupUndoOutcome
+import exh.util.GroupUndoResult
+import exh.util.GroupUndoService
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import io.mockk.slot
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
+import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
+import tachiyomi.domain.taste.model.CrossSourceIdentityPair
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
+import tachiyomi.domain.tracker.model.LocalTrackedWork
+import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
+
+class TrackLocallyGroupsTest {
+    @BeforeEach fun setUp() = GroupUndoJournal.clear()
+
+    @AfterEach fun tearDown() = GroupUndoJournal.clear()
+
+    private fun link(group: String, source: Long, url: String, title: String) = CrossSourceMangaLink(source, url, group, title, 1L, 1L)
+
+    private fun manga(source: Long, url: String, title: String) = Manga.create().copy(source = source, url = url, ogTitle = title)
+
+    private fun finder(
+        links: List<CrossSourceMangaLink>,
+        members: Map<Pair<Long, String>, Manga> = emptyMap(),
+        rejected: List<CrossSourceIdentityPair> = emptyList(),
+        works: Map<Pair<Long, String>, LocalTrackedWork> = emptyMap(),
+    ): GroupMatchFinder {
+        val reader = mockk<GetCrossSourceMangaLinks>()
+        coEvery { reader.awaitAll() } returns links
+        val primaries = mockk<GetCrossSourceGroupPrimary>()
+        coEvery { primaries.awaitAll() } returns emptyList()
+        val repo = mockk<MangaRepository>()
+        coEvery { repo.getMangaBySourceId(any()) } answers { members.values.filter { it.source == firstArg<Long>() } }
+        val tracker = mockk<LocalTrackerRepository>()
+        coEvery { tracker.getWorkIdBySourceUrl(any(), any()) } answers { works[firstArg<Long>() to secondArg<String>()]?.id }
+        coEvery { tracker.getWork(any()) } answers { works.values.firstOrNull { it.id == firstArg<String>() } }
+        val confirmations = mockk<GroupJoinConfirmations>()
+        coEvery { confirmations.rejectedAmong(any(), any()) } returns rejected
+        return GroupMatchFinder(reader, primaries, repo, tracker, lazy { confirmations })
+    }
+
+    private fun work(id: String) = LocalTrackedWork(
+        id = id, title = "t", normalizedTitle = "t", status = LocalTrackedWorkStatus.READING, lastChapterSource = null,
+        lastChapterNumber = 12.0, lastChapterUrl = null, lastChapterLabel = null, lastProgressAt = null, score = 8.0,
+        createdAt = 0L, updatedAt = 0L,
+    )
+
+    @Test
+    fun `one group with the same name is chosen and carries its tracking`() = runTest {
+        val matches = finder(
+            links = listOf(link("g1", 1L, "/a", "Solo Leveling"), link("g1", 2L, "/b", "Na Honjaman Level Up"), link("g2", 3L, "/c", "Other")),
+            works = mapOf((2L to "/b") to work("w1")),
+        ).find(manga(9L, "/x", "Solo Leveling"))!!
+
+        assertEquals(listOf("g1"), matches.exact.map { it.groupId })
+        assertEquals("g1", matches.preselected)
+        assertEquals("w1", matches.exact.single().tracking?.id)
+        assertEquals("Na Honjaman Level Up", matches.exact.single().otherName)
+        assertEquals(2, matches.exact.single().versionCount)
+    }
+
+    @Test
+    fun `several groups with the name are listed without a choice made`() = runTest {
+        val matches = finder(listOf(link("g1", 1L, "/a", "Hero"), link("g2", 2L, "/b", "Hero")))
+            .find(manga(9L, "/x", "Hero"))!!
+
+        assertEquals(setOf("g1", "g2"), matches.exact.map { it.groupId }.toSet())
+        assertNull(matches.preselected)
+    }
+
+    @Test
+    fun `close names are listed after and never chosen`() = runTest {
+        val matches = finder(listOf(link("g1", 1L, "/a", "The Beginning After the End Remake")))
+            .find(manga(9L, "/x", "Beginning After the End"))!!
+
+        assertTrue(matches.exact.isEmpty())
+        assertEquals(listOf("g1"), matches.close.map { it.groupId })
+        assertNull(matches.preselected)
+    }
+
+    @Test
+    fun `a group holding a title marked not the same manga cannot be chosen`() = runTest {
+        val origin = CrossSourceRecordKey(9L, "/x")
+        val matches = finder(
+            links = listOf(link("g1", 1L, "/a", "Hero")),
+            rejected = listOf(CrossSourceIdentityPair(CrossSourceRecordKey(1L, "/a"), origin)),
+        ).find(manga(9L, "/x", "Hero"))!!
+
+        assertTrue(matches.exact.single().rejected)
+        assertNull(matches.preselected)
+    }
+
+    @Test
+    fun `a manga already in a group, or with no groups at all, keeps Track locally as it was`() = runTest {
+        assertNull(finder(listOf(link("g1", 9L, "/x", "Hero"))).find(manga(9L, "/x", "Hero")))
+        assertNull(finder(emptyList()).find(manga(9L, "/x", "Hero")))
+    }
+
+    @Test
+    fun `a member's other names match too`() = runTest {
+        val matches = finder(
+            links = listOf(link("g1", 1L, "/a", "Ore dake Level Up na Ken")),
+            members = mapOf((1L to "/a") to manga(1L, "/a", "Solo Leveling")),
+        ).find(manga(9L, "/x", "Solo Leveling"))!!
+
+        assertEquals("g1", matches.preselected)
+    }
+
+    @Test
+    fun `one session matches several manga and knows each manga's own group`() = runTest {
+        val session = finder(listOf(link("g1", 1L, "/a", "Hero"), link("g2", 2L, "/b", "Villain"))).session()!!
+
+        assertEquals("g1", session.find(manga(9L, "/x", "Hero"))!!.preselected)
+        assertEquals("g2", session.find(manga(9L, "/y", "Villain"))!!.preselected)
+        assertEquals("g1", session.groupOf(manga(1L, "/a", "Hero"))?.groupId)
+        assertNull(session.groupOf(manga(9L, "/x", "Hero")))
+    }
+
+    @Test
+    fun `a refused group is shown as not the same manga and is no longer chosen`() {
+        val one = GroupChoice("g1", "Hero", listOf("Hero"), 2, null, null, false)
+        val marked = GroupMatches.markRejected(GroupMatches(listOf(one), emptyList(), listOf(one), "g1"), "g1")
+        assertTrue(marked.exact.single().rejected)
+        assertTrue(marked.all.single().rejected)
+        assertNull(marked.preselected)
+    }
+
+    @Test
+    fun `search finds a group by any of its names ignoring case and accents`() {
+        val choice = GroupChoice("g1", "Pokémon", listOf("Pokémon", "Pocket Monsters"), 2, null, null, false)
+        assertTrue(GroupMatchFinder.matchesQuery(choice, "pokemon"))
+        assertTrue(GroupMatchFinder.matchesQuery(choice, "pocket"))
+        assertFalse(GroupMatchFinder.matchesQuery(choice, "digimon"))
+    }
+
+    private class JoinFixture(
+        val action: GroupJoinAction,
+        val restore: RestoreCrossSourceGroupState,
+        val synchronizer: ConfirmedGroupJoinSynchronizer,
+        val undo: GroupUndoService,
+        val confirmations: GroupJoinConfirmations,
+        val tracker: LocalTrackerRepository,
+    )
+
+    private fun join(links: List<CrossSourceMangaLink>): JoinFixture {
+        val reader = mockk<GetCrossSourceMangaLinks>()
+        coEvery { reader.awaitAll() } returns links
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val tracker = mockk<LocalTrackerRepository>(relaxed = true)
+        val synchronizer = mockk<ConfirmedGroupJoinSynchronizer>()
+        coEvery { synchronizer.join(any(), any(), any()) } returns ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+        val undo = mockk<GroupUndoService>()
+        coEvery { undo.undo(any()) } returns GroupUndoOutcome(GroupUndoResult.RESTORED, GroupJournalActionType.ADD_MEMBER)
+        val confirmations = mockk<GroupJoinConfirmations>(relaxed = true)
+        val action = GroupJoinAction(reader, restore, tracker, lazy { synchronizer }, lazy { undo }, lazy { confirmations }) { 42L }
+        return JoinFixture(action, restore, synchronizer, undo, confirmations, tracker)
+    }
+
+    @Test
+    fun `add to group links the manga, records one undo and runs the group join`() = runTest {
+        val f = join(listOf(link("g1", 1L, "/a", "Hero")))
+        val linked = slot<List<CrossSourceMangaLink>>()
+        coEvery { f.restore.await(capture(linked), any(), any(), any()) } returns Unit
+
+        val id = f.action.add(manga(9L, "/x", "Hero"), "g1")
+
+        assertNotNull(id)
+        assertEquals(CrossSourceMangaLink(9L, "/x", "g1", "Hero", 42L, 42L), linked.captured.single())
+        assertEquals(id, GroupUndoJournal.snapshot().single().id)
+        coVerify { f.synchronizer.join("g1", listOf(9L to "/x"), id!!) }
+    }
+
+    @Test
+    fun `add does nothing when the manga is already grouped or the group is gone`() = runTest {
+        val f = join(listOf(link("g1", 9L, "/x", "Hero")))
+        assertNull(f.action.add(manga(9L, "/x", "Hero"), "g1"))
+        assertNull(join(listOf(link("g1", 1L, "/a", "Hero"))).action.add(manga(9L, "/x", "Hero"), "g2"))
+    }
+
+    @Test
+    fun `add refuses a group holding a title marked not the same manga`() = runTest {
+        val f = join(listOf(link("g1", 1L, "/a", "Hero")))
+        coEvery { f.confirmations.rejectedAmong(any(), any()) } returns
+            listOf(CrossSourceIdentityPair(CrossSourceRecordKey(1L, "/a"), CrossSourceRecordKey(9L, "/x")))
+
+        assertNull(f.action.add(manga(9L, "/x", "Hero"), "g1"))
+        coVerify(exactly = 0) { f.restore.await(any(), any(), any(), any()) }
+        assertTrue(GroupUndoJournal.snapshot().isEmpty())
+    }
+
+    @Test
+    fun `undo takes back the link and what joining confirmed, and separates the tracking`() = runTest {
+        val f = join(listOf(link("g1", 1L, "/a", "Hero")))
+
+        assertTrue(f.action.undo("entry", manga(9L, "/x", "Hero")))
+
+        coVerify { f.confirmations.reverseForAction("entry") }
+        coVerify { f.tracker.separateSources(setOf(9L to "/x"), 42L) }
+    }
+}

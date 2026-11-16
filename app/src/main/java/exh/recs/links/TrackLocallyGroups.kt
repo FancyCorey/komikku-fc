@@ -1,0 +1,296 @@
+package exh.recs.links
+
+import androidx.compose.runtime.Immutable
+import exh.recs.matching.ConfirmedGroupJoinSynchronizer
+import exh.recs.matching.GroupJoinConfirmations
+import exh.util.GroupJournalActionType
+import exh.util.GroupJournalEntry
+import exh.util.GroupLinkSnapshot
+import exh.util.GroupUndoJournal
+import exh.util.GroupUndoResult
+import exh.util.GroupUndoService
+import exh.util.RatedLinkKey
+import kotlinx.coroutines.CancellationException
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
+import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
+import tachiyomi.domain.tracker.model.LocalTrackedWork
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.util.Locale
+
+// KMK v0.9.0 -->
+/** One of your groups, as Track locally offers it. */
+@Immutable
+data class GroupChoice(
+    val groupId: String,
+    val label: String,
+    /** Every name the group is known by, for searching. */
+    val names: List<String>,
+    val versionCount: Int,
+    /** Another name it goes by, shown so groups with the same name can be told apart. */
+    val otherName: String?,
+    val cover: Manga?,
+    /** It holds a title the user marked "Not the same manga" as this one; it cannot be chosen. */
+    val rejected: Boolean,
+    /** The group's local tracking, shown for groups with this manga's name so the user sees what Add to group brings. */
+    val tracking: LocalTrackedWork? = null,
+)
+
+/** The groups a manga could join. [preselected] is set only when exactly one group has the same name and it can be chosen. */
+@Immutable
+data class GroupMatches(
+    val exact: List<GroupChoice>,
+    val close: List<GroupChoice>,
+    val all: List<GroupChoice>,
+    val preselected: String?,
+) {
+    companion object {
+        /** The same matches with [groupId] shown as "You marked this as not the same manga" and no longer chosen. */
+        fun markRejected(matches: GroupMatches, groupId: String): GroupMatches {
+            fun List<GroupChoice>.mark() = map { if (it.groupId == groupId) it.copy(rejected = true) else it }
+            return matches.copy(
+                exact = matches.exact.mark(),
+                close = matches.close.mark(),
+                all = matches.all.mark(),
+                preselected = matches.preselected?.takeUnless { it == groupId },
+            )
+        }
+    }
+}
+
+/**
+ * Finds the groups a manga can join when it is tracked locally: the ones that use its name (any member's title, as saved or as
+ * in the library, and original title), then close names, the way Group library automatically matches. Returns null when the
+ * manga is already in a group or there are no groups, so Track locally then works exactly as before.
+ */
+class GroupMatchFinder(
+    private val getCrossSourceMangaLinks: GetCrossSourceMangaLinks = Injekt.get(),
+    private val getCrossSourceGroupPrimary: GetCrossSourceGroupPrimary = Injekt.get(),
+    private val mangaRepository: MangaRepository = Injekt.get(),
+    private val localTrackerRepository: LocalTrackerRepository = Injekt.get(),
+    private val confirmations: Lazy<GroupJoinConfirmations> = lazy { GroupJoinConfirmations() },
+) {
+    suspend fun find(manga: Manga): GroupMatches? = session()?.find(manga)
+
+    /**
+     * Loads the groups once so several manga can be matched without reading every group again (the Track locally list). A
+     * session is a snapshot: open a new one after groups change.
+     */
+    suspend fun session(): Session? {
+        val links = getCrossSourceMangaLinks.awaitAll()
+        if (links.isEmpty()) return null
+        val primaries = try {
+            getCrossSourceGroupPrimary.awaitAll().associateBy { it.groupId }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
+        }
+        val members = memberManga(links)
+        val byGroup = links.groupBy { it.groupId }
+        val choices = byGroup.map { (groupId, groupLinks) ->
+            val withManga = groupLinks.map { it to members[it.source to it.url] }
+            val primary = primaries[groupId]?.let { row -> withManga.firstOrNull { it.first.source == row.source && it.first.url == row.url } }
+                ?: withManga.first()
+            val names = withManga.flatMap { (link, member) -> listOfNotNull(link.title, member?.title, member?.ogTitle) }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinctBy { LibraryGroupSuggestionPlanner.normalize(it) }
+            val label = listOfNotNull(primary.second?.title, primary.first.title).firstOrNull { it.isNotBlank() }
+                ?: names.firstOrNull()
+                ?: groupId
+            GroupChoice(
+                groupId = groupId,
+                label = label,
+                names = names,
+                versionCount = groupLinks.size,
+                otherName = names.firstOrNull { LibraryGroupSuggestionPlanner.normalize(it) != LibraryGroupSuggestionPlanner.normalize(label) },
+                cover = primary.second ?: withManga.firstNotNullOfOrNull { it.second },
+                rejected = false,
+            )
+        }
+        return Session(links, byGroup, choices)
+    }
+
+    /** Member manga by source, one read per source rather than one per link. */
+    private suspend fun memberManga(links: List<CrossSourceMangaLink>): Map<Pair<Long, String>, Manga> {
+        val wanted = links.mapTo(HashSet()) { it.source to it.url }
+        val found = HashMap<Pair<Long, String>, Manga>()
+        links.map { it.source }.distinct().forEach { source ->
+            try {
+                mangaRepository.getMangaBySourceId(source).forEach { manga ->
+                    val key = manga.source to manga.url
+                    if (key in wanted) found[key] = manga
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+        return found
+    }
+
+    inner class Session internal constructor(
+        private val links: List<CrossSourceMangaLink>,
+        private val byGroup: Map<String, List<CrossSourceMangaLink>>,
+        private val choices: List<GroupChoice>,
+    ) {
+        private val linked = links.mapTo(HashSet()) { it.source to it.url }
+        private val normalized = choices.associate { choice ->
+            choice.groupId to choice.names.map(LibraryGroupSuggestionPlanner::normalize).filter { it.isNotEmpty() }.toSet()
+        }
+
+        /** The group this manga already belongs to, if any. */
+        fun groupOf(manga: Manga): GroupChoice? =
+            links.firstOrNull { it.source == manga.source && it.url == manga.url }?.let { link -> choices.firstOrNull { it.groupId == link.groupId } }
+
+        suspend fun find(manga: Manga): GroupMatches? {
+            if ((manga.source to manga.url) in linked) return null
+            val own = setOf(manga.title, manga.ogTitle).map(LibraryGroupSuggestionPlanner::normalize).filter { it.isNotEmpty() }.toSet()
+            val exactIds = choices.filter { choice -> normalized[choice.groupId].orEmpty().any { it in own } }.map { it.groupId }.toSet()
+            val closeIds = choices.filter { choice ->
+                choice.groupId !in exactIds &&
+                    normalized[choice.groupId].orEmpty().any { name -> own.any { LibraryGroupSuggestionPlanner.close(it, name) } }
+            }.map { it.groupId }.toSet()
+            // only the groups that are offered first need the "Not the same manga" check; search results are checked on choosing
+            val rejectedGroups = rejectedGroups(manga, exactIds + closeIds)
+            val tracking = exactIds.associateWith { trackingOf(byGroup[it].orEmpty()) }
+            val resolved = choices.map { choice ->
+                choice.copy(rejected = choice.groupId in rejectedGroups, tracking = tracking[choice.groupId])
+            }
+            val exact = resolved.filter { it.groupId in exactIds }
+            return GroupMatches(
+                exact = exact,
+                close = resolved.filter { it.groupId in closeIds },
+                all = resolved.sortedBy { it.label.lowercase(Locale.ROOT) },
+                preselected = exact.singleOrNull()?.takeUnless { it.rejected }?.groupId,
+            )
+        }
+
+        /** True when the user marked a member of [groupId] as not the same manga as [manga]. */
+        suspend fun isRejected(manga: Manga, groupId: String): Boolean = groupId in rejectedGroups(manga, setOf(groupId))
+
+        private suspend fun rejectedGroups(manga: Manga, groupIds: Set<String>): Set<String> {
+            if (groupIds.isEmpty()) return emptySet()
+            val origin = CrossSourceRecordKey(manga.source, manga.url)
+            val candidates = groupIds.flatMap { byGroup[it].orEmpty() }
+            val partners = try {
+                confirmations.value.rejectedAmong(listOf(origin), candidates.map { CrossSourceRecordKey(it.source, it.url) })
+                    .flatMap { listOf(it.left, it.right) }
+                    .filter { it != origin }
+                    .toSet()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptySet()
+            }
+            return candidates.filter { CrossSourceRecordKey(it.source, it.url) in partners }.mapTo(HashSet()) { it.groupId }
+        }
+    }
+
+    private suspend fun trackingOf(groupLinks: List<CrossSourceMangaLink>): LocalTrackedWork? = try {
+        groupLinks.firstNotNullOfOrNull { localTrackerRepository.getWorkIdBySourceUrl(it.source, it.url) }
+            ?.let { localTrackerRepository.getWork(it) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    companion object {
+        /** True when [query] is part of one of the group's names, ignoring case, accents and punctuation. */
+        fun matchesQuery(choice: GroupChoice, query: String): Boolean {
+            val wanted = LibraryGroupSuggestionPlanner.normalize(query)
+            if (wanted.isEmpty()) return true
+            return choice.names.any { LibraryGroupSuggestionPlanner.normalize(it).contains(wanted) }
+        }
+    }
+}
+
+/**
+ * Adds a manga to a group the way the group manager's Add title does: one undoable link change, then the join (confirmed as the
+ * same manga unless the user said otherwise, the group's local tracking, its rating if the manga has none, the tracker entry and
+ * chapter progress). [undo] puts it back on its own: the link and what the join confirmed are taken back and the manga keeps
+ * its own local tracking record.
+ */
+class GroupJoinAction(
+    private val getCrossSourceMangaLinks: GetCrossSourceMangaLinks = Injekt.get(),
+    private val restoreCrossSourceGroupState: RestoreCrossSourceGroupState = Injekt.get(),
+    private val localTrackerRepository: LocalTrackerRepository = Injekt.get(),
+    private val synchronizer: Lazy<ConfirmedGroupJoinSynchronizer> = lazy { ConfirmedGroupJoinSynchronizer() },
+    private val undoService: Lazy<GroupUndoService> = lazy { GroupUndoService() },
+    private val confirmations: Lazy<GroupJoinConfirmations> = lazy { GroupJoinConfirmations() },
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    /**
+     * @return the undo id, or null when nothing was added: already in a group, the group no longer exists, or the user marked one
+     * of its titles as not the same manga.
+     */
+    suspend fun add(manga: Manga, groupId: String): String? {
+        val links = getCrossSourceMangaLinks.awaitAll()
+        if (links.any { it.source == manga.source && it.url == manga.url }) return null
+        val members = links.filter { it.groupId == groupId }
+        if (members.isEmpty()) return null
+        if (isRejected(manga, members)) return null
+        val at = now()
+        val link = CrossSourceMangaLink(manga.source, manga.url, groupId, manga.title, at, at)
+        val key = RatedLinkKey(manga.source, manga.url)
+        val entry = GroupJournalEntry(
+            id = GroupJournalEntry.newId(),
+            timestamp = at,
+            actionType = GroupJournalActionType.ADD_MEMBER,
+            touchedKeys = setOf(key),
+            previousLinks = mapOf(key to null),
+            expectedPostLinks = mapOf(key to GroupLinkSnapshot.from(link)),
+            touchedGroupIds = emptySet(),
+            previousPrimaries = emptyMap(),
+            expectedPostPrimaries = emptyMap(),
+        )
+        restoreCrossSourceGroupState.await(listOf(link), emptyList(), emptyList(), emptyList())
+        GroupUndoJournal.record(entry)
+        try {
+            synchronizer.value.join(groupId, listOf(manga.source to manga.url), entry.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // the link is saved; the synchronizer logs its own step failures
+        }
+        return entry.id
+    }
+
+    private suspend fun isRejected(manga: Manga, members: List<CrossSourceMangaLink>): Boolean = try {
+        confirmations.value.rejectedAmong(
+            listOf(CrossSourceRecordKey(manga.source, manga.url)),
+            members.map { CrossSourceRecordKey(it.source, it.url) },
+        ).isNotEmpty()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
+    suspend fun undo(entryId: String, manga: Manga): Boolean {
+        val outcome = undoService.value.undo(entryId)
+        if (outcome.result != GroupUndoResult.RESTORED) return false
+        try {
+            confirmations.value.reverseForAction(entryId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+        try {
+            localTrackerRepository.separateSources(setOf(manga.source to manga.url), now())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+        return true
+    }
+}
+// KMK <--

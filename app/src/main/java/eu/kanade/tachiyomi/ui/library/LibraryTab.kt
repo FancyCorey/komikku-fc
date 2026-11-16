@@ -256,6 +256,16 @@ data object LibraryTab : Tab {
             bottomBar = {
                 LibraryBottomActionMenu(
                     visible = state.selectionMode,
+                    // KMK v0.9.0
+                    onTrackLocallyClicked = {
+                        val selection = state.selectedManga.filterNot { it.source == MERGED_SOURCE_ID }.map { it.id }
+                        screenModel.clearSelection()
+                        if (selection.isEmpty()) {
+                            context.toast(SYMR.strings.no_valid_entry)
+                        } else {
+                            navigator.push(exh.recs.links.TrackLocallyBatchScreen(selection))
+                        }
+                    },
                     onChangeCategoryClicked = screenModel::openChangeCategoryDialog,
                     onMarkAsReadClicked = { screenModel.markReadSelection(true) },
                     onMarkAsUnreadClicked = { screenModel.markReadSelection(false) },

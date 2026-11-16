@@ -11,9 +11,10 @@ import java.io.File
  * on Atsumaru at 0), and records the version the chapter was read on as the source.
  */
 class LocalTrackingSeedSourceTest {
-    private val source = File("src/main/java/eu/kanade/tachiyomi/ui/manga/track/TrackInfoDialog.kt").readText()
-        .substringAfter("fun setLocalTrackingStatus(")
-        .substringBefore("fun removeLocalTracking(")
+    // KMK v0.9.0: creating the shared work moved from TrackInfoDialog into StartLocalTracking
+    private val source = File("src/main/java/eu/kanade/tachiyomi/ui/manga/track/StartLocalTracking.kt").readText()
+        .substringAfter("suspend fun create(")
+        .substringBefore("suspend fun finish(")
 
     @Test
     fun `a new shared work starts from the policy's seed across linked versions`() {

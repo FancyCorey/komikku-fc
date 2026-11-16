@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -871,6 +872,12 @@ fun Screen.personalRecommendationsTab(): TabContent {
                             selectedManga = ForYouSelectionPolicy.clear()
                             if (target != null) navigator.push(MangaScreen(target.id, true))
                         },
+                        // KMK v0.9.0
+                        onTrackLocallySelected = {
+                            val ids = selectedManga.values.map { it.id }
+                            selectedManga = ForYouSelectionPolicy.clear()
+                            if (ids.isNotEmpty()) navigator.push(exh.recs.links.TrackLocallyBatchScreen(ids))
+                        },
                         // KMK --> v0.7.25: retry after offline
                         onRetry = screenModel::retryFailedSourcesOrRefresh,
                         // KMK v0.8.24
@@ -949,6 +956,8 @@ private fun PersonalRecommendationsContent(
     onClearRatingSelected: () -> Unit = {},
     onFindBestVersionSelected: () -> Unit = {},
     onOpenSelected: () -> Unit = {},
+    // KMK v0.9.0
+    onTrackLocallySelected: () -> Unit = {},
     contentPadding: androidx.compose.foundation.layout.PaddingValues,
 ) {
     val selectionMode = ForYouSelectionPolicy.isSelectionMode(selectedManga)
@@ -1285,6 +1294,7 @@ private fun PersonalRecommendationsContent(
                             onClearRating = onClearRatingSelected,
                             onFindBestVersion = onFindBestVersionSelected,
                             onOpen = onOpenSelected,
+                            onTrackLocally = onTrackLocallySelected,
                             isSingleSelection = ForYouSelectionPolicy.isSingleSelection(selectedManga),
                         )
                     }
@@ -1305,6 +1315,8 @@ private fun ForYouSelectionBottomBar(
     onClearRating: () -> Unit,
     onFindBestVersion: () -> Unit,
     onOpen: () -> Unit,
+    // KMK v0.9.0: always in More
+    onTrackLocally: () -> Unit,
     isSingleSelection: Boolean,
 ) {
     // Keep every selection action directly visible when width permits. Compact layouts move the
@@ -1369,7 +1381,7 @@ private fun ForYouSelectionBottomBar(
                         enabled = true,
                     )
                 }
-                if (overflow.notInterested || overflow.clearRating || overflow.findBestVersion || overflow.open) {
+                run {
                     var showMore by remember { mutableStateOf(false) }
                     Box {
                         ForYouActionButton(
@@ -1419,6 +1431,15 @@ private fun ForYouSelectionBottomBar(
                                     },
                                 )
                             }
+                            // KMK v0.9.0
+                            DropdownMenuItem(
+                                text = { Text(stringResource(KMR.strings.track_locally)) },
+                                leadingIcon = { Icon(Icons.Outlined.Sync, contentDescription = null) },
+                                onClick = {
+                                    showMore = false
+                                    onTrackLocally()
+                                },
+                            )
                         }
                     }
                 }

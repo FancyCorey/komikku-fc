@@ -153,7 +153,8 @@ class ConfirmedGroupJoinSynchronizerTest {
     @Test
     fun `tracking other versions from the manga screen finishes with the same sync`() {
         val match = File("src/main/java/exh/recs/matching/CrossExtensionMatchScreenModel.kt").readText()
-        val dialog = File("src/main/java/eu/kanade/tachiyomi/ui/manga/track/TrackInfoDialog.kt").readText()
+        // KMK v0.9.0: finishing a start of local tracking moved into StartLocalTracking
+        val dialog = File("src/main/java/eu/kanade/tachiyomi/ui/manga/track/StartLocalTracking.kt").readText()
         assertTrue(match.contains("syncJoinedVersions(origin, targets)"))
         assertTrue(match.contains("(targets + origin)"), "the title the user is on receives the group's rating too")
         assertTrue(match.contains("ConfirmedGroupJoinSynchronizer().onMembersJoined(groupId"))

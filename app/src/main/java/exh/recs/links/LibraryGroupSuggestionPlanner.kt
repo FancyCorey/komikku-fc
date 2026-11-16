@@ -42,7 +42,7 @@ object LibraryGroupSuggestionPlanner {
 
     private fun tokens(normalized: String): Set<String> = normalized.split(' ').filter { it.length > 1 }.toSet()
 
-    private fun close(a: String, b: String): Boolean {
+    internal fun close(a: String, b: String): Boolean {
         if (a.isEmpty() || b.isEmpty() || a == b) return false
         if (minOf(a.length, b.length) >= 6 && (a.contains(b) || b.contains(a))) return true
         val ta = tokens(a)

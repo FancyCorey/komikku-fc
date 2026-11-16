@@ -1011,6 +1011,7 @@ private fun RatedSelectionBottomBar(
                             RatedSelectionActionKind.SeeGroupRecommendations -> KMR.strings.rated_manga_action_see_group_recommendations
                             RatedSelectionActionKind.FindOtherVersions -> KMR.strings.rated_manga_action_find_other_versions
                             RatedSelectionActionKind.FavoriteOtherVersions -> KMR.strings.rated_manga_action_favorite_other_versions
+                            RatedSelectionActionKind.TrackLocally -> KMR.strings.track_locally
                         }
                         DropdownMenuItem(
                             text = { Text(stringResource(label)) },
@@ -1036,6 +1037,11 @@ private fun RatedSelectionBottomBar(
                                     RatedSelectionActionKind.FavoriteOtherVersions -> selectedItem?.let {
                                         onClearSelection()
                                         navigator.push(CrossExtensionMatchScreen.fromMode(it.taste.mangaId, CrossExtensionMatchMode.Favorite))
+                                    }
+                                    RatedSelectionActionKind.TrackLocally -> {
+                                        val ids = selectedItems.map { it.taste.mangaId }
+                                        onClearSelection()
+                                        navigator.push(exh.recs.links.TrackLocallyBatchScreen(ids))
                                     }
                                     else -> Unit
                                 }
@@ -1111,6 +1117,9 @@ internal enum class RatedSelectionActionKind {
     SeeGroupRecommendations,
     FindOtherVersions,
     FavoriteOtherVersions,
+
+    // KMK v0.9.0
+    TrackLocally,
 }
 
 internal data class RatedSelectionAction(
@@ -1142,6 +1151,8 @@ internal fun ratedSelectionActions(
         add(RatedSelectionAction(RatedSelectionActionKind.FindOtherVersions))
         if (item.hasConfirmedGroup) add(RatedSelectionAction(RatedSelectionActionKind.FavoriteOtherVersions))
     }
+    // KMK v0.9.0: Track locally works on one or many
+    add(RatedSelectionAction(RatedSelectionActionKind.TrackLocally))
 }
 
 /** The top-right placement exposes the same action model as the bottom-bar More entrypoint. */
@@ -1190,6 +1201,7 @@ private fun RatedSelectionActionsMenu(
                     RatedSelectionActionKind.SeeGroupRecommendations -> KMR.strings.rated_manga_action_see_group_recommendations
                     RatedSelectionActionKind.FindOtherVersions -> KMR.strings.rated_manga_action_find_other_versions
                     RatedSelectionActionKind.FavoriteOtherVersions -> KMR.strings.rated_manga_action_favorite_other_versions
+                    RatedSelectionActionKind.TrackLocally -> KMR.strings.track_locally
                 }
                 DropdownMenuItem(
                     text = { Text(stringResource(label)) },
@@ -1215,6 +1227,11 @@ private fun RatedSelectionActionsMenu(
                             RatedSelectionActionKind.FavoriteOtherVersions -> selectedItem?.let {
                                 onClearSelection()
                                 navigator.push(CrossExtensionMatchScreen.fromMode(it.taste.mangaId, CrossExtensionMatchMode.Favorite))
+                            }
+                            RatedSelectionActionKind.TrackLocally -> {
+                                val ids = selectedItems.map { it.taste.mangaId }
+                                onClearSelection()
+                                navigator.push(exh.recs.links.TrackLocallyBatchScreen(ids))
                             }
                         }
                     },

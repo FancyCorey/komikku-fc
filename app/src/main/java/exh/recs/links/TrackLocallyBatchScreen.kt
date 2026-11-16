@@ -1,0 +1,419 @@
+package exh.recs.links
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import cafe.adriel.voyager.core.model.StateScreenModel
+import cafe.adriel.voyager.core.model.rememberScreenModel
+import cafe.adriel.voyager.core.model.screenModelScope
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.ui.manga.track.StartLocalTracking
+import exh.recs.matching.CrossExtensionMatchMode
+import exh.recs.matching.CrossExtensionMatchScreen
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.pluralStringResource
+import tachiyomi.presentation.core.i18n.stringResource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+// KMK v0.9.0 -->
+/** What a row will do when tracked. */
+sealed interface TrackLocallyTarget {
+    data class Group(val choice: GroupChoice) : TrackLocallyTarget
+    data object OnItsOwn : TrackLocallyTarget
+    data object ChooseGroup : TrackLocallyTarget
+    data object Skip : TrackLocallyTarget
+}
+
+enum class TrackLocallyResult { ADDED, TRACKED, SKIPPED, NEEDS_GROUP, FAILED }
+
+@Immutable
+data class TrackLocallyRow(
+    val manga: Manga,
+    val sourceLabel: String,
+    val matching: Boolean = true,
+    val matches: GroupMatches? = null,
+    /** The group it is already in, if any; tracking it then joins that group's record. */
+    val existingGroup: GroupChoice? = null,
+    val target: TrackLocallyTarget = TrackLocallyTarget.OnItsOwn,
+    val result: TrackLocallyResult? = null,
+)
+
+object TrackLocallyBatchPolicy {
+    /** The default for a row: the one group with its name, a choice when several groups share it, otherwise on its own. */
+    fun defaultTarget(matches: GroupMatches?): TrackLocallyTarget {
+        if (matches == null) return TrackLocallyTarget.OnItsOwn
+        matches.preselected?.let { id -> matches.all.firstOrNull { it.groupId == id }?.let { return TrackLocallyTarget.Group(it) } }
+        return if (matches.exact.count { !it.rejected } > 1) TrackLocallyTarget.ChooseGroup else TrackLocallyTarget.OnItsOwn
+    }
+
+    /** Rows Track all runs: not done yet (or waiting for a group), not skipped. */
+    fun runnable(row: TrackLocallyRow): Boolean =
+        !row.matching && (row.result == null || row.result == TrackLocallyResult.NEEDS_GROUP || row.result == TrackLocallyResult.FAILED)
+
+    /** Track all is offered while at least one row would be added or tracked. */
+    fun canTrack(rows: List<TrackLocallyRow>): Boolean =
+        rows.any { runnable(it) && it.target != TrackLocallyTarget.Skip && it.target != TrackLocallyTarget.ChooseGroup }
+
+    /** Leaving asks first only while something is set up and nothing has been tracked yet. */
+    fun shouldConfirmLeave(rows: List<TrackLocallyRow>, ranOnce: Boolean): Boolean =
+        !ranOnce && rows.any { it.result == null && it.target != TrackLocallyTarget.Skip }
+}
+
+class TrackLocallyBatchScreenModel(
+    private val mangaIds: List<Long>,
+    private val getManga: GetManga = Injekt.get(),
+    private val sourceManager: SourceManager = Injekt.get(),
+    private val localTrackerRepository: LocalTrackerRepository = Injekt.get(),
+    private val finder: Lazy<GroupMatchFinder> = lazy { GroupMatchFinder() },
+    private val joinAction: Lazy<GroupJoinAction> = lazy { GroupJoinAction() },
+    private val startLocalTracking: Lazy<StartLocalTracking> = lazy { StartLocalTracking() },
+) : StateScreenModel<TrackLocallyBatchScreenModel.State>(State()) {
+
+    @Immutable
+    data class State(val rows: List<TrackLocallyRow> = emptyList(), val running: Boolean = false, val ranOnce: Boolean = false) {
+        val matching: Boolean get() = rows.any { it.matching }
+        val canTrack: Boolean get() = !matching && !running && TrackLocallyBatchPolicy.canTrack(rows)
+    }
+
+    init {
+        screenModelScope.launch { load() }
+    }
+
+    private suspend fun load() {
+        val manga = mangaIds.distinct().mapNotNull { getManga.await(it) }
+        mutableState.update { state ->
+            state.copy(rows = manga.map { TrackLocallyRow(it, sourceManager.get(it.source)?.name ?: it.source.toString()) })
+        }
+        // groups are read once for the whole list; each row then only compares names
+        val session = try {
+            finder.value.session()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        manga.forEachIndexed { index, item ->
+            val row = try {
+                val tracked = localTrackerRepository.getWorkIdBySourceUrl(item.source, item.url) != null
+                val ownGroup = session?.groupOf(item)
+                val matches = if (ownGroup == null) session?.find(item) else null
+                state.value.rows[index].copy(
+                    matching = false,
+                    matches = matches,
+                    existingGroup = ownGroup,
+                    target = TrackLocallyBatchPolicy.defaultTarget(matches),
+                    result = if (tracked) TrackLocallyResult.TRACKED else null,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                state.value.rows[index].copy(matching = false)
+            }
+            mutableState.update { it.copy(rows = it.rows.toMutableList().also { rows -> rows[index] = row }) }
+        }
+    }
+
+    fun setTarget(index: Int, target: TrackLocallyTarget) {
+        mutableState.update { state ->
+            val rows = state.rows.toMutableList()
+            val row = rows.getOrNull(index) ?: return@update state
+            if (row.result == TrackLocallyResult.ADDED || row.result == TrackLocallyResult.TRACKED) return@update state
+            rows[index] = row.copy(target = target, result = null)
+            state.copy(rows = rows)
+        }
+    }
+
+    fun trackAll() {
+        if (state.value.running || state.value.matching) return
+        mutableState.update { it.copy(running = true) }
+        screenModelScope.launch {
+            state.value.rows.forEachIndexed { index, row ->
+                if (!TrackLocallyBatchPolicy.runnable(row)) return@forEachIndexed
+                val result = try {
+                    when (val target = row.target) {
+                        TrackLocallyTarget.Skip -> TrackLocallyResult.SKIPPED
+                        TrackLocallyTarget.ChooseGroup -> TrackLocallyResult.NEEDS_GROUP
+                        is TrackLocallyTarget.Group -> {
+                            if (joinAction.value.add(row.manga, target.choice.groupId) == null) {
+                                // refused, most often a title marked Not the same manga: the row asks for another group
+                                refuse(index, target.choice.groupId)
+                                TrackLocallyResult.NEEDS_GROUP
+                            } else {
+                                ensureTracked(row.manga)
+                                TrackLocallyResult.ADDED
+                            }
+                        }
+                        TrackLocallyTarget.OnItsOwn -> {
+                            ensureTracked(row.manga)
+                            TrackLocallyResult.TRACKED
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    TrackLocallyResult.FAILED
+                }
+                mutableState.update { it.copy(rows = it.rows.toMutableList().also { rows -> rows[index] = rows[index].copy(result = result) }) }
+            }
+            mutableState.update { it.copy(running = false, ranOnce = true) }
+        }
+    }
+
+    private fun refuse(index: Int, groupId: String) {
+        mutableState.update { state ->
+            val rows = state.rows.toMutableList()
+            val row = rows[index]
+            rows[index] = row.copy(
+                matches = row.matches?.let { GroupMatches.markRejected(it, groupId) },
+                target = TrackLocallyTarget.ChooseGroup,
+            )
+            state.copy(rows = rows)
+        }
+    }
+
+    private suspend fun ensureTracked(manga: Manga) {
+        if (localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url) != null) return
+        val tracker = startLocalTracking.value
+        tracker.start(manga, tracker.inferStatus(manga))
+    }
+
+    suspend fun statusFor(manga: Manga): LocalTrackedWorkStatus = startLocalTracking.value.inferStatus(manga)
+}
+
+/** Track locally for several manga at once, laid out like the original Komikku migration list. */
+class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
+    @Composable
+    override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
+        val model = rememberScreenModel { TrackLocallyBatchScreenModel(mangaIds) }
+        val state by model.state.collectAsState()
+        val scope = rememberCoroutineScope()
+        var picking by remember { mutableStateOf<Int?>(null) }
+        var confirmLeave by remember { mutableStateOf(false) }
+        val hideNames = exh.util.rememberEvaluationModeEnabled()
+
+        val leave: () -> Unit = {
+            if (TrackLocallyBatchPolicy.shouldConfirmLeave(state.rows, state.ranOnce)) confirmLeave = true else navigator.pop()
+        }
+        BackHandler(enabled = TrackLocallyBatchPolicy.shouldConfirmLeave(state.rows, state.ranOnce)) { confirmLeave = true }
+
+        Scaffold(topBar = { scroll ->
+            AppBar(
+                title = stringResource(KMR.strings.track_locally_batch_title, state.rows.size),
+                navigateUp = leave,
+                actions = {
+                    TextButton(onClick = model::trackAll, enabled = state.canTrack) {
+                        Text(stringResource(KMR.strings.track_locally_track_all))
+                    }
+                },
+                scrollBehavior = scroll,
+            )
+        }) { padding ->
+            LazyColumn(contentPadding = padding) {
+                itemsIndexed(state.rows, key = { _, row -> row.manga.id }) { index, row ->
+                    BatchRow(
+                        row = row,
+                        sourceLabel = if (hideNames) exh.util.EvaluationModeFormatter.sourceLabel(row.manga.source) else row.sourceLabel,
+                        onChooseGroup = { picking = index },
+                        onOnItsOwn = { model.setTarget(index, TrackLocallyTarget.OnItsOwn) },
+                        onFindOtherVersions = {
+                            scope.launch {
+                                val status = model.statusFor(row.manga)
+                                navigator.push(CrossExtensionMatchScreen.fromMode(row.manga.id, CrossExtensionMatchMode.LocalTracking(status)))
+                            }
+                        },
+                        onSkip = { model.setTarget(index, TrackLocallyTarget.Skip) },
+                    )
+                }
+            }
+        }
+
+        picking?.let { index ->
+            val row = state.rows.getOrNull(index)
+            val matches = row?.matches
+            if (row == null || matches == null) {
+                picking = null
+            } else {
+                GroupPickerDialog(
+                    mangaTitle = row.manga.title,
+                    sourceLabel = if (hideNames) exh.util.EvaluationModeFormatter.sourceLabel(row.manga.source) else row.sourceLabel,
+                    matches = matches.copy(preselected = (row.target as? TrackLocallyTarget.Group)?.choice?.groupId),
+                    onAddToGroup = { choice ->
+                        model.setTarget(index, TrackLocallyTarget.Group(choice))
+                        picking = null
+                    },
+                    onTrackOnItsOwn = {
+                        model.setTarget(index, TrackLocallyTarget.OnItsOwn)
+                        picking = null
+                    },
+                    onFindOtherVersions = null,
+                    onDismiss = { picking = null },
+                )
+            }
+        }
+
+        if (confirmLeave) {
+            AlertDialog(
+                onDismissRequest = { confirmLeave = false },
+                title = { Text(stringResource(KMR.strings.track_locally_leave_title)) },
+                text = {
+                    val pending = state.rows.count { it.result == null && it.target != TrackLocallyTarget.Skip }
+                    Text(pluralStringResource(KMR.plurals.track_locally_leave_message, pending, pending))
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmLeave = false
+                        navigator.pop()
+                    }) { Text(stringResource(KMR.strings.track_locally_leave)) }
+                },
+                dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text(stringResource(KMR.strings.track_locally_stay)) } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BatchRow(
+    row: TrackLocallyRow,
+    sourceLabel: String,
+    onChooseGroup: () -> Unit,
+    onOnItsOwn: () -> Unit,
+    onFindOtherVersions: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 72.dp)
+            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MangaCover.Book(data = row.manga.asMangaCover(), modifier = Modifier.width(40.dp).height(56.dp))
+        Column(Modifier.weight(1f).padding(horizontal = MaterialTheme.padding.small)) {
+            Text(row.manga.title, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+            Text(sourceLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        (row.target as? TrackLocallyTarget.Group)?.choice?.let { choice ->
+            MangaCover.Book(
+                data = choice.cover?.asMangaCover(),
+                contentDescription = choice.label,
+                modifier = Modifier.padding(start = MaterialTheme.padding.small).width(40.dp).height(56.dp),
+            )
+        }
+        Column(Modifier.weight(1f).padding(horizontal = MaterialTheme.padding.small)) {
+            if (row.matching) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                val (title, detail) = when (val target = row.target) {
+                    is TrackLocallyTarget.Group ->
+                        target.choice.label to
+                            pluralStringResource(KMR.plurals.link_group_management_source_count, target.choice.versionCount, target.choice.versionCount)
+                    TrackLocallyTarget.ChooseGroup -> stringResource(KMR.strings.track_locally_choose_group) to null
+                    TrackLocallyTarget.Skip -> stringResource(KMR.strings.track_locally_skip) to null
+                    TrackLocallyTarget.OnItsOwn -> row.existingGroup?.let { group ->
+                        stringResource(KMR.strings.track_locally_already_in, group.label) to
+                            pluralStringResource(KMR.plurals.link_group_management_source_count, group.versionCount, group.versionCount)
+                    } ?: (stringResource(KMR.strings.track_locally_on_its_own) to stringResource(KMR.strings.track_locally_no_group))
+                }
+                Text(title, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+                val resultText = when (row.result) {
+                    TrackLocallyResult.ADDED -> stringResource(KMR.strings.track_locally_state_added)
+                    TrackLocallyResult.TRACKED -> stringResource(KMR.strings.track_locally_state_tracked)
+                    TrackLocallyResult.SKIPPED -> stringResource(KMR.strings.track_locally_state_skipped)
+                    TrackLocallyResult.NEEDS_GROUP -> stringResource(KMR.strings.track_locally_state_needs_group)
+                    TrackLocallyResult.FAILED -> stringResource(KMR.strings.track_locally_state_failed)
+                    null -> null
+                }
+                (resultText ?: detail)?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when (row.result) {
+                            TrackLocallyResult.NEEDS_GROUP, TrackLocallyResult.FAILED -> MaterialTheme.colorScheme.error
+                            TrackLocallyResult.ADDED, TrackLocallyResult.TRACKED -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+        }
+        var menu by remember { mutableStateOf(false) }
+        val done = row.result == TrackLocallyResult.ADDED || row.result == TrackLocallyResult.TRACKED
+        Box {
+            IconButton(onClick = { menu = true }, enabled = !row.matching && !done) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(KMR.strings.link_group_management_member_actions, row.manga.title))
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (row.matches != null) {
+                    DropdownMenuItem(text = { Text(stringResource(KMR.strings.track_locally_choose_group)) }, onClick = {
+                        menu = false
+                        onChooseGroup()
+                    })
+                }
+                if (row.existingGroup == null) {
+                    DropdownMenuItem(text = { Text(stringResource(KMR.strings.group_picker_on_its_own)) }, onClick = {
+                        menu = false
+                        onOnItsOwn()
+                    })
+                }
+                DropdownMenuItem(text = { Text(stringResource(KMR.strings.group_picker_find_other_versions)) }, onClick = {
+                    menu = false
+                    onFindOtherVersions()
+                })
+                DropdownMenuItem(text = { Text(stringResource(KMR.strings.track_locally_skip)) }, onClick = {
+                    menu = false
+                    onSkip()
+                })
+            }
+        }
+    }
+}
+// KMK <--

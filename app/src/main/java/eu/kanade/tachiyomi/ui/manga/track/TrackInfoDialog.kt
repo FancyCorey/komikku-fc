@@ -171,6 +171,9 @@ internal class TrackerSearchRequestGate {
     }
 }
 
+// KMK v0.9.0
+internal data class GroupNotice(val groupLabel: String, val entryId: String)
+
 data class TrackInfoDialogHomeScreen(
     private val mangaId: Long,
     private val mangaTitle: String,
@@ -206,6 +209,8 @@ data class TrackInfoDialogHomeScreen(
             }
             // SY <--
             else {
+                // KMK v0.9.0
+                state.groupNotice?.let { notice -> exh.recs.links.GroupAddedNotice(notice.groupLabel, onUndo = screenModel::undoGroupAdd) }
                 TrackInfoDialogHome(
                     entries = TrackerEntry.build(state.trackItems, state.localWork),
                     dateFormat = dateFormat,
@@ -296,6 +301,29 @@ data class TrackInfoDialogHomeScreen(
         }
         // KMK v0.8.21-fix2: Local's own dialog lives inside this sheet, entirely independent of the
         // external-tracker rows above -- opening/closing it never touches trackItems state.
+        // KMK v0.9.0 -->
+        state.groupPicker?.let { matches ->
+            exh.recs.links.GroupPickerDialog(
+                mangaTitle = mangaTitle,
+                sourceLabel = if (exh.util.rememberEvaluationModeEnabled()) {
+                    exh.util.EvaluationModeFormatter.sourceLabel(sourceId)
+                } else {
+                    state.groupPickerSource
+                },
+                matches = matches,
+                onAddToGroup = screenModel::addToGroup,
+                onTrackOnItsOwn = screenModel::trackOnItsOwn,
+                onFindOtherVersions = screenModel::findOtherVersionsFromPicker,
+                onDismiss = screenModel::dismissGroupPicker,
+            )
+        }
+        androidx.compose.runtime.LaunchedEffect(state.openOtherVersions) {
+            state.openOtherVersions?.let { status ->
+                screenModel.otherVersionsOpened()
+                navigator.push(CrossExtensionMatchScreen.fromMode(mangaId, CrossExtensionMatchMode.LocalTracking(status)))
+            }
+        }
+        // KMK <--
         if (state.showLocalStatusDialog) {
             LocalTrackStatusDialog(
                 currentStatus = state.localWork?.status,
@@ -384,6 +412,10 @@ data class TrackInfoDialogHomeScreen(
             ConfirmedGroupLocalTrackingPropagator(localTrackerRepository),
         private val syncLocalTrackingFromExternal: SyncLocalTrackingFromExternal = Injekt.get(),
         private val recordLocalTrackedChapterProgress: RecordLocalTrackedChapterProgress = Injekt.get(),
+        // KMK v0.9.0
+        private val startLocalTracking: StartLocalTracking = StartLocalTracking(),
+        private val groupMatchFinder: Lazy<exh.recs.links.GroupMatchFinder> = lazy { exh.recs.links.GroupMatchFinder() },
+        private val groupJoinAction: Lazy<exh.recs.links.GroupJoinAction> = lazy { exh.recs.links.GroupJoinAction() },
         private val application: Application = Injekt.get(),
         // KMK <--
     ) : StateScreenModel<Model.State>(State()) {
@@ -458,31 +490,22 @@ data class TrackInfoDialogHomeScreen(
                         openLocalStatusDialog()
                         return@launch
                     }
-                    val targets = if (sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
-                        confirmedMangaGroupTargets.await(manga)
-                    } else {
-                        listOf(manga)
+                    // KMK v0.9.0: a manga that is not in a group yet is first offered the groups it could join
+                    val matches = try {
+                        groupMatchFinder.value.find(manga)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logcat(LogPriority.WARN, e) { "KMK tracking: could not look for groups" }
+                        null
                     }
-                    if (!sourcePreferences.automaticLocalTrackingStatusInferenceEnabled().get()) {
-                        openLocalStatusDialog()
+                    if (matches != null) {
+                        mutableState.update {
+                            it.copy(groupPicker = matches, groupPickerSource = sourceManager.get(manga.source)?.name)
+                        }
                         return@launch
                     }
-                    val chapterSets = targets.associateWith { getChaptersByMangaId.await(it.id) }
-                    val hasGenuineProgress = chapterSets.values.flatten().any { it.read || it.lastPageRead > 0L } ||
-                        targets.any { LocalTrackingHistoryProgressPolicy.resolve(getHistory.await(it.id)) != null }
-                    val hasReadFinalChapter = chapterSets.any { (target, chapters) ->
-                        val finalChapter = chapters.filter { it.isRecognizedNumber }.maxByOrNull { it.chapterNumber }
-                        target.status == SManga.COMPLETED.toLong() &&
-                            finalChapter != null && finalChapter.read
-                    }
-                    val inferredStatus = AutomaticLocalTrackingStatusPolicy.resolve(
-                        enabled = true,
-                        existingStatus = null,
-                        hasGenuineProgress = hasGenuineProgress,
-                        hasReadFinalChapter = hasReadFinalChapter,
-                        metadataStatusCompleted = targets.any { it.status == SManga.COMPLETED.toLong() },
-                    )
-                    setLocalTrackingStatus(inferredStatus)
+                    beginLocalTracking()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -493,6 +516,73 @@ data class TrackInfoDialogHomeScreen(
                 }
             }
         }
+
+        // KMK v0.9.0 -->
+        /** Track locally as it always worked: the status from what was read, or the status dialog when that is turned off. */
+        private suspend fun beginLocalTracking() {
+            val manga = getMangaById.await(mangaId) ?: return
+            if (!sourcePreferences.automaticLocalTrackingStatusInferenceEnabled().get()) {
+                openLocalStatusDialog()
+                return
+            }
+            setLocalTrackingStatus(startLocalTracking.inferStatus(manga))
+        }
+
+        fun dismissGroupPicker() {
+            mutableState.update { it.copy(groupPicker = null) }
+        }
+
+        fun trackOnItsOwn() {
+            dismissGroupPicker()
+            screenModelScope.launch { beginLocalTracking() }
+        }
+
+        /** Adds the manga to [choice] and gives it the group's tracking; starts tracking when the group is not tracked yet. */
+        fun addToGroup(choice: exh.recs.links.GroupChoice) {
+            val shown = state.value.groupPicker
+            dismissGroupPicker()
+            runLocalTrackingAction {
+                val manga = getMangaById.await(mangaId) ?: return@runLocalTrackingAction
+                val entryId = groupJoinAction.value.add(manga, choice.groupId)
+                if (entryId == null) {
+                    // refused (most often a title the user marked Not the same manga): show the picker again with the reason
+                    if (shown != null) mutableState.update { it.copy(groupPicker = exh.recs.links.GroupMatches.markRejected(shown, choice.groupId)) }
+                    return@runLocalTrackingAction
+                }
+                if (localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url) == null) {
+                    if (sourcePreferences.automaticLocalTrackingStatusInferenceEnabled().get()) {
+                        startLocalTracking.start(manga, startLocalTracking.inferStatus(manga))
+                    } else {
+                        openLocalStatusDialog()
+                    }
+                }
+                mutableState.update { it.copy(groupNotice = GroupNotice(choice.label, entryId)) }
+            }
+        }
+
+        fun undoGroupAdd() {
+            val notice = state.value.groupNotice ?: return
+            mutableState.update { it.copy(groupNotice = null) }
+            runLocalTrackingAction {
+                val manga = getMangaById.await(mangaId) ?: return@runLocalTrackingAction
+                groupJoinAction.value.undo(notice.entryId, manga)
+            }
+        }
+
+        /** Find other versions from the picker: Track other versions with the status the manga would start with. */
+        fun findOtherVersionsFromPicker() {
+            dismissGroupPicker()
+            screenModelScope.launch {
+                val manga = getMangaById.await(mangaId) ?: return@launch
+                val status = startLocalTracking.inferStatus(manga)
+                mutableState.update { it.copy(openOtherVersions = status) }
+            }
+        }
+
+        fun otherVersionsOpened() {
+            mutableState.update { it.copy(openOtherVersions = null) }
+        }
+        // KMK <--
 
         fun dismissLocalStatusDialog() {
             mutableState.update { it.copy(showLocalStatusDialog = false) }
@@ -843,109 +933,12 @@ data class TrackInfoDialogHomeScreen(
             mutableState.update { it.copy(showLocalStatusDialog = false) }
             runLocalTrackingAction {
                 val manga = getMangaById.await(mangaId) ?: return@runLocalTrackingAction
-                val now = System.currentTimeMillis()
-                val targets = if (sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
-                    confirmedMangaGroupTargets.await(manga)
-                } else {
-                    listOf(manga)
-                }
-                // Reuse an already tracked sibling before creating the current source's work.
-                // Without this pre-attachment, iterating origin-first can create a second work
-                // and leave the confirmed group split instead of sharing one local tracker row.
-                if (targets.size > 1) {
-                    confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked(targets)
-                }
-                // Seed a newly created shared work from the latest read across the confirmed
-                // versions. Reading one version must not lose progress when tracking another.
-                // KMK v0.8.24: chapters marked read further than anything with reading history (marked by hand, restored
-                // or synced) count too; see LocalTrackingHistoryProgressPolicy.seed.
-                val seed = LocalTrackingHistoryProgressPolicy.seed(
-                    targets.map { target ->
-                        LocalTrackingHistoryProgressPolicy.VersionProgress(
-                            version = target,
-                            history = getHistory.await(target.id),
-                            chapters = getChaptersByMangaId.await(target.id),
-                        )
-                    },
-                    now = now,
-                )
-                var sharedWorkId = localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url)
-                var sharedWorkInitialized = false
-                for (target in targets) {
-                    val existingId = localTrackerRepository.getWorkIdBySourceUrl(target.source, target.url)
-                    val workId = existingId ?: sharedWorkId ?: UUID.randomUUID().toString().also { sharedWorkId = it }
-                    val existingWork = existingId?.let { localTrackerRepository.getWork(it) }
-                    if (existingWork != null) {
-                        sharedWorkInitialized = true
-                        if (sharedWorkId == null) sharedWorkId = existingId
-                        localTrackerRepository.upsertWork(
-                            existingWork.copy(
-                                status = status,
-                                startDate = existingWork.startDate
-                                    ?: now.takeIf { status != LocalTrackedWorkStatus.PLANNED },
-                                finishDate = LocalTrackingActionPolicy.finishDateForStatus(status, now),
-                                updatedAt = now,
-                            ),
-                        )
-                    } else if (!sharedWorkInitialized) {
-                        // KMK v0.8.24: the source is the version the chapter was read on (it was the loop target before)
-                        val seedSource = seed?.version?.source
-                        val seedChapter = seed?.chapter
-                        val seedProgressAt = seed?.progressAt
-                        localTrackerRepository.upsertWork(
-                            LocalTrackedWork(
-                                id = workId,
-                                title = target.title,
-                                normalizedTitle = target.title.trim().lowercase(),
-                                status = status,
-                                lastChapterSource = seedChapter?.let { seedSource },
-                                lastChapterNumber = seedChapter
-                                    ?.takeIf { it.isRecognizedNumber }
-                                    ?.chapterNumber,
-                                lastChapterUrl = seedChapter?.url,
-                                lastChapterLabel = seedChapter?.name,
-                                lastProgressAt = seedChapter?.let { seedProgressAt },
-                                startDate = seed?.firstReadAt
-                                    ?: now.takeIf { status != LocalTrackedWorkStatus.PLANNED },
-                                finishDate = LocalTrackingActionPolicy.finishDateForStatus(status, now),
-                                createdAt = now,
-                                updatedAt = now,
-                            ),
-                        )
-                        sharedWorkInitialized = true
-                    }
-                    localTrackerRepository.upsertSource(
-                        LocalTrackedWorkSource(
-                            workId = workId,
-                            source = target.source,
-                            url = target.url,
-                            title = target.title,
-                            confidence = 100,
-                            confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED,
-                            createdAt = existingWork?.createdAt ?: now,
-                            updatedAt = now,
-                        ),
-                    )
-                }
+                // KMK v0.9.0: creating the record is shared with the group picker and Track locally for several manga
+                val targets = startLocalTracking.create(manga, status)
                 state.value.trackItems.forEach { item ->
                     item.track?.let { external -> syncLocalTrackingFromExternal.sync(external, item.tracker) }
                 }
-                syncLocalTrackingFromExternal.synchronizeFor(manga)
-                // KMK v0.8.25: the versions tracked together take the group's rating, chapter and tracker entry right away
-                if (targets.size > 1) syncTrackedVersions(manga, targets)
-            }
-        }
-
-        private suspend fun syncTrackedVersions(manga: Manga, targets: List<Manga>) {
-            try {
-                val groupId = Injekt.get<tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks>()
-                    .awaitBySourceUrl(manga.source, manga.url)?.groupId ?: return
-                exh.recs.matching.ConfirmedGroupJoinSynchronizer()
-                    .onMembersJoined(groupId, targets.map { it.source to it.url })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.WARN, e) { "KMK tracking: could not share the group with the tracked versions" }
+                startLocalTracking.finish(manga, targets)
             }
         }
 
@@ -1169,6 +1162,11 @@ data class TrackInfoDialogHomeScreen(
             // KMK v0.8.21-fix2 -->
             val localWork: LocalTrackedWork? = null,
             val showLocalStatusDialog: Boolean = false,
+            // KMK v0.9.0: Track locally with your groups
+            val groupPicker: exh.recs.links.GroupMatches? = null,
+            val groupPickerSource: String? = null,
+            val groupNotice: GroupNotice? = null,
+            val openOtherVersions: LocalTrackedWorkStatus? = null,
             val showLocalDetailsDialog: Boolean = false,
             val showLocalChapterDialog: Boolean = false,
             val showLocalVersionsDialog: Boolean = false,

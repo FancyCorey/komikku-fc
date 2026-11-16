@@ -41,4 +41,13 @@ class RatedSelectionActionsTest {
 
         assertTrue(RatedSelectionActionKind.MergeGroups !in actions.map { it.kind })
     }
+
+    // KMK v0.9.0
+    @Test
+    fun `Track locally is offered for one or several selected manga`() {
+        val one = listOf(item(RatedMangaKey(1L, "/a")))
+        val two = one + item(RatedMangaKey(2L, "/b"))
+        assertTrue(RatedSelectionActionKind.TrackLocally in ratedSelectionActions(one, 1, null, false).map { it.kind })
+        assertTrue(RatedSelectionActionKind.TrackLocally in ratedSelectionActions(two, 2, null, false).map { it.kind })
+    }
 }

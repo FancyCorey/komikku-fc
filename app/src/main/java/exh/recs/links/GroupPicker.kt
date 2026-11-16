@@ -1,0 +1,204 @@
+package exh.recs.links
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.manga.components.MangaCover
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.pluralStringResource
+import tachiyomi.presentation.core.i18n.stringResource
+
+// KMK v0.9.0 -->
+/**
+ * Track locally with your groups: the group with this manga's name is already chosen, so one press adds it and brings the
+ * group's tracking with it. Several groups with the name are listed without a choice made; close names come after and are never
+ * chosen for you; a group holding a title marked "Not the same manga" cannot be chosen. Search finds a group by any of its names.
+ */
+@Composable
+internal fun GroupPickerDialog(
+    mangaTitle: String,
+    sourceLabel: String?,
+    matches: GroupMatches,
+    onAddToGroup: (GroupChoice) -> Unit,
+    onTrackOnItsOwn: () -> Unit,
+    onFindOtherVersions: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    // null means Track on its own
+    var selected by remember(matches) { mutableStateOf(matches.preselected) }
+    val chosen = matches.all.firstOrNull { it.groupId == selected }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(KMR.strings.track_locally)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                Text(
+                    text = listOfNotNull(mangaTitle, sourceLabel).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(stringResource(KMR.strings.group_picker_search)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    if (query.isBlank()) {
+                        if (matches.exact.isNotEmpty()) {
+                            item(key = "h-exact") {
+                                SectionLabel(
+                                    stringResource(
+                                        if (matches.exact.size == 1) KMR.strings.group_picker_matches_one else KMR.strings.group_picker_matches_many,
+                                    ),
+                                )
+                            }
+                            items(matches.exact, key = { "e-${it.groupId}" }) { GroupChoiceRow(it, it.groupId == selected) { selected = it.groupId } }
+                        }
+                        if (matches.close.isNotEmpty()) {
+                            item(key = "h-close") { SectionLabel(stringResource(KMR.strings.group_picker_close)) }
+                            items(matches.close, key = { "c-${it.groupId}" }) { GroupChoiceRow(it, it.groupId == selected) { selected = it.groupId } }
+                        }
+                    } else {
+                        // the chosen group stays on top while searching, so the button never acts on a group out of sight
+                        val found = listOfNotNull(chosen) + matches.all.filter { it.groupId != selected && GroupMatchFinder.matchesQuery(it, query) }
+                        item(key = "h-all") { SectionLabel(stringResource(KMR.strings.group_picker_results)) }
+                        items(found, key = { "a-${it.groupId}" }) { GroupChoiceRow(it, it.groupId == selected) { selected = it.groupId } }
+                    }
+                    item(key = "own") {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .selectable(selected = selected == null, role = Role.RadioButton) { selected = null },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = selected == null, onClick = null)
+                            Text(stringResource(KMR.strings.group_picker_on_its_own), Modifier.padding(start = MaterialTheme.padding.small))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (chosen != null) onAddToGroup(chosen) else onTrackOnItsOwn() }) {
+                Text(stringResource(if (chosen != null) KMR.strings.group_picker_add else MR.strings.action_track))
+            }
+        },
+        dismissButton = {
+            Row {
+                onFindOtherVersions?.let { find ->
+                    TextButton(onClick = find) { Text(stringResource(KMR.strings.group_picker_find_other_versions)) }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) }
+            }
+        },
+    )
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = MaterialTheme.padding.small, bottom = 2.dp),
+    )
+}
+
+@Composable
+internal fun GroupChoiceRow(choice: GroupChoice, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .selectable(selected = selected, enabled = !choice.rejected, role = Role.RadioButton, onClick = onSelect)
+            .padding(vertical = MaterialTheme.padding.extraSmall),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = !choice.rejected)
+        MangaCover.Book(
+            data = choice.cover?.asMangaCover(),
+            contentDescription = choice.label,
+            modifier = Modifier.padding(start = MaterialTheme.padding.small).width(32.dp).height(46.dp),
+        )
+        Column(Modifier.weight(1f).padding(start = MaterialTheme.padding.small)) {
+            Text(choice.label, color = if (choice.rejected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+            Text(
+                text = listOfNotNull(
+                    pluralStringResource(KMR.plurals.link_group_management_source_count, choice.versionCount, choice.versionCount),
+                    choice.otherName?.let { stringResource(KMR.strings.group_picker_also_known, it) },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            choice.tracking?.let { work ->
+                Text(
+                    text = listOfNotNull(
+                        stringResource(eu.kanade.domain.track.model.LocalTrackingActionPolicy.statusLabel(work.status)),
+                        work.lastChapterNumber?.takeIf { it > 0.0 }?.let {
+                            stringResource(MR.strings.display_mode_chapter, eu.kanade.presentation.util.formatChapterNumber(it))
+                        },
+                        work.score?.takeIf { it > 0.0 }?.let { "★ " + eu.kanade.presentation.util.formatChapterNumber(it) },
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            if (choice.rejected) {
+                Text(
+                    text = stringResource(KMR.strings.group_picker_rejected),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+/** The line in the Trackers sheet after a manga was added to a group, with Undo. */
+@Composable
+internal fun GroupAddedNotice(groupLabel: String, onUndo: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(KMR.strings.group_picker_added, groupLabel),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onUndo) { Text(stringResource(MR.strings.action_undo)) }
+    }
+}
+// KMK <--
