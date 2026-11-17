@@ -692,6 +692,15 @@ class MangaScreen(
                     onConfirm = screenModel::clearManga,
                 )
             }
+            // KMK v0.9.0
+            is MangaScreenModel.Dialog.DownloadFromScanlator -> {
+                eu.kanade.presentation.manga.components.DownloadFromScanlatorDialog(
+                    branches = dialog.branches,
+                    preselected = dialog.preselected,
+                    onDismissRequest = onDismissRequest,
+                    onDownload = screenModel::downloadFromScanlator,
+                )
+            }
             // KMK v0.8.21-fix2: Dialog.LocalTrackSheet is removed -- the local status dialog now
             // lives entirely inside TrackInfoDialogHomeScreen (see TrackInfoDialog.kt), reached as a
             // peer row in the same Tracking sheet as every external tracker.

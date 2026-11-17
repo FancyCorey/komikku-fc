@@ -69,6 +69,12 @@ object SettingsDownloadScreen : SearchableSettings {
                 subtitle = stringResource(MR.strings.pref_download_concurrent_pages_summary),
                 onValueChanged = { downloadPreferences.parallelPageLimit().set(it) },
             ),
+            // KMK v0.9.0
+            Preference.PreferenceItem.SwitchPreference(
+                preference = downloadPreferences.oneCopyPerChapter(),
+                title = stringResource(tachiyomi.i18n.kmk.KMR.strings.pref_download_one_copy),
+                subtitle = stringResource(tachiyomi.i18n.kmk.KMR.strings.pref_download_one_copy_summary),
+            ),
             getDeleteChaptersGroup(
                 downloadPreferences = downloadPreferences,
                 categories = allCategories,

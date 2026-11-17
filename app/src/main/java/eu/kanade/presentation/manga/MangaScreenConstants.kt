@@ -7,6 +7,9 @@ enum class DownloadAction {
     NEXT_25_CHAPTERS,
     UNREAD_CHAPTERS,
     BOOKMARKED_CHAPTERS,
+
+    // KMK v0.9.0: manga screen only, when the manga has several scanlators
+    FROM_ONE_SCANLATOR,
 }
 
 enum class EditCoverAction {

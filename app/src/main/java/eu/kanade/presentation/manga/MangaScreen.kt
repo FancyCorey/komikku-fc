@@ -742,6 +742,8 @@ private fun MangaScreenSmallImpl(
                 onClickFilter = onFilterClicked,
                 onClickShare = onShareClicked,
                 onClickDownload = onDownloadActionClicked,
+                // KMK v0.9.0
+                showDownloadFromOneScanlator = state.availableScanlators.size > 1,
                 onClickJumpToLastRead = onClickJumpToLastRead,
                 // KMK <--
                 onClickEditCategory = onEditCategoryClicked,
@@ -1274,6 +1276,8 @@ private fun MangaScreenLargeImpl(
                 onClickFilter = onFilterButtonClicked,
                 onClickShare = onShareClicked,
                 onClickDownload = onDownloadActionClicked,
+                // KMK v0.9.0
+                showDownloadFromOneScanlator = state.availableScanlators.size > 1,
                 onClickJumpToLastRead = onClickJumpToLastRead,
                 // KMK <--
                 onClickEditCategory = onEditCategoryClicked,

@@ -1500,18 +1500,82 @@ class MangaScreenModel(
     }
 
     fun runDownloadAction(action: DownloadAction) {
-        val chaptersToDownload = when (action) {
-            DownloadAction.NEXT_1_CHAPTER -> getUnreadChaptersSorted().take(1)
-            DownloadAction.NEXT_5_CHAPTERS -> getUnreadChaptersSorted().take(5)
-            DownloadAction.NEXT_10_CHAPTERS -> getUnreadChaptersSorted().take(10)
-            DownloadAction.NEXT_25_CHAPTERS -> getUnreadChaptersSorted().take(25)
-            DownloadAction.UNREAD_CHAPTERS -> getUnreadChapters()
-            DownloadAction.BOOKMARKED_CHAPTERS -> getBookmarkedChapters()
+        // KMK v0.9.0 -->
+        if (action == DownloadAction.FROM_ONE_SCANLATOR) {
+            openDownloadFromScanlator()
+            return
         }
-        if (chaptersToDownload.isNotEmpty()) {
-            startDownload(chaptersToDownload, false)
+        val bookmarked = action == DownloadAction.BOOKMARKED_CHAPTERS
+        screenModelScope.launchIO {
+            val candidates = when (action) {
+                DownloadAction.BOOKMARKED_CHAPTERS -> getBookmarkedChapters()
+                DownloadAction.UNREAD_CHAPTERS -> getUnreadChapters()
+                else -> getUnreadChaptersSorted()
+            }
+            // with several scanlators, each chapter number once (Settings > Downloads)
+            val deduplicated = if (!bookmarked && downloadPreferences.oneCopyPerChapter().get()) oneCopyPerNumber(candidates) else candidates
+            val chaptersToDownload = when (action) {
+                DownloadAction.NEXT_1_CHAPTER -> deduplicated.take(1)
+                DownloadAction.NEXT_5_CHAPTERS -> deduplicated.take(5)
+                DownloadAction.NEXT_10_CHAPTERS -> deduplicated.take(10)
+                DownloadAction.NEXT_25_CHAPTERS -> deduplicated.take(25)
+                else -> deduplicated
+            }
+            if (chaptersToDownload.isNotEmpty()) {
+                startDownload(chaptersToDownload, false)
+            }
+        }
+        // KMK <--
+    }
+
+    // KMK v0.9.0 -->
+    /** Downloaded, downloading or queued chapters of this manga. */
+    private fun presentChapterIds(): Set<Long> =
+        allChapters.orEmpty().filter { it.downloadState != Download.State.NOT_DOWNLOADED }.mapTo(HashSet()) { it.chapter.id }
+
+    private suspend fun readAtByChapter(): Map<Long, Long> = try {
+        Injekt.get<tachiyomi.domain.history.interactor.GetHistory>().await(mangaId)
+            .associate { it.chapterId to (it.readAt?.time ?: 0L) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyMap()
+    }
+
+    private suspend fun oneCopyPerNumber(candidates: List<Chapter>): List<Chapter> {
+        val all = allChapters.orEmpty().map { it.chapter }
+        if (!eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.hasSeveralBranches(all)) return candidates
+        val preferred = eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.preferredBranch(all, readAtByChapter())
+        return eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.oneCopyPerNumber(candidates, all, presentChapterIds(), preferred)
+    }
+
+    private fun openDownloadFromScanlator() {
+        screenModelScope.launchIO {
+            val all = allChapters.orEmpty().map { it.chapter }
+            val branches = eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.branches(all, presentChapterIds())
+            if (branches.size < 2) return@launchIO
+            val preferred = eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.preferredBranch(all, readAtByChapter())
+            updateSuccessState {
+                it.copy(dialog = Dialog.DownloadFromScanlator(branches, preferred?.takeIf { name -> branches.any { b -> b.name == name } }))
+            }
         }
     }
+
+    /** Downloads [branch]'s chapters; with [useOnly] the scanlator filter shows only that branch from now on. */
+    fun downloadFromScanlator(branch: String, unreadOnly: Boolean, useOnly: Boolean) {
+        dismissDialog()
+        val manga = successState?.manga ?: return
+        val all = allChapters.orEmpty().map { it.chapter }
+        val chapters = eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy
+            .chaptersOf(branch, all, presentChapterIds(), unreadOnly)
+            .sortedWith(getChapterSort(manga, sortDescending = false))
+        if (chapters.isNotEmpty()) startDownload(chapters, false)
+        if (useOnly) {
+            val others = successState?.availableScanlators.orEmpty().filterTo(HashSet()) { it.trim() != branch }
+            setExcludedScanlators(others)
+        }
+    }
+    // KMK <--
 
     private fun cancelDownload(chapterId: Long) {
         val activeDownload = downloadManager.getQueuedDownloadOrNull(chapterId) ?: return
@@ -2191,6 +2255,12 @@ class MangaScreenModel(
         // KMK -->
         data object ClearManga : Dialog
         // KMK <--
+
+        // KMK v0.9.0
+        data class DownloadFromScanlator(
+            val branches: List<eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.Branch>,
+            val preselected: String?,
+        ) : Dialog
 
         data object SettingsSheet : Dialog
         data object TrackSheet : Dialog

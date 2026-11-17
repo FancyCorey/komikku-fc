@@ -41,6 +41,9 @@ class DownloadPreferences(
 
     fun parallelPageLimit() = preferenceStore.getInt("download_parallel_page_limit", 5)
 
+    // KMK v0.9.0: with several scanlators, download each chapter number once
+    fun oneCopyPerChapter() = preferenceStore.getBoolean("download_one_copy_per_chapter", true)
+
     // SY -->
     fun includeChapterUrlHash() = preferenceStore.getBoolean("download_include_chapter_url_hash", false)
     // SY <--

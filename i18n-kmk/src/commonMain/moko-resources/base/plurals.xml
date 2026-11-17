@@ -518,4 +518,9 @@
         <item quantity="one">%1$d source had trouble loading</item>
         <item quantity="other">%1$d sources had trouble loading</item>
     </plurals>
+    <!-- KMK v0.9.0 -->
+    <plurals name="download_from_scanlator_left">
+        <item quantity="one">%d to download</item>
+        <item quantity="other">%d to download</item>
+    </plurals>
 </resources>

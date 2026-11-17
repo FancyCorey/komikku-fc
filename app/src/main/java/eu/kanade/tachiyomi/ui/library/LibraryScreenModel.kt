@@ -918,6 +918,8 @@ class LibraryScreenModel(
             DownloadAction.NEXT_25_CHAPTERS -> downloadNextChapters(25)
             DownloadAction.UNREAD_CHAPTERS -> downloadNextChapters(null)
             DownloadAction.BOOKMARKED_CHAPTERS -> downloadBookmarkedChapters()
+            // KMK v0.9.0: only offered on the manga screen
+            DownloadAction.FROM_ONE_SCANLATOR -> Unit
         }
         clearSelection()
     }
@@ -966,12 +968,41 @@ class LibraryScreenModel(
                                 manga.source,
                             )
                     }
+                    // KMK v0.9.0: with several scanlators, each chapter number once (Settings > Downloads)
+                    .let { candidates -> oneCopyPerNumber(manga, candidates) }
                     .let { if (amount != null) it.take(amount) else it }
 
                 downloadManager.downloadChapters(manga, chapters)
             }
         }
     }
+
+    // KMK v0.9.0 -->
+    private suspend fun oneCopyPerNumber(
+        manga: Manga,
+        candidates: List<tachiyomi.domain.chapter.model.Chapter>,
+    ): List<tachiyomi.domain.chapter.model.Chapter> {
+        if (candidates.isEmpty() || !Injekt.get<tachiyomi.domain.download.service.DownloadPreferences>().oneCopyPerChapter().get()) {
+            return candidates
+        }
+        return try {
+            val all = Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(manga.id, applyFilter = false)
+            if (!eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.hasSeveralBranches(all)) return candidates
+            val present = all.filterTo(HashSet()) { chapter ->
+                downloadManager.getQueuedDownloadOrNull(chapter.id) != null ||
+                    downloadManager.isChapterDownloaded(chapter.name, chapter.scanlator, chapter.url, manga.ogTitle, manga.source)
+            }.mapTo(HashSet()) { it.id }
+            val readAt = Injekt.get<tachiyomi.domain.history.interactor.GetHistory>().await(manga.id)
+                .associate { it.chapterId to (it.readAt?.time ?: 0L) }
+            val preferred = eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.preferredBranch(all, readAt)
+            eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.oneCopyPerNumber(candidates, all, present, preferred)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            candidates
+        }
+    }
+    // KMK <--
 
     private fun downloadBookmarkedChapters() {
         val mangas = state.value.selectedManga

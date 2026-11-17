@@ -48,6 +48,8 @@ fun MangaToolbar(
     onClickJumpToLastRead: (() -> Unit)? = null,
     onClickShare: (() -> Unit)?,
     onClickDownload: ((DownloadAction) -> Unit)?,
+    // KMK v0.9.0
+    showDownloadFromOneScanlator: Boolean = false,
     onClickEditCategory: (() -> Unit)?,
     onClickRefresh: () -> Unit,
     onClickMigrate: (() -> Unit)?,
@@ -118,6 +120,7 @@ fun MangaToolbar(
                     expanded = downloadExpanded,
                     onDismissRequest = onDismissRequest,
                     onDownloadClicked = onClickDownload,
+                    showFromOneScanlator = showDownloadFromOneScanlator,
                 )
             }
 
