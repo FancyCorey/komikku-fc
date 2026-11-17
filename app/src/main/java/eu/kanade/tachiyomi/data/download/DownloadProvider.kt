@@ -38,6 +38,10 @@ class DownloadProvider(
     private val downloadsDir: UniFile?
         get() = storageManager.getDownloadsDirectory()
 
+    // KMK v0.9.0: false when the chosen storage location cannot be opened, for example after restoring data into another app
+    // or reinstalling, when Android no longer lets this app use the folder
+    fun isDownloadsDirAccessible(): Boolean = downloadsDir != null
+
     /**
      * Returns the download directory for a manga. For internal use only.
      *

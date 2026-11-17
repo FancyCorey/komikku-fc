@@ -107,6 +107,7 @@ class KmkNumericPluralReconciliationTest {
             "alternate_source_reader_chapters_ahead",
             "alternate_source_reader_sources_count",
             "track_locally_batch_title",
+            "download_failed_http",
             "bulk_group_apply",
             "bulk_group_done",
             "bulk_group_partial",

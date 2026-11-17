@@ -2051,4 +2051,8 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <string name="rec_focus_category_other">Other tags</string>
     <string name="rec_focus_show_all">Show all (%1$d)</string>
     <string name="rec_focus_show_fewer">Show fewer</string>
+    <!-- KMK v0.9.0 --> <string name="download_folder_unavailable">Can't open the download folder. Choose the storage location again in Settings → Data and storage.</string>
+    <!-- KMK v0.9.0 --> <string name="download_failed_http">The site refused the download (HTTP %1$d)</string>
+    <!-- KMK v0.9.0 --> <string name="download_failed_timeout">The site took too long to answer</string>
+    <!-- KMK v0.9.0 --> <string name="download_failed_offline">Couldn't reach the site. Check your connection.</string>
 </resources>

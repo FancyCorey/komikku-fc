@@ -68,6 +68,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
@@ -146,6 +147,11 @@ class Downloader(
         // KMK -->
         notifier.dismissPaused()
         // KMK <--
+        // KMK v0.9.0: without a usable download folder every chapter would fail one by one with "unexpected error"
+        if (!provider.isDownloadsDirAccessible()) {
+            stop(context.stringResource(KMR.strings.download_folder_unavailable))
+            return false
+        }
 
         val pending = queueState.value.filter { it.status != Download.State.DOWNLOADED }
         pending.forEach { if (it.status != Download.State.QUEUE) it.status = Download.State.QUEUE }
@@ -354,7 +360,12 @@ class Downloader(
         val mangaDir = provider.getMangaDir(/* SY --> */ download.manga.ogTitle /* SY <-- */, download.source).getOrElse { e ->
             download.status = Download.State.ERROR
             notifier.onError(
-                context.stringResource(MR.strings.download_notifier_unknown_error),
+                // KMK v0.9.0: the folder message is the app's own text
+                if (provider.isDownloadsDirAccessible()) {
+                    e.message ?: context.stringResource(MR.strings.download_notifier_unknown_error)
+                } else {
+                    context.stringResource(KMR.strings.download_folder_unavailable)
+                },
                 download.chapter.name,
                 download.manga.title,
                 download.manga.id,
@@ -469,7 +480,7 @@ class Downloader(
             logcat(LogPriority.ERROR, error)
             download.status = Download.State.ERROR
             notifier.onError(
-                context.stringResource(MR.strings.download_notifier_unknown_error),
+                DownloadFailureMessage.of(context, error),
                 download.chapter.name,
                 download.manga.title,
                 download.manga.id,
@@ -523,7 +534,7 @@ class Downloader(
             page.progress = 0
             page.status = Page.State.Error(e)
             notifier.onError(
-                context.stringResource(MR.strings.download_notifier_unknown_error),
+                DownloadFailureMessage.of(context, e),
                 download.chapter.name,
                 download.manga.title,
                 download.manga.id,

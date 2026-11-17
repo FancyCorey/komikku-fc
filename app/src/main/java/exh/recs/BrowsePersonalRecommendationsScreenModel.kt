@@ -3892,7 +3892,7 @@ class BrowsePersonalRecommendationsScreenModel(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    logcat(LogPriority.WARN, e) { "KMK For You: chapter count check for shown cards failed" }
+                    logcat(LogPriority.WARN) { "KMK For You: chapter count check for shown cards failed" }
                 }
             }
         }
