@@ -31,6 +31,21 @@ object NotificationHandler {
         )
     }
 
+    // KMK v0.9.0
+    /** Opens Data and storage with Storage location highlighted. */
+    internal fun openStorageLocationPendingActivity(context: Context): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            action = tachiyomi.core.common.Constants.OPEN_STORAGE_LOCATION_SETTINGS
+        }
+        return PendingIntent.getActivity(
+            context,
+            1,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     /**
      * Returns [PendingIntent] that starts a gallery activity
      *

@@ -147,9 +147,16 @@ class Downloader(
         // KMK -->
         notifier.dismissPaused()
         // KMK <--
+        // KMK v0.9.0: working folders of chapters that are no longer queued are removed
+        DownloadWorkDirs.keepOnly(context, queueState.value.map { it.chapter.id }.toSet())
         // KMK v0.9.0: without a usable download folder every chapter would fail one by one with "unexpected error"
         if (!provider.isDownloadsDirAccessible()) {
-            stop(context.stringResource(KMR.strings.download_folder_unavailable))
+            cancelDownloaderJob()
+            notifier.onWarning(
+                context.stringResource(KMR.strings.download_folder_unavailable),
+                contentIntent = NotificationHandler.openStorageLocationPendingActivity(context),
+            )
+            DownloadJob.stop(context)
             return false
         }
 
@@ -390,7 +397,11 @@ class Downloader(
             download.chapter.scanlator,
             download.chapter.url,
         )
-        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
+        // KMK v0.9.0: pages are written to the app's own storage while downloading and moved to the chosen folder once the
+        // chapter is complete. Every page used to look through the chapter folder in the chosen location two or three times,
+        // which on Android's folder access grows with each page (270 ms per page on the tablet, up to 4 s in long chapters).
+        val tmpDir = DownloadWorkDirs.forChapter(context, download.chapter.id)
+            ?: throw Exception(context.stringResource(MR.strings.storage_failed_to_create_download_directory))
 
         try {
             // If the page list already exists, start from the file
@@ -466,11 +477,14 @@ class Downloader(
             if (downloadPreferences.saveChaptersAsCBZ().get()) {
                 archiveChapter(mangaDir, chapterDirname, tmpDir)
             } else {
-                tmpDir.renameTo(chapterDirname)
+                // KMK v0.9.0: copy the finished chapter into the chosen folder, then give it its final name
+                val chapterDir = publishChapter(mangaDir, chapterDirname, tmpDir)
+                DiskUtil.createNoMediaFile(chapterDir, context)
             }
             cache.addChapter(chapterDirname, mangaDir, download.manga)
 
-            DiskUtil.createNoMediaFile(tmpDir, context)
+            // KMK v0.9.0
+            DownloadWorkDirs.delete(context, download.chapter.id)
 
             download.status = Download.State.DOWNLOADED
         } catch (error: Throwable) {
@@ -676,6 +690,32 @@ class Downloader(
         }
         return downloadedImagesCount == downloadPageCount
     }
+
+    // KMK v0.9.0 -->
+    /**
+     * Copies a finished chapter from the app's working folder into the chosen download folder under a temporary name, then
+     * renames it, so a half-copied chapter is never taken for a downloaded one. Files are copied a few at a time.
+     */
+    private suspend fun publishChapter(mangaDir: UniFile, dirname: String, workDir: UniFile): UniFile {
+        // a temporary folder left by an older version or an interrupted copy is started over
+        mangaDir.findFile(dirname + TMP_DIR_SUFFIX)?.delete()
+        val target = mangaDir.createDirectory(dirname + TMP_DIR_SUFFIX)
+            ?: throw Exception(context.stringResource(MR.strings.storage_failed_to_create_download_directory))
+        val files = workDir.listFiles().orEmpty().filter { it.isFile && it.name?.endsWith(".tmp") == false }
+        files.asFlow()
+            .flatMapMerge(concurrency = downloadPreferences.parallelPageLimit().get().coerceIn(1, 15)) { file ->
+                flow {
+                    val name = file.name ?: return@flow
+                    val out = target.createFile(name) ?: throw Exception("Failed to copy downloaded page")
+                    file.openInputStream().use { input -> out.openOutputStream().use { output -> input.copyTo(output) } }
+                    emit(Unit)
+                }.flowOn(Dispatchers.IO)
+            }
+            .collect {}
+        if (!target.renameTo(dirname)) throw Exception("Failed to finish downloaded chapter")
+        return target
+    }
+    // KMK <--
 
     /**
      * Archive the chapter pages as a CBZ.

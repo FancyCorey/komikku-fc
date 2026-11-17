@@ -785,6 +785,13 @@ class MainActivity : BaseActivity() {
                 navigator.push(SourceEvaluationScreen())
                 null
             }
+            // KMK v0.9.0: from the "can't open the download folder" notice
+            Constants.OPEN_STORAGE_LOCATION_SETTINGS -> {
+                navigator.popUntilRoot()
+                SearchableSettings.highlightKey = stringResource(MR.strings.pref_storage_location)
+                navigator.push(eu.kanade.presentation.more.settings.screen.SettingsDataScreen)
+                null
+            }
             Constants.OPEN_READER_SCHEDULE_SETTINGS -> {
                 navigator.popUntilRoot()
                 SearchableSettings.highlightKey = stringResource(KMR.strings.reading_schedule_configure)
