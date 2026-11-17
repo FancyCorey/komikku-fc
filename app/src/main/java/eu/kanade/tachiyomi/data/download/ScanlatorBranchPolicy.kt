@@ -9,8 +9,35 @@ import tachiyomi.domain.chapter.model.Chapter
  */
 object ScanlatorBranchPolicy {
 
-    /** A branch as the "From one scanlator" dialog shows it. */
-    data class Branch(val name: String, val unreadLeft: Int, val allLeft: Int)
+    /**
+     * A branch as the "From one scanlator" dialog shows it: what is left to download, unread or all, with the lowest and highest
+     * recognised chapter number of each, and whether it is the branch the user reads.
+     */
+    data class Branch(
+        val name: String,
+        val unreadLeft: Int,
+        val allLeft: Int,
+        val unreadRange: ClosedFloatingPointRange<Double>? = null,
+        val allRange: ClosedFloatingPointRange<Double>? = null,
+        val readByUser: Boolean = false,
+    ) {
+        fun left(unreadOnly: Boolean): Int = if (unreadOnly) unreadLeft else allLeft
+        fun range(unreadOnly: Boolean): ClosedFloatingPointRange<Double>? = if (unreadOnly) unreadRange else allRange
+    }
+
+    /** The dialog's order: the branch the user reads, then by chapters left (most first), branches with nothing left last. */
+    fun ordered(branches: List<Branch>, unreadOnly: Boolean): List<Branch> =
+        branches.sortedWith(
+            compareByDescending<Branch> { it.readByUser }
+                .thenByDescending { it.left(unreadOnly) > 0 }
+                .thenByDescending { it.left(unreadOnly) }
+                .thenBy { it.name.lowercase() },
+        )
+
+    private fun rangeOf(chapters: List<Chapter>): ClosedFloatingPointRange<Double>? {
+        val numbers = chapters.map { it.chapterNumber }.filter { it >= 0 }
+        return if (numbers.isEmpty()) null else numbers.min()..numbers.max()
+    }
 
     fun branchName(chapter: Chapter): String = chapter.scanlator?.trim().orEmpty()
 
@@ -41,11 +68,19 @@ object ScanlatorBranchPolicy {
     }
 
     /** The branches with what is left to download in each; [present] are downloaded or queued chapter ids. */
-    fun branches(all: Collection<Chapter>, present: Set<Long>): List<Branch> =
+    fun branches(all: Collection<Chapter>, present: Set<Long>, preferred: String? = null): List<Branch> =
         all.groupBy { branchName(it) }
             .map { (name, chapters) ->
                 val left = chapters.filter { it.id !in present }
-                Branch(name, unreadLeft = left.count { !it.read }, allLeft = left.size)
+                val unread = left.filter { !it.read }
+                Branch(
+                    name = name,
+                    unreadLeft = unread.size,
+                    allLeft = left.size,
+                    unreadRange = rangeOf(unread),
+                    allRange = rangeOf(left),
+                    readByUser = name == preferred,
+                )
             }
             .sortedBy { it.name.lowercase() }
 

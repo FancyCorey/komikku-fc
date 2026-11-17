@@ -85,9 +85,39 @@ class ScanlatorBranchPolicyTest {
         val all = listOf(v1, v2, v3, r1)
 
         val branches = ScanlatorBranchPolicy.branches(all, present = setOf(v3.id))
-        assertEquals(listOf(ScanlatorBranchPolicy.Branch("Reset", 1, 1), ScanlatorBranchPolicy.Branch("Vortex", 1, 2)), branches)
+        assertEquals(
+            listOf(Triple("Reset", 1, 1), Triple("Vortex", 1, 2)),
+            branches.map { Triple(it.name, it.unreadLeft, it.allLeft) },
+        )
         assertEquals(listOf(v2), ScanlatorBranchPolicy.chaptersOf("Vortex", all, setOf(v3.id), unreadOnly = true))
         assertEquals(listOf(v1, v2), ScanlatorBranchPolicy.chaptersOf("Vortex", all, setOf(v3.id), unreadOnly = false))
         assertTrue(ScanlatorBranchPolicy.hasSeveralBranches(all))
+    }
+
+    @Test
+    fun `the dialog lists the read scanlator first, then by chapters left, empty ones last`() {
+        val branches = listOf(
+            ScanlatorBranchPolicy.Branch("Alpha", 0, 3),
+            ScanlatorBranchPolicy.Branch("Delta", 26, 26),
+            ScanlatorBranchPolicy.Branch("Vortex", 0, 0, readByUser = true),
+            ScanlatorBranchPolicy.Branch("Reset", 9, 9),
+        )
+        assertEquals(
+            listOf("Vortex", "Delta", "Reset", "Alpha"),
+            ScanlatorBranchPolicy.ordered(branches, unreadOnly = true).map { it.name },
+        )
+        assertEquals(
+            listOf("Vortex", "Delta", "Reset", "Alpha"),
+            ScanlatorBranchPolicy.ordered(branches, unreadOnly = false).map { it.name },
+        )
+    }
+
+    @Test
+    fun `each scanlator shows the chapter range left`() {
+        val all = listOf(ch(89.0, "Delta"), ch(114.0, "Delta"), ch(-1.0, "Delta"), ch(1.0, "Delta", read = true))
+        val delta = ScanlatorBranchPolicy.branches(all, emptySet(), preferred = "Vortex").single()
+        assertEquals(89.0..114.0, delta.unreadRange)
+        assertEquals(1.0..114.0, delta.allRange)
+        assertFalse(delta.readByUser)
     }
 }

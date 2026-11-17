@@ -523,4 +523,21 @@
         <item quantity="one">%d to download</item>
         <item quantity="other">%d to download</item>
     </plurals>
+    <!-- KMK v0.9.0 -->
+    <plurals name="download_from_scanlator_unread_left">
+        <item quantity="one">%d unread</item>
+        <item quantity="other">%d unread</item>
+    </plurals>
+    <plurals name="download_from_scanlator_button">
+        <item quantity="one">Download %d</item>
+        <item quantity="other">Download %d</item>
+    </plurals>
+    <plurals name="download_queued_from_scanlator">
+        <item quantity="one">Queued %1$d chapter from %2$s</item>
+        <item quantity="other">Queued %1$d chapters from %2$s</item>
+    </plurals>
+    <plurals name="download_queued_one_copy">
+        <item quantity="one">Queued %d chapter, one copy of each</item>
+        <item quantity="other">Queued %d chapters, one copy of each</item>
+    </plurals>
 </resources>

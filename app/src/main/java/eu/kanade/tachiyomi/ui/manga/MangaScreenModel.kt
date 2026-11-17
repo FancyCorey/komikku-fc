@@ -115,6 +115,7 @@ import logcat.LogPriority
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.manga.model.toDomainManga
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.TriState
@@ -1524,6 +1525,16 @@ class MangaScreenModel(
             if (chaptersToDownload.isNotEmpty()) {
                 startDownload(chaptersToDownload, false)
             }
+            // the one-copy rule is said when it left copies out
+            if (deduplicated.size < candidates.size && chaptersToDownload.isNotEmpty()) {
+                snackbarHostState.showSnackbar(
+                    context.pluralStringResource(
+                        KMR.plurals.download_queued_one_copy,
+                        chaptersToDownload.size,
+                        chaptersToDownload.size,
+                    ),
+                )
+            }
         }
         // KMK <--
     }
@@ -1552,9 +1563,9 @@ class MangaScreenModel(
     private fun openDownloadFromScanlator() {
         screenModelScope.launchIO {
             val all = allChapters.orEmpty().map { it.chapter }
-            val branches = eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.branches(all, presentChapterIds())
-            if (branches.size < 2) return@launchIO
             val preferred = eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.preferredBranch(all, readAtByChapter())
+            val branches = eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.branches(all, presentChapterIds(), preferred)
+            if (branches.size < 2) return@launchIO
             updateSuccessState {
                 it.copy(dialog = Dialog.DownloadFromScanlator(branches, preferred?.takeIf { name -> branches.any { b -> b.name == name } }))
             }
@@ -1574,6 +1585,14 @@ class MangaScreenModel(
             val others = successState?.availableScanlators.orEmpty().filterTo(HashSet()) { it.trim() != branch }
             setExcludedScanlators(others)
         }
+        // what was done, in one line
+        val name = branch.ifBlank { context.stringResource(KMR.strings.download_from_scanlator_unnamed) }
+        val message = listOfNotNull(
+            context.pluralStringResource(KMR.plurals.download_queued_from_scanlator, chapters.size, chapters.size, name)
+                .takeIf { chapters.isNotEmpty() },
+            context.stringResource(KMR.strings.download_showing_only_scanlator, name).takeIf { useOnly },
+        ).joinToString(" · ")
+        if (message.isNotEmpty()) screenModelScope.launch { snackbarHostState.showSnackbar(message) }
     }
     // KMK <--
 

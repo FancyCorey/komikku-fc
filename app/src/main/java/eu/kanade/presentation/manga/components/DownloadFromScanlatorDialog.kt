@@ -13,6 +13,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -37,7 +39,10 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 // KMK v0.9.0 -->
-/** Download one scanlator's chapters of a manga that has several, and optionally keep to that scanlator. */
+/**
+ * Download one scanlator's chapters of a manga that has several, and optionally keep to that scanlator. The scanlator the
+ * user reads comes first, then the others by what is left; the button says what it will do.
+ */
 @Composable
 fun DownloadFromScanlatorDialog(
     branches: List<ScanlatorBranchPolicy.Branch>,
@@ -45,13 +50,16 @@ fun DownloadFromScanlatorDialog(
     onDismissRequest: () -> Unit,
     onDownload: (branch: String, unreadOnly: Boolean, useOnly: Boolean) -> Unit,
 ) {
-    var selected by remember {
-        mutableStateOf(preselected ?: branches.firstOrNull { it.unreadLeft > 0 }?.name ?: branches.first().name)
-    }
     var unreadOnly by remember { mutableStateOf(true) }
+    var selected by remember {
+        mutableStateOf(preselected ?: ScanlatorBranchPolicy.ordered(branches, unreadOnly = true).first().name)
+    }
     var useOnly by remember { mutableStateOf(false) }
+    val ordered = ScanlatorBranchPolicy.ordered(branches, unreadOnly)
     val chosen = branches.firstOrNull { it.name == selected }
-    val left = chosen?.let { if (unreadOnly) it.unreadLeft else it.allLeft } ?: 0
+    val left = chosen?.left(unreadOnly) ?: 0
+    val unnamed = stringResource(KMR.strings.download_from_scanlator_unnamed)
+    fun display(name: String) = name.ifBlank { unnamed }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -70,33 +78,24 @@ fun DownloadFromScanlatorDialog(
                         shape = SegmentedButtonDefaults.itemShape(1, 2),
                     ) { Text(stringResource(KMR.strings.download_from_scanlator_all)) }
                 }
-                LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                    items(branches, key = { it.name }) { branch ->
-                        val count = if (unreadOnly) branch.unreadLeft else branch.allLeft
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .selectable(selected = branch.name == selected, role = Role.RadioButton) {
-                                    selected = branch.name
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = branch.name == selected, onClick = null)
-                            Column(Modifier.padding(start = MaterialTheme.padding.small)) {
-                                Text(branch.name.ifBlank { stringResource(KMR.strings.download_from_scanlator_unnamed) })
-                                Text(
-                                    text = if (count > 0) {
-                                        pluralStringResource(KMR.plurals.download_from_scanlator_left, count, count)
-                                    } else {
-                                        stringResource(KMR.strings.download_from_scanlator_none)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(ordered, key = { it.name }) { branch ->
+                        BranchRow(
+                            branch = branch,
+                            name = display(branch.name),
+                            unreadOnly = unreadOnly,
+                            selected = branch.name == selected,
+                            onSelect = { selected = branch.name },
+                        )
+                        if (branch.readByUser && ordered.size > 1) HorizontalDivider()
                     }
+                }
+                if (chosen != null && left == 0) {
+                    Text(
+                        text = stringResource(KMR.strings.download_from_scanlator_up_to_date_hint, display(chosen.name)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Row(
                     Modifier
@@ -106,20 +105,77 @@ fun DownloadFromScanlatorDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(checked = useOnly, onCheckedChange = null)
-                    Text(
-                        stringResource(KMR.strings.download_from_scanlator_only),
-                        Modifier.padding(start = MaterialTheme.padding.small),
-                    )
+                    Column(Modifier.padding(start = MaterialTheme.padding.small)) {
+                        Text(stringResource(KMR.strings.download_from_scanlator_only_named, display(selected)))
+                        Text(
+                            text = stringResource(KMR.strings.download_from_scanlator_only_summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
-            // with nothing left to download the button can still apply "Use only this scanlator"
             TextButton(onClick = { onDownload(selected, unreadOnly, useOnly) }, enabled = left > 0 || useOnly) {
-                Text(stringResource(MR.strings.action_download))
+                Text(
+                    when {
+                        left > 0 -> pluralStringResource(KMR.plurals.download_from_scanlator_button, left, left)
+                        useOnly -> stringResource(KMR.strings.download_from_scanlator_use_only, display(selected))
+                        else -> stringResource(MR.strings.action_download)
+                    },
+                )
             }
         },
         dismissButton = { TextButton(onClick = onDismissRequest) { Text(stringResource(MR.strings.action_cancel)) } },
     )
+}
+
+@Composable
+private fun BranchRow(
+    branch: ScanlatorBranchPolicy.Branch,
+    name: String,
+    unreadOnly: Boolean,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    val left = branch.left(unreadOnly)
+    val range = branch.range(unreadOnly)
+    val detail = if (left == 0) {
+        stringResource(KMR.strings.download_from_scanlator_up_to_date)
+    } else {
+        listOfNotNull(
+            if (unreadOnly) {
+                pluralStringResource(KMR.plurals.download_from_scanlator_unread_left, left, left)
+            } else {
+                pluralStringResource(KMR.plurals.download_from_scanlator_left, left, left)
+            },
+            range?.let { stringResource(KMR.strings.download_from_scanlator_range, formatChapterNumber(it.start), formatChapterNumber(it.endInclusive)) },
+        ).joinToString(" · ")
+    }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(Modifier.weight(1f).padding(start = MaterialTheme.padding.small)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, color = if (left == 0 && !branch.readByUser) muted else MaterialTheme.colorScheme.onSurface)
+                if (branch.readByUser) {
+                    Text(
+                        text = stringResource(KMR.strings.download_from_scanlator_you_read),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = MaterialTheme.padding.small),
+                    )
+                }
+            }
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = muted)
+        }
+    }
 }
 // KMK <--

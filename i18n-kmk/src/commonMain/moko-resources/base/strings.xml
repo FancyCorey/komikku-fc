@@ -2064,4 +2064,12 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="download_from_scanlator_only">Use only this scanlator for this manga</string>
     <!-- KMK v0.9.0 --> <string name="pref_download_one_copy">Download one copy of each chapter</string>
     <!-- KMK v0.9.0 --> <string name="pref_download_one_copy_summary">When a series has several scanlators, download each chapter number once, from the scanlator you read most recently</string>
+    <!-- KMK v0.9.0 --> <string name="download_from_scanlator_up_to_date">Up to date</string>
+    <!-- KMK v0.9.0 --> <string name="download_from_scanlator_up_to_date_hint">You're up to date on %1$s. Pick another scanlator or switch to All.</string>
+    <!-- KMK v0.9.0 --> <string name="download_from_scanlator_range">Ch. %1$s–%2$s</string>
+    <!-- KMK v0.9.0 --> <string name="download_from_scanlator_you_read">You read this</string>
+    <!-- KMK v0.9.0 --> <string name="download_from_scanlator_only_named">Use only %1$s for this manga</string>
+    <!-- KMK v0.9.0 --> <string name="download_from_scanlator_only_summary">Hides the other scanlators' chapters. Undo in Filter.</string>
+    <!-- KMK v0.9.0 --> <string name="download_from_scanlator_use_only">Use %1$s only</string>
+    <!-- KMK v0.9.0 --> <string name="download_showing_only_scanlator">Showing only %1$s</string>
 </resources>
