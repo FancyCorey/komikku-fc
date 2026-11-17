@@ -540,4 +540,17 @@
         <item quantity="one">Queued %d chapter, one copy of each</item>
         <item quantity="other">Queued %d chapters, one copy of each</item>
     </plurals>
+    <!-- KMK v0.9.0 -->
+    <plurals name="download_from_scanlator_more_below">
+        <item quantity="one">%d more below</item>
+        <item quantity="other">%d more below</item>
+    </plurals>
+    <plurals name="download_from_scanlator_outcome_switch">
+        <item quantity="one">Downloads %1$d chapter from %2$s and shows only %2$s.</item>
+        <item quantity="other">Downloads %1$d chapters from %2$s and shows only %2$s.</item>
+    </plurals>
+    <plurals name="download_from_scanlator_outcome_show_all">
+        <item quantity="one">Downloads %1$d chapter from %2$s and shows all scanlators again.</item>
+        <item quantity="other">Downloads %1$d chapters from %2$s and shows all scanlators again.</item>
+    </plurals>
 </resources>

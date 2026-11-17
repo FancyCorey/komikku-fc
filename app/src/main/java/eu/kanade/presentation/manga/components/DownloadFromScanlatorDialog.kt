@@ -5,15 +5,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
@@ -22,6 +27,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +68,17 @@ fun DownloadFromScanlatorDialog(
     val left = chosen?.left(unreadOnly) ?: 0
     val unnamed = stringResource(KMR.strings.download_from_scanlator_unnamed)
     fun display(name: String) = name.ifBlank { unnamed }
+    // the filter changes when the box differs from what the manga shows now
+    val changesFilter = if (useOnly) onlyBranch != selected else onlyBranch != null
+    val listState = rememberLazyListState()
+    // scanlators below the list's last whole row, said in words instead of a row cut in half
+    val moreBelow by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val lastWhole = info.visibleItemsInfo.lastOrNull { it.offset + it.size <= info.viewportEndOffset }?.index ?: -1
+            (info.totalItemsCount - 1 - lastWhole).coerceAtLeast(0)
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -87,7 +104,8 @@ fun DownloadFromScanlatorDialog(
                         shape = SegmentedButtonDefaults.itemShape(1, 2),
                     ) { Text(stringResource(KMR.strings.download_from_scanlator_all)) }
                 }
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                // whole rows only: the height is a number of rows, each row has a fixed height
+                LazyColumn(Modifier.heightIn(max = ROW_HEIGHT * VISIBLE_ROWS + 1.dp), state = listState) {
                     items(ordered, key = { it.name }) { branch ->
                         BranchRow(
                             branch = branch,
@@ -99,13 +117,21 @@ fun DownloadFromScanlatorDialog(
                         if (branch.readByUser && ordered.size > 1) HorizontalDivider()
                     }
                 }
-                if (chosen != null && left == 0) {
-                    Text(
-                        text = stringResource(KMR.strings.download_from_scanlator_up_to_date_hint, display(chosen.name)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (moreBelow > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Outlined.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = pluralStringResource(KMR.plurals.download_from_scanlator_more_below, moreBelow, moreBelow),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
+                HorizontalDivider()
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -123,11 +149,23 @@ fun DownloadFromScanlatorDialog(
                         )
                     }
                 }
+                // one line, right above the buttons, for what the button does beyond its label, or why it can't
+                val outcome = when {
+                    chosen == null -> null
+                    left > 0 && changesFilter && useOnly ->
+                        pluralStringResource(KMR.plurals.download_from_scanlator_outcome_switch, left, left, display(selected))
+                    left > 0 && changesFilter ->
+                        pluralStringResource(KMR.plurals.download_from_scanlator_outcome_show_all, left, left, display(selected))
+                    left == 0 && !changesFilter ->
+                        stringResource(KMR.strings.download_from_scanlator_up_to_date_hint, display(chosen.name))
+                    else -> null
+                }
+                outcome?.let {
+                    Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         },
         confirmButton = {
-            // the filter changes when the box differs from what the manga shows now
-            val changesFilter = if (useOnly) onlyBranch != selected else onlyBranch != null
             TextButton(onClick = { onDownload(selected, unreadOnly, useOnly) }, enabled = left > 0 || changesFilter) {
                 Text(
                     when {
@@ -169,14 +207,20 @@ private fun BranchRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
+            .height(ROW_HEIGHT)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
         Column(Modifier.weight(1f).padding(start = MaterialTheme.padding.small)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, color = if (left == 0 && !branch.readByUser) muted else MaterialTheme.colorScheme.onSurface)
+                Text(
+                    name,
+                    color = if (left == 0 && !branch.readByUser) muted else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
                 if (branch.readByUser) {
                     Text(
                         text = stringResource(KMR.strings.download_from_scanlator_you_read),
@@ -186,8 +230,11 @@ private fun BranchRow(
                     )
                 }
             }
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = muted)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1)
         }
     }
 }
+
+private val ROW_HEIGHT = 60.dp
+private const val VISIBLE_ROWS = 5
 // KMK <--
