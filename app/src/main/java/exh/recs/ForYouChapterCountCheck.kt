@@ -18,6 +18,18 @@ internal object ForYouChapterCountCheck {
      */
     const val MAX_CHECKS_ALL_SHOWN = 200
 
+    /**
+     * KMK v0.9.0: right after a refresh only the first cards of each row are checked (about what fits on screen); the cards
+     * further along are checked when they are scrolled into view, so a refresh no longer loads chapter lists nobody looks at.
+     */
+    const val FIRST_CARDS_PER_ROW = 8
+
+    /** Cards that came into view are collected this long, then checked together. */
+    const val SHOWN_CARD_BATCH_MS = 400L
+
+    fun firstCards(rows: List<List<tachiyomi.domain.manga.model.Manga>>): List<List<tachiyomi.domain.manga.model.Manga>> =
+        rows.map { it.take(FIRST_CARDS_PER_ROW) }
+
     /** Provisional: chapter lists loaded at the same time. */
     const val CONCURRENT_CHECKS = 3
 

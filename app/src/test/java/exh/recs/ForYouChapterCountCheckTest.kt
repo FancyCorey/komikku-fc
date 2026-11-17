@@ -41,5 +41,13 @@ class ForYouChapterCountCheckTest {
         assertEquals(ForYouChapterCountCheck.MAX_CHECKS_PER_REFRESH, picked.size)
         assertTrue(picked.take(10).all { it % 100 == 1L }, "every row's first pick comes first")
     }
+
+    // KMK v0.9.0
+    @Test
+    fun `after a refresh only the first cards of each row are checked`() {
+        fun row(n: Int) = (1..n).map { tachiyomi.domain.manga.model.Manga.create().copy(id = it.toLong()) }
+        val first = ForYouChapterCountCheck.firstCards(listOf(row(30), row(3)))
+        assertEquals(listOf(ForYouChapterCountCheck.FIRST_CARDS_PER_ROW, 3), first.map { it.size })
+        assertEquals(1L, first[0].first().id)
+    }
 }
-// KMK <--

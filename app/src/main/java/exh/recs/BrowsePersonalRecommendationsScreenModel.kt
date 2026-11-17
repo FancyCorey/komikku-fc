@@ -1195,9 +1195,18 @@ class BrowsePersonalRecommendationsScreenModel(
                             // 13 finished within 6 s). The limit adapts (ForYouSourceDeadlinePolicy), so a slow network is
                             // not cut off. The search runs as a child of this worker so waiting can stop even when the
                             // source is stuck in a call that ignores cancellation; its late result is dropped.
+                            // KMK v0.9.0: one detail-page allowance for this source's whole search; the slot is given back
+                            // while its detail pages load
+                            val enrichmentBudget = EnrichmentBudget(
+                                limit = RecommendationEnrichmentCapPolicy.forSource(
+                                    sourcePreferences.recommendationEnrichmentCap().get(),
+                                    isBoosted = source.id in boostedSourceIds,
+                                ),
+                                slot = slots,
+                            )
                             val running = this@launch.async {
                                 // KMK v0.8.24: one pool per source search, only when looser matches are on
-                                withContext(if (looserMatchesEnabled) LooserCandidatePool() else EmptyCoroutineContext) {
+                                withContext(enrichmentBudget + if (looserMatchesEnabled) LooserCandidatePool() else EmptyCoroutineContext) {
                                     withLooserMatches(scoringProfile, aliasMap) {
                                         searchSource(
                                             source, queryKey, fingerprint, topTags, scoringProfile, aliasMap, aliasCandidates,
@@ -1225,15 +1234,20 @@ class BrowsePersonalRecommendationsScreenModel(
                             // Waiting is measured in check intervals, so it follows the coroutine clock (also in tests).
                             var waitedMs = 0L
                             var outcome: SourceSearchOutcome? = null
-                            while (outcome == null) {
-                                outcome = withTimeoutOrNull(ForYouSourceDeadlinePolicy.CHECK_INTERVAL_MS) { running.await() }
-                                if (outcome == null) {
-                                    waitedMs += ForYouSourceDeadlinePolicy.CHECK_INTERVAL_MS
-                                    val limitMs = sourceDeadline.limitMs()
-                                    if (waitedMs >= limitMs) outcome = ForYouSourceDeadline.timedOut(running, source, limitMs)
-                                } else {
-                                    sourceDeadline.recordFinished(waitedMs)
+                            try {
+                                while (outcome == null) {
+                                    outcome = withTimeoutOrNull(ForYouSourceDeadlinePolicy.CHECK_INTERVAL_MS) { running.await() }
+                                    if (outcome == null) {
+                                        waitedMs += ForYouSourceDeadlinePolicy.CHECK_INTERVAL_MS
+                                        val limitMs = sourceDeadline.limitMs()
+                                        if (waitedMs >= limitMs) outcome = ForYouSourceDeadline.timedOut(running, source, limitMs)
+                                    } else {
+                                        sourceDeadline.recordFinished(waitedMs)
+                                    }
                                 }
+                            } finally {
+                                // KMK v0.9.0: this worker must hold its slot again before withPermit lets it go
+                                withContext(kotlinx.coroutines.NonCancellable) { enrichmentBudget.reclaim() }
                             }
                             outcomeChannel.send(outcome)
                         }
@@ -3703,6 +3717,8 @@ class BrowsePersonalRecommendationsScreenModel(
     @Composable
     fun getManga(initialManga: Manga): androidx.compose.runtime.State<Manga> {
         return produceState(initialValue = initialManga) {
+            // KMK v0.9.0: a card is only composed when it is on screen
+            onCardShown(initialManga)
             getMangaInteractor.subscribe(initialManga.url, initialManga.source)
                 .filterNotNull()
                 .collect { value = it }
@@ -3847,11 +3863,54 @@ class BrowsePersonalRecommendationsScreenModel(
         val rows = shown.sourceOrder.mapNotNull { source ->
             (shown.items[source] as? PersonalRecommendationResult.Success)?.result?.map { it.manga }
         }
-        val local = getChapterCounts.await(rows.flatten().map { it.id }.filter { it > 0 })
-        chapterCountChecker.checkShown(rows, local, limit) { counts ->
+        // KMK v0.9.0: only the first cards of each row now; the rest are checked as they are scrolled into view
+        val first = ForYouChapterCountCheck.firstCards(rows)
+        val local = getChapterCounts.await(first.flatten().map { it.id }.filter { it > 0 })
+        first.flatten().forEach { shownCardCheckRequested.add(it.id) }
+        chapterCountChecker.checkShown(first, local, limit) { counts ->
             removeTooShort(refreshGeneration, minChapterCount, counts)
         }
     }
+
+    // KMK v0.9.0 -->
+    private val shownCardCheckRequested: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val shownCards = Channel<Manga>(Channel.UNLIMITED)
+    private val shownCardWorker by lazy {
+        screenModelScope.launch(effectiveSearchDispatcher) {
+            while (isActive) {
+                val batch = mutableListOf(shownCards.receive())
+                kotlinx.coroutines.delay(ForYouChapterCountCheck.SHOWN_CARD_BATCH_MS)
+                while (true) batch += shownCards.tryReceive().getOrNull() ?: break
+                try {
+                    val minChapterCount = minChapterCount()
+                    if (minChapterCount <= 0) continue
+                    val known = knownChapterCounts(batch.map { it.id })
+                    removeTooShort(mutableState.value.resultGeneration, minChapterCount, known)
+                    chapterCountChecker.check(batch.filter { it.id !in known }) { counts ->
+                        removeTooShort(mutableState.value.resultGeneration, minChapterCount, counts)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logcat(LogPriority.WARN, e) { "KMK For You: chapter count check for shown cards failed" }
+                }
+            }
+        }
+    }
+
+    /** A card came into view: its chapter count is checked once if a minimum chapter count is set. */
+    private fun onCardShown(manga: Manga) {
+        if (manga.id <= 0 || minChapterCount() <= 0) return
+        // while saving data only the first picks are checked (ForYouChapterCountCheck.MAX_CHECKS_PER_REFRESH)
+        val saving = ForYouDataSavingPolicy.isActive(
+            ForYouDataSaving.resolve(sourcePreferences.recommendationDataSaving().get()),
+            isNetworkConstrained(),
+        )
+        if (saving || !shownCardCheckRequested.add(manga.id)) return
+        shownCardWorker
+        shownCards.trySend(manga)
+    }
+    // KMK <--
 
     private fun removeTooShort(refreshGeneration: Long, minChapterCount: Int, counts: Map<Long, Long>) {
         val tooShort = counts.filterValues { it < minChapterCount }.keys
