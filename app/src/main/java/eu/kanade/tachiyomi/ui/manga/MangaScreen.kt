@@ -697,6 +697,7 @@ class MangaScreen(
                 eu.kanade.presentation.manga.components.DownloadFromScanlatorDialog(
                     branches = dialog.branches,
                     preselected = dialog.preselected,
+                    onlyBranch = dialog.onlyBranch,
                     onDismissRequest = onDismissRequest,
                     onDownload = screenModel::downloadFromScanlator,
                 )

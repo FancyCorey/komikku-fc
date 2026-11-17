@@ -1560,39 +1560,95 @@ class MangaScreenModel(
         return eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.oneCopyPerNumber(candidates, all, presentChapterIds(), preferred)
     }
 
+    /**
+     * Every chapter of the manga, also the scanlators hidden by the scanlator filter, with the ids already downloaded or
+     * queued. The screen's own list holds only what the filter shows, so after "Use only X" the dialog saw a single scanlator
+     * and did not open. A merged entry keeps the screen's list.
+     */
+    private suspend fun allBranchChapters(): Pair<List<Chapter>, Set<Long>> {
+        val state = successState ?: return emptyList<Chapter>() to emptySet()
+        val shown = allChapters.orEmpty()
+        if (state.manga.source == MERGED_SOURCE_ID) return shown.map { it.chapter } to presentChapterIds()
+        val all = try {
+            Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(mangaId, applyFilter = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            shown.map { it.chapter }
+        }
+        val shownIds = shown.mapTo(HashSet()) { it.chapter.id }
+        val present = presentChapterIds() + all.filter { it.id !in shownIds }.filter { chapter ->
+            downloadManager.getQueuedDownloadOrNull(chapter.id) != null ||
+                downloadManager.isChapterDownloaded(
+                    chapter.name,
+                    chapter.scanlator,
+                    chapter.url,
+                    state.manga.ogTitle,
+                    state.manga.source,
+                )
+        }.map { it.id }
+        return all to present
+    }
+
+    /** The one scanlator the filter shows, when it shows exactly one. */
+    private fun onlyShownBranch(): String? {
+        val state = successState ?: return null
+        val shown = state.availableScanlators.filterNot { it in state.excludedScanlators }
+        return shown.singleOrNull()?.trim()?.takeIf { state.excludedScanlators.isNotEmpty() }
+    }
+
     private fun openDownloadFromScanlator() {
         screenModelScope.launchIO {
-            val all = allChapters.orEmpty().map { it.chapter }
+            val (all, present) = allBranchChapters()
             val preferred = eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.preferredBranch(all, readAtByChapter())
-            val branches = eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.branches(all, presentChapterIds(), preferred)
+            val branches = eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.branches(all, present, preferred)
             if (branches.size < 2) return@launchIO
+            val only = onlyShownBranch()
             updateSuccessState {
-                it.copy(dialog = Dialog.DownloadFromScanlator(branches, preferred?.takeIf { name -> branches.any { b -> b.name == name } }))
+                it.copy(
+                    dialog = Dialog.DownloadFromScanlator(
+                        branches = branches,
+                        preselected = (only ?: preferred)?.takeIf { name -> branches.any { b -> b.name == name } },
+                        onlyBranch = only,
+                    ),
+                )
             }
         }
     }
 
-    /** Downloads [branch]'s chapters; with [useOnly] the scanlator filter shows only that branch from now on. */
+    /**
+     * Downloads [branch]'s chapters. [useOnly] shows only that scanlator from now on; unticking it while the manga showed only
+     * one scanlator shows them all again.
+     */
     fun downloadFromScanlator(branch: String, unreadOnly: Boolean, useOnly: Boolean) {
         dismissDialog()
         val manga = successState?.manga ?: return
-        val all = allChapters.orEmpty().map { it.chapter }
-        val chapters = eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy
-            .chaptersOf(branch, all, presentChapterIds(), unreadOnly)
-            .sortedWith(getChapterSort(manga, sortDescending = false))
-        if (chapters.isNotEmpty()) startDownload(chapters, false)
-        if (useOnly) {
-            val others = successState?.availableScanlators.orEmpty().filterTo(HashSet()) { it.trim() != branch }
-            setExcludedScanlators(others)
+        val wasOnly = onlyShownBranch()
+        screenModelScope.launchIO {
+            val (all, present) = allBranchChapters()
+            val chapters = eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy
+                .chaptersOf(branch, all, present, unreadOnly)
+                .sortedWith(getChapterSort(manga, sortDescending = false))
+            if (chapters.isNotEmpty()) startDownload(chapters, false)
+            val showAll = !useOnly && wasOnly != null
+            when {
+                useOnly && wasOnly != branch -> {
+                    val others = all.mapTo(HashSet()) { it.scanlator.orEmpty() }
+                        .filterTo(HashSet()) { it.isNotBlank() && it.trim() != branch }
+                    setExcludedScanlators(others)
+                }
+                showAll -> setExcludedScanlators(emptySet())
+            }
+            // what was done, in one line
+            val name = branch.ifBlank { context.stringResource(KMR.strings.download_from_scanlator_unnamed) }
+            val message = listOfNotNull(
+                context.pluralStringResource(KMR.plurals.download_queued_from_scanlator, chapters.size, chapters.size, name)
+                    .takeIf { chapters.isNotEmpty() },
+                context.stringResource(KMR.strings.download_showing_only_scanlator, name).takeIf { useOnly && wasOnly != branch },
+                context.stringResource(KMR.strings.download_showing_all_scanlators).takeIf { showAll },
+            ).joinToString(" · ")
+            if (message.isNotEmpty()) snackbarHostState.showSnackbar(message)
         }
-        // what was done, in one line
-        val name = branch.ifBlank { context.stringResource(KMR.strings.download_from_scanlator_unnamed) }
-        val message = listOfNotNull(
-            context.pluralStringResource(KMR.plurals.download_queued_from_scanlator, chapters.size, chapters.size, name)
-                .takeIf { chapters.isNotEmpty() },
-            context.stringResource(KMR.strings.download_showing_only_scanlator, name).takeIf { useOnly },
-        ).joinToString(" · ")
-        if (message.isNotEmpty()) screenModelScope.launch { snackbarHostState.showSnackbar(message) }
     }
     // KMK <--
 
@@ -2279,6 +2335,8 @@ class MangaScreenModel(
         data class DownloadFromScanlator(
             val branches: List<eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.Branch>,
             val preselected: String?,
+            // the one scanlator the filter shows now, if any
+            val onlyBranch: String? = null,
         ) : Dialog
 
         data object SettingsSheet : Dialog

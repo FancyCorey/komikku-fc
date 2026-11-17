@@ -47,6 +47,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 fun DownloadFromScanlatorDialog(
     branches: List<ScanlatorBranchPolicy.Branch>,
     preselected: String?,
+    onlyBranch: String?,
     onDismissRequest: () -> Unit,
     onDownload: (branch: String, unreadOnly: Boolean, useOnly: Boolean) -> Unit,
 ) {
@@ -54,7 +55,8 @@ fun DownloadFromScanlatorDialog(
     var selected by remember {
         mutableStateOf(preselected ?: ScanlatorBranchPolicy.ordered(branches, unreadOnly = true).first().name)
     }
-    var useOnly by remember { mutableStateOf(false) }
+    // ticked when the manga already shows only one scanlator; unticking it shows them all again
+    var useOnly by remember { mutableStateOf(onlyBranch != null) }
     val ordered = ScanlatorBranchPolicy.ordered(branches, unreadOnly)
     val chosen = branches.firstOrNull { it.name == selected }
     val left = chosen?.left(unreadOnly) ?: 0
@@ -66,6 +68,13 @@ fun DownloadFromScanlatorDialog(
         title = { Text(stringResource(KMR.strings.download_from_scanlator_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                if (onlyBranch != null) {
+                    Text(
+                        text = stringResource(KMR.strings.download_from_scanlator_showing_only, display(onlyBranch)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = unreadOnly,
@@ -117,11 +126,14 @@ fun DownloadFromScanlatorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onDownload(selected, unreadOnly, useOnly) }, enabled = left > 0 || useOnly) {
+            // the filter changes when the box differs from what the manga shows now
+            val changesFilter = if (useOnly) onlyBranch != selected else onlyBranch != null
+            TextButton(onClick = { onDownload(selected, unreadOnly, useOnly) }, enabled = left > 0 || changesFilter) {
                 Text(
                     when {
                         left > 0 -> pluralStringResource(KMR.plurals.download_from_scanlator_button, left, left)
-                        useOnly -> stringResource(KMR.strings.download_from_scanlator_use_only, display(selected))
+                        changesFilter && useOnly -> stringResource(KMR.strings.download_from_scanlator_use_only, display(selected))
+                        changesFilter -> stringResource(KMR.strings.download_from_scanlator_show_all)
                         else -> stringResource(MR.strings.action_download)
                     },
                 )
