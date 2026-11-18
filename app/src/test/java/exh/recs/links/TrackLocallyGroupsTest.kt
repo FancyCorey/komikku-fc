@@ -46,6 +46,7 @@ class TrackLocallyGroupsTest {
         members: Map<Pair<Long, String>, Manga> = emptyMap(),
         rejected: List<CrossSourceIdentityPair> = emptyList(),
         works: Map<Pair<Long, String>, LocalTrackedWork> = emptyMap(),
+        rated: List<Pair<Long, String>> = emptyList(),
     ): GroupMatchFinder {
         val reader = mockk<GetCrossSourceMangaLinks>()
         coEvery { reader.awaitAll() } returns links
@@ -58,7 +59,11 @@ class TrackLocallyGroupsTest {
         coEvery { tracker.getWork(any()) } answers { works.values.firstOrNull { it.id == firstArg<String>() } }
         val confirmations = mockk<GroupJoinConfirmations>()
         coEvery { confirmations.rejectedAmong(any(), any()) } returns rejected
-        return GroupMatchFinder(reader, primaries, repo, tracker, lazy { confirmations })
+        val tastes = mockk<tachiyomi.domain.taste.interactor.GetMangaTaste>()
+        coEvery { tastes.awaitAll() } returns rated.map { (source, url) ->
+            tachiyomi.domain.taste.model.MangaTaste(0L, source, url, "t", 1, 0L, 0L)
+        }
+        return GroupMatchFinder(reader, primaries, repo, tracker, lazy { confirmations }, lazy { tastes })
     }
 
     private fun work(id: String) = LocalTrackedWork(
@@ -88,6 +93,17 @@ class TrackLocallyGroupsTest {
 
         assertEquals(setOf("g1", "g2"), matches.exact.map { it.groupId }.toSet())
         assertNull(matches.preselected)
+    }
+
+    @Test
+    fun `of several groups with the name, the one on the rated lists comes first and says so`() = runTest {
+        val matches = finder(
+            links = listOf(link("big", 1L, "/a", "Hero"), link("big", 2L, "/b", "Hero"), link("rated", 3L, "/c", "Hero")),
+            rated = listOf(3L to "/c"),
+        ).find(manga(9L, "/x", "Hero"))!!
+
+        assertEquals(listOf("rated", "big"), matches.exact.map { it.groupId })
+        assertEquals(listOf(1, 0), matches.exact.map { it.ratedVersions })
     }
 
     @Test

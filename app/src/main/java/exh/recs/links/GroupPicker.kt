@@ -55,6 +55,11 @@ internal fun GroupPickerDialog(
     // null means Track on its own
     var selected by remember(matches) { mutableStateOf(matches.preselected) }
     val chosen = matches.all.firstOrNull { it.groupId == selected }
+    // names used by more than one group: those rows say whether the group is on the rated lists, to tell them apart
+    val repeatedNames = remember(matches) {
+        matches.all.groupingBy { LibraryGroupSuggestionPlanner.normalize(it.label) }.eachCount().filterValues { it > 1 }.keys
+    }
+    fun repeated(choice: GroupChoice) = LibraryGroupSuggestionPlanner.normalize(choice.label) in repeatedNames
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -83,17 +88,23 @@ internal fun GroupPickerDialog(
                                     ),
                                 )
                             }
-                            items(matches.exact, key = { "e-${it.groupId}" }) { GroupChoiceRow(it, it.groupId == selected) { selected = it.groupId } }
+                            items(matches.exact, key = { "e-${it.groupId}" }) {
+                                GroupChoiceRow(it, it.groupId == selected, showRated = repeated(it)) { selected = it.groupId }
+                            }
                         }
                         if (matches.close.isNotEmpty()) {
                             item(key = "h-close") { SectionLabel(stringResource(KMR.strings.group_picker_close)) }
-                            items(matches.close, key = { "c-${it.groupId}" }) { GroupChoiceRow(it, it.groupId == selected) { selected = it.groupId } }
+                            items(matches.close, key = { "c-${it.groupId}" }) {
+                                GroupChoiceRow(it, it.groupId == selected, showRated = repeated(it)) { selected = it.groupId }
+                            }
                         }
                     } else {
                         // the chosen group stays on top while searching, so the button never acts on a group out of sight
                         val found = listOfNotNull(chosen) + matches.all.filter { it.groupId != selected && GroupMatchFinder.matchesQuery(it, query) }
                         item(key = "h-all") { SectionLabel(stringResource(KMR.strings.group_picker_results)) }
-                        items(found, key = { "a-${it.groupId}" }) { GroupChoiceRow(it, it.groupId == selected) { selected = it.groupId } }
+                        items(found, key = { "a-${it.groupId}" }) {
+                            GroupChoiceRow(it, it.groupId == selected, showRated = repeated(it)) { selected = it.groupId }
+                        }
                     }
                     item(key = "own") {
                         Row(
@@ -137,7 +148,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-internal fun GroupChoiceRow(choice: GroupChoice, selected: Boolean, onSelect: () -> Unit) {
+internal fun GroupChoiceRow(choice: GroupChoice, selected: Boolean, showRated: Boolean = false, onSelect: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -157,6 +168,12 @@ internal fun GroupChoiceRow(choice: GroupChoice, selected: Boolean, onSelect: ()
             Text(
                 text = listOfNotNull(
                     pluralStringResource(KMR.plurals.link_group_management_source_count, choice.versionCount, choice.versionCount),
+                    // KMK v0.9.0: with several groups of one name, say which one the rated lists show
+                    if (showRated) {
+                        stringResource(if (choice.ratedVersions > 0) KMR.strings.same_name_groups_rated else KMR.strings.same_name_groups_not_rated)
+                    } else {
+                        null
+                    },
                     choice.otherName?.let { stringResource(KMR.strings.group_picker_also_known, it) },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,

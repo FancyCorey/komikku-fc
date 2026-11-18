@@ -40,6 +40,8 @@ data class GroupChoice(
     val rejected: Boolean,
     /** The group's local tracking, shown for groups with this manga's name so the user sees what Add to group brings. */
     val tracking: LocalTrackedWork? = null,
+    /** Versions on the rated lists; a group without any is not shown there, which tells same-name groups apart. */
+    val ratedVersions: Int = 0,
 )
 
 /** The groups a manga could join. [preselected] is set only when exactly one group has the same name and it can be chosen. */
@@ -81,6 +83,7 @@ class GroupMatchFinder(
     private val mangaRepository: MangaRepository = Injekt.get(),
     private val localTrackerRepository: LocalTrackerRepository = Injekt.get(),
     private val confirmations: Lazy<GroupJoinConfirmations> = lazy { GroupJoinConfirmations() },
+    private val getMangaTaste: Lazy<tachiyomi.domain.taste.interactor.GetMangaTaste> = lazy { Injekt.get() },
 ) {
     suspend fun find(manga: Manga): GroupMatches? = session()?.find(manga)
 
@@ -99,6 +102,13 @@ class GroupMatchFinder(
             emptyMap()
         }
         val members = memberManga(links)
+        val rated = try {
+            getMangaTaste.value.awaitAll().mapTo(HashSet()) { it.source to it.url }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptySet()
+        }
         val byGroup = links.groupBy { it.groupId }
         val choices = byGroup.map { (groupId, groupLinks) ->
             val withManga = groupLinks.map { it to members[it.source to it.url] }
@@ -119,6 +129,7 @@ class GroupMatchFinder(
                 otherName = names.firstOrNull { LibraryGroupSuggestionPlanner.normalize(it) != LibraryGroupSuggestionPlanner.normalize(label) },
                 cover = primary.second ?: withManga.firstNotNullOfOrNull { it.second },
                 rejected = false,
+                ratedVersions = groupLinks.count { (it.source to it.url) in rated },
             )
         }
         return Session(links, byGroup, choices)
@@ -170,7 +181,9 @@ class GroupMatchFinder(
             val resolved = choices.map { choice ->
                 choice.copy(rejected = choice.groupId in rejectedGroups, tracking = tracking[choice.groupId])
             }
+            // the group on the rated lists first: with two groups of one name, it is the one the user knows
             val exact = resolved.filter { it.groupId in exactIds }
+                .sortedWith(compareByDescending<GroupChoice> { it.ratedVersions }.thenByDescending { it.versionCount })
             return GroupMatches(
                 exact = exact,
                 close = resolved.filter { it.groupId in closeIds },

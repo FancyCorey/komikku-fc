@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
@@ -57,6 +58,9 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Screen() {
     @Composable
@@ -99,6 +103,16 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                 onClick = { navigator.push(BulkGroupSuggestionsScreen()) },
                                 modifier = Modifier.padding(horizontal = MaterialTheme.padding.small),
                             ) { Text(stringResource(KMR.strings.bulk_group_open)) }
+                            // KMK v0.9.0: groups that use the same name, to merge or keep apart; shown only when there are some
+                            val keptApartPref = remember { Injekt.get<SourcePreferences>().sameNameGroupsKeptApart() }
+                            val keptApart by keptApartPref.collectAsState()
+                            val sameNameSets = remember(s.allGroups, keptApart) { SameNameGroupFactsLoader.openSetCount(s.allGroups, keptApart) }
+                            if (sameNameSets > 0) {
+                                TextButton(
+                                    onClick = { navigator.push(SameNameGroupsScreen()) },
+                                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.small),
+                                ) { Text(pluralStringResource(KMR.plurals.same_name_groups_open, sameNameSets, sameNameSets)) }
+                            }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             TextButton(onClick = { dialog = GroupDialog.Create(s.addCandidates) }) { Text(stringResource(KMR.strings.link_group_management_create_group)) }

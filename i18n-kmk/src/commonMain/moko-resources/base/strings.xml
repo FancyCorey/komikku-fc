@@ -2077,4 +2077,21 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="download_from_scanlator_showing_only">This manga shows only %1$s</string>
     <!-- KMK v0.9.0 --> <string name="download_from_scanlator_show_all">Show all scanlators</string>
     <!-- KMK v0.9.0 --> <string name="download_showing_all_scanlators">Showing all scanlators</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_title">Groups with the same name</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_intro">These groups share a name. Merge moves every version of the ticked groups into the kept group, along with their rating and tracking. A shared name doesn't always mean the same manga, so check the other names first.</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_kept">Kept: %1$s</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_rated">in your rated lists</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_not_rated">not in your rated lists</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_tracked">tracked</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_also">Also called %1$s</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_keep_this">Keep this</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_blocked">You marked a title here as not the same manga</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_keep_apart">Keep apart</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_refused">%1$s was not merged: it holds a title you marked as not the same manga.</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_failed">Some groups couldn't be merged. The others were.</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_none">No groups share a name.</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_show">Show</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_hide">Hide</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_review_again">Review again</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_open_group">Open group</string>
 </resources>

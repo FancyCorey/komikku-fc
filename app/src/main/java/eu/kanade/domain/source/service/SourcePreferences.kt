@@ -485,6 +485,9 @@ class SourcePreferences(
         true,
     )
 
+    // KMK v0.9.0: sets in Groups with the same name the user chose to keep apart, each as its sorted group IDs joined by ","
+    fun sameNameGroupsKeptApart() = preferenceStore.getStringSet("same_name_groups_kept_apart", emptySet())
+
     /** Whether local tracking should infer its initial status from reading facts. Defaults on. */
     fun automaticLocalTrackingStatusInferenceEnabled() = preferenceStore.getBoolean(
         "automatic_local_tracking_status_inference_enabled",

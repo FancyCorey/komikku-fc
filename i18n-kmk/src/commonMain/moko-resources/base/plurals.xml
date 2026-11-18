@@ -553,4 +553,25 @@
         <item quantity="one">Downloads %1$d chapter from %2$s and shows all scanlators again.</item>
         <item quantity="other">Downloads %1$d chapters from %2$s and shows all scanlators again.</item>
     </plurals>
+    <!-- KMK v0.9.0 -->
+    <plurals name="same_name_groups_open">
+        <item quantity="one">Groups with the same name (%d)</item>
+        <item quantity="other">Groups with the same name (%d)</item>
+    </plurals>
+    <plurals name="same_name_groups_versions">
+        <item quantity="one">%d version</item>
+        <item quantity="other">%d versions</item>
+    </plurals>
+    <plurals name="same_name_groups_merge">
+        <item quantity="one">Merge %d</item>
+        <item quantity="other">Merge %d</item>
+    </plurals>
+    <plurals name="same_name_groups_merged">
+        <item quantity="one">Merged %1$d group into %2$s.</item>
+        <item quantity="other">Merged %1$d groups into %2$s.</item>
+    </plurals>
+    <plurals name="same_name_groups_kept_apart">
+        <item quantity="one">Kept apart (%d)</item>
+        <item quantity="other">Kept apart (%d)</item>
+    </plurals>
 </resources>
