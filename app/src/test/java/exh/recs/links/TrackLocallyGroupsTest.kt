@@ -119,6 +119,23 @@ class TrackLocallyGroupsTest {
     }
 
     @Test
+    fun `the picker is offered only when a group with the name or a close one can be chosen`() = runTest {
+        val origin = CrossSourceRecordKey(9L, "/x")
+        val unrelated = finder(listOf(link("g1", 1L, "/a", "Villain"))).find(manga(9L, "/x", "Hero"))!!
+        assertFalse(unrelated.hasSuggestions)
+        val onlyRefused = finder(
+            links = listOf(link("g1", 1L, "/a", "Hero")),
+            rejected = listOf(CrossSourceIdentityPair(CrossSourceRecordKey(1L, "/a"), origin)),
+        ).find(manga(9L, "/x", "Hero"))!!
+        assertFalse(onlyRefused.hasSuggestions)
+        assertTrue(finder(listOf(link("g1", 1L, "/a", "Hero"))).find(manga(9L, "/x", "Hero"))!!.hasSuggestions)
+        assertTrue(
+            finder(listOf(link("g1", 1L, "/a", "The Beginning After the End Remake")))
+                .find(manga(9L, "/x", "Beginning After the End"))!!.hasSuggestions,
+        )
+    }
+
+    @Test
     fun `a member's other names match too`() = runTest {
         val matches = finder(
             links = listOf(link("g1", 1L, "/a", "Ore dake Level Up na Ken")),

@@ -50,6 +50,12 @@ data class GroupMatches(
     val all: List<GroupChoice>,
     val preselected: String?,
 ) {
+    /**
+     * True when a group with this manga's name, or a close one, can be chosen. Without one, Track locally tracks the manga on its
+     * own straight away; other versions can be added later from Track other versions.
+     */
+    val hasSuggestions: Boolean get() = (exact + close).any { !it.rejected }
+
     companion object {
         /** The same matches with [groupId] shown as "You marked this as not the same manga" and no longer chosen. */
         fun markRejected(matches: GroupMatches, groupId: String): GroupMatches {

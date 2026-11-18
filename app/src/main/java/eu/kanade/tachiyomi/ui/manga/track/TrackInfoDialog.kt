@@ -490,7 +490,8 @@ data class TrackInfoDialogHomeScreen(
                         openLocalStatusDialog()
                         return@launch
                     }
-                    // KMK v0.9.0: a manga that is not in a group yet is first offered the groups it could join
+                    // KMK v0.9.0: a manga that is not in a group yet is first offered the groups with its name or a close one;
+                    // with none, it is tracked on its own straight away
                     val matches = try {
                         groupMatchFinder.value.find(manga)
                     } catch (e: CancellationException) {
@@ -499,7 +500,7 @@ data class TrackInfoDialogHomeScreen(
                         logcat(LogPriority.WARN, e) { "KMK tracking: could not look for groups" }
                         null
                     }
-                    if (matches != null) {
+                    if (matches != null && matches.hasSuggestions) {
                         mutableState.update {
                             it.copy(groupPicker = matches, groupPickerSource = sourceManager.get(manga.source)?.name)
                         }
