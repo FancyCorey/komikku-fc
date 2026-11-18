@@ -1,0 +1,38 @@
+# Downloads
+
+Download chapters to read without a connection. This guide covers what Komikku FC adds to downloading: one copy of each chapter when a series has several scanlators, downloading from one scanlator, and messages that say why a download failed.
+
+## One copy of each chapter
+
+Some series list the same chapter several times, once for each scanlator (the group that translated it). **Download next** and **Download unread**, on a manga screen and from a library selection, take each chapter number once when a series has several scanlators:
+
+- The copy comes from the scanlator you read most recently when it has that chapter. Otherwise, or if you have not read the series yet, the first copy found is used.
+- A chapter number already read, downloaded or queued in any scanlator's list is skipped.
+- Chapters without a recognized number are always included.
+
+Turn this off under **Settings > Downloads > Download one copy of each chapter** to download every copy again. Downloading bookmarked chapters, a selection you made, and merged entries in the library are not changed by this setting.
+
+## Download from one scanlator
+
+When a manga has chapters from more than one scanlator, its download menu has **From one scanlator…**.
+
+1. Choose **Unread** or **All**.
+2. Choose a scanlator. The one you read is listed first and marked; the others follow by how many chapters they have left, with the chapter range. When the list is longer than the dialog, the dialog says how many more are below.
+3. Optionally tick **Use only *name* for this manga**. This sets the manga's scanlator filter, so the chapter list shows only that scanlator.
+4. The line above the buttons says what the button will do, for example that it downloads 27 chapters and shows only that scanlator. Choose the button.
+
+After **Use only**, **From one scanlator…** is still offered, and the dialog says which scanlator the manga shows. Choose another scanlator to switch, or untick the box and choose **Show all scanlators** to show every scanlator again.
+
+## When a download fails
+
+A failed chapter or page says why when the reason is known: the site's HTTP status, a timeout, no connection, or no pages found. A source's own error text is not shown.
+
+Downloads do not start when the app cannot open your download folder, which can happen after restoring a backup on another device or reinstalling. The notice opens **Settings > Data and storage** with **Storage location** highlighted; choose the folder again there.
+
+Pages are saved in the app's own storage while a chapter downloads, and the finished chapter is then copied into your download folder. A chapter that was interrupted keeps its pages until it is downloaded or no longer queued.
+
+## Removing chapters after reading
+
+**Settings > Downloads > After reading automatically delete** chooses which chapter is removed when you finish one. **Last read chapter** removes the chapter you just finished, and **Second to last read chapter** the one before it; neither removes every read chapter. Bookmarked chapters are kept when **Allow deleting bookmarked chapters** is off.
+
+See [Troubleshooting](troubleshooting.md) when a source keeps failing.

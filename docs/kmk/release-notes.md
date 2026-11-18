@@ -4,7 +4,19 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 ## Release status
 
-The latest published Komikku FC feature version is **v0.8.25**. It follows **v0.8.24**.
+The latest published Komikku FC feature version is **v0.9.0**. It follows **v0.8.25**.
+
+## What changed in v0.9.0
+
+- **Track locally finds your groups:** Track locally on a manga that is not in a group yet offers the groups it could join. The group with its name is already chosen, several groups with the name are listed without a choice made, close names come after, and a group holding a title you marked **Not the same manga** cannot be chosen. **Add to group** brings the group's local tracking, with **Undo**. When none of your groups has the name or a close one, the manga is tracked on its own straight away. See [Track locally with your groups](feature-guides/local-tracking.md#track-locally-with-your-groups).
+- **Track locally for several manga:** select manga in For You, the library or a rated list and choose **More > Track locally**. A list shows the group each one will join, a menu to change it, and **Track all**.
+- **Download from one scanlator:** a manga with chapters from several scanlators has **From one scanlator…** in its download menu: pick a scanlator, **Unread** or **All**, and optionally **Use only** that scanlator for the manga. The dialog says what its button will do and opens again after Use only. See [Downloads](feature-guides/downloads.md#download-from-one-scanlator).
+- **One copy of each chapter:** **Download next** and **Download unread** take each chapter number once when a series has several scanlators, from the scanlator you read most recently, skipping numbers already read, downloaded or queued. **Settings > Downloads > Download one copy of each chapter**, on by default.
+- **Groups with the same name:** **Manage linked manga versions** lists the groups that share a name. Each set keeps the group with the most rated versions and ticks the others to merge into it; **Merge** can be undone, and a group holding a title marked Not the same manga is never ticked. Track locally lists the group on your rated lists first and says which same-name group is on them. See [Manage groups you already have](feature-guides/local-tracking.md#manage-groups-you-already-have).
+- **For You refresh loads less:** the detail-page setting is one allowance for a source's whole search, a title whose tags are already known is not opened again, and a slow source no longer holds up the others while its detail pages load. After a refresh only the first cards of each row have their chapter count checked; the rest are checked when you scroll to them. On one tablet with 14 sources, a refresh finished in about 6 seconds with 51 requests, where it took about 24 seconds with 194 before; your sources and connection will give other numbers.
+- **Downloads into a chosen folder:** pages are saved in the app's own storage first, and the finished chapter is then copied into your download folder.
+- **Download errors say why:** a failed chapter or page names the site's HTTP status, a timeout, no connection, or no pages when that is known. Downloads do not start without a usable download folder, and the notice opens **Storage location**. See [When a download fails](feature-guides/downloads.md#when-a-download-fails).
+- **From Komikku:** an extension update is matched by package name and signing key, so an update from another store that uses the same package name is no longer offered, and an update signed by a different key is refused. Update rows name the store the update comes from. Global search no longer leaves sources loading forever or leaks threads. Custom smart-update intervals work in every build, and LANraragi metadata from newer servers parses again. With **Hide technical names** on, the new extension store messages use the same labels as the Extensions screen.
 
 ## What changed in v0.8.25
 
@@ -51,7 +63,7 @@ The latest published Komikku FC feature version is **v0.8.25**. It follows **v0.
 
 ## App Updates
 
-Download [Komikku FC v0.8.25](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.25) from this fork’s Releases page. Choose an APK for your device and follow the installation notes. [v0.8.24](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.24) and [v0.8.23.1](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.23.1) remain available. Google Drive sync is unavailable in the published v0.8.25 APKs. You can still [back up and restore locally](feature-guides/backups.md).
+Download [Komikku FC v0.9.0](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.0) from this fork’s Releases page. Choose an APK for your device and follow the installation notes. [v0.8.25](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.25) and [v0.8.24](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.24) remain available. Google Drive sync is unavailable in the published v0.9.0 APKs. You can still [back up and restore locally](feature-guides/backups.md).
 
 ### Upstream Komikku changes in v0.8.24
 
@@ -234,7 +246,7 @@ This overview covers features introduced across multiple releases. Expand a topi
 
 ## Guides
 
-The [feature guides](feature-guides/README.md) cover recommendations, ratings, local tracking, source comparison, reading tools, backups, and extension management. The [local tracking guide](feature-guides/local-tracking.md) explains linked versions and automatic progress settings.
+The [feature guides](feature-guides/README.md) cover recommendations, ratings, local tracking, source comparison, reading tools, downloads, backups, and extension management. The [local tracking guide](feature-guides/local-tracking.md) explains linked versions and automatic progress settings.
 
 ## Compatibility with Komikku
 

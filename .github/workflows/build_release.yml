@@ -320,15 +320,13 @@ jobs:
           body: |
             Komikku FC is an independently maintained manga reader based on Komikku.
 
-            ### What's new in v0.8.25
+            ### What's new in v0.9.0
 
-            - [**For You feed**](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/feature-guides/recommendation-settings.md#for-you-feed) opens more smoothly on first use, lets you arrange sources from the feed, and can show more titles like the ones you loved. Focus controls, saved modes, and tags scroll together.
-            - [**Your taste**](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/feature-guides/recommendation-settings.md#your-taste) gives recent reading more influence. The minimum chapter count now applies across For You and manga and group recommendations. Source match checks sources you already use, while Find new sources evaluates extensions you haven't installed.
-            - With [**Speed and data**](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/feature-guides/recommendation-settings.md#speed-and-data) set to use less data, For You skips the extra searches for titles like the ones you loved.
-            - [**Linked versions and ratings**](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/feature-guides/recommendation-settings.md#linked-versions-and-ratings) lets a group rating update every version you confirmed as the same manga, including versions outside local tracking. A newly confirmed version keeps any rating you already gave it.
-            - [**Local tracking**](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/feature-guides/local-tracking.md) gives a version its own tracker when you remove it from a group and preserves its saved progress. Track other versions can add a title to an existing group.
-            - [**Reading**](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/feature-guides/reading.md) adds presets and a reading schedule switch in the reader. At the last chapter, Next can continue from a confirmed version with a later chapter. Best Version previews leave reading history and progress alone.
-            - **Rated lists and About** are easier to scan. Search and collection switching stay on the rated-list toolbar. About distinguishes the fork's links and What's new from the original Komikku's, and the sponsor link names the original developer.
+            - [**Track locally**](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/feature-guides/local-tracking.md#track-locally-with-your-groups) offers the group a manga belongs to and brings that group's tracking, tracks a manga with no matching group straight away, and can track several selected manga at once from For You, the library or a rated list.
+            - [**Downloads**](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/feature-guides/downloads.md) take one copy of each chapter when a series has several scanlators, can download from one scanlator and keep the manga to it, and say why a chapter or page failed.
+            - [**Groups with the same name**](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/feature-guides/local-tracking.md#manage-groups-you-already-have) in Manage linked manga versions lists groups that share a name, so you can merge them with Undo or keep them apart.
+            - **For You** loads fewer detail pages per refresh, and a slow source no longer holds up the others.
+            - **From Komikku:** extension updates come from the store that matches the installed extension's signing key, global search no longer leaves sources loading, custom smart-update intervals work in every build, and LANraragi metadata parses on newer servers.
 
             See the [full release notes](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/release-notes.md) for details.
 

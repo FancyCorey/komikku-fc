@@ -70,6 +70,10 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
             LinkGroupManagementScreenModel(focusedGroupId = focusedGroupId)
         }
         val state by model.state.collectAsState()
+        // KMK v0.9.0: back from Group library automatically or Groups with the same name, read the groups again
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (model.state.value is LinkGroupManagementScreenModel.State.Success) model.reload()
+        }
         var dialog by remember { mutableStateOf<GroupDialog?>(null) }
         var undoId by rememberSaveable { mutableStateOf<String?>(null) }
         var operationFailed by rememberSaveable { mutableStateOf(false) }

@@ -20,6 +20,7 @@ New to the fork? Start with [how the features work together](overview.md) or the
 
 - [Local tracking](local-tracking.md): edit chapter progress, share it between linked versions, and control updates from external trackers.
 - [Reading and chapter navigation](reading.md): adjust the reader, use timers and schedules, switch sources, and jump to your last-read position.
+- [Downloads](downloads.md): download one copy of each chapter or one scanlator's chapters, and see why a download failed.
 - [Searching downloaded pages with OCR](ocr.md): recognize and search page text, open matching pages, and clear saved text.
 - [Backup and restore](backups.md): choose what to save, check restore results, and understand what is not included.
 

@@ -140,6 +140,10 @@ class SameNameGroupsScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val model = rememberScreenModel(tag = "same_name_groups") { LinkGroupManagementScreenModel() }
         val state by model.state.collectAsState()
+        // back from a group opened here: it may have changed, so read the groups again
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (model.state.value is LinkGroupManagementScreenModel.State.Success) model.reload()
+        }
         val preferences = remember { Injekt.get<SourcePreferences>() }
         val keptApartPref = remember { preferences.sameNameGroupsKeptApart() }
         val keptApart by keptApartPref.collectAsState()

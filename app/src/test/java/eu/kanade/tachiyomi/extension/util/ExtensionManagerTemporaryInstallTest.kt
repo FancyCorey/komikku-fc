@@ -68,6 +68,8 @@ class ExtensionManagerTemporaryInstallTest {
         target = File(directory, "exts/test.reader.ext")
         every { context.cacheDir } returns cache
         every { ExtensionLoader.loadExtensions(context) } returns emptyList()
+        // KMK v0.9.0: the downloaded file is signed like the installed extension (the upstream signature check)
+        every { ExtensionLoader.isSignedLikeInstalled(any(), any()) } returns true
         every { ExtensionLoader.installPrivateExtensionFile(context, any(), any()) } answers {
             val download = secondArg<File>()
             store.install(target, thirdArg(), false) { download.copyTo(it, overwrite = true) }

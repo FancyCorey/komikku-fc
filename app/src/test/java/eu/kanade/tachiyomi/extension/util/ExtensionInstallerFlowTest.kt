@@ -52,6 +52,8 @@ class ExtensionInstallerFlowTest {
     fun prepare() {
         mockkObject(Installer.Companion, ExtensionLoader)
         every { Installer.cancelInstallQueue(any(), any()) } returns Unit
+        // KMK v0.9.0: the downloaded file is signed like the installed extension (the upstream signature check)
+        every { ExtensionLoader.isSignedLikeInstalled(any(), any()) } returns true
     }
 
     @AfterEach

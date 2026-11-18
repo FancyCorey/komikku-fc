@@ -2,20 +2,20 @@
 
 // KMK -->
 object KmkRecsReleaseNotes {
-    const val VERSION_CODE = 789
-    const val VERSION_NAME = "KMK-Recs v0.8.25"
-    const val DISPLAY_VERSION_NAME = "Komikku FC v0.8.25"
+    const val VERSION_CODE = 790
+    const val VERSION_NAME = "KMK-Recs v0.9.0"
+    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.0"
 
     /**
      * KMK v0.8.25: the short list shown first on What's new, one line each. The full notes below still say everything. Keep it to
      * the changes most people will notice, in plain words, and update it with each version.
      */
     val HIGHLIGHTS = listOf(
-        "At the end of a series, Next continues from a linked version that has more chapters.",
-        "Linked versions share their rating and progress when you add one, and never over a Not the same manga decision.",
-        "Reader presets: save the reader's look for a series and switch with one tap.",
-        "For You can add titles like the ones you loved, and what you read lately counts for more.",
-        "Group library automatically finds the right group for titles that are not grouped yet.",
+        "Track locally offers the group a manga belongs to, and can track several manga at once.",
+        "Download one scanlator's chapters, and only one copy of each chapter when a series has several scanlators.",
+        "Review groups that use the same name and merge them in one tap.",
+        "A For You refresh loads fewer pages, and failed downloads say why.",
+        "Extension updates come from the right store, with the latest fixes from Komikku.",
     )
 
     /** Projects the retained historical notes into the current public product name. */
@@ -33,6 +33,34 @@ object KmkRecsReleaseNotes {
     // ...") that is now expressed by its category heading instead. See the v0.8.10-fix9
     // implementation report for the exact conversion approach and verification.
     val MARKDOWN = """
+        ## KMK-Recs v0.9.0
+
+        Track locally that finds your groups, downloads from one scanlator with one copy of each chapter, a review of groups that use the same name, a lighter For You refresh, clearer download errors, and the latest fixes from Komikku.
+
+        #### What's Changed
+
+        ##### New
+
+        - **Track locally finds your groups:** Track locally on a manga that is not in a group yet offers the groups it could join. The group with its name is already chosen, several groups with the name are listed without a choice made, close names come after, and a group holding a title you marked Not the same manga cannot be chosen. Add to group joins it and brings the group's local tracking, with Undo. When none of your groups has the name or a close one, the manga is tracked on its own straight away, and Track other versions still adds versions later.
+        - **Track locally for several manga:** Select manga in For You, the library or a rated list and choose Track locally in More. A list shows each manga with the group it will join, a menu to change it, and Track all.
+        - **Download from one scanlator:** When a manga has chapters from several scanlators, its download menu has From one scanlator. Pick a scanlator, Unread or All, and optionally Use only this scanlator for this manga, which sets the scanlator filter. The dialog says what the button will do, and opens again after Use only so you can switch or show every scanlator again.
+        - **One copy of each chapter:** Download next and Download unread, on the manga screen and in the library, take each chapter number once when a series has several scanlators: from the scanlator you read most recently, skipping numbers already read, downloaded or queued in any of them. Turn it off under Settings, Downloads, Download one copy of each chapter.
+        - **Groups with the same name:** Manage linked manga versions lists the groups that share a name, when there are any. Each set keeps the group with the most rated versions and ticks the others to merge into it; you can keep another one, untick a group, open it first, or keep the set apart. Merge can be undone and shares rating and tracking like any merge, and a group holding a title you marked Not the same manga is never ticked. Track locally lists the group on your rated lists first and says which of several same-name groups is on them.
+
+        ##### Improve
+
+        - **For You refresh loads less:** The detail-page setting is now one allowance for a source's whole search instead of one per search step, a title whose tags are already known is not opened again, and a source gives its place back while its detail pages load, so a slow source no longer holds up the others. After a refresh only the first cards of each row have their chapter count checked; the rest are checked when you scroll to them.
+        - **Downloads into a chosen folder:** Pages are saved in the app's own storage first and the finished chapter is then copied into your download folder, instead of looking through that folder for every page. A working folder is kept for a chapter that was interrupted and removed once the chapter is no longer queued.
+        - **Download errors say why:** A failed chapter or page says why when it is known: the site's HTTP status, a timeout, no connection, or no pages. A source's own error text is still never shown. Downloads do not start without a usable download folder; the notice opens Data and storage with Storage location highlighted.
+        - **Extension stores:** With Hide technical names on, the new messages about extension stores use the same labels as the Extensions screen.
+
+        ##### Fix
+
+        - **Extension updates from the right store:** From Komikku: an update is matched to an installed extension by package name and signing key, so an update from another store that uses the same package name is no longer offered. An update signed by a different key is refused with a message, update rows name the store the update comes from, and a repo that now points to a store signed by another key is reported instead of silently replacing it.
+        - **Global search:** From Komikku and Mihon: sources no longer stay loading forever, search no longer leaks threads, and two searches finishing at once no longer lose a result.
+        - **Smart update intervals:** From Komikku: a custom smart-update interval can be set and filtered by in every build.
+        - **LANraragi:** From Komikku: metadata from newer LANraragi servers parses again.
+
         ## KMK-Recs v0.8.25
 
         Linked versions that share their rating and progress and respect Not the same manga, a last chapter that can continue from a linked version, reader presets, and an About page that separates Komikku FC from the original Komikku.

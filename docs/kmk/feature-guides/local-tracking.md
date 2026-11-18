@@ -65,6 +65,18 @@ After a library update, the app also refreshes the tracker of each linked group 
 
 **In v0.8.25:** when the manga you are on is not in a group yet, **Track other versions** first shows **Already in your groups**: the groups you have with this title or one of its other names, the way Group library automatically matches them. **Add here** adds the manga to that group at once, with the group's rating and progress, and the versions you pick below then join the same group instead of starting a new one. A title you marked **Not the same manga** as one in that group is not added, and the screen says so.
 
+### Track locally with your groups
+
+**In v0.9.0:** choosing **Track locally** on a manga that is not in a group yet first offers the groups it could join.
+
+- The group with the manga's name, or one of its other names, is already chosen. **Add to group** joins it and gives the manga the group's local tracking, with **Undo**.
+- When several groups use the name, they are listed without a choice made. The group on your rated lists comes first, and each says whether it is **in your rated lists** or **not in your rated lists**.
+- Groups with a close name come after and are never chosen for you. Search finds any group by any of its names.
+- A group holding a title you marked **Not the same manga** as this one cannot be chosen.
+- **On its own** tracks only this manga. When none of your groups has its name or a close one, Track locally does this straight away without asking; **Track other versions** can still add versions later.
+
+To track several manga at once, select them in For You, the library or a rated list and choose **More > Track locally**. Each row shows the group the manga will join, or **On its own**; its menu changes that or skips the manga. A row with several groups of the same name asks you to choose one. **Track all** adds and tracks every row that is ready, and each row then says what happened.
+
 ### Manage groups you already have
 
 On a rated list (Loved, Liked, Disliked, Not interested), open **More actions > Manage linked manga versions**.
@@ -86,6 +98,8 @@ If an action fails, check which titles are still in the group before retrying. I
 
 <p align="center"><img src="../visual-guide/v0.8.25/group-library-automatically.png" width="260" alt="Group your library listing two same-named titles as a new group, pre-checked, and other titles marked Maybe with a Change action, above a Group selected button"></p>
 <p align="center"><em>Group your library: exact matches are checked, close ones are left for you.</em></p>
+
+- **Groups with the same name** (**In v0.9.0**) appears when two or more of your groups use one name, with the number of such sets. A rated list only shows groups with a rated version, so a second group of the same name may never have appeared there. Each set keeps the group with the most rated versions and ticks the others; each group shows its number of versions, whether it is on your rated lists or tracked, and its other names. Untick a group, choose **Keep this** to keep another one, or **Open group** to check its titles first. **Merge** moves the ticked groups' versions into the kept group, with **Undo**, and shares rating and tracking like any merge. A group holding a title you marked **Not the same manga** is never ticked. **Keep apart** hides a set; **Kept apart > Show > Review again** brings it back. The same name does not always mean the same manga, so check the other names before merging.
 
 ### Stop sharing with one version
 
