@@ -12,8 +12,8 @@ import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
-import kotlinx.coroutines.CancellationException
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -102,7 +102,15 @@ internal class ExtensionInstaller(
                     }
                     withUIContext {
                         context.toast(
-                            context.stringResource(KMR.strings.ext_update_signature_mismatch, extension.name),
+                            context.stringResource(
+                                KMR.strings.ext_update_signature_mismatch,
+                                // Hide technical names covers the extension's name here too
+                                if (Injekt.get<eu.kanade.domain.source.service.SourcePreferences>().evaluationMode().get()) {
+                                    exh.util.EvaluationModeFormatter.sourceLabel(extension.pkgName)
+                                } else {
+                                    extension.name
+                                },
+                            ),
                             Toast.LENGTH_LONG,
                         )
                     }

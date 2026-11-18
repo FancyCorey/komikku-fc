@@ -1,12 +1,12 @@
 package eu.kanade.domain
 
+import eu.kanade.domain.extension.interactor.RefreshExtensionStores
 import exh.ocr.OcrIndexRepository
 import exh.recs.discovery.GetNonInstalledSourceSuggestions
 import exh.recs.evaluation.GetSourceEvaluationCandidates
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import tachiyomi.data.chapter.ChapterLinePreferenceRepositoryImpl
-import eu.kanade.domain.extension.interactor.RefreshExtensionStores
 import tachiyomi.data.libraryUpdateError.LibraryUpdateErrorRepositoryImpl
 import tachiyomi.data.libraryUpdateError.LibraryUpdateErrorWithRelationsRepositoryImpl
 import tachiyomi.data.libraryUpdateErrorMessage.LibraryUpdateErrorMessageRepositoryImpl

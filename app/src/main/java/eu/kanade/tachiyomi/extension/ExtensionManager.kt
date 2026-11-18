@@ -235,13 +235,16 @@ class ExtensionManager(
      */
     suspend fun warnAboutChangedStores(stores: List<ChangedExtensionStore>) {
         if (stores.isEmpty()) return
+        // KMK: Hide technical names covers the store names in this message too
+        val hideNames = preferences.evaluationMode().get()
+        fun shown(name: String) = if (hideNames) exh.util.EvaluationModeFormatter.repoLabel(name) else name
         withUIContext {
             stores.distinctBy { it.store.indexUrl }.forEach {
                 context.toast(
                     context.stringResource(
                         KMR.strings.ext_store_signing_key_changed,
-                        it.store.name,
-                        it.servedName,
+                        shown(it.store.name),
+                        shown(it.servedName),
                     ),
                     Toast.LENGTH_LONG,
                 )
