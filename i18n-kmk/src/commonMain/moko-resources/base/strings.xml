@@ -375,7 +375,7 @@
     <string name="kmk_recs_whats_new">Komikku FC What\'s new</string>
     <string name="kmk_recs_updated">Updated to %1$s</string>
     <!-- KMK v0.8.1-fix2: compact update-dialog body text, so the dialog is not just a bare title/buttons -->
-    <string name="kmk_recs_updated_body">A Komikku FC update is available. Open What\'s new to view the latest changes.</string>
+    <string name="kmk_recs_updated_body">See what changed in this version.</string>
 
     <!-- KMK v0.8.17: shortened for the compact row; the fuller explanation (previously inlined
          here) moved to rec_source_status_explain_no_matches, shown on tap instead of always-visible,

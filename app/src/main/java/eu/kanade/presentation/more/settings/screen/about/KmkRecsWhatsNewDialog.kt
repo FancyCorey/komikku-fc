@@ -49,7 +49,7 @@ fun KmkRecsWhatsNewDialog(
         },
         dismissButton = {
             TextButton(onClick = onOpenWhatsNew) {
-                Text(text = stringResource(KMR.strings.kmk_recs_whats_new))
+                Text(text = stringResource(MR.strings.whats_new))
             }
         },
     )

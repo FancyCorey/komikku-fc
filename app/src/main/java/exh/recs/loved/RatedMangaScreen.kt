@@ -71,6 +71,7 @@ import exh.recs.links.LinkGroupManagementScreen
 import exh.recs.links.LinkedVersionListScreen
 import exh.recs.matching.CrossExtensionMatchMode
 import exh.recs.matching.CrossExtensionMatchScreen
+import exh.recs.settings.EdgeQuickAccessPanelLayoutPolicy
 import exh.recs.settings.toScreen
 import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
@@ -558,7 +559,8 @@ internal fun RatedMangaCollectionContent(
                 }
 
                 is LovedMangaScreenModel.State.Empty -> Box(
-                    modifier = Modifier.fillMaxSize().padding(contentPadding),
+                    modifier = Modifier.fillMaxSize().padding(contentPadding)
+                        .padding(end = EdgeQuickAccessPanelLayoutPolicy.MIN_TOUCH_TARGET_DP.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -570,7 +572,8 @@ internal fun RatedMangaCollectionContent(
                 }
 
                 is LovedMangaScreenModel.State.Error -> Box(
-                    modifier = Modifier.fillMaxSize().padding(contentPadding),
+                    modifier = Modifier.fillMaxSize().padding(contentPadding)
+                        .padding(end = EdgeQuickAccessPanelLayoutPolicy.MIN_TOUCH_TARGET_DP.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

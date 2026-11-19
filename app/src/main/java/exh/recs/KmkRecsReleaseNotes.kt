@@ -56,6 +56,8 @@ object KmkRecsReleaseNotes {
 
         ##### Fix
 
+        - **Rated lists:** Empty and error messages have room beside the settings shortcut.
+        - **Update message:** The dialog names the version you installed and links to What's new.
         - **Saved groups:** If Track other versions finds your selection spans saved groups, deselect versions or choose Merge into group in Manage linked manga versions. Rated lists keep separate same-name groups apart. Restoring an older membership keeps a newer group choice for that version.
         - **Extension updates from the right store:** From Komikku: an update is matched to an installed extension by package name and signing key, so another store can supply a matching update. An update signed by a different key is refused with a message, update rows name the store the update comes from, and a repo that now points to a store signed by another key is reported instead of silently replacing it.
         - **Global search:** From Komikku and Mihon: sources no longer stay loading forever, search no longer leaks threads, and two searches finishing at once no longer lose a result.
