@@ -202,6 +202,27 @@ class CrossExtensionMatchScreen(
                             )
                         }
                     }
+                    state.groupFeedback?.let { message ->
+                        Text(
+                            text = stringResource(
+                                when (message) {
+                                    MatchGroupFeedback.MERGE_REQUIRED -> KMR.strings.rec_match_merge_required
+                                    MatchGroupFeedback.REVIEW_REQUIRED -> KMR.strings.rec_match_legacy_review
+                                    MatchGroupFeedback.REJECTED -> KMR.strings.rec_match_group_conflict
+                                    MatchGroupFeedback.STALE -> KMR.strings.rec_match_group_changed
+                                    MatchGroupFeedback.PARTIAL -> KMR.strings.rec_match_group_partial
+                                },
+                            ),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(bottom = MaterialTheme.padding.small),
+                        )
+                        if (message == MatchGroupFeedback.REVIEW_REQUIRED || message == MatchGroupFeedback.MERGE_REQUIRED) {
+                            androidx.compose.material3.TextButton(onClick = { navigator.push(exh.recs.links.LinkGroupManagementScreen()) }) {
+                                Text(stringResource(KMR.strings.link_group_management_title))
+                            }
+                        }
+                    }
                     state.identityFeedback?.let { feedback ->
                         Text(
                             text = stringResource(
@@ -273,12 +294,12 @@ class CrossExtensionMatchScreen(
                     }
                     LazyColumn {
                         // KMK v0.8.25: groups you already have for this title, before the sources' results
-                        if (state.existingGroups.isNotEmpty() || state.joinedGroupLabel != null || state.joinRejectedLabel != null) {
+                        if (state.existingGroups.isNotEmpty() || state.joinedGroupLabel != null) {
                             item(key = "existing_groups") {
                                 ExistingGroupsSection(
                                     groups = state.existingGroups,
                                     joinedLabel = state.joinedGroupLabel,
-                                    rejectedLabel = state.joinRejectedLabel,
+                                    enabled = !state.isApplying,
                                     onJoin = screenModel::joinExistingGroup,
                                 )
                             }
@@ -344,7 +365,7 @@ class CrossExtensionMatchScreen(
 private fun ExistingGroupsSection(
     groups: List<CrossExtensionMatchScreenModel.ExistingGroup>,
     joinedLabel: String?,
-    rejectedLabel: String?,
+    enabled: Boolean,
     onJoin: (CrossExtensionMatchScreenModel.ExistingGroup) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small)) {
@@ -376,19 +397,12 @@ private fun ExistingGroupsSection(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        androidx.compose.material3.TextButton(onClick = { onJoin(group) }) {
+                        androidx.compose.material3.TextButton(onClick = { onJoin(group) }, enabled = enabled) {
                             Text(stringResource(KMR.strings.rec_match_existing_group_add))
                         }
                     }
                 }
             }
-        }
-        rejectedLabel?.let { label ->
-            Text(
-                text = stringResource(KMR.strings.rec_match_existing_group_rejected, label),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
         }
     }
 }

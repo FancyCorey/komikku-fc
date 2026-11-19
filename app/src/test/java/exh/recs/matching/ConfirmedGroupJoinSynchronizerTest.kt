@@ -69,6 +69,29 @@ class ConfirmedGroupJoinSynchronizerTest {
     }
 
     @Test
+    fun `matcher sharing refuses a newly visible disconnected member without creating any confirmations`() = runTest {
+        stub()
+        coEvery { identity.hasRejectedPair(any()) } returns false
+        coEvery { identity.selectionCovers(rows, listOf(added.recordKey())) } returns false
+
+        val result = synchronizer().shareConfirmedSelection("g", listOf(added.source to added.url))
+        assertFalse(result.sharingComplete)
+        coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
+        coVerify(exactly = 0) { tracking.propagateIfAnyTracked(any(), any()) }
+        assertEquals(0, replays)
+    }
+
+    @Test
+    fun `matcher shares already confirmed versions without writing all pair decisions`() = runTest {
+        stub()
+        coEvery { identity.hasRejectedPair(any()) } returns false
+        coEvery { identity.selectionCovers(rows, listOf(added.recordKey())) } returns true
+        assertTrue(synchronizer().shareConfirmedSelection("g", listOf(added.source to added.url)).sharingComplete)
+        coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
+        coVerify { rating.applyGroupRatingToJoinedMember(rows, added) }
+    }
+
+    @Test
     fun `new members are confirmed against an existing member, then tracked, then rated`() = runTest {
         stub()
         val ok = synchronizer().onMembersJoined("g", listOf(added.source to added.url, addedToo.source to addedToo.url))
@@ -157,7 +180,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         val dialog = File("src/main/java/eu/kanade/tachiyomi/ui/manga/track/StartLocalTracking.kt").readText()
         assertTrue(match.contains("syncJoinedVersions(origin, targets)"))
         assertTrue(match.contains("(targets + origin)"), "the title the user is on receives the group's rating too")
-        assertTrue(match.contains("ConfirmedGroupJoinSynchronizer().onMembersJoined(groupId"))
+        assertTrue(match.contains("ConfirmedGroupJoinSynchronizer().shareConfirmedSelection(groupId"))
         assertTrue(dialog.contains("if (targets.size > 1) syncTrackedVersions(manga, targets)"))
         assertTrue(dialog.contains("ConfirmedGroupJoinSynchronizer()"))
     }

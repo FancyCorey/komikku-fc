@@ -17,16 +17,32 @@ class CrossSourceIdentityAuthorizationResolver(
             decisions: List<CrossSourceIdentityDecision>,
         ): Map<String, String> {
             val linkByRecord = links.associateBy { CrossSourceRecordKey(it.source, it.url) }
+            val neighbors = mutableMapOf<CrossSourceRecordKey, MutableSet<CrossSourceRecordKey>>()
+            val ambiguous = mutableSetOf<String>()
+            for (decision in decisions) {
+                val (left, right) = decision.pair
+                val group = linkByRecord[left]?.groupId ?: continue
+                if (linkByRecord[right]?.groupId != group) continue
+                if (CrossSourceIdentityDecisionPolicy.isCurrentRejection(decision)) ambiguous += group
+                if (CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decision)) {
+                    neighbors.getOrPut(left) { mutableSetOf() }.add(right)
+                    neighbors.getOrPut(right) { mutableSetOf() }.add(left)
+                }
+            }
             return buildMap {
-                decisions.asSequence()
-                    .filter(CrossSourceIdentityDecisionPolicy::isAuthoritativeConfirmation)
-                    .forEach { decision ->
-                        val first = linkByRecord[decision.pair.left] ?: return@forEach
-                        val second = linkByRecord[decision.pair.right] ?: return@forEach
-                        if (first.groupId != second.groupId) return@forEach
-                        put("${first.source}|${first.url}", first.groupId)
-                        put("${second.source}|${second.url}", second.groupId)
+                // A stored ID may contain disconnected confirmed pairs from an older merge.
+                // Only expose one confirmed group when its confirmed endpoints form one component.
+                for ((group, keys) in neighbors.keys.groupBy { linkByRecord.getValue(it).groupId }) {
+                    if (group in ambiguous) continue
+                    val pending = ArrayDeque(listOf(keys.first()))
+                    val reached = mutableSetOf(keys.first())
+                    while (pending.isNotEmpty()) {
+                        for (peer in neighbors.getValue(pending.removeFirst())) {
+                            if (reached.add(peer)) pending.addLast(peer)
+                        }
                     }
+                    if (reached.size == keys.size) keys.forEach { put("${it.source}|${it.url}", group) }
+                }
             }
         }
     }
@@ -70,22 +86,23 @@ class CrossSourceIdentityAuthorizationResolver(
         fun key(link: CrossSourceMangaLink) = link.source to link.url
         val origin = originSource to originUrl
         val reached = linkedSetOf(origin)
+        val excluded = mutableSetOf<Pair<Long, String>>()
         val frontier = ArrayDeque(listOf(origin))
         while (frontier.isNotEmpty()) {
             val (currentSource, currentUrl) = frontier.removeFirst()
             for (member in members) {
                 val memberKey = key(member)
-                if (memberKey in reached) continue
+                if (memberKey in reached || memberKey in excluded) continue
                 if (isConfirmed(currentSource, currentUrl, member.source, member.url)) {
+                    if ((currentSource to currentUrl) != origin && isRejected(originSource, originUrl, member.source, member.url)) {
+                        excluded += memberKey
+                        continue
+                    }
                     reached += memberKey
                     frontier += memberKey
                 }
             }
         }
-        return members.filter { member ->
-            val memberKey = key(member)
-            memberKey == origin ||
-                (memberKey in reached && !isRejected(originSource, originUrl, member.source, member.url))
-        }
+        return members.filter { key(it) in reached }
     }
 }

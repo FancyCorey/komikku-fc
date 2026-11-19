@@ -71,6 +71,24 @@ class ExtensionMatchingTest {
         ) shouldBe true
     }
 
+    @Test
+    fun `masked origin and update use the same keys as the changed-store warning`() {
+        val origin = yuzono.copy(badgeLabel = "Badge")
+        val mirror = komikku.copy(badgeLabel = "Badge")
+        val row = installed(1, YUZONO_KEY).copy(
+            storeName = origin.badgeLabel,
+            storeAliasKey = origin.name,
+            store = origin,
+            hasUpdate = true,
+        )
+        val aliases = mapOf(origin.name to "Repo 1", mirror.name to "Repo 2")
+        row.storeCaption(aliases::getValue) shouldBe "@Repo 1"
+        row.copy(store = mirror).storeCaption(aliases::getValue) shouldBe "@Repo 1 → @Repo 2"
+        row.copy(hasUpdate = false).storeCaption(null) shouldBe "@Badge"
+        val unknown = row.copy(storeName = null, storeAliasKey = null, hasUpdate = false)
+        unknown.storeCaption(aliases::getValue) shouldBe "(?)"
+    }
+
     private fun installed(
         versionCode: Long,
         signature: String,

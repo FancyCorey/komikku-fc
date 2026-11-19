@@ -54,15 +54,7 @@ class KmkReleaseNativeToolchainSourceTest {
         assertTrue(workflow.contains("releases/latest --jq '.tag_name'"))
         assertTrue(workflow.contains("test \"${'$'}{VERSION_CODE}\" -gt \"${'$'}{previous_code}\""))
         assertTrue(workflow.contains("test \"${'$'}{certificate_fingerprint}\" = \"${'$'}{PREVIOUS_CERTIFICATE_SHA256}\""))
-        assertTrue(workflow.contains("Requires Android 8.0 (API 26) or newer"))
-        assertTrue(workflow.contains("arm64-v8a (64-bit ARM), armeabi-v7a (32-bit ARM), x86, or x86_64"))
-        assertTrue(workflow.contains("Verify a downloaded APK against SHA256SUMS.txt"))
-        assertTrue(workflow.contains("same public release certificate as the previous release"))
-        assertTrue(workflow.contains("CERTIFICATE_SHA256.txt and RELEASE_MANIFEST.json"))
         assertTrue(workflow.contains("--argjson version_code \"${'$'}{VERSION_CODE}\""))
-        assertTrue(workflow.indexOf("name: Refuse changes to an already published tag") in signing until draft)
-        assertTrue(workflow.contains("releases/tags/${'$'}{RELEASE_TAG}"))
-        assertTrue(workflow.contains("jq -e '.draft == true'"))
         assertTrue(workflow.contains("^v[0-9]+\\.[0-9]+\\.[0-9]+(\\.[0-9]+|-fix[0-9]+|-fc-bridge)?${'$'}"))
         assertTrue(workflow.contains("a numeric fourth component"))
         assertTrue(workflow.contains("bridge_version=\"${'$'}{RELEASE_TAG%-fc-bridge}\""))
@@ -89,6 +81,51 @@ class KmkReleaseNativeToolchainSourceTest {
         assertTrue(workflow.contains("package: name='app.komikku.kmk'"))
         assertTrue(workflow.contains("test \"${'$'}{kmk_feature_version}\" = \"${'$'}{RELEASE_TAG}\""))
         assertFalse(workflow.contains("tag=\"${'$'}{{ steps.release.outputs.tag }}\""))
+    }
+
+    @Test
+    fun `draft creation rechecks the built tag and refuses existing releases including drafts`() {
+        val workflow = File("../.github/workflows/build_release.yml").readText()
+        val upload = workflow.indexOf("name: Upload release build record")
+        val verify = workflow.indexOf("name: Verify existing tag and refuse changes to a release")
+        val create = workflow.indexOf("name: Create draft release")
+        assertTrue(upload >= 0 && upload < verify && verify < create)
+
+        val guard = workflow.substring(verify, create)
+        assertTrue(guard.contains("RELEASE_COMMIT: ${'$'}{{ steps.identity.outputs.commit }}"))
+        assertTrue(guard.contains("git ls-remote --exit-code origin"))
+        assertTrue(guard.contains("peeled != \"\" ? peeled : tag"))
+        assertTrue(guard.contains("if [[ \"${'$'}{remote_commit}\" != \"${'$'}{RELEASE_COMMIT}\" ]]; then"))
+        assertTrue(guard.contains("gh api --paginate \"repos/${'$'}{GITHUB_REPOSITORY}/releases?per_page=100\""))
+        assertTrue(guard.contains("grep -Fxq -- \"${'$'}{RELEASE_TAG}\" <<< \"${'$'}release_tags\""))
+
+        val draft = workflow.substring(create)
+        assertTrue(draft.contains("gh release create \"${'$'}RELEASE_TAG\""))
+        assertTrue(draft.contains("--verify-tag --draft"))
+        assertTrue(draft.contains("--notes-file \"${'$'}NOTES_FILE\""))
+        assertTrue(draft.contains("NOTES_FILE: ${'$'}{{ steps.notes.outputs.path }}"))
+        assertFalse(draft.contains("--target"))
+        assertFalse(draft.contains("--clobber"))
+    }
+
+    @Test
+    fun `tagged release body owns the installation and verification guidance`() {
+        val workflow = File("../.github/workflows/build_release.yml").readText()
+        val validate = workflow.substringAfter("name: Verify release notes for the tagged checkout")
+            .substringBefore("name: Set up JDK")
+        assertTrue(validate.contains("notes_file=\"docs/kmk/releases/${'$'}{RELEASE_TAG}.md\""))
+        assertTrue(validate.contains("exit !(heading_ok && body_ok)"))
+        val tag = KmkRecsReleaseNotes.VERSION_NAME.removePrefix("KMK-Recs ")
+        val notes = File("../docs/kmk/releases/$tag.md").readLines()
+        assertEquals("# Komikku FC $tag", notes.first())
+        val body = notes.drop(1).joinToString("\n")
+        for (marker in listOf("Android 8.0 (API 26)", "universal APK", "arm64-v8a", "armeabi-v7a", "x86", "x86_64")) {
+            assertTrue(body.contains(marker), marker)
+        }
+        for (marker in listOf("SHA256SUMS.txt", "CERTIFICATE_SHA256.txt", "RELEASE_MANIFEST.json")) {
+            assertTrue(body.contains(marker), marker)
+        }
+        assertTrue(body.contains("previous public release"))
     }
 
     @Test

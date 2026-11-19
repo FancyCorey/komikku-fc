@@ -16,6 +16,8 @@ class SourceStoreTrackingDownloadLoggingPrivacyTest {
             "PreferenceRestorer.kt" to
                 "src/main/java/eu/kanade/tachiyomi/data/backup/restore/restorers/PreferenceRestorer.kt",
             "ExtensionStoreService.kt" to "../data/src/main/java/mihon/data/extension/service/ExtensionStoreService.kt",
+            "ExtensionStoreRepositoryImpl.kt" to
+                "../data/src/main/java/mihon/data/extension/repository/ExtensionStoreRepositoryImpl.kt",
             "SourcePagingSource.kt" to "../data/src/main/java/tachiyomi/data/source/SourcePagingSource.kt",
             "RecommendationPagingSource.kt" to
                 "src/main/java/exh/recs/sources/RecommendationPagingSource.kt",
@@ -33,6 +35,8 @@ class SourceStoreTrackingDownloadLoggingPrivacyTest {
             "${'$'}{this::class.simpleName}: Failed to load paging source (extension linkage failure)",
             "logcat { name +",
             "logcat(LogPriority.ERROR, e)",
+            "logcat(LogPriority.ERROR, it)",
+            "${'$'}{store.indexUrl}",
         ).forEach { fragment ->
             contents.forEach { (file, source) ->
                 assertFalse(source.contains(fragment), "Sensitive diagnostic fragment remains in $file: $fragment")
@@ -44,6 +48,8 @@ class SourceStoreTrackingDownloadLoggingPrivacyTest {
             "Tracking item queued",
             "Preference restore failed",
             "Extension store fetch failed",
+            "Extension store identity changed",
+            "Extension listing failed",
             "Source paging load failed",
             "Source paging linkage failure",
             "Recommendation results loaded count=",

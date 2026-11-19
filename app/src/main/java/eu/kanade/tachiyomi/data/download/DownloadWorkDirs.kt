@@ -2,6 +2,8 @@ package eu.kanade.tachiyomi.data.download
 
 import android.content.Context
 import com.hippo.unifile.UniFile
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 
 // KMK v0.9.0 -->
@@ -24,10 +26,17 @@ internal object DownloadWorkDirs {
         File(root(context), chapterId.toString()).deleteRecursively()
     }
 
-    /** Removes the working folders of chapters not in [chapterIds]. */
-    fun keepOnly(context: Context, chapterIds: Set<Long>) {
-        root(context).listFiles()?.forEach { dir ->
-            if (dir.name.toLongOrNull() !in chapterIds) dir.deleteRecursively()
+    // A cancelled worker can still be closing a stream when its replacement starts.
+    private val locks = Array(64) { Mutex() }
+
+    suspend fun <T> withChapter(id: Long, action: suspend () -> T): T =
+        locks[Math.floorMod(id, locks.size.toLong()).toInt()].withLock { action() }
+
+    fun chapterIds(context: Context): List<Long> = root(context).list().orEmpty().mapNotNull(String::toLongOrNull)
+
+    suspend fun discardIfRemoved(context: Context, id: Long, isQueued: () -> Boolean) {
+        withChapter(id) {
+            if (!isQueued()) delete(context, id)
         }
     }
 }

@@ -1363,6 +1363,11 @@
     <!-- KMK v0.8.25 --> <string name="rec_match_existing_groups_header">Already in your groups</string>
     <!-- KMK v0.8.25 --> <string name="rec_match_existing_group_add">Add here</string>
     <!-- KMK v0.8.25 --> <string name="rec_match_existing_group_joined">Added to %1$s. Versions you pick below join it too.</string>
+    <string name="rec_match_merge_required">These versions belong to different groups. Deselect versions from the other group, or open Manage linked manga versions and choose Merge into group.</string>
+    <string name="rec_match_legacy_review">Some versions in this group have no confirmed connection to your selection. Review the group before sharing.</string>
+    <string name="rec_match_group_changed">Group membership changed. Review the current groups before adding this version.</string>
+    <string name="rec_match_group_conflict">This selection includes versions marked as different manga. Review their identity decisions before continuing.</string>
+    <string name="rec_match_group_partial">Versions linked. Review the group in Manage linked manga versions before retrying Share rating and progress.</string>
     <!-- KMK v0.8.25 --> <string name="rec_match_existing_group_rejected">You marked this as not the same manga as a title in %1$s, so it was not added.</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_open">Group library automatically</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_title">Group your library</string>

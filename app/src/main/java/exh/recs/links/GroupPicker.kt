@@ -80,6 +80,11 @@ internal fun GroupPickerDialog(
                 )
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     if (query.isBlank()) {
+                        matches.selectionOutsideSuggestions(selected)?.let { selectedChoice ->
+                            item(key = "selected") {
+                                GroupChoiceRow(selectedChoice, selected = true, showRated = repeated(selectedChoice)) { selected = selectedChoice.groupId }
+                            }
+                        }
                         if (matches.exact.isNotEmpty()) {
                             item(key = "h-exact") {
                                 SectionLabel(

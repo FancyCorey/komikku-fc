@@ -15,7 +15,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -217,19 +216,20 @@ class TrackLocallyGroupsTest {
         val linked = slot<List<CrossSourceMangaLink>>()
         coEvery { f.restore.await(capture(linked), any(), any(), any()) } returns Unit
 
-        val id = f.action.add(manga(9L, "/x", "Hero"), "g1")
+        val added = f.action.add(manga(9L, "/x", "Hero"), "g1") as GroupJoinResult.Added
+        val id = added.entryId
 
-        assertNotNull(id)
+        assertTrue(added.sharingComplete)
         assertEquals(CrossSourceMangaLink(9L, "/x", "g1", "Hero", 42L, 42L), linked.captured.single())
         assertEquals(id, GroupUndoJournal.snapshot().single().id)
-        coVerify { f.synchronizer.join("g1", listOf(9L to "/x"), id!!) }
+        coVerify { f.synchronizer.join("g1", listOf(9L to "/x"), id) }
     }
 
     @Test
     fun `add does nothing when the manga is already grouped or the group is gone`() = runTest {
         val f = join(listOf(link("g1", 9L, "/x", "Hero")))
-        assertNull(f.action.add(manga(9L, "/x", "Hero"), "g1"))
-        assertNull(join(listOf(link("g1", 1L, "/a", "Hero"))).action.add(manga(9L, "/x", "Hero"), "g2"))
+        assertEquals(GroupJoinResult.Unavailable, f.action.add(manga(9L, "/x", "Hero"), "g1"))
+        assertEquals(GroupJoinResult.Unavailable, join(listOf(link("g1", 1L, "/a", "Hero"))).action.add(manga(9L, "/x", "Hero"), "g2"))
     }
 
     @Test
@@ -238,9 +238,28 @@ class TrackLocallyGroupsTest {
         coEvery { f.confirmations.rejectedAmong(any(), any()) } returns
             listOf(CrossSourceIdentityPair(CrossSourceRecordKey(1L, "/a"), CrossSourceRecordKey(9L, "/x")))
 
-        assertNull(f.action.add(manga(9L, "/x", "Hero"), "g1"))
+        assertEquals(GroupJoinResult.Rejected, f.action.add(manga(9L, "/x", "Hero"), "g1"))
         coVerify(exactly = 0) { f.restore.await(any(), any(), any(), any()) }
         assertTrue(GroupUndoJournal.snapshot().isEmpty())
+    }
+
+    @Test
+    fun `a failed decision read leaves the group and journal untouched`() = runTest {
+        val f = join(listOf(link("g1", 1L, "/a", "Hero")))
+        coEvery { f.confirmations.rejectedAmong(any(), any()) } throws IllegalStateException("read failed")
+        val failure = runCatching { f.action.add(manga(9L, "/x", "Hero"), "g1") }.exceptionOrNull()
+        assertEquals("read failed", failure?.message)
+        coVerify(exactly = 0) { f.restore.await(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { f.synchronizer.join(any(), any(), any()) }
+        assertTrue(GroupUndoJournal.snapshot().isEmpty())
+    }
+
+    @Test
+    fun `partial sharing keeps the undo id and reports incomplete sharing`() = runTest {
+        val f = join(listOf(link("g1", 1L, "/a", "Hero")))
+        coEvery { f.synchronizer.join(any(), any(), any()) } returns ConfirmedGroupJoinSynchronizer.JoinOutcome(false)
+        val result = f.action.add(manga(9L, "/x", "Hero"), "g1")
+        assertEquals(GroupJoinResult.Added(GroupUndoJournal.snapshot().single().id, false), result)
     }
 
     @Test

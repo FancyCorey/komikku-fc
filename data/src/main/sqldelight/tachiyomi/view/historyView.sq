@@ -46,7 +46,7 @@ LEFT JOIN(
     FROM chapters
     LEFT JOIN excluded_scanlators
     ON chapters.manga_id = excluded_scanlators.manga_id
-    AND chapters.scanlator = excluded_scanlators.scanlator
+    AND coalesce(chapters.scanlator, '') = excluded_scanlators.scanlator
     WHERE ex_scanlator IS NULL
     GROUP BY chapters.manga_id
 ) AS C

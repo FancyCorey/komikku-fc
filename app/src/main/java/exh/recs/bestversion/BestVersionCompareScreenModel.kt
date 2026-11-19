@@ -18,12 +18,15 @@ import eu.kanade.tachiyomi.util.system.DeviceUtil
 import exh.recs.RecommendationErrorClassifier
 import exh.recs.RecommendationErrorKind
 import exh.recs.bestversion.fixture.BestVersionPairedFixtureRouteResolverContract
+import exh.recs.matching.CrossSourceIdentityMutationResult
+import exh.recs.matching.GroupTrackingMembershipCoordinator
 import exh.recs.matching.MangaIdentityKey
 import exh.recs.matching.SameMangaCandidateResult
 import exh.recs.matching.SameMangaMatchSettings
 import exh.recs.matching.SameMangaPreselectionMode
 import exh.recs.matching.SameMangaPreselectionPolicy
 import exh.recs.matching.SameMangaSearchScope
+import exh.recs.matching.recordKey
 import exh.source.isEhBasedSource
 import exh.util.DispatcherHandle
 import exh.util.ownedFixedThreadPoolDispatcherHandle
@@ -56,6 +59,7 @@ import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
 import tachiyomi.domain.taste.interactor.UpsertMangaSourceQualitySignal
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaSourceQualitySignal
 import uy.kohesive.injekt.Injekt
@@ -77,6 +81,7 @@ sealed interface BestVersionStep {
 
 sealed interface BestVersionErrorReason {
     data object OriginMissing : BestVersionErrorReason
+    data object GroupConflict : BestVersionErrorReason
     data object SourceUnavailable : BestVersionErrorReason
     data class Recommendation(val kind: RecommendationErrorKind) : BestVersionErrorReason
 }
@@ -1363,32 +1368,15 @@ class BestVersionCompareScreenModel(
                     }
                     return@launch
                 }
-                val identityResult = identityController.mutate(
-                    tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy.canonicalPair(
-                        tachiyomi.domain.taste.model.CrossSourceRecordKey(origin.source, origin.url),
-                        tachiyomi.domain.taste.model.CrossSourceRecordKey(target.source, target.url),
-                    ),
-                    exh.recs.matching.CrossSourceIdentityMutation.CONFIRM,
-                )
-                if (identityResult == exh.recs.matching.CrossSourceIdentityMutationResult.CONFLICT ||
-                    identityResult == exh.recs.matching.CrossSourceIdentityMutationResult.FAILED
-                ) {
+                val groupError = GroupTrackingMembershipCoordinator.withMembershipLock {
+                    ensureConfirmedPairGroup(origin, target)
+                }
+                if (groupError != null) {
                     mutableState.update {
-                        it.copy(
-                            step = BestVersionStep.Error(
-                                BestVersionErrorReason.Recommendation(RecommendationErrorKind.Internal),
-                            ),
-                            selectedBestKey = null,
-                            isMigrating = false,
-                        )
+                        it.copy(step = BestVersionStep.Error(groupError), selectedBestKey = null, isMigrating = false)
                     }
                     return@launch
                 }
-                // Identity confirmation is an explicit user action. Persist that pair into the
-                // origin's group before migration starts so a later copy/migration failure does
-                // not erase the confirmed relationship. Only the selected pair is moved; other
-                // members of a pre-existing target group remain in that group.
-                ensureConfirmedPairGroup(origin, target)
                 // This covers targets that were already locally tracked. If the requested TRACK
                 // migration creates the target source relationship, the success branch retries
                 // after MigrateMangaUseCase has committed that relationship.
@@ -1509,10 +1497,25 @@ class BestVersionCompareScreenModel(
         }
     }
 
-    private suspend fun ensureConfirmedPairGroup(origin: Manga, target: Manga) {
+    /** Keep explicit migration pair-only when both versions already belong to different groups. */
+    private suspend fun ensureConfirmedPairGroup(origin: Manga, target: Manga): BestVersionErrorReason? {
         val originLink = getCrossSourceMangaLinks.awaitBySourceUrl(origin.source, origin.url)
         val targetLink = getCrossSourceMangaLinks.awaitBySourceUrl(target.source, target.url)
-        val groupId = originLink?.groupId ?: UUID.randomUUID().toString()
+        val existingId = originLink?.groupId ?: targetLink?.groupId
+        val destination = existingId?.let { getCrossSourceMangaLinks.awaitByGroupId(it) }.orEmpty()
+        if (identityController.hasRejectedPair(destination.map { it.recordKey() } + listOf(origin.recordKey(), target.recordKey()))) {
+            return BestVersionErrorReason.GroupConflict
+        }
+        val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(origin.recordKey(), target.recordKey())
+        val confirmation = identityController.confirmUnlessRejected(listOf(pair))
+        if (confirmation.rejected.isNotEmpty()) return BestVersionErrorReason.GroupConflict
+        if (confirmation.result == CrossSourceIdentityMutationResult.CONFLICT ||
+            confirmation.result == CrossSourceIdentityMutationResult.FAILED
+        ) {
+            return BestVersionErrorReason.Recommendation(RecommendationErrorKind.Internal)
+        }
+
+        val groupId = existingId ?: UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val linksToWrite = listOf(
             CrossSourceMangaLink(
@@ -1560,6 +1563,7 @@ class BestVersionCompareScreenModel(
             primaryUpserts = primaryUpserts,
             primaryDeletes = primaryDeletes,
         )
+        return null
     }
 
     private suspend fun saveQualitySignal(origin: Manga, target: Manga) {

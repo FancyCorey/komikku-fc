@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.collections.immutable.ImmutableSet
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -42,7 +43,7 @@ fun ScanlatorFilterDialog(
     onConfirm: (Set<String>) -> Unit,
 ) {
     val sortedAvailableScanlators = remember(availableScanlators) {
-        availableScanlators.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
+        availableScanlators.map { it.ifBlank { "" } }.distinct().sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
     }
     val mutableExcludedScanlators = remember(excludedScanlators) { excludedScanlators.toMutableStateList() }
     AlertDialog(
@@ -63,15 +64,16 @@ fun ScanlatorFilterDialog(
                         key = { it },
                     ) { scanlator ->
                         // KMK <--
-                        val isExcluded = mutableExcludedScanlators.contains(scanlator)
+                        val keys = if (scanlator.isEmpty()) availableScanlators.filter { it.isBlank() } else listOf(scanlator)
+                        val isExcluded = keys.all { it in mutableExcludedScanlators }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clickable {
                                     if (isExcluded) {
-                                        mutableExcludedScanlators.remove(scanlator)
+                                        mutableExcludedScanlators.removeAll(keys)
                                     } else {
-                                        mutableExcludedScanlators.add(scanlator)
+                                        mutableExcludedScanlators.addAll(keys.filterNot { it in mutableExcludedScanlators })
                                     }
                                 }
                                 .minimumInteractiveComponentSize()
@@ -93,7 +95,7 @@ fun ScanlatorFilterDialog(
                                 contentDescription = null,
                             )
                             Text(
-                                text = scanlator,
+                                text = scanlator.ifEmpty { stringResource(KMR.strings.download_from_scanlator_unnamed) },
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.padding(start = 24.dp),
                             )

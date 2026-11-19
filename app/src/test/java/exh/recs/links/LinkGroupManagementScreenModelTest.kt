@@ -93,6 +93,24 @@ class LinkGroupManagementScreenModelTest {
         return Fixture(screen, links, primaries, confirmations, setPrimary, tracker, synchronizer)
     }
 
+    private fun persistGroupChanges(restore: RestoreCrossSourceGroupState, fixture: Fixture) {
+        coEvery { restore.await(any(), any(), any(), any()) } answers {
+            val linkUpserts = firstArg<List<CrossSourceMangaLink>>()
+            val linkDeletes = secondArg<List<Pair<Long, String>>>()
+            val primaryUpserts = thirdArg<List<tachiyomi.domain.taste.model.CrossSourceGroupPrimary>>()
+            val primaryDeletes = arg<List<String>>(3)
+            fixture.links.removeAll { row ->
+                linkDeletes.any { it.first == row.source && it.second == row.url } ||
+                    linkUpserts.any { it.source == row.source && it.url == row.url }
+            }
+            fixture.links += linkUpserts
+            fixture.primaries.removeAll { row ->
+                row.groupId in primaryDeletes || primaryUpserts.any { it.groupId == row.groupId }
+            }
+            fixture.primaries += primaryUpserts
+        }
+    }
+
     // KMK v0.8.25 -->
     @Test
     fun `adding a title the user marked Not the same manga links nothing and reports the pair`() = runTest {
@@ -343,6 +361,56 @@ class LinkGroupManagementScreenModelTest {
     }
 
     @Test
+    fun `one undo restores every selected group and primary even beyond the journal capacity`() = runTest {
+        val sources = (1..GroupUndoJournal.MAX_ENTRIES + 1).map { link("g$it", it.toLong(), "/$it") }
+        val original = sources + link("kept", 90, "/kept") + link("unticked", 91, "/unticked")
+        val primaries = original.map { tachiyomi.domain.taste.model.CrossSourceGroupPrimary(it.groupId, it.source, it.url, 1L) }
+        val restore = mockk<RestoreCrossSourceGroupState>()
+        val fixture = model(original, restore, primaries)
+        persistGroupChanges(restore, fixture)
+        coEvery { fixture.synchronizer.join(any(), any(), any()) } throws IllegalStateException("sharing unavailable")
+
+        var mutation: LinkGroupMutationResult? = null
+        fixture.model.mergeGroups(sources.map { it.groupId }, "kept") { mutation = it }
+        advanceUntilIdle()
+        val entry = GroupUndoJournal.snapshot().single()
+        assertEquals(entry.id, mutation?.undoEntryId)
+        assertEquals(LinkGroupSharing.INCOMPLETE, mutation?.sharing)
+        assertEquals(sources.size + 1, fixture.links.count { it.groupId == "kept" })
+        assertEquals(primaries.takeLast(2).toSet(), fixture.primaries.toSet())
+
+        var undo: exh.util.GroupUndoOutcome? = null
+        fixture.model.undo(entry.id) { undo = it }
+        advanceUntilIdle()
+        assertEquals(GroupUndoResult.RESTORED, undo?.result)
+        assertEquals(original.toSet(), fixture.links.toSet())
+        assertEquals(primaries.toSet(), fixture.primaries.toSet())
+        assertTrue(GroupUndoJournal.isEmpty())
+    }
+
+    @Test
+    fun `a rejection between two sources or a failed decision read prevents the entire batch`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val fixture = model(listOf(link("a", 1, "a"), link("b", 2, "b"), link("kept", 3, "c")), restore)
+        val a = tachiyomi.domain.taste.model.CrossSourceRecordKey(1, "a")
+        val b = tachiyomi.domain.taste.model.CrossSourceRecordKey(2, "b")
+        val kept = tachiyomi.domain.taste.model.CrossSourceRecordKey(3, "c")
+        val pair = tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy.canonicalPair(a, b)
+        coEvery { fixture.confirmations.rejectedAmong(listOf(a, b), listOf(kept)) } returns listOf(pair)
+        var result: LinkGroupMutationResult? = null
+        fixture.model.mergeGroups(listOf("a", "b"), "kept") { result = it }
+        advanceUntilIdle()
+        assertEquals(pair, result!!.conflicts.single().pair)
+        coEvery { fixture.confirmations.rejectedAmong(any(), any()) } throws IllegalStateException("read failed")
+        fixture.model.mergeGroups(listOf("a", "b"), "kept") { result = it }
+        advanceUntilIdle()
+        assertFalse(result!!.succeeded)
+        assertTrue(result!!.conflicts.isEmpty())
+        coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }
+        assertTrue(GroupUndoJournal.isEmpty())
+    }
+
+    @Test
     fun `merge moves only the chosen source group into the destination`() = runTest {
         val from = listOf(link("from", 1L, "a"), link("from", 2L, "b"))
         val into = link("into", 3L, "c")
@@ -390,21 +458,7 @@ class LinkGroupManagementScreenModelTest {
         val unrelatedPrimary = tachiyomi.domain.taste.model.CrossSourceGroupPrimary("g2", 3L, "c", 6L)
         val restore = mockk<RestoreCrossSourceGroupState>()
         val fixture = model(selected + unrelated, restore, listOf(selectedPrimary, unrelatedPrimary))
-        coEvery { restore.await(any(), any(), any(), any()) } answers {
-            val linkUpserts = firstArg<List<CrossSourceMangaLink>>()
-            val linkDeletes = secondArg<List<Pair<Long, String>>>()
-            val primaryUpserts = thirdArg<List<tachiyomi.domain.taste.model.CrossSourceGroupPrimary>>()
-            val primaryDeletes = arg<List<String>>(3)
-            fixture.links.removeAll { row ->
-                linkDeletes.any { it.first == row.source && it.second == row.url } ||
-                    linkUpserts.any { it.source == row.source && it.url == row.url }
-            }
-            fixture.links += linkUpserts
-            fixture.primaries.removeAll { row ->
-                row.groupId in primaryDeletes || primaryUpserts.any { it.groupId == row.groupId }
-            }
-            fixture.primaries += primaryUpserts
-        }
+        persistGroupChanges(restore, fixture)
         advanceUntilIdle()
 
         var mutation: LinkGroupMutationResult? = null

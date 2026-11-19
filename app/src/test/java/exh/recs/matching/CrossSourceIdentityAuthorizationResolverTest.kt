@@ -92,6 +92,36 @@ class CrossSourceIdentityAuthorizationResolverTest {
         CrossSourceIdentityUndoJournal.clear()
     }
 
+    @Test
+    fun `a rejected intermediate cannot connect another legacy member`() = runTest {
+        val repository = FakeTasteRepository()
+        val decisions = GetCrossSourceIdentityDecisions(repository)
+        val controller = CrossSourceIdentityDecisionController(decisions, ReplaceCrossSourceIdentityDecisions(repository)) { 10_000 }
+        val members = (1L..4L).map { link(it, "/$it") }
+        for (i in 1L..3L) controller.mutate(pair(i, "/$i", i + 1, "/${i + 1}"), CrossSourceIdentityMutation.CONFIRM)
+        controller.mutate(pair(1, "/1", 3, "/3"), CrossSourceIdentityMutation.REJECT)
+        assertEquals(members.take(2), CrossSourceIdentityAuthorizationResolver(decisions).confirmedGroupMembers(1, "/1", members))
+        CrossSourceIdentityUndoJournal.clear()
+    }
+
+    @Test
+    fun `disconnected pairs or a rejection cannot authorize a whole old group`() {
+        val links = (1L..4L).map { link(it, "/$it") }
+        fun decision(a: Long, b: Long, rejected: Boolean = false) = CrossSourceIdentityDecisionPolicy.userDecision(
+            pair(a, "/$a", b, "/$b"),
+            if (rejected) CrossSourceIdentityDecisionValue.USER_REJECTED else CrossSourceIdentityDecisionValue.USER_CONFIRMED,
+            previous = null,
+            timestamp = 10L,
+        )
+        val disconnected = listOf(decision(1, 2), decision(3, 4))
+        val chain = disconnected + decision(2, 3)
+        fun project(rows: List<tachiyomi.domain.taste.model.CrossSourceIdentityDecision>) =
+            CrossSourceIdentityAuthorizationResolver.confirmedLinkGroupByKey(links, rows)
+        assertTrue(project(disconnected).isEmpty())
+        assertEquals(4, project(chain).size)
+        assertTrue(project(chain + decision(1, 4, rejected = true)).isEmpty())
+    }
+
     private fun link(source: Long, url: String) = CrossSourceMangaLink(source, url, "legacy", "Title", 1, 1)
 
     private fun pair(firstSource: Long, firstUrl: String, secondSource: Long, secondUrl: String) =

@@ -110,6 +110,87 @@ class RecommendationChapterCountCheckerTest {
     }
 
     @Test
+    fun `late viewport count respects the newer refresh minimum`() = runTest {
+        val response = CompletableDeferred<Long>()
+        var generation = 1L
+        val applied = mutableListOf<Pair<Int, Long>>()
+        val checks = ForYouShownChapterCounts(
+            RecommendationChapterCountChecker(mockk(), SourcePreferences(FakePreferenceStore()), loadCount = { response.await() }),
+            localCounts = { emptyMap() },
+            currentGeneration = { generation },
+            savingData = { false },
+            removeTooShort = { owner, minimum, counts ->
+                assertEquals(generation, owner)
+                counts[9L]?.let { applied += minimum to it }
+            },
+        )
+        val rows = listOf(listOf(manga(9)))
+        val first = launch { checks.check(1, 20, rows, 1, viewport = true) }
+        runCurrent()
+        generation = 2
+        response.complete(10)
+        first.join()
+        checks.check(2, 5, rows, 1, viewport = true)
+        assertEquals(listOf(5 to 10L), applied)
+    }
+
+    @Test
+    fun `revisit retries unknown and skipped cards and reuses completed counts`() = runTest {
+        val fetched = mutableListOf<Long>()
+        val response = CompletableDeferred<Long>()
+        val checks = ForYouShownChapterCounts(
+            RecommendationChapterCountChecker(mockk(), SourcePreferences(FakePreferenceStore()), loadCount = {
+                fetched += it.id
+                if (fetched.size == 1) null else response.await()
+            }),
+            localCounts = { emptyMap() },
+            currentGeneration = { 1L },
+            savingData = { false },
+            removeTooShort = { _, _, _ -> },
+        )
+        val rows = listOf(listOf(manga(9), manga(10)))
+        checks.check(1, 10, rows, 1) // First request failed, second was outside the eager budget.
+        val revisit = launch { checks.check(1, 10, rows, 2, viewport = true) }
+        runCurrent()
+        val eager = launch { checks.check(1, 10, rows, 2) }
+        runCurrent()
+        response.complete(4L)
+        revisit.join()
+        eager.join()
+        assertEquals(listOf(9L, 9L, 10L), fetched)
+    }
+
+    @Test
+    fun `metered switch skips queued viewport loads until an unmetered revisit`() = runTest {
+        var saving = false
+        val fetched = mutableListOf<Long>()
+        val release = CompletableDeferred<Unit>()
+        val checks = ForYouShownChapterCounts(
+            RecommendationChapterCountChecker(mockk(), SourcePreferences(FakePreferenceStore()), loadCount = {
+                fetched += it.id
+                release.await()
+                20L
+            }),
+            localCounts = { emptyMap() },
+            currentGeneration = { 1L },
+            savingData = { saving },
+            removeTooShort = { _, _, _ -> },
+        )
+        val rows = listOf((1L..4L).map(::manga))
+        val batch = launch { checks.check(1, 10, rows, 4, viewport = true) }
+        runCurrent()
+        assertEquals(listOf(1L, 2L, 3L), fetched)
+        saving = true
+        release.complete(Unit)
+        batch.join()
+        checks.check(1, 10, rows, 4, viewport = true)
+        assertEquals(listOf(1L, 2L, 3L), fetched)
+        saving = false
+        checks.check(1, 10, rows, 4, viewport = true)
+        assertEquals(listOf(1L, 2L, 3L, 4L), fetched)
+    }
+
+    @Test
     fun `fatal VM errors are not converted to an unknown chapter count`() {
         assertThrows<OutOfMemoryError> {
             runTest {

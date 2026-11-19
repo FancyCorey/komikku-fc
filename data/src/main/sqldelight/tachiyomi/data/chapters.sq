@@ -64,7 +64,7 @@ JOIN mangas M ON C.manga_id = M._id
 -- KMK <--
 LEFT JOIN excluded_scanlators ES
 ON C.manga_id = ES.manga_id
-AND C.scanlator = ES.scanlator
+AND coalesce(C.scanlator, '') = ES.scanlator
 WHERE C.manga_id = :mangaId
 AND (
     :applyFilter = 0
@@ -108,7 +108,7 @@ JOIN chapters C
 ON C.manga_id = M.manga_id
 LEFT JOIN excluded_scanlators ES
 ON M.merge_id = ES.manga_id
-AND C.scanlator = ES.scanlator
+AND coalesce(C.scanlator, '') = ES.scanlator
 -- KMK -->
 JOIN mangas MA ON MA._id = :mangaId
 -- KMK <--

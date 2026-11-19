@@ -51,7 +51,14 @@ class RecommendationChapterCountChecker(
     }
 
     /** Loads the chapter lists of [manga], a few at a time, remembers the counts and returns them. Failures are left unknown. */
-    suspend fun check(manga: List<Manga>, onCount: (Map<Long, Long>) -> Unit = {}): Map<Long, Long> {
+    suspend fun check(manga: List<Manga>, onCount: (Map<Long, Long>) -> Unit = {}): Map<Long, Long> =
+        check(manga, { true }, onCount)
+
+    private suspend fun check(
+        manga: List<Manga>,
+        mayLoad: () -> Boolean,
+        onCount: (Map<Long, Long>) -> Unit,
+    ): Map<Long, Long> {
         if (manga.isEmpty()) return emptyMap()
         val slots = Semaphore(ForYouChapterCountCheck.CONCURRENT_CHECKS)
         val completed = ConcurrentHashMap<Long, Long>()
@@ -60,6 +67,7 @@ class RecommendationChapterCountChecker(
                 manga.filter { it.id > 0 }.distinctBy { it.id }.map { item ->
                     async {
                         slots.withPermit {
+                            if (!mayLoad()) return@withPermit null
                             val count = try {
                                 withTimeoutOrNull(ForYouChapterCountCheck.CHECK_TIMEOUT_MS) { (loadCount ?: ::loadFromSource)(item) }
                             } catch (e: CancellationException) {
@@ -104,12 +112,20 @@ class RecommendationChapterCountChecker(
         local: Map<Long, Long>,
         limit: Int,
         onCounts: (Map<Long, Long>) -> Unit,
+    ) = checkShown(rows, local, limit, { true }, onCounts)
+
+    internal suspend fun checkShown(
+        rows: List<List<Manga>>,
+        local: Map<Long, Long>,
+        limit: Int,
+        mayLoad: () -> Boolean,
+        onCounts: (Map<Long, Long>) -> Unit,
     ) {
         val byId = rows.flatten().filter { it.id > 0 }.associateBy { it.id }
         val known = knownCounts(byId.keys, local)
         onCounts(known)
         val ids = ForYouChapterCountCheck.pick(rows.map { row -> row.map { it.id } }, known.keys, limit)
-        check(ids.mapNotNull(byId::get), onCounts)
+        check(ids.mapNotNull(byId::get), mayLoad, onCounts)
     }
 
     private suspend fun loadFromSource(manga: Manga): Long? {

@@ -5,7 +5,6 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.produceState
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.manga.model.toSManga
@@ -55,7 +54,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -3715,15 +3713,8 @@ class BrowsePersonalRecommendationsScreenModel(
     // KMK <--
 
     @Composable
-    fun getManga(initialManga: Manga): androidx.compose.runtime.State<Manga> {
-        return produceState(initialValue = initialManga) {
-            // KMK v0.9.0: a card is only composed when it is on screen
-            onCardShown(initialManga)
-            getMangaInteractor.subscribe(initialManga.url, initialManga.source)
-                .filterNotNull()
-                .collect { value = it }
-        }
-    }
+    fun getManga(initialManga: Manga, generation: Long): androidx.compose.runtime.State<Manga> =
+        forYouCardState(initialManga, generation, ::onCardShown, getMangaInteractor::subscribe)
 
     // KMK v0.8.16 -->
     /**
@@ -3865,30 +3856,37 @@ class BrowsePersonalRecommendationsScreenModel(
         }
         // KMK v0.9.0: only the first cards of each row now; the rest are checked as they are scrolled into view
         val first = ForYouChapterCountCheck.firstCards(rows)
-        val local = getChapterCounts.await(first.flatten().map { it.id }.filter { it > 0 })
-        first.flatten().forEach { shownCardCheckRequested.add(it.id) }
-        chapterCountChecker.checkShown(first, local, limit) { counts ->
-            removeTooShort(refreshGeneration, minChapterCount, counts)
-        }
+        shownChapterCounts.check(refreshGeneration, minChapterCount, first, limit)
     }
 
-    // KMK v0.9.0 -->
-    private val shownCardCheckRequested: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-    private val shownCards = Channel<Manga>(Channel.UNLIMITED)
+    private val shownChapterCounts by lazy {
+        ForYouShownChapterCounts(
+            checker = chapterCountChecker,
+            localCounts = getChapterCounts::await,
+            currentGeneration = { mutableState.value.resultGeneration },
+            savingData = {
+                ForYouDataSavingPolicy.isActive(
+                    ForYouDataSaving.resolve(sourcePreferences.recommendationDataSaving().get()),
+                    isNetworkConstrained(),
+                )
+            },
+            removeTooShort = ::removeTooShort,
+        )
+    }
+
+    private data class ShownCard(val manga: Manga, val generation: Long)
+
+    private val shownCards = Channel<ShownCard>(Channel.UNLIMITED)
     private val shownCardWorker by lazy {
         screenModelScope.launch(effectiveSearchDispatcher) {
             while (isActive) {
                 val batch = mutableListOf(shownCards.receive())
                 kotlinx.coroutines.delay(ForYouChapterCountCheck.SHOWN_CARD_BATCH_MS)
                 while (true) batch += shownCards.tryReceive().getOrNull() ?: break
+                val generation = mutableState.value.resultGeneration
+                val cards = batch.filter { it.generation == generation }.map { it.manga }
                 try {
-                    val minChapterCount = minChapterCount()
-                    if (minChapterCount <= 0) continue
-                    val known = knownChapterCounts(batch.map { it.id })
-                    removeTooShort(mutableState.value.resultGeneration, minChapterCount, known)
-                    chapterCountChecker.check(batch.filter { it.id !in known }) { counts ->
-                        removeTooShort(mutableState.value.resultGeneration, minChapterCount, counts)
-                    }
+                    shownChapterCounts.check(generation, minChapterCount(), listOf(cards), cards.size, viewport = true)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -3898,17 +3896,10 @@ class BrowsePersonalRecommendationsScreenModel(
         }
     }
 
-    /** A card came into view: its chapter count is checked once if a minimum chapter count is set. */
-    private fun onCardShown(manga: Manga) {
+    private fun onCardShown(manga: Manga, generation: Long) {
         if (manga.id <= 0 || minChapterCount() <= 0) return
-        // while saving data only the first picks are checked (ForYouChapterCountCheck.MAX_CHECKS_PER_REFRESH)
-        val saving = ForYouDataSavingPolicy.isActive(
-            ForYouDataSaving.resolve(sourcePreferences.recommendationDataSaving().get()),
-            isNetworkConstrained(),
-        )
-        if (saving || !shownCardCheckRequested.add(manga.id)) return
         shownCardWorker
-        shownCards.trySend(manga)
+        shownCards.trySend(ShownCard(manga, generation))
     }
     // KMK <--
 

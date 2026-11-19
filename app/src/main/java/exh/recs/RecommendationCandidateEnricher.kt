@@ -78,15 +78,14 @@ internal class EnrichmentBudget(limit: Int, private val slot: Semaphore? = null)
     }
 
     private suspend fun takeBack(held: Semaphore) {
-        val needed = slotLock.withLock {
+        slotLock.withLock {
             if (released) {
+                // Other sources return permits under their own locks. Our worker must
+                // wait here too if its cancelled search is already reacquiring this slot.
+                held.acquire()
                 released = false
-                true
-            } else {
-                false
             }
         }
-        if (needed) held.acquire()
     }
 }
 

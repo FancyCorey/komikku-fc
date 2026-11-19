@@ -27,6 +27,38 @@ class RatedMangaDisplayItemGroupingTest {
     }
 
     @Test
+    fun `legacy membership and rejected endpoints cannot fall back to metadata grouping`() {
+        val first = entry(1, 1, "/a", "Hero")
+        val second = entry(2, 2, "/b", "Hero")
+        val entries = listOf(first, second).map { it.copy(manga = it.manga!!.copy(ogAuthor = "Shared author")) }
+        val legacy = mapOf("1|/a" to "old-A", "2|/b" to "old-B")
+        val state = LovedMangaScreenModel.State.Success(entries, groupDuplicates = true, linkGroupByKey = legacy)
+        assertEquals(2, state.displayItems.size)
+        assertTrue(state.displayItems.all { it.confirmedGroupId == null })
+        assertEquals(2, state.copy(linkGroupByKey = emptyMap(), protectedKeys = legacy.keys).displayItems.size)
+        assertEquals(1, state.copy(linkGroupByKey = emptyMap(), protectedKeys = emptySet()).displayItems.size)
+    }
+
+    @Test
+    fun `one confirmed pair and two unrelated legacy members display as three cards`() {
+        val entries = (1L..4L).map { id ->
+            val row = entry(id, id, "/hero", "Hero")
+            row.copy(manga = row.manga!!.copy(ogAuthor = "Shared author"))
+        }
+        val stored = (1L..4L).associate { "$it|/hero" to "old" }
+        val state = LovedMangaScreenModel.State.Success(
+            entries = entries,
+            groupDuplicates = true,
+            linkGroupByKey = stored,
+            confirmedLinkGroupByKey = stored.filterKeys { it in setOf("1|/hero", "2|/hero") },
+        )
+        val cards = state.displayItems
+        assertEquals(listOf(2, 1, 1), cards.map { it.versionCount })
+        assertEquals(listOf("old", null, null), cards.map { it.confirmedGroupId })
+        assertEquals(4, state.copy(groupDuplicates = false).displayItems.size)
+    }
+
+    @Test
     fun `two entries with a confirmed link group expose hasConfirmedGroup and both member keys`() {
         val a = entry(1, 1, "/a", "Alpha")
         val b = entry(2, 2, "/b", "Alpha Different Enough Title") // deliberately not title-similar

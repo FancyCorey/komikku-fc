@@ -120,4 +120,19 @@ class ScanlatorBranchPolicyTest {
         assertEquals(1.0..114.0, delta.allRange)
         assertFalse(delta.readByUser)
     }
+
+    @Test
+    fun `branch switches preserve raw keys and unrelated exclusions`() {
+        val available = setOf("A", " A ", "B", "", " \t")
+        assertTrue(ScanlatorBranchPolicy.hasSeveralBranchNames(setOf("A", "")))
+        assertFalse(ScanlatorBranchPolicy.hasSeveralBranchNames(setOf("A", " A ")))
+        val onlyA = ScanlatorBranchPolicy.excludeOtherBranches(available, setOf("missing", " A "), "A")
+        assertEquals(setOf("B", "", " \t", "missing"), onlyA)
+        assertEquals("A", ScanlatorBranchPolicy.onlyShownBranch(available, onlyA))
+        val unnamed = ScanlatorBranchPolicy.excludeOtherBranches(available, onlyA, "")
+        assertEquals(setOf("A", " A ", "B", "missing"), unnamed)
+        assertEquals("", ScanlatorBranchPolicy.onlyShownBranch(available, unnamed))
+        assertNull(ScanlatorBranchPolicy.onlyShownBranch(available, setOf("B")))
+        assertNull(ScanlatorBranchPolicy.onlyShownBranch(available, emptySet()))
+    }
 }

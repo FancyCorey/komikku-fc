@@ -351,7 +351,9 @@ internal object ExtensionLoader {
         if (signatures.isNullOrEmpty()) {
             logcat(LogPriority.WARN) { "Extension signature is missing" }
             return LoadResult.Error
-        } else if (!trustExtension.isTrusted(pkgInfo, signatures)) {
+        }
+        val origin = stores.firstOrNull { store -> signatures.all { it == store.signingKey } }
+        if (!trustExtension.isTrusted(pkgInfo, signatures)) {
             val extension = Extension.Untrusted(
                 extName,
                 pkgName,
@@ -360,9 +362,8 @@ internal object ExtensionLoader {
                 libVersion,
                 signatures.last(),
                 // KMK -->
-                storeName = stores.firstOrNull { store ->
-                    signatures.all { it == store.signingKey }
-                }?.label,
+                storeName = origin?.label,
+                storeAliasKey = origin?.name,
                 // KMK <--
             )
             logcat(LogPriority.WARN) { "Extension trust check failed" }
@@ -427,9 +428,8 @@ internal object ExtensionLoader {
             isShared = extensionInfo.isShared,
             // KMK -->
             signatureHash = signatures.last(),
-            storeName = stores.firstOrNull { store ->
-                signatures.all { it == store.signingKey }
-            }?.label,
+            storeName = origin?.label,
+            storeAliasKey = origin?.name,
             // KMK <--
         )
         return LoadResult.Success(extension)

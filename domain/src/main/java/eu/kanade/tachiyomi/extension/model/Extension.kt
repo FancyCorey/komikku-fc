@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.model
 import android.graphics.drawable.Drawable
 import eu.kanade.tachiyomi.source.Source
 import mihon.domain.extension.model.ExtensionStore
+import mihon.domain.extension.model.label
 import tachiyomi.domain.source.model.StubSource
 
 sealed class Extension {
@@ -18,6 +19,8 @@ sealed class Extension {
     // KMK -->
     abstract val signatureHash: String
     abstract val storeName: String?
+    open val storeAliasKey: String?
+        get() = storeName
     // KMK <--
 
     data class Installed(
@@ -42,6 +45,7 @@ sealed class Extension {
         val store: ExtensionStore? = null,
         // SY -->
         val isRedundant: Boolean = false,
+        override val storeAliasKey: String? = storeName,
         // SY <--
     ) : Extension()
 
@@ -92,5 +96,15 @@ sealed class Extension {
         // KMK <--
         override val lang: String? = null,
         override val isNsfw: Boolean = false,
+        override val storeAliasKey: String? = storeName,
     ) : Extension()
+}
+
+/** Badges are display text. Masked rows use the full store name, like store settings and warnings. */
+fun Extension.storeCaption(alias: ((String) -> String)?): String {
+    val origin = if (alias == null) storeName else storeAliasKey?.let(alias)
+    val originText = origin?.let { "@$it" } ?: "(?)"
+    val update = (this as? Extension.Installed)?.takeIf { it.hasUpdate }?.store ?: return originText
+    val target = alias?.invoke(update.name) ?: update.label
+    return if (target == origin) originText else "$originText → @$target"
 }

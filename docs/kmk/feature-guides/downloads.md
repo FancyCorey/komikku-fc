@@ -29,7 +29,9 @@ A failed chapter or page says why when the reason is known: the site's HTTP stat
 
 Downloads do not start when the app cannot open your download folder, which can happen after restoring a backup on another device or reinstalling. The notice opens **Settings > Data and storage** with **Storage location** highlighted; choose the folder again there.
 
-Pages are saved in the app's own storage while a chapter downloads, and the finished chapter is then copied into your download folder. A chapter that was interrupted keeps its pages until it is downloaded or no longer queued.
+Pages are saved in the app's own storage while a chapter downloads, and the finished chapter is then copied into your download folder. An interrupted chapter can reuse pages in app storage while it remains queued.
+
+During the final copy, the app creates a temporary file or folder named `kmk-<UUID>_tmp` beside the chapter’s destination. If Android stops the app before it finishes, that item can remain and take up space. A retry uses a new temporary name.
 
 ## Removing chapters after reading
 

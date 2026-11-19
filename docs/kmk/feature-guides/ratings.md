@@ -75,6 +75,8 @@ Linked versions are entries for the same manga from different sources, not diffe
 <p align="center"><img src="../visual-guide/linked-versions-evaluation-mode.png" width="260" alt="Rated collection with linked versions"></p>
 <p align="center"><em>Linked versions in a rated collection.</em></p>
 
+**In v0.9.0**, grouped view keeps distinct saved groups separate even when their titles and authors match. If an older group contains one confirmed pair and two unrelated members, and all four qualify for the current rated list, you see one two-version card and two individual cards. Flat view shows four rows. An unrelated member follows its own saved rating. Returning from group management refreshes the list.
+
 To combine entries, select two or more matching versions in a rated collection, choose the merge-into-group action, and review the confirmation. Cancel if the selection is wrong. You can also select all entries in a group, remove selected entries from a group, or ungroup it. Removing a version from a group does not clear its rating or delete its manga data.
 
 **Find other versions** searches for matching entries. **Favorite other versions** is a separate library action, not the setting that chooses the displayed primary. You can also request recommendations from one version or from the linked group.

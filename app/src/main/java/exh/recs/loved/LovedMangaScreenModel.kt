@@ -18,11 +18,13 @@ import exh.recs.matching.ConfirmedTrackedMangaTasteTargets
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.recs.share.RecommendationBundleExporter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.domain.manga.interactor.GetManga
@@ -39,6 +41,7 @@ import tachiyomi.domain.taste.interactor.SetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.SetMangaTaste
 import tachiyomi.domain.taste.interactor.SetMangaTasteBatch
 import tachiyomi.domain.taste.interactor.UpsertCrossSourceMangaLinks
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
 import tachiyomi.i18n.kmk.KMR
@@ -133,6 +136,12 @@ class LovedMangaScreenModel(
     // RatedMangaScreen/RatedMangaCollectionContent for as long as this screen model stays alive.
     val exportCoordinator = SafExportCoordinator()
 
+    private val groupRevision = MutableStateFlow(0L)
+
+    fun refreshGroups() {
+        groupRevision.update { it + 1 }
+    }
+
     init {
         // KMK --> v0.7.29: subscribe to live updates so the screen reacts to taste changes without manual refresh
         screenModelScope.launch {
@@ -141,7 +150,8 @@ class LovedMangaScreenModel(
                 sourcePreferences.automaticRatedGroupPrimaryEnabled().changes().onStart {
                     emit(sourcePreferences.automaticRatedGroupPrimaryEnabled().get())
                 },
-            ) { tastes, automaticPrimaryEnabled -> tastes to automaticPrimaryEnabled }
+                groupRevision,
+            ) { tastes, automaticPrimaryEnabled, _ -> tastes to automaticPrimaryEnabled }
                 .flatMapLatest { (allTastes, automaticPrimaryEnabled) ->
                     mangaRepository.getReadChapterCountsByMangaIdsAsFlow(allTastes.map { it.mangaId })
                         .map { readChapterCounts -> Triple(allTastes, automaticPrimaryEnabled, readChapterCounts) }
@@ -189,6 +199,14 @@ class LovedMangaScreenModel(
         return true
     }
 
+    private suspend fun <T> readIdentityRows(read: suspend () -> List<T>): List<T>? = try {
+        read()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
     private suspend fun load(
         allTastes: List<MangaTaste>,
         automaticPrimaryEnabled: Boolean,
@@ -205,24 +223,15 @@ class LovedMangaScreenModel(
             // KMK <--
 
             // KMK --> v0.7.37: load link groups before rating filter; needed for exclusivity resolution and display grouping
-            val links = try {
-                getCrossSourceMangaLinks.awaitAll()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                emptyList()
-            }
-            val linkGroupByKey = links.associate { "${it.source}|${it.url}" to it.groupId }
-            val confirmedLinkGroupByKey = try {
-                CrossSourceIdentityAuthorizationResolver.confirmedLinkGroupByKey(
-                    links,
-                    getCrossSourceIdentityDecisions.awaitAll(),
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                emptyMap()
-            }
+            val linksRead = readIdentityRows { getCrossSourceMangaLinks.awaitAll() }
+            val decisionsRead = readIdentityRows { getCrossSourceIdentityDecisions.awaitAll() }
+            val links = linksRead.orEmpty()
+            val decisions = decisionsRead.orEmpty()
+            val linkGroupByKey = mergeLinkWritesIntoMap(emptyMap(), links)
+            val confirmedLinkGroupByKey = CrossSourceIdentityAuthorizationResolver.confirmedLinkGroupByKey(links, decisions)
+            val rejectedKeys = decisions.filter { tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy.isCurrentRejection(it) }
+                .flatMap { listOf(it.pair.left, it.pair.right) }
+                .mapTo(mutableSetOf()) { "${it.source}|${it.url}" }
             // KMK <--
 
             // KMK --> v0.8.0: stored primary versions, fail-safe (empty map falls back to grouper choice)
@@ -239,7 +248,7 @@ class LovedMangaScreenModel(
             // KMK --> v0.7.35: use generalized filter; legacy path kept for LOVE default
             // KMK --> v0.7.37: apply cross-source group rating exclusivity before rating filter
             val installedTastes = allTastes.filter { it.source in installedSourceIds }
-            val resolvedTastes = resolveLinkedGroupRatingConflicts(installedTastes, linkGroupByKey)
+            val resolvedTastes = resolveLinkedGroupRatingConflicts(installedTastes, confirmedLinkGroupByKey)
             val lovedTastes = resolvedTastes
                 .filter { it.rating == filterRating.value }
                 .sortedByDescending { it.updatedAt }
@@ -277,6 +286,12 @@ class LovedMangaScreenModel(
                 State.Success(
                     entries = entries,
                     groupDuplicates = groupDuplicates,
+                    sortMode = previous?.sortMode ?: LoveSortMode.RECENT,
+                    protectedKeys = if (linksRead == null || decisionsRead == null) {
+                        entries.mapTo(mutableSetOf()) { "${it.taste.source}|${it.taste.url}" }
+                    } else {
+                        linkGroupByKey.keys + rejectedKeys
+                    },
                     linkGroupByKey = linkGroupByKey,
                     confirmedLinkGroupByKey = confirmedLinkGroupByKey,
                     primaryByGroupId = primaryByGroupId,
@@ -587,15 +602,7 @@ class LovedMangaScreenModel(
     // screen model already uses.
 
     // KMK --> v0.8.0: group actions
-    // KMK v0.8.11: root cause of the reported "Group doesn't actually group the selection" bug --
-    // `load()` only reloads reactively from `getMangaTaste.subscribeAll()`, which fires on
-    // manga_taste changes. Group actions below only ever write to the cross-source-link table
-    // (`upsertCrossSourceMangaLinks`/`deleteCrossSourceMangaLink`), which is a plain suspend
-    // interactor with no Flow -- so nothing told the screen to reload after a merge/remove/ungroup,
-    // and the display kept showing the pre-action grouping until an unrelated taste change (e.g.
-    // rating another version, exactly the reported workaround) happened to re-trigger `load()`.
-    // Every group action below now updates `linkGroupByKey`/`primaryByGroupId` directly in state
-    // immediately after a successful write, instead of waiting for that unrelated reload.
+    // Membership-only writes refresh the same projection as a rating change.
     /**
      * Merges the current selection into one group. Requires >= 2 selected entries — returns a
      * [MergeResult.TooFewSelected] otherwise (the UI already gates the confirm dialog on this, but
@@ -629,6 +636,9 @@ class LovedMangaScreenModel(
                         selected = selected,
                         existingGroupMembers = existingGroupMembers,
                         now = System.currentTimeMillis(),
+                        hasRejectedPair = { keys ->
+                            groupConfirmations.value.rejectedAmong(keys, emptyList()).isNotEmpty()
+                        },
                         newGroupIdProvider = { UUID.randomUUID().toString() },
                     )
                         ?: error("RatedGroupMergePlanner.plan() returned null for ${selected.size} selected entries")
@@ -636,9 +646,6 @@ class LovedMangaScreenModel(
                     // captures the correct pre-merge state), but only record it into the journal after the
                     // write below actually succeeds -- see GroupUndoRecorder's class doc.
                     val undoEntry = exh.util.GroupUndoRecorder.buildMergeEntry(sourcePreferences, plan, existingGroupMembers)
-                    val keys = plan.writes.map { tachiyomi.domain.taste.model.CrossSourceRecordKey(it.source, it.url) }
-                    // A rated-list merge is not permission to overturn a prior identity rejection.
-                    check(groupConfirmations.value.rejectedAmong(keys, emptyList()).isEmpty())
                     upsertCrossSourceMangaLinks.await(plan.writes)
                     undoEntry?.let { exh.util.GroupUndoJournal.record(it) }
                     plan to undoEntry
@@ -648,12 +655,7 @@ class LovedMangaScreenModel(
                 Triple(plan, undoEntry?.id, sharingComplete)
             }
             result.onSuccess { (plan, undoEntryId, sharingComplete) ->
-                val confirmedKeys = if (sharingComplete) {
-                    plan.writes.mapTo(mutableSetOf()) { RatedMangaKey(it.source, it.url) }
-                } else {
-                    emptySet()
-                }
-                applyLinkWrites(plan.writes, confirmedKeys)
+                refreshGroups()
                 onResult(
                     if (sharingComplete) {
                         MergeResult.Success(undoEntryId)
@@ -686,7 +688,7 @@ class LovedMangaScreenModel(
                 } else {
                     val actionId = undoEntryId?.takeIf { id -> exh.util.GroupUndoJournal.snapshot().any { it.id == id } }
                     if (shareMergedGroup(groupId, members, actionId)) {
-                        applyLinkWrites(members, members.mapTo(mutableSetOf()) { RatedMangaKey(it.source, it.url) })
+                        refreshGroups()
                         MergeResult.Success(actionId)
                     } else {
                         MergeResult.PartialSharing(actionId, groupId)
@@ -717,26 +719,9 @@ class LovedMangaScreenModel(
     fun undoLastGroupAction(entryId: String, onResult: (exh.util.GroupUndoOutcome) -> Unit = {}) {
         screenModelScope.launch {
             val outcome = trackingLifecycle.value.undo(entryId, groupUndoService, groupConfirmations.value)
+            refreshGroups()
             onResult(outcome)
         }
-    }
-
-    /**
-     * Merges the freshly-written [writes] into the in-memory `linkGroupByKey` immediately, so the
-     * grouped display reflects a merge/split without waiting for an unrelated reactive reload — see
-     * the class-level note above `mergeSelectedIntoGroup()`.
-     */
-    private fun applyLinkWrites(
-        writes: List<tachiyomi.domain.taste.model.CrossSourceMangaLink>,
-        explicitlyConfirmed: Set<RatedMangaKey>,
-    ) {
-        if (writes.isEmpty()) return
-        val current = mutableState.value as? State.Success ?: return
-        val confirmedWrites = writes.filter { RatedMangaKey(it.source, it.url) in explicitlyConfirmed }
-        mutableState.value = current.copy(
-            linkGroupByKey = mergeLinkWritesIntoMap(current.linkGroupByKey, writes),
-            confirmedLinkGroupByKey = mergeLinkWritesIntoMap(current.confirmedLinkGroupByKey, confirmedWrites),
-        )
     }
 
     /**
@@ -778,12 +763,7 @@ class LovedMangaScreenModel(
                             )
                         }
                     }
-                    val after = mutableState.value as? State.Success
-                    if (after != null) {
-                        val updated = after.linkGroupByKey.toMutableMap()
-                        removed.forEach { (key, _) -> updated.remove("${key.source}|${key.url}") }
-                        mutableState.value = after.copy(linkGroupByKey = updated)
-                    }
+                    refreshGroups()
                     if (removed.isNotEmpty()) clearSelection()
                     exh.recs.links.LinkGroupMutationResult(removed.size == targets.size, entry?.id)
                 }
@@ -812,13 +792,7 @@ class LovedMangaScreenModel(
                         val keys = previousLinks.map { tachiyomi.domain.taste.model.CrossSourceRecordKey(it.source, it.url) }
                         keys.forEach { groupConfirmations.value.reverseBetween(it, keys, entry?.id) }
                     }
-                    val after = mutableState.value as? State.Success
-                    if (after != null) {
-                        mutableState.value = after.copy(
-                            linkGroupByKey = after.linkGroupByKey.filterValues { it != groupId },
-                            primaryByGroupId = after.primaryByGroupId - groupId,
-                        )
-                    }
+                    refreshGroups()
                     clearSelection()
                     exh.recs.links.LinkGroupMutationResult(true, entry?.id)
                 }
@@ -885,6 +859,7 @@ class LovedMangaScreenModel(
             val selectedKeys: Set<RatedMangaKey> = emptySet(),
             /** AUG-06: fences [changeSelectedRating] against re-invocation while a batch is in flight. */
             val isBulkRatingActionInProgress: Boolean = false,
+            val protectedKeys: Set<String> = linkGroupByKey.keys,
             // KMK <--
         ) : State {
             // KMK --> v0.8.0
@@ -906,6 +881,7 @@ class LovedMangaScreenModel(
                             primaryByGroupId,
                             readChapterCounts,
                             automaticPrimaryEnabled,
+                            protectedKeys,
                         )
                     } else {
                         buildFlatItems(sorted, confirmedLinkGroupByKey)
@@ -916,19 +892,27 @@ class LovedMangaScreenModel(
     }
 }
 
-// Keep the screen-model merge boundary independently testable while preserving the planner as the
-// single source of truth for the complete transitive member set.
-internal fun planRatedGroupMerge(
+// Validate the membership snapshot under the caller's membership lock, before preparing Undo or writing links.
+internal suspend fun planRatedGroupMerge(
     selected: List<RatedGroupMergePlanner.SelectedEntry>,
     existingGroupMembers: Map<String, List<tachiyomi.domain.taste.model.CrossSourceMangaLink>>,
     now: Long,
+    hasRejectedPair: suspend (Set<CrossSourceRecordKey>) -> Boolean,
     newGroupIdProvider: () -> String,
-): RatedGroupMergePlanner.MergePlan? = RatedGroupMergePlanner.plan(
-    selected = selected,
-    existingGroupMembers = existingGroupMembers,
-    now = now,
-    newGroupIdProvider = newGroupIdProvider,
-)
+): RatedGroupMergePlanner.MergePlan? {
+    val plan = RatedGroupMergePlanner.plan(selected, existingGroupMembers, now, newGroupIdProvider) ?: return null
+    // A survivor's unselected members remain linked even though the planner need not rewrite them.
+    val groupByKey = existingGroupMembers.values.flatten()
+        .associate { CrossSourceRecordKey(it.source, it.url) to it.groupId }
+    val resultingMembers = groupByKey.keys.toMutableSet()
+    for (entry in selected) {
+        val key = CrossSourceRecordKey(entry.key.source, entry.key.url)
+        check(groupByKey[key] == entry.existingGroupId)
+        resultingMembers += key
+    }
+    check(!hasRejectedPair(resultingMembers))
+    return plan
+}
 
 // KMK v0.8.11 -->
 /**
@@ -997,18 +981,21 @@ internal fun buildGroupedItems(
     primaryByGroupId: Map<String, RatedMangaKey>,
     readChapterCounts: Map<Long, Long> = emptyMap(),
     automaticPrimaryEnabled: Boolean = false,
+    protectedKeys: Set<String> = emptySet(),
     // KMK <--
 ): List<LovedDisplayItem> {
     val inputs = entries.map { entry ->
         val key = "${entry.taste.source}|${entry.taste.url}"
+        // Metadata may suggest display duplicates only for records without an explicit identity boundary.
+        val metadata = entry.manga.takeUnless { key in protectedKeys }
         LovedMangaDuplicateGrouper.GroupInput(
             key = key,
             source = entry.taste.source,
             url = entry.taste.url,
             title = entry.manga?.title ?: entry.taste.title,
-            description = entry.manga?.description.orEmpty(),
-            author = entry.manga?.author,
-            artist = entry.manga?.artist,
+            description = metadata?.description.orEmpty(),
+            author = metadata?.author,
+            artist = metadata?.artist,
             linkGroupId = linkGroupByKey[key],
         )
     }

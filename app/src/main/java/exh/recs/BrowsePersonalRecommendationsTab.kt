@@ -780,7 +780,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         showBroaderResults = showBroaderResults,
                         onShowBroaderResults = { showBroaderResults = true },
                         onShowFilteredOnly = { showBroaderResults = false },
-                        getManga = screenModel::getManga,
+                        getManga = { manga -> screenModel.getManga(manga, state.resultGeneration) },
                         onVisibleResultsRendered = screenModel::recordVisibleExposure,
                         onClickItem = { manga -> navigator.push(MangaScreen(manga.id, true)) },
                         onClickSource = { source ->

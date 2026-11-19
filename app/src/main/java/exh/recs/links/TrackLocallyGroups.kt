@@ -58,6 +58,11 @@ data class GroupMatches(
      */
     val hasSuggestions: Boolean get() = (exact + close).any { !it.rejected }
 
+    fun selectionOutsideSuggestions(selected: String?): GroupChoice? {
+        if (selected == null || exact.any { it.groupId == selected } || close.any { it.groupId == selected }) return null
+        return all.find { it.groupId == selected }
+    }
+
     companion object {
         /** The same matches with [groupId] shown as "You marked this as not the same manga" and no longer chosen. */
         fun markRejected(matches: GroupMatches, groupId: String): GroupMatches {
@@ -232,6 +237,12 @@ class GroupMatchFinder(
     }
 }
 
+sealed interface GroupJoinResult {
+    data object Unavailable : GroupJoinResult
+    data object Rejected : GroupJoinResult
+    data class Added(val entryId: String, val sharingComplete: Boolean) : GroupJoinResult
+}
+
 /**
  * Adds a manga to a group the way the group manager's Add title does: one undoable link change, then the join (confirmed as the
  * same manga unless the user said otherwise, the group's local tracking, its rating if the manga has none, the tracker entry and
@@ -247,16 +258,12 @@ class GroupJoinAction(
     private val confirmations: Lazy<GroupJoinConfirmations> = lazy { GroupJoinConfirmations() },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    /**
-     * @return the undo id, or null when nothing was added: already in a group, the group no longer exists, or the user marked one
-     * of its titles as not the same manga.
-     */
-    suspend fun add(manga: Manga, groupId: String): String? {
+    suspend fun add(manga: Manga, groupId: String): GroupJoinResult {
         val links = getCrossSourceMangaLinks.awaitAll()
-        if (links.any { it.source == manga.source && it.url == manga.url }) return null
+        if (links.any { it.source == manga.source && it.url == manga.url }) return GroupJoinResult.Unavailable
         val members = links.filter { it.groupId == groupId }
-        if (members.isEmpty()) return null
-        if (isRejected(manga, members)) return null
+        if (members.isEmpty()) return GroupJoinResult.Unavailable
+        if (isRejected(manga, members)) return GroupJoinResult.Rejected
         val at = now()
         val link = CrossSourceMangaLink(manga.source, manga.url, groupId, manga.title, at, at)
         val key = RatedLinkKey(manga.source, manga.url)
@@ -273,26 +280,15 @@ class GroupJoinAction(
         )
         restoreCrossSourceGroupState.await(listOf(link), emptyList(), emptyList(), emptyList())
         GroupUndoJournal.record(entry)
-        try {
-            synchronizer.value.join(groupId, listOf(manga.source to manga.url), entry.id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // the link is saved; the synchronizer logs its own step failures
-        }
-        return entry.id
+        val outcome = synchronizer.value.join(groupId, listOf(manga.source to manga.url), entry.id)
+        return GroupJoinResult.Added(entry.id, outcome.sharingComplete)
     }
 
-    private suspend fun isRejected(manga: Manga, members: List<CrossSourceMangaLink>): Boolean = try {
+    private suspend fun isRejected(manga: Manga, members: List<CrossSourceMangaLink>): Boolean =
         confirmations.value.rejectedAmong(
             listOf(CrossSourceRecordKey(manga.source, manga.url)),
             members.map { CrossSourceRecordKey(it.source, it.url) },
         ).isNotEmpty()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        false
-    }
 
     suspend fun undo(entryId: String, manga: Manga): Boolean {
         val outcome = undoService.value.undo(entryId)

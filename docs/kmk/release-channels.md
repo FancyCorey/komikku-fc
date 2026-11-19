@@ -22,6 +22,8 @@ The [Release build workflow](../../.github/workflows/build_release.yml) builds t
 
 The workflow checks the tag against the feature version, runs formatting and unit tests, builds the APKs, verifies their package/version/signing identity, and creates a **draft release** with checksums and a release manifest. A draft is not visible to the updater; publishing the reviewed draft makes it available.
 
+Before creating the draft, the workflow checks that the remote tag still points to the commit it built. If the tag moved or was deleted during the build, it stops and keeps the signed build artifact in the Actions run for review. It also leaves any existing release or draft alone. If a draft was created but an upload failed, review the signed build record and finish the upload to that draft explicitly.
+
 ### Signing and optional Google Drive support
 
 Keep the release keystore and its passwords outside the repository. Preserve the same signing identity for future public updates.
@@ -39,7 +41,7 @@ Google Drive sync is separate from updates. Supplying `GOOGLE_CLIENT_SECRETS_JSO
 
 1. Build a development APK and check the intended changes on a device.
 2. Integrate the approved code into the public release branch.
-3. Increase Android's `versionCode`, then update the Komikku FC feature version and release notes. Android's `versionName` is separate.
+3. Increase Android's `versionCode` and update the Komikku FC feature version. Add the draft description to `docs/kmk/releases/<tag>.md` before tagging. Its first line must be `# Komikku FC <tag>` followed by the release notes. The workflow reads this file from the tagged checkout. Android's `versionName` is separate.
 4. Run the verification commands in [Build and verification](build-and-verify.md).
 5. Create a new, unused tag matching the feature version. For example, `v0.8.24` identifies feature version 0.8.24; do not reuse it for a later version or move a published tag.
 6. Review the workflow APKs, `SHA256SUMS.txt`, `CERTIFICATE_SHA256.txt`, and `RELEASE_MANIFEST.json`.

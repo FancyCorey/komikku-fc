@@ -29,7 +29,7 @@ class CrossExtensionMatchGroupRatingSourceTest {
     @Test
     fun `confirmed membership rating sync runs after selected local tracking and link persistence`() {
         val source = File("src/main/java/exh/recs/matching/CrossExtensionMatchScreenModel.kt").readText()
-        val linksWrite = source.indexOf("upsertCrossSourceMangaLinks.await(links)")
+        val linksWrite = source.indexOf("groupWriter.apply(origin, resolvedTargets, targets)")
         val trackingPropagation = source.indexOf("confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked(", linksWrite)
         val ratingPropagation = source.indexOf("confirmedGroupTasteRatingActions.propagateToConfirmedMember(origin, target)", trackingPropagation)
 

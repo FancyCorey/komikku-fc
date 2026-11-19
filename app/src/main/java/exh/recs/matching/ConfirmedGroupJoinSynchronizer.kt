@@ -73,23 +73,41 @@ class ConfirmedGroupJoinSynchronizer(
         join(groupId, joined).sharingComplete
 
     /** [actionId] ties the confirmations this writes to one group action, so its Undo can take them back. */
-    suspend fun join(groupId: String, joined: Collection<Pair<Long, String>>, actionId: String? = null): JoinOutcome {
+    suspend fun join(groupId: String, joined: Collection<Pair<Long, String>>, actionId: String? = null): JoinOutcome =
+        synchronize(groupId, joined, actionId, confirmGroup = true)
+
+    /** Matcher consent is limited to the selected records. Recheck current membership without creating confirmations. */
+    internal suspend fun shareConfirmedSelection(groupId: String, joined: Collection<Pair<Long, String>>): JoinOutcome =
+        synchronize(groupId, joined, actionId = null, confirmGroup = false)
+
+    private suspend fun synchronize(
+        groupId: String,
+        joined: Collection<Pair<Long, String>>,
+        actionId: String?,
+        confirmGroup: Boolean,
+    ): JoinOutcome {
         if (joined.isEmpty()) return JoinOutcome(true)
         var ok = true
         var rejected = emptyList<CrossSourceIdentityPair>()
         try {
             val members = getCrossSourceMangaLinks.awaitByGroupId(groupId)
             val joinedKeys = joined.toSet()
+            if (confirmGroup) {
+                val confirmed = confirmMembers(members, actionId)
+                rejected = confirmed.second
+                if (!confirmed.first || rejected.isNotEmpty()) return JoinOutcome(false, rejected)
+            } else {
+                val keys = members.map { it.recordKey() }
+                val receivers = joinedKeys.map { CrossSourceRecordKey(it.first, it.second) }
+                if (!keys.containsAll(receivers) || identityController.hasRejectedPair(keys) ||
+                    !identityController.selectionCovers(members, receivers.take(1))
+                ) {
+                    return JoinOutcome(false)
+                }
+            }
             val anchorLink = members.firstOrNull { (it.source to it.url) !in joinedKeys }
                 ?: members.firstOrNull()
                 ?: return JoinOutcome(true)
-
-            val confirmed = confirmMembers(members, actionId)
-            ok = confirmed.first && ok
-            rejected = confirmed.second
-            // Sharing and tracker consolidation must not bypass a rejection between non-anchor members.
-            // Failed/conflicting confirmation writes grant no authority to share.
-            if (!confirmed.first || rejected.isNotEmpty()) return JoinOutcome(false, rejected)
             val anchor = anchorLink.toManga() ?: return JoinOutcome(false)
             val allManga = members.mapNotNull { it.toManga() }
             val sharingMembers = members

@@ -285,6 +285,7 @@ fun LocalTrackStatusDialog(
     onStatusSelected: (LocalTrackedWorkStatus) -> Unit,
     onRemove: () -> Unit,
     onDismissRequest: () -> Unit,
+    mangaTitle: String? = null,
 ) {
     var selectedStatus by remember(currentStatus) { mutableStateOf(currentStatus) }
     AlertDialog(
@@ -292,6 +293,7 @@ fun LocalTrackStatusDialog(
         title = { Text(text = stringResource(KMR.strings.local_tracking_status_dialog_title)) },
         text = {
             Column {
+                mangaTitle?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
                 LocalTrackingActionPolicy.statusOrder.forEach { status ->
                     val isSelected = status == selectedStatus
                     Row(

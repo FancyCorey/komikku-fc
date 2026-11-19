@@ -51,6 +51,31 @@ class RecommendationCandidateEnricherTest {
     }
 
     @Test
+    fun `timeout cleanup waits for a cancelled search reacquiring its permit`() = runTest {
+        val slot = Semaphore(1)
+        slot.acquire()
+        val budget = EnrichmentBudget(limit = 1, slot = slot)
+        val search = async<Unit> { budget.withoutSlot { kotlinx.coroutines.awaitCancellation() } }
+        testScheduler.runCurrent()
+        slot.acquire() // Another source owns the only permit.
+        search.cancel()
+        testScheduler.runCurrent() // The search's NonCancellable finally is waiting on acquire.
+
+        val worker = async {
+            budget.reclaim()
+            slot.release() // The outer withPermit finally.
+        }
+        testScheduler.runCurrent()
+        assertFalse(worker.isCompleted)
+        assertFalse(slot.tryAcquire())
+
+        slot.release()
+        worker.await()
+        search.join()
+        assertEquals(1, slot.availablePermits)
+    }
+
+    @Test
     fun `a search that outlives its worker never gives the slot back twice`() = runTest {
         val slot = Semaphore(1)
         slot.acquire()

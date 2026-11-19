@@ -10,6 +10,8 @@ import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionValue
 import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceIdentityReplacement
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -102,6 +104,31 @@ class CrossSourceIdentityDecisionController(
         } catch (e: Exception) {
             CrossSourceIdentityConfirmOutcome(CrossSourceIdentityMutationResult.FAILED)
         }
+    }
+
+    /** Validate the entire destination without promoting existing legacy links to identity confirmations. */
+    internal suspend fun hasRejectedPair(keys: Collection<CrossSourceRecordKey>): Boolean {
+        val distinct = keys.distinct()
+        return distinct.indices.any { i ->
+            (0 until i).any { j ->
+                val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(distinct[i], distinct[j])
+                CrossSourceIdentityDecisionPolicy.isCurrentRejection(getDecisions.await(pair))
+            }
+        }
+    }
+
+    /** Each unseen legacy member must be reachable from a selected record through existing confirmations. */
+    internal suspend fun selectionCovers(members: List<CrossSourceMangaLink>, selected: Collection<CrossSourceRecordKey>): Boolean {
+        val remaining = members.mapTo(mutableSetOf()) { it.recordKey() }
+        remaining.removeAll(selected.toSet())
+        if (remaining.isEmpty()) return true
+        val resolver = CrossSourceIdentityAuthorizationResolver(getDecisions)
+        for (anchor in selected) {
+            val connected = resolver.confirmedGroupMembers(anchor.source, anchor.url, members)
+            remaining.removeAll(connected.map { it.recordKey() }.toSet())
+            if (remaining.isEmpty()) return true
+        }
+        return false
     }
 
     /** Clears only the exact decisions whose grouping ownership the caller checked. */

@@ -72,7 +72,7 @@ class GetMergedChaptersByMangaId(
         return if (dedupe) dedupeChapterList(mangaReferences, chapterList) else chapterList
     }
 
-    private fun dedupeChapterList(
+    fun dedupeChapterList(
         mangaReferences: List<MergedMangaReference>,
         chapterList: List<Chapter>,
     ): List<Chapter> {

@@ -540,7 +540,7 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
-    fun `the v0_8_23 entry describes product behavior and public notes identify the current release`() {
+    fun `the v0_8_23 entry describes product behavior`() {
         val currentSection = KmkRecsReleaseNotes.MARKDOWN
             .substringAfter("## KMK-Recs v0.8.23.1")
             .substringBefore("## KMK-Recs v0.8.22")
@@ -548,8 +548,22 @@ class KmkRecsReleaseNotesTest {
         assertTrue(currentSection.contains("The v0.8.23 feature set, with follow-up fixes for updates, reading, and extension recovery"))
         assertFalse(currentSection.contains("release-readiness"))
         assertFalse(currentSection.contains("Release workflow"))
-        assertTrue(publicReleaseNotes.contains("The latest published Komikku FC feature version is **v0.9.0**"))
-        assertFalse(publicReleaseNotes.contains("unreleased candidate"))
+    }
+
+    @Test
+    fun `development notes keep published downloads and historical checks versioned`() {
+        val status = publicReleaseNotes.substringAfter("## Release status").substringBefore("## In development")
+        assertTrue(status.contains("latest published Komikku FC feature version is **v0.8.25**"))
+        assertTrue(status.contains("**v0.9.0** is in development"))
+        assertTrue(publicReleaseNotes.contains("releases/tag/v0.8.25)"))
+        assertFalse(publicReleaseNotes.contains("releases/tag/v0.9.0"))
+        assertTrue(publicReleaseNotes.contains("### Known limitations in v0.8.25"))
+        val development = publicReleaseNotes.substringAfter("## In development for v0.9.0").substringBefore("## What changed in v0.8.25")
+        assertTrue(development.contains("earlier development build"))
+        assertTrue(development.contains("stopped before Merge"))
+        assertTrue(development.contains("cold start"))
+        assertTrue(development.contains("restores group membership for the whole selection"))
+        assertTrue(sectionBodies().first().second.contains("Undo restores group membership for the whole selection"))
     }
 
     @Test

@@ -63,6 +63,7 @@ object SameNameGroupPlanner {
         rejected: Set<CrossSourceIdentityPair>,
         keptApart: Set<String> = emptySet(),
         keepOverride: Map<String, String> = emptyMap(),
+        selectedBySet: Map<String, Set<String>> = emptyMap(),
     ): Plan {
         val byName = HashMap<String, MutableSet<String>>()
         groups.forEach { group ->
@@ -87,17 +88,18 @@ object SameNameGroupPlanner {
             val kept = keepOverride[key]?.let(facts::get)?.takeIf { it in members } ?: members.sortedWith(keepOrder).first()
             val others = members.filter { it != kept }.sortedWith(keepOrder)
             val ticked = LinkedHashSet<String>()
-            val blocked = LinkedHashSet<String>()
-            var joined = kept.members.toSet()
+            val requested = selectedBySet[key]
+            val joined = kept.members.toMutableSet()
             others.forEach { other ->
-                if (conflicts(other.members, joined, rejected)) {
-                    blocked += other.groupId
-                } else {
+                if ((requested == null || other.groupId in requested) && !conflicts(other.members, joined, rejected)) {
                     ticked += other.groupId
-                    joined = joined + other.members
+                    joined += other.members
                 }
             }
-            val shown = members.map { it.label }.firstOrNull { LibraryGroupSuggestionPlanner.normalize(it) == name } ?: kept.label
+            val blocked = others.filter { it.groupId !in ticked && conflicts(it.members, joined, rejected) }
+                .mapTo(LinkedHashSet()) { it.groupId }
+            val shown = members.map { it.label }.firstOrNull { LibraryGroupSuggestionPlanner.normalize(it) == name }
+                ?: members.flatMap { it.names }.first { LibraryGroupSuggestionPlanner.normalize(it) == name }
             SameNameSet(
                 key = key,
                 name = shown,

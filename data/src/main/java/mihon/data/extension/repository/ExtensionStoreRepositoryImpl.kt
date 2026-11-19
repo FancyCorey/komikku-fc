@@ -1,5 +1,6 @@
 package mihon.data.extension.repository
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
@@ -49,61 +50,38 @@ class ExtensionStoreRepositoryImpl(
         // KMK <--
         try {
             // KMK -->
-            val savedStores = handler.awaitList {
-                extension_storeQueries.getAll(::extensionStoreMapper)
-            }
-                .associateBy { it.indexUrl }
-                .toMutableMap()
-            savedStores.values.toList().forEach { store ->
-                service.fetch(store.indexUrl)
-                    // KMK <--
-                    .mapCatching {
-                        // KMK -->
-                        // A refresh must not turn a saved store into another store (e.g. a repo that now
-                        // points to another store's index), or that store's extensions would be listed
-                        // under this store's signing key and name.
-                        if (!store.canBeRefreshedTo(it, savedStores.values)) {
-                            logcat(LogPriority.WARN) {
-                                "Not refreshing extension store '${store.name} (${store.indexUrl})': it now serves " +
-                                    "'${it.name} (${it.indexUrl})' signed by ${it.signingKey} " +
-                                    "instead of ${store.signingKey}"
-                            }
-                            changed += ChangedExtensionStore(store, servedName = it.name)
-                            return@mapCatching
+            for (store in getAll()) {
+                val fetched = service.fetch(store.indexUrl).onFailure {
+                    logcat(LogPriority.ERROR) { "Extension store refresh failed" }
+                }.getOrNull() ?: continue
+                try {
+                    val applied = handler.await(inTransaction = true) {
+                        val current = extension_storeQueries.get(store.indexUrl, ::extensionStoreMapper)
+                            .executeAsOneOrNull() ?: return@await false
+                        if (current != store) return@await false
+                        val destination = extension_storeQueries.get(fetched.indexUrl, ::extensionStoreMapper)
+                            .executeAsOneOrNull()
+                        if (!current.canBeRefreshedTo(fetched, listOfNotNull(destination))) {
+                            throw ExtensionStoreChangedException(ChangedExtensionStore(current, fetched.name))
                         }
-                        // KMK <--
-                        // KMK -->
-                        val applied = handler.await(inTransaction = true) {
-                            // The user may have removed the store while it was being fetched:
-                            // don't bring it back
-                            if (extension_storeQueries.get(store.indexUrl).executeAsOneOrNull() == null) {
-                                return@await false
-                            }
-                            // KMK <--
-                            upsert(it)
-                            // KMK -->
-                            if (store.indexUrl != it.indexUrl) {
-                                extension_storeQueries.delete(store.indexUrl)
-                                renamed[store.indexUrl] = it.indexUrl
-                            }
-                            true
-                            // KMK <--
-                        }
-                        // KMK -->
-                        savedStores.remove(store.indexUrl)
-                        if (applied) savedStores[it.indexUrl] = it
-                        // KMK <--
+                        upsert(fetched)
+                        if (current.indexUrl != fetched.indexUrl) extension_storeQueries.delete(current.indexUrl)
+                        true
                     }
-                    .onFailure {
-                        logcat(LogPriority.ERROR, it) {
-                            // KMK -->
-                            "Failed to refresh extension store '${store.name} (${store.indexUrl})'"
-                            // KMK <--
-                        }
-                    }
+                    if (applied && store.indexUrl != fetched.indexUrl) renamed[store.indexUrl] = fetched.indexUrl
+                } catch (e: ExtensionStoreChangedException) {
+                    changed += e.changed
+                    logcat(LogPriority.WARN) { "Extension store identity changed" }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    logcat(LogPriority.ERROR) { "Extension store refresh failed" }
+                }
             }
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            logcat(LogPriority.ERROR) { "Extension store refresh failed" }
         }
         // KMK -->
         return ExtensionStoresRefresh(renamed = renamed, changed = changed)
@@ -143,8 +121,8 @@ class ExtensionStoreRepositoryImpl(
                     .map { store ->
                         async {
                             service.getExtensions(store).onFailure {
-                                this@ExtensionStoreRepositoryImpl.logcat(LogPriority.ERROR, it) {
-                                    "Failed to fetch extensions for store '${store.name} (${store.indexUrl})'"
+                                this@ExtensionStoreRepositoryImpl.logcat(LogPriority.ERROR) {
+                                    "Extension listing failed"
                                 }
                             }
                         }
@@ -159,8 +137,10 @@ class ExtensionStoreRepositoryImpl(
                 )
                 // KMK <--
             }
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            logcat(LogPriority.ERROR) { "Extension listing failed" }
             // KMK -->
             FetchedExtensions()
             // KMK <--

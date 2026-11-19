@@ -743,7 +743,7 @@ private fun MangaScreenSmallImpl(
                 onClickShare = onShareClicked,
                 onClickDownload = onDownloadActionClicked,
                 // KMK v0.9.0
-                showDownloadFromOneScanlator = state.availableScanlators.size > 1,
+                showDownloadFromOneScanlator = state.hasSeveralScanlatorBranches,
                 onClickJumpToLastRead = onClickJumpToLastRead,
                 // KMK <--
                 onClickEditCategory = onEditCategoryClicked,
@@ -1277,7 +1277,7 @@ private fun MangaScreenLargeImpl(
                 onClickShare = onShareClicked,
                 onClickDownload = onDownloadActionClicked,
                 // KMK v0.9.0
-                showDownloadFromOneScanlator = state.availableScanlators.size > 1,
+                showDownloadFromOneScanlator = state.hasSeveralScanlatorBranches,
                 onClickJumpToLastRead = onClickJumpToLastRead,
                 // KMK <--
                 onClickEditCategory = onEditCategoryClicked,

@@ -41,7 +41,7 @@ internal class ExtensionApi {
     }
 
     // KMK -->
-    suspend fun findExtensions(): FetchedExtensions {
+    suspend fun findExtensions(excludedUrls: Set<String> = emptySet()): FetchedExtensions {
         // KMK <--
         // KMK -->
         val disabledRepos = sourcePreferences.disabledRepos().get()
@@ -49,7 +49,7 @@ internal class ExtensionApi {
         return withIOContext {
             repository.fetchExtensions(
                 // KMK -->
-                disabledRepos,
+                disabledRepos + excludedUrls,
                 // KMK <--
             )
         }
@@ -70,10 +70,14 @@ internal class ExtensionApi {
         val changedStores = refreshExtensionStores().toMutableList()
         // KMK <--
 
-        val extensions = if (fromAvailableExtensionList) {
-            extensionManager.availableExtensionsFlow.value
+        val rejectedUrls = changedStores.mapTo(mutableSetOf()) { it.store.indexUrl }
+        // The cache keeps only one candidate per package/signature. Re-fetch after a rejection so a
+        // still-enabled mirror can supply its own candidate, even if the rejected one won the cache.
+        val extensions = if (fromAvailableExtensionList && rejectedUrls.isEmpty()) {
+            val disabled = sourcePreferences.disabledRepos().get()
+            extensionManager.availableExtensionsFlow.value.filterNot { it.store.indexUrl in disabled }
         } else {
-            findExtensions().also { lastExtCheck.set(Instant.now().toEpochMilli()) }
+            findExtensions(rejectedUrls).also { lastExtCheck.set(Instant.now().toEpochMilli()) }
                 // KMK -->
                 .also { changedStores += it.changedStores }
                 .extensions

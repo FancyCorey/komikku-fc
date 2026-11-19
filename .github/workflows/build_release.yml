@@ -11,7 +11,7 @@ on:
         type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
 
 permissions:
@@ -85,6 +85,24 @@ jobs:
           printf 'version_name=%s\n' "${version_name}" >> "$GITHUB_OUTPUT"
           printf 'version_code=%s\n' "${version_code}" >> "$GITHUB_OUTPUT"
           printf 'kmk_feature_version=%s\n' "${kmk_feature_version}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify release notes for the tagged checkout
+        id: notes
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          notes_file="docs/kmk/releases/${RELEASE_TAG}.md"
+          if [[ ! -f "$notes_file" ]] || ! awk -v title="# Komikku FC ${RELEASE_TAG}" '
+            NR == 1 { sub(/\r$/, ""); heading_ok = ($0 == title); next }
+            /[^[:space:]]/ { body_ok = 1 }
+            END { exit !(heading_ok && body_ok) }
+          ' "$notes_file"; then
+            echo "Add release notes with the heading '# Komikku FC ${RELEASE_TAG}' and a non-empty body at ${notes_file} before tagging." >&2
+            exit 1
+          fi
+          printf 'path=%s\n' "$notes_file" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK
         uses: actions/setup-java@1bcf9fb12cf4aa7d266a90ae39939e61372fe520 # v5.4.0
@@ -292,58 +310,51 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Refuse changes to an already published tag
+      - name: Verify existing tag and refuse changes to a release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_COMMIT: ${{ steps.identity.outputs.commit }}
         run: |
           set -euo pipefail
-          status="$(curl --silent --show-error --output "${RUNNER_TEMP}/requested-release.json" --write-out '%{http_code}' \
-            --header "Authorization: Bearer ${GH_TOKEN}" --header 'Accept: application/vnd.github+json' \
-            "https://api.github.com/repos/FancyCorey/komikku-fc/releases/tags/${RELEASE_TAG}")"
-          case "${status}" in
-            404) ;;
-            200) jq -e '.draft == true' "${RUNNER_TEMP}/requested-release.json" >/dev/null || {
-              echo "This tag already has a published release; create a new version instead." >&2
-              exit 1
-            } ;;
-            *) echo "Could not verify requested release status (HTTP ${status})." >&2; exit 1 ;;
-          esac
+          # The draft request uses the existing tag. Recheck it after the build
+          # so a deleted or moved tag cannot be used to release these APKs.
+          tag_ref="refs/tags/${RELEASE_TAG}"
+          tag_refs="$(git ls-remote --exit-code origin "${tag_ref}" "${tag_ref}^{}")" || {
+            echo "Could not verify the existing remote release tag ${RELEASE_TAG}." >&2
+            exit 1
+          }
+          remote_commit="$(awk -v ref="${tag_ref}" '
+            $2 == ref { tag = $1 }
+            $2 == ref "^{}" { peeled = $1 }
+            END { print (peeled != "" ? peeled : tag) }
+          ' <<< "${tag_refs}")"
+          if [[ "${remote_commit}" != "${RELEASE_COMMIT}" ]]; then
+            echo "The remote release tag no longer points to the built commit." >&2
+            exit 1
+          fi
+          # Authenticated release listing includes drafts; the tag lookup is
+          # documented for published releases.
+          release_tags="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')"
+          if grep -Fxq -- "${RELEASE_TAG}" <<< "$release_tags"; then
+            echo "This tag already has a release. Use the Actions build record to recover an incomplete draft; this workflow creates drafts only." >&2
+            exit 1
+          fi
 
       - name: Create draft release
-        uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
-        with:
-          name: Komikku FC ${{ steps.release.outputs.tag }}
-          tag_name: ${{ steps.release.outputs.tag }}
-          target_commitish: ${{ steps.identity.outputs.commit }}
-          body: |
-            Komikku FC is an independently maintained manga reader based on Komikku.
-
-            ### What's new in v0.9.0
-
-            - [**Track locally**](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/feature-guides/local-tracking.md#track-locally-with-your-groups) offers the group a manga belongs to and brings that group's tracking, tracks a manga with no matching group straight away, and can track several selected manga at once from For You, the library or a rated list.
-            - [**Downloads**](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/feature-guides/downloads.md) take one copy of each chapter when a series has several scanlators, can download from one scanlator and keep the manga to it, and say why a chapter or page failed.
-            - [**Groups with the same name**](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/feature-guides/local-tracking.md#manage-groups-you-already-have) in Manage linked manga versions lists groups that share a name, so you can merge them with Undo or keep them apart.
-            - **For You** loads fewer detail pages per refresh, and a slow source no longer holds up the others.
-            - **From Komikku:** extension updates come from the store that matches the installed extension's signing key, global search no longer leaves sources loading, custom smart-update intervals work in every build, and LANraragi metadata parses on newer servers.
-
-            See the [full release notes](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/release-notes.md) for details.
-
-            ### Known limitations
-
-            Encrypted-database upgrades and signed-in external tracker updates have not been verified for this build. Keep a current backup and check progress on your tracker. MangaBaka sign-in is unavailable. The download queue can still show source names when **Hide source names** is enabled. Confirmed version descriptions can show Markdown markers, and the timer's **60 min** button can wrap on narrow screens.
-
-            Requires Android 8.0 (API 26) or newer. Choose the universal APK if you're unsure which one to download. If you know your device architecture, choose arm64-v8a (64-bit ARM), armeabi-v7a (32-bit ARM), x86, or x86_64.
-
-            Verify a downloaded APK against SHA256SUMS.txt. The APKs are signed with the same public release certificate as the previous release; check its fingerprint in CERTIFICATE_SHA256.txt and RELEASE_MANIFEST.json. Back up your library before updating. Install over your existing public Komikku FC app to keep its data; development builds are separate installations.
-
-            See the [user guide](https://github.com/FancyCorey/komikku-fc/blob/${{ steps.release.outputs.tag }}/docs/kmk/user-guide.md).
-          generate_release_notes: false
-          files: |
-            Komikku-KMK-*.apk
-            SHA256SUMS.txt
-            CERTIFICATE_SHA256.txt
-            RELEASE_MANIFEST.json
-          draft: true
-          prerelease: false
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          NOTES_FILE: ${{ steps.notes.outputs.path }}
+        run: |
+          set -euo pipefail
+          # Use the existing verified tag. An explicit target SHA can require
+          # workflow-write permission, which GITHUB_TOKEN cannot receive.
+          gh release create "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft \
+            --title "Komikku FC ${RELEASE_TAG}" \
+            --notes-file "$NOTES_FILE" \
+            Komikku-KMK-*.apk SHA256SUMS.txt CERTIFICATE_SHA256.txt RELEASE_MANIFEST.json

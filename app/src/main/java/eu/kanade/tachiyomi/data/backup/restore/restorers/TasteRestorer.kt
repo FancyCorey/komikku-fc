@@ -340,15 +340,19 @@ class TasteRestorer(
         val errors = mutableListOf<String>()
         val now = System.currentTimeMillis()
         // Group links by groupId so we can upsert atomically per group
-        val byGroup = backupLinks.groupBy { it.groupId }
+        val byGroup = backupLinks.groupBy { it.source to it.url }.values
+            .map { duplicates -> duplicates.maxBy { it.updatedAt } }
+            .groupBy { it.groupId }
         for ((groupId, groupLinks) in byGroup) {
             try {
-                val existing = getCrossSourceMangaLinks.awaitByGroupId(groupId)
-                    .associateBy { it.source to it.url }
+                val primaryDeletes = mutableListOf<String>()
                 val toUpsert = groupLinks.mapNotNull { backup ->
-                    val key = backup.source to backup.url
-                    val ex = existing[key]
+                    val ex = getCrossSourceMangaLinks.awaitBySourceUrl(backup.source, backup.url)
                     if (ex != null && ex.updatedAt >= backup.updatedAt) return@mapNotNull null
+                    if (ex != null && ex.groupId != groupId) {
+                        val primary = getCrossSourceGroupPrimary.awaitByGroupId(ex.groupId)
+                        if (primary?.source == ex.source && primary.url == ex.url) primaryDeletes += ex.groupId
+                    }
                     CrossSourceMangaLink(
                         source = backup.source,
                         url = backup.url,
@@ -358,7 +362,11 @@ class TasteRestorer(
                         updatedAt = backup.updatedAt,
                     )
                 }
-                if (toUpsert.isNotEmpty()) upsertCrossSourceMangaLinks.await(toUpsert)
+                if (primaryDeletes.isNotEmpty()) {
+                    tasteRepository.restoreCrossSourceGroupState(toUpsert, emptyList(), emptyList(), primaryDeletes)
+                } else if (toUpsert.isNotEmpty()) {
+                    upsertCrossSourceMangaLinks.await(toUpsert)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -371,9 +379,7 @@ class TasteRestorer(
 
     // KMK --> v0.8.1-fix1: user-selected primary version per confirmed link group. Restored after
     // restoreCrossSourceMangaLinks() (call-site ordering in BackupRestorer) so the group links exist
-    // first; a primary pointing at a link that failed to restore is still harmless — the display
-    // layer already fails open to the grouper's own choice when a stored primary is missing
-    // (RatedGroupPrimaryResolver).
+    // first; restore a primary only when its member belongs to that group after merging links.
     suspend fun restoreCrossSourceGroupPrimaries(backupPrimaries: List<BackupCrossSourceGroupPrimary>): List<String> {
         if (backupPrimaries.isEmpty()) return emptyList()
         val errors = mutableListOf<String>()
@@ -385,6 +391,7 @@ class TasteRestorer(
         for ((groupId, candidates) in byGroup) {
             try {
                 val newest = CrossSourceGroupPrimaryRestorePolicy.newestOf(candidates)
+                if (getCrossSourceMangaLinks.awaitBySourceUrl(newest.source, newest.url)?.groupId != groupId) continue
                 val existing = getCrossSourceGroupPrimary.awaitByGroupId(groupId)
                 if (CrossSourceGroupPrimaryRestorePolicy.shouldRestore(existing?.updatedAt, newest.updatedAt)) {
                     // Write directly through the repository (not SetCrossSourceGroupPrimary, which

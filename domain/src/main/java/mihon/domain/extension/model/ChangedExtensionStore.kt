@@ -16,8 +16,7 @@ data class ChangedExtensionStore(
 
 /** Thrown when a store's index is signed by another key than the saved store. */
 class ExtensionStoreChangedException(val changed: ChangedExtensionStore) : IllegalStateException(
-    "Extension store '${changed.store.name} (${changed.store.indexUrl})' now serves '${changed.servedName}', " +
-        "signed by another key",
+    "Extension store identity changed",
 )
 
 /**

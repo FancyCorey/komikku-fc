@@ -3,7 +3,10 @@ package eu.kanade.tachiyomi.ui.manga.track
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.SyncLocalTrackingFromExternal
 import eu.kanade.domain.track.model.LocalTrackingActionPolicy
+import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.online.all.MergedSource
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
 import kotlinx.coroutines.CancellationException
@@ -12,6 +15,9 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.track.interactor.GetTracks
+import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation
@@ -36,6 +42,9 @@ class StartLocalTracking(
         ConfirmedGroupLocalTrackingPropagator(Injekt.get<LocalTrackerRepository>()),
     private val getHistory: GetHistory = Injekt.get(),
     private val getChaptersByMangaId: GetChaptersByMangaId = Injekt.get(),
+    private val getTracks: GetTracks = Injekt.get(),
+    private val trackerManager: TrackerManager = Injekt.get(),
+    private val sourceManager: SourceManager = Injekt.get(),
     private val syncLocalTrackingFromExternal: SyncLocalTrackingFromExternal = Injekt.get(),
 ) {
     /** The status a new record starts with, from reading history and the source's status. */
@@ -158,7 +167,13 @@ class StartLocalTracking(
         if (targets.size > 1) syncTrackedVersions(manga, targets)
     }
 
-    suspend fun start(manga: Manga, status: LocalTrackedWorkStatus) = finish(manga, create(manga, status))
+    suspend fun start(manga: Manga, status: LocalTrackedWorkStatus) {
+        val targets = create(manga, status)
+        getTracks.await(manga.id).toLocalTrackItems(manga.id, manga.source, trackerManager, sourceManager).forEach { item ->
+            item.track?.let { syncLocalTrackingFromExternal.sync(it, item.tracker) }
+        }
+        finish(manga, targets)
+    }
 
     private suspend fun syncTrackedVersions(manga: Manga, targets: List<Manga>) {
         try {
@@ -174,3 +189,16 @@ class StartLocalTracking(
     }
 }
 // KMK <--
+
+internal suspend fun List<Track>.toLocalTrackItems(
+    mangaId: Long,
+    sourceId: Long,
+    trackerManager: TrackerManager,
+    sourceManager: SourceManager,
+): List<TrackItem> {
+    val source = sourceManager.getOrStub(sourceId)
+    val sources = if (source is MergedSource) sourceManager.getMergedSources(mangaId) else listOf(source)
+    return trackerManager.loggedInTrackers()
+        .filter { (it as? EnhancedTracker)?.accept(sources) ?: true }
+        .map { service -> TrackItem(find { it.trackerId == service.id }, service) }
+}

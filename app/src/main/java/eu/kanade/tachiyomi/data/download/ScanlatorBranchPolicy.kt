@@ -67,6 +67,17 @@ object ScanlatorBranchPolicy {
         return candidates.filter { it.chapterNumber < 0 || it.id in chosen }
     }
 
+    fun hasSeveralBranchNames(available: Set<String>): Boolean = available.distinctBy { it.trim() }.size > 1
+
+    fun onlyShownBranch(available: Set<String>, excluded: Set<String>): String? {
+        if (available.none { it in excluded }) return null
+        return (available - excluded).map { it.trim() }.distinct().singleOrNull()
+    }
+
+    /** Keep raw database keys, including exclusions for scanlators temporarily absent from the source. */
+    fun excludeOtherBranches(available: Set<String>, excluded: Set<String>, selected: String): Set<String> =
+        (available + excluded).filterTo(mutableSetOf()) { it.trim() != selected }
+
     /** The branches with what is left to download in each; [present] are downloaded or queued chapter ids. */
     fun branches(all: Collection<Chapter>, present: Set<Long>, preferred: String? = null): List<Branch> =
         all.groupBy { branchName(it) }

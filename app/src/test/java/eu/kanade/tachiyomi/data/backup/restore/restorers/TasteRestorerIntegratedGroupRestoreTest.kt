@@ -167,6 +167,51 @@ class TasteRestorerIntegratedGroupRestoreTest {
         assertEquals(tachiyomi.domain.taste.model.CrossSourceIdentityDecisionValue.USER_CONFIRMED, decisions.single().decision)
     }
 
+    @Test
+    fun membershipAndPrimaryFollowStrictlyNewerLinkAcrossGroupIds() = runTest {
+        for (incomingTime in listOf(99L, 100L, 101L)) {
+            val tastes = FakeTasteRepository()
+            val restore = restorer(tastes, RecordingMangaRepository())
+            val local = BackupCrossSourceMangaLink(source = 1, url = "/a", groupId = "local", title = "A", updatedAt = 100)
+            val incoming = local.copy(groupId = "backup", updatedAt = incomingTime)
+            val primary = BackupCrossSourceGroupPrimary(groupId = "local", source = 1, url = "/a", updatedAt = 100)
+            assertEquals(emptyList<String>(), restore.restoreCrossSourceMangaLinks(listOf(local)))
+            assertEquals(emptyList<String>(), restore.restoreCrossSourceGroupPrimaries(listOf(primary)))
+
+            assertEquals(emptyList<String>(), restore.restoreCrossSourceMangaLinks(listOf(incoming)))
+            assertEquals(
+                emptyList<String>(),
+                restore.restoreCrossSourceGroupPrimaries(
+                    listOf(primary.copy(updatedAt = 200), primary.copy(groupId = "backup", updatedAt = 200)),
+                ),
+            )
+
+            val moved = incomingTime > local.updatedAt
+            val winner = if (moved) "backup" else "local"
+            val loser = if (moved) "local" else "backup"
+            val link = requireNotNull(tastes.getCrossSourceMangaLinkBySourceUrl(1, "/a"))
+            assertEquals(winner, link.groupId)
+            assertEquals(maxOf(100L, incomingTime), link.updatedAt)
+            assertEquals("/a", tastes.getCrossSourceGroupPrimary(winner)?.url)
+            assertNull(tastes.getCrossSourceGroupPrimary(loser))
+        }
+    }
+
+    @Test
+    fun movingANonPrimaryKeepsTheFormerGroupsPrimary() = runTest {
+        val tastes = FakeTasteRepository()
+        val restore = restorer(tastes, RecordingMangaRepository())
+        val member = BackupCrossSourceMangaLink(source = 1, url = "/a", groupId = "local", title = "A", updatedAt = 100)
+        val other = member.copy(url = "/b")
+        restore.restoreCrossSourceMangaLinks(listOf(member, other))
+        val primary = BackupCrossSourceGroupPrimary(groupId = "local", source = 1, url = "/b", updatedAt = 100)
+        restore.restoreCrossSourceGroupPrimaries(listOf(primary))
+        val incoming = member.copy(groupId = "backup", updatedAt = 102)
+        assertEquals(emptyList<String>(), restore.restoreCrossSourceMangaLinks(listOf(incoming, incoming.copy(updatedAt = 101))))
+        assertEquals(102L, tastes.getCrossSourceMangaLinkBySourceUrl(1, "/a")?.updatedAt)
+        assertEquals("/b", tastes.getCrossSourceGroupPrimary("local")?.url)
+    }
+
     // --- precedence: an existing, newer local rating must not be overwritten by an older backup ---
 
     @Test

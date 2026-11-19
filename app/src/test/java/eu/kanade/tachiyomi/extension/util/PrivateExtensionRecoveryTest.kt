@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption.WRITE
 import java.util.concurrent.TimeUnit
 
 class PrivateExtensionRecoveryTest {
@@ -52,6 +54,20 @@ class PrivateExtensionRecoveryTest {
             assertEquals("child probe", target.readText())
             process.destroyForcibly()
             assertTrue(process.waitFor(10, TimeUnit.SECONDS), "Publisher did not terminate")
+            // Windows can signal process exit before releasing its byte-range locks.
+            // Observe release independently so the first recovery scan still has to succeed.
+            FileChannel.open(File(extensions, ".lease-reader.ext.lock").toPath(), WRITE).use { channel ->
+                val unlockDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+                while (true) {
+                    val lock = channel.tryLock()
+                    if (lock != null) {
+                        lock.release()
+                        break
+                    }
+                    assertTrue(System.nanoTime() < unlockDeadline, "Terminated publisher still holds its lease lock")
+                    Thread.sleep(20)
+                }
+            }
             assertTrue(PrivateExtensionRecovery.recover(extensions).isEmpty())
             assertFalse(target.exists())
             assertTrue(extensions.listFiles().orEmpty().none { it.name.endsWith(".anchor") })

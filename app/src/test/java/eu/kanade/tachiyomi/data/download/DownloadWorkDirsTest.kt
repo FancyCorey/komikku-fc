@@ -3,8 +3,14 @@ package eu.kanade.tachiyomi.data.download
 import android.content.Context
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -19,33 +25,43 @@ class DownloadWorkDirsTest {
     private fun dir(id: Long) = File(DownloadWorkDirs.root(context()), id.toString())
 
     @Test
-    fun `each chapter gets its own working folder that keeps pages between runs`() {
+    fun workDirectoryFailureIsLocalToOneChapter() {
         val ctx = context()
-        dir(7).mkdirs()
-        File(dir(7), "001.jpg").writeText("page")
-
         DownloadWorkDirs.root(ctx).mkdirs()
-        assertTrue(dir(7).resolve("001.jpg").exists())
-        DownloadWorkDirs.delete(ctx, 7)
+        dir(7).writeText("occupied")
+        assertNull(DownloadWorkDirs.forChapter(ctx, 7))
+        assertNotNull(DownloadWorkDirs.forChapter(ctx, 8))
+        assertEquals("occupied", dir(7).readText())
+    }
+
+    @Test
+    fun clearWaitsForWriterAndReclaimsPagesWithoutAnotherStart() = runBlocking {
+        val ctx = context()
+        val release = CompletableDeferred<Unit>()
+        val writer = launch(start = CoroutineStart.UNDISPATCHED) {
+            DownloadWorkDirs.withChapter(7) {
+                dir(7).mkdirs()
+                dir(7).resolve("001.jpg").writeText("page")
+                release.await()
+                assertTrue(dir(7).resolve("001.jpg").exists())
+            }
+        }
+        val cleanup = launch(start = CoroutineStart.UNDISPATCHED) {
+            DownloadWorkDirs.discardIfRemoved(ctx, 7) { false }
+        }
+        assertFalse(cleanup.isCompleted)
+        release.complete(Unit)
+        writer.join()
+        cleanup.join()
         assertFalse(dir(7).exists())
     }
 
     @Test
-    fun `folders of chapters no longer queued are removed`() {
+    fun queuedChaptersKeepPagesDuringPauseReorderAndRequeue() = runBlocking {
         val ctx = context()
-        listOf(1L, 2L, 3L).forEach { dir(it).mkdirs() }
-        File(DownloadWorkDirs.root(ctx), "stray").mkdirs()
-
-        DownloadWorkDirs.keepOnly(ctx, setOf(2L))
-
-        assertEquals(listOf("2"), DownloadWorkDirs.root(ctx).list()!!.toList())
-    }
-
-    @Test
-    fun `the download engine writes pages to the working folder and publishes the finished chapter`() {
-        val source = File("src/main/java/eu/kanade/tachiyomi/data/download/Downloader.kt").readText()
-        assertTrue(source.contains("val tmpDir = DownloadWorkDirs.forChapter(context, download.chapter.id)"))
-        assertTrue(source.contains("publishChapter(mangaDir, chapterDirname, tmpDir)"))
-        assertFalse(source.contains("mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!"))
+        dir(7).mkdirs()
+        val page = dir(7).resolve("001.jpg").apply { writeText("page") }
+        DownloadWorkDirs.discardIfRemoved(ctx, 7) { true }
+        assertEquals("page", page.readText())
     }
 }

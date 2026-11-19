@@ -40,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -207,6 +208,9 @@ internal fun RatedMangaCollectionContent(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by screenModel.state.collectAsState()
+    LaunchedEffect(screenModel) {
+        if (screenModel.state.value != LovedMangaScreenModel.State.Loading) screenModel.refreshGroups()
+    }
 
     // KMK C2 (HR-2026-08-26-RATED-COLLECTIONS-AND-BEST-VERSION-CORRECTIONS, E1) correction: the
     // previous comment here claimed NOT_INTERESTED "has its own dedicated NotInterestedMangaScreen"

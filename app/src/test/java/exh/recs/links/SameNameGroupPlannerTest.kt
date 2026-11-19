@@ -1,11 +1,16 @@
 package exh.recs.links
 
 import exh.recs.links.SameNameGroupPlanner.GroupFacts
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 
 class SameNameGroupPlannerTest {
@@ -20,6 +25,26 @@ class SameNameGroupPlannerTest {
         rated: Int = 0,
         createdAt: Long = 0L,
     ) = GroupFacts(id, label, names, members.toList(), rated, tracked = false, createdAt = createdAt)
+
+    @Test
+    fun `keeping the only set apart leaves it reachable from the manager`() {
+        val groups = listOf("a", "b").map { id ->
+            LinkGroup(id, listOf(CrossSourceMangaLink(1, id, id, "Shared", 1, 1)))
+        }
+        val plan = SameNameGroupPlanner.plan(SameNameGroupFactsLoader.basicFacts(groups), emptySet(), setOf("a,b"))
+        assertTrue(plan.sets.isEmpty())
+        assertEquals(1, plan.keptApart.size)
+        assertEquals(1, SameNameGroupFactsLoader.setCount(groups))
+    }
+
+    @Test
+    fun `review cannot offer candidates after a decision read fails`() = runTest {
+        val decisions = mockk<GetCrossSourceIdentityDecisions>()
+        val failure = IllegalStateException("unavailable")
+        coEvery { decisions.awaitAll() } throws failure
+        val loader = SameNameGroupFactsLoader(mockk(relaxed = true), mockk(), decisions)
+        assertEquals(failure, runCatching { loader.load(emptyList()) }.exceptionOrNull())
+    }
 
     @Test
     fun `groups with one name form a set that keeps the rated group and ticks the other`() {
@@ -66,6 +91,26 @@ class SameNameGroupPlannerTest {
         val set = SameNameGroupPlanner.plan(listOf(kept, b, c), rejected).sets.single()
         assertEquals(setOf("g2"), set.ticked)
         assertEquals(setOf("g3"), set.blocked)
+    }
+
+    @Test
+    fun `changing the selection unlocks the alternative without selecting it for the user`() {
+        val a = group("a", "First", key(1, "/a"), names = setOf("First", "Shared Alias"), rated = 1)
+        val b = group("b", "Second", key(2, "/b"), names = setOf("Second", "Shared Alias"))
+        val c = group("c", "Third", key(3, "/c"), names = setOf("Third", "Shared Alias"))
+        val groups = listOf(a, b, c)
+        val rejected = setOf(CrossSourceIdentityDecisionPolicy.canonicalPair(b.members.single(), c.members.single()))
+        val initial = SameNameGroupPlanner.plan(groups, rejected).sets.single()
+        assertEquals("Shared Alias", initial.name)
+        assertEquals(setOf("b"), initial.ticked)
+        assertEquals(setOf("c"), initial.blocked)
+
+        fun select(ids: Set<String>) =
+            SameNameGroupPlanner.plan(groups, rejected, selectedBySet = mapOf(initial.key to ids)).sets.single()
+        assertTrue(select(emptySet()).ticked.isEmpty())
+        assertTrue(select(emptySet()).blocked.isEmpty())
+        assertEquals(setOf("c"), select(setOf("c")).ticked)
+        assertEquals(setOf("b"), select(setOf("c")).blocked)
     }
 
     @Test

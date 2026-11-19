@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.extension.model.ChangedExtensionStore
@@ -144,7 +145,6 @@ class ExtensionManager(
     private var availableExtensionsSourcesData: Map<Long, StubSource> = emptyMap()
 
     private fun setupAvailableExtensionsSourcesDataMap(extensions: List<Extension.Available>) {
-        if (extensions.isEmpty()) return
         availableExtensionsSourcesData = extensions
             .flatMap { ext -> ext.sources.map { it.toStubSource() } }
             .associateBy { it.id }
@@ -235,6 +235,15 @@ class ExtensionManager(
      */
     suspend fun warnAboutChangedStores(stores: List<ChangedExtensionStore>) {
         if (stores.isEmpty()) return
+        // Settings and background refreshes can reject a store while its old APKs are still cached.
+        val rejected = stores.mapTo(mutableSetOf()) { it.store.indexUrl }
+        if (availableExtensionMapFlow.value.values.any { it.store.indexUrl in rejected }) {
+            val remaining = availableExtensionMapFlow.updateAndGet { available ->
+                available.filterValues { it.store.indexUrl !in rejected }
+            }.values.toList()
+            updatedInstalledExtensionsStatuses(remaining)
+            setupAvailableExtensionsSourcesDataMap(remaining)
+        }
         // KMK: Hide technical names covers the store names in this message too
         val hideNames = preferences.evaluationMode().get()
         fun shown(name: String) = if (hideNames) exh.util.EvaluationModeFormatter.repoLabel(name) else name
@@ -322,6 +331,7 @@ class ExtensionManager(
                     store = availableExt.store,
                     isObsolete = false,
                     storeName = extension.storeName ?: availableExt.store.label,
+                    storeAliasKey = extension.storeAliasKey ?: availableExt.store.name,
                 )
                 // KMK <--
                 changed = true

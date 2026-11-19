@@ -28,8 +28,8 @@ class ExistingGroupJoinSourceTest {
         val load = model.substringAfter("private suspend fun loadExistingGroups(").substringBefore("fun joinExistingGroup(")
         assertTrue(load.contains("if (getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url) != null) return"))
         val join = model.substringAfter("fun joinExistingGroup(").substringBefore("// KMK <--")
-        assertTrue(join.indexOf("rejectedAmong(") in 1 until join.indexOf("upsertCrossSourceMangaLinks.await("))
-        assertTrue(join.contains("ConfirmedGroupJoinSynchronizer().join(group.groupId"), "the group's rating and progress come with it")
+        assertTrue(join.indexOf("groupWriter.joinSuggested(") in 1 until join.indexOf("ConfirmedGroupJoinSynchronizer().shareConfirmedSelection("))
+        assertTrue(join.contains("ConfirmedGroupJoinSynchronizer().shareConfirmedSelection(group.groupId"), "the group's rating and progress come with it")
     }
 }
 // KMK <--

@@ -91,7 +91,7 @@ A note also appears when the extension has an update available or is no longer o
 
 ## Minimum chapter count
 
-**Minimum chapter count** under **Your taste** hides manga with a known count below your choice. A new result's count is usually unknown until its chapter list loads. After showing its rows, For You checks the displayed titles with unknown counts, a few at a time. **In v0.8.25** it checks every displayed title (before, only the first 20), and while saving data it still checks the first 20 instead of none. Each completed check removes titles below your minimum immediately, even if another source is still loading. Counts are remembered for two weeks so later refreshes, and a manga's or a group's **Recommendations**, can filter them straight away; those screens check their own rows the same way. The library recommendation search lists titles from sites such as MangaUpdates and AniList, which have no chapter list to check, so the minimum does not apply there.
+**Minimum chapter count** under **Your taste** hides manga with a known count below your choice. A new result's count is usually unknown until its chapter list loads. After showing its rows, For You checks the displayed titles with unknown counts, a few at a time. **In v0.8.25** it checks every displayed title (before, only the first 20), and while saving data it still checks the first 20 instead of none. In the v0.9.0 development version, For You starts with the first eight cards in each row. Scrolling can check more cards when data saving is off. Each completed check removes titles below your minimum immediately, even if another source is still loading. Counts are remembered for two weeks so later refreshes, and a manga's or a group's **Recommendations**, can filter them straight away; those screens check their own rows the same way. The library recommendation search lists titles from sites such as MangaUpdates and AniList, which have no chapter list to check, so the minimum does not apply there.
 
 <p align="center"><img src="../visual-guide/v0.8.24/your-taste.png" width="260" alt="Minimum chapter count set to 40 under Your taste"></p>
 <p align="center"><em>Minimum chapter count under Your taste.</em></p>
@@ -109,7 +109,7 @@ While saving data, For You:
 
 - skips the optional extra discovery page and new-release exploration;
 - tries fewer search variations per source;
-- does not run the minimum chapter check;
+- limits the initial minimum chapter check to 20 titles in v0.8.25 and v0.9.0;
 - stops once about half the usual number of rows are ready, so sources further down your list may not be searched.
 
 A manga's Recommendations and the library recommendation search look in at most 6 of your sources instead of 20 and fetch fewer details. Your filters are unchanged.
@@ -177,7 +177,7 @@ Every path still applies your blocked tags, dislikes, ratings, and known-manga c
 Before ranking, a manga must pass your language, source, rating, known-manga, and blocked-tag choices. With a minimum chapter count enabled:
 
 - A known count below the minimum hides the manga.
-- An unknown count can remain visible. Up to 20 displayed titles can be checked later, unless data saving is active.
+- An unknown count can remain visible until the chapter list is checked. See [Minimum chapter count](#minimum-chapter-count).
 - Passing the filters does not guarantee a visible place; result limits still apply.
 
 These are **For You** rules, not a promise about every recommendation search. Newer discoveries use the same For You filters.

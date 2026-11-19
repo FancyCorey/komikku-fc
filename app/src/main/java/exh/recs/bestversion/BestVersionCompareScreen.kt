@@ -128,6 +128,7 @@ private fun finishWithSelection(context: android.content.Context, mangaId: Long)
 private fun bestVersionErrorText(reason: BestVersionErrorReason): String {
     return stringResource(
         when (reason) {
+            BestVersionErrorReason.GroupConflict -> KMR.strings.rec_match_group_conflict
             BestVersionErrorReason.OriginMissing -> KMR.strings.best_version_error_origin_missing
             BestVersionErrorReason.SourceUnavailable -> KMR.strings.best_version_error_source_unavailable
             // KMK v0.8.21-fix2: reuses the shared recommendationErrorMessageRes() mapping instead of

@@ -4,19 +4,28 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 ## Release status
 
-The latest published Komikku FC feature version is **v0.9.0**. It follows **v0.8.25**.
+The latest published Komikku FC feature version is **v0.8.25**. **v0.9.0** is in development.
 
-## What changed in v0.9.0
+## In development for v0.9.0
 
 - **Track locally finds your groups:** Track locally on a manga that is not in a group yet offers the groups it could join. The group with its name is already chosen, several groups with the name are listed without a choice made, close names come after, and a group holding a title you marked **Not the same manga** cannot be chosen. **Add to group** brings the group's local tracking, with **Undo**. When none of your groups has the name or a close one, the manga is tracked on its own straight away. See [Track locally with your groups](feature-guides/local-tracking.md#track-locally-with-your-groups).
 - **Track locally for several manga:** select manga in For You, the library or a rated list and choose **More > Track locally**. A list shows the group each one will join, a menu to change it, and **Track all**.
 - **Download from one scanlator:** a manga with chapters from several scanlators has **From one scanlator…** in its download menu: pick a scanlator, **Unread** or **All**, and optionally **Use only** that scanlator for the manga. The dialog says what its button will do and opens again after Use only. See [Downloads](feature-guides/downloads.md#download-from-one-scanlator).
 - **One copy of each chapter:** **Download next** and **Download unread** take each chapter number once when a series has several scanlators, from the scanlator you read most recently, skipping numbers already read, downloaded or queued. **Settings > Downloads > Download one copy of each chapter**, on by default.
-- **Groups with the same name:** **Manage linked manga versions** lists the groups that share a name. Each set keeps the group with the most rated versions and ticks the others to merge into it; **Merge** can be undone, and a group holding a title marked Not the same manga is never ticked. Track locally lists the group on your rated lists first and says which same-name group is on them. See [Manage groups you already have](feature-guides/local-tracking.md#manage-groups-you-already-have).
-- **For You refresh loads less:** the detail-page setting is one allowance for a source's whole search, a title whose tags are already known is not opened again, and a slow source no longer holds up the others while its detail pages load. After a refresh only the first cards of each row have their chapter count checked; the rest are checked when you scroll to them. On one tablet with 14 sources, a refresh finished in about 6 seconds with 51 requests, where it took about 24 seconds with 194 before; your sources and connection will give other numbers.
+- **Groups with the same name:** In **Manage linked manga versions**, review groups under the title or alias they share. Choose the group to keep and tick the groups to join it. **Undo** restores group membership for the whole selection. If a selected pair is marked **Not the same manga**, the groups stay separate. Track locally lists rated groups first. See [Manage groups you already have](feature-guides/local-tracking.md#manage-groups-you-already-have).
+- **Existing groups:** If **Track other versions** spans two saved groups, deselect versions from one group or choose **Merge into group** in **Manage linked manga versions**. Separate same-name groups stay separate on rated pages. Restoring a backup keeps the newer membership for each version, with the current membership winning a tie.
+- **For You refresh loads less:** the detail-page setting is one allowance for a source's whole search, a title whose tags are already known is not opened again, and a slow source no longer holds up the others while its detail pages load. With a minimum chapter count set, For You starts with the first cards in each row. Scrolling can check more cards when data saving is off.
 - **Downloads into a chosen folder:** pages are saved in the app's own storage first, and the finished chapter is then copied into your download folder.
 - **Download errors say why:** a failed chapter or page names the site's HTTP status, a timeout, no connection, or no pages when that is known. Downloads do not start without a usable download folder, and the notice opens **Storage location**. See [When a download fails](feature-guides/downloads.md#when-a-download-fails).
-- **From Komikku:** an extension update is matched by package name and signing key, so an update from another store that uses the same package name is no longer offered, and an update signed by a different key is refused. Update rows name the store the update comes from. Global search no longer leaves sources loading forever or leaks threads. Custom smart-update intervals work in every build, and LANraragi metadata from newer servers parses again. With **Hide technical names** on, the new extension store messages use the same labels as the Extensions screen.
+- **From Komikku:** an extension update must match the installed package name and signing key. Another store can supply a matching update. Update rows name the store the update comes from. Global search no longer leaves sources loading forever or leaks threads. Custom smart-update intervals work in every build, and LANraragi metadata from newer servers parses again. With **Hide technical names** on, the new extension store messages use the same labels as the Extensions screen.
+
+### Tablet checks and limitations for v0.9.0
+
+On an earlier development build, a tablet listed 120 same-name sets. Choosing which group to keep, keeping a set apart and reopening it were checked. The Track locally picker showed three same-name groups with the rated group first. The tablet check stopped before Merge, so it did not exercise Undo either. The scanlator dialog was checked on an earlier build, including reopening it after **Use only**.
+
+On the same tablet, a For You refresh in a running app took 5.8 seconds and made 51 requests. An earlier first load after a cold start took 24.3 seconds and made 194 requests. These were different startup conditions. Release-build performance and the final v0.9.0 changes have yet to be verified on a device.
+
+The download notification can still encounter Android’s foreground-job restriction. If Android stops the app during the final chapter copy, a temporary file or folder can remain in the chosen download folder. See [When a download fails](feature-guides/downloads.md#when-a-download-fails).
 
 ## What changed in v0.8.25
 
@@ -55,7 +64,7 @@ The latest published Komikku FC feature version is **v0.9.0**. It follows **v0.8
 - **Track other versions and opening a manga touch only that manga:** they used to replay the saved progress of every tracked manga in your library each time. They now update only that manga's own record. A library update and a restore still refresh every group. No speed claim is made until it has been timed on a device.
 - **What you read lately counts for more on For You:** a tag you rated well and also read within your window now counts for the larger of its older weight and (half of it plus three times its recent weight). A little recent reading changes nothing and none of it ever lowers a tag, but a lot of it can lift the tag above an older rating. On one real library with 17 titles read in 16 days this changed 13 of the top 20 candidates, where before it changed 5. Blocked and disliked tags are still never boosted. See [How a title is scored](feature-guides/recommendations.md#how-a-title-is-scored).
 
-## Known limitations
+### Known limitations in v0.8.25
 
 - MangaBaka sign-in is unavailable in the published build. Encrypted database upgrades and signed-in external tracker updates were outside the 0.8.25 release checks.
 - The signed upgrade from 0.8.24 retained a saved category in the test profile. A populated library and encrypted database were outside that check. Keep a current backup before updating.
@@ -63,7 +72,7 @@ The latest published Komikku FC feature version is **v0.9.0**. It follows **v0.8
 
 ## App Updates
 
-Download [Komikku FC v0.9.0](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.0) from this fork’s Releases page. Choose an APK for your device and follow the installation notes. [v0.8.25](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.25) and [v0.8.24](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.24) remain available. Google Drive sync is unavailable in the published v0.9.0 APKs. You can still [back up and restore locally](feature-guides/backups.md).
+Download [Komikku FC v0.8.25](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.25) from this fork’s Releases page. Choose an APK for your device and follow the installation notes. The [v0.8.24 release](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.24) is also available. Google Drive sync is unavailable in the published v0.8.25 APKs. You can still [back up and restore locally](feature-guides/backups.md).
 
 ### Upstream Komikku changes in v0.8.24
 
@@ -256,7 +265,7 @@ The v0.8.24 release included Komikku v1.14.1 and subsequent upstream changes thr
 
 Komikku FC is an independent fork. It has its own app logo, uses the package name `app.komikku.kmk`, and uses this fork's releases for its own updates. Supported launchers can use the monochrome logo for themed icons. The repository is now `FancyCorey/komikku-fc`; links using the former `komikku-KMK` name redirect to it. Official Komikku releases and support channels remain separate.
 
-## Known limitations
+## Limitations recorded in earlier releases
 
 Name hiding covers supported labels, not every screen. The download queue can still show source names **even when name hiding is enabled**. Check the whole image before sharing a screenshot; manga artwork and reader pages are not hidden.
 

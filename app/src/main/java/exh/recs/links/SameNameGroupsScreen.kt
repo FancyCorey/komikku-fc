@@ -22,11 +22,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,10 +42,9 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import exh.recs.links.SameNameGroupPlanner.GroupFacts
 import exh.recs.links.SameNameGroupPlanner.SameNameSet
+import exh.util.GroupUndoResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetMangaTaste
@@ -52,6 +52,7 @@ import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
+import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
@@ -60,7 +61,6 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import kotlin.coroutines.resume
 
 // KMK v0.9.0 -->
 /** What the review needs about each group beyond its links: rated versions, tracking and "Not the same manga" decisions. */
@@ -73,9 +73,7 @@ class SameNameGroupFactsLoader(
 
     suspend fun load(groups: List<LinkGroup>): Facts {
         val rated = guarded(emptySet()) { getMangaTaste.awaitAll().mapTo(HashSet()) { it.source to it.url } }
-        val rejected = guarded(emptySet()) {
-            getDecisions.awaitAll().filter(CrossSourceIdentityDecisionPolicy::isCurrentRejection).mapTo(HashSet()) { it.pair }
-        }
+        val rejected = getDecisions.awaitAll().filter(CrossSourceIdentityDecisionPolicy::isCurrentRejection).mapTo(HashSet()) { it.pair }
         val facts = basicFacts(groups).map { group ->
             group.copy(ratedVersions = group.members.count { (it.source to it.url) in rated })
         }
@@ -123,8 +121,7 @@ class SameNameGroupFactsLoader(
         }
 
         /** How many sets the review would list. */
-        fun openSetCount(groups: List<LinkGroup>, keptApart: Set<String>): Int =
-            SameNameGroupPlanner.plan(basicFacts(groups), emptySet(), keptApart).sets.size
+        fun setCount(groups: List<LinkGroup>): Int = SameNameGroupPlanner.plan(basicFacts(groups), emptySet()).sets.size
     }
 }
 
@@ -148,33 +145,45 @@ class SameNameGroupsScreen : Screen() {
         val keptApartPref = remember { preferences.sameNameGroupsKeptApart() }
         val keptApart by keptApartPref.collectAsState()
         val loader = remember { SameNameGroupFactsLoader() }
-        val scope = rememberCoroutineScope()
-        // the user's changes to a set, by set key: the groups unticked, and another group to keep
-        val unticked = remember { mutableStateMapOf<String, Set<String>>() }
+        val selected = remember { mutableStateMapOf<String, Set<String>>() }
         val keepOverride = remember { mutableStateMapOf<String, String>() }
         var showKeptApart by remember { mutableStateOf(false) }
-        var working by remember { mutableStateOf<String?>(null) }
+        var working by remember { mutableStateOf(false) }
+        var refresh by remember { mutableIntStateOf(0) }
         var outcome by remember { mutableStateOf<Outcome?>(null) }
 
         Scaffold(topBar = { scroll ->
             AppBar(title = stringResource(KMR.strings.same_name_groups_title), navigateUp = navigator::pop, scrollBehavior = scroll)
         }) { padding ->
             val success = state as? LinkGroupManagementScreenModel.State.Success
-            val facts by produceState<SameNameGroupFactsLoader.Facts?>(null, success?.allGroups) {
-                value = success?.allGroups?.let { groups -> withContext(Dispatchers.IO) { loader.load(groups) } }
+            val facts by key(success?.allGroups, refresh) {
+                produceState<Result<SameNameGroupFactsLoader.Facts>?>(null) {
+                    if (success != null) {
+                        value = try {
+                            Result.success(withContext(Dispatchers.IO) { loader.load(success.allGroups) })
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Result.failure(e)
+                        }
+                    }
+                }
             }
-            val current = facts
-            androidx.compose.runtime.LaunchedEffect(current) { working = null }
+            val current = facts?.getOrNull()
             when {
-                state is LinkGroupManagementScreenModel.State.Error ->
-                    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                state is LinkGroupManagementScreenModel.State.Error || facts?.isFailure == true ->
+                    Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(KMR.strings.link_group_management_error), color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = {
+                            refresh++
+                            if (state is LinkGroupManagementScreenModel.State.Error) model.reload()
+                        }) { Text(stringResource(MR.strings.action_retry)) }
                     }
                 current == null ->
                     Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 else -> {
-                    val plan = remember(current, keptApart, keepOverride.toMap()) {
-                        SameNameGroupPlanner.plan(current.groups, current.rejected, keptApart, keepOverride.toMap())
+                    val plan = remember(current, keptApart, keepOverride.toMap(), selected.toMap()) {
+                        SameNameGroupPlanner.plan(current.groups, current.rejected, keptApart, keepOverride.toMap(), selected.toMap())
                     }
                     LazyColumn(Modifier.fillMaxSize().padding(padding)) {
                         item {
@@ -186,11 +195,17 @@ class SameNameGroupsScreen : Screen() {
                         }
                         outcome?.let { result ->
                             item(key = "outcome") {
-                                OutcomeRow(result, onUndo = {
-                                    outcome = null
-                                    scope.launch {
-                                        // the merges of that tap, newest first
-                                        result.undoIds.asReversed().forEach { id -> awaitUndo { cb -> model.undo(id) { cb() } } }
+                                OutcomeRow(result, working, onUndo = { id ->
+                                    working = true
+                                    model.undo(id) { undo ->
+                                        working = false
+                                        outcome = if (undo.result == GroupUndoResult.RESTORED) null else result.copy(undoError = undo.result)
+                                    }
+                                }, onRetry = {
+                                    working = true
+                                    model.syncGroup(result.destinationId) { retry ->
+                                        working = false
+                                        outcome = result.copy(incomplete = retry.sharing != LinkGroupSharing.COMPLETE)
                                     }
                                 })
                             }
@@ -199,40 +214,41 @@ class SameNameGroupsScreen : Screen() {
                             item { Text(stringResource(KMR.strings.same_name_groups_none), modifier = Modifier.padding(MaterialTheme.padding.medium)) }
                         }
                         items(plan.sets, key = { it.key }) { set ->
-                            val ticked = set.ticked - unticked[set.key].orEmpty()
+                            val ticked = set.ticked
                             SetCard(
                                 set = set,
                                 ticked = ticked,
-                                working = working != null,
+                                working = working,
                                 onToggle = { groupId, on ->
-                                    val now = unticked[set.key].orEmpty()
-                                    unticked[set.key] = if (on) now - groupId else now + groupId
+                                    selected[set.key] = if (on) ticked + groupId else ticked - groupId
                                 },
                                 onKeep = { groupId ->
                                     keepOverride[set.key] = groupId
-                                    unticked.remove(set.key)
+                                    if (set.key in selected) selected[set.key] = ticked - groupId + set.kept.groupId
                                 },
                                 onOpen = { groupId -> navigator.push(LinkGroupManagementScreen(focusedGroupId = groupId)) },
                                 onKeepApart = { keptApartPref.set(keptApart + set.key) },
                                 onMerge = {
-                                    working = set.key
+                                    working = true
                                     outcome = null
-                                    scope.launch {
-                                        val merged = mutableListOf<String>()
-                                        var refused: String? = null
-                                        var failed = false
-                                        set.others.filter { it.groupId in ticked }.forEach { other ->
-                                            val result = awaitMutation { cb -> model.mergeGroups(other.groupId, set.kept.groupId, cb) }
-                                            when {
-                                                result.conflicts.isNotEmpty() -> refused = refused ?: other.label
-                                                result.succeeded -> result.undoEntryId?.let(merged::add) ?: run { failed = true }
-                                                else -> failed = true
-                                            }
+                                    model.mergeGroups(ticked.toList(), set.kept.groupId) { result ->
+                                        working = false
+                                        val conflict = result.conflicts.firstOrNull()
+                                        outcome = Outcome(
+                                            merged = if (result.succeeded) ticked.size else 0,
+                                            keptLabel = set.kept.label,
+                                            destinationId = set.kept.groupId,
+                                            undoId = result.undoEntryId,
+                                            refused = conflict?.let { "${it.firstTitle} / ${it.secondTitle}" },
+                                            incomplete = result.sharing == LinkGroupSharing.INCOMPLETE,
+                                        )
+                                        if (result.succeeded && ticked.size < set.others.size) {
+                                            val remaining = set.others.map { it.groupId }.filter { it !in ticked } + set.kept.groupId
+                                            val remainingKey = SameNameGroupPlanner.setKey(remaining)
+                                            selected[remainingKey] = emptySet()
+                                            keepOverride[remainingKey] = set.kept.groupId
                                         }
-                                        unticked.remove(set.key)
-                                        keepOverride.remove(set.key)
-                                        outcome = Outcome(merged.size, set.kept.label, merged, refused, failed)
-                                        // working clears when the reloaded groups arrive, so a merged set can't be tapped again
+                                        if (conflict != null) refresh++
                                     }
                                 },
                             )
@@ -276,13 +292,15 @@ class SameNameGroupsScreen : Screen() {
     private data class Outcome(
         val merged: Int,
         val keptLabel: String,
-        val undoIds: List<String>,
+        val destinationId: String,
+        val undoId: String?,
         val refused: String?,
-        val failed: Boolean,
+        val incomplete: Boolean,
+        val undoError: GroupUndoResult? = null,
     )
 
     @Composable
-    private fun OutcomeRow(result: Outcome, onUndo: () -> Unit) {
+    private fun OutcomeRow(result: Outcome, working: Boolean, onUndo: (String) -> Unit, onRetry: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
             if (result.merged > 0) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -291,13 +309,25 @@ class SameNameGroupsScreen : Screen() {
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onUndo) { Text(stringResource(KMR.strings.link_group_management_undo)) }
+                    result.undoId?.let { id ->
+                        TextButton(onClick = { onUndo(id) }, enabled = !working) { Text(stringResource(KMR.strings.link_group_management_undo)) }
+                    }
                 }
             }
             result.refused?.let {
                 Text(stringResource(KMR.strings.same_name_groups_refused, it), color = MaterialTheme.colorScheme.error)
             }
-            if (result.failed) Text(stringResource(KMR.strings.same_name_groups_failed), color = MaterialTheme.colorScheme.error)
+            if (result.merged == 0 && result.refused == null) {
+                Text(stringResource(KMR.strings.link_group_management_operation_failed), color = MaterialTheme.colorScheme.error)
+            }
+            result.undoError?.let { error ->
+                val message = if (error == GroupUndoResult.CONFLICT) KMR.strings.rated_manga_group_undo_conflict else KMR.strings.rated_manga_group_undo_failed
+                Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+            }
+            if (result.incomplete) {
+                Text(stringResource(KMR.strings.link_group_sharing_incomplete), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onRetry, enabled = !working) { Text(stringResource(MR.strings.action_retry)) }
+            }
         }
     }
 
@@ -327,7 +357,7 @@ class SameNameGroupsScreen : Screen() {
                     title = stringResource(KMR.strings.same_name_groups_kept, set.kept.label),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpen(set.kept.groupId) }
+                        .clickable(enabled = !working) { onOpen(set.kept.groupId) }
                         .padding(horizontal = MaterialTheme.padding.medium, vertical = 6.dp),
                 )
                 HorizontalDivider(Modifier.padding(horizontal = MaterialTheme.padding.medium))
@@ -405,11 +435,5 @@ class SameNameGroupsScreen : Screen() {
             }
         }
     }
-
-    private suspend fun awaitMutation(start: ((LinkGroupMutationResult) -> Unit) -> Unit): LinkGroupMutationResult =
-        suspendCancellableCoroutine { continuation -> start { result -> continuation.resume(result) } }
-
-    private suspend fun awaitUndo(start: (() -> Unit) -> Unit) =
-        suspendCancellableCoroutine { continuation -> start { continuation.resume(Unit) } }
 }
 // KMK <--

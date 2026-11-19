@@ -17,7 +17,6 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.rethrowIfFatal
 import eu.kanade.tachiyomi.util.storage.DiskUtil
-import eu.kanade.tachiyomi.util.storage.DiskUtil.NOMEDIA_FILE
 import eu.kanade.tachiyomi.util.storage.saveTo
 import exh.source.MERGED_SOURCE_ID
 import exh.source.isEhBasedSource
@@ -42,6 +41,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapMerge
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -130,6 +130,7 @@ class Downloader(
         launchNow {
             val chapters = async { store.restore() }
             addAllToQueue(chapters.await())
+            discardRemovedWork(DownloadWorkDirs.chapterIds(context))
         }
     }
 
@@ -147,8 +148,6 @@ class Downloader(
         // KMK -->
         notifier.dismissPaused()
         // KMK <--
-        // KMK v0.9.0: working folders of chapters that are no longer queued are removed
-        DownloadWorkDirs.keepOnly(context, queueState.value.map { it.chapter.id }.toSet())
         // KMK v0.9.0: without a usable download folder every chapter would fail one by one with "unexpected error"
         if (!provider.isDownloadsDirAccessible()) {
             cancelDownloaderJob()
@@ -212,7 +211,8 @@ class Downloader(
     fun clearQueue() {
         cancelDownloaderJob()
 
-        internalClearQueue()
+        val removed = internalClearQueue()
+        discardRemovedWork(removed.map { it.chapter.id })
         notifier.dismissProgress()
     }
 
@@ -270,7 +270,9 @@ class Downloader(
 
     private fun CoroutineScope.launchDownloadJob(download: Download) = launchIO {
         try {
-            downloadChapter(download)
+            DownloadWorkDirs.withChapter(download.chapter.id) {
+                if (download in queueState.value) downloadChapter(download)
+            }
 
             // Remove successful download from queue
             if (download.status == Download.State.DOWNLOADED) {
@@ -400,10 +402,10 @@ class Downloader(
         // KMK v0.9.0: pages are written to the app's own storage while downloading and moved to the chosen folder once the
         // chapter is complete. Every page used to look through the chapter folder in the chosen location two or three times,
         // which on Android's folder access grows with each page (270 ms per page on the tablet, up to 4 s in long chapters).
-        val tmpDir = DownloadWorkDirs.forChapter(context, download.chapter.id)
-            ?: throw Exception(context.stringResource(MR.strings.storage_failed_to_create_download_directory))
-
         try {
+            val tmpDir = DownloadWorkDirs.forChapter(context, download.chapter.id)
+                ?: throw Exception(context.stringResource(MR.strings.storage_failed_to_create_download_directory))
+
             // If the page list already exists, start from the file
             val pageList = download.pages ?: run {
                 // Otherwise, pull page list from network and add them to download object
@@ -461,7 +463,7 @@ class Downloader(
 
             // Do after download completes
 
-            if (!isDownloadSuccessful(download, tmpDir)) {
+            if (download.downloadedImages != pageList.size) {
                 download.status = Download.State.ERROR
                 return
             }
@@ -473,14 +475,17 @@ class Downloader(
                 download.source,
             )
 
-            // Only rename the directory if it's downloaded
-            if (downloadPreferences.saveChaptersAsCBZ().get()) {
-                archiveChapter(mangaDir, chapterDirname, tmpDir)
-            } else {
-                // KMK v0.9.0: copy the finished chapter into the chosen folder, then give it its final name
-                val chapterDir = publishChapter(mangaDir, chapterDirname, tmpDir)
-                DiskUtil.createNoMediaFile(chapterDir, context)
+            val files = DownloadPublication.completedFiles(tmpDir, pageList.size)
+            val archive = downloadPreferences.saveChaptersAsCBZ().get()
+            val publication = DownloadPublication(context)
+            val chapter = publication.publish(mangaDir, chapterDirname, archive) { target ->
+                if (archive) {
+                    archiveChapter(target, files)
+                } else {
+                    publishChapter(publication, target, files)
+                }
             }
+            if (!archive) DiskUtil.createNoMediaFile(chapter, context)
             cache.addChapter(chapterDirname, mangaDir, download.manga)
 
             // KMK v0.9.0
@@ -659,85 +664,21 @@ class Downloader(
         }
     }
 
-    /**
-     * Checks if the download was successful.
-     *
-     * @param download the download to check.
-     * @param tmpDir the directory where the download is currently stored.
-     */
-    private fun isDownloadSuccessful(
-        download: Download,
-        tmpDir: UniFile,
-    ): Boolean {
-        // Page list hasn't been initialized
-        val downloadPageCount = download.pages?.size ?: return false
-
-        // Ensure that all pages have been downloaded
-        if (download.downloadedImages != downloadPageCount) {
-            return false
-        }
-
-        // Ensure that the chapter folder has all the pages
-        val downloadedImagesCount = tmpDir.listFiles().orEmpty().count {
-            val fileName = it.name.orEmpty()
-            when {
-                fileName in listOf(COMIC_INFO_FILE, NOMEDIA_FILE) -> false
-                fileName.endsWith(".tmp") -> false
-                // Only count the first split page and not the others
-                fileName.contains("__") && !fileName.endsWith("__001.jpg") -> false
-                else -> true
-            }
-        }
-        return downloadedImagesCount == downloadPageCount
-    }
-
-    // KMK v0.9.0 -->
-    /**
-     * Copies a finished chapter from the app's working folder into the chosen download folder under a temporary name, then
-     * renames it, so a half-copied chapter is never taken for a downloaded one. Files are copied a few at a time.
-     */
-    private suspend fun publishChapter(mangaDir: UniFile, dirname: String, workDir: UniFile): UniFile {
-        // a temporary folder left by an older version or an interrupted copy is started over
-        mangaDir.findFile(dirname + TMP_DIR_SUFFIX)?.delete()
-        val target = mangaDir.createDirectory(dirname + TMP_DIR_SUFFIX)
-            ?: throw Exception(context.stringResource(MR.strings.storage_failed_to_create_download_directory))
-        val files = workDir.listFiles().orEmpty().filter { it.isFile && it.name?.endsWith(".tmp") == false }
+    private suspend fun publishChapter(publication: DownloadPublication, target: UniFile, files: List<UniFile>) {
         files.asFlow()
             .flatMapMerge(concurrency = downloadPreferences.parallelPageLimit().get().coerceIn(1, 15)) { file ->
                 flow {
-                    val name = file.name ?: return@flow
-                    val out = target.createFile(name) ?: throw Exception("Failed to copy downloaded page")
+                    val out = publication.createNew(target, requireNotNull(file.name), directory = false)
                     file.openInputStream().use { input -> out.openOutputStream().use { output -> input.copyTo(output) } }
                     emit(Unit)
                 }.flowOn(Dispatchers.IO)
             }
             .collect {}
-        if (!target.renameTo(dirname)) throw Exception("Failed to finish downloaded chapter")
-        return target
     }
-    // KMK <--
 
-    /**
-     * Archive the chapter pages as a CBZ.
-     */
-    private fun archiveChapter(
-        mangaDir: UniFile,
-        dirname: String,
-        tmpDir: UniFile,
-    ) {
-        // SY -->
+    private fun archiveChapter(zip: UniFile, files: List<UniFile>) {
         val encrypt = CbzCrypto.getPasswordProtectDlPref() && CbzCrypto.isPasswordSet()
-        // SY <--
-
-        val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")
-        if (zip?.isFile != true) throw Exception("Failed to create CBZ file for downloaded chapter")
-        ZipWriter(context, zip, /* SY --> */ encrypt /* SY <-- */).use { writer ->
-            tmpDir.listFiles()?.forEach { file ->
-                writer.write(file)
-            }
-        }
-        zip.renameTo("$dirname.cbz")
-        tmpDir.delete()
+        ZipWriter(context, zip, encrypt).use { writer -> files.forEach(writer::write) }
     }
 
     /**
@@ -801,7 +742,7 @@ class Downloader(
     }
 
     private inline fun removeFromQueueIf(predicate: (Download) -> Boolean) {
-        _queueState.update { queue ->
+        val previous = _queueState.getAndUpdate { queue ->
             val downloads = queue.filter { predicate(it) }
             store.removeAll(downloads)
             downloads.forEach { download ->
@@ -810,6 +751,17 @@ class Downloader(
                 }
             }
             queue - downloads.toSet()
+        }
+        discardRemovedWork(previous.filter { predicate(it) }.map { it.chapter.id })
+    }
+
+    private fun discardRemovedWork(chapterIds: List<Long>) {
+        scope.launch {
+            for (id in chapterIds) {
+                DownloadWorkDirs.discardIfRemoved(context, id) {
+                    queueState.value.any { it.chapter.id == id }
+                }
+            }
         }
     }
 
@@ -822,8 +774,8 @@ class Downloader(
         removeFromQueueIf { it.manga.id == manga.id }
     }
 
-    private fun internalClearQueue() {
-        _queueState.update {
+    private fun internalClearQueue(): List<Download> =
+        _queueState.getAndUpdate {
             it.forEach { download ->
                 if (download.status == Download.State.DOWNLOADING || download.status == Download.State.QUEUE) {
                     download.status = Download.State.NOT_DOWNLOADED
@@ -832,7 +784,6 @@ class Downloader(
             store.clear()
             emptyList()
         }
-    }
 
     fun updateQueue(downloads: List<Download>) {
         val wasRunning = isRunning
@@ -844,8 +795,19 @@ class Downloader(
         }
 
         pause()
-        internalClearQueue()
-        addAllToQueue(downloads)
+        val previous = _queueState.getAndUpdate { queue ->
+            queue.filterNot { it in downloads }.forEach { download ->
+                if (download.status == Download.State.DOWNLOADING || download.status == Download.State.QUEUE) {
+                    download.status = Download.State.NOT_DOWNLOADED
+                }
+            }
+            store.clear()
+            downloads.forEach { download -> download.status = Download.State.QUEUE }
+            store.addAll(downloads)
+            downloads
+        }
+        val retained = downloads.map { it.chapter.id }.toSet()
+        discardRemovedWork(previous.map { it.chapter.id }.filterNot(retained::contains))
 
         if (wasRunning) {
             start()

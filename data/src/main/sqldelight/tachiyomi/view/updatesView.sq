@@ -21,7 +21,7 @@ FROM mangas JOIN chapters
 ON mangas._id = chapters.manga_id
 LEFT JOIN excluded_scanlators
 ON mangas._id = excluded_scanlators.manga_id
-AND chapters.scanlator = excluded_scanlators.scanlator
+AND coalesce(chapters.scanlator, '') = excluded_scanlators.scanlator
 WHERE favorite = 1 AND source <> 6969
 AND date_fetch > date_added
 UNION
@@ -53,7 +53,7 @@ JOIN chapters
 ON ME.manga_id = chapters.manga_id
 LEFT JOIN excluded_scanlators
 ON mangas._id = excluded_scanlators.manga_id
-AND chapters.scanlator = excluded_scanlators.scanlator
+AND coalesce(chapters.scanlator, '') = excluded_scanlators.scanlator
 WHERE favorite = 1 AND source = 6969
 AND date_fetch > date_added
 ORDER BY datefetch DESC;

@@ -77,8 +77,18 @@ class ExtensionStoreService(
         }
     }
 
-    suspend fun getExtensions(store: ExtensionStore): Result<List<Extension.Available>> {
+    suspend fun getExtensions(saved: ExtensionStore): Result<List<Extension.Available>> {
         return try {
+            // Detached lists carry no store identity. Resolve their current descriptor before reading them.
+            val store = if (saved.isLegacy || saved.extensionListUrl != null) {
+                val fetched = fetch(saved.indexUrl).getOrThrow()
+                saved.requireMatchingKey(fetched.signingKey, fetched.name)
+                // A move must first pass the repository's destination check and preference remap.
+                if (fetched.indexUrl != saved.indexUrl) return Result.success(emptyList())
+                fetched
+            } else {
+                saved
+            }
             val extensions = if (store.extensionListUrl != null) {
                 // KMK -->
                 network.client.newCall(GET(store.extensionListUrl!!)).awaitSuccess().use { response ->
@@ -108,11 +118,7 @@ class ExtensionStoreService(
                         // them if the index is still signed by that key. Otherwise the URL serves another
                         // store now, and a refresh of the store decides what to do with it.
                         .also { fetched ->
-                            if (store.signingKey != NO_SIGNING_KEY && fetched.signingKey != store.signingKey) {
-                                throw ExtensionStoreChangedException(
-                                    ChangedExtensionStore(store, servedName = fetched.name),
-                                )
-                            }
+                            store.requireMatchingKey(fetched.signingKey, fetched.name)
                         }
                         // KMK <--
                         .extensionList!!
@@ -133,6 +139,12 @@ class ExtensionStoreService(
             throw e
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    private fun ExtensionStore.requireMatchingKey(key: String, servedName: String) {
+        if (signingKey != NO_SIGNING_KEY && key != signingKey) {
+            throw ExtensionStoreChangedException(ChangedExtensionStore(this, servedName))
         }
     }
 

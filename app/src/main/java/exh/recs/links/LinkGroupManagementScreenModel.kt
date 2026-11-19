@@ -286,17 +286,23 @@ class LinkGroupManagementScreenModel(
     }
 
     /** Explicitly merges the source group into the destination; no other group is read into the write set. */
-    fun mergeGroups(sourceGroupId: String, destinationGroupId: String, onResult: (LinkGroupMutationResult) -> Unit = {}) {
+    fun mergeGroups(sourceGroupId: String, destinationGroupId: String, onResult: (LinkGroupMutationResult) -> Unit = {}) =
+        mergeGroups(listOf(sourceGroupId), destinationGroupId, onResult)
+
+    fun mergeGroups(sourceGroupIds: List<String>, destinationGroupId: String, onResult: (LinkGroupMutationResult) -> Unit) {
         mutate(onResult) {
             val links = getCrossSourceMangaLinks.awaitAll()
-            if (sourceGroupId == destinationGroupId) return@mutate failed()
-            val sourceMembers = links.filter { it.groupId == sourceGroupId }
-            if (sourceMembers.isEmpty() || links.none { it.groupId == destinationGroupId }) return@mutate failed()
-            conflicts(sourceMembers.map { it.key() }, links.filter { it.groupId == destinationGroupId }.map { it.key() }, links)
-                .takeIf { it.isNotEmpty() }?.let { return@mutate LinkGroupMutationResult(false, groupId = destinationGroupId, conflicts = it) }
+            val sources = sourceGroupIds.toSet()
+            if (sources.isEmpty() || destinationGroupId in sources) return@mutate failed()
+            val sourceMembers = links.filter { it.groupId in sources }
+            val destinationMembers = links.filter { it.groupId == destinationGroupId }
+            if (sourceMembers.map { it.groupId }.toSet() != sources || destinationMembers.isEmpty()) return@mutate failed()
+            val rejected = conflicts(sourceMembers.map { it.key() }, destinationMembers.map { it.key() }, links)
+            if (rejected.isNotEmpty()) return@mutate LinkGroupMutationResult(false, groupId = destinationGroupId, conflicts = rejected)
             val primaries = getCrossSourceGroupPrimary.awaitAll()
             val primaryMap = primaries.associateBy { it.groupId }
-            val sourcePrimary = primaryMap[sourceGroupId]
+            val sourcePrimaries = sources.mapNotNull(primaryMap::get)
+            val sourcePrimary = sourcePrimaries.firstOrNull()
             val destinationPrimary = primaryMap[destinationGroupId]
             val destinationPrimaryWrites = if (destinationPrimary == null && sourcePrimary != null) {
                 listOf(CrossSourceGroupPrimary(destinationGroupId, sourcePrimary.source, sourcePrimary.url, System.currentTimeMillis()))
@@ -308,7 +314,7 @@ class LinkGroupManagementScreenModel(
                 linkUpserts = sourceMembers.map { it.copy(groupId = destinationGroupId, updatedAt = System.currentTimeMillis()) },
                 linkDeletes = emptyList(),
                 primaryUpserts = destinationPrimaryWrites,
-                primaryDeletes = if (sourcePrimary != null) listOf(sourceGroupId) else emptyList(),
+                primaryDeletes = sourcePrimaries.map { it.groupId },
                 linksBefore = links,
                 primariesBefore = primaries,
             ).joined(destinationGroupId, sourceMembers.map { link -> link.source to link.url })
@@ -440,14 +446,7 @@ class LinkGroupManagementScreenModel(
         links: List<CrossSourceMangaLink>,
         extraTitles: List<Manga> = emptyList(),
     ): List<LinkGroupConflict> {
-        val pairs = try {
-            groupConfirmations.value.rejectedAmong(joining, existing)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // the join itself never turns a rejection into a confirmation, so a failed check cannot overrule the user
-            emptyList()
-        }
+        val pairs = groupConfirmations.value.rejectedAmong(joining, existing)
         return pairs.map { it.toConflict(links, extraTitles) }
     }
 

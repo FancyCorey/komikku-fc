@@ -69,7 +69,7 @@ class CrossExtensionMatchActionHistorySourceTest {
     @Test
     fun `rating propagation waits until the newly confirmed group is persisted`() {
         val source = File("src/main/java/exh/recs/matching/CrossExtensionMatchScreenModel.kt").readText()
-        val linksIndex = source.indexOf("upsertCrossSourceMangaLinks.await(links)")
+        val linksIndex = source.indexOf("groupWriter.apply(origin, resolvedTargets, targets)")
         val propagationIndex = source.indexOf("confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked")
 
         assertTrue(linksIndex >= 0)

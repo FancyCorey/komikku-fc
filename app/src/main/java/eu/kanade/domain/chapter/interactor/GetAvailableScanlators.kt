@@ -8,29 +8,25 @@ class GetAvailableScanlators(
     private val repository: ChapterRepository,
 ) {
 
-    private fun List<String>.cleanupAvailableScanlators(): Set<String> {
-        return mapNotNull { it.ifBlank { null } }.toSet()
-    }
-
     suspend fun await(mangaId: Long): Set<String> {
         return repository.getScanlatorsByMangaId(mangaId)
-            .cleanupAvailableScanlators()
+            .toSet()
     }
 
     fun subscribe(mangaId: Long): Flow<Set<String>> {
         return repository.getScanlatorsByMangaIdAsFlow(mangaId)
-            .map { it.cleanupAvailableScanlators() }
+            .map { it.toSet() }
     }
 
     // SY -->
     suspend fun awaitMerge(mangaId: Long): Set<String> {
         return repository.getScanlatorsByMergeId(mangaId)
-            .cleanupAvailableScanlators()
+            .toSet()
     }
 
     fun subscribeMerge(mangaId: Long): Flow<Set<String>> {
         return repository.getScanlatorsByMergeIdAsFlow(mangaId)
-            .map { it.cleanupAvailableScanlators() }
+            .map { it.toSet() }
     }
     // SY <--
 }

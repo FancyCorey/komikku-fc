@@ -5,10 +5,14 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SChapter
 import exh.recs.matching.ConfirmedGroupTasteRatingActions
+import exh.recs.matching.CrossExtensionGroupSelection
 import exh.recs.matching.CrossSourceIdentityDecisionController
+import exh.recs.matching.CrossSourceIdentityMutation
 import exh.recs.matching.MangaIdentityKey
+import exh.recs.matching.MatchGroupWrite
 import exh.recs.matching.NoOpConfirmedGroupTasteRatingActions
 import exh.recs.matching.SameMangaCandidateResult
+import exh.recs.matching.recordKey
 import exh.util.CrossSourceIdentityUndoJournal
 import exh.util.DispatcherHandle
 import exh.util.FakePreferenceStore
@@ -27,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -53,6 +58,7 @@ import tachiyomi.domain.taste.interactor.ReplaceCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
 import tachiyomi.domain.taste.interactor.UpsertMangaSourceQualitySignal
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import java.util.concurrent.Executors
 
@@ -166,8 +172,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         )
     }
 
-    private fun identityController(): CrossSourceIdentityDecisionController {
-        val repository = FakeTasteRepository()
+    private fun identityController(repository: FakeTasteRepository = FakeTasteRepository()): CrossSourceIdentityDecisionController {
         return CrossSourceIdentityDecisionController(
             GetCrossSourceIdentityDecisions(repository),
             ReplaceCrossSourceIdentityDecisions(repository),
@@ -338,6 +343,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         val migrateMangaUseCase = mockk<MigrateMangaUseCase>()
         coEvery { getLinks.awaitBySourceUrl(1L, "/origin") } returns originLink
         coEvery { getLinks.awaitBySourceUrl(2L, "/target") } returns targetLink
+        coEvery { getLinks.awaitByGroupId("origin-group") } returns listOf(originLink)
         coEvery { getLinks.awaitByGroupId("target-group") } returns listOf(targetLink)
         coEvery { restoreGroups.await(any(), any(), any(), any()) } coAnswers {
             events += "group-persisted"
@@ -477,6 +483,112 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
     }
 
     @Test
+    fun `overlapping matcher and migration reuse one group in either commit order`() = runTest {
+        for (matcherFirst in listOf(true, false)) {
+            val repo = FakeTasteRepository()
+            val links = GetCrossSourceMangaLinks(repo)
+            val identity = identityController(repo)
+            val origin = manga(1L, "/origin")
+            val matched = manga(2L, "/match")
+            val migrated = manga(3L, "/migrate", id = 99L)
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            suspend fun persist(batch: List<CrossSourceMangaLink>) {
+                entered.complete(Unit)
+                release.await()
+                repo.upsertCrossSourceMangaLinks(batch)
+            }
+            val writer = CrossExtensionGroupSelection(links, identity, ::persist)
+            val restore = mockk<RestoreCrossSourceGroupState>()
+            coEvery { restore.await(any(), any(), any(), any()) } coAnswers { persist(firstArg()) }
+            val migrate = mockk<MigrateMangaUseCase>()
+            coEvery { migrate(any(), any(), any(), any(), any()) } returns MigrationOutcome.NotStarted(null)
+            val model = buildModel(
+                getCrossSourceMangaLinks = links,
+                restoreCrossSourceGroupState = restore,
+                migrateMangaUseCase = migrate,
+                identityDecisionController = identity,
+            )
+            model.seedReadyToMigrate(origin, migrated)
+            suspend fun applyMatch() {
+                assertEquals(MatchGroupWrite.SAVED, writer.apply(origin, listOf(matched), listOf(matched)))
+            }
+
+            if (matcherFirst) launch { applyMatch() } else model.confirmMigration(replace = false)
+            entered.await()
+            if (matcherFirst) model.confirmMigration(replace = false) else launch { applyMatch() }
+            advanceUntilIdle()
+            release.complete(Unit)
+            advanceUntilIdle()
+
+            val result = links.awaitAll()
+            assertEquals(setOf(origin.url, matched.url, migrated.url), result.map { it.url }.toSet())
+            assertEquals(1, result.map { it.groupId }.distinct().size)
+        }
+    }
+
+    @Test
+    fun `target-only group refuses an origin rejected by an unselected sibling`() = runTest {
+        val repo = FakeTasteRepository()
+        val links = GetCrossSourceMangaLinks(repo)
+        val identity = identityController(repo)
+        val origin = manga(1L, "/origin")
+        val target = manga(2L, "/target", id = 99L)
+        val sibling = manga(3L, "/sibling")
+        repo.upsertCrossSourceMangaLinks(listOf(target, sibling).map { CrossSourceMangaLink(it.source, it.url, "g", it.title, 1, 1) })
+        identity.mutate(CrossSourceIdentityDecisionPolicy.canonicalPair(origin.recordKey(), sibling.recordKey()), CrossSourceIdentityMutation.REJECT)
+        val restore = mockk<RestoreCrossSourceGroupState>()
+        val migrate = mockk<MigrateMangaUseCase>()
+        val model = buildModel(
+            getCrossSourceMangaLinks = links,
+            restoreCrossSourceGroupState = restore,
+            migrateMangaUseCase = migrate,
+            identityDecisionController = identity,
+        )
+        model.seedReadyToMigrate(origin, target)
+        model.confirmMigration(replace = false)
+        advanceUntilIdle()
+        assertEquals(BestVersionStep.Error(BestVersionErrorReason.GroupConflict), model.state.value.step)
+        coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { migrate(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `ungrouped origin reuses target group and preserves its primary even on migration failure`() = runTest {
+        val origin = manga(1L, "/origin")
+        val target = manga(2L, "/target", id = 99L)
+        val targetLink = CrossSourceMangaLink(target.source, target.url, "legacy", "Target", 2L, 2L)
+        val sibling = targetLink.copy(source = 3L, url = "/sibling")
+        val links = mockk<GetCrossSourceMangaLinks>()
+        coEvery { links.awaitBySourceUrl(origin.source, origin.url) } returns null
+        coEvery { links.awaitBySourceUrl(target.source, target.url) } returns targetLink
+        coEvery { links.awaitByGroupId("legacy") } returns listOf(targetLink, sibling)
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val migration = mockk<MigrateMangaUseCase>()
+        coEvery { migration(any(), any(), any(), any(), any()) } returns
+            MigrationOutcome.NotStarted(IllegalStateException("copy unavailable"))
+        val decisions = FakeTasteRepository()
+        val model = buildModel(
+            getCrossSourceMangaLinks = links,
+            restoreCrossSourceGroupState = restore,
+            migrateMangaUseCase = migration,
+            identityDecisionController = identityController(decisions),
+        )
+        model.seedReadyToMigrate(origin, target)
+
+        model.confirmMigration(replace = false)
+        advanceUntilIdle()
+
+        val writes = slot<List<CrossSourceMangaLink>>()
+        coVerify(exactly = 1) { restore.await(capture(writes), emptyList(), emptyList(), emptyList()) }
+        assertEquals(setOf("legacy"), writes.captured.map { it.groupId }.toSet())
+        assertEquals(setOf(origin.url, target.url), writes.captured.map { it.url }.toSet())
+        val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(origin.recordKey(), target.recordKey())
+        assertEquals(listOf(pair), decisions.getAllCrossSourceIdentityDecisions().map { it.pair })
+        assertTrue(model.state.value.step is BestVersionStep.Error)
+    }
+
+    @Test
     fun `confirmed pair is saved into origin group before a failed migration without folding unrelated members`() = runTest {
         val origin = manga(source = 1L, url = "/origin")
         val target = manga(source = 2L, url = "/target", id = 99L)
@@ -490,6 +602,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         val events = mutableListOf<String>()
         coEvery { getLinks.awaitBySourceUrl(1L, "/origin") } returns originLink
         coEvery { getLinks.awaitBySourceUrl(2L, "/target") } returns targetLink
+        coEvery { getLinks.awaitByGroupId("origin-group") } returns listOf(originLink)
         coEvery { getLinks.awaitByGroupId("target-group") } returns listOf(targetLink, unrelatedLink)
         coEvery { getPrimary.awaitByGroupId("target-group") } returns CrossSourceGroupPrimary(
             groupId = "target-group",
@@ -550,8 +663,9 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         val origin = manga(source = 1L, url = "/origin")
         val target = manga(source = 2L, url = "/target")
         val identityController = mockk<CrossSourceIdentityDecisionController>()
-        coEvery { identityController.mutate(any(), any()) } returns
-            exh.recs.matching.CrossSourceIdentityMutationResult.FAILED
+        coEvery { identityController.hasRejectedPair(any()) } returns false
+        coEvery { identityController.confirmUnlessRejected(any()) } returns
+            exh.recs.matching.CrossSourceIdentityConfirmOutcome(exh.recs.matching.CrossSourceIdentityMutationResult.FAILED)
         val getLinks = mockk<GetCrossSourceMangaLinks>(relaxed = true)
         val restoreGroups = mockk<RestoreCrossSourceGroupState>(relaxed = true)
         val migrateMangaUseCase = mockk<MigrateMangaUseCase>(relaxed = true)
@@ -568,7 +682,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         model.confirmMigration(replace = false)
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { getLinks.awaitBySourceUrl(any(), any()) }
+        coVerify(exactly = 1) { identityController.confirmUnlessRejected(any()) }
         coVerify(exactly = 0) { restoreGroups.await(any(), any(), any(), any()) }
         coVerify(exactly = 0) { migrateMangaUseCase(any(), any(), any()) }
         coVerify(exactly = 0) { ratingActions.propagateToConfirmedMember(any(), any()) }
