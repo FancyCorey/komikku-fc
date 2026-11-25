@@ -47,9 +47,13 @@ import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.Source
+import exh.recs.ForYouExclusionRead
+import exh.recs.ForYouExclusionStatus
 import exh.recs.RecommendationSourceStatus
 import exh.recs.SourceDisplayOrderInput
 import exh.recs.SourceStatusDisplayOrder
+import exh.recs.forYouDisplaySnapshot
+import exh.recs.rememberForYouCandidateExclusions
 import exh.recs.sourceprefs.RecommendationSourcePreference
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
 import exh.util.EvaluationModeFormatter
@@ -542,10 +546,15 @@ class RecommendationSourcePrioritySettingsScreen(
         }
 
         if (showForYouPreview) {
+            val (exclusionRead, retryExclusions) = rememberForYouCandidateExclusions()
+            val exclusions = exclusionRead.keys
+            val snapshot = state.forYouPreviewSnapshot
             ForYouSnapshotPreviewDialog(
-                snapshot = state.forYouPreviewSnapshot,
+                snapshot = remember(snapshot, exclusions) { snapshot.forYouDisplaySnapshot(exclusions) },
                 evaluationModeEnabled = rememberEvaluationModeEnabled(),
                 onDismiss = { showForYouPreview = false },
+                exclusionRead = exclusionRead,
+                onRetryExclusions = retryExclusions,
             )
         }
     }
@@ -573,6 +582,8 @@ internal fun ForYouSnapshotPreviewDialog(
     snapshot: RecommendationForYouPreviewSnapshot?,
     evaluationModeEnabled: Boolean,
     onDismiss: () -> Unit,
+    exclusionRead: ForYouExclusionRead = ForYouExclusionRead.Ready(emptySet()),
+    onRetryExclusions: () -> Unit = {},
 ) {
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
@@ -588,6 +599,10 @@ internal fun ForYouSnapshotPreviewDialog(
                 )
             },
         ) { contentPadding ->
+            if (exclusionRead.keys == null) {
+                ForYouExclusionStatus(exclusionRead, onRetryExclusions, Modifier.padding(contentPadding))
+                return@Scaffold
+            }
             Column(modifier = Modifier.padding(contentPadding).fillMaxWidth()) {
                 Text(
                     text = stringResource(KMR.strings.rec_preview_for_you_dialog_hint),

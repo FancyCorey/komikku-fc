@@ -137,7 +137,10 @@ fun Screen.personalRecommendationsTab(): TabContent {
             loadDispatcher = kotlinx.coroutines.Dispatchers.Default,
         )
     }
-    val state by screenModel.state.collectAsState()
+    val rawState by screenModel.state.collectAsState()
+    val (exclusionRead, retryExclusions) = rememberForYouCandidateExclusions()
+    val exclusions = exclusionRead.keys
+    val state = remember(rawState, exclusions) { rawState.forYouDisplayState(exclusions) }
     val scope = rememberCoroutineScope()
 
     // Recommendation settings and nested recommendation screens update shared preferences while
@@ -163,6 +166,9 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // until an action button is pressed. Keyed by MangaIdentityKey (source+url) rather than local id
     // since recommendation results may not all be localized identically.
     var selectedManga by remember { mutableStateOf<Map<MangaIdentityKey, Manga>>(emptyMap()) }
+    LaunchedEffect(exclusions) {
+        selectedManga = selectedManga.filterValues { exclusions != null && MangaTasteKey(it.source, it.url) !in exclusions }
+    }
     val selectionMode = ForYouSelectionPolicy.isSelectionMode(selectedManga)
 
     // KMK v0.8.17-fix1: rate-other-versions continuation -- offered only when exactly one manga was
@@ -546,7 +552,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
 
     // `screenModel.exportInputSnapshot` is captured at the
     // moment the export is requested (see the two `onClick`/`onLongClickSource` sites below), before
-    // the picker even opens -- not re-read from live `screenModel.state.value` after the picker
+    // the picker opens. The snapshot keeps the visible results stable when the picker
     // returns, so the recommendation results backing the export cannot change out from under a
     // bundle that may already be mid-write. The SAF document lifecycle (register-before-write,
     // retain on stale/empty/failed/cancelled, exact-Uri-only cleanup) is owned by SafExportCoordinator.
@@ -734,7 +740,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         context.toast(KMR.strings.saf_export_operation_pending)
                     } else {
                         screenModel.pendingExportIsTopPicks = true
-                        screenModel.exportInputSnapshot = screenModel.state.value
+                        screenModel.exportInputSnapshot = state
                         exportPendingOperationId = operationId
                         val launched = screenModel.exportCoordinator.launchPicker(
                             operationId = operationId,
@@ -772,6 +778,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         if (arrangementChanged) screenModel.refresh()
                     },
                 )
+            } else if (exclusions == null) {
+                ForYouExclusionStatus(exclusionRead, retryExclusions, Modifier.padding(contentPadding))
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
                     PersonalRecommendationsContent(
@@ -784,7 +792,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         onShowBroaderResults = { showBroaderResults = true },
                         onShowFilteredOnly = { showBroaderResults = false },
                         getManga = { manga -> screenModel.getManga(manga, state.resultGeneration) },
-                        onVisibleResultsRendered = screenModel::recordVisibleExposure,
+                        onVisibleResultsRendered = { screenModel.recordVisibleExposure(state) },
                         onClickItem = { manga -> navigator.push(MangaScreen(manga.id, true)) },
                         onClickSource = { source ->
                             val ctx = state.searchContexts[source.id]
@@ -793,7 +801,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                     sourceId = source.id,
                                     listingQuery = ctx?.textQuery,
                                     filtersJson = ctx?.filtersJson,
-                                    forYouRestrictionsJson = ctx?.restrictionsJson,
+                                    forYouRestrictionsJson = ctx?.restrictionsJson ?: "{}",
                                 ),
                             )
                         },
@@ -813,7 +821,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                             } else {
                                 screenModel.pendingExportSource = source
                                 screenModel.pendingExportIsTopPicks = false
-                                screenModel.exportInputSnapshot = screenModel.state.value
+                                screenModel.exportInputSnapshot = state
                                 exportPendingOperationId = operationId
                                 val filename = if (hideSourceNamesForExport) "kmk_recommendations.json" else {
                                     "kmk_${source.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_")}.json"

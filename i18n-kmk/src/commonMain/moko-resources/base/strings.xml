@@ -407,6 +407,7 @@
          not enough, see the v0.8.13 relevance gate). -->
     <string name="rec_source_status_explain_filtered">The search found manga, but every result was excluded -- either already in your library/rated/marked not-interested, blocked by a tag you\'ve blocked, or it didn\'t share any tag you\'ve rated positively (a source you like alone isn\'t enough to show a manga).</string>
     <string name="rec_source_status_explain_error">This source ran into an error during the last For You refresh. Try refreshing again, or open Troubleshooting for more detail if it keeps happening.</string>
+    <string name="rec_candidate_exclusions_read_failed">Couldn’t check your For You preferences.</string>
     <string name="rec_browse_restrictions_unavailable">For You restrictions could not be applied. Go back and open this source again.</string>
     <string name="rec_source_status_explain_disabled">This source is turned off in For You sources, so it wasn\'t searched.</string>
     <string name="rec_source_status_explain_not_searched_limit">For You searches only a bounded number of sources per refresh to stay fast. This source wasn\'t reached this time -- it may be searched on a future refresh.</string>

@@ -88,6 +88,20 @@ class BrowsePersonalRecommendationsSourceContextTest {
     }
 
     @Test
+    fun `a restored For You visit replaces saved taste URLs without dropping other restrictions`() {
+        val captured = ForYouBrowseRestrictions(
+            blockedGroups = setOf("Action"),
+            hiddenUrls = setOf("/cleared-dislike"),
+            minimumKnownChapterCount = 10,
+        )
+        val current = ForYouBrowseRestrictionContext.decode(Json.encodeToString(captured)).withLiveTasteExclusions()
+
+        assertEquals(captured.copy(hiddenUrls = emptySet()), current.restrictions)
+        assertTrue(current.allows(Manga.create().copy(url = "/cleared-dislike")))
+        assertFalse(current.allows(Manga.create().copy(ogGenre = listOf("Action"))))
+    }
+
+    @Test
     fun `missing restriction context keeps ordinary Browse unchanged`() {
         val context = ForYouBrowseRestrictionContext.decode(null)
         val manga = Manga.create().copy(url = "/ordinary-browse")

@@ -69,6 +69,9 @@ class CrossSourceGroupPrimaryDomainModuleRegistrationTest {
         override suspend fun deleteTagAlias(alias: String) {}
         override suspend fun getCrossSourceMangaLinksByGroupId(groupId: String): List<CrossSourceMangaLink> = emptyList()
         override suspend fun getCrossSourceMangaLinkBySourceUrl(source: Long, url: String): CrossSourceMangaLink? = null
+        override fun getAllCrossSourceMangaLinksAsFlow(): Flow<List<CrossSourceMangaLink>> =
+            kotlinx.coroutines.flow.flow { emit(getAllCrossSourceMangaLinks()) }
+
         override suspend fun getAllCrossSourceMangaLinks(): List<CrossSourceMangaLink> = emptyList()
         override suspend fun upsertCrossSourceMangaLinks(links: List<CrossSourceMangaLink>) {}
         override suspend fun deleteCrossSourceMangaLink(source: Long, url: String) {}
@@ -87,6 +90,9 @@ class CrossSourceGroupPrimaryDomainModuleRegistrationTest {
         override suspend fun deleteCrossSourceGroupPrimary(groupId: String) {}
         override suspend fun deleteAllCrossSourceGroupPrimaries() {}
         override suspend fun getCrossSourceIdentityDecision(pair: tachiyomi.domain.taste.model.CrossSourceIdentityPair): tachiyomi.domain.taste.model.CrossSourceIdentityDecision? = null
+        override fun getAllCrossSourceIdentityDecisionsAsFlow(): Flow<List<tachiyomi.domain.taste.model.CrossSourceIdentityDecision>> =
+            kotlinx.coroutines.flow.flow { emit(getAllCrossSourceIdentityDecisions()) }
+
         override suspend fun getAllCrossSourceIdentityDecisions(): List<tachiyomi.domain.taste.model.CrossSourceIdentityDecision> = emptyList()
         override suspend fun upsertCrossSourceIdentityDecisions(decisions: List<tachiyomi.domain.taste.model.CrossSourceIdentityDecision>) {}
         override suspend fun replaceCrossSourceIdentityDecision(

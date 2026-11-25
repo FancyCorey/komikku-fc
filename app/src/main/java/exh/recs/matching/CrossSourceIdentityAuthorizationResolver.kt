@@ -3,6 +3,7 @@ package exh.recs.matching
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
+import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import uy.kohesive.injekt.Injekt
@@ -12,6 +13,42 @@ class CrossSourceIdentityAuthorizationResolver(
     private val getDecisions: GetCrossSourceIdentityDecisions = Injekt.get(),
 ) {
     companion object {
+        /** In-memory equivalent of the repository-backed lookup for a single origin. */
+        internal fun confirmedGroupMembers(
+            origin: CrossSourceRecordKey,
+            members: List<CrossSourceMangaLink>,
+            decisions: Map<CrossSourceIdentityPair, CrossSourceIdentityDecision>,
+        ): List<CrossSourceMangaLink> = resolveConfirmedGroupMembers(origin, members, decisions::get)
+
+        private inline fun resolveConfirmedGroupMembers(
+            origin: CrossSourceRecordKey,
+            members: List<CrossSourceMangaLink>,
+            lookup: (CrossSourceIdentityPair) -> CrossSourceIdentityDecision?,
+        ): List<CrossSourceMangaLink> {
+            val reached = linkedSetOf(origin)
+            val excluded = mutableSetOf<CrossSourceRecordKey>()
+            val frontier = ArrayDeque(listOf(origin))
+            while (frontier.isNotEmpty()) {
+                val current = frontier.removeFirst()
+                for (member in members) {
+                    val key = CrossSourceRecordKey(member.source, member.url)
+                    if (key in reached || key in excluded) continue
+                    val decision = lookup(CrossSourceIdentityDecisionPolicy.canonicalPair(current, key))
+                    if (!CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decision)) continue
+                    if (current != origin) {
+                        val directDecision = lookup(CrossSourceIdentityDecisionPolicy.canonicalPair(origin, key))
+                        if (CrossSourceIdentityDecisionPolicy.isCurrentRejection(directDecision)) {
+                            excluded += key
+                            continue
+                        }
+                    }
+                    reached += key
+                    frontier += key
+                }
+            }
+            return members.filter { CrossSourceRecordKey(it.source, it.url) in reached }
+        }
+
         fun confirmedLinkGroupByKey(
             links: List<CrossSourceMangaLink>,
             decisions: List<CrossSourceIdentityDecision>,
@@ -82,27 +119,6 @@ class CrossSourceIdentityAuthorizationResolver(
         originSource: Long,
         originUrl: String,
         members: List<CrossSourceMangaLink>,
-    ): List<CrossSourceMangaLink> {
-        fun key(link: CrossSourceMangaLink) = link.source to link.url
-        val origin = originSource to originUrl
-        val reached = linkedSetOf(origin)
-        val excluded = mutableSetOf<Pair<Long, String>>()
-        val frontier = ArrayDeque(listOf(origin))
-        while (frontier.isNotEmpty()) {
-            val (currentSource, currentUrl) = frontier.removeFirst()
-            for (member in members) {
-                val memberKey = key(member)
-                if (memberKey in reached || memberKey in excluded) continue
-                if (isConfirmed(currentSource, currentUrl, member.source, member.url)) {
-                    if ((currentSource to currentUrl) != origin && isRejected(originSource, originUrl, member.source, member.url)) {
-                        excluded += memberKey
-                        continue
-                    }
-                    reached += memberKey
-                    frontier += memberKey
-                }
-            }
-        }
-        return members.filter { key(it) in reached }
-    }
+    ): List<CrossSourceMangaLink> =
+        resolveConfirmedGroupMembers(CrossSourceRecordKey(originSource, originUrl), members) { getDecisions.await(it) }
 }

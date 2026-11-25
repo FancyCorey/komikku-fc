@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,6 +71,7 @@ import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.toast
 import exh.md.follows.MangaDexFollowsScreen
+import exh.recs.ForYouExclusionStatus
 import exh.source.ExhPreferences
 import exh.source.anyIs
 import exh.source.isEhBasedSource
@@ -204,7 +206,8 @@ data class BrowseSourceScreen(
         }
 
         // KMK -->
-        val mangaList = screenModel.mangaPagerFlowFlow.collectAsLazyPagingItems()
+        val exclusions = screenModel.forYouExclusionRead?.collectAsState()?.value
+        val mangaList = key(exclusions) { screenModel.mangaPagerFlowFlow.collectAsLazyPagingItems() }
 
         val isHentaiEnabled: Boolean = Injekt.get<ExhPreferences>().isHentaiEnabled().get()
         val isConfigurableSource = screenModel.source.anyIs<ConfigurableSource>() ||
@@ -372,6 +375,10 @@ data class BrowseSourceScreen(
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         ) { paddingValues ->
+            if (exclusions != null && exclusions.keys == null) {
+                ForYouExclusionStatus(exclusions, screenModel::retryForYouExclusions, Modifier.padding(paddingValues))
+                return@Scaffold
+            }
             BrowseSourceContent(
                 source = screenModel.source,
                 // Use the rebound source identity for presentation policy. The route argument can

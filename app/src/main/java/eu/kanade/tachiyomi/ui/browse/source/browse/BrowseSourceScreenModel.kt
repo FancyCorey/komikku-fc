@@ -40,6 +40,9 @@ import eu.kanade.tachiyomi.util.removeCovers
 import exh.metadata.metadata.RaisedSearchMetadata
 import exh.recs.ForYouBrowseRestrictionContext
 import exh.recs.ForYouBrowseRestrictions
+import exh.recs.ForYouExclusionRead
+import exh.recs.MangaTasteKey
+import exh.recs.forYouExclusionReader
 import exh.source.EH_PACKAGE
 import exh.source.ExhPreferences
 import exh.source.LOCAL_SOURCE_PACKAGE
@@ -52,6 +55,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.firstOrNull
@@ -235,8 +239,20 @@ open class BrowseSourceScreenModel(
     val startExpanded by uiPreferences.expandFilters().asState(screenModelScope)
 
     private val filterSerializer = FilterSerializer()
-    private val forYouRestrictionContext = ForYouBrowseRestrictionContext.decode(forYouRestrictionsJson)
+    private val forYouRestrictionContext = ForYouBrowseRestrictionContext
+        .decode(forYouRestrictionsJson)
+        .withLiveTasteExclusions()
     val hasInvalidForYouRestrictionContext: Boolean get() = forYouRestrictionContext.isInvalid
+    private val exclusionReader = forYouRestrictionContext.restrictions?.let { forYouExclusionReader(sourcePreferences) }
+    internal val forYouExclusionRead = exclusionReader?.updates?.stateIn(
+        screenModelScope,
+        SharingStarted.WhileSubscribed(),
+        ForYouExclusionRead.Loading,
+    )
+
+    internal fun retryForYouExclusions() {
+        exclusionReader?.retry()
+    }
     // SY <--
 
     // KMK -->
@@ -342,7 +358,7 @@ open class BrowseSourceScreenModel(
     val mangaPagerFlowFlow = state.map { it.listing }
         .distinctUntilChanged()
         .map { listing ->
-            Pager(PagingConfig(pageSize = 25)) {
+            val pages = Pager(PagingConfig(pageSize = 25)) {
                 // SY -->
                 createSourcePagingSource(listing.query ?: "", listing.filters)
                 // SY <--
@@ -361,6 +377,18 @@ open class BrowseSourceScreenModel(
                     .filter { !hideInLibraryItems || !it.value.first.favorite }
             }
                 .cachedIn(ioCoroutineScope)
+            val read = forYouExclusionRead
+            if (read == null) {
+                pages
+            } else {
+                pages.combine(read) { pagingData, exclusionRead ->
+                    val exclusions = exclusionRead.keys
+                    pagingData.filter { item ->
+                        val manga = item.value.first
+                        exclusions != null && MangaTasteKey(manga.source, manga.url) !in exclusions
+                    }
+                }
+            }
         }
         .stateIn(ioCoroutineScope, SharingStarted.Lazily, emptyFlow())
 

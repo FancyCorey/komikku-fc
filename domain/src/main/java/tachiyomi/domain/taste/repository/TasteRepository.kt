@@ -75,6 +75,7 @@ interface TasteRepository {
     suspend fun getCrossSourceMangaLinkBySourceUrl(source: Long, url: String): CrossSourceMangaLink?
 
     suspend fun getAllCrossSourceMangaLinks(): List<CrossSourceMangaLink>
+    fun getAllCrossSourceMangaLinksAsFlow(): Flow<List<CrossSourceMangaLink>>
 
     suspend fun upsertCrossSourceMangaLinks(links: List<CrossSourceMangaLink>)
 
@@ -122,6 +123,7 @@ interface TasteRepository {
     suspend fun getCrossSourceIdentityDecision(pair: CrossSourceIdentityPair): CrossSourceIdentityDecision?
 
     suspend fun getAllCrossSourceIdentityDecisions(): List<CrossSourceIdentityDecision>
+    fun getAllCrossSourceIdentityDecisionsAsFlow(): Flow<List<CrossSourceIdentityDecision>>
 
     suspend fun upsertCrossSourceIdentityDecisions(decisions: List<CrossSourceIdentityDecision>)
 
