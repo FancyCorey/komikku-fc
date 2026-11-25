@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -26,6 +29,7 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.core.common.i18n.stringResource as contextStringResource
 
 // KMK v0.8.8 -->
 /**
@@ -61,6 +65,12 @@ class RecommendationTasteTagsSettingsScreen(
         // Settings destination screens -- see RecommendationSourcePrioritySettingsScreen.Content().
         val screenModel = navigator.rememberNavigatorScreenModel { RecommendationsSettingsScreenModel() }
         val state by screenModel.state.collectAsState()
+        val snackbarHostState = remember { SnackbarHostState() }
+        LaunchedEffect(screenModel, evalContext) {
+            screenModel.tagWriteFailures.collect { message ->
+                snackbarHostState.showSnackbar(evalContext.contextStringResource(message))
+            }
+        }
         val lazyListState = rememberLazyListState()
         val itemKeysInOrder = remember {
             listOf(
@@ -84,6 +94,7 @@ class RecommendationTasteTagsSettingsScreen(
         // Recommendation Settings detail screen -- see exh.recs.settings shared components for its new
         // home (For You / Loved / Liked / Disliked only).
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = { scrollBehavior ->
                 AppBar(
                     title = stringResource(KMR.strings.rec_hub_your_taste),
@@ -248,21 +259,20 @@ class RecommendationTasteTagsSettingsScreen(
                     initialName = "",
                     initialPreference = TagPreference.PREFER,
                     onDismiss = screenModel::dismissDialog,
-                    onConfirm = { name, pref ->
-                        screenModel.setTagPreference(name, pref)
-                        screenModel.dismissDialog()
-                    },
+                    saving = state.tagWriteInProgress,
+                    saveFailed = state.tagDialogSaveFailed,
+                    onConfirm = { name, pref -> screenModel.setTagPreference(name, pref, fromDialog = true) },
                 )
             }
             is RecommendationsSettingsScreenModel.Dialog.EditTag -> {
                 TagPreferenceDialog(
                     initialName = dialog.tag.displayName,
                     initialPreference = TagPreference.fromValue(dialog.tag.preference) ?: TagPreference.PREFER,
+                    editing = true,
                     onDismiss = screenModel::dismissDialog,
-                    onConfirm = { name, pref ->
-                        screenModel.setTagPreference(name, pref)
-                        screenModel.dismissDialog()
-                    },
+                    saving = state.tagWriteInProgress,
+                    saveFailed = state.tagDialogSaveFailed,
+                    onConfirm = { name, pref -> screenModel.setTagPreference(name, pref, fromDialog = true) },
                 )
             }
             null -> {}

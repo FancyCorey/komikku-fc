@@ -15,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -65,32 +66,28 @@ fun extensionsTab(
     // re-enter/exit selection mode) while that UI is in front. Cleared on every terminal path --
     // null Uri (cancelled), successful handoff to the model, and never left stale across dialog
     // reopens.
-    var selectedExtensionsForExport by remember { mutableStateOf<List<Extension.Installed>>(emptyList()) }
     // The operation is reserved at
     // the confirm-click, before the picker launches -- see the confirm dialog's onClick below.
-    var bulkExportPendingOperationId by remember { mutableStateOf<String?>(null) }
+    var bulkExportPendingOperationId by rememberSaveable { mutableStateOf<String?>(null) }
     val bulkExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
-        val selected = selectedExtensionsForExport
-        selectedExtensionsForExport = emptyList()
         val operationId = bulkExportPendingOperationId
         bulkExportPendingOperationId = null
+        if (operationId == null || !extensionsScreenModel.bulkExportCoordinator.ownsReservation(operationId)) {
+            if (uri != null) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
+            return@rememberLauncherForActivityResult
+        }
+        val selected = extensionsScreenModel.selectedExtensionsForExport
+        extensionsScreenModel.selectedExtensionsForExport = emptyList()
         // A null `uri` means the user cancelled the system picker before it created anything -- no
         // document exists, so there is nothing to offer cleanup for.
         if (uri == null) {
-            operationId?.let { extensionsScreenModel.bulkExportCoordinator.cancelReservation(it) }
+            extensionsScreenModel.bulkExportCoordinator.cancelReservation(operationId)
             return@rememberLauncherForActivityResult
         }
-        if (operationId == null || !extensionsScreenModel.exportSelectedExtensions(context, operationId, uri, selected)) {
-            eu.kanade.tachiyomi.util.export.handleUnregisterableUri(
-                context,
-                uri,
-                extensionsScreenModel.bulkExportCoordinator,
-                KMR.strings.saf_export_registration_failed,
-                KMR.strings.saf_export_registration_failed_retained,
-                KMR.strings.saf_export_registration_failed_unrecoverable,
-            )
+        if (!extensionsScreenModel.exportSelectedExtensions(context, operationId, uri, selected)) {
+            context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
         }
     }
     // KMK <--
@@ -229,7 +226,7 @@ fun extensionsTab(
                                     // Phase 1: snapshot the selection here, at the confirm click -- the
                                     // last point before the external picker boundary -- not inside the
                                     // launcher callback after the picker returns.
-                                    selectedExtensionsForExport = state.items.values.flatten()
+                                    extensionsScreenModel.selectedExtensionsForExport = state.items.values.flatten()
                                         .map { it.extension }
                                         .filterIsInstance<Extension.Installed>()
                                         .filter { "${it.pkgName}_${it.signatureHash}" in state.selectedExtensionKeys }

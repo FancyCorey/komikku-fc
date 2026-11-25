@@ -2,6 +2,7 @@ package exh.recs.loved
 
 import cafe.adriel.voyager.core.model.StateScreenModel
 import eu.kanade.domain.source.service.SourcePreferences
+import exh.recs.BulkTasteOutcome
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
 import exh.recs.matching.ConfirmedTrackedMangaTasteTargets
@@ -34,6 +35,7 @@ import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.GetMangaTaste
+import tachiyomi.domain.taste.interactor.InsertMangaTasteIfAbsent
 import tachiyomi.domain.taste.interactor.SetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.SetMangaTaste
 import tachiyomi.domain.taste.interactor.SetMangaTasteBatch
@@ -84,12 +86,14 @@ class LovedMangaScreenModelLegacyPreferenceIsolationTest {
         confirmedTrackedMangaTasteTargets: ConfirmedTrackedMangaTasteTargets = mockk(relaxed = true),
         confirmedMangaGroupTargets: ConfirmedMangaGroupTargets = mockk(relaxed = true),
         confirmedGroupLocalTrackingPropagator: ConfirmedGroupLocalTrackingPropagator = mockk(relaxed = true),
+        getManga: GetManga = mockk(relaxed = true),
+        insertMangaTasteIfAbsent: InsertMangaTasteIfAbsent = mockk(),
     ): LovedMangaScreenModel {
         val getMangaTaste = mockk<GetMangaTaste>(relaxed = true)
         every { getMangaTaste.subscribeAll() } returns emptyFlow()
         return LovedMangaScreenModel(
             getMangaTaste = getMangaTaste,
-            getManga = mockk<GetManga>(relaxed = true),
+            getManga = getManga,
             getCrossSourceMangaLinks = mockk<GetCrossSourceMangaLinks>(relaxed = true),
             getCrossSourceIdentityDecisions = mockk<GetCrossSourceIdentityDecisions>(relaxed = true),
             sourceManager = mockk<SourceManager>(relaxed = true),
@@ -98,6 +102,7 @@ class LovedMangaScreenModelLegacyPreferenceIsolationTest {
             setCrossSourceGroupPrimary = mockk<SetCrossSourceGroupPrimary>(relaxed = true),
             setMangaTaste = setMangaTaste,
             setMangaTasteBatch = setMangaTasteBatch,
+            insertMangaTasteIfAbsent = lazyOf(insertMangaTasteIfAbsent),
             clearMangaTaste = mockk<ClearMangaTaste>(relaxed = true),
             upsertCrossSourceMangaLinks = mockk<UpsertCrossSourceMangaLinks>(relaxed = true),
             deleteCrossSourceMangaLink = mockk<DeleteCrossSourceMangaLink>(relaxed = true),
@@ -179,8 +184,64 @@ class LovedMangaScreenModelLegacyPreferenceIsolationTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) { confirmedTargets.await(origin) }
-        coVerify(exactly = 1) { setMangaTasteBatch.await(listOf(origin, confirmed), MangaRating.LOVE) }
+        coVerify(exactly = 1) { setMangaTasteBatch.await(listOf(origin), MangaRating.LOVE) }
+        coVerify(exactly = 1) { setMangaTasteBatch.await(listOf(confirmed), MangaRating.LOVE) }
         coVerify(exactly = 0) { setMangaTaste.await(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a linked write failure reports the rating already committed`() = runTest {
+        val preferences = SourcePreferences(FakePreferenceStore()).also {
+            it.confirmedTrackedVersionRatingPropagationEnabled().set(true)
+        }
+        val first = Manga.create().copy(id = 10L, source = 1L, url = "/first")
+        val second = first.copy(id = 20L, source = 2L, url = "/second")
+        val targets = mockk<ConfirmedTrackedMangaTasteTargets> {
+            coEvery { await(first) } returns listOf(first, second)
+        }
+        val batch = mockk<SetMangaTasteBatch>(relaxed = true) {
+            coEvery { await(listOf(second), MangaRating.LOVE) } throws IllegalStateException("write failed")
+        }
+        val model = buildModel(preferences, mockk(relaxed = true), batch, targets)
+        val firstTaste = taste(first.source, first.url, first.id)
+        forceState(
+            model,
+            LovedMangaScreenModel.State.Success(
+                entries = listOf(LovedMangaEntry(firstTaste, first)),
+                groupDuplicates = false,
+                selectedKeys = setOf(RatedMangaKey.of(firstTaste)),
+            ),
+        )
+
+        var outcome: BulkTasteOutcome? = null
+        model.changeSelectedRating(MangaRating.LOVE) { outcome = it }
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { batch.await(listOf(first), MangaRating.LOVE) }
+        assertEquals(BulkTasteOutcome(requestedCount = 2, successCount = 1, failureCount = 1), outcome)
+    }
+
+    @Test
+    fun `undo clear skips the restore when a rating already exists`() = runTest {
+        val original = taste(1L, "/rated", 11L)
+        val manga = Manga.create().copy(id = original.mangaId, source = original.source, url = original.url)
+        val lookup = mockk<GetManga> { coEvery { await(original.url, original.source) } returns manga }
+        val conditionalInsert = mockk<InsertMangaTasteIfAbsent> {
+            coEvery { await(manga, MangaRating.LIKE) } returns false
+        }
+        val overwrite = mockk<SetMangaTaste>()
+        val model = buildModel(
+            SourcePreferences(FakePreferenceStore()),
+            overwrite,
+            getManga = lookup,
+            insertMangaTasteIfAbsent = conditionalInsert,
+        )
+
+        val outcome = model.restoreRatings(listOf(original), expectedRating = null)
+
+        assertEquals(BulkTasteOutcome.failed(1), outcome)
+        coVerify(exactly = 1) { conditionalInsert.await(manga, MangaRating.LIKE) }
+        coVerify(exactly = 0) { overwrite.await(any(), any(), any(), any(), any()) }
     }
 
     @Test

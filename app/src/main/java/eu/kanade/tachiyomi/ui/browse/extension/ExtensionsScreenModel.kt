@@ -74,6 +74,7 @@ class ExtensionsScreenModel(
     // in the app uses.
     // Keep successful-artifact cleanup isolated to debug fixture builds; release exports remain
     // non-removable through the app after a verified successful write.
+    internal var selectedExtensionsForExport: List<Extension.Installed> = emptyList()
     val bulkExportCoordinator = SafExportCoordinator(allowSuccessfulRemoval = BuildConfig.DEBUG)
 
     /**

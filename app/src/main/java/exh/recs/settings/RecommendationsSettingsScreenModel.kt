@@ -4,6 +4,7 @@ package exh.recs.settings
 import androidx.compose.runtime.Immutable
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.InstallStep
@@ -41,6 +42,7 @@ import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,9 +55,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.launchNonCancellable
@@ -79,6 +84,7 @@ import tachiyomi.domain.taste.model.TagPreference
 import tachiyomi.domain.taste.model.TagTaste
 import tachiyomi.domain.taste.model.normalizeTag
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -955,22 +961,27 @@ class RecommendationsSettingsScreenModel(
 
     // --- Tag preference actions ---
 
+    private val tagWriteFailureEvents = Channel<StringResource>(Channel.BUFFERED)
+    private val tagWriteMutex = Mutex()
+    val tagWriteFailures = tagWriteFailureEvents.receiveAsFlow()
+
     fun openAddTagDialog() {
-        mutableState.update { it.copy(dialog = Dialog.AddTag) }
+        mutableState.update { it.copy(dialog = Dialog.AddTag, tagDialogSaveFailed = false) }
     }
 
     fun openEditTagDialog(tag: TagTaste) {
-        mutableState.update { it.copy(dialog = Dialog.EditTag(tag)) }
+        mutableState.update { it.copy(dialog = Dialog.EditTag(tag), tagDialogSaveFailed = false) }
     }
 
     fun dismissDialog() {
-        mutableState.update { it.copy(dialog = null) }
+        mutableState.update { it.copy(dialog = null, tagDialogSaveFailed = false) }
     }
 
-    fun setTagPreference(displayName: String, preference: TagPreference) {
+    fun setTagPreference(displayName: String, preference: TagPreference, fromDialog: Boolean = false) {
         if (displayName.isBlank()) return
         val trimmed = displayName.trim()
-        screenModelScope.launchNonCancellable {
+        val dialog = if (fromDialog) state.value.dialog ?: return else null
+        launchTagWrite(KMR.strings.taste_settings_tag_save_failed, dialog) {
             // KMK Undo Expansion Phase 1: build before write, commit only after success.
             val normalizedTag = trimmed.normalizeTag()
             val previous = getTagTaste.await(normalizedTag)?.preference?.let { TagPreference.fromValue(it) }
@@ -990,7 +1001,7 @@ class RecommendationsSettingsScreenModel(
     }
 
     fun removeTagPreference(normalizedTag: String) {
-        screenModelScope.launchNonCancellable {
+        launchTagWrite(KMR.strings.taste_settings_tag_remove_failed) {
             // KMK Undo Expansion Phase 1: build before write, commit only after success.
             val previousTaste = getTagTaste.await(normalizedTag)
             val previous = previousTaste?.preference?.let { TagPreference.fromValue(it) }
@@ -1010,6 +1021,35 @@ class RecommendationsSettingsScreenModel(
             }
             clearTagTaste.await(normalizedTag)
             undoEntry?.let { exh.util.PreferenceUndoJournal.record(it) }
+        }
+    }
+
+    private fun launchTagWrite(
+        failureMessage: StringResource,
+        dialog: Dialog? = null,
+        write: suspend () -> Unit,
+    ) {
+        if (dialog != null) {
+            if (state.value.tagWriteInProgress) return
+            mutableState.update { it.copy(tagWriteInProgress = true, tagDialogSaveFailed = false) }
+        }
+        screenModelScope.launchNonCancellable {
+            tagWriteMutex.withLock {
+                try {
+                    write()
+                    if (dialog != null && state.value.dialog == dialog) dismissDialog()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    if (dialog != null && state.value.dialog == dialog) {
+                        mutableState.update { it.copy(tagDialogSaveFailed = true) }
+                    } else {
+                        tagWriteFailureEvents.trySend(failureMessage)
+                    }
+                } finally {
+                    if (dialog != null) mutableState.update { it.copy(tagWriteInProgress = false) }
+                }
+            }
         }
     }
 
@@ -1081,16 +1121,16 @@ class RecommendationsSettingsScreenModel(
     // --- Non-installed suggestion actions ---
 
     fun installSuggestion(suggestion: NonInstalledSourceSuggestion) {
-        val key = suggestion.dismissalKey
-        if (state.value.isBulkInstallingSuggestions || key in state.value.installingSuggestionKeys) return
+        val key = suggestion.installPackageKey
+        if (state.value.isBulkInstallingSuggestions || key in state.value.installingSuggestionPackages) return
 
-        installRecoverySuggestions.remove(key)
+        installRecoverySuggestions.remove(suggestion.dismissalKey)
         val operationId = newSuggestionInstallOperationId()
         suggestionInstallOperationIds[key] = operationId
         retryableSuggestions = emptyList()
         mutableState.update {
             it.copy(
-                installingSuggestionKeys = (it.installingSuggestionKeys + key).toImmutableSet(),
+                installingSuggestionPackages = (it.installingSuggestionPackages + key).toImmutableSet(),
                 suggestionInstallFeedback = null,
                 retryableSuggestionInstallFailureCount = 0,
             )
@@ -1100,7 +1140,7 @@ class RecommendationsSettingsScreenModel(
                 val installed = installSuggestionOnce(suggestion)
                 currentCoroutineContext().ensureActive()
                 if (suggestionInstallOperationIds[key] == operationId) {
-                    if (installed) installRecoverySuggestions.remove(key)
+                    if (installed) installRecoverySuggestions.remove(suggestion.dismissalKey)
                     retryableSuggestions = if (installed) emptyList() else listOf(suggestion)
                     mutableState.update {
                         it.copy(
@@ -1114,7 +1154,7 @@ class RecommendationsSettingsScreenModel(
                     }
                 }
             } catch (e: CancellationException) {
-                installRecoverySuggestions[key] = suggestion
+                installRecoverySuggestions[suggestion.dismissalKey] = suggestion
                 if (suggestionInstallOperationIds[key] == operationId) {
                     retryableSuggestions = listOf(suggestion)
                     mutableState.update {
@@ -1128,7 +1168,7 @@ class RecommendationsSettingsScreenModel(
             } catch (_: Exception) {
                 logcat(LogPriority.WARN) { "Sources To Try install failed." }
                 if (suggestionInstallOperationIds[key] == operationId) {
-                    installRecoverySuggestions[key] = suggestion
+                    installRecoverySuggestions[suggestion.dismissalKey] = suggestion
                     retryableSuggestions = listOf(suggestion)
                     mutableState.update {
                         it.copy(
@@ -1142,7 +1182,7 @@ class RecommendationsSettingsScreenModel(
                     suggestionInstallOperationIds.remove(key, operationId)
                     suggestionInstallJobs.remove(key)
                     mutableState.update {
-                        it.copy(installingSuggestionKeys = (it.installingSuggestionKeys - key).toImmutableSet())
+                        it.copy(installingSuggestionPackages = (it.installingSuggestionPackages - key).toImmutableSet())
                     }
                 }
             }
@@ -1154,9 +1194,9 @@ class RecommendationsSettingsScreenModel(
     fun installSuggestions(suggestions: List<NonInstalledSourceSuggestion>) {
         // KMK -->
         // Guard against overlapping bulk batches
-        if (state.value.isBulkInstallingSuggestions || state.value.installingSuggestionKeys.isNotEmpty()) return
+        if (state.value.isBulkInstallingSuggestions || state.value.installingSuggestionPackages.isNotEmpty()) return
         // KMK <--
-        val deduped = suggestions.distinctBy { "${it.extension.signatureHash}|${it.extension.pkgName}" }
+        val deduped = suggestions.distinctBy { it.installPackageKey }
         if (deduped.isEmpty()) return
         val operationId = newSuggestionInstallOperationId()
         bulkSuggestionInstallOperationId = operationId
@@ -1174,9 +1214,9 @@ class RecommendationsSettingsScreenModel(
             try {
                 for (suggestion in deduped) {
                     currentCoroutineContext().ensureActive()
-                    val key = suggestion.dismissalKey
+                    val key = suggestion.installPackageKey
                     activeBulkSuggestion = suggestion
-                    mutableState.update { it.copy(installingSuggestionKeys = (it.installingSuggestionKeys + key).toImmutableSet()) }
+                    mutableState.update { it.copy(installingSuggestionPackages = (it.installingSuggestionPackages + key).toImmutableSet()) }
                     try {
                         if (installSuggestionOnce(suggestion)) installedCount++ else failed += suggestion
                     } catch (e: CancellationException) {
@@ -1187,7 +1227,7 @@ class RecommendationsSettingsScreenModel(
                         // Per-extension failure is isolated — continue with remaining suggestions
                     } finally {
                         activeBulkSuggestion = null
-                        mutableState.update { it.copy(installingSuggestionKeys = (it.installingSuggestionKeys - key).toImmutableSet()) }
+                        mutableState.update { it.copy(installingSuggestionPackages = (it.installingSuggestionPackages - key).toImmutableSet()) }
                     }
                 }
                 currentCoroutineContext().ensureActive()
@@ -1214,7 +1254,7 @@ class RecommendationsSettingsScreenModel(
                 mutableState.update {
                     it.copy(
                         isBulkInstallingSuggestions = false,
-                        installingSuggestionKeys = persistentSetOf(),
+                        installingSuggestionPackages = persistentSetOf(),
                     )
                 }
             }
@@ -1224,7 +1264,7 @@ class RecommendationsSettingsScreenModel(
     }
 
     fun cancelSuggestionInstall(suggestion: NonInstalledSourceSuggestion) {
-        val job = suggestionInstallJobs.remove(suggestion.dismissalKey) ?: return
+        val job = suggestionInstallJobs.remove(suggestion.installPackageKey) ?: return
         job.cancel()
         installRecoverySuggestions[suggestion.dismissalKey] = suggestion
         retryableSuggestions = listOf(suggestion)
@@ -1370,12 +1410,9 @@ class RecommendationsSettingsScreenModel(
     }
 
     fun installSelectedSuggestions(visibleSuggestions: List<NonInstalledSourceSuggestion>) {
-        val selectedKeys = state.value.selectedSuggestionKeys
-        val installingKeys = state.value.installingSuggestionKeys
-        // Only install visible, selected suggestions that aren't already installing
-        val toInstall = visibleSuggestions.filter {
-            it.dismissalKey in selectedKeys && it.dismissalKey !in installingKeys
-        }
+        val current = state.value
+        if (current.isBulkInstallingSuggestions || current.installingSuggestionPackages.isNotEmpty()) return
+        val toInstall = visibleSuggestions.filter { it.dismissalKey in current.selectedSuggestionKeys }
         if (toInstall.isEmpty()) return
         exitSuggestionSelectionMode()
         installSuggestions(toInstall)
@@ -1564,20 +1601,16 @@ class RecommendationsSettingsScreenModel(
     }
 
     private fun applySourcePreference(key: String, preference: RecommendationSourcePreference) {
-        val likedPref = sourcePreferences.likedRecommendationSourceKeys()
-        val dislikedPref = sourcePreferences.dislikedRecommendationSourceKeys()
-        val currentLiked = RecommendationSourcePreferenceStore.parse(likedPref.get())
-        val currentDisliked = RecommendationSourcePreferenceStore.parse(dislikedPref.get())
+        val previous = currentRecommendationSourcePreferenceState()
+        val (currentLiked, currentDisliked) = previous
         val (newLiked, newDisliked) = when (preference) {
             RecommendationSourcePreference.LIKE -> RecommendationSourcePreferenceStore.like(currentLiked, currentDisliked, key)
             RecommendationSourcePreference.DISLIKE -> RecommendationSourcePreferenceStore.dislike(currentLiked, currentDisliked, key)
             RecommendationSourcePreference.NEUTRAL -> RecommendationSourcePreferenceStore.reset(currentLiked, currentDisliked, key)
         }
-        val previous = currentRecommendationSourcePreferenceState()
         val next = exh.util.RecommendationSourcePreferenceUndoState(newLiked, newDisliked)
-        likedPref.set(RecommendationSourcePreferenceStore.serialize(newLiked))
-        dislikedPref.set(RecommendationSourcePreferenceStore.serialize(newDisliked))
         if (previous != next) {
+            writeRecommendationSourcePreferenceState(next)
             exh.util.PreferenceUndoJournal.record(
                 exh.util.PreferenceUndoEntry(
                     id = exh.util.PreferenceUndoEntry.newId(),
@@ -1796,6 +1829,8 @@ class RecommendationsSettingsScreenModel(
         val recommendationLanguages: ImmutableSet<String> = persistentSetOf("en"),
         val availableLanguages: ImmutableList<String> = persistentListOf(),
         val dialog: Dialog? = null,
+        val tagWriteInProgress: Boolean = false,
+        val tagDialogSaveFailed: Boolean = false,
         // KMK -->
         /** Last-run status for each source from the most recent For You run. */
         val sourceStatuses: ImmutableMap<Long, RecommendationSourceRunStatus> = persistentMapOf(),
@@ -1816,7 +1851,7 @@ class RecommendationsSettingsScreenModel(
         /** Subset of qualityDislikedSourceKeys marked specifically "too explicit" rather than generically "poor". */
         val qualityExplicitSourceKeys: ImmutableSet<String> = persistentSetOf(),
         /** Dismissal keys of suggestions currently being installed individually or in bulk. */
-        val installingSuggestionKeys: ImmutableSet<String> = persistentSetOf(),
+        val installingSuggestionPackages: ImmutableSet<String> = persistentSetOf(),
         /** True while a bulk install of visible suggestions is in progress. */
         val isBulkInstallingSuggestions: Boolean = false,
         /** Identity-free terminal outcome for the latest Sources To Try install operation. */

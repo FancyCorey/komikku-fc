@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.util.export
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -257,25 +258,23 @@ class SafExportCoordinatorAdoptionSourceAssertionsTest {
     // --- SAF export lifecycle coverage ---
 
     @Test
-    fun `every route's handleUnregisterableUri fallback passes its owning coordinator, never discarding an unregisterable Uri`() {
-        // Finding 1: a rejected registration must never silently drop the picker-created document --
-        // every call site must pass its own coordinator (or, for backup, use the dedicated
-        // handleUnregisterableBackupUri overload) so a failed deletion can still be adopted into that
-        // route's normal Remove/Keep cleanup UI.
+    fun `each picker verifies its own operation before using a returned document`() {
         val coordinatorCallSites = listOf(
-            "src/main/java/exh/recs/TopPicksScreen.kt" to "screenModel.exportCoordinator,",
-            "src/main/java/exh/recs/loved/RatedMangaScreen.kt" to "screenModel.exportCoordinator,",
-            "src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt" to "screenModel.exportCoordinator,",
-            "src/main/java/eu/kanade/tachiyomi/ui/browse/extension/details/ExtensionDetailsScreen.kt" to "screenModel.exportCoordinator,",
-            "src/main/java/eu/kanade/tachiyomi/ui/browse/extension/ExtensionsTab.kt" to "extensionsScreenModel.bulkExportCoordinator,",
-            "src/main/java/eu/kanade/presentation/more/settings/screen/SettingsDataScreen.kt" to "screenModel.exportCoordinator,",
+            "src/main/java/exh/recs/TopPicksScreen.kt" to "screenModel.exportCoordinator",
+            "src/main/java/exh/recs/loved/RatedMangaScreen.kt" to "screenModel.exportCoordinator",
+            "src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt" to "screenModel.exportCoordinator",
+            "src/main/java/eu/kanade/tachiyomi/ui/browse/extension/details/ExtensionDetailsScreen.kt" to "screenModel.exportCoordinator",
+            "src/main/java/eu/kanade/tachiyomi/ui/browse/extension/ExtensionsTab.kt" to "extensionsScreenModel.bulkExportCoordinator",
+            "src/main/java/eu/kanade/presentation/more/settings/screen/SettingsDataScreen.kt" to "screenModel.exportCoordinator",
         )
         for ((path, expectedCoordinatorArg) in coordinatorCallSites) {
             val source = readSource(path)
-            assertTrue(
-                source.contains("handleUnregisterableUri(") && source.contains(expectedCoordinatorArg),
-                "$path must call handleUnregisterableUri with its own coordinator ($expectedCoordinatorArg)",
-            )
+            val callback = source.substringAfter(") { uri ->")
+            val guard = callback.indexOf("$expectedCoordinatorArg.ownsReservation(operationId)")
+            val exit = callback.indexOf("return@rememberLauncherForActivityResult", guard.coerceAtLeast(0))
+            assertTrue(guard >= 0 && exit > guard, "$path must verify its restored picker ID before it can write")
+            assertTrue(callback.substring(guard, exit).contains("kmk_export_picker_expired"))
+            assertFalse(callback.contains("handleUnregisterableUri("), "$path must preserve an unowned document")
         }
         val backupSource = readSource("src/main/java/eu/kanade/presentation/more/settings/screen/data/CreateBackupScreen.kt")
         assertTrue(

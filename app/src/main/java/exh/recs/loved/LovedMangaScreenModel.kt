@@ -17,6 +17,8 @@ import exh.recs.matching.ConfirmedMangaGroupTargets
 import exh.recs.matching.ConfirmedTrackedMangaTasteTargets
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.recs.share.RecommendationBundleExporter
+import exh.util.EvaluationJournalActionType
+import exh.util.EvaluationModeJournalRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -26,7 +28,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import logcat.LogPriority
 import tachiyomi.core.common.util.lang.withUIContext
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
@@ -37,6 +41,7 @@ import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.GetMangaTaste
+import tachiyomi.domain.taste.interactor.InsertMangaTasteIfAbsent
 import tachiyomi.domain.taste.interactor.SetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.SetMangaTaste
 import tachiyomi.domain.taste.interactor.SetMangaTasteBatch
@@ -106,6 +111,7 @@ class LovedMangaScreenModel(
     private val setCrossSourceGroupPrimary: SetCrossSourceGroupPrimary = Injekt.get(),
     private val setMangaTaste: SetMangaTaste = Injekt.get(),
     private val setMangaTasteBatch: SetMangaTasteBatch = Injekt.get(),
+    private val insertMangaTasteIfAbsent: Lazy<InsertMangaTasteIfAbsent> = lazy { Injekt.get() },
     private val clearMangaTaste: ClearMangaTaste = Injekt.get(),
     private val upsertCrossSourceMangaLinks: UpsertCrossSourceMangaLinks = Injekt.get(),
     private val deleteCrossSourceMangaLink: DeleteCrossSourceMangaLink = Injekt.get(),
@@ -134,6 +140,7 @@ class LovedMangaScreenModel(
 
     // screenModelScope-owned, not Composable-`remember`-owned -- survives recomposition of
     // RatedMangaScreen/RatedMangaCollectionContent for as long as this screen model stays alive.
+    internal var exportSnapshot: LovedMangaScreenModel.State.Success? = null
     val exportCoordinator = SafExportCoordinator()
 
     private val groupRevision = MutableStateFlow(0L)
@@ -299,6 +306,7 @@ class LovedMangaScreenModel(
                     automaticPrimaryEnabled = automaticPrimaryEnabled,
                     selectionMode = selectionMode,
                     selectedKeys = selectedKeys,
+                    isBulkRatingActionInProgress = previous?.isBulkRatingActionInProgress ?: false,
                 )
             }
             // KMK <--
@@ -372,94 +380,92 @@ class LovedMangaScreenModel(
      * confirmation of the "single shared State-level in-flight boolean" pattern for a
      * single-target-at-a-time surface (here, one batch operation at a time, not per-item).
      */
-    fun changeSelectedRating(rating: MangaRating) {
+    fun changeSelectedRating(rating: MangaRating, onResult: (BulkTasteOutcome) -> Unit = {}) {
         val current = mutableState.value as? State.Success ?: return
         if (current.isBulkRatingActionInProgress) return
         val targets = current.entries.filter { RatedMangaKey.of(it.taste) in current.selectedKeys }
         if (targets.isEmpty()) return
-        val ratingPropagationEnabled = sourcePreferences.confirmedTrackedVersionRatingPropagationEnabled().get()
-        // KMK v0.8.19: build pre-write entries for the local Action History journal; each entry is
-        // committed only after its corresponding write succeeds.
-        val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChangeFromTaste(
-            targets.map { it.taste },
-            rating.value,
-            when (rating) {
-                MangaRating.LOVE -> exh.util.EvaluationJournalActionType.RATE_LOVE
-                MangaRating.LIKE -> exh.util.EvaluationJournalActionType.RATE_LIKE
-                MangaRating.DISLIKE -> exh.util.EvaluationJournalActionType.RATE_DISLIKE
-                MangaRating.NOT_INTERESTED -> exh.util.EvaluationJournalActionType.NOT_INTERESTED
-            },
-        )
-        // KMK v0.8.21-fix4: R1 correction -- this used to also remove/restore keys in the legacy
-        // seenRecommendationMangaKeys preference per entry, coordinating a rollback across two
-        // stores for a preference nothing reads live anymore (Not Interested exclusion is
-        // MangaTaste-derived everywhere now). MangaTaste is the sole rating-family authority; the
-        // legacy preference is migration/old-backup-restore-only.
-        (mutableState.value as? State.Success)?.let { mutableState.value = it.copy(isBulkRatingActionInProgress = true) }
+
+        mutableState.value = current.copy(isBulkRatingActionInProgress = true)
         screenModelScope.launch {
-            try {
-                val ratingMangas = if (ratingPropagationEnabled) {
-                    targets.flatMap { entry ->
-                        entry.manga?.let { confirmedTrackedMangaTasteTargets.await(it) } ?: emptyList()
-                    }.distinctBy { it.source to it.url }
-                } else {
-                    emptyList()
-                }
-                if (ratingPropagationEnabled && ratingMangas.isNotEmpty()) {
-                    val expandedJournal = exh.util.EvaluationModeJournalRecorder.buildRatingChange(
-                        getMangaTaste,
-                        ratingMangas,
-                        rating.value,
-                        when (rating) {
-                            MangaRating.LOVE -> exh.util.EvaluationJournalActionType.RATE_LOVE
-                            MangaRating.LIKE -> exh.util.EvaluationJournalActionType.RATE_LIKE
-                            MangaRating.DISLIKE -> exh.util.EvaluationJournalActionType.RATE_DISLIKE
-                            MangaRating.NOT_INTERESTED -> exh.util.EvaluationJournalActionType.NOT_INTERESTED
-                        },
-                    )
-                    setMangaTasteBatch.await(ratingMangas, rating)
-                    exh.util.EvaluationModeJournalRecorder.commit(expandedJournal)
-                    targets.forEachIndexed { index, entry ->
-                        if (entry.manga == null) {
-                            setMangaTaste.await(
-                                mangaId = entry.taste.mangaId,
-                                source = entry.taste.source,
-                                url = entry.taste.url,
-                                title = entry.taste.title,
-                                rating = rating,
-                            )
-                            journalEntries.getOrNull(index)?.let {
-                                exh.util.EvaluationModeJournalRecorder.commit(listOf(it))
-                            }
-                        }
-                    }
-                } else {
-                    targets.forEachIndexed { index, entry ->
-                        try {
-                            setMangaTaste.await(
-                                mangaId = entry.taste.mangaId,
-                                source = entry.taste.source,
-                                url = entry.taste.url,
-                                title = entry.manga?.title ?: entry.taste.title,
-                                rating = rating,
-                            )
-                            journalEntries.getOrNull(index)?.let { exh.util.EvaluationModeJournalRecorder.commit(listOf(it)) }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            // Leave this entry's journal entry uncommitted; the write itself did not
-                            // succeed, so there is nothing to allow undoing for this entry.
-                        }
-                    }
-                }
-                propagateConfirmedLocalTracking(targets.mapNotNull { it.manga })
-                clearSelection()
+            val outcome = try {
+                writeSelectedRating(targets, rating)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                BulkTasteOutcome.failed(targets.size)
             } finally {
-                (mutableState.value as? State.Success)?.let { mutableState.value = it.copy(isBulkRatingActionInProgress = false) }
+                mutableState.update {
+                    if (it is State.Success) it.copy(isBulkRatingActionInProgress = false) else it
+                }
             }
+            onResult(outcome)
         }
     }
 
+    private suspend fun writeSelectedRating(targets: List<LovedMangaEntry>, rating: MangaRating): BulkTasteOutcome {
+        val action = when (rating) {
+            MangaRating.LOVE -> EvaluationJournalActionType.RATE_LOVE
+            MangaRating.LIKE -> EvaluationJournalActionType.RATE_LIKE
+            MangaRating.DISLIKE -> EvaluationJournalActionType.RATE_DISLIKE
+            MangaRating.NOT_INTERESTED -> EvaluationJournalActionType.NOT_INTERESTED
+        }
+        val expanded = if (sourcePreferences.confirmedTrackedVersionRatingPropagationEnabled().get()) {
+            targets.mapNotNull { it.manga }
+                .flatMap { confirmedTrackedMangaTasteTargets.await(it) }
+                .associateBy { RatedMangaKey(it.source, it.url) }
+        } else {
+            emptyMap()
+        }
+        val direct = targets.filterNot { RatedMangaKey.of(it.taste) in expanded }
+        val journalByKey = (
+            EvaluationModeJournalRecorder.buildRatingChange(getMangaTaste, expanded.values.toList(), rating.value, action) +
+                EvaluationModeJournalRecorder.buildRatingChangeFromTaste(direct.map { it.taste }, rating.value, action)
+            ).associateBy { RatedMangaKey(it.source, it.url) }
+
+        val updated = mutableSetOf<RatedMangaKey>()
+        suspend fun write(key: RatedMangaKey, persist: suspend () -> Unit) {
+            try {
+                persist()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return
+            }
+            updated += key
+            journalByKey[key]?.let { EvaluationModeJournalRecorder.commit(listOf(it)) }
+        }
+
+        // SetMangaTasteBatch loops over writes without a transaction. Record each confirmed
+        // result separately so a later write failure cannot hide committed ratings or journal entries.
+        expanded.forEach { (key, manga) ->
+            write(key) { setMangaTasteBatch.await(listOf(manga), rating) }
+        }
+        direct.forEach { entry ->
+            val taste = entry.taste
+            write(RatedMangaKey.of(taste)) {
+                setMangaTaste.await(taste.mangaId, taste.source, taste.url, entry.manga?.title ?: taste.title, rating)
+            }
+        }
+
+        val requested = expanded.size + direct.size
+        if (updated.size == requested) {
+            clearSelection()
+        } else {
+            mutableState.update {
+                if (it is State.Success) it.copy(selectedKeys = it.selectedKeys - updated) else it
+            }
+        }
+        val updatedOrigins = targets.filter { RatedMangaKey.of(it.taste) in updated }.mapNotNull { it.manga }
+        try {
+            propagateConfirmedLocalTracking(updatedOrigins)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Could not update tracking after rating selected manga" }
+        }
+        return BulkTasteOutcome(requested, updated.size, requested - updated.size)
+    }
     private suspend fun propagateConfirmedLocalTracking(manga: List<Manga>) {
         manga.distinctBy { it.source to it.url }.forEach { origin ->
             confirmedGroupLocalTrackingPropagator.ensureTrackedForRating(
@@ -497,7 +503,7 @@ class LovedMangaScreenModel(
         var failureCount = 0
         targets.forEachIndexed { index, entry ->
             try {
-                clearMangaTaste.await(entry.taste.mangaId)
+                clearMangaTaste.await(entry.taste.source, entry.taste.url)
                 clearedEntries += entry.taste
                 journalEntries.getOrNull(index)?.let { exh.util.EvaluationModeJournalRecorder.commit(listOf(it)) }
             } catch (e: CancellationException) {
@@ -573,18 +579,37 @@ class LovedMangaScreenModel(
      * KMK v0.8.19: now `suspend` and returns [BulkTasteOutcome] so the caller can report an honest
      * "Undo partially failed" message instead of silently discarding per-item restore failures.
      */
-    suspend fun restoreRatings(snapshot: List<MangaTaste>): BulkTasteOutcome {
+    suspend fun restoreRatings(snapshot: List<MangaTaste>, expectedRating: MangaRating?): BulkTasteOutcome {
         if (snapshot.isEmpty()) return BulkTasteOutcome(0, 0, 0)
         var successCount = 0
         var failureCount = 0
         snapshot.forEach { taste ->
             try {
+                val previousRating = MangaRating.fromValue(taste.rating)
+                if (previousRating == null) {
+                    failureCount++
+                    return@forEach
+                }
+                if (expectedRating == null) {
+                    val manga = getManga.await(taste.url, taste.source)
+                    if (manga != null && insertMangaTasteIfAbsent.value.await(manga, previousRating)) {
+                        successCount++
+                    } else {
+                        failureCount++
+                    }
+                    return@forEach
+                }
+                val current = getMangaTaste.await(taste.source, taste.url)
+                if (current?.rating != expectedRating.value) {
+                    failureCount++
+                    return@forEach
+                }
                 setMangaTaste.await(
                     mangaId = taste.mangaId,
                     source = taste.source,
                     url = taste.url,
                     title = taste.title,
-                    rating = MangaRating.fromValue(taste.rating) ?: return@forEach,
+                    rating = previousRating,
                 )
                 successCount++
             } catch (e: CancellationException) {
@@ -870,24 +895,21 @@ class LovedMangaScreenModel(
                 copy(selectionMode = selection.selectionMode, selectedKeys = selection.selectedKeys)
             // KMK <--
 
-            val displayItems: List<LovedDisplayItem>
-                // KMK --> v0.7.14: sort before grouping
-                get() {
-                    val sorted = sortEntries(entries, sortMode)
-                    return if (groupDuplicates) {
-                        buildGroupedItems(
-                            sorted,
-                            confirmedLinkGroupByKey,
-                            primaryByGroupId,
-                            readChapterCounts,
-                            automaticPrimaryEnabled,
-                            protectedKeys,
-                        )
-                    } else {
-                        buildFlatItems(sorted, confirmedLinkGroupByKey)
-                    }
+            val displayItems: List<LovedDisplayItem> by lazy {
+                val sorted = sortEntries(entries, sortMode)
+                if (groupDuplicates) {
+                    buildGroupedItems(
+                        sorted,
+                        confirmedLinkGroupByKey,
+                        primaryByGroupId,
+                        readChapterCounts,
+                        automaticPrimaryEnabled,
+                        protectedKeys,
+                    )
+                } else {
+                    buildFlatItems(sorted, confirmedLinkGroupByKey)
                 }
-            // KMK <--
+            }
         }
     }
 }

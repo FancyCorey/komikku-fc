@@ -107,13 +107,15 @@ class RecommendsScreen(private val args: Args) : Screen() {
         }
 
         RecommendsScreen(
-            title = if (args is SingleSourceManga || args is CrossSourceGroupSeed) {
-                stringResource(SYMR.strings.similar, state.title.orEmpty())
-            } else {
-                stringResource(SYMR.strings.rec_common_recommendations)
+            title = when {
+                args is MergedSourceMangas -> stringResource(SYMR.strings.rec_common_recommendations)
+                state.title != null -> stringResource(SYMR.strings.similar, state.title.orEmpty())
+                else -> stringResource(KMR.strings.rated_manga_menu_section_recommendations)
             },
             state = state,
             navigateUp = navigator::pop,
+            onRetry = { navigator.replace(RecommendsScreen(args)) },
+            broaderBrowse = args is CrossSourceGroupSeed,
             getManga = @Composable { manga: Manga -> screenModel.getManga(manga) },
             onClickSource = { pagingSource ->
                 // KMK -->

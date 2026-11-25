@@ -109,9 +109,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -583,35 +585,48 @@ internal fun TagPreferencesContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TagPreferenceDialog(
     initialName: String,
     initialPreference: TagPreference,
+    editing: Boolean = false,
+    saving: Boolean = false,
+    saveFailed: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (String, TagPreference) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
-    var preference by remember { mutableStateOf(initialPreference) }
+    var preference by rememberSaveable { mutableStateOf(initialPreference) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(stringResource(KMR.strings.taste_settings_tag_dialog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(KMR.strings.taste_settings_tag_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
+            ) {
+                if (editing) {
+                    Text(text = initialName, style = MaterialTheme.typography.bodyLarge)
+                } else {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(stringResource(KMR.strings.taste_settings_tag_name)) },
+                        singleLine = true,
+                        enabled = !saving,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                 ) {
                     listOf(TagPreference.PREFER, TagPreference.DISLIKE, TagPreference.BLOCK).forEach { pref ->
                         FilterChip(
                             selected = preference == pref,
                             onClick = { preference = pref },
+                            enabled = !saving,
                             label = {
                                 Text(
                                     stringResource(
@@ -626,18 +641,25 @@ internal fun TagPreferenceDialog(
                         )
                     }
                 }
+                if (saveFailed) {
+                    Text(
+                        text = stringResource(KMR.strings.taste_settings_tag_save_failed),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(name, preference) },
-                enabled = name.isNotBlank(),
+                onClick = { onConfirm(if (editing) initialName else name, preference) },
+                enabled = name.isNotBlank() && !saving,
             ) {
                 Text(stringResource(MR.strings.action_ok))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !saving) {
                 Text(stringResource(MR.strings.action_cancel))
             }
         },
@@ -1143,13 +1165,14 @@ internal fun SourcesToTrySortRow(
 internal fun SourceSuggestionItem(
     suggestion: NonInstalledSourceSuggestion,
     onInstall: () -> Unit,
-    onCancelInstall: () -> Unit,
+    onCancelInstall: (() -> Unit)?,
     onDismiss: () -> Unit,
     isLiked: Boolean,
     isDisliked: Boolean,
     onLike: () -> Unit,
     onDislike: () -> Unit,
     isInstalling: Boolean = false,
+    installEnabled: Boolean = true,
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onToggleSelected: () -> Unit = {},
@@ -1259,7 +1282,7 @@ internal fun SourceSuggestionItem(
                         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
                     ) {
-                        Button(onClick = onInstall, enabled = !isInstalling) {
+                        Button(onClick = onInstall, enabled = installEnabled && !isInstalling) {
                             Text(
                                 stringResource(
                                     if (isInstalling) {
@@ -1270,7 +1293,7 @@ internal fun SourceSuggestionItem(
                                 ),
                             )
                         }
-                        if (isInstalling) {
+                        if (isInstalling && onCancelInstall != null) {
                             TextButton(onClick = onCancelInstall) {
                                 Text(stringResource(KMR.strings.rec_suggestion_cancel_install))
                             }

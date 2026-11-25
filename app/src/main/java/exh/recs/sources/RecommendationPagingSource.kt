@@ -160,6 +160,16 @@ abstract class RecommendationPagingSource(
     }
 }
 
+internal data class RecommendationProviderKey(
+    val implementation: String,
+    val sourceId: Long?,
+) {
+    val itemKey: String get() = "$implementation:$sourceId"
+}
+
+internal val RecommendationPagingSource.providerKey: RecommendationProviderKey
+    get() = RecommendationProviderKey(javaClass.name, associatedSourceId)
+
 /**
  * General class for recommendation sources backed by trackers.
  */

@@ -22,7 +22,9 @@ class DeepLinkActivity : Activity() {
         val sanitized = DeepLinkIntentSanitizer.sanitize(
             action = intent.action,
             mimeType = intent.type,
-            extra = intent::getStringExtra,
+            extra = { key ->
+                if (key == Intent.EXTRA_TEXT) intent.getCharSequenceExtra(key)?.toString() else intent.getStringExtra(key)
+            },
         )
         if (sanitized != null) {
             startActivity(buildForwardIntent(sanitized))

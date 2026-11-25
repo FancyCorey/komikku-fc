@@ -2,9 +2,13 @@ package exh.recs.components
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.presentation.browse.components.GlobalSearchCardRow
 import eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem
@@ -15,19 +19,29 @@ import eu.kanade.presentation.util.formattedMessage
 import exh.recs.RecommendationItemResult
 import exh.recs.RecommendsScreenModel
 import exh.recs.sources.RecommendationPagingSource
+import exh.recs.sources.StaticResultPagingSource
+import exh.recs.sources.providerKey
 import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.ImmutableMap
-import nl.adaptivity.xmlutil.core.impl.multiplatform.name
+import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.screens.EmptyScreenAction
+import tachiyomi.presentation.core.screens.LoadingScreen
 
 @Composable
 fun RecommendsScreen(
     title: String,
     state: RecommendsScreenModel.State,
     navigateUp: () -> Unit,
+    onRetry: () -> Unit,
+    broaderBrowse: Boolean,
     getManga: @Composable (Manga) -> State<Manga>,
     onClickSource: (RecommendationPagingSource) -> Unit,
     onClickItem: (Manga) -> Unit,
@@ -48,14 +62,31 @@ fun RecommendsScreen(
             )
         },
     ) { paddingValues ->
-        RecommendsContent(
-            items = state.filteredItems,
-            contentPadding = paddingValues,
-            getManga = getManga,
-            onClickSource = onClickSource,
-            onClickItem = onClickItem,
-            onLongClickItem = onLongClickItem,
-        )
+        val seedProblem = state.seedProblem
+        if (seedProblem != null) {
+            EmptyScreen(
+                stringRes = when (seedProblem) {
+                    RecommendsScreenModel.SeedProblem.Missing -> KMR.strings.seeded_recommendations_missing_manga
+                    RecommendsScreenModel.SeedProblem.ReadFailed -> KMR.strings.seeded_recommendations_seed_read_failed
+                },
+                modifier = Modifier.padding(paddingValues),
+                actions = persistentListOf(EmptyScreenAction(MR.strings.action_retry, Icons.Outlined.Refresh, onRetry)),
+            )
+        } else if (state.hasNoResults) {
+            EmptyScreen(SYMR.strings.rec_no_results, Modifier.padding(paddingValues))
+        } else if (state.filteredItems.isEmpty()) {
+            LoadingScreen(modifier = Modifier.padding(paddingValues))
+        } else {
+            RecommendsContent(
+                items = state.filteredItems,
+                contentPadding = paddingValues,
+                getManga = getManga,
+                onClickSource = onClickSource,
+                onClickItem = onClickItem,
+                onLongClickItem = onLongClickItem,
+                broaderBrowse = broaderBrowse,
+            )
+        }
     }
 }
 
@@ -67,6 +98,7 @@ internal fun RecommendsContent(
     onClickSource: (RecommendationPagingSource) -> Unit,
     onClickItem: (Manga) -> Unit,
     onLongClickItem: (Manga) -> Unit,
+    broaderBrowse: Boolean,
 ) {
     // KMK --> v0.8.19: evaluation mode source-name obfuscation
     val evaluationModeEnabled = rememberEvaluationModeEnabled()
@@ -75,7 +107,13 @@ internal fun RecommendsContent(
         contentPadding = contentPadding,
     ) {
         items.forEach { (source, recResult) ->
-            item(key = "${source::class.name}-${source.name}-${source.category.resourceId}") {
+            val key = if (source is StaticResultPagingSource) {
+                "${source.providerKey.itemKey}:${source.name}:${source.category.resourceId}"
+            } else {
+                source.providerKey.itemKey
+            }
+            item(key = key) {
+                val category = stringResource(source.category)
                 GlobalSearchResultItem(
                     // KMK -->
                     title = if (evaluationModeEnabled) {
@@ -84,7 +122,11 @@ internal fun RecommendsContent(
                         source.name
                     },
                     // KMK <--
-                    subtitle = stringResource(source.category),
+                    subtitle = if (broaderBrowse) {
+                        stringResource(KMR.strings.seeded_recommendations_browse_broader, category)
+                    } else {
+                        category
+                    },
                     onClick = { onClickSource(source) },
                 ) {
                     when (recResult) {

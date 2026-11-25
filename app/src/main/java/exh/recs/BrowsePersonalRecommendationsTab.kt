@@ -157,8 +157,6 @@ fun Screen.personalRecommendationsTab(): TabContent {
     }
 
     // KMK --> v0.7.5: source row targeted for export (null = Top Picks)
-    var pendingExportSource by remember { mutableStateOf<Source?>(null) }
-    var pendingExportIsTopPicks by remember { mutableStateOf(false) }
     // KMK <--
 
     // KMK --> v0.8.16: For You long-press selection mode -- local UI state only, no domain writes
@@ -546,7 +544,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
         )
     }
 
-    // `exportInputSnapshot` is captured at the
+    // `screenModel.exportInputSnapshot` is captured at the
     // moment the export is requested (see the two `onClick`/`onLongClickSource` sites below), before
     // the picker even opens -- not re-read from live `screenModel.state.value` after the picker
     // returns, so the recommendation results backing the export cannot change out from under a
@@ -555,37 +553,32 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // the
     // coordinator now lives on BrowsePersonalRecommendationsScreenModel (screenModelScope-owned), not
     // `remember`ed here.
-    var exportInputSnapshot by remember { mutableStateOf<BrowsePersonalRecommendationsScreenModel.State?>(null) }
     // The operation is reserved at
     // the export-click, before the picker launches -- see the two export-click sites below.
-    var exportPendingOperationId by remember { mutableStateOf<String?>(null) }
+    var exportPendingOperationId by rememberSaveable { mutableStateOf<String?>(null) }
     val exportCleanupOffer by screenModel.exportCoordinator.cleanupOffer.collectAsState()
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
-        val snapState = exportInputSnapshot
-        val targetSource = pendingExportSource
-        val isTopPicks = pendingExportIsTopPicks
-        exportInputSnapshot = null
-        pendingExportSource = null
-        pendingExportIsTopPicks = false
         val operationId = exportPendingOperationId
         exportPendingOperationId = null
-        if (uri == null) {
-            operationId?.let { screenModel.exportCoordinator.cancelReservation(it) }
+        if (operationId == null || !screenModel.exportCoordinator.ownsReservation(operationId)) {
+            if (uri != null) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
             return@rememberLauncherForActivityResult
         }
-        if (operationId == null ||
-            !screenModel.exportRecommendationBundle(context, operationId, uri, snapState, targetSource, isTopPicks)
+        val snapState = screenModel.exportInputSnapshot
+        val targetSource = screenModel.pendingExportSource
+        val isTopPicks = screenModel.pendingExportIsTopPicks
+        screenModel.exportInputSnapshot = null
+        screenModel.pendingExportSource = null
+        screenModel.pendingExportIsTopPicks = false
+        if (uri == null) {
+            screenModel.exportCoordinator.cancelReservation(operationId)
+            return@rememberLauncherForActivityResult
+        }
+        if (!screenModel.exportRecommendationBundle(context, operationId, uri, snapState, targetSource, isTopPicks)
         ) {
-            eu.kanade.tachiyomi.util.export.handleUnregisterableUri(
-                context,
-                uri,
-                screenModel.exportCoordinator,
-                KMR.strings.saf_export_registration_failed,
-                KMR.strings.saf_export_registration_failed_retained,
-                KMR.strings.saf_export_registration_failed_unrecoverable,
-            )
+            context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
         }
     }
     // KMK <--
@@ -740,8 +733,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
                     if (operationId == null) {
                         context.toast(KMR.strings.saf_export_operation_pending)
                     } else {
-                        pendingExportIsTopPicks = true
-                        exportInputSnapshot = screenModel.state.value
+                        screenModel.pendingExportIsTopPicks = true
+                        screenModel.exportInputSnapshot = screenModel.state.value
                         exportPendingOperationId = operationId
                         exportLauncher.launch("kmk_top_picks.json")
                     }
@@ -809,9 +802,9 @@ fun Screen.personalRecommendationsTab(): TabContent {
                             if (operationId == null) {
                                 context.toast(KMR.strings.saf_export_operation_pending)
                             } else {
-                                pendingExportSource = source
-                                pendingExportIsTopPicks = false
-                                exportInputSnapshot = screenModel.state.value
+                                screenModel.pendingExportSource = source
+                                screenModel.pendingExportIsTopPicks = false
+                                screenModel.exportInputSnapshot = screenModel.state.value
                                 exportPendingOperationId = operationId
                                 exportLauncher.launch(
                                     if (hideSourceNamesForExport) "kmk_recommendations.json" else "kmk_${source.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_")}.json",

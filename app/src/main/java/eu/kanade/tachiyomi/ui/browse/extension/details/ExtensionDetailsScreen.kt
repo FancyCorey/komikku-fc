@@ -11,6 +11,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -24,7 +25,6 @@ import eu.kanade.tachiyomi.extension.util.ExtensionApkExporter
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
-import eu.kanade.tachiyomi.util.export.handleUnregisterableUri
 import eu.kanade.tachiyomi.util.system.toast
 import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
@@ -61,40 +61,36 @@ data class ExtensionDetailsScreen(
         // The
         // coordinator now lives on ExtensionDetailsScreenModel (screenModelScope-owned), not
         // `remember`ed in this Composable, so navigation/recomposition of this screen alone cannot
-        // destroy a retained cleanup offer. `extensionSnapshot` still captures `state.extension` at
+        // destroy a retained cleanup offer. `screenModel.extensionSnapshot` still captures `state.extension` at
         // confirm-dialog click time (before the picker launches), never read live from `state` again
         // inside the launcher callback.
-        var extensionSnapshot by remember { mutableStateOf<Extension.Installed?>(null) }
         // The operation is reserved
         // at the confirm-click, before the picker launches -- see the confirm dialog's onClick below.
-        var pendingOperationId by remember { mutableStateOf<String?>(null) }
+        var pendingOperationId by rememberSaveable { mutableStateOf<String?>(null) }
         val exportCleanupOffer by screenModel.exportCoordinator.cleanupOffer.collectAsState()
         val exportLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument(ExtensionInstaller.APK_MIME),
         ) { uri ->
-            val extension = extensionSnapshot
-            extensionSnapshot = null
             val operationId = pendingOperationId
             pendingOperationId = null
+            if (operationId == null || !screenModel.exportCoordinator.ownsReservation(operationId)) {
+                if (uri != null) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
+                return@rememberLauncherForActivityResult
+            }
+            val extension = screenModel.extensionSnapshot
+            screenModel.extensionSnapshot = null
             if (uri == null) {
                 // The user cancelled the system picker before it created anything -- no document
                 // exists, so there is nothing to offer cleanup for. Release the reservation so a
                 // later export attempt is not blocked by a reservation that will never be used.
-                operationId?.let { screenModel.exportCoordinator.cancelReservation(it) }
+                screenModel.exportCoordinator.cancelReservation(operationId)
                 return@rememberLauncherForActivityResult
             }
-            if (operationId == null || !screenModel.exportSingleExtension(context, operationId, uri, extension)) {
+            if (!screenModel.exportSingleExtension(context, operationId, uri, extension)) {
                 // Defensive: the reservation was somehow lost between confirm-click and picker
                 // return. The picker still created a real document -- it must not be silently
                 // discarded.
-                handleUnregisterableUri(
-                    context,
-                    uri,
-                    screenModel.exportCoordinator,
-                    KMR.strings.saf_export_registration_failed,
-                    KMR.strings.saf_export_registration_failed_retained,
-                    KMR.strings.saf_export_registration_failed_unrecoverable,
-                )
+                context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
             }
         }
 
@@ -150,7 +146,7 @@ data class ExtensionDetailsScreen(
                                 if (operationId == null) {
                                     context.toast(KMR.strings.saf_export_operation_pending)
                                 } else {
-                                    extensionSnapshot = extension
+                                    screenModel.extensionSnapshot = extension
                                     pendingOperationId = operationId
                                     exportLauncher.launch(ExtensionApkExporter.suggestedApkFileName(extension))
                                 }
