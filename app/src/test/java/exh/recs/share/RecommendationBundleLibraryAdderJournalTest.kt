@@ -45,6 +45,7 @@ import tachiyomi.domain.source.service.SourceManager
  */
 private class FakeMangaRepository(private val categoryRepository: FakeCategoryRepository) : StubMangaRepository() {
     val byId = mutableMapOf<Long, Manga>()
+    var failCategoryWrite = false
 
     override suspend fun update(update: MangaUpdate): Boolean {
         val existing = byId[update.id] ?: return false
@@ -55,6 +56,7 @@ private class FakeMangaRepository(private val categoryRepository: FakeCategoryRe
         return true
     }
     override suspend fun setMangaCategories(mangaId: Long, categoryIds: List<Long>) {
+        check(!failCategoryWrite)
         categoryRepository.byMangaId[mangaId] = categoryIds.toMutableList()
     }
 }
@@ -164,6 +166,17 @@ class RecommendationBundleLibraryAdderJournalTest {
     }
 
     @Test
+    fun `a saved favorite with a failed category write keeps its journal and reports the partial result`() = runTest {
+        val manga = newManga(4L)
+        mangaRepository.byId[manga.id] = manga
+        mangaRepository.failCategoryWrite = true
+        val result = buildAdder().addToLibrary(manga, skipDuplicates = true, categoryIds = listOf(2L))
+        assertEquals(RecommendationBundleLibraryAdder.Outcome.AddedWithoutCategories, result.outcome)
+        assertEquals(true, mangaRepository.byId[manga.id]?.favorite)
+        assertEquals(manga.id, LibraryUndoJournal.snapshot().single().mangaId)
+    }
+
+    @Test
     fun `a manga missing from the repository fails the write and records nothing`() = runTest {
         sourcePreferences.evaluationMode().set(true)
         // manga 3L intentionally not seeded into mangaRepository.byId -- update() returns false.
@@ -171,7 +184,7 @@ class RecommendationBundleLibraryAdderJournalTest {
 
         val result = adder.addToLibrary(newManga(3L), skipDuplicates = true)
 
-        assertTrue(result.outcome is RecommendationBundleLibraryAdder.Outcome.Added)
+        assertTrue(result.outcome is RecommendationBundleLibraryAdder.Outcome.Error)
         assertTrue(LibraryUndoJournal.isEmpty(), "a journal entry must never be recorded when the underlying favorite write did not actually apply")
     }
 }

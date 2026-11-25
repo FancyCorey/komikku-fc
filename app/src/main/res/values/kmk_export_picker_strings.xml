@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_export_picker_expired">This export selection expired. Choose Export again. You can keep or remove the unused document in Files.</string>
+    <string name="kmk_csv_empty_library">Add a manga to your library to export a list.</string>
+    <string name="kmk_csv_columns">Columns to export</string>
+    <string name="kmk_csv_load_retry">Couldn’t load your library. Tap to try again.</string>
+    <string name="kmk_bundle_unsaved_categories">Couldn’t save categories for %1$d of the added titles. You can set them in your library.</string>
+</resources>

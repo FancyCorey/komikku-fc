@@ -50,9 +50,7 @@ import tachiyomi.domain.source.service.SourceManager
  * a relaxed [Context] mock lets moko-resources' internal `getString`/`resources` calls return harmless
  * defaults without crashing, since these tests only assert on the resulting [LoadErrorKey] type, never on
  * localized message text. `screenModelScope` (hardcoded to `Dispatchers.Main.immediate` by Voyager) is
- * redirected via [Dispatchers.setMain] with an [UnconfinedTestDispatcher], mirroring
- * `MigrationListScreenModelOutcomeTest`'s pattern -- `load()` itself never hops dispatchers, so no
- * injectable `ioDispatcher` parameter is needed here.
+ * redirected via [Dispatchers.setMain]. The tests supply the same dispatcher for file reads.
  */
 class RecommendationBundleImportScreenModelTest {
 
@@ -140,6 +138,7 @@ class RecommendationBundleImportScreenModelTest {
             // dependencies (including SourceManager) via Injekt.get() -- a relaxed mock avoids needing
             // a full Injekt bootstrap here unless a test specifically needs addToLibrary() stubbed.
             libraryAdder = libraryAdder,
+            fileDispatcher = Dispatchers.Main,
         )
     }
 
@@ -370,7 +369,44 @@ class RecommendationBundleImportScreenModelTest {
             finalState.addSummary,
             "a partial outcome must be reported truthfully, not collapsed into an all-succeeded summary",
         )
+        assertEquals(setOf(1), finalState.selectedIndices)
+        assertTrue(finalState.items[0].itemState is RecommendationImportItemState.AlreadyInLibrary)
         assertTrue(!finalState.isAdding)
+    }
+
+    @Test
+    fun `a failed installer releases its busy state and preserves deselected items on retry`() = runTest {
+        val sourceId = 555L
+        val ext = availableExtension(pkgName = "test.example")
+        val manager = fakeExtensionManager(installed = listOf(installedExtensionWithSource(sourceId)))
+        every { manager.installExtension(ext) } returnsMany listOf(flowOf(InstallStep.Error), flowOf(InstallStep.Installed))
+        val model = buildModel(fakeContext(json.encodeToString(readyToAddBundle(sourceId)).encodeToByteArray()), manager)
+        model.deselectAll()
+        model.installMissingExtension(ext)
+        advanceUntilIdle()
+        val failed = model.state.value as RecommendationBundleImportScreenModel.State.Preview
+        assertEquals(ext.pkgName, failed.failedInstallPkgName)
+        assertNull(failed.installingPkgName)
+        model.installMissingExtension(ext)
+        advanceUntilIdle()
+        val retried = model.state.value as RecommendationBundleImportScreenModel.State.Preview
+        assertNull(retried.failedInstallPkgName)
+        assertTrue(retried.selectedIndices.isEmpty())
+    }
+
+    @Test
+    fun `oversized document stops reading and closes the provider stream`() {
+        val limit = RecommendationBundleValidator.MAX_FILE_SIZE_BYTES
+        var closed = false
+        val stream = object : java.io.ByteArrayInputStream(ByteArray(limit * 2)) {
+            override fun close() { closed = true }
+        }
+        val context = mockk<Context>(relaxed = true)
+        every { context.contentResolver.openInputStream(any()) } returns stream
+        val read = RecommendationBundleImporter.readFromUri(context, mockUri())
+        assertEquals(RecommendationBundleValidator.ValidationResult.FileTooLarge, read.validation)
+        assertTrue(stream.available() > 0)
+        assertTrue(closed)
     }
 
     @Test
