@@ -25,6 +25,8 @@ After **Use only**, **From one scanlator…** is still offered, and the dialog s
 
 ## When a download fails
 
+In the v0.9.0 development build, the queue message counts chapters actually added. For example, **Queued 2 of 3 chapters** means only two entered the queue. If none enter, the message explains whether the source is unavailable, the chapters are already present, or there are no eligible chapters.
+
 A failed chapter or page says why when the reason is known: the site's HTTP status, a timeout, no connection, or no pages found. A source's own error text is not shown.
 
 Downloads do not start when the app cannot open your download folder, which can happen after restoring a backup on another device or reinstalling. The notice opens **Settings > Data and storage** with **Storage location** highlighted; choose the folder again there.

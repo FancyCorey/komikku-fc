@@ -33,6 +33,8 @@ The order can change as new results arrive and previously shown manga move lower
 
 **In v0.8.25:** **More options > Arrange sources** opens the source list on the For You page. Drag the handles to reorder, and use the switches to enable or disable a source. **Done** refreshes For You only if the order changed. It is the same list and order as Recommendation Settings, so there is one source order, not two.
 
+In the v0.9.0 development build, **Done** and **Back** also refresh the feed when you turn a source on or off. If a change fails to save, the editor offers a retry. If sources fail while loading the feed, you can retry them and keep the rows that loaded.
+
 <p align="center"><img src="../visual-guide/v0.8.25/arrange-sources.png" width="260" alt="Arrange sources panel on the For You page with draggable source rows and a Done button"></p>
 <p align="center"><em>Arrange sources: drag the handles, then choose Done.</em></p>
 

@@ -52,6 +52,11 @@ object KmkRecsReleaseNotes {
         - **Track locally:** If a manga joins a group but tracking setup fails, retry just that manga from its row.
         - **For You:** When sources fail, you can see what happened and retry them. Leaving Arrange sources updates the feed when your source choices changed. Clear focus keeps your saved chapter minimum.
         - **Reader presets:** Saving with an existing name now asks before replacing settings used by other series.
+        - **Downloads:** The queue tells you how many chapters it added and explains when none qualify. Its headings follow Hide technical names in screenshots.
+        - **Linked versions:** Manage group opens the group you were viewing, with its members expanded.
+        - **Google Drive:** Data and storage explains when this build cannot sign in or Android cannot open a browser.
+        - **MangaBaka:** Cancelling browser sign-in keeps your existing account connected.
+        - **Calendar:** Changing language updates the first day of the week in the open calendar.
         - **For You refresh loads less:** The detail-page setting is now one allowance for a source's whole search instead of one per search step, a title whose tags are already known is not opened again, and a source gives its place back while its detail pages load, so a slow source no longer holds up the others. After a refresh only the first cards of each row have their chapter count checked; scrolling can check more cards when data saving is off.
         - **Downloads into a chosen folder:** Pages are saved in the app's own storage first and the finished chapter is then copied into your download folder, instead of looking through that folder for every page. While a chapter is queued, its downloaded pages can be reused. If Android stops the app during the final copy, a temporary file or folder can remain in your download folder.
         - **Download errors say why:** A failed chapter or page says why when it is known: the site's HTTP status, a timeout, no connection, or no pages. A source's own error text is still never shown. Downloads do not start without a usable download folder; the notice opens Data and storage with Storage location highlighted.
