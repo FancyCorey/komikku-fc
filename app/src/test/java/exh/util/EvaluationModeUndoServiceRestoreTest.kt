@@ -99,7 +99,8 @@ class EvaluationModeUndoServiceRestoreTest {
     }
 
     @Test
-    fun `undo is a conflict and does not touch state when the rating changed after journaling`() = runTest { // diverged from entry.newRating
+    fun `undo is a conflict and does not touch state when the rating changed after journaling`() = runTest {
+        // diverged from entry.newRating
         val entry = committedRating(mangaId = 1L, source = 10L, url = "/m/1", previousRating = 1, newRating = 2)
         seedTaste(1L, 10L, "/m/1", 999)
         EvaluationModeUndoJournal.record(entry)
