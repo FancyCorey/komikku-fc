@@ -505,7 +505,14 @@ object SettingsDataScreen : SearchableSettings {
                         exportOptions = options
                         screenModel.exportSnapshot = favorites.orEmpty() to options
                         exportPendingOperationId = operationId
-                        saveFileLauncher.launch("komikku_library.csv")
+                        val launched = screenModel.exportCoordinator.launchPicker(
+                            operationId = operationId,
+                            clearPending = {
+                                exportPendingOperationId = null
+                                screenModel.exportSnapshot = null
+                            },
+                        ) { saveFileLauncher.launch("komikku_library.csv") }
+                        if (!launched) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed))
                     }
                 },
                 onDismissRequest = { showDialog = false },

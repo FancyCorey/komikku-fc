@@ -19,6 +19,7 @@ import tachiyomi.domain.taste.interactor.SetMangaTasteBatch
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 
 /**
@@ -55,9 +56,9 @@ class ConfirmedGroupJoinRatingTest {
     fun `an untracked joined title takes the rating of the group`() = runTest {
         coEvery { getTaste.await(rated.source, rated.url) } returns taste(rated, MangaRating.LOVE, 10)
         coEvery { getTaste.await(joined.source, joined.url) } returns null
-        coEvery { insertTaste.await(joined, MangaRating.LOVE) } returns true
+        coEvery { insertTaste.awaitWithUndo(joined, MangaRating.LOVE) } returns MangaTasteUndoReceipt(null, taste(joined, MangaRating.LOVE, 400))
         actions().applyGroupRatingToJoinedMember(rows, joined)
-        coVerify { insertTaste.await(joined, MangaRating.LOVE) }
+        coVerify { insertTaste.awaitWithUndo(joined, MangaRating.LOVE) }
     }
 
     @Test
@@ -65,7 +66,7 @@ class ConfirmedGroupJoinRatingTest {
         coEvery { getTaste.await(rated.source, rated.url) } returns taste(rated, MangaRating.LOVE, 10)
         coEvery { getTaste.await(joined.source, joined.url) } returns taste(joined, MangaRating.DISLIKE, 5)
         actions().applyGroupRatingToJoinedMember(rows, joined)
-        coVerify(exactly = 0) { insertTaste.await(any(), any()) }
+        coVerify(exactly = 0) { insertTaste.awaitWithUndo(any(), any()) }
     }
 
     @Test
@@ -74,7 +75,7 @@ class ConfirmedGroupJoinRatingTest {
         coEvery { getTaste.await(rated.source, rated.url) } returns taste(rated, MangaRating.LOVE, 10)
         coEvery { getTaste.await(joined.source, joined.url) } returns null
         actions().applyGroupRatingToJoinedMember(rows, joined)
-        coVerify(exactly = 0) { insertTaste.await(any(), any()) }
+        coVerify(exactly = 0) { insertTaste.awaitWithUndo(any(), any()) }
     }
 
     private fun manga(source: Long, url: String) = Manga.create().copy(id = source, source = source, url = url, ogTitle = url)

@@ -266,7 +266,7 @@
     <string name="best_version_read_from_here_action">Read from this version</string>
     <string name="best_version_pick_for_reader_hint">Compare the versions, then choose the one to continue reading from. Nothing is migrated and your library is not changed.</string>
     <string name="source_evaluation_two_checks_try_title">Try sources before installing</string>
-    <string name="source_evaluation_two_checks_try_body">Run evaluation temporarily installs sources you have not installed yet, to see how their manga fit your taste. Nothing stays installed. Use Update results under Find new sources after your ratings or an extension change.</string>
+    <string name="source_evaluation_two_checks_try_body">Evaluation may install extensions to see how their manga fit your taste. You may need to remove them afterward. Use Update results under Find new sources after your ratings or an extension change.</string>
     <string name="source_evaluation_two_checks_installed_title">Check the sources you use</string>
     <string name="source_evaluation_two_checks_installed_body">The For You search check tests whether For You\'s searches work on the sources you already have installed. The automatic check, under Find new sources, does this part and never installs anything.</string>
     <!-- KMK v0.8.25 About: Komikku FC and Original Komikku sections -->
@@ -977,6 +977,7 @@
     <!-- KMK --> <string name="rec_reset_discovery_history_summary">Clears the list of manga discovered from For You sources. Ratings, seen manga, and source settings are not affected.</string>
     <!-- KMK --> <string name="rec_reset_discovery_history_confirm">This will clear all remembered For You candidates. Refresh For You to start discovering again.</string>
     <!-- KMK --> <string name="rec_reset_discovery_history_done">For You discovery history cleared</string>
+    <string name="rec_reset_discovery_history_failed">Couldn’t reset For You discovery history. Try again.</string>
     <!-- KMK --> <string name="rec_settings_source_status_section_header">Source status</string>
     <!-- KMK --> <string name="source_evaluation_sort_recommendation_quality">For You search compatibility</string>
     <!-- KMK v0.7.7: show/hide installed toggle fix -->
@@ -1325,6 +1326,7 @@
     <!-- KMK --> <string name="quality_signal_history_selected_title">Selected: %1$s</string>
     <!-- KMK --> <string name="quality_signal_history_chapter">Chapter: %1$s</string>
     <!-- KMK --> <string name="quality_signal_history_delete_record">Remove this decision</string>
+    <string name="quality_signal_history_delete_failed">Couldn’t remove the Best Version history. Try again.</string>
     <!-- KMK --> <string name="quality_signal_history_delete_all_button">Clear all history</string>
     <!-- KMK --> <string name="quality_signal_history_delete_all_title">Clear Best Version history?</string>
     <!-- KMK --> <string name="quality_signal_history_delete_all_message">This removes all stored Best Version decisions. It does not affect ratings, library entries, or links between manga versions from different sources.</string>
@@ -1985,7 +1987,7 @@
     <string name="rec_hub_find_sources_summary">Check your sources against your taste</string>
     <string name="rec_hub_check_sources">Try sources before installing</string>
     <!-- KMK v0.8.25 --> <string name="rec_hub_check_sources_short">Try before installing</string>
-    <string name="rec_hub_check_sources_summary">See how sources you have not installed fit your taste. Nothing stays installed.</string>
+    <string name="rec_hub_check_sources_summary">See how sources you have not installed fit your taste. You may need to remove extensions afterward.</string>
     <string name="rec_hub_suggested_sources">Suggested for you</string>
     <string name="rec_hub_suggested_sources_summary">Install sources that match your taste</string>
     <string name="rec_auto_recheck_header">Automatic check</string>

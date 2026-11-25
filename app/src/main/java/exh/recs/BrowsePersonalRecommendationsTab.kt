@@ -735,7 +735,16 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         screenModel.pendingExportIsTopPicks = true
                         screenModel.exportInputSnapshot = screenModel.state.value
                         exportPendingOperationId = operationId
-                        exportLauncher.launch("kmk_top_picks.json")
+                        val launched = screenModel.exportCoordinator.launchPicker(
+                            operationId = operationId,
+                            clearPending = {
+                                exportPendingOperationId = null
+                                screenModel.exportInputSnapshot = null
+                                screenModel.pendingExportSource = null
+                                screenModel.pendingExportIsTopPicks = false
+                            },
+                        ) { exportLauncher.launch("kmk_top_picks.json") }
+                        if (!launched) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed))
                     }
                 },
             ),
@@ -805,9 +814,19 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                 screenModel.pendingExportIsTopPicks = false
                                 screenModel.exportInputSnapshot = screenModel.state.value
                                 exportPendingOperationId = operationId
-                                exportLauncher.launch(
-                                    if (hideSourceNamesForExport) "kmk_recommendations.json" else "kmk_${source.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_")}.json",
-                                )
+                                val filename = if (hideSourceNamesForExport) "kmk_recommendations.json" else {
+                                    "kmk_${source.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_")}.json"
+                                }
+                                val launched = screenModel.exportCoordinator.launchPicker(
+                                    operationId = operationId,
+                                    clearPending = {
+                                        exportPendingOperationId = null
+                                        screenModel.exportInputSnapshot = null
+                                        screenModel.pendingExportSource = null
+                                        screenModel.pendingExportIsTopPicks = false
+                                    },
+                                ) { exportLauncher.launch(filename) }
+                                if (!launched) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed))
                             }
                         },
                         // KMK <--

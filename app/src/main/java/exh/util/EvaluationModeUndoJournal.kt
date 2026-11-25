@@ -1,5 +1,6 @@
 package exh.util
 
+import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import java.util.UUID
 
 // KMK v0.8.19 -->
@@ -23,11 +24,8 @@ import java.util.UUID
  * - This is a documented, deliberate choice per the feature's own explicit instruction to "choose
  *   between persistent and in-memory storage only after inspecting the existing architecture."
  *
- * The journal never performs a generic snapshot/rollback. Every entry is a typed inverse operation
- * (previous rating) restored through the exact same
- * [tachiyomi.domain.taste.interactor.SetMangaTaste]/[tachiyomi.domain.taste.interactor.ClearMangaTaste]
- * calls a normal rating change already uses -- see `EvaluationModeUndoService.kt` for the restore
- * logic itself.
+ * Rating writes carry the receipt from their committed repository transaction. The receipt
+ * is required by [EvaluationModeUndoService] when restoring a rating write.
  *
  * KMK v0.8.21-fix3: R1 correction -- Not Interested is [tachiyomi.domain.taste.model.MangaRating.
  * NOT_INTERESTED], a real rating value, not a second independently-tracked axis. There used to be
@@ -65,6 +63,7 @@ data class EvaluationJournalEntry(
     val changedFields: Set<String>,
     val schemaVersion: Int = SCHEMA_VERSION,
     val reversible: Boolean = true,
+    val ratingWrite: MangaTasteUndoReceipt? = null,
 ) {
     companion object {
         // KMK v0.8.21-fix3: bumped -- previousNotInterested/newNotInterested and
@@ -148,6 +147,10 @@ object EvaluationModeUndoJournal {
 
     fun removeById(id: String) {
         synchronized(lock) { entries.removeAll { it.id == id } }
+    }
+
+    fun removeByRatingWrite(receipt: MangaTasteUndoReceipt) {
+        synchronized(lock) { entries.removeAll { it.ratingWrite === receipt } }
     }
 
     fun removeByBulkId(bulkId: String) {

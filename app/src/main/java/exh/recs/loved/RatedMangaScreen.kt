@@ -492,7 +492,16 @@ internal fun RatedMangaCollectionContent(
                                                     } else {
                                                         screenModel.exportSnapshot = s
                                                         exportPendingOperationId = operationId
-                                                        exportLauncher.launch(exportFilename)
+                                                        val launched = screenModel.exportCoordinator.launchPicker(
+                                                            operationId = operationId,
+                                                            clearPending = {
+                                                                exportPendingOperationId = null
+                                                                screenModel.exportSnapshot = null
+                                                            },
+                                                        ) { exportLauncher.launch(exportFilename) }
+                                                        if (!launched) {
+                                                            context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed))
+                                                        }
                                                     }
                                                 } else {
                                                     scope.launch { withUIContext { context.toast(KMR.strings.rec_bundle_export_empty) } }
@@ -816,7 +825,7 @@ internal fun RatedMangaCollectionContent(
                                 withDismissAction = true,
                             )
                             if (result == SnackbarResult.ActionPerformed) {
-                                val undoOutcome = screenModel.restoreRatings(successSnapshot, expectedRating = null)
+                                val undoOutcome = screenModel.restoreClearedRatings(successSnapshot)
                                 if (undoOutcome.partialFailure || undoOutcome.allFailed) {
                                     snackbarHostState.showSnackbar(
                                         context.contextStringResource(
@@ -838,22 +847,18 @@ internal fun RatedMangaCollectionContent(
                 titleRes = KMR.strings.rated_manga_action_mark_not_interested,
                 message = pluralStringResource(KMR.plurals.rated_manga_confirm_not_interested, count = selectedCount, selectedCount),
                 onConfirm = {
-                    // KMK v0.8.21-fix3: R1 correction -- markSelectedNotInterested now genuinely
-                    // overwrites each entry's rating (it used to leave MangaTaste untouched), so
-                    // Undo restores the exact pre-action MangaTaste snapshot via restoreRatings(),
-                    // the same mechanism RatedMangaConfirmAction.ClearRatings' Undo uses above.
                     scope.launch {
                         val (outcome, successSnapshot) = screenModel.markSelectedNotInterested()
                         val message = bulkTasteActionMessage(context, BulkTasteActionType.NOT_INTERESTED, outcome)
                             ?: return@launch
-                        if (outcome.successCount > 0) {
+                        if (successSnapshot.isNotEmpty()) {
                             val result = snackbarHostState.showSnackbar(
                                 message = message,
                                 actionLabel = undoLabel,
                                 withDismissAction = true,
                             )
                             if (result == SnackbarResult.ActionPerformed) {
-                                val undoOutcome = screenModel.restoreRatings(successSnapshot, expectedRating = MangaRating.NOT_INTERESTED)
+                                val undoOutcome = screenModel.restoreRatingWrites(successSnapshot)
                                 if (undoOutcome.partialFailure || undoOutcome.allFailed) {
                                     snackbarHostState.showSnackbar(
                                         context.contextStringResource(

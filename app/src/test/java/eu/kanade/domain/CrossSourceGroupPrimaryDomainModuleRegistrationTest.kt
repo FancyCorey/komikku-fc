@@ -10,6 +10,7 @@ import tachiyomi.domain.taste.interactor.SetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.taste.model.TagAlias
 import tachiyomi.domain.taste.model.TagTaste
 import tachiyomi.domain.taste.repository.TasteRepository
@@ -52,6 +53,8 @@ class CrossSourceGroupPrimaryDomainModuleRegistrationTest {
         override fun getAllMangaTastesAsFlow(): Flow<List<MangaTaste>> = emptyFlow()
         override suspend fun upsertMangaTaste(taste: MangaTaste) {}
         override suspend fun insertMangaTasteIfAbsent(taste: MangaTaste) = false
+        override suspend fun writeMangaTasteWithUndo(taste: MangaTaste, onlyIfAbsent: Boolean): MangaTasteUndoReceipt? = error("Unused")
+        override suspend fun undoMangaTaste(receipt: MangaTasteUndoReceipt): Boolean = error("Unused")
         override suspend fun deleteMangaTaste(mangaId: Long) {}
         override suspend fun deleteMangaTaste(source: Long, url: String) {}
         override suspend fun deleteAllMangaTastes() {}

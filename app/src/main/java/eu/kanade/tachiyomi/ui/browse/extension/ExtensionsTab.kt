@@ -231,7 +231,15 @@ fun extensionsTab(
                                         .filterIsInstance<Extension.Installed>()
                                         .filter { "${it.pkgName}_${it.signatureHash}" in state.selectedExtensionKeys }
                                     bulkExportPendingOperationId = operationId
-                                    bulkExportLauncher.launch(eu.kanade.tachiyomi.extension.util.ExtensionApkExporter.suggestedZipFileName())
+                                    val filename = eu.kanade.tachiyomi.extension.util.ExtensionApkExporter.suggestedZipFileName()
+                                    val launched = extensionsScreenModel.bulkExportCoordinator.launchPicker(
+                                        operationId = operationId,
+                                        clearPending = {
+                                            bulkExportPendingOperationId = null
+                                            extensionsScreenModel.selectedExtensionsForExport = emptyList()
+                                        },
+                                    ) { bulkExportLauncher.launch(filename) }
+                                    if (!launched) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed))
                                 }
                             },
                         ) {

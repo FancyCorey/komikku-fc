@@ -39,6 +39,7 @@ import tachiyomi.domain.taste.interactor.UpsertRecommendationCache
 import tachiyomi.domain.taste.interactor.UpsertRecommendationCandidateMemory
 import tachiyomi.domain.taste.interactor.UpsertRecommendationDiscoveryProgress
 import tachiyomi.domain.taste.model.MangaRating
+import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.repository.TrackRepository
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
@@ -122,6 +123,9 @@ class BrowsePersonalRecommendationsScreenModelLegacyPreferenceIsolationTest {
         val staleLegacyValue = "9|/manga/stale"
         sourcePreferences.seenRecommendationMangaKeys().set(staleLegacyValue)
         val setMangaTasteBatch = mockk<SetMangaTasteBatch>(relaxed = true)
+        io.mockk.coEvery { setMangaTasteBatch.awaitWithUndo(any(), any(), any()) } coAnswers {
+            firstArg<List<Manga>>().forEach { thirdArg<(MangaTasteUndoReceipt?) -> Unit>()(null) }
+        }
         val model = buildModel(sourcePreferences, setMangaTasteBatch)
         val targets = listOf(candidate(1L, 10L, "/manga/a"))
 
@@ -133,7 +137,7 @@ class BrowsePersonalRecommendationsScreenModelLegacyPreferenceIsolationTest {
             sourcePreferences.seenRecommendationMangaKeys().get(),
             "rateSelected must not touch the legacy preference -- MangaTaste is the sole rating-family authority",
         )
-        coVerify(exactly = 1) { setMangaTasteBatch.await(targets, MangaRating.LOVE) }
+        coVerify(exactly = 1) { setMangaTasteBatch.awaitWithUndo(targets, MangaRating.LOVE, any()) }
     }
 
     @Test
@@ -143,6 +147,9 @@ class BrowsePersonalRecommendationsScreenModelLegacyPreferenceIsolationTest {
         val staleLegacyValue = "9|/manga/stale"
         sourcePreferences.seenRecommendationMangaKeys().set(staleLegacyValue)
         val setMangaTasteBatch = mockk<SetMangaTasteBatch>(relaxed = true)
+        io.mockk.coEvery { setMangaTasteBatch.awaitWithUndo(any(), any(), any()) } coAnswers {
+            firstArg<List<Manga>>().forEach { thirdArg<(MangaTasteUndoReceipt?) -> Unit>()(null) }
+        }
         val model = buildModel(sourcePreferences, setMangaTasteBatch)
         val targets = listOf(candidate(2L, 20L, "/manga/b"))
 
@@ -154,7 +161,7 @@ class BrowsePersonalRecommendationsScreenModelLegacyPreferenceIsolationTest {
             sourcePreferences.seenRecommendationMangaKeys().get(),
             "markSelectedNotInterested must not touch the legacy preference -- it writes MangaTaste.NOT_INTERESTED only",
         )
-        coVerify(exactly = 1) { setMangaTasteBatch.await(targets, MangaRating.NOT_INTERESTED) }
+        coVerify(exactly = 1) { setMangaTasteBatch.awaitWithUndo(targets, MangaRating.NOT_INTERESTED, any()) }
     }
 
     @Test
@@ -164,7 +171,7 @@ class BrowsePersonalRecommendationsScreenModelLegacyPreferenceIsolationTest {
         val staleLegacyValue = "9|/manga/stale"
         sourcePreferences.seenRecommendationMangaKeys().set(staleLegacyValue)
         val setMangaTasteBatch = mockk<SetMangaTasteBatch>(relaxed = true)
-        io.mockk.coEvery { setMangaTasteBatch.await(any(), any()) } throws RuntimeException("db unavailable")
+        io.mockk.coEvery { setMangaTasteBatch.awaitWithUndo(any(), any(), any()) } throws RuntimeException("db unavailable")
         val model = buildModel(sourcePreferences, setMangaTasteBatch)
         val targets = listOf(candidate(3L, 30L, "/manga/c"))
 

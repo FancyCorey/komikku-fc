@@ -13,6 +13,7 @@ import tachiyomi.domain.taste.interactor.GetTasteProfile
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.taste.model.TagAlias
 import tachiyomi.domain.taste.model.TagPreference
 import tachiyomi.domain.taste.model.TagTaste
@@ -168,6 +169,8 @@ class GetTasteProfileTest {
         // KMK <--
         override suspend fun upsertMangaTaste(taste: MangaTaste) {}
         override suspend fun insertMangaTasteIfAbsent(taste: MangaTaste) = false
+        override suspend fun writeMangaTasteWithUndo(taste: MangaTaste, onlyIfAbsent: Boolean): MangaTasteUndoReceipt? = error("Unused")
+        override suspend fun undoMangaTaste(receipt: MangaTasteUndoReceipt): Boolean = error("Unused")
         override suspend fun deleteMangaTaste(mangaId: Long) {}
         override suspend fun deleteAllMangaTastes() {}
         override suspend fun getTagTaste(normalizedTag: String) = tagTastes.find { it.normalizedTag == normalizedTag }

@@ -46,6 +46,11 @@ delete:
 DELETE FROM manga_taste
 WHERE manga_id = :mangaId;
 
+restoreRating:
+UPDATE manga_taste
+SET rating = :rating, created_at = :createdAt, updated_at = :updatedAt
+WHERE manga_id = :mangaId AND source = :source AND url = :url;
+
 deleteBySourceUrl:
 DELETE FROM manga_taste
 WHERE source = :source

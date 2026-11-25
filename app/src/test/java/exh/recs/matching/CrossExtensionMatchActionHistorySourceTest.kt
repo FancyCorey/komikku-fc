@@ -38,18 +38,15 @@ class CrossExtensionMatchActionHistorySourceTest {
     }
 
     @Test
-    fun `rating route builds before write and commits only after batch success`() {
+    fun `rating route records per-member committed writes`() {
         val source = File("src/main/java/exh/recs/matching/CrossExtensionMatchScreenModel.kt").readText()
         // KMK v0.8.21-fix3: R1 correction -- CrossExtensionMatchMode.MarkSeen no longer exists
         // (collapsed into Rating(NOT_INTERESTED)); the Rating branch is now bounded by the next
         // real branch, Favorite.
         val ratingBlock = source.substringAfter("is CrossExtensionMatchMode.Rating")
             .substringBefore("CrossExtensionMatchMode.Favorite")
-        assertTrue(ratingBlock.contains("buildRatingChange"))
-        assertTrue(ratingBlock.contains("setMangaTasteBatch.await(targets, m.rating)"))
-        assertTrue(ratingBlock.contains("commit(journalEntries)"))
-        assertTrue(ratingBlock.indexOf("buildRatingChange") < ratingBlock.indexOf("setMangaTasteBatch.await"))
-        assertTrue(ratingBlock.indexOf("setMangaTasteBatch.await") < ratingBlock.indexOf("commit(journalEntries)"))
+        assertTrue(ratingBlock.contains("setMangaTasteBatch.awaitWithUndo("))
+        assertTrue(ratingBlock.contains("recordRatingWrites(m.rating, targets.size)"))
     }
 
     @Test
@@ -62,7 +59,7 @@ class CrossExtensionMatchActionHistorySourceTest {
         assertTrue(applyBlock.contains("distinctBy { MangaIdentityKey(it.source, it.url) }"))
         assertTrue(
             applyBlock.indexOf("getMangaInteractor.await(manga.url, manga.source)") <
-                applyBlock.indexOf("setMangaTasteBatch.await(targets, m.rating)"),
+                applyBlock.indexOf("setMangaTasteBatch.awaitWithUndo("),
         )
     }
 

@@ -45,8 +45,14 @@ object GroupPreviewCache {
         val queryPolicyVersion: Int = QUERY_POLICY_VERSION,
     )
 
-    private data class Entry(
+    data class Result(
         val mangas: List<Manga>,
+        val textQuery: String = "",
+        val filtersJson: String? = null,
+    )
+
+    private data class Entry(
+        val result: Result,
         val insertedAtMs: Long,
     )
 
@@ -56,18 +62,18 @@ object GroupPreviewCache {
     private val entries = LinkedHashMap<Key, Entry>()
 
     @Synchronized
-    fun get(key: Key, nowMs: Long = System.currentTimeMillis()): List<Manga>? {
+    fun get(key: Key, nowMs: Long = System.currentTimeMillis()): Result? {
         val entry = entries[key] ?: return null
         if (nowMs - entry.insertedAtMs > TTL_MS) {
             entries.remove(key)
             return null
         }
-        return entry.mangas.toList()
+        return entry.result.copy(mangas = entry.result.mangas.toList())
     }
 
     @Synchronized
-    fun put(key: Key, mangas: List<Manga>, nowMs: Long = System.currentTimeMillis()) {
-        entries[key] = Entry(mangas.toList(), nowMs)
+    fun put(key: Key, result: Result, nowMs: Long = System.currentTimeMillis()) {
+        entries[key] = Entry(result.copy(mangas = result.mangas.toList()), nowMs)
         while (entries.size > MAX_ENTRIES) {
             val oldestKey = entries.keys.firstOrNull() ?: break
             entries.remove(oldestKey)

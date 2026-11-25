@@ -20,16 +20,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.util.system.toast
 import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.domain.taste.model.MangaSourceQualitySignal
@@ -51,6 +54,10 @@ class QualitySignalHistoryScreen : Screen() {
         val screenModel = rememberScreenModel { QualitySignalHistoryScreenModel() }
         val state by screenModel.state.collectAsState()
         val evaluationModeEnabled = rememberEvaluationModeEnabled()
+        val context = LocalContext.current
+        LaunchedEffect(screenModel, context) {
+            screenModel.deletionErrors.collect { context.toast(KMR.strings.quality_signal_history_delete_failed) }
+        }
 
         Scaffold(
             topBar = { scrollBehavior ->

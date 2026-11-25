@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.util.export
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -138,12 +139,26 @@ data class SafCleanupOffer(
     val allowSuccessfulRemoval: Boolean = false,
 )
 
+internal fun tryLaunchExportPicker(onFailure: () -> Unit, launch: () -> Unit): Boolean {
+    try {
+        launch()
+        return true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: ActivityNotFoundException) {
+        // No provider is available to open the picker.
+    } catch (_: SecurityException) {
+        // The platform or profile denied launch.
+    } catch (_: IllegalStateException) {
+        // The result launcher is no longer registered.
+    }
+    onFailure()
+    return false
+}
+
 /**
- * Deletes exactly the SAF document identified by [uri] -- the standard `DocumentsContract` document
- * -deletion API, which can only ever affect the single document a `Uri` identifies. Never accepts a
- * filesystem path, filename, or directory, and must never gain such an overload. Never called
- * automatically by this coordinator; every caller must gate this behind an explicit user
- * confirmation (Remove), never behind Keep or a dismissed dialog.
+ * Deletes exactly the SAF document identified by [uri], through the platform document API.
+ * The caller owns the confirmation and must provide that document's URI.
  */
 fun deleteSafDocument(context: Context, uri: Uri): Boolean = try {
     DocumentsContract.deleteDocument(context.contentResolver, uri)
@@ -310,6 +325,19 @@ class SafExportCoordinator(
     }
 
     fun ownsReservation(operationId: String): Boolean = synchronized(lock) { reservedOperationId == operationId }
+
+    internal fun launchPicker(operationId: String, clearPending: () -> Unit, launch: () -> Unit): Boolean =
+        tryLaunchExportPicker(
+            onFailure = {
+                synchronized(lock) {
+                    if (reservedOperationId == operationId) {
+                        cancelReservation(operationId)
+                        clearPending()
+                    }
+                }
+            },
+            launch = launch,
+        )
 
     /**
      * Releases a reservation obtained from [beginOperation] without ever creating an offer -- call

@@ -27,6 +27,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,13 +45,16 @@ import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.R
 import exh.recs.ForYouResultBudgetPolicy
 import exh.recs.GroupPreviewBudgetPolicy
 import exh.recs.RecommendationEnrichmentCapPolicy
 import exh.recs.SavedFocusMode
 import exh.recs.evaluation.SourceEvaluationDialogs
 import exh.recs.evaluation.SourceEvaluationScreenModel
+import eu.kanade.tachiyomi.util.system.toast
 import exh.recs.evaluation.sourceDiagnosticsItems
+import exh.recs.links.LinkGroupManagementScreen
 import exh.recs.matching.CrossSourceIdentityReviewScreen
 import exh.recs.matching.SameMangaMatchSettings
 import exh.recs.matching.SameMangaPreselectionMode
@@ -62,6 +66,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.res.stringResource as androidStringResource
 import tachiyomi.core.common.i18n.stringResource as contextStringResource
 
 // KMK v0.8.8 -->
@@ -120,6 +125,17 @@ class RecommendationDiagnosticsSettingsScreen(
         // KMK v0.8.25: Reset and clear actions (moved here from the bottom of Source evaluation)
         val resetActions = remember { ResetAndClearActions() }
         val evalContext = LocalContext.current
+        val isCurrentScreen = navigator.lastItem == this
+        if (section.includes("taste_diagnostics_content")) {
+            LaunchedEffect(screenModel, isCurrentScreen) {
+                if (isCurrentScreen) screenModel.refreshTasteInsights()
+            }
+        }
+        if (section.includes("clear_discovery_history")) {
+            LaunchedEffect(screenModel, evalContext) {
+                screenModel.discoveryHistoryResetMessages.collect { evalContext.toast(it) }
+            }
+        }
         val evalModel = if (section.includes("source_diagnostics_header")) {
             navigator.rememberNavigatorScreenModel(tag = "source-evaluation-embedded") { SourceEvaluationScreenModel(evalContext) }
         } else {
@@ -147,6 +163,7 @@ class RecommendationDiagnosticsSettingsScreen(
                 "confirmed_tracked_version_local_tracking_propagation",
                 "automatic_local_tracking_status_inference",
                 "automatic_rated_group_primary",
+                "manage_link_groups",
                 "identity_review",
                 "best_version_header",
                 "best_version_sample_size",
@@ -367,6 +384,15 @@ class RecommendationDiagnosticsSettingsScreen(
                             )
                         }
                     }
+                    if (section.includes("manage_link_groups")) {
+                        item(key = "manage_link_groups") {
+                            TextPreferenceWidget(
+                                title = stringResource(KMR.strings.link_group_management_title),
+                                subtitle = androidStringResource(R.string.kmk_linked_versions_groups_summary),
+                                onPreferenceClick = { navigator.push(LinkGroupManagementScreen()) },
+                            )
+                        }
+                    }
                     if (section.includes("identity_review")) {
                         item(key = "identity_review") {
                             TextPreferenceWidget(
@@ -561,7 +587,7 @@ class RecommendationDiagnosticsSettingsScreen(
                             // KMK v0.8.11: official TextPreferenceWidget action row.
                             TextPreferenceWidget(
                                 title = stringResource(KMR.strings.rec_reset_discovery_history),
-                                onPreferenceClick = screenModel::requestClearDiscoveryHistory,
+                                onPreferenceClick = if (state.isResettingDiscoveryHistory) null else screenModel::requestClearDiscoveryHistory,
                             )
                         }
                     }

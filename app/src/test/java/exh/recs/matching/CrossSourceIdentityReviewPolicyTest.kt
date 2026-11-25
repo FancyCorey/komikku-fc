@@ -24,11 +24,14 @@ class CrossSourceIdentityReviewPolicyTest {
     @Test
     fun `legacy groups produce bounded anchor pairs and omit active decisions`() {
         val links = (1L..5L).map { source -> CrossSourceMangaLink(source, "/$source", "g", "Title", 1, 1) }
-        val active = setOf(CrossSourceIdentityDecisionPolicy.canonicalPair(CrossSourceRecordKey(1, "/1"), CrossSourceRecordKey(2, "/2")))
-        val result = CrossSourceIdentityReviewPolicy.legacyPairs(links, active, limit = 2)
-        assertEquals(2, result.size)
-        assertFalse(active.first() in result)
-        assertTrue(result.all { it.left == CrossSourceRecordKey(1, "/1") })
+        val active = decision().copy(
+            pair = CrossSourceIdentityDecisionPolicy.canonicalPair(CrossSourceRecordKey(1, "/1"), CrossSourceRecordKey(2, "/2")),
+        )
+        val page = CrossSourceIdentityReviewPolicy.page(CrossSourceIdentityReviewFilter.LEGACY, 0, 2, listOf(active), links)
+        assertEquals(2, page.pairs.size)
+        assertFalse(active.pair in page.pairs)
+        assertTrue(page.pairs.all { it.left == CrossSourceRecordKey(1, "/1") })
+        assertTrue(page.hasNext)
     }
 
     @Test
@@ -69,6 +72,53 @@ class CrossSourceIdentityReviewPolicyTest {
 
         assertEquals(CrossSourceIdentityReviewDisplay("Title A", "", "Source A", null), display)
     }
+
+    @Test
+    fun eachFilterHasIndependentPagesEvenWithMoreThanFiveHundredConfirmedRecords() {
+        val limit = 500
+        val confirmed = (1..503).map { i -> decision().copy(pair = pair(i)) }
+        val rejected = decision(CrossSourceIdentityDecisionValue.USER_REJECTED).copy(pair = pair(600))
+        val conflict = decision(review = CrossSourceIdentityReviewState.NEEDS_REVIEW).copy(pair = pair(601))
+        val deleted = decision().copy(pair = pair(602), deletedAt = 3)
+        val decisions = confirmed + listOf(confirmed.first(), rejected, conflict, deleted)
+        val links = (1L..503L).map { source -> CrossSourceMangaLink(source, "/legacy/$source", "legacy", "", 1, 1) }
+        fun page(filter: CrossSourceIdentityReviewFilter, index: Int = 0) =
+            CrossSourceIdentityReviewPolicy.page(filter, index, limit, decisions, links)
+
+        val first = page(CrossSourceIdentityReviewFilter.CONFIRMED)
+        val second = page(CrossSourceIdentityReviewFilter.CONFIRMED, 1)
+        assertEquals(limit, first.pairs.size)
+        assertTrue(first.hasNext)
+        assertEquals(3, second.pairs.size)
+        assertEquals(confirmed.map { it.pair }.toSet(), (first.pairs + second.pairs).toSet())
+        assertEquals(
+            first,
+            CrossSourceIdentityReviewPolicy.page(CrossSourceIdentityReviewFilter.CONFIRMED, 0, limit, decisions.reversed(), links),
+        )
+        assertFalse(second.hasNext)
+        assertEquals(listOf(rejected.pair), page(CrossSourceIdentityReviewFilter.REJECTED).pairs)
+        assertEquals(listOf(conflict.pair), page(CrossSourceIdentityReviewFilter.NEEDS_REVIEW).pairs)
+        assertEquals(limit, page(CrossSourceIdentityReviewFilter.LEGACY).pairs.size)
+        assertEquals(2, page(CrossSourceIdentityReviewFilter.LEGACY, 1).pairs.size)
+        assertFalse(page(CrossSourceIdentityReviewFilter.LEGACY, 1).hasNext)
+    }
+
+    @Test
+    fun removedLastPageFallsBackToTheFirstPageOfTheSameFilter() {
+        val rejected = decision(CrossSourceIdentityDecisionValue.USER_REJECTED)
+        val page = CrossSourceIdentityReviewPolicy.page(
+            CrossSourceIdentityReviewFilter.REJECTED,
+            index = 1,
+            limit = 500,
+            decisions = listOf(rejected),
+            links = emptyList(),
+        )
+        assertEquals(0, page.index)
+        assertEquals(listOf(rejected.pair), page.pairs)
+    }
+
+    private fun pair(index: Int) =
+        CrossSourceIdentityDecisionPolicy.canonicalPair(CrossSourceRecordKey(1, "/a/$index"), CrossSourceRecordKey(2, "/b/$index"))
 
     private fun decision(
         value: CrossSourceIdentityDecisionValue = CrossSourceIdentityDecisionValue.USER_CONFIRMED,
