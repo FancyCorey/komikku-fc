@@ -9,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
+import tachiyomi.presentation.core.components.LabeledCheckbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MultiChoiceSegmentedButtonRow
@@ -35,9 +34,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -445,34 +444,45 @@ object SettingsDataScreen : SearchableSettings {
         val screenModel = rememberScreenModel { SettingsDataScreenModel() }
         val exportCleanupOffer by screenModel.exportCoordinator.cleanupOffer.collectAsState()
         val getFavorites = remember { Injekt.get<GetFavorites>() }
-        var favorites by remember { mutableStateOf<List<Manga>>(emptyList()) }
-        LaunchedEffect(Unit) {
-            favorites = getFavorites.await()
+        var favorites by remember { mutableStateOf<List<Manga>?>(null) }
+        var loadAttempt by remember { mutableIntStateOf(0) }
+        var loadFailed by remember { mutableStateOf(false) }
+        LaunchedEffect(loadAttempt) {
+            loadFailed = false
+            try {
+                favorites = getFavorites.await()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                loadFailed = true
+            }
         }
 
         // The favorite
-        // list and export options are snapshotted into `exportSnapshot` at the same
+        // list and export options are snapshotted into `screenModel.exportSnapshot` at the same
         // ColumnSelectionDialog confirm click that launches the picker (the last point before the
         // external CreateDocument boundary), not re-read from live `favorites`/`exportOptions` state
         // inside the launcher callback after the picker returns -- mirroring the Phase 1 bulk-export
         // selection-snapshot fix.
-        var exportSnapshot by remember { mutableStateOf<Pair<List<Manga>, ExportOptions>?>(null) }
         // The operation is reserved
         // at the ColumnSelectionDialog confirm click, before the picker launches -- see onConfirm below.
-        var exportPendingOperationId by remember { mutableStateOf<String?>(null) }
+        var exportPendingOperationId by rememberSaveable { mutableStateOf<String?>(null) }
         val saveFileLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("text/csv"),
         ) { uri ->
-            val snapshot = exportSnapshot
-            exportSnapshot = null
             val operationId = exportPendingOperationId
             exportPendingOperationId = null
-            if (uri == null) {
-                operationId?.let { screenModel.exportCoordinator.cancelReservation(it) }
+            if (operationId == null || !screenModel.exportCoordinator.ownsReservation(operationId)) {
+                if (uri != null) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
                 return@rememberLauncherForActivityResult
             }
-            if (operationId == null ||
-                !screenModel.exportLibraryCsv(
+            val snapshot = screenModel.exportSnapshot
+            screenModel.exportSnapshot = null
+            if (uri == null) {
+                screenModel.exportCoordinator.cancelReservation(operationId)
+                return@rememberLauncherForActivityResult
+            }
+            if (!screenModel.exportLibraryCsv(
                     context = context,
                     operationId = operationId,
                     uri = uri,
@@ -480,14 +490,7 @@ object SettingsDataScreen : SearchableSettings {
                     options = snapshot?.second ?: exportOptions,
                 )
             ) {
-                eu.kanade.tachiyomi.util.export.handleUnregisterableUri(
-                    context,
-                    uri,
-                    screenModel.exportCoordinator,
-                    KMR.strings.saf_export_registration_failed,
-                    KMR.strings.saf_export_registration_failed_retained,
-                    KMR.strings.saf_export_registration_failed_unrecoverable,
-                )
+                context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
             }
         }
 
@@ -500,7 +503,7 @@ object SettingsDataScreen : SearchableSettings {
                         context.toast(KMR.strings.saf_export_operation_pending)
                     } else {
                         exportOptions = options
-                        exportSnapshot = favorites to options
+                        screenModel.exportSnapshot = favorites.orEmpty() to options
                         exportPendingOperationId = operationId
                         saveFileLauncher.launch("komikku_library.csv")
                     }
@@ -546,7 +549,18 @@ object SettingsDataScreen : SearchableSettings {
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.library_list),
-                    onClick = { showDialog = true },
+                    enabled = loadFailed || !favorites.isNullOrEmpty(),
+                    subtitle = when {
+                        loadFailed -> androidx.compose.ui.res.stringResource(R.string.kmk_csv_load_retry)
+                        favorites == null -> stringResource(MR.strings.loading)
+                        favorites.isNullOrEmpty() -> androidx.compose.ui.res.stringResource(R.string.kmk_csv_empty_library)
+                        else -> null
+                    },
+                    onClick = when {
+                        loadFailed -> ({ loadAttempt++ })
+                        favorites.isNullOrEmpty() -> null
+                        else -> ({ showDialog = true })
+                    },
                 ),
                 // KMK --> v0.7.5: import recommendation bundle
                 Preference.PreferenceItem.TextPreference(
@@ -564,52 +578,45 @@ object SettingsDataScreen : SearchableSettings {
         onConfirm: (ExportOptions) -> Unit,
         onDismissRequest: () -> Unit,
     ) {
-        var titleSelected by remember { mutableStateOf(options.includeTitle) }
-        var authorSelected by remember { mutableStateOf(options.includeAuthor) }
-        var artistSelected by remember { mutableStateOf(options.includeArtist) }
+        var titleSelected by rememberSaveable { mutableStateOf(options.includeTitle) }
+        var authorSelected by rememberSaveable { mutableStateOf(options.includeAuthor) }
+        var artistSelected by rememberSaveable { mutableStateOf(options.includeArtist) }
 
         AlertDialog(
             onDismissRequest = onDismissRequest,
             title = {
-                Text(text = stringResource(MR.strings.migration_dialog_what_to_include))
+                Text(text = androidx.compose.ui.res.stringResource(R.string.kmk_csv_columns))
             },
             text = {
                 Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = titleSelected,
-                            onCheckedChange = { checked ->
-                                titleSelected = checked
-                                if (!checked) {
-                                    authorSelected = false
-                                    artistSelected = false
-                                }
-                            },
-                        )
-                        Text(text = stringResource(MR.strings.title))
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = authorSelected,
-                            onCheckedChange = { authorSelected = it },
-                            enabled = titleSelected,
-                        )
-                        Text(text = stringResource(MR.strings.author))
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = artistSelected,
-                            onCheckedChange = { artistSelected = it },
-                            enabled = titleSelected,
-                        )
-                        Text(text = stringResource(MR.strings.artist))
-                    }
+                    LabeledCheckbox(
+                        label = stringResource(MR.strings.title),
+                        checked = titleSelected,
+                        onCheckedChange = { checked ->
+                            titleSelected = checked
+                            if (!checked) {
+                                authorSelected = false
+                                artistSelected = false
+                            }
+                        },
+                    )
+                    LabeledCheckbox(
+                        label = stringResource(MR.strings.author),
+                        checked = authorSelected,
+                        onCheckedChange = { authorSelected = it },
+                        enabled = titleSelected,
+                    )
+                    LabeledCheckbox(
+                        label = stringResource(MR.strings.artist),
+                        checked = artistSelected,
+                        onCheckedChange = { artistSelected = it },
+                        enabled = titleSelected,
+                    )
                 }
             },
             confirmButton = {
                 TextButton(
+                    enabled = titleSelected || authorSelected || artistSelected,
                     onClick = {
                         onConfirm(
                             ExportOptions(
@@ -1045,6 +1052,7 @@ object SettingsDataScreen : SearchableSettings {
 // the same guarantee `CreateBackupScreenModel`/`ExtensionsScreenModel`/`ExtensionDetailsScreenModel`
 // already have.
 private class SettingsDataScreenModel : ScreenModel {
+    internal var exportSnapshot: Pair<List<Manga>, ExportOptions>? = null
     val exportCoordinator = SafExportCoordinator()
 
     /**
@@ -1058,6 +1066,7 @@ private class SettingsDataScreenModel : ScreenModel {
             val outcome = exportCoordinator.performWrite(operationId) {
                 when (LibraryExporter.exportToCsv(context, uri, favorites, options)) {
                     LibraryExporter.ExportOutcome.Success -> SafArtifactOutcome.SUCCESS
+                    LibraryExporter.ExportOutcome.Empty -> SafArtifactOutcome.PARTIAL_OR_EMPTY
                     LibraryExporter.ExportOutcome.WriteFailed -> SafArtifactOutcome.FAILED
                 }
             }

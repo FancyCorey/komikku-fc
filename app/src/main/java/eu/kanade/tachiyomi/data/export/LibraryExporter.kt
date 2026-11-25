@@ -13,7 +13,9 @@ object LibraryExporter {
         val includeTitle: Boolean,
         val includeAuthor: Boolean,
         val includeArtist: Boolean,
-    )
+    ) {
+        val hasColumns: Boolean get() = includeTitle || includeAuthor || includeArtist
+    }
 
     // KMK -->
     // `exportToCsv` previously called its
@@ -24,6 +26,7 @@ object LibraryExporter {
     // write silently report either outcome.
     sealed interface ExportOutcome {
         data object Success : ExportOutcome
+        data object Empty : ExportOutcome
         data object WriteFailed : ExportOutcome
     }
 
@@ -33,12 +36,21 @@ object LibraryExporter {
         favorites: List<Manga>,
         options: ExportOptions,
     ): ExportOutcome = withContext(Dispatchers.IO) {
+        if (favorites.isEmpty() || !options.hasColumns) return@withContext ExportOutcome.Empty
         try {
-            val wrote = context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                val csvData = generateCsvData(favorites, options)
-                outputStream.write(csvData.toByteArray())
-            } != null
-            if (wrote) ExportOutcome.Success else ExportOutcome.WriteFailed
+            val stream = context.contentResolver.openOutputStream(uri) ?: return@withContext ExportOutcome.WriteFailed
+            stream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                favorites.forEachIndexed { index, manga ->
+                    if (index > 0) writer.write("\r\n")
+                    val fields = buildList {
+                        if (options.includeTitle) add(manga.title)
+                        if (options.includeAuthor) add(manga.author)
+                        if (options.includeArtist) add(manga.artist)
+                    }
+                    writer.write(fields.joinToString(",") { escapeField(it) })
+                }
+            }
+            ExportOutcome.Success
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -49,33 +61,9 @@ object LibraryExporter {
 
     private val escapeRequired = listOf("\r", "\n", "\"", ",")
 
-    private fun generateCsvData(favorites: List<Manga>, options: ExportOptions): String {
-        val columnSize = listOf(
-            options.includeTitle,
-            options.includeAuthor,
-            options.includeArtist,
-        )
-            .count { it }
-
-        val rows = buildList(favorites.size) {
-            favorites.forEach { manga ->
-                buildList(columnSize) {
-                    if (options.includeTitle) add(manga.title)
-                    if (options.includeAuthor) add(manga.author)
-                    if (options.includeArtist) add(manga.artist)
-                }
-                    .let(::add)
-            }
-        }
-        return rows.joinToString("\r\n") { columns ->
-            columns.joinToString(",") columns@{ column ->
-                if (column.isNullOrBlank()) return@columns ""
-                if (escapeRequired.any { column.contains(it) }) {
-                    column.replace("\"", "\"\"").let { "\"$it\"" }
-                } else {
-                    column
-                }
-            }
-        }
+    private fun escapeField(value: String?): String {
+        if (value.isNullOrBlank()) return ""
+        if (escapeRequired.none { it in value }) return value
+        return "\"" + value.replace("\"", "\"\"") + "\""
     }
 }

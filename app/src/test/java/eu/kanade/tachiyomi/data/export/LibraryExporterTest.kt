@@ -30,6 +30,17 @@ class LibraryExporterTest {
     private fun options() = LibraryExporter.ExportOptions(includeTitle = true, includeAuthor = false, includeArtist = false)
 
     @Test
+    fun `an empty selection returns empty before touching the destination`() = runTest {
+        val context = mockk<Context>()
+        val uri = mockk<Uri>()
+        assertSame(LibraryExporter.ExportOutcome.Empty, LibraryExporter.exportToCsv(context, uri, emptyList(), options()))
+        assertSame(
+            LibraryExporter.ExportOutcome.Empty,
+            LibraryExporter.exportToCsv(context, uri, listOf(manga("Test")), LibraryExporter.ExportOptions(false, false, false)),
+        )
+    }
+
+    @Test
     fun `a successful open and write reports Success`() = runTest {
         val context = mockk<Context>()
         val resolver = mockk<ContentResolver>()

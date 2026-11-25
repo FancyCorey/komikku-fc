@@ -56,6 +56,18 @@ class SafExportCoordinatorTest {
     }
 
     @Test
+    fun `picker ownership survives a view recreation but never crosses a fresh owner or a new reservation`() {
+        val owner = SafExportCoordinator()
+        val savedId = requireNotNull(owner.beginOperation())
+        assertTrue(owner.ownsReservation(savedId))
+        assertFalse(SafExportCoordinator().ownsReservation(savedId))
+        owner.cancelReservation(savedId)
+        val second = requireNotNull(owner.beginOperation())
+        assertFalse(owner.ownsReservation(savedId))
+        assertTrue(owner.ownsReservation(second))
+    }
+
+    @Test
     fun `beginOperation returns a fresh id when nothing is pending`() {
         val coordinator = SafExportCoordinator()
         val id = coordinator.beginOperation()
