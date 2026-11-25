@@ -7,6 +7,7 @@ import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.util.FakePreferenceStore
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -444,6 +445,50 @@ class SyncLocalTrackingFromExternalTest {
         coVerify(exactly = 0) { links.awaitBySourceUrl(any(), any()) }
         coVerify(exactly = 0) { repository.upsertSource(any()) }
         coVerify(exactly = 0) { repository.recordProgress(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a tracker sync replays only the work with the imported chapter`() = runTest {
+        assertOnlyImportedWorkReplayed(hasChapter = true)
+    }
+
+    @Test
+    fun `a tracker sync replays only the work with pending progress`() = runTest {
+        assertOnlyImportedWorkReplayed(hasChapter = false)
+    }
+
+    private suspend fun assertOnlyImportedWorkReplayed(hasChapter: Boolean) {
+        val manga = manga(10, 15, "/tracked")
+        val workId = "affected-work"
+        val repository = mockk<LocalTrackerRepository>(relaxed = true)
+        coEvery { repository.getWorkIdBySourceUrl(manga.source, manga.url) } returns workId
+        coEvery { repository.getWork(workId) } returns mockk<LocalTrackedWork>()
+        val chapter = Chapter.create().copy(mangaId = manga.id, chapterNumber = 7.0, url = "/chapter-7")
+        val chapters = mockk<GetChaptersByMangaId>()
+        coEvery { chapters.await(manga.id) } returns if (hasChapter) listOf(chapter) else emptyList()
+        val mangaRepository = mockk<MangaRepository>()
+        coEvery { mangaRepository.getMangaById(manga.id) } returns manga
+        val replay = mockk<RecordLocalTrackedChapterProgress>(relaxed = true)
+        val preferences = TrackPreferences(FakePreferenceStore()).also { it.autoSyncLocalTrackingFromTrackers().set(true) }
+
+        SyncLocalTrackingFromExternal(
+            localTrackerRepository = repository,
+            mangaRepository = mangaRepository,
+            getChaptersByMangaId = chapters,
+            trackPreferences = preferences,
+            sourcePreferences = SourcePreferences(FakePreferenceStore()),
+            recordLocalTrackedChapterProgress = replay,
+            getCrossSourceMangaLinks = mockk(),
+            identityAuthorizationResolver = mockk(),
+        ).sync(track(manga, 7.0))
+
+        if (hasChapter) {
+            coVerify(exactly = 1) { repository.recordProgress(workId, manga.source, 7.0, chapter.url, any(), any()) }
+        } else {
+            coVerify(exactly = 1) { repository.recordPendingProgress(workId, manga.source, 7.0, any(), any()) }
+        }
+        coVerify(exactly = 1) { replay.synchronize(setOf(workId)) }
+        confirmVerified(replay)
     }
 
     private fun manga(id: Long, source: Long, url: String) = Manga.create().copy(

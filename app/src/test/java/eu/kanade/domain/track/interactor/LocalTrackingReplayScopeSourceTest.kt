@@ -1,6 +1,5 @@
 package eu.kanade.domain.track.interactor
 
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -26,12 +25,6 @@ class LocalTrackingReplayScopeSourceTest {
         assertTrue(manga.contains("synchronizeFor("))
         assertTrue(dialog.contains("synchronizeFor("))
         assertTrue(refresh.contains("synchronizeForMangaId(mangaId)"))
-    }
-
-    @Test
-    fun `a tracker sync replays the work it just wrote, not every work`() {
-        val sync = source("src/main/java/eu/kanade/domain/track/interactor/SyncLocalTrackingFromExternal.kt")
-        assertEquals(2, Regex("synchronize\\(setOf\\(workId\\)\\)").findAll(sync).count())
     }
 
     @Test
