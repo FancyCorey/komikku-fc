@@ -55,6 +55,10 @@ class BackupSensitivePreferencesTest {
         assertEquals(0, restorer.restorePreferences(optedIn, restored))
         assertEquals("dummy-sync-key", SyncPreferences(restored).clientAPIKey().get())
         assertEquals("dummy-webdav-password", SyncPreferences(restored).webDavPassword().get())
+        assertEquals("dummy-tracker-token", restored.getString(tracker).get())
+        assertEquals("ordinary", restored.getString("ordinary_setting").get())
+        assertEquals("", SyncPreferences(restored).googleDriveAccessToken().get())
+        assertEquals("", SyncPreferences(restored).googleDriveRefreshToken().get())
     }
 
     @Test
@@ -71,6 +75,7 @@ class BackupSensitivePreferencesTest {
         )
 
         assertEquals(1, failed)
+        assertEquals("", target.getString("failed").get())
         assertEquals("restored", target.getString("kept").get())
     }
 

@@ -49,14 +49,12 @@ object LocalTrackingHistoryProgressPolicy {
      * reread is kept. Chapters whose number is not recognized are never compared.
      */
     fun <T> seed(versions: List<VersionProgress<T>>, now: Long): Seed<T>? {
-        val fromHistory = versions
-            .mapNotNull { v -> resolve(v.history)?.let { progress -> v to progress } }
-            .maxByOrNull { it.second.progressAt }
-            ?.let { (v, progress) ->
-                v.chapters.firstOrNull { it.id == progress.chapterId }?.let { chapter ->
-                    Seed(v.version, chapter, progress.progressAt, progress.firstReadAt)
-                }
-            }
+        val fromHistory = versions.mapNotNull { version ->
+            // The chapter list can change after history is read. Resolve only entries we can still seed.
+            val chaptersById = version.chapters.associateBy { it.id }
+            val progress = resolve(version.history.filter { it.chapterId in chaptersById }) ?: return@mapNotNull null
+            Seed(version.version, chaptersById.getValue(progress.chapterId), progress.progressAt, progress.firstReadAt)
+        }.maxByOrNull { it.progressAt }
         val furthestMark = versions
             .mapNotNull { v ->
                 v.chapters.filter { it.read && it.isRecognizedNumber }.maxByOrNull { it.chapterNumber }?.let { v to it }

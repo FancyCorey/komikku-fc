@@ -16,7 +16,6 @@ import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.updater.AppUpdateJob
 import eu.kanade.tachiyomi.source.sourcePreferences
 import exh.EXHMigrations
-import exh.log.xLogE
 import kotlinx.coroutines.CancellationException
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.PreferenceStore
@@ -135,7 +134,6 @@ class PreferenceRestorer(
             } catch (_: Exception) {
                 // KMK -->
                 failed++
-                xLogE("Preference restore failed")
                 // KMK <--
             }
         }
