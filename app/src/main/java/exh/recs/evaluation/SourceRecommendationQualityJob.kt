@@ -10,6 +10,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.ListenableWorker.Result
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkerParameters
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
@@ -21,6 +22,8 @@ import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.kmk.KMR
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 // KMK --> v0.7.43
 
@@ -150,7 +153,7 @@ class SourceRecommendationQualityJob(
         val baseline = inputData.getInt(KEY_AUTOMATIC_RATED_COUNT, -1)
         val completed = runner.state.value
         if (inputData.getBoolean(KEY_AUTOMATIC, false) && shouldRecordAutomaticCheck(baseline, completed)) {
-            val preferences = Injekt.get<eu.kanade.domain.source.service.SourcePreferences>()
+            val preferences = Injekt.get<SourcePreferences>()
             if (preferences.recommendationAutoRecheckEnabled().get()) {
                 preferences.recommendationAutoRecheckLastRunMillis().set(System.currentTimeMillis())
                 preferences.recommendationAutoRecheckRatedCount().set(baseline)

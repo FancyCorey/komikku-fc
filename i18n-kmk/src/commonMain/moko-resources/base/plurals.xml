@@ -453,6 +453,14 @@
             <item quantity="one">%1$d source checked</item>
             <item quantity="other">%1$d sources checked</item>
         </plurals>
+    <!-- KMK --> <plurals name="ocr_failed_pages_run">
+        <item quantity="one">%1$d page failed during this run.</item>
+        <item quantity="other">%1$d pages failed during this run.</item>
+    </plurals>
+    <!-- KMK --> <plurals name="ocr_unreadable_chapters">
+        <item quantity="one">%1$d chapter could not be read.</item>
+        <item quantity="other">%1$d chapters could not be read.</item>
+    </plurals>
     <plurals name="ocr_indexing_progress_v2">
             <item quantity="one">Indexing… %1$d/%2$d page (%3$d with text)</item>
             <item quantity="other">Indexing… %1$d/%2$d pages (%3$d with text)</item>

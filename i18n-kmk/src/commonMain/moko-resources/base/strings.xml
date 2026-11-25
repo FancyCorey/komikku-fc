@@ -1178,14 +1178,6 @@
     <!-- KMK --> <string name="ocr_error_unreadable_chapters">No pages could be listed. Check the chapter files and storage access, then run OCR again.</string>
     <!-- KMK --> <string name="ocr_checking_result">Checking the indexed page…</string>
     <!-- KMK --> <string name="ocr_error_result_unavailable">This indexed page is unavailable or has changed. Check the chapter files, then process the pages again.</string>
-    <!-- KMK --> <plurals name="ocr_failed_pages_run">
-        <item quantity="one">%1$d page failed during this run.</item>
-        <item quantity="other">%1$d pages failed during this run.</item>
-    </plurals>
-    <!-- KMK --> <plurals name="ocr_unreadable_chapters">
-        <item quantity="one">%1$d chapter could not be read.</item>
-        <item quantity="other">%1$d chapters could not be read.</item>
-    </plurals>
     <!-- KMK --> <string name="ocr_error_no_downloaded_pages">No downloaded pages were found to index.</string>
     <!-- KMK --> <string name="ocr_error_cancelled">OCR was cancelled.</string>
     <!-- KMK --> <string name="ocr_error_file_access">OCR failed — the app could not access this file.</string>
