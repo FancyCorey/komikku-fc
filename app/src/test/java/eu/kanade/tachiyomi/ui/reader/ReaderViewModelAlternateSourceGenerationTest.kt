@@ -166,7 +166,11 @@ class ReaderViewModelAlternateSourceGenerationTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         var fixture: Fixture? = null
         try {
-            fixture = fixture(downloadAhead = 1, incognito = true)
+            fixture = fixture(
+                downloadAhead = 1,
+                incognito = true,
+                chapterSorting = Manga.CHAPTER_SORTING_NUMBER,
+            )
             val current = requireNotNull(fixture)
             val next = current.originChapters[1]
             val later = next.copy(id = next.id + 100, url = "/chapter/3", name = "Chapter 3", chapterNumber = 3.0)
@@ -179,7 +183,10 @@ class ReaderViewModelAlternateSourceGenerationTest {
                 queued.countDown()
             }
             fun selectMiddlePage() {
-                val chapter = requireNotNull(current.viewModel.state.value.viewerChapters?.currChapter)
+                val chapters = requireNotNull(current.viewModel.state.value.viewerChapters)
+                val chapter = chapters.currChapter
+                assertEquals(FIRST_CHAPTER_ID, chapter.chapter.id)
+                assertEquals(next.id, chapters.nextChapter?.chapter?.id)
                 chapter.pageLoader = mockk<DownloadPageLoader>(relaxed = true)
                 val pages = List(4) { index -> ReaderPage(index).also { it.chapter = chapter } }
                 chapter.state = ReaderChapter.State.Loaded(pages)
@@ -190,11 +197,14 @@ class ReaderViewModelAlternateSourceGenerationTest {
             selectMiddlePage()
             assertFalse(awaitReal(500) { queued.await(100, TimeUnit.MILLISECONDS) })
             verify(exactly = 0) { current.downloadManager.getQueuedDownloadOrNull(any()) }
+            coVerify(exactly = 0) { current.getNextChapters.await(any(), any()) }
 
             assertTrue(current.viewModel.openFromIntent(MANGA_ID, FIRST_CHAPTER_ID, null, preview = false).getOrThrow())
             assertTrue(current.viewModel.incognitoMode)
             selectMiddlePage()
             assertTrue(awaitReal(3_000) { queued.await(2, TimeUnit.SECONDS) })
+            coVerify(exactly = 1) { current.getNextChapters.await(MANGA_ID, next.id) }
+            verify(exactly = 1) { current.downloadManager.downloadChapters(current.originManga, listOf(later)) }
         } finally {
             closeRetainedFixture(fixture)
         }
@@ -1480,7 +1490,11 @@ class ReaderViewModelAlternateSourceGenerationTest {
         )
     }
 
-    private fun fixture(downloadAhead: Int = 0, incognito: Boolean = false): Fixture {
+    private fun fixture(
+        downloadAhead: Int = 0,
+        incognito: Boolean = false,
+        chapterSorting: Long = Manga.CHAPTER_SORTING_SOURCE,
+    ): Fixture {
         val application = ApplicationProvider.getApplicationContext<Application>()
         val preferenceStore = FakePreferenceStore()
         val readerPreferences = ReaderPreferences(preferenceStore)
@@ -1492,6 +1506,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             source = ORIGIN_SOURCE_ID,
             url = ORIGIN_MANGA_URL,
             ogTitle = CANDIDATE_TITLE,
+            chapterFlags = chapterSorting,
         )
         val chapters = listOf(
             Chapter.create().copy(
