@@ -2,7 +2,9 @@ package exh.util
 
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.interactor.GetMangaTaste
+import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 
 // KMK v0.8.19 -->
 /**
@@ -31,6 +33,38 @@ import tachiyomi.domain.taste.model.MangaTaste
  * second store to keep in sync with.
  */
 object EvaluationModeJournalRecorder {
+
+    /** One callback per action keeps successfully committed members in the same Undo group. */
+    fun recordRatingWrites(rating: MangaRating, targetCount: Int): (MangaTasteUndoReceipt?) -> Unit {
+        val actionType = when (rating) {
+            MangaRating.LOVE -> EvaluationJournalActionType.RATE_LOVE
+            MangaRating.LIKE -> EvaluationJournalActionType.RATE_LIKE
+            MangaRating.DISLIKE -> EvaluationJournalActionType.RATE_DISLIKE
+            MangaRating.NOT_INTERESTED -> EvaluationJournalActionType.NOT_INTERESTED
+        }
+        val bulkId = if (targetCount > 1) EvaluationJournalEntry.newBulkId() else null
+        return { receipt ->
+            if (receipt != null) {
+                val written = receipt.written
+                EvaluationModeUndoJournal.record(
+                    EvaluationJournalEntry(
+                        id = EvaluationJournalEntry.newId(),
+                        timestamp = System.currentTimeMillis(),
+                        actionType = actionType,
+                        mangaId = written.mangaId,
+                        source = written.source,
+                        url = written.url,
+                        previousRating = receipt.previous?.rating,
+                        newRating = written.rating,
+                        isBulk = bulkId != null,
+                        bulkOperationId = bulkId,
+                        changedFields = setOf(EvaluationJournalEntry.FIELD_RATING),
+                        ratingWrite = receipt,
+                    ),
+                )
+            }
+        }
+    }
 
     /** Commits previously-built entries into the journal. Call only after the corresponding write succeeded. */
     fun commit(entries: List<EvaluationJournalEntry>) {

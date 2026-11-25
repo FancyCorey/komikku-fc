@@ -545,19 +545,11 @@ class CrossExtensionMatchScreenModel(
                         // KMK v0.8.21-fix3: R1 correction -- Not Interested is just another rating
                         // value now; this single branch already writes MangaTaste for all four
                         // states via setMangaTasteBatch, so no separate MarkSeen path is needed.
-                        val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChange(
-                            getMangaTaste,
+                        setMangaTasteBatch.awaitWithUndo(
                             targets,
-                            m.rating.value,
-                            when (m.rating) {
-                                MangaRating.LOVE -> exh.util.EvaluationJournalActionType.RATE_LOVE
-                                MangaRating.LIKE -> exh.util.EvaluationJournalActionType.RATE_LIKE
-                                MangaRating.DISLIKE -> exh.util.EvaluationJournalActionType.RATE_DISLIKE
-                                MangaRating.NOT_INTERESTED -> exh.util.EvaluationJournalActionType.NOT_INTERESTED
-                            },
+                            m.rating,
+                            exh.util.EvaluationModeJournalRecorder.recordRatingWrites(m.rating, targets.size),
                         )
-                        setMangaTasteBatch.await(targets, m.rating)
-                        exh.util.EvaluationModeJournalRecorder.commit(journalEntries)
                     }
                     // KMK --> v0.7.0: Phase 3 – add selected manga to library
                     CrossExtensionMatchMode.Favorite -> {

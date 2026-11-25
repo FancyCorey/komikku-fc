@@ -146,7 +146,7 @@ class LovedMangaScreenModelLegacyPreferenceIsolationTest {
             "changeSelectedRating must not touch the legacy preference -- MangaTaste is the sole rating-family authority",
         )
         coVerify(exactly = 1) {
-            setMangaTaste.await(
+            setMangaTaste.awaitWithUndo(
                 mangaId = entryTaste.mangaId,
                 source = entryTaste.source,
                 url = entryTaste.url,
@@ -184,9 +184,9 @@ class LovedMangaScreenModelLegacyPreferenceIsolationTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) { confirmedTargets.await(origin) }
-        coVerify(exactly = 1) { setMangaTasteBatch.await(listOf(origin), MangaRating.LOVE) }
-        coVerify(exactly = 1) { setMangaTasteBatch.await(listOf(confirmed), MangaRating.LOVE) }
-        coVerify(exactly = 0) { setMangaTaste.await(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { setMangaTasteBatch.awaitWithUndo(listOf(origin), MangaRating.LOVE, any()) }
+        coVerify(exactly = 1) { setMangaTasteBatch.awaitWithUndo(listOf(confirmed), MangaRating.LOVE, any()) }
+        coVerify(exactly = 0) { setMangaTaste.awaitWithUndo(any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -200,7 +200,7 @@ class LovedMangaScreenModelLegacyPreferenceIsolationTest {
             coEvery { await(first) } returns listOf(first, second)
         }
         val batch = mockk<SetMangaTasteBatch>(relaxed = true) {
-            coEvery { await(listOf(second), MangaRating.LOVE) } throws IllegalStateException("write failed")
+            coEvery { awaitWithUndo(listOf(second), MangaRating.LOVE, any()) } throws IllegalStateException("write failed")
         }
         val model = buildModel(preferences, mockk(relaxed = true), batch, targets)
         val firstTaste = taste(first.source, first.url, first.id)
@@ -217,7 +217,7 @@ class LovedMangaScreenModelLegacyPreferenceIsolationTest {
         model.changeSelectedRating(MangaRating.LOVE) { outcome = it }
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { batch.await(listOf(first), MangaRating.LOVE) }
+        coVerify(exactly = 1) { batch.awaitWithUndo(listOf(first), MangaRating.LOVE, any()) }
         assertEquals(BulkTasteOutcome(requestedCount = 2, successCount = 1, failureCount = 1), outcome)
     }
 
@@ -237,7 +237,7 @@ class LovedMangaScreenModelLegacyPreferenceIsolationTest {
             insertMangaTasteIfAbsent = conditionalInsert,
         )
 
-        val outcome = model.restoreRatings(listOf(original), expectedRating = null)
+        val outcome = model.restoreClearedRatings(listOf(original))
 
         assertEquals(BulkTasteOutcome.failed(1), outcome)
         coVerify(exactly = 1) { conditionalInsert.await(manga, MangaRating.LIKE) }
@@ -252,7 +252,7 @@ class LovedMangaScreenModelLegacyPreferenceIsolationTest {
         sourcePreferences.seenRecommendationMangaKeys().set(staleLegacyValue)
         val setMangaTaste = mockk<SetMangaTaste>(relaxed = true)
         coEvery {
-            setMangaTaste.await(mangaId = any(), source = any(), url = any(), title = any(), rating = any())
+            setMangaTaste.awaitWithUndo(mangaId = any(), source = any(), url = any(), title = any(), rating = any())
         } throws RuntimeException("db unavailable")
         val model = buildModel(sourcePreferences, setMangaTaste)
 

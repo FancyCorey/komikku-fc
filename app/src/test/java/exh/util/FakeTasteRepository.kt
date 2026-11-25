@@ -8,6 +8,7 @@ import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.taste.model.TagAlias
 import tachiyomi.domain.taste.model.TagTaste
 import tachiyomi.domain.taste.repository.TasteRepository
@@ -29,6 +30,7 @@ class FakeTasteRepository : TasteRepository {
     var tasteWriteFailure: Throwable? = null
 
     private val byMangaId = mutableMapOf<Long, MangaTaste>()
+    private val undoReceipts = mutableSetOf<MangaTasteUndoReceipt>()
     private val tastesFlow = MutableStateFlow<List<MangaTaste>>(emptyList())
 
     private fun key(source: Long, url: String) = byMangaId.values.find { it.source == source && it.url == url }
@@ -53,6 +55,8 @@ class FakeTasteRepository : TasteRepository {
 
     override suspend fun upsertMangaTaste(taste: MangaTaste) {
         tasteWriteFailure?.let { throw it }
+        undoReceipts.removeAll { it.written.mangaId == taste.mangaId || (it.written.source == taste.source && it.written.url == taste.url) }
+        byMangaId.values.removeAll { it.source == taste.source && it.url == taste.url }
         byMangaId[taste.mangaId] = taste
         tastesFlow.value = byMangaId.values.toList()
     }
@@ -67,20 +71,46 @@ class FakeTasteRepository : TasteRepository {
         true
     }
 
+    override suspend fun writeMangaTasteWithUndo(taste: MangaTaste, onlyIfAbsent: Boolean): MangaTasteUndoReceipt? {
+        val previous = getMangaTaste(taste.source, taste.url)
+        if (onlyIfAbsent) {
+            if (!insertMangaTasteIfAbsent(taste)) return null
+        } else {
+            upsertMangaTaste(taste)
+        }
+        if (previous?.rating == taste.rating) return null
+        return MangaTasteUndoReceipt(previous, taste).also { undoReceipts.add(it) }
+    }
+
+    override suspend fun undoMangaTaste(receipt: MangaTasteUndoReceipt): Boolean {
+        val written = receipt.written
+        if (receipt !in undoReceipts || getMangaTaste(written.source, written.url) != written) return false
+        val previous = receipt.previous
+        if (previous == null) {
+            deleteMangaTaste(written.source, written.url)
+        } else {
+            upsertMangaTaste(written.copy(rating = previous.rating, createdAt = previous.createdAt, updatedAt = previous.updatedAt))
+        }
+        return true
+    }
+
     override suspend fun deleteMangaTaste(mangaId: Long) {
         tasteWriteFailure?.let { throw it }
+        undoReceipts.removeAll { it.written.mangaId == mangaId }
         byMangaId.remove(mangaId)
         tastesFlow.value = byMangaId.values.toList()
     }
 
     override suspend fun deleteMangaTaste(source: Long, url: String) {
         tasteWriteFailure?.let { throw it }
+        undoReceipts.removeAll { it.written.source == source && it.written.url == url }
         val existing = key(source, url) ?: return
         byMangaId.remove(existing.mangaId)
         tastesFlow.value = byMangaId.values.toList()
     }
 
     override suspend fun deleteAllMangaTastes() {
+        undoReceipts.clear()
         byMangaId.clear()
         tastesFlow.value = emptyList()
     }

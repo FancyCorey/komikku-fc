@@ -27,14 +27,8 @@ fun evaluationUndoHasConflict(entry: EvaluationJournalEntry, currentRating: Int?
  * the fields a supported action changed -- this never performs a generic snapshot/rollback, and it
  * never touches a manga's title/cover/library/history/group state.
  *
- * Restore contract, per entry:
- * 1. Re-read the manga's *current* rating.
- * 2. If the current rating no longer equals [EvaluationJournalEntry.newRating] (something changed
- *    it after this journal entry was recorded), the entry is left unrestored and reported as a
- *    conflict -- never force-restored.
- * 3. Otherwise, write back [EvaluationJournalEntry.previousRating] through the exact same
- *    interactors ([SetMangaTaste]/[ClearMangaTaste]) a normal rating change uses.
- * 4. The entry is removed from the journal only after its restore succeeds.
+ * A rating write carries its repository receipt. Clear Rating uses the clear journal's snapshot.
+ * A successful restore removes its entry; a conflict or failure remains visible in Action History.
  */
 class EvaluationModeUndoService(
     private val getMangaTaste: GetMangaTaste = Injekt.get(),
@@ -81,6 +75,10 @@ class EvaluationModeUndoService(
     private suspend fun restoreOne(entry: EvaluationJournalEntry): EvaluationUndoItemResult {
         if (!entry.reversible) return EvaluationUndoItemResult.CONFLICT
         return try {
+            if (entry.newRating != null) {
+                val receipt = entry.ratingWrite ?: return EvaluationUndoItemResult.CONFLICT
+                return if (setMangaTaste.undo(receipt)) EvaluationUndoItemResult.RESTORED else EvaluationUndoItemResult.CONFLICT
+            }
             val currentTaste = getMangaTaste.await(entry.source, entry.url)
             val currentRating = currentTaste?.rating
 

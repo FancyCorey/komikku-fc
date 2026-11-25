@@ -6,6 +6,7 @@ import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
 import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.taste.model.TagAlias
 import tachiyomi.domain.taste.model.TagTaste
 
@@ -32,6 +33,12 @@ interface TasteRepository {
 
     /** Atomically inserts [taste] only if neither its local id nor source/url already has a rating. */
     suspend fun insertMangaTasteIfAbsent(taste: MangaTaste): Boolean
+
+    /** Returns a receipt for a committed rating change. A same-rating write still supersedes older Undo. */
+    suspend fun writeMangaTasteWithUndo(taste: MangaTaste, onlyIfAbsent: Boolean = false): MangaTasteUndoReceipt?
+
+    /** Restores the rating while this receipt is still current. A conflict leaves the row untouched. */
+    suspend fun undoMangaTaste(receipt: MangaTasteUndoReceipt): Boolean
 
     suspend fun deleteMangaTaste(mangaId: Long)
 

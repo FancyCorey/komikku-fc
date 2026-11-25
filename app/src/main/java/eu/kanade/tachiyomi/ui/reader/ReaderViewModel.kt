@@ -717,12 +717,6 @@ class ReaderViewModel @JvmOverloads constructor(
                 // this prompt still only ever offers Love/Like/Dislike, but the journal/write path
                 // below is the same single-store rating change every other rating uses now, no
                 // second legacy-preference write to keep in sync.
-                val journalActionType = when (rating) {
-                    MangaRating.LOVE -> exh.util.EvaluationJournalActionType.RATE_LOVE
-                    MangaRating.LIKE -> exh.util.EvaluationJournalActionType.RATE_LIKE
-                    MangaRating.DISLIKE -> exh.util.EvaluationJournalActionType.RATE_DISLIKE
-                    MangaRating.NOT_INTERESTED -> exh.util.EvaluationJournalActionType.NOT_INTERESTED
-                }
                 val targets = ratingTargets(currentManga)
                 val decision = ChapterCompletionRatingPolicy.decide(
                     existingRatings = targets.map { target ->
@@ -735,15 +729,12 @@ class ReaderViewModel @JvmOverloads constructor(
                     withUIContext { resolveChapterCompletionPromptAction(mangaId) { null } }
                     return@launchNonCancellable
                 }
-                val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChange(
-                    getMangaTasteForRatingPrompt,
-                    targets,
-                    rating.value,
-                    journalActionType,
-                )
                 try {
-                    setMangaTasteBatch.await(targets, rating)
-                    exh.util.EvaluationModeJournalRecorder.commit(journalEntries)
+                    setMangaTasteBatch.awaitWithUndo(
+                        targets,
+                        rating,
+                        exh.util.EvaluationModeJournalRecorder.recordRatingWrites(rating, targets.size),
+                    )
                     if (rating != MangaRating.NOT_INTERESTED) {
                         confirmedGroupLocalTrackingPropagator.ensureTrackedForRating(targets)
                     }
@@ -825,14 +816,11 @@ class ReaderViewModel @JvmOverloads constructor(
                         withUIContext { resolveChapterCompletionPromptAction(mangaId) { null } }
                         return@launchNonCancellable
                     }
-                    val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChange(
-                        getMangaTasteForRatingPrompt,
+                    setMangaTasteBatch.awaitWithUndo(
                         targets,
-                        MangaRating.NOT_INTERESTED.value,
-                        exh.util.EvaluationJournalActionType.NOT_INTERESTED,
+                        MangaRating.NOT_INTERESTED,
+                        exh.util.EvaluationModeJournalRecorder.recordRatingWrites(MangaRating.NOT_INTERESTED, targets.size),
                     )
-                    setMangaTasteBatch.await(targets, MangaRating.NOT_INTERESTED)
-                    exh.util.EvaluationModeJournalRecorder.commit(journalEntries)
                     propagateConfirmedLocalTracking(currentManga)
                     if (decision == ChapterCompletionRatingPolicy.Decision.APPLY_WITH_FOLLOW_UP) {
                         val groupLink = getCrossSourceMangaLinks.awaitBySourceUrl(currentManga.source, currentManga.url)

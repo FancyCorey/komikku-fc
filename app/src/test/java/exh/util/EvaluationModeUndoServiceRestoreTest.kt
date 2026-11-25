@@ -61,10 +61,23 @@ class EvaluationModeUndoServiceRestoreTest {
             changedFields = setOf(EvaluationJournalEntry.FIELD_RATING),
         )
 
+    private suspend fun committedRating(
+        mangaId: Long,
+        source: Long,
+        url: String,
+        previousRating: Int?,
+        newRating: Int,
+    ): EvaluationJournalEntry {
+        if (previousRating != null) seedTaste(mangaId, source, url, previousRating)
+        val receipt = requireNotNull(
+            setMangaTaste.awaitWithUndo(mangaId, source, url, "Test Manga", requireNotNull(MangaRating.fromValue(newRating))),
+        )
+        return ratingEntry(mangaId, source, url, previousRating, newRating).copy(ratingWrite = receipt)
+    }
+
     @Test
     fun `undo restores a rating change back to the previous rating`() = runTest {
-        seedTaste(mangaId = 1L, source = 10L, url = "/m/1", rating = 2)
-        val entry = ratingEntry(mangaId = 1L, source = 10L, url = "/m/1", previousRating = 1, newRating = 2)
+        val entry = committedRating(mangaId = 1L, source = 10L, url = "/m/1", previousRating = 1, newRating = 2)
         EvaluationModeUndoJournal.record(entry)
 
         val outcome = service.undo(entry.id)
@@ -76,8 +89,7 @@ class EvaluationModeUndoServiceRestoreTest {
 
     @Test
     fun `undo of a rating that was previously unrated clears the taste entirely`() = runTest {
-        seedTaste(mangaId = 1L, source = 10L, url = "/m/1", rating = 2)
-        val entry = ratingEntry(mangaId = 1L, source = 10L, url = "/m/1", previousRating = null, newRating = 2)
+        val entry = committedRating(mangaId = 1L, source = 10L, url = "/m/1", previousRating = null, newRating = 2)
         EvaluationModeUndoJournal.record(entry)
 
         val outcome = service.undo(entry.id)
@@ -87,9 +99,9 @@ class EvaluationModeUndoServiceRestoreTest {
     }
 
     @Test
-    fun `undo is a conflict and does not touch state when the rating changed after journaling`() = runTest {
-        seedTaste(mangaId = 1L, source = 10L, url = "/m/1", rating = 999) // diverged from entry.newRating
-        val entry = ratingEntry(mangaId = 1L, source = 10L, url = "/m/1", previousRating = 1, newRating = 2)
+    fun `undo is a conflict and does not touch state when the rating changed after journaling`() = runTest { // diverged from entry.newRating
+        val entry = committedRating(mangaId = 1L, source = 10L, url = "/m/1", previousRating = 1, newRating = 2)
+        seedTaste(1L, 10L, "/m/1", 999)
         EvaluationModeUndoJournal.record(entry)
 
         val outcome = service.undo(entry.id)
@@ -102,8 +114,7 @@ class EvaluationModeUndoServiceRestoreTest {
 
     @Test
     fun `undo of marking Not Interested clears the MangaTaste row -- the same single-store path as any other rating`() = runTest {
-        seedTaste(mangaId = 1L, source = 10L, url = "/m/1", rating = MangaRating.NOT_INTERESTED.value)
-        val entry = ratingEntry(mangaId = 1L, source = 10L, url = "/m/1", previousRating = null, newRating = MangaRating.NOT_INTERESTED.value)
+        val entry = committedRating(mangaId = 1L, source = 10L, url = "/m/1", previousRating = null, newRating = MangaRating.NOT_INTERESTED.value)
             .copy(actionType = EvaluationJournalActionType.NOT_INTERESTED)
         EvaluationModeUndoJournal.record(entry)
 
@@ -115,8 +126,7 @@ class EvaluationModeUndoServiceRestoreTest {
 
     @Test
     fun `undo of a Not-Interested-to-rating transition restores the prior Not Interested state, not an unrated row`() = runTest {
-        seedTaste(mangaId = 1L, source = 10L, url = "/m/1", rating = MangaRating.LOVE.value)
-        val entry = ratingEntry(
+        val entry = committedRating(
             mangaId = 1L,
             source = 10L,
             url = "/m/1",
@@ -133,11 +143,9 @@ class EvaluationModeUndoServiceRestoreTest {
 
     @Test
     fun `undoBulk restores every entry in the group and removes the whole group from the journal`() = runTest {
-        seedTaste(mangaId = 1L, source = 10L, url = "/m/1", rating = 2)
-        seedTaste(mangaId = 2L, source = 10L, url = "/m/2", rating = 2)
         val bulkId = EvaluationJournalEntry.newBulkId()
-        val entry1 = ratingEntry(mangaId = 1L, source = 10L, url = "/m/1", previousRating = 1, newRating = 2).copy(isBulk = true, bulkOperationId = bulkId)
-        val entry2 = ratingEntry(mangaId = 2L, source = 10L, url = "/m/2", previousRating = null, newRating = 2).copy(isBulk = true, bulkOperationId = bulkId)
+        val entry1 = committedRating(mangaId = 1L, source = 10L, url = "/m/1", previousRating = 1, newRating = 2).copy(isBulk = true, bulkOperationId = bulkId)
+        val entry2 = committedRating(mangaId = 2L, source = 10L, url = "/m/2", previousRating = null, newRating = 2).copy(isBulk = true, bulkOperationId = bulkId)
         EvaluationModeUndoJournal.record(entry1)
         EvaluationModeUndoJournal.record(entry2)
 
@@ -163,8 +171,7 @@ class EvaluationModeUndoServiceRestoreTest {
 
     @Test
     fun `a write failure preserves state and does not consume the journal entry, then retry succeeds`() = runTest {
-        seedTaste(mangaId = 1L, source = 10L, url = "/m/1", rating = 2)
-        val entry = ratingEntry(mangaId = 1L, source = 10L, url = "/m/1", previousRating = 1, newRating = 2)
+        val entry = committedRating(mangaId = 1L, source = 10L, url = "/m/1", previousRating = 1, newRating = 2)
         EvaluationModeUndoJournal.record(entry)
         tasteRepository.tasteWriteFailure = IllegalStateException("simulated write failure")
 
@@ -180,7 +187,7 @@ class EvaluationModeUndoServiceRestoreTest {
 
     @Test
     fun `cancellation propagates and does not consume the journal entry`() = runTest {
-        val entry = ratingEntry(mangaId = 1L, source = 10L, url = "/m/1", previousRating = 1, newRating = 2)
+        val entry = committedRating(mangaId = 1L, source = 10L, url = "/m/1", previousRating = 1, newRating = 2)
         EvaluationModeUndoJournal.record(entry)
         tasteRepository.tasteReadFailure = CancellationException("cancelled")
 
@@ -190,13 +197,12 @@ class EvaluationModeUndoServiceRestoreTest {
 
     @Test
     fun `bulk undo restores successes and leaves conflicting entries`() = runTest {
-        seedTaste(mangaId = 1L, source = 10L, url = "/m/1", rating = 2)
-        seedTaste(mangaId = 2L, source = 10L, url = "/m/2", rating = 999)
         val bulkId = EvaluationJournalEntry.newBulkId()
-        val first = ratingEntry(1L, 10L, "/m/1", previousRating = 1, newRating = 2).copy(isBulk = true, bulkOperationId = bulkId)
-        val conflict = ratingEntry(2L, 10L, "/m/2", previousRating = 1, newRating = 2).copy(isBulk = true, bulkOperationId = bulkId)
+        val first = committedRating(1L, 10L, "/m/1", previousRating = 1, newRating = 2).copy(isBulk = true, bulkOperationId = bulkId)
+        val conflict = committedRating(2L, 10L, "/m/2", previousRating = 1, newRating = 2).copy(isBulk = true, bulkOperationId = bulkId)
         EvaluationModeUndoJournal.record(first)
         EvaluationModeUndoJournal.record(conflict)
+        seedTaste(2L, 10L, "/m/2", 999)
 
         val outcome = service.undoBulk(bulkId)
 
