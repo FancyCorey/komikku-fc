@@ -46,12 +46,19 @@ class ActionHistoryEvaluationModeGateAuditTest {
     @Test
     fun `successful Best Version migration history is independent of Evaluation Mode`() {
         val bestVersion = source("src/main/java/exh/recs/bestversion/BestVersionCompareScreenModel.kt")
-        val successBlock = bestVersion
-            .substringAfter("is mihon.domain.migration.usecases.MigrationOutcome.Success")
-            .substringBefore("is mihon.domain.migration.usecases.MigrationOutcome.PartialFailure")
-        assertFalse(successBlock.contains("evaluationMode().get()"))
-        assertTrue(successBlock.contains("MigrationReceiptJournal.record"))
-        assertTrue(successBlock.contains("NonUndoableEventType.MIGRATION_COMPLETED"))
+        val transaction = bestVersion
+            .substringAfter("private suspend fun performMigration(", missingDelimiterValue = "")
+            .substringBefore("private suspend fun ensureConfirmedPairGroup(")
+        assertFalse(transaction.contains("evaluationMode"), "Evaluation Mode must not gate the migration or its history")
+
+        val success = transaction.indexOf("is MigrationOutcome.Success ->")
+        val partialFailure = transaction.indexOf("is MigrationOutcome.PartialFailure ->")
+        assertTrue(success >= 0 && partialFailure > success, "expected separate success and partial-failure outcomes")
+        val successBlock = transaction.substring(success, partialFailure)
+        val event = successBlock.indexOf("NonUndoableEventType.MIGRATION_COMPLETED")
+        val receipt = successBlock.indexOf("MigrationReceiptJournal.record")
+        val publish = successBlock.indexOf("publish(BestVersionMigrationResult.Success(")
+        assertTrue(event >= 0 && receipt > event && publish > receipt, "record the event and receipt before publishing success")
     }
 
     @Test

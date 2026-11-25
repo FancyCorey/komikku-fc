@@ -401,7 +401,17 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
 
         val events = NonUndoableEventJournal.snapshot()
         assertEquals(1, events.size, "exactly one receipt must be recorded, not zero or duplicated")
-        assertEquals(NonUndoableEventType.MIGRATION_COMPLETED, events.first().eventType)
+        val event = events.single()
+        val receipt = MigrationReceiptJournal.snapshot().single()
+        assertEquals(NonUndoableEventType.MIGRATION_COMPLETED, event.eventType)
+        assertEquals(event.id, receipt.id, "the event and recovery receipt must share one correlation id")
+        assertEquals(event.timestamp, receipt.timestamp)
+        assertEquals(origin.id, receipt.originMangaId)
+        assertEquals(origin.source, receipt.originSourceId)
+        assertEquals(target.id, receipt.targetMangaId)
+        assertEquals(target.source, receipt.targetSourceId)
+        assertTrue(!receipt.replace)
+        assertEquals(BestVersionStep.Done, model.state.value.step, "the migration itself must still succeed")
         coVerify(exactly = 1) { migrateMangaUseCase(current = eq(origin), target = eq(target), replace = eq(false), presetFlags = any(), throttleFunc = any()) }
     }
 
