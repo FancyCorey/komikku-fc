@@ -48,21 +48,49 @@ class SourcesToTryRouteContractTest {
     @Test
     fun `suggestion cards keep generic Evaluation Mode labels and complete overflow actions`() {
         val shared = readSource("src/main/java/exh/recs/settings/RecommendationSettingsSharedComponents.kt")
+        val card = shared.substringAfter("internal fun SourceSuggestionItem(", "").substringBefore("\n}")
+        val overflow = card.substringAfter("DropdownMenu(expanded = showMenu,", "")
 
         listOf(
+            "val evaluationModeEnabled = rememberEvaluationModeEnabled()",
+            "text = if (evaluationModeEnabled) {",
             "EvaluationModeFormatter.sourceLabel(suggestion.evaluationSourceKey)",
+            "val repoNameLabel = if (evaluationModeEnabled) {",
             "EvaluationModeFormatter.repoLabel(suggestion.displayRepoName)",
-            "Button(onClick = onInstall, enabled = !isInstalling)",
+            "Button(onClick = onInstall, enabled = installEnabled && !isInstalling)",
+            "if (isInstalling && onCancelInstall != null)",
             "TextButton(onClick = onCancelInstall)",
+            "Icons.Outlined.MoreVert",
+        ).forEach { contract ->
+            assertTrue(card.contains(contract), "suggestion card must retain $contract")
+        }
+        listOf(
             "onDismiss()",
             "onLike()",
             "onDislike()",
             "onMarkQualityPoor()",
             "onMarkQualityExplicit()",
+            "if (isQualityDisliked || isQualityExplicit)",
             "onClearQualityMark()",
-            "Icons.Outlined.MoreVert",
         ).forEach { contract ->
-            assertTrue(shared.contains(contract), "suggestion card must retain $contract")
+            assertTrue(overflow.contains(contract), "suggestion overflow must retain $contract")
+        }
+
+        val route = readSource("src/main/java/exh/recs/settings/RecommendationNonInstalledDiscoverySettingsScreen.kt")
+        val mountedCard = route.substringAfter("SourceSuggestionItem(", "").substringBefore("modifier = Modifier.animateItem()")
+        listOf(
+            "screenModel.installSuggestion(suggestion)",
+            "onCancelInstall = if (state.isBulkInstallingSuggestions)",
+            "screenModel.cancelSuggestionInstall(suggestion)",
+            "installEnabled = !state.isBulkInstallingSuggestions",
+            "screenModel.dismissSuggestion(suggestion)",
+            "if (isSuggestionLiked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.LIKE",
+            "if (isSuggestionDisliked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.DISLIKE",
+            "screenModel.markAvailableSourceQualityPoor(suggestion)",
+            "screenModel.markAvailableSourceQualityExplicit(suggestion)",
+            "screenModel.clearAvailableSourceQualityMark(suggestion)",
+        ).forEach { contract ->
+            assertTrue(mountedCard.contains(contract), "mounted suggestion card must retain $contract")
         }
     }
 }

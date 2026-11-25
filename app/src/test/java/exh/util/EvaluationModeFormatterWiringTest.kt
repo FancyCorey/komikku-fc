@@ -12,10 +12,21 @@ class EvaluationModeFormatterWiringTest {
     fun `for you source actions hide confirmation labels and suggested export filenames`() {
         val source = File("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt").readText()
         assertTrue(source.contains("val hideSourceNamesForExport = rememberEvaluationModeEnabled()"))
-        assertTrue(source.contains("if (hideSourceNamesForExport) \"kmk_recommendations.json\""))
-        assertTrue(source.contains("val displaySourceName = if (rememberEvaluationModeEnabled()) EvaluationModeFormatter.sourceLabel(source.id) else source.name"))
-        assertTrue(source.contains("rec_source_failure_stopped, displaySourceName"))
-        assertTrue(source.contains("newIntent(context, siteUrl, source.id, displaySourceName)"))
+        val sourceExport = source.substringAfter("onLongClickSource = { source ->", "")
+            .substringBefore("selectedManga = selectedManga,")
+        val filename = sourceExport.substringAfter("val filename = if (hideSourceNamesForExport)", "")
+        assertTrue(
+            Regex("""^\s*\{\s*"kmk_recommendations\.json"\s*}""").containsMatchIn(filename),
+            "the Evaluation Mode picker must receive a generic filename",
+        )
+        assertTrue(filename.substringAfter("} else {", "").substringBefore("val launched").contains("source.name.lowercase(Locale.ROOT)"))
+        assertTrue(sourceExport.contains("exportLauncher.launch(filename)"))
+        assertTrue(source.contains("onLongClick = onLongClickSource?.let { handler -> { handler(source) } }"))
+
+        val actions = source.substringAfter("internal fun ForYouSourceFailureActions(", "").substringBefore("\n}")
+        assertTrue(actions.contains("val displaySourceName = if (rememberEvaluationModeEnabled()) EvaluationModeFormatter.sourceLabel(source.id) else source.name"))
+        assertTrue(actions.contains("rec_source_failure_stopped, displaySourceName"))
+        assertTrue(actions.contains("newIntent(context, siteUrl, source.id, displaySourceName)"))
     }
 
     @Test
@@ -33,11 +44,15 @@ class EvaluationModeFormatterWiringTest {
     @Test
     fun `skipped source diagnostics restart with empty display state when name hiding changes`() {
         val source = File("src/main/java/exh/recs/settings/RecommendationDiagnosticsSection.kt").readText()
-        assertTrue(source.contains("rememberEvaluationModeEnabled()"))
-        assertTrue(source.contains("key(hideSourceNames)"))
-        assertTrue(source.contains("produceState(initialValue = emptyList<String>())"))
-        assertTrue(source.contains("val sourceId = fit.sourceId ?: return@mapNotNull null"))
-        assertTrue(source.contains("if (hideSourceNames) exh.util.EvaluationModeFormatter.sourceLabel(sourceId) else fit.sourceName"))
+        val skippedNames = source.substringAfter("internal fun rememberAutoCheckSkippedSourceNames(", "").substringBefore("\n}")
+        assertTrue(skippedNames.contains("val hideSourceNames = exh.util.rememberEvaluationModeEnabled()"))
+        assertTrue(
+            Regex("""key\(hideSourceNames\)\s*\{\s*produceState\(initialValue = emptyList<String>\(\)\)""").containsMatchIn(skippedNames),
+            "toggling name hiding must discard the previous display state",
+        )
+        assertTrue(skippedNames.contains("SourceAutoRecheckPolicy.effectiveSkippedSourceIds("))
+        assertTrue(skippedNames.contains("eligible.filter { it.id in effective }.map { source ->"))
+        assertTrue(skippedNames.contains("if (hideSourceNames) exh.util.EvaluationModeFormatter.sourceLabel(source.id) else source.name"))
     }
 
     @Test
