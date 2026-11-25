@@ -6,6 +6,8 @@ import android.net.Uri
 import eu.kanade.tachiyomi.extension.model.Extension
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -93,6 +95,7 @@ object ExtensionApkExporter {
     sealed interface ExportResult {
         data object Success : ExportResult
         data object SourceFileMissing : ExportResult
+        data object SourceIdentityChanged : ExportResult
         data object WriteFailed : ExportResult
     }
 
@@ -118,19 +121,56 @@ object ExtensionApkExporter {
     // KMK <--
 
     /** Copies one installed extension's raw APK/archive bytes, unchanged, to [destUri]. */
-    suspend fun exportSingle(context: Context, extension: Extension.Installed, destUri: Uri): ExportResult {
-        val sourceFile = resolveSourceFile(context, extension) ?: return ExportResult.SourceFileMissing
-        return withContext(Dispatchers.IO) {
-            try {
-                context.contentResolver.openOutputStream(destUri)?.use { out ->
-                    sourceFile.inputStream().use { it.copyTo(out) }
-                } ?: return@withContext ExportResult.WriteFailed
-                ExportResult.Success
+    suspend fun exportSingle(context: Context, extension: Extension.Installed, destUri: Uri): ExportResult = withContext(Dispatchers.IO) {
+        val sourceFile = resolveSourceFile(context, extension) ?: return@withContext ExportResult.SourceFileMissing
+        val snapshot = try {
+            verifiedSnapshot(context, extension, sourceFile)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return@withContext ExportResult.WriteFailed
+        } ?: return@withContext ExportResult.SourceIdentityChanged
+        try {
+            context.contentResolver.openOutputStream(destUri)?.use { out ->
+                snapshot.inputStream().use { it.copyTo(out) }
+            } ?: return@withContext ExportResult.WriteFailed
+            ExportResult.Success
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ExportResult.WriteFailed
+        } finally {
+            snapshot.delete()
+        }
+    }
+
+    // Verify the same bytes that will be exported even if the installed path is replaced meanwhile.
+    private suspend fun verifiedSnapshot(context: Context, extension: Extension.Installed, source: File): File? {
+        currentCoroutineContext().ensureActive()
+        val snapshot = File.createTempFile("kmk-extension-export-", ".apk", context.cacheDir)
+        var verified = false
+        try {
+            source.inputStream().use { input ->
+                snapshot.outputStream().use { input.copyTo(it) }
+            }
+            currentCoroutineContext().ensureActive()
+            val actual = try {
+                ExtensionLoader.readArchiveIdentity(context, snapshot)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                ExportResult.WriteFailed
+            } catch (_: Exception) {
+                null
             }
+            val selected = ExtensionLoader.ArchiveIdentity(
+                extension.pkgName,
+                extension.versionName,
+                extension.versionCode,
+                extension.signatureHash,
+            )
+            verified = actual == selected
+            return snapshot.takeIf { verified }
+        } finally {
+            if (!verified) snapshot.delete()
         }
     }
 
@@ -140,10 +180,9 @@ object ExtensionApkExporter {
     class NoExtensionsExportableException : Exception("None of the selected extensions could be exported")
 
     /**
-     * Writes every resolvable extension's raw APK/archive bytes plus one non-sensitive
-     * [ExportManifest] into a single zip at [destUri]. Extensions whose source file cannot be
-     * resolved are skipped (reported in [MultiExportSummary.skippedPkgNames]), never failing the
-     * whole export. The manifest never includes cookies, credentials, source preferences,
+     * Writes each verified extension's raw APK/archive bytes plus one non-sensitive
+     * [ExportManifest] into a single zip at [destUri]. Missing or changed extensions are
+     * reported in [MultiExportSummary.skippedPkgNames]. The manifest never includes cookies, credentials, source preferences,
      * ratings, recommendation data, reading history, or backups -- only the non-sensitive
      * identity/version metadata listed in [ManifestEntry].
      */
@@ -154,15 +193,16 @@ object ExtensionApkExporter {
         appVersion: String,
         kmkVersion: String,
     ): Result<MultiExportSummary> = withContext(Dispatchers.IO) {
+        val exportable = mutableListOf<Pair<Extension.Installed, File>>()
         try {
             val skipped = mutableListOf<String>()
-            val exportable = extensions.mapNotNull { ext ->
-                val file = resolveSourceFile(context, ext)
-                if (file == null) {
+            for (ext in extensions) {
+                val source = resolveSourceFile(context, ext)
+                val snapshot = source?.let { verifiedSnapshot(context, ext, it) }
+                if (snapshot == null) {
                     skipped += ext.pkgName
-                    null
                 } else {
-                    ext to file
+                    exportable += ext to snapshot
                 }
             }
             // Corrective pass 2026-08-03 (C1): reject before any destination write when nothing is
@@ -202,6 +242,8 @@ object ExtensionApkExporter {
             throw e
         } catch (e: Exception) {
             Result.failure(e)
+        } finally {
+            exportable.forEach { (_, snapshot) -> snapshot.delete() }
         }
     }
 }

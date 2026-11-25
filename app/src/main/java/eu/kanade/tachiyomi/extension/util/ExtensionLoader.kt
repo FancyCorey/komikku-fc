@@ -77,6 +77,20 @@ internal object ExtensionLoader {
 
     private val privateFiles = PrivateExtensionFileStore()
 
+    internal data class ArchiveIdentity(
+        val packageName: String,
+        val versionName: String,
+        val versionCode: Long,
+        val signatureHash: String,
+    )
+
+    internal fun readArchiveIdentity(context: Context, file: File): ArchiveIdentity? {
+        val info = context.packageManager.getPackageArchiveInfo(file.absolutePath, PACKAGE_FLAGS) ?: return null
+        val versionName = info.versionName ?: return null
+        val signatureHash = getSignatures(info)?.lastOrNull() ?: return null
+        return ArchiveIdentity(info.packageName, versionName, PackageInfoCompat.getLongVersionCode(info), signatureHash)
+    }
+
     fun installPrivateExtensionFile(context: Context, file: File): Boolean = installPrivateExtensionFile(context, file, null)
 
     fun installPrivateExtensionFile(context: Context, file: File, lease: PrivateExtensionFileStore.Lease?): Boolean {
@@ -474,7 +488,7 @@ internal object ExtensionLoader {
      */
     private fun getSignatures(pkgInfo: PackageInfo): List<String>? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val signingInfo = pkgInfo.signingInfo!!
+            val signingInfo = pkgInfo.signingInfo ?: return null
             if (signingInfo.hasMultipleSigners()) {
                 signingInfo.apkContentsSigners
             } else {

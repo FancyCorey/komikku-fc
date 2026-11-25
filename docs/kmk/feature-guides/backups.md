@@ -42,7 +42,7 @@ Keep the backup somewhere you trust. It can reveal your library, ratings, readin
 
 Backup files exclude Google Drive sign-in tokens. Sync has its own choice for including sensitive settings.
 
-If a manual backup fails or the app cannot verify the result after returning from the file picker, the file may be incomplete. If prompted, choose **Keep** to leave it in place or **Remove** to delete that file. Check a kept file before relying on it.
+If a manual backup fails after the app has registered its destination, the file may be incomplete. If prompted, choose **Keep** to leave it in place or **Remove** to delete that file. If the app cannot verify the destination after returning from the file picker, it leaves the file in place. Check a kept file before relying on it.
 
 ## Preferred versions after restoring
 

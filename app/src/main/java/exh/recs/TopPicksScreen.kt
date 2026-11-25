@@ -126,7 +126,16 @@ class TopPicksScreen(
                                             } else {
                                                 screenModel.mangasToExport = state.mangas
                                                 pendingOperationId = operationId
-                                                exportLauncher.launch("kmk_top_picks.json")
+                                                val launched = screenModel.exportCoordinator.launchPicker(
+                                                    operationId = operationId,
+                                                    clearPending = {
+                                                        pendingOperationId = null
+                                                        screenModel.mangasToExport = null
+                                                    },
+                                                ) { exportLauncher.launch("kmk_top_picks.json") }
+                                                if (!launched) {
+                                                    context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed))
+                                                }
                                             }
                                         } else {
                                             scope.launch { withUIContext { context.toast(KMR.strings.rec_bundle_export_empty) } }

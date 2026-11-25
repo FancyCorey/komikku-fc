@@ -287,14 +287,6 @@ object BackupCleanupRecoveryStore {
         isValidSafDocumentUri(uri) && loadRecord() == null && registerUri(operationId, uri)
     }
 
-    internal fun canOfferUnclaimedDocument(uri: Uri): Boolean = synchronized(lock) {
-        isValidSafDocumentUri(uri) && _offer.value?.uri != uri && loadRecord()?.uriString != uri.toString()
-    }
-
-    internal fun removeUnclaimedDocument(context: Context, uri: Uri): Boolean = synchronized(lock) {
-        canOfferUnclaimedDocument(uri) && deleteSafDocument(context, uri)
-    }
-
     /**
      * Converts a reservation into a real, non-null picker `Uri` for [operationId] -- same contract as
      * [SafExportCoordinator.registerUri]. The offer starts as [SafArtifactOutcome.IN_PROGRESS], and

@@ -160,7 +160,7 @@ class SafExportCoordinatorAdoptionSourceAssertionsTest {
             "$screenPath was expected to still be a CreateDocument writer -- update this test if that changed",
         )
         assertTrue(
-            screenSource.contains("BackupCleanupRecoveryStore.registerUri(operationId, uri)"),
+            screenSource.contains("BackupCleanupRecoveryStore.registerPickerUri(operationId, uri)"),
             "$screenPath must register the picker Uri through BackupCleanupRecoveryStore, not a screen/model-scoped coordinator",
         )
         assertTrue(
@@ -277,10 +277,8 @@ class SafExportCoordinatorAdoptionSourceAssertionsTest {
             assertFalse(callback.contains("handleUnregisterableUri("), "$path must preserve an unowned document")
         }
         val backupSource = readSource("src/main/java/eu/kanade/presentation/more/settings/screen/data/CreateBackupScreen.kt")
-        assertTrue(
-            backupSource.contains("handleUnregisterableBackupUri("),
-            "CreateBackupScreen.kt must use the BackupCleanupRecoveryStore-backed fallback, not the coordinator-based one",
-        )
+        assertTrue(backupSource.contains("kmk_backup_picker_unverified"))
+        assertFalse(backupSource.contains("handleUnregisterableBackupUri("))
     }
 
     @Test
