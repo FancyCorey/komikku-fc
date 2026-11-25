@@ -23,7 +23,6 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import exh.recs.evaluation.sourceMatchItems
-import tachiyomi.domain.taste.model.RatedMangaVisibility
 import tachiyomi.domain.taste.model.TagPreference
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -119,13 +118,7 @@ class RecommendationTasteTagsSettingsScreen(
                 LazyColumn(state = lazyListState, contentPadding = listContentPadding, modifier = Modifier.weight(1f)) {
                     // KMK v0.8.14: moved in from the retired For You screen -- see class doc.
                     item(key = "rated_header") {
-                        val visibilityLabel = stringResource(
-                            when (state.ratedMangaVisibility) {
-                                RatedMangaVisibility.HIDE_DISLIKED_ONLY -> KMR.strings.taste_visibility_hide_disliked
-                                RatedMangaVisibility.HIDE_ALL_RATED -> KMR.strings.taste_visibility_hide_all
-                                RatedMangaVisibility.SHOW_ALL_RATED -> KMR.strings.taste_visibility_show_all
-                            },
-                        )
+                        val visibilityLabel = ForYouRatedVisibility.fromPreference(state.ratedMangaVisibility).localizedLabel()
                         val ratedSummary = if (state.minChapterCount > 0) {
                             pluralStringResource(KMR.plurals.rec_settings_summary_ratings_known_manga, count = state.minChapterCount, visibilityLabel, state.minChapterCount)
                         } else {
