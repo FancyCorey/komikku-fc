@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_for_you_rated_visibility_allow_liked_and_loved">Allow liked and loved</string>
+    <string name="kmk_for_you_rated_visibility_search_summary">Allow liked and loved manga or hide all rated manga in For You.</string>
+</resources>

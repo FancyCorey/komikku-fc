@@ -41,13 +41,13 @@ The setting does not guarantee that every suggested manga has the requested numb
 
 ### Use recent reading
 
-**Use recent reading** is on by default. It favors tags from manga you read recently, alongside your saved ratings. Choose a **Recent reading window** from 1 to 30 days (7 by default). How much you read and how recently you read it affect the boost, and in v0.8.25 a tag you rated well and read in the window counts for the larger of its older weight and (half of it plus three times its recent weight), so a little recent reading changes nothing and a lot can lift it. Blocked and disliked tags are not boosted, and manga rated Dislike or Not interested are ignored.
+**Use recent reading** is on by default. It favors tags from manga you read recently, alongside your saved ratings. Choose a **Recent reading window** from 1 to 30 days (7 by default). How much you read and how recently you read it affect the boost, and in v0.8.25 a tag you rated well and read in the window counts for the larger of its older weight and (half of it plus three times its recent weight), so a little recent reading changes nothing and a lot can lift it. Blocked and disliked tags are not boosted. For equal reading activity, Love gives twice the recent-reading boost of Like before the per-tag limit. Unrated reading still counts. Dislike or Not interested on a manga or a confirmed version prevents that work from contributing recent interest.
 
 **Minimum chapters counted** controls how strongly very short manga affect recent-reading suggestions. It ranges from 1 to 50 (3 by default). For example, at 3, reading a one-chapter manga counts as one third of a full read for this calculation, rather than a full read. It does not change your reading progress or hide short manga; **Minimum chapter count** above is the separate filter for that.
 
 ### Control familiar manga and tags
 
-Under **Ratings and known manga**, choose whether to hide disliked manga, hide all rated manga, or show all rated manga. **Hide manga you already know** is a separate switch: it excludes manga you have rated, added to your library, or started reading, including titles remembered from earlier refreshes that you rated, added, or read since then. Showing rated manga does not override that separate switch.
+In 0.9.0, For You always leaves out titles marked **Dislike** or **Not interested**, including their confirmed versions. Under **Ratings and known manga**, choose whether liked and loved titles can reappear or whether to hide all rated titles. **Hide manga you already know** also hides titles you have rated, added to your library, or started reading.
 
 <p align="center"><img src="../visual-guide/v0.8.24/your-taste-tags.png" width="260" alt="Preferred tags shown as neutral placeholders"></p>
 <p align="center"><em>Preferred and blocked tags. Name hiding replaces tag names with placeholders.</em></p>

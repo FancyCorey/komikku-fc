@@ -162,6 +162,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 // KMK v0.8.7: optional one-line state summary under the title (plan section 5.2). Derived from
 // state by the caller (never hardcoded) so it updates automatically whenever the underlying
@@ -269,24 +270,28 @@ internal fun RatedVisibilityContent(
     current: RatedMangaVisibility,
     onSelect: (RatedMangaVisibility) -> Unit,
 ) {
+    val selectedOption = ForYouRatedVisibility.fromPreference(current)
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = MaterialTheme.padding.medium),
     ) {
-        listOf(
-            RatedMangaVisibility.HIDE_DISLIKED_ONLY to KMR.strings.taste_visibility_hide_disliked,
-            RatedMangaVisibility.HIDE_ALL_RATED to KMR.strings.taste_visibility_hide_all,
-            RatedMangaVisibility.SHOW_ALL_RATED to KMR.strings.taste_visibility_show_all,
-        ).forEach { (option, labelRes) ->
+        ForYouRatedVisibility.entries.forEach { option ->
             FilterChip(
-                selected = current == option,
-                onClick = { onSelect(option) },
-                label = { Text(stringResource(labelRes)) },
+                selected = selectedOption == option,
+                onClick = { option.preferenceChange(current)?.let(onSelect) },
+                label = { Text(option.localizedLabel()) },
             )
         }
     }
+}
+
+@Composable
+internal fun ForYouRatedVisibility.localizedLabel(): String = when (this) {
+    ForYouRatedVisibility.ALLOW_LIKED_AND_LOVED ->
+        androidStringResource(R.string.kmk_for_you_rated_visibility_allow_liked_and_loved)
+    ForYouRatedVisibility.HIDE_ALL_RATED -> stringResource(KMR.strings.taste_visibility_hide_all)
 }
 
 // KMK --> EC-04 2026-09-01: configurable discovery-effort policy. Same FlowRow-of-FilterChip

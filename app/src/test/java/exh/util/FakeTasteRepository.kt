@@ -146,6 +146,9 @@ class FakeTasteRepository : TasteRepository {
     override suspend fun getCrossSourceMangaLinkBySourceUrl(source: Long, url: String): CrossSourceMangaLink? =
         links[source to url]
 
+    override fun getAllCrossSourceMangaLinksAsFlow(): Flow<List<CrossSourceMangaLink>> =
+        kotlinx.coroutines.flow.flow { emit(getAllCrossSourceMangaLinks()) }
+
     override suspend fun getAllCrossSourceMangaLinks(): List<CrossSourceMangaLink> = links.values.toList()
 
     override suspend fun upsertCrossSourceMangaLinks(links: List<CrossSourceMangaLink>) {
@@ -197,6 +200,9 @@ class FakeTasteRepository : TasteRepository {
 
     override suspend fun getCrossSourceIdentityDecision(pair: CrossSourceIdentityPair): CrossSourceIdentityDecision? =
         identityDecisions[CrossSourceIdentityDecisionPolicy.canonicalPair(pair.left, pair.right)]
+
+    override fun getAllCrossSourceIdentityDecisionsAsFlow(): Flow<List<CrossSourceIdentityDecision>> =
+        kotlinx.coroutines.flow.flow { emit(getAllCrossSourceIdentityDecisions()) }
 
     override suspend fun getAllCrossSourceIdentityDecisions(): List<CrossSourceIdentityDecision> =
         identityDecisions.values.toList()

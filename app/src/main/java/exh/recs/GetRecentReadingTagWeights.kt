@@ -1,6 +1,7 @@
 package exh.recs
 
 import eu.kanade.domain.source.service.SourcePreferences
+import exh.recs.matching.ConfirmedGroupTasteRatingPolicy
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
@@ -11,6 +12,7 @@ import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.GetMangaTaste
 import tachiyomi.domain.taste.model.MangaRating
+import tachiyomi.domain.taste.model.MangaTaste
 import tachiyomi.domain.taste.model.TasteProfile
 import tachiyomi.domain.taste.model.normalizeTag
 
@@ -21,7 +23,7 @@ import tachiyomi.domain.taste.model.normalizeTag
  *
  * Rules (see [RecentReadingPolicy] for the numbers):
  *  - Off when "Use recent reading" is off; fails open to no recent weights on any non-cancellation error.
- *  - Titles rated Dislike or Not interested are not counted as recent interest.
+ *  - Love and Like amplify recent interest. A negative rating on the title or a confirmed version vetoes it.
  *  - A confirmed linked group counts once: the strongest member represents it (no summing across versions).
  *  - A tag group with any explicit negative tag preference (Dislike or Block) receives no recent weight, so the
  *    person's direct controls always win; Block remains a hard rejection in the scorer.
@@ -40,7 +42,7 @@ class GetRecentReadingTagWeights(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
-    private data class Entry(val groupKey: String, val strength: Double, val genres: List<String>)
+    private data class Entry(val groupKey: Pair<Long, String>, val strength: Double, val genres: List<String>)
 
     /**
      * @param profile the long-term profile; its explicit tag preferences and blocked groups decide which groups
@@ -72,13 +74,13 @@ class GetRecentReadingTagWeights(
         )
         if (activity.isEmpty()) return emptyMap()
 
-        val excludedMangaIds = getMangaTaste.awaitAll()
-            .filter { it.rating == MangaRating.DISLIKE.value || it.rating == MangaRating.NOT_INTERESTED.value }
-            .map { it.mangaId }
-            .toSet()
+        val ratings = getMangaTaste.awaitAll()
+        val ratingsById = ratings.associateBy { it.mangaId }
+        val ratingsByKey = ratings.associateBy { it.source to it.url }
 
         val entries = activity.mapNotNull { row ->
-            if (row.mangaId in excludedMangaIds) return@mapNotNull null
+            val directRating = ratingsById[row.mangaId]
+            if (directRating != null && directRating.rating < 0) return@mapNotNull null
             val strength = RecentReadingPolicy.strength(row, windowDays, minChapters, now)
             if (strength <= 0.0) return@mapNotNull null
             val manga = try {
@@ -90,7 +92,7 @@ class GetRecentReadingTagWeights(
             }
             val genres = manga.genre.orEmpty()
             if (genres.isEmpty()) return@mapNotNull null
-            Entry(groupKey = identityKey(manga), strength = strength, genres = genres)
+            ratedEntry(manga, strength, genres, directRating, ratingsByKey)
         }
         if (entries.isEmpty()) return emptyMap()
 
@@ -114,16 +116,30 @@ class GetRecentReadingTagWeights(
             .filterValues { it > 0.0 }
     }
 
-    /** Confirmed siblings share one key; an unlinked or unconfirmed manga is its own group. */
-    private suspend fun identityKey(manga: Manga): String {
+    private suspend fun ratedEntry(
+        manga: Manga,
+        strength: Double,
+        genres: List<String>,
+        directRating: MangaTaste?,
+        ratingsByKey: Map<Pair<Long, String>, MangaTaste>,
+    ): Entry? {
+        val origin = manga.source to manga.url
         val link = getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url)
-            ?: return "manga:${manga.id}"
-        val confirmed = identityAuthorizationResolver.confirmedGroupMembers(
-            originSource = manga.source,
-            originUrl = manga.url,
-            members = getCrossSourceMangaLinks.awaitByGroupId(link.groupId),
-        )
-        return if (confirmed.size > 1) "group:${link.groupId}" else "manga:${manga.id}"
+        val confirmed = link?.let {
+            identityAuthorizationResolver.confirmedGroupMembers(
+                originSource = manga.source,
+                originUrl = manga.url,
+                members = getCrossSourceMangaLinks.awaitByGroupId(it.groupId),
+            )
+        }.orEmpty()
+        val memberKeys = confirmed.map { it.source to it.url }
+        val memberRatings = memberKeys.mapNotNull(ratingsByKey::get)
+        val own = directRating ?: ratingsByKey[origin]
+        if ((own != null && own.rating < 0) || memberRatings.any { it.rating < 0 }) return null
+
+        val rating = own?.let { MangaRating.fromValue(it.rating) } ?: ConfirmedGroupTasteRatingPolicy.effectiveRating(memberRatings)
+        val key = memberKeys.minWithOrNull(compareBy<Pair<Long, String>> { it.first }.thenBy { it.second }) ?: origin
+        return Entry(key, strength * RecentReadingPolicy.ratingMultiplier(rating), genres)
     }
 }
 // KMK <--

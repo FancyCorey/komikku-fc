@@ -60,6 +60,10 @@ internal data class ForYouBrowseRestrictionContext private constructor(
 ) {
     fun allows(manga: Manga): Boolean = !isInvalid && restrictions?.allows(manga) != false
 
+    /** A restored For You visit uses current taste choices instead of the captured URL snapshot. */
+    fun withLiveTasteExclusions(): ForYouBrowseRestrictionContext =
+        copy(restrictions = restrictions?.copy(hiddenUrls = emptySet()))
+
     companion object {
         fun decode(json: String?): ForYouBrowseRestrictionContext {
             if (json == null) return ForYouBrowseRestrictionContext(restrictions = null, isInvalid = false)

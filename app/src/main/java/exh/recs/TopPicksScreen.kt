@@ -68,7 +68,17 @@ class TopPicksScreen(
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val screenModel = rememberScreenModel { TopPicksScreenModel(mangaIds) }
-        val state by screenModel.state.collectAsState()
+        val rawState by screenModel.state.collectAsState()
+        val (exclusionRead, retryExclusions) = rememberForYouCandidateExclusions()
+        val exclusions = exclusionRead.keys
+        val state = remember(rawState, exclusions) {
+            rawState.copy(
+                mangas = exclusions?.let { keys ->
+                    rawState.mangas.filterNot { MangaTasteKey(it.source, it.url) in keys }
+                }.orEmpty(),
+                isLoading = rawState.isLoading || exclusions == null,
+            )
+        }
 
         // KMK --> v0.7.5: export Top Picks as JSON bundle
         // input snapshotted at the moment the
@@ -150,6 +160,7 @@ class TopPicksScreen(
             },
         ) { contentPadding ->
             when {
+                exclusions == null -> ForYouExclusionStatus(exclusionRead, retryExclusions, Modifier.padding(contentPadding))
                 state.isLoading -> Box(
                     modifier = Modifier.fillMaxSize().padding(contentPadding),
                     contentAlignment = Alignment.Center,

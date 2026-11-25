@@ -40,6 +40,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.UpIcon
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.R
 import exh.recs.evaluation.SourceEvaluationScreen
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -47,6 +48,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 // KMK v0.8.9 -->
 /**
@@ -384,9 +386,9 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
         RecommendationSettingsSearchIndex.Entry(
             key = "taste_filters_rated_visibility",
             title = stringResource(KMR.strings.rec_settings_ratings_known_manga_header),
-            summary = stringResource(KMR.strings.taste_visibility_hide_disliked),
+            summary = androidStringResource(R.string.kmk_for_you_rated_visibility_search_summary),
             category = tasteFilters,
-            synonyms = listOf("rated manga visibility", "hide disliked", "hide all rated", "show all rated"),
+            synonyms = listOf("rated manga visibility", "hide disliked", "hide all rated", "liked and loved"),
             destination = RecommendationTasteTagsSettingsScreen(anchor = "rated_content"),
             anchor = "rated_content",
         ),

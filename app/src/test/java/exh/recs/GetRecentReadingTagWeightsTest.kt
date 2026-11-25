@@ -56,6 +56,7 @@ class GetRecentReadingTagWeightsTest {
         links: Map<Manga, CrossSourceMangaLink> = emptyMap(),
         groupMembers: Map<String, List<CrossSourceMangaLink>> = emptyMap(),
         repositoryFailure: Throwable? = null,
+        confirmedByOrigin: Map<Pair<Long, String>, List<CrossSourceMangaLink>> = emptyMap(),
     ): Fixture {
         val repository = mockk<RecentReadingRepository>()
         if (repositoryFailure != null) {
@@ -72,7 +73,9 @@ class GetRecentReadingTagWeightsTest {
         links.forEach { (m, link) -> coEvery { getLinks.awaitBySourceUrl(m.source, m.url) } returns link }
         groupMembers.forEach { (groupId, members) -> coEvery { getLinks.awaitByGroupId(groupId) } returns members }
         val resolver = mockk<CrossSourceIdentityAuthorizationResolver>()
-        coEvery { resolver.confirmedGroupMembers(any(), any(), any()) } answers { thirdArg() }
+        coEvery { resolver.confirmedGroupMembers(any(), any(), any()) } answers {
+            confirmedByOrigin[firstArg<Long>() to secondArg<String>()] ?: thirdArg()
+        }
         val preferences = SourcePreferences(FakePreferenceStore())
         val interactor = GetRecentReadingTagWeights(
             recentReadingRepository = repository,
@@ -164,6 +167,65 @@ class GetRecentReadingTagWeightsTest {
         val weights = f.interactor.await(TasteProfile.EMPTY, emptyMap())
 
         assertEquals(setOf(key("Action")), weights.keys, "only the Liked manga counts")
+    }
+
+    @Test
+    fun `equally recent readings rank suggestions from Love above Like above unrated`() = runTest {
+        val seeds = listOf(manga(1, genres = listOf("Drama")), manga(2, genres = listOf("Action")), manga(3, genres = listOf("Fantasy")))
+        val fixture = fixture(
+            activities = seeds.map { activity(it.id, read = 4, total = 20, days = 1) },
+            mangas = seeds,
+            tastes = listOf(taste(1, MangaRating.LOVE), taste(2, MangaRating.LIKE)),
+        )
+        val weights = fixture.interactor.await(TasteProfile.EMPTY, emptyMap())
+        assertEquals(2.0 * weights.getValue(key("Action")), weights.getValue(key("Drama")), 0.0001)
+        assertTrue(weights.getValue(key("Action")) > weights.getValue(key("Fantasy")))
+        val candidates = seeds.reversed().map { manga(it.id + 10, genres = it.genre.orEmpty()) }
+        val ranked = PersonalRecommendationScorer.rankCandidates(
+            candidates, TasteProfile.EMPTY.copy(recentTagWeights = weights), emptyMap(), limit = 3,
+        )
+        assertEquals(listOf(11L, 12L, 13L), ranked.map { it.manga.id })
+    }
+
+    @Test
+    fun `a negative confirmed sibling vetoes recent interest even when that sibling was not read`() = runTest {
+        val read = manga(1, genres = listOf("Drama"))
+        val independent = manga(3, genres = listOf("Drama", "Action"))
+        val source = CrossSourceMangaLink(1L, "/m1", "group", "sample", 0L, 0L)
+        val sibling = source.copy(source = 2L, url = "/m2")
+        for (negative in listOf(MangaRating.DISLIKE, MangaRating.NOT_INTERESTED)) {
+            val f = fixture(
+                activities = listOf(activity(1), activity(3)),
+                mangas = listOf(read, independent),
+                tastes = listOf(taste(1, MangaRating.LOVE), taste(2, negative).copy(source = 2L)),
+                links = mapOf(read to source),
+                groupMembers = mapOf("group" to listOf(source, sibling)),
+            )
+            val weights = f.interactor.await(TasteProfile.EMPTY, emptyMap())
+            assertTrue(weights.getValue(key("Action")) > 0)
+            assertEquals(weights.getValue(key("Action")), weights.getValue(key("Drama")), 0.0)
+        }
+    }
+
+    @Test
+    fun `only a confirmed version supplies a missing rating and a legacy sibling cannot veto it`() = runTest {
+        val read = manga(1, genres = listOf("Action"))
+        val origin = CrossSourceMangaLink(1L, "/m1", "G", "Shared title", 0L, 0L)
+        val loved = origin.copy(source = 2L, url = "/m2")
+        val legacy = origin.copy(source = 3L, url = "/m3")
+        val activity = activity(1, read = 4, days = 1)
+        val f = fixture(
+            activities = listOf(activity),
+            mangas = listOf(read),
+            tastes = listOf(taste(2, MangaRating.LOVE).copy(source = 2L), taste(3, MangaRating.DISLIKE).copy(source = 3L)),
+            links = mapOf(read to origin),
+            groupMembers = mapOf("G" to listOf(origin, loved, legacy)),
+            confirmedByOrigin = mapOf((origin.source to origin.url) to listOf(origin, loved)),
+        )
+        val directLove = fixture(listOf(activity), listOf(read), tastes = listOf(taste(1, MangaRating.LOVE)))
+        val weights = f.interactor.await(TasteProfile.EMPTY, emptyMap())
+        assertTrue(weights.getValue(key("Action")) > 0)
+        assertEquals(directLove.interactor.await(TasteProfile.EMPTY, emptyMap()), weights)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package exh.recs
 
 import tachiyomi.domain.history.model.RecentReadingActivity
+import tachiyomi.domain.taste.model.MangaRating
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
@@ -86,6 +87,14 @@ internal object RecentReadingPolicy {
         }
 
         return round3(fraction * spread * recency)
+    }
+
+    /** Relative to the existing unrated signal. The total per-tag cap still applies. */
+    fun ratingMultiplier(rating: MangaRating?): Double = when (rating) {
+        MangaRating.LOVE -> 2.5
+        MangaRating.LIKE -> 1.25
+        MangaRating.DISLIKE, MangaRating.NOT_INTERESTED -> 0.0
+        null -> 1.0
     }
 
     /** The per-tag weight one manga of the given [strength] adds to each of its tag groups. */

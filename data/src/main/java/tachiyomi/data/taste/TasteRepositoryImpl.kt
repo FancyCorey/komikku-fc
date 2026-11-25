@@ -267,6 +267,9 @@ class TasteRepositoryImpl(
         }
     }
 
+    override fun getAllCrossSourceMangaLinksAsFlow(): Flow<List<CrossSourceMangaLink>> =
+        handler.subscribeToList { manga_cross_source_linkQueries.getAll(crossSourceMangaLinkMapper) }
+
     override suspend fun upsertCrossSourceMangaLinks(links: List<CrossSourceMangaLink>) {
         handler.await(inTransaction = true) {
             for (link in links) {
@@ -396,6 +399,9 @@ class TasteRepositoryImpl(
             manga_cross_source_identity_decisionQueries.getAll(crossSourceIdentityDecisionMapper)
         }
     }
+
+    override fun getAllCrossSourceIdentityDecisionsAsFlow(): Flow<List<CrossSourceIdentityDecision>> =
+        handler.subscribeToList { manga_cross_source_identity_decisionQueries.getAll(crossSourceIdentityDecisionMapper) }
 
     override suspend fun upsertCrossSourceIdentityDecisions(decisions: List<CrossSourceIdentityDecision>) {
         require(decisions.size <= CrossSourceIdentityDecisionPolicy.MAX_TRANSFER_ROWS)

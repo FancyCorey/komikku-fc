@@ -712,8 +712,10 @@ class BrowsePersonalRecommendationsScreenModel(
      * function is fire-and-forget from the Tab's perspective and launches its own
      * [screenModelScope]-owned write, so a slow write can never block composition.
      */
-    fun recordVisibleExposure() {
-        val state = mutableState.value
+    fun recordVisibleExposure() = recordVisibleExposure(mutableState.value)
+
+    internal fun recordVisibleExposure(state: State) {
+        if (state.resultGeneration != mutableState.value.resultGeneration) return
         val generation = state.resultGeneration
         val shouldRecord = RecommendationExposureCapturePolicy.shouldRecord(
             isLoading = state.isLoading,
@@ -1013,7 +1015,11 @@ class BrowsePersonalRecommendationsScreenModel(
         val queryKey = topTags.sorted().joinToString(",")
 
         val tasteByKey = allTastes.associate { MangaTasteKey(it.source, it.url) to it }
-        val visibility = sourcePreferences.recommendationRatedMangaVisibility().get()
+        // Legacy Show all rated still allows Love and Like. Negative choices are always excluded from For You.
+        val visibility = when (val savedVisibility = sourcePreferences.recommendationRatedMangaVisibility().get()) {
+            RatedMangaVisibility.SHOW_ALL_RATED -> RatedMangaVisibility.HIDE_DISLIKED_ONLY
+            else -> savedVisibility
+        }
         val fallbackQuery = topTags.take(3).joinToString(" ")
 
         // KMK F2-03 corrective slice B: reuses the request-reserved resultGeneration (rather than

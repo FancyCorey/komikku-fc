@@ -52,6 +52,7 @@ object KmkRecsReleaseNotes {
         ##### Improve
 
         - **Track locally:** If a manga joins a group but tracking setup fails, retry just that manga from its row.
+        - **Ratings and recent reading:** Reading a manga you love gives its tags a stronger boost than reading one you like. Titles marked Dislike or Not interested and their confirmed versions stay out of For You and Top Picks, and add no recent interest.
         - **For You:** When sources fail, you can see what happened and retry them. Leaving Arrange sources updates the feed when your source choices changed. Clear focus keeps your saved chapter minimum.
         - **Reader presets:** Saving with an existing name now asks before replacing settings used by other series.
         - **Downloads:** The queue tells you how many chapters it added and explains when none qualify. Its headings follow Hide technical names in screenshots.
