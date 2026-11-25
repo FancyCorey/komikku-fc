@@ -41,10 +41,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapMerge
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformLatest
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import logcat.LogPriority
@@ -105,6 +103,7 @@ class Downloader(
      */
     private val _queueState = MutableStateFlow<List<Download>>(emptyList())
     val queueState = _queueState.asStateFlow()
+    private val queueLock = Any()
 
     /**
      * Notifier for the downloader state and progress.
@@ -304,56 +303,52 @@ class Downloader(
      * @param chapters the list of chapters to download.
      * @param autoStart whether to start the downloader after enqueing the chapters.
      */
-    fun queueChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean) {
-        if (chapters.isEmpty()) return
+    internal fun queueChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean): DownloadEnqueueResult {
+        if (chapters.isEmpty()) return DownloadEnqueueResult()
 
-        val source = sourceManager.get(manga.source) as? HttpSource ?: return
+        val source = sourceManager.get(manga.source) as? HttpSource
+        if (source == null || source.id == MERGED_SOURCE_ID) {
+            return DownloadEnqueueResult(requested = chapters.size, unavailable = chapters.size)
+        }
 
-        // KMK -->
-        if (source.id == MERGED_SOURCE_ID) return
-        // KMK <--
-
-        val wasEmpty = queueState.value.isEmpty()
         val chaptersToQueue = chapters.asSequence()
+            .distinctBy { it.id }
             // Filter out those already downloaded.
             .filter {
                 provider.findChapterDir(it.name, it.scanlator, it.url, /* SY --> */ manga.ogTitle /* SY <-- */, source) == null
             }
             // Add chapters to queue from the start.
             .sortedByDescending { it.sourceOrder }
-            // Filter out those already enqueued.
-            .filter { chapter -> queueState.value.none { it.chapter.id == chapter.id } }
             // Create a download for each one.
             .map { Download(source, manga, it) }
             .toList()
 
-        if (chaptersToQueue.isNotEmpty()) {
-            addAllToQueue(chaptersToQueue)
+        val (added, wasEmpty) = addAllToQueue(chaptersToQueue)
 
-            // Start downloader if needed
-            if (autoStart && wasEmpty) {
-                val queuedDownloads = queueState.value.count { it.source !is UnmeteredSource }
-                val maxDownloadsFromSource = queueState.value
-                    .groupBy { it.source }
-                    .filterKeys { it !is UnmeteredSource }
-                    .maxOfOrNull { it.value.size }
-                    ?: 0
-                if (
-                    queuedDownloads > DOWNLOADS_QUEUED_WARNING_THRESHOLD ||
-                    maxDownloadsFromSource > CHAPTERS_PER_SOURCE_QUEUE_WARNING_THRESHOLD
-                ) {
-                    notifier.onWarning(
-                        context.stringResource(
-                            MR.strings.download_queue_size_warning,
-                            context.stringResource(MR.strings.app_name),
-                        ),
-                        WARNING_NOTIF_TIMEOUT_MS,
-                        NotificationHandler.openUrl(context, LibraryUpdateNotifier.HELP_WARNING_URL),
-                    )
-                }
-                DownloadJob.start(context)
+        // Start downloader if needed
+        if (added > 0 && autoStart && wasEmpty) {
+            val queuedDownloads = queueState.value.count { it.source !is UnmeteredSource }
+            val maxDownloadsFromSource = queueState.value
+                .groupBy { it.source }
+                .filterKeys { it !is UnmeteredSource }
+                .maxOfOrNull { it.value.size }
+                ?: 0
+            if (
+                queuedDownloads > DOWNLOADS_QUEUED_WARNING_THRESHOLD ||
+                maxDownloadsFromSource > CHAPTERS_PER_SOURCE_QUEUE_WARNING_THRESHOLD
+            ) {
+                notifier.onWarning(
+                    context.stringResource(
+                        MR.strings.download_queue_size_warning,
+                        context.stringResource(MR.strings.app_name),
+                    ),
+                    WARNING_NOTIF_TIMEOUT_MS,
+                    NotificationHandler.openUrl(context, LibraryUpdateNotifier.HELP_WARNING_URL),
+                )
             }
+            DownloadJob.start(context)
         }
+        return DownloadEnqueueResult(requested = chapters.size, queued = added)
     }
 
     /**
@@ -721,28 +716,33 @@ class Downloader(
         return queueState.value.none { it.status.value <= Download.State.DOWNLOADING.value }
     }
 
-    private fun addAllToQueue(downloads: List<Download>) {
-        _queueState.update {
-            downloads.forEach { download ->
+    private fun addAllToQueue(downloads: List<Download>): Pair<Int, Boolean> =
+        synchronized(queueLock) {
+            val previous = _queueState.value
+            val additions = newQueueEntries(previous, downloads)
+            additions.forEach { download ->
                 download.status = Download.State.QUEUE
             }
-            store.addAll(downloads)
-            it + downloads
+            if (additions.isNotEmpty()) {
+                store.addAll(additions)
+                _queueState.value = previous + additions
+            }
+            additions.size to previous.isEmpty()
         }
-    }
 
     private fun removeFromQueue(download: Download) {
-        _queueState.update {
+        synchronized(queueLock) {
             store.remove(download)
             if (download.status == Download.State.DOWNLOADING || download.status == Download.State.QUEUE) {
                 download.status = Download.State.NOT_DOWNLOADED
             }
-            it - download
+            _queueState.value -= download
         }
     }
 
     private inline fun removeFromQueueIf(predicate: (Download) -> Boolean) {
-        val previous = _queueState.getAndUpdate { queue ->
+        val removed = synchronized(queueLock) {
+            val queue = _queueState.value
             val downloads = queue.filter { predicate(it) }
             store.removeAll(downloads)
             downloads.forEach { download ->
@@ -750,9 +750,10 @@ class Downloader(
                     download.status = Download.State.NOT_DOWNLOADED
                 }
             }
-            queue - downloads.toSet()
+            _queueState.value = queue - downloads.toSet()
+            downloads
         }
-        discardRemovedWork(previous.filter { predicate(it) }.map { it.chapter.id })
+        discardRemovedWork(removed.map { it.chapter.id })
     }
 
     private fun discardRemovedWork(chapterIds: List<Long>) {
@@ -775,14 +776,16 @@ class Downloader(
     }
 
     private fun internalClearQueue(): List<Download> =
-        _queueState.getAndUpdate {
-            it.forEach { download ->
+        synchronized(queueLock) {
+            val previous = _queueState.value
+            previous.forEach { download ->
                 if (download.status == Download.State.DOWNLOADING || download.status == Download.State.QUEUE) {
                     download.status = Download.State.NOT_DOWNLOADED
                 }
             }
             store.clear()
-            emptyList()
+            _queueState.value = emptyList()
+            previous
         }
 
     fun updateQueue(downloads: List<Download>) {
@@ -795,7 +798,8 @@ class Downloader(
         }
 
         pause()
-        val previous = _queueState.getAndUpdate { queue ->
+        val previous = synchronized(queueLock) {
+            val queue = _queueState.value
             queue.filterNot { it in downloads }.forEach { download ->
                 if (download.status == Download.State.DOWNLOADING || download.status == Download.State.QUEUE) {
                     download.status = Download.State.NOT_DOWNLOADED
@@ -804,7 +808,8 @@ class Downloader(
             store.clear()
             downloads.forEach { download -> download.status = Download.State.QUEUE }
             store.addAll(downloads)
-            downloads
+            _queueState.value = downloads
+            queue
         }
         val retained = downloads.map { it.chapter.id }.toSet()
         discardRemovedWork(previous.map { it.chapter.id }.filterNot(retained::contains))
@@ -820,6 +825,12 @@ class Downloader(
         const val CHAPTERS_PER_SOURCE_QUEUE_WARNING_THRESHOLD = 15
         private const val DOWNLOADS_QUEUED_WARNING_THRESHOLD = 30
     }
+}
+
+/** Call within the queue mutation lock so another enqueue cannot claim the same chapter. */
+internal fun newQueueEntries(current: List<Download>, candidates: List<Download>): List<Download> {
+    val queuedIds = current.mapTo(HashSet()) { it.chapter.id }
+    return candidates.filter { queuedIds.add(it.chapter.id) }
 }
 
 // Arbitrary minimum required space to start a download: 200 MB

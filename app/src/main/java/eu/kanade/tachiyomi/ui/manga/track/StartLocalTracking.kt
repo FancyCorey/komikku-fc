@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.manga.track
 
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress
 import eu.kanade.domain.track.interactor.SyncLocalTrackingFromExternal
 import eu.kanade.domain.track.model.LocalTrackingActionPolicy
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
@@ -9,6 +10,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.all.MergedSource
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
+import exh.recs.matching.GroupTrackingMembershipCoordinator
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -46,6 +48,13 @@ class StartLocalTracking(
     private val trackerManager: TrackerManager = Injekt.get(),
     private val sourceManager: SourceManager = Injekt.get(),
     private val syncLocalTrackingFromExternal: SyncLocalTrackingFromExternal = Injekt.get(),
+    private val batchProgressReplay: suspend (Manga, suspend () -> Boolean) -> Boolean = { manga, current ->
+        Injekt.get<RecordLocalTrackedChapterProgress>().synchronizeForCurrentMembership(
+            listOf(manga),
+            allowCrossSource = sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get(),
+            isCurrentLocked = current,
+        )
+    },
 ) {
     /** The status a new record starts with, from reading history and the source's status. */
     suspend fun inferStatus(manga: Manga): LocalTrackedWorkStatus {
@@ -90,16 +99,7 @@ class StartLocalTracking(
         // versions. Reading one version must not lose progress when tracking another.
         // KMK v0.8.24: chapters marked read further than anything with reading history (marked by hand, restored
         // or synced) count too; see LocalTrackingHistoryProgressPolicy.seed.
-        val seed = LocalTrackingHistoryProgressPolicy.seed(
-            targets.map { target ->
-                LocalTrackingHistoryProgressPolicy.VersionProgress(
-                    version = target,
-                    history = getHistory.await(target.id),
-                    chapters = getChaptersByMangaId.await(target.id),
-                )
-            },
-            now = now,
-        )
+        val seed = seed(targets, now)
         var sharedWorkId = localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url)
         var sharedWorkInitialized = false
         for (target in targets) {
@@ -119,44 +119,10 @@ class StartLocalTracking(
                     ),
                 )
             } else if (!sharedWorkInitialized) {
-                // KMK v0.8.24: the source is the version the chapter was read on (it was the loop target before)
-                val seedSource = seed?.version?.source
-                val seedChapter = seed?.chapter
-                val seedProgressAt = seed?.progressAt
-                localTrackerRepository.upsertWork(
-                    LocalTrackedWork(
-                        id = workId,
-                        title = target.title,
-                        normalizedTitle = target.title.trim().lowercase(),
-                        status = status,
-                        lastChapterSource = seedChapter?.let { seedSource },
-                        lastChapterNumber = seedChapter
-                            ?.takeIf { it.isRecognizedNumber }
-                            ?.chapterNumber,
-                        lastChapterUrl = seedChapter?.url,
-                        lastChapterLabel = seedChapter?.name,
-                        lastProgressAt = seedChapter?.let { seedProgressAt },
-                        startDate = seed?.firstReadAt
-                            ?: now.takeIf { status != LocalTrackedWorkStatus.PLANNED },
-                        finishDate = LocalTrackingActionPolicy.finishDateForStatus(status, now),
-                        createdAt = now,
-                        updatedAt = now,
-                    ),
-                )
+                localTrackerRepository.upsertWork(newWork(target, workId, status, seed, now))
                 sharedWorkInitialized = true
             }
-            localTrackerRepository.upsertSource(
-                LocalTrackedWorkSource(
-                    workId = workId,
-                    source = target.source,
-                    url = target.url,
-                    title = target.title,
-                    confidence = 100,
-                    confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED,
-                    createdAt = existingWork?.createdAt ?: now,
-                    updatedAt = now,
-                ),
-            )
+            localTrackerRepository.upsertSource(sourceFor(target, workId, existingWork?.createdAt ?: now, now))
         }
         return targets
     }
@@ -169,10 +135,128 @@ class StartLocalTracking(
 
     suspend fun start(manga: Manga, status: LocalTrackedWorkStatus) {
         val targets = create(manga, status)
-        getTracks.await(manga.id).toLocalTrackItems(manga.id, manga.source, trackerManager, sourceManager).forEach { item ->
+        importCachedTracks(manga)
+        finish(manga, targets)
+    }
+
+    class BatchSetup {
+        internal val workId = UUID.randomUUID().toString()
+        internal val importedTrackers = mutableSetOf<Long>()
+    }
+
+    enum class BatchSetupResult { NEEDS_STATUS, MEMBERSHIP_CHANGED, COMPLETE }
+
+    /** Retry missing local writes while preserving work and source rows that already exist. */
+    suspend fun completeBatchSetup(
+        manga: Manga,
+        status: LocalTrackedWorkStatus?,
+        setup: BatchSetup,
+        isCurrentLocked: suspend () -> Boolean,
+    ): BatchSetupResult {
+        var ownsWork = false
+        val saved = GroupTrackingMembershipCoordinator.withMembershipLock {
+            if (!isCurrentLocked()) return@withMembershipLock BatchSetupResult.MEMBERSHIP_CHANGED
+            val targets = if (sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
+                confirmedMangaGroupTargets.await(manga)
+            } else {
+                listOf(manga)
+            }
+            val current = targets.associateWith { localTrackerRepository.getWorkIdBySourceUrl(it.source, it.url) }
+            val existing = current.values.filterNotNull().distinct().mapNotNull { localTrackerRepository.getWork(it) }
+            val created = existing.isEmpty()
+            val work = existing.firstOrNull { it.id == current[manga] }
+                ?: existing.minWithOrNull(compareBy<LocalTrackedWork> { it.createdAt }.thenBy { it.id })
+                ?: run {
+                    if (status == null) return@withMembershipLock BatchSetupResult.NEEDS_STATUS
+                    val now = System.currentTimeMillis()
+                    val newWork = newWork(manga, setup.workId, status, seed(targets, now), now)
+                    // Save the work and its first source together so retry cannot strand a new work.
+                    localTrackerRepository.migrateSourceRelationship(
+                        sourceFor(manga, newWork.id, now, now),
+                        progress = null,
+                        work = newWork,
+                    )
+                    newWork
+                }
+            ownsWork = work.id == setup.workId
+            val now = System.currentTimeMillis()
+            for ((target, workId) in current) {
+                if (workId != null || (target == manga && created)) continue
+                localTrackerRepository.upsertSource(sourceFor(target, work.id, work.createdAt, now))
+            }
+            BatchSetupResult.COMPLETE
+        }
+        if (saved != BatchSetupResult.COMPLETE) return saved
+        if (ownsWork) {
+            for (item in cachedTrackItems(manga)) {
+                val track = item.track ?: continue
+                if (track.trackerId in setup.importedTrackers) continue
+                if (!syncLocalTrackingFromExternal.syncForBatch(track, setup.workId, isCurrentLocked)) {
+                    return BatchSetupResult.MEMBERSHIP_CHANGED
+                }
+                setup.importedTrackers += track.trackerId
+            }
+        }
+        return if (batchProgressReplay(manga, isCurrentLocked)) {
+            BatchSetupResult.COMPLETE
+        } else {
+            BatchSetupResult.MEMBERSHIP_CHANGED
+        }
+    }
+
+    private suspend fun seed(targets: List<Manga>, now: Long): LocalTrackingHistoryProgressPolicy.Seed<Manga>? {
+        return LocalTrackingHistoryProgressPolicy.seed(
+            targets.map { target ->
+                LocalTrackingHistoryProgressPolicy.VersionProgress(
+                    version = target,
+                    history = getHistory.await(target.id),
+                    chapters = getChaptersByMangaId.await(target.id),
+                )
+            },
+            now = now,
+        )
+    }
+
+    private fun newWork(
+        manga: Manga,
+        workId: String,
+        status: LocalTrackedWorkStatus,
+        seed: LocalTrackingHistoryProgressPolicy.Seed<Manga>?,
+        now: Long,
+    ) = LocalTrackedWork(
+        id = workId,
+        title = manga.title,
+        normalizedTitle = manga.title.trim().lowercase(),
+        status = status,
+        lastChapterSource = seed?.let { it.version.source },
+        lastChapterNumber = seed?.chapter?.takeIf { it.isRecognizedNumber }?.chapterNumber,
+        lastChapterUrl = seed?.chapter?.url,
+        lastChapterLabel = seed?.chapter?.name,
+        lastProgressAt = seed?.progressAt,
+        startDate = seed?.firstReadAt ?: now.takeIf { status != LocalTrackedWorkStatus.PLANNED },
+        finishDate = LocalTrackingActionPolicy.finishDateForStatus(status, now),
+        createdAt = now,
+        updatedAt = now,
+    )
+
+    private fun sourceFor(manga: Manga, workId: String, createdAt: Long, now: Long) = LocalTrackedWorkSource(
+        workId = workId,
+        source = manga.source,
+        url = manga.url,
+        title = manga.title,
+        confidence = 100,
+        confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED,
+        createdAt = createdAt,
+        updatedAt = now,
+    )
+
+    private suspend fun cachedTrackItems(manga: Manga) =
+        getTracks.await(manga.id).toLocalTrackItems(manga.id, manga.source, trackerManager, sourceManager)
+
+    private suspend fun importCachedTracks(manga: Manga) {
+        cachedTrackItems(manga).forEach { item ->
             item.track?.let { syncLocalTrackingFromExternal.sync(it, item.tracker) }
         }
-        finish(manga, targets)
     }
 
     private suspend fun syncTrackedVersions(manga: Manga, targets: List<Manga>) {

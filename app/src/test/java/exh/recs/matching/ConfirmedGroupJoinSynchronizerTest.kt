@@ -58,7 +58,52 @@ class ConfirmedGroupJoinSynchronizerTest {
         chapterCount = { if (it.id == added.id) 0 else 5 },
         fetchChapters = { order += "fetch ${it.id}" },
         backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        guardedProgressReplay = { _, current ->
+            if (current()) {
+                order += "replay"
+                replays++
+                true
+            } else {
+                false
+            }
+        },
     )
+
+    @Test
+    fun retrySkipsCompletedConfirmationRatingAndReplay() = runTest {
+        stub()
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("storage")
+        val model = synchronizer()
+        val progress = ConfirmedGroupJoinSynchronizer.JoinProgress()
+        val receiver = added.source to added.url
+        assertFalse(model.resumeJoin("g", receiver, "entry", progress) { true }.sharingComplete)
+
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } returns true
+        assertTrue(model.resumeJoin("g", receiver, "entry", progress) { true }.sharingComplete)
+
+        coVerify(exactly = 1) { identity.confirmUnlessRejected(any()) }
+        coVerify(exactly = 1) { rating.applyGroupRatingToJoinedMember(rows, added) }
+        assertEquals(2, replays)
+    }
+
+    @Test
+    fun retryStopsWhenMembershipChangesDuringSharing() = runTest {
+        stub()
+        var current = true
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } answers {
+            current = false
+            true
+        }
+        val outcome = synchronizer().resumeJoin(
+            "g",
+            added.source to added.url,
+            "entry",
+            ConfirmedGroupJoinSynchronizer.JoinProgress(),
+        ) { current }
+        assertTrue(outcome.membershipChanged)
+        coVerify(exactly = 0) { rating.applyGroupRatingToJoinedMember(any(), any()) }
+        assertEquals(0, replays)
+    }
 
     private fun stub() {
         coEvery { links.awaitByGroupId("g") } returns rows

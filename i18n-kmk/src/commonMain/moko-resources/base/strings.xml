@@ -1339,6 +1339,13 @@
     <!-- KMK --> <string name="link_group_management_done">Done</string>
     <!-- KMK --> <string name="link_group_management_cancel">Cancel</string>
     <!-- KMK --> <string name="link_group_management_operation_failed">The change could not be saved.</string>
+    <string name="reader_presets_load_retry">Could not load presets for this series. Retry</string>
+    <string name="reader_preset_save_failed">Couldn’t apply that preset change. Check the saved preset and try again.</string>
+    <string name="reader_preset_saved">Preset saved and applied.</string>
+    <string name="reader_preset_back_to_name">Go back</string>
+    <string name="reader_preset_replace_title">Replace existing preset?</string>
+    <string name="reader_preset_replace_message">Replacing “%1$s” changes the reader settings for every series that uses this preset.</string>
+    <string name="reader_preset_replace_action">Replace preset</string>
     <!-- KMK v0.8.25 --> <string name="reader_presets_label">Preset</string>
     <!-- KMK v0.8.25 --> <string name="reader_presets_save_new">Save current settings as a preset</string>
     <!-- KMK v0.8.25 --> <string name="reader_presets_update_named">Update “%1$s”</string>
@@ -1903,6 +1910,8 @@
     <!-- KMK v0.9.0 --> <string name="track_locally_on_its_own">On its own</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_no_group">Not in a group</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_already_in">Already in %1$s</string>
+    <string name="track_locally_setup_incomplete">Added to the group. Tracking setup is incomplete.</string>
+    <string name="track_locally_retry_setup">Retry setup</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_state_added">Added</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_state_tracked">Tracked</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_state_skipped">Skipped</string>

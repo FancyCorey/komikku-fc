@@ -21,6 +21,12 @@ class AndroidPreferenceStore(
 
     private val keyFlow = sharedPreferences.keyFlow
 
+    override fun commitStrings(values: Map<String, String>): Boolean {
+        val editor = sharedPreferences.edit()
+        values.forEach { (key, value) -> editor.putString(key, value) }
+        return editor.commit()
+    }
+
     override fun getString(key: String, defaultValue: String): Preference<String> {
         return StringPrimitive(sharedPreferences, keyFlow, key, defaultValue)
     }

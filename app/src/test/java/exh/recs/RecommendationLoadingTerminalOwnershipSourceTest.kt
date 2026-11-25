@@ -8,11 +8,11 @@ class RecommendationLoadingTerminalOwnershipSourceTest {
     @Test
     fun `recommendation loader terminates offline and empty profile states`() {
         val model = source("src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt")
-        assertTrue(model.contains("isLoading = retryOnly == null"))
+        assertTrue(model.contains("state.withoutLoadingRows().copy(isLoading = false, loadFailed = true)"))
         assertTrue(model.contains("state.copy(isLoading = false)"))
         assertTrue(model.contains("profileIsEmpty = false"))
         assertTrue(model.contains("isOffline = false"))
-        assertTrue(model.contains("State(isLoading = false, isOffline = true, resultGeneration = refreshGeneration)"))
+        assertTrue(model.contains("it.copy(isLoading = false, isOffline = true)"))
         assertTrue(model.contains("it.copy(isLoading = false, profileIsEmpty = true)"))
     }
 
@@ -23,7 +23,7 @@ class RecommendationLoadingTerminalOwnershipSourceTest {
         assertTrue(screen.contains("state.isLoading"))
         assertTrue(screen.contains("state.isLoading && state.items.isEmpty()"))
         assertTrue(screen.contains("state.profileIsEmpty"))
-        assertTrue(screen.contains("val hasNoResults = allDone && !hasCombined"))
+        assertTrue(screen.contains("settledPresentation == ForYouSettledPresentation.NoMatches"))
         assertTrue(screen.contains("stringResource(KMR.strings.rec_for_you_offline)"))
     }
 

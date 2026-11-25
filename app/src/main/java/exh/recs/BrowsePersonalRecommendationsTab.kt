@@ -86,6 +86,7 @@ import eu.kanade.presentation.components.KmkEmptyStateIllustration
 import eu.kanade.presentation.components.SafArtifactCleanupDialog
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.util.formattedMessage
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
@@ -116,6 +117,8 @@ import tachiyomi.presentation.core.theme.active
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.Locale
+import androidx.compose.ui.res.pluralStringResource as androidPluralStringResource
+import androidx.compose.ui.res.stringResource as androidStringResource
 import tachiyomi.core.common.i18n.stringResource as contextStringResource
 
 @Composable
@@ -446,8 +449,6 @@ fun Screen.personalRecommendationsTab(): TabContent {
                     focusMatchAll = true
                     focusSearchQuery = ""
                     showBroaderResults = false
-                    // Clear focus clears the tags; a chapter minimum chosen here is kept like with Apply
-                    screenModel.setMinChapterCount(pendingMinChapters)
                     screenModel.setActiveFocus(RecommendationFocusPolicy.FocusCriteria.EMPTY)
                     focusDialogOpen = false
                 }) {
@@ -759,14 +760,14 @@ fun Screen.personalRecommendationsTab(): TabContent {
             // content is rendered inside BrowseTab's own shared Scaffold (TabContent, not a
             // screen-owned Scaffold), so the overlay is layered here around just this tab's content.
             if (arrangingSources) {
-                // KMK v0.8.25: same rows and model as Recommendation Settings > For You feed; Done refreshes only if the order changed
+                // KMK v0.8.25: same rows and model as Recommendation Settings > For You feed; Done refreshes if order or eligibility changed
                 val arrangeModel = rememberScreenModel { exh.recs.settings.RecommendationsSettingsScreenModel() }
                 ForYouArrangeSources(
                     screenModel = arrangeModel,
                     modifier = Modifier.padding(contentPadding),
-                    onDone = { orderChanged ->
+                    onDone = { arrangementChanged ->
                         arrangingSources = false
-                        if (orderChanged) screenModel.refresh()
+                        if (arrangementChanged) screenModel.refresh()
                     },
                 )
             } else {
@@ -914,6 +915,25 @@ fun Screen.personalRecommendationsTab(): TabContent {
 }
 
 @Composable
+private fun ForYouLoadFailure(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    isOffline: Boolean = false,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            if (isOffline) stringResource(KMR.strings.rec_for_you_offline)
+            else androidStringResource(R.string.kmk_for_you_load_failed),
+        )
+        TextButton(onClick = onRetry) { Text(stringResource(MR.strings.action_retry)) }
+    }
+}
+
+@Composable
 private fun PersonalRecommendationsContent(
     modifier: Modifier = Modifier,
     state: BrowsePersonalRecommendationsScreenModel.State,
@@ -973,7 +993,10 @@ private fun PersonalRecommendationsContent(
     val effectiveOnLongClick: (Manga) -> Unit = { manga -> onLongClickManga(manga) }
     when {
         // KMK --> v0.7.25: show offline error before loading spinner
-        state.isOffline -> {
+        state.loadFailed && state.items.isEmpty() && state.combinedResult == null -> {
+            ForYouLoadFailure(onRefresh, modifier.fillMaxSize().padding(contentPadding))
+        }
+        state.isOffline && state.items.isEmpty() && state.combinedResult == null -> {
             EmptyScreen(
                 message = stringResource(KMR.strings.rec_for_you_offline),
                 modifier = modifier.fillMaxSize().padding(contentPadding),
@@ -1035,7 +1058,7 @@ private fun PersonalRecommendationsContent(
                 },
                 statuses = state.sourceStatuses,
             )
-            val allDone = state.total > 0 && state.progress == state.total
+            val allDone = !state.isLoading && !state.loadFailed && !state.isOffline && state.total > 0 && state.progress == state.total
             // KMK v0.8.24: installed extensions, to say when a failing source's extension is outdated or no longer offered
             val installedExtensions by remember {
                 try {
@@ -1061,21 +1084,23 @@ private fun PersonalRecommendationsContent(
             LaunchedEffect(state.resultGeneration, allDone) {
                 if (allDone) onVisibleResultsRendered()
             }
-            // KMK v0.8.21-fix5: combinedOriginal (pre-filter) drives the page-level "genuinely no
-            // recommendations at all" gate below -- a focus filter emptying Top Picks must show the
-            // honest per-section empty state (rendered further down), never the full-page "no
-            // recommendations" illustration, which is reserved for a truly empty load.
             val combinedOriginal = state.combinedResult
             val combinedPresentation = RecommendationFocusPresentationPolicy.apply(combinedOriginal, focusCriteria, state.focusAliasMap)
             val combinedEffective = if (showBroaderResults) combinedPresentation.broader else combinedPresentation.filtered
             val hasCombinedOriginal = combinedOriginal is PersonalRecommendationResult.Success && !combinedOriginal.isEmpty
-            val hasNoResults = allDone && !hasCombinedOriginal &&
-                visibleOrderedSources.none { source ->
-                    val r = originalDedupedMap[source]
-                    r is PersonalRecommendationResult.Success && !r.isEmpty
-                }
+            val hasSourceResults = visibleOrderedSources.any { source ->
+                val result = originalDedupedMap[source]
+                result is PersonalRecommendationResult.Success && !result.isEmpty
+            }
+            val failedSourceCount = visibleOrderedSources.count { originalDedupedMap[it] is PersonalRecommendationResult.Error }
+            // Classify before applying Focus so filtered lanes retain their own recovery actions.
+            val settledPresentation = forYouSettledPresentation(
+                isSettled = !state.loadFailed && !state.isOffline && !state.isLoading && state.progress == state.total,
+                hasResults = hasCombinedOriginal || hasSourceResults,
+                failedSourceCount = failedSourceCount,
+            )
 
-            if (hasNoResults) {
+            if (settledPresentation == ForYouSettledPresentation.NoMatches) {
                 // A no-results illustration is shown only after every source has finished.
                 Column(
                     modifier = modifier.fillMaxSize().padding(contentPadding),
@@ -1097,7 +1122,7 @@ private fun PersonalRecommendationsContent(
                             modifier = Modifier.size(96.dp),
                         )
                         Spacer(Modifier.height(MaterialTheme.padding.medium))
-                        Text(stringResource(KMR.strings.taste_recommendations_empty))
+                        Text(stringResource(MR.strings.no_results_found))
                     }
                 }
             } else {
@@ -1144,6 +1169,31 @@ private fun PersonalRecommendationsContent(
                     ) {
                         // KMK <--
                         LazyColumn(contentPadding = contentPadding) {
+                            if (state.loadFailed || state.isOffline) {
+                                item(key = "refresh_failure") {
+                                    ForYouLoadFailure(onRefresh, isOffline = state.isOffline)
+                                }
+                            }
+                            if (settledPresentation == ForYouSettledPresentation.SourceFailures) {
+                                item(key = "source_failures_summary") {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            androidPluralStringResource(
+                                                R.plurals.kmk_for_you_source_failure_summary,
+                                                failedSourceCount,
+                                                failedSourceCount,
+                                            ),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                        TextButton(onClick = onRetry) {
+                                            Text(androidStringResource(R.string.kmk_for_you_retry_failed_sources))
+                                        }
+                                    }
+                                }
+                            }
                             // KMK v0.8.21-fix5: R4/AUG-14 completion -- a visible, explicit banner
                             // while "Show Broader Results" is active, so the transient, filter-
                             // bypassing view is never mistaken for the real filtered state.

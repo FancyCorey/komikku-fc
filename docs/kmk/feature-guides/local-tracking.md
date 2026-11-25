@@ -79,6 +79,8 @@ After a library update, the app also refreshes the tracker of each linked group 
 
 To track several manga at once, select them in For You, the library or a rated list and choose **More > Track locally**. Each row shows the group the manga will join, or **On its own**; its menu changes that or skips the manga. A row with several groups of the same name asks you to choose one. **Track all** adds and tracks every row that is ready, and each row then says what happened. If you choose tracking statuses manually, cancelling a status prompt stops the remaining batch. Earlier rows keep their changes.
 
+If a row says tracking setup is incomplete, the manga has already joined the group. Tap **Retry setup** under that manga to finish. Other rows keep their results.
+
 ### Manage groups you already have
 
 On a rated list (Loved, Liked, Disliked, Not interested), open **More actions > Manage linked manga versions**.

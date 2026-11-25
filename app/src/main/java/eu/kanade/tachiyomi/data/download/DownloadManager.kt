@@ -1,8 +1,10 @@
 package eu.kanade.tachiyomi.data.download
 
 import android.content.Context
+import androidx.annotation.StringRes
 import com.hippo.unifile.UniFile
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
@@ -31,6 +33,29 @@ import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+
+internal data class DownloadEnqueueResult(
+    val requested: Int = 0,
+    val queued: Int = 0,
+    val unavailable: Int = 0,
+) {
+    operator fun plus(other: DownloadEnqueueResult) = DownloadEnqueueResult(
+        requested + other.requested,
+        queued + other.queued,
+        unavailable + other.unavailable,
+    )
+
+    fun enqueueMessage(
+        context: Context,
+        @StringRes emptySelectionMessage: Int = R.string.kmk_enqueue_selection_empty,
+    ): String = when {
+        requested == 0 -> context.getString(emptySelectionMessage)
+        queued == 0 && unavailable > 0 -> context.getString(R.string.kmk_enqueue_source_empty)
+        queued == 0 -> context.getString(R.string.kmk_enqueue_duplicate_empty)
+        queued < requested -> context.getString(R.string.kmk_enqueue_partial, queued, requested)
+        else -> context.resources.getQuantityString(R.plurals.kmk_enqueue_success, queued, queued)
+    }
+}
 
 /**
  * This class is used to manage chapter downloads in the application. It must be instantiated once
@@ -139,8 +164,11 @@ class DownloadManager(
      * @param autoStart whether to start the downloader after enqueing the chapters.
      */
     fun downloadChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean = true) {
-        downloader.queueChapters(manga, chapters, autoStart)
+        enqueueChapters(manga, chapters, autoStart)
     }
+
+    internal fun enqueueChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean = true): DownloadEnqueueResult =
+        downloader.queueChapters(manga, chapters, autoStart)
 
     /**
      * Tells the downloader to enqueue the given list of downloads at the start of the queue.

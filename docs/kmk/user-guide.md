@@ -238,7 +238,7 @@ In v0.8.25, **More > About** has two sections. **Komikku FC** has **What's new i
 
 See [Name hiding and exports](feature-guides/sharing.md) for presentation privacy and [Ratings and linked versions](feature-guides/ratings.md) for reversible actions.
 
-Name hiding (**Settings > Advanced > Developer tools > Hide technical names in screenshots**) replaces supported source names and other labels with neutral text. It does not change saved data, actions, source requests, or network behavior. It does not hide everything: the download queue can still show source names even with this switch on. Review the whole screenshot before sharing it.
+Name hiding (**Settings > Advanced > Developer tools > Hide technical names in screenshots**) replaces supported source names and other labels with neutral text. It does not change saved data, actions, source requests, or network behavior. In v0.8.25, download queue headings can still show source names. The v0.9.0 development build hides those headings too, while chapter titles and artwork remain visible. Review the whole screenshot before sharing it.
 
 <p align="center"><img src="visual-guide/browse-evaluation-mode.png" width="260" alt="Browse with source names replaced by name hiding"></p>
 

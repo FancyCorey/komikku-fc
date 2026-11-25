@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_batch_tracking_finishing_setup">Finishing tracking setup&#8230;</string>
+    <string name="kmk_batch_tracking_group_changed">Group setup changed. Review this title before tracking it again.</string>
+    <string name="kmk_batch_tracking_retry_title">Retry setup for %1$s</string>
+</resources>

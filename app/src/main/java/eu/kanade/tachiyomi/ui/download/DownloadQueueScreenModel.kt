@@ -4,6 +4,8 @@ import android.view.MenuItem
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.Navigator
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.presentation.browse.BrowseSourceTitlePolicy
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.model.Download
@@ -19,7 +21,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -30,13 +31,14 @@ class DownloadQueueScreenModel(
     private val downloadManager: DownloadManager = Injekt.get(),
     // KMK -->
     private val navigator: Navigator? = null,
+    private val sourcePreferences: SourcePreferences = Injekt.get(),
     // KMK <--
 ) : ScreenModel {
 
     private val _state = MutableStateFlow(emptyList<DownloadHeaderItem>())
     val state = _state.asStateFlow()
 
-    lateinit var controllerBinding: DownloadListBinding
+    var controllerBinding: DownloadListBinding? = null
 
     /**
      * Adapter containing the active downloads.
@@ -128,21 +130,26 @@ class DownloadQueueScreenModel(
 
     init {
         screenModelScope.launch {
-            downloadManager.queueState
-                .map { downloads ->
-                    downloads
-                        .groupBy { it.source }
-                        .map { entry ->
-                            DownloadHeaderItem(entry.key.id, entry.key.name, entry.value.size).apply {
-                                addSubItems(0, entry.value.map { DownloadItem(it, this) })
-                            }
+            combine(
+                downloadManager.queueState,
+                sourcePreferences.evaluationMode().changes(),
+            ) { downloads, hideSourceNames ->
+                downloads
+                    .groupBy { it.source }
+                    .map { (source, entries) ->
+                        val displayName = BrowseSourceTitlePolicy.resolve(hideSourceNames, source.id) { source.name }
+                        DownloadHeaderItem(source.id, displayName, entries.size).apply {
+                            addSubItems(0, entries.map { DownloadItem(it, this) })
                         }
-                }
-                .collect { newList -> _state.update { newList } }
+                    }
+            }.collect { newList -> _state.update { newList } }
         }
     }
 
-    override fun onDispose() {
+    override fun onDispose() = releaseView()
+
+    fun releaseView() {
+        controllerBinding = null
         for (job in progressJobs.values) {
             job.cancel()
         }
@@ -281,6 +288,6 @@ class DownloadQueueScreenModel(
      * @return the holder of the download or null if it's not bound.
      */
     private fun getHolder(download: Download): DownloadHolder? {
-        return controllerBinding.root.findViewHolderForItemId(download.chapter.id) as? DownloadHolder
+        return controllerBinding?.root?.findViewHolderForItemId(download.chapter.id) as? DownloadHolder
     }
 }

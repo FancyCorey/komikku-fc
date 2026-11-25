@@ -28,6 +28,10 @@ interface PreferenceStore {
         deserializer: (Int) -> T,
     ): Preference<T>
 
+    /** Commit related text values together on disk when supported by the backing store. */
+    fun commitStrings(values: Map<String, String>): Boolean =
+        values.all { (key, value) -> getString(key).commit(value) }
+
     fun getAll(): Map<String, *>
 }
 

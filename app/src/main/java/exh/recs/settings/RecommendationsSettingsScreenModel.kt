@@ -8,6 +8,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.source.Source
+import exh.recs.ForYouArrangementSnapshot
 import exh.recs.ForYouResultBudgetPolicy
 import exh.recs.GroupPreviewBudgetPolicy
 import exh.recs.RecommendationEnrichmentCapPolicy
@@ -42,11 +43,14 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -206,6 +210,8 @@ class RecommendationsSettingsScreenModel(
     private val dataSavingPref = sourcePreferences.recommendationDataSaving()
     private val discoveryCandidateBudgetPref = sourcePreferences.recommendationDiscoveryCandidateBudget()
     // KMK <--
+
+    private val sourceSelectionReadAttempt = MutableStateFlow(0)
 
     init {
         val languages = RecommendationSourceFilter.normalizeLanguages(languagesPref.get())
@@ -458,24 +464,30 @@ class RecommendationsSettingsScreenModel(
         }
 
         screenModelScope.launch {
-            combine(
-                getTagTaste.subscribeAll(),
-                getDisabledSources.subscribe(),
-            ) { tags, disabledIds ->
-                tags to disabledIds.toImmutableSet()
-            }.collectLatest { (tags, disabledIds) ->
-                val enabledOrdered = state.value.orderedSources.filter { it.id !in disabledIds }
-                val boosted = RecommendationSourceOrdering.boostedSourceIds(enabledOrdered).toImmutableSet()
-                mutableState.update {
-                    it.copy(
-                        tagPreferences = tags.sortedBy { t -> t.displayName }.toImmutableList(),
-                        disabledSourceIds = disabledIds,
-                        boostedSourceIds = boosted,
-                    )
-                }
-                // KMK v0.8.10: a changed tag preference set can change which suggestions qualify
-                // (newly excluded, or newly re-eligible after a removal) -- reload to stay accurate.
+            getTagTaste.subscribeAll().collectLatest { tags ->
+                mutableState.update { it.copy(tagPreferences = tags.sortedBy { tag -> tag.displayName }.toImmutableList()) }
                 loadTasteInsights()
+            }
+        }
+        screenModelScope.launch {
+            sourceSelectionReadAttempt.collectLatest {
+                getDisabledSources.subscribe()
+                    .catch { error ->
+                        if (error !is Exception) throw error
+                        mutableState.update { it.copy(sourceSelectionReady = false, sourceSelectionReadFailed = true) }
+                    }
+                    .collect { disabledIds ->
+                        mutableState.update { state ->
+                            val enabledOrder = state.orderedSources.filter { it.id !in disabledIds }
+                            state.copy(
+                                disabledSourceIds = disabledIds.toImmutableSet(),
+                                boostedSourceIds = RecommendationSourceOrdering.boostedSourceIds(enabledOrder).toImmutableSet(),
+                                sourceSelectionReady = true,
+                                sourceSelectionReadFailed = false,
+                            )
+                        }
+                        loadTasteInsights()
+                    }
             }
         }
 
@@ -1003,21 +1015,65 @@ class RecommendationsSettingsScreenModel(
 
     // --- Source exclusion actions ---
 
-    fun toggleSource(sourceId: Long) {
-        val currentlyDisabled = sourceId in state.value.disabledSourceIds
-        screenModelScope.launchNonCancellable {
-            val entry = exh.util.PreferenceUndoEntry(
-                id = exh.util.PreferenceUndoEntry.newId(),
-                timestamp = System.currentTimeMillis(),
-                actionType = exh.util.PreferenceJournalActionType.SOURCE_EXCLUSION,
-                identityKey = sourceId.toString(),
-                previousValue = !currentlyDisabled,
-                expectedPostValue = currentlyDisabled,
-                readCurrent = { sourceId !in getDisabledSources.await() },
-                restore = { enabled -> setSourceEnabled.await(sourceId, enabled) },
+    internal suspend fun readForYouArrangement(): ForYouArrangementSnapshot =
+        ForYouArrangementSnapshot.from(
+            order = RecommendationSourceOrdering.parse(sourceOrderPref.get()),
+            disabledIds = getDisabledSources.await().toSet(),
+            dislikedIds = RecommendationSourcePreferenceStore.installedSourceIds(
+                RecommendationSourcePreferenceStore.parse(sourcePreferences.dislikedRecommendationSourceKeys().get()),
+            ),
+            qualityDislikedIds = RecommendationSourcePreferenceStore.installedSourceIds(
+                RecommendationSourcePreferenceStore.parse(sourcePreferences.dislikedSourceQualityKeys().get()),
+            ),
+        )
+
+    internal fun retrySourceSelectionRead() {
+        mutableState.update { it.copy(sourceSelectionReadFailed = false) }
+        sourceSelectionReadAttempt.update { it + 1 }
+    }
+
+    internal fun setSourceIncluded(sourceId: Long, enabled: Boolean) {
+        val previous = mutableState.getAndUpdate {
+            if (!it.sourceSelectionReady || sourceId in it.savingSourceIds) return@getAndUpdate it
+            it.copy(
+                savingSourceIds = (it.savingSourceIds + sourceId).toImmutableSet(),
+                failedSourceSaveIds = (it.failedSourceSaveIds - sourceId).toImmutableSet(),
             )
-            setSourceEnabled.await(sourceId, enabled = currentlyDisabled)
-            exh.util.PreferenceUndoJournal.record(entry)
+        }
+        if (!previous.sourceSelectionReady || sourceId in previous.savingSourceIds) return
+
+        screenModelScope.launchNonCancellable {
+            try {
+                val wasEnabled = sourceId !in getDisabledSources.await()
+                if (wasEnabled != enabled) {
+                    val entry = exh.util.PreferenceUndoEntry(
+                        id = exh.util.PreferenceUndoEntry.newId(),
+                        timestamp = System.currentTimeMillis(),
+                        actionType = exh.util.PreferenceJournalActionType.SOURCE_EXCLUSION,
+                        identityKey = sourceId.toString(),
+                        previousValue = wasEnabled,
+                        expectedPostValue = enabled,
+                        readCurrent = { sourceId !in getDisabledSources.await() },
+                        restore = { previous -> setSourceEnabled.await(sourceId, previous) },
+                    )
+                    setSourceEnabled.await(sourceId, enabled)
+                    exh.util.PreferenceUndoJournal.record(entry)
+                }
+                mutableState.update { state ->
+                    val disabledIds = if (enabled) state.disabledSourceIds - sourceId else state.disabledSourceIds + sourceId
+                    val enabledOrder = state.orderedSources.filter { it.id !in disabledIds }
+                    state.copy(
+                        disabledSourceIds = disabledIds.toImmutableSet(),
+                        boostedSourceIds = RecommendationSourceOrdering.boostedSourceIds(enabledOrder).toImmutableSet(),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutableState.update { it.copy(failedSourceSaveIds = (it.failedSourceSaveIds + sourceId).toImmutableSet()) }
+            } finally {
+                mutableState.update { it.copy(savingSourceIds = (it.savingSourceIds - sourceId).toImmutableSet()) }
+            }
         }
     }
 
@@ -1699,6 +1755,10 @@ class RecommendationsSettingsScreenModel(
         val tagPreferences: ImmutableList<TagTaste> = persistentListOf(),
         val orderedSources: ImmutableList<Source> = persistentListOf(),
         val disabledSourceIds: ImmutableSet<Long> = persistentSetOf(),
+        val sourceSelectionReady: Boolean = false,
+        val sourceSelectionReadFailed: Boolean = false,
+        val savingSourceIds: ImmutableSet<Long> = persistentSetOf(),
+        val failedSourceSaveIds: ImmutableSet<Long> = persistentSetOf(),
         val boostedSourceIds: ImmutableSet<Long> = persistentSetOf(),
         val ratedMangaVisibility: RatedMangaVisibility = RatedMangaVisibility.HIDE_DISLIKED_ONLY,
         val hideKnownManga: Boolean = true,

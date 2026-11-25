@@ -17,49 +17,78 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.R
 import exh.recs.settings.RecommendationsSettingsScreenModel
 import exh.recs.settings.SourcePriorityItem
 import exh.recs.sourceprefs.RecommendationSourcePreference
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 // KMK v0.8.25 -->
-/** Decides whether leaving the arrange mode changed the stored source order, so For You refreshes only when it did. */
-internal object ForYouSourceArrangement {
-    fun changed(orderBefore: String, orderAfter: String): Boolean =
-        RecommendationSourceOrdering.parse(orderBefore) != RecommendationSourceOrdering.parse(orderAfter)
-}
+private val arrangementSaver = listSaver<ForYouArrangementSnapshot?, ArrayList<Long>>(
+    save = { snapshot ->
+        snapshot?.let { listOf(ArrayList(it.order), ArrayList(it.excludedIds)) }.orEmpty()
+    },
+    restore = { ForYouArrangementSnapshot(it[0], it[1].toSet()) },
+)
 
 /**
  * Arrange the For You sources on the page itself. The same rows and the same model as Recommendation Settings > For You
  * feed (order, enable switch, like and dislike), so the stored order, its undo entry and the boosted top three behave
- * exactly as there. Done, or Back, leaves the mode and [onDone] reports whether the order changed.
+ * exactly as there. Done and Back compare confirmed source choices with the saved opening snapshot.
  */
 @Composable
 internal fun ForYouArrangeSources(
     screenModel: RecommendationsSettingsScreenModel,
-    onDone: (orderChanged: Boolean) -> Unit,
+    onDone: (arrangementChanged: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by screenModel.state.collectAsState()
-    val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
-    val orderBefore = remember { sourcePreferences.recommendationSourceOrder().get() }
+    val scope = rememberCoroutineScope()
+    var initialArrangement by rememberSaveable(stateSaver = arrangementSaver) {
+        mutableStateOf<ForYouArrangementSnapshot?>(null)
+    }
+    var readAttempt by remember { mutableStateOf(0) }
+    var readFailed by remember { mutableStateOf(false) }
+    var exitReadFailed by remember { mutableStateOf(false) }
+    var finishing by remember { mutableStateOf(false) }
+    val isSaving = state.savingSourceIds.isNotEmpty()
+    val canEdit = initialArrangement != null && !finishing
     val lazyListState = rememberLazyListState()
     val sourcesState: SnapshotStateList<eu.kanade.tachiyomi.source.Source> = remember { state.orderedSources.toMutableStateList() }
 
+    LaunchedEffect(readAttempt) {
+        if (initialArrangement == null) {
+            try {
+                initialArrangement = screenModel.readForYouArrangement()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                readFailed = true
+            }
+        }
+    }
+
     fun moveSource(fromIndex: Int, toIndex: Int) {
+        if (!canEdit) return
         if (fromIndex !in sourcesState.indices || toIndex !in sourcesState.indices || fromIndex == toIndex) return
         val item = sourcesState.removeAt(fromIndex)
         sourcesState.add(toIndex, item)
@@ -82,7 +111,28 @@ internal fun ForYouArrangeSources(
         }
     }
 
-    val finish = { onDone(ForYouSourceArrangement.changed(orderBefore, sourcePreferences.recommendationSourceOrder().get())) }
+    val finish: () -> Unit = {
+        if (!finishing && screenModel.state.value.savingSourceIds.isEmpty()) {
+            val before = initialArrangement
+            if (before == null) {
+                onDone(false)
+            } else {
+                finishing = true
+                exitReadFailed = false
+                scope.launch {
+                    try {
+                        onDone(before != screenModel.readForYouArrangement())
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        exitReadFailed = true
+                    } finally {
+                        finishing = false
+                    }
+                }
+            }
+        }
+    }
     BackHandler(onBack = finish)
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -98,9 +148,36 @@ internal fun ForYouArrangeSources(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = finish) {
+            TextButton(onClick = finish, enabled = !finishing && !isSaving) {
                 Text(text = stringResource(KMR.strings.rec_arrange_sources_done))
             }
+        }
+        if (readFailed || exitReadFailed || state.sourceSelectionReadFailed) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = androidStringResource(R.string.kmk_for_you_source_selection_load_failed),
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.error,
+                )
+                TextButton(
+                    onClick = {
+                        if (state.sourceSelectionReadFailed) screenModel.retrySourceSelectionRead()
+                        if (readFailed) {
+                            readFailed = false
+                            readAttempt++
+                        }
+                        if (exitReadFailed) finish()
+                    },
+                ) { Text(stringResource(MR.strings.action_retry)) }
+            }
+        } else if (isSaving) {
+            Text(
+                text = androidStringResource(R.string.kmk_for_you_source_saving),
+                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+            )
         }
         LazyColumn(state = lazyListState, modifier = Modifier.weight(1f)) {
             items(items = sourcesState, key = { it.id }) { source ->
@@ -114,19 +191,21 @@ internal fun ForYouArrangeSources(
                         rank = index + 1,
                         isBoosted = source.id in state.boostedSourceIds,
                         enabled = source.id !in state.disabledSourceIds,
+                        toggleEnabled = canEdit && state.sourceSelectionReady && source.id !in state.savingSourceIds,
+                        toggleFailed = source.id in state.failedSourceSaveIds,
                         status = state.sourceStatuses[source.id],
                         fitStats = state.sourceFitStats[source.id],
-                        onToggle = { screenModel.toggleSource(source.id) },
+                        onToggle = { enabled -> screenModel.setSourceIncluded(source.id, enabled) },
                         isLiked = isLiked,
                         isDisliked = isDisliked,
                         onLike = {
-                            screenModel.setInstalledSourcePreference(
+                            if (canEdit) screenModel.setInstalledSourcePreference(
                                 source.id,
                                 if (isLiked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.LIKE,
                             )
                         },
                         onDislike = {
-                            screenModel.setInstalledSourcePreference(
+                            if (canEdit) screenModel.setInstalledSourcePreference(
                                 source.id,
                                 if (isDisliked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.DISLIKE,
                             )

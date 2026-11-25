@@ -7,6 +7,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -500,6 +501,47 @@ class LinkGroupManagementScreenModelTest {
     }
 
     @Test
+    fun `confirmed member actions refuse a version that moved to another group`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val fixture = model(listOf(link("new", 1L, "a")), restore)
+        var removed: LinkGroupMutationResult? = null
+        var madePrimary: LinkGroupMutationResult? = null
+
+        fixture.model.ungroupMember(1L, "a", expectedGroupId = "old") { removed = it }
+        fixture.model.setPrimaryVersion("old", 1L, "a") { madePrimary = it }
+        advanceUntilIdle()
+
+        assertFalse(requireNotNull(removed).succeeded)
+        assertFalse(requireNotNull(madePrimary).succeeded)
+        assertTrue(GroupUndoJournal.snapshot().isEmpty())
+        coVerify(exactly = 0) { fixture.tracker.separateSources(any(), any()) }
+        coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { fixture.setPrimary.await(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a pending removal produces an undo only after the write succeeds`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>()
+        val fixture = model(listOf(link("g", 1L, "a"), link("g", 2L, "b")), restore)
+        val releaseWrite = CompletableDeferred<Unit>()
+        coEvery { restore.await(any(), any(), any(), any()) } coAnswers { releaseWrite.await() }
+        var result: LinkGroupMutationResult? = null
+
+        fixture.model.ungroupMember(1L, "a", expectedGroupId = "g") { result = it }
+
+        assertEquals(1, fixture.model.pendingEdits.value)
+        assertEquals(null, result)
+        assertTrue(GroupUndoJournal.snapshot().isEmpty())
+
+        releaseWrite.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(0, fixture.model.pendingEdits.value)
+        assertTrue(requireNotNull(result).succeeded)
+        assertEquals(GroupUndoJournal.snapshot().single().id, result?.undoEntryId)
+    }
+
+    @Test
     fun `remove move and ungroup separate exactly their departing sources before link writes`() = runTest {
         for (action in listOf("remove", "move", "ungroup")) {
             GroupUndoJournal.clear()
@@ -543,6 +585,7 @@ class LinkGroupManagementScreenModelTest {
             }
             advanceUntilIdle()
             assertFalse(requireNotNull(result).succeeded)
+            assertEquals(0, fixture.model.pendingEdits.value)
             assertEquals(original, fixture.links)
             assertTrue(GroupUndoJournal.snapshot().isEmpty())
             coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }

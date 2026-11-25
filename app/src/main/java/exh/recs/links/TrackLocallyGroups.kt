@@ -1,8 +1,10 @@
 package exh.recs.links
 
 import androidx.compose.runtime.Immutable
+import eu.kanade.tachiyomi.ui.manga.track.StartLocalTracking
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
 import exh.recs.matching.GroupJoinConfirmations
+import exh.recs.matching.GroupTrackingMembershipCoordinator
 import exh.util.GroupJournalActionType
 import exh.util.GroupJournalEntry
 import exh.util.GroupLinkSnapshot
@@ -19,6 +21,7 @@ import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.tracker.model.LocalTrackedWork
+import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -237,10 +240,23 @@ class GroupMatchFinder(
     }
 }
 
+data class PendingGroupTracking(
+    val saved: GroupJoinResult.Saved,
+    val status: LocalTrackedWorkStatus?,
+    val localSetup: StartLocalTracking.BatchSetup = StartLocalTracking.BatchSetup(),
+)
+
 sealed interface GroupJoinResult {
     data object Unavailable : GroupJoinResult
     data object Rejected : GroupJoinResult
     data class Added(val entryId: String, val sharingComplete: Boolean) : GroupJoinResult
+    class Saved internal constructor(
+        val link: CrossSourceMangaLink,
+        val entryId: String,
+        internal val members: Set<CrossSourceMangaLink>,
+    ) : GroupJoinResult {
+        internal val sharing = ConfirmedGroupJoinSynchronizer.JoinProgress()
+    }
 }
 
 /**
@@ -259,6 +275,17 @@ class GroupJoinAction(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     suspend fun add(manga: Manga, groupId: String): GroupJoinResult {
+        val saved = save(manga, groupId)
+        if (saved !is GroupJoinResult.Saved) return saved
+        val outcome = synchronizer.value.join(groupId, listOf(manga.source to manga.url), saved.entryId)
+        return GroupJoinResult.Added(saved.entryId, outcome.sharingComplete)
+    }
+
+    /** Persist the accepted link and Undo once. Sharing can then fail independently. */
+    suspend fun save(manga: Manga, groupId: String): GroupJoinResult =
+        GroupTrackingMembershipCoordinator.withMembershipLock { saveLocked(manga, groupId) }
+
+    private suspend fun saveLocked(manga: Manga, groupId: String): GroupJoinResult {
         val links = getCrossSourceMangaLinks.awaitAll()
         if (links.any { it.source == manga.source && it.url == manga.url }) return GroupJoinResult.Unavailable
         val members = links.filter { it.groupId == groupId }
@@ -280,8 +307,31 @@ class GroupJoinAction(
         )
         restoreCrossSourceGroupState.await(listOf(link), emptyList(), emptyList(), emptyList())
         GroupUndoJournal.record(entry)
-        val outcome = synchronizer.value.join(groupId, listOf(manga.source to manga.url), entry.id)
-        return GroupJoinResult.Added(entry.id, outcome.sharingComplete)
+        return GroupJoinResult.Saved(link, entry.id, members.toSet() + link)
+    }
+
+    /** Requires the same membership rows, including the exact generation of the new link. */
+    suspend fun isCurrentLocked(saved: GroupJoinResult.Saved): Boolean {
+        val members = getCrossSourceMangaLinks.awaitByGroupId(saved.link.groupId)
+        if (members.toSet() != saved.members) return false
+        val keys = members.map { CrossSourceRecordKey(it.source, it.url) }
+        return confirmations.value.rejectedAmong(keys, keys).isEmpty()
+    }
+
+    suspend fun resume(saved: GroupJoinResult.Saved): GroupJoinResult {
+        val current = GroupTrackingMembershipCoordinator.withMembershipLock { isCurrentLocked(saved) }
+        if (!current) return GroupJoinResult.Unavailable
+        val outcome = synchronizer.value.resumeJoin(
+            saved.link.groupId,
+            saved.link.source to saved.link.url,
+            saved.entryId,
+            saved.sharing,
+        ) { isCurrentLocked(saved) }
+        return when {
+            outcome.membershipChanged -> GroupJoinResult.Unavailable
+            outcome.rejected.isNotEmpty() -> GroupJoinResult.Rejected
+            else -> GroupJoinResult.Added(saved.entryId, outcome.sharingComplete)
+        }
     }
 
     private suspend fun isRejected(manga: Manga, members: List<CrossSourceMangaLink>): Boolean =

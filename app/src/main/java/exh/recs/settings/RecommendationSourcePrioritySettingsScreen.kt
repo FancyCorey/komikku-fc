@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +45,7 @@ import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.Source
 import exh.recs.RecommendationSourceStatus
 import exh.recs.SourceDisplayOrderInput
@@ -321,6 +323,21 @@ class RecommendationSourcePrioritySettingsScreen(
                         SectionHeader(stringResource(KMR.strings.rec_source_priority), summary = sourceSummary)
                     }
                     item(key = "source_status_note") {
+                        if (state.sourceSelectionReadFailed) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = androidx.compose.ui.res.stringResource(R.string.kmk_for_you_source_selection_load_failed),
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = screenModel::retrySourceSelectionRead) {
+                                    Text(stringResource(MR.strings.action_retry))
+                                }
+                            }
+                        }
                         Text(
                             text = stringResource(KMR.strings.rec_source_status_note),
                             style = MaterialTheme.typography.bodySmall,
@@ -347,7 +364,10 @@ class RecommendationSourcePrioritySettingsScreen(
                                 enabled = source.id !in state.disabledSourceIds,
                                 status = state.sourceStatuses[source.id],
                                 fitStats = state.sourceFitStats[source.id],
-                                onToggle = { screenModel.toggleSource(source.id) },
+                                onToggle = { enabled -> screenModel.setSourceIncluded(source.id, enabled) },
+                                toggleEnabled = state.sourceSelectionReady && source.id !in state.savingSourceIds,
+                                toggleFailed = source.id in state.failedSourceSaveIds,
+                                toggleSaving = source.id in state.savingSourceIds,
                                 isLiked = isLiked,
                                 isDisliked = isDisliked,
                                 onLike = {

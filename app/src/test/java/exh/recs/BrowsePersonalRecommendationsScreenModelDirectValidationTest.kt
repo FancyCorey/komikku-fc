@@ -1247,6 +1247,8 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         applyResults: Boolean = true,
         looserMatches: Boolean? = null,
         minChapterCount: Int? = null,
+        disabled: GetDisabledRecommendationSources = mockk(relaxed = true),
+        afterRefresh: suspend (BrowsePersonalRecommendationsScreenModel) -> Unit = {},
     ): BrowsePersonalRecommendationsScreenModel.State {
         val profile = mockk<GetTasteProfile>()
         coEvery { profile.await() } returns longTermActionProfile()
@@ -1295,9 +1297,11 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             preferences = preferences,
             isNetworkConstrained = { constrained },
             getSourceRecommendationFit = fitReader,
+            getDisabledSources = disabled,
         )
         harness.model.refresh()
         advanceUntilIdle()
+        afterRefresh(harness.model)
         return harness.model.state.value
     }
 
@@ -1390,6 +1394,52 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
 
         val row = state.items.entries.single { it.key.id == 2L }.value as PersonalRecommendationResult.Success
         assertTrue(row.isEmpty, "off restores the previous behavior")
+    }
+
+    @Test
+    fun `refresh setup failure keeps loaded rows and another refresh can recover`() = runTest {
+        val disabled = mockk<GetDisabledRecommendationSources>()
+        coEvery { disabled.await() } returns emptyList()
+        refreshQueue(queueFixture(count = 2), disabled = disabled) { model ->
+            val loaded = model.state.value
+            assertTrue(loaded.items.values.all { it is PersonalRecommendationResult.Success })
+            assertEquals(2, loaded.items.size)
+
+            coEvery { disabled.await() } throws IllegalStateException("source choices unavailable")
+            model.refresh()
+            advanceUntilIdle()
+            assertTrue(model.state.value.loadFailed)
+            assertFalse(model.state.value.isLoading)
+            assertEquals(loaded.items, model.state.value.items)
+            assertEquals(loaded.combinedResult, model.state.value.combinedResult)
+
+            coEvery { disabled.await() } returns emptyList()
+            model.refresh()
+            advanceUntilIdle()
+            assertFalse(model.state.value.loadFailed)
+            assertEquals(2, model.state.value.items.size)
+        }
+    }
+
+    @Test
+    fun `retry drops a newly disabled failed row and keeps the successful row`() = runTest {
+        val disabled = mockk<GetDisabledRecommendationSources>()
+        coEvery { disabled.await() } returns emptyList()
+        val fixture = queueFixture(count = 2, slowSourceIds = setOf(2L), slowMillis = 600_000L)
+        refreshQueue(fixture, disabled = disabled) { model ->
+            val before = model.state.value
+            assertTrue(before.items[fixture.sources[1]] is PersonalRecommendationResult.Error)
+            assertTrue(before.items[fixture.sources[0]] is PersonalRecommendationResult.Success)
+
+            coEvery { disabled.await() } returns listOf(2L)
+            model.retryFailedSourcesOrRefresh()
+            advanceUntilIdle()
+
+            val after = model.state.value
+            assertEquals(mapOf(fixture.sources[0] to before.items[fixture.sources[0]]), after.items)
+            assertEquals(after.total, after.progress)
+            assertFalse(after.isLoading)
+        }
     }
 
     // KMK v0.8.24: one stuck source no longer holds the whole refresh open

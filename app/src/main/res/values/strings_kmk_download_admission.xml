@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="kmk_enqueue_success">
+        <item quantity="one">%d chapter queued.</item>
+        <item quantity="other">%d chapters queued.</item>
+    </plurals>
+    <string name="kmk_enqueue_partial">Queued %1$d of %2$d chapters.</string>
+    <string name="kmk_enqueue_selection_empty">No chapters to queue for this selection.</string>
+    <string name="kmk_enqueue_duplicate_empty">Matching chapters are downloaded or already queued.</string>
+    <string name="kmk_enqueue_one_copy_empty">No new chapters queued with one copy per chapter.</string>
+    <string name="kmk_enqueue_source_empty">No chapters queued. Check source availability.</string>
+    <string name="kmk_enqueue_retry_only">No new chapters queued. Retry requested for failed downloads.</string>
+</resources>
