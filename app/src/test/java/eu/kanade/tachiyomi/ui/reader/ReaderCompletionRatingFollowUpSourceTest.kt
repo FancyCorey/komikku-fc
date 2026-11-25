@@ -21,15 +21,31 @@ class ReaderCompletionRatingFollowUpSourceTest {
     }
 
     @Test
-    fun `reader uses one configurable follow-up path for all rating values`() {
-        val source = File("src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt").readText()
+    fun `reader uses the shared configurable follow-up policy for all rating values`() {
+        val activity = File("src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderActivity.kt").readText()
+        val prompt = activity.substringAfter("is ReaderViewModel.Dialog.ChapterCompletionRating -> {")
+            .substringBefore("is ReaderViewModel.Dialog.ChapterCompletionRatingGroupOffer -> {")
+        for (rating in listOf("LOVE", "LIKE", "DISLIKE")) {
+            assertTrue(prompt.contains("rateFromChapterCompletionPrompt(dialog.mangaId, tachiyomi.domain.taste.model.MangaRating.$rating)"))
+        }
+        assertTrue(prompt.contains("markNotInterestedFromChapterCompletionPrompt(dialog.mangaId)"))
 
-        assertTrue(source.contains("chapterCompletionRatingOtherVersionsPromptEnabled"))
-        assertTrue(source.contains("MangaRating.LOVE"))
-        assertTrue(source.contains("MangaRating.LIKE"))
-        assertTrue(source.contains("MangaRating.DISLIKE"))
-        assertTrue(source.contains("MangaRating.NOT_INTERESTED"))
-        assertTrue(source.contains("ChapterCompletionRatingGroupOffer"))
+        val viewModel = File("src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt").readText()
+        val rate = viewModel.substringAfter("fun rateFromChapterCompletionPrompt(").substringBefore("private suspend fun ratingTargets(")
+        val notInterested = viewModel.substringAfter("fun markNotInterestedFromChapterCompletionPrompt(")
+            .substringBefore("fun dismissChapterCompletionPrompt(")
+        for ((handler, selectedRating) in listOf(rate to "rating", notInterested to "MangaRating.NOT_INTERESTED")) {
+            assertTrue(handler.contains("ChapterCompletionRatingPolicy.decide("), "policy for $selectedRating")
+            assertTrue(handler.contains("selectedRating = $selectedRating,"))
+            assertTrue(handler.contains("followUpEnabled = sourcePreferencesForRatingPrompt.chapterCompletionRatingOtherVersionsPromptEnabled().get()"))
+            assertTrue(handler.contains("ChapterCompletionRatingPolicy.Decision.NO_OP_ALREADY_RATED"))
+            val write = handler.indexOf("setMangaTasteBatch.awaitWithUndo(")
+            val followUp = handler.indexOf("ChapterCompletionRatingPolicy.Decision.APPLY_WITH_FOLLOW_UP")
+            val offer = handler.indexOf("Dialog.ChapterCompletionRatingGroupOffer(")
+            assertTrue(write >= 0 && followUp > write && offer > followUp, "write before the configured offer for $selectedRating")
+            val offerArguments = handler.substring(offer).substringBefore(')')
+            assertTrue(offerArguments.contains("$selectedRating.value"), "forward the selected rating $selectedRating")
+        }
     }
 
     @Test

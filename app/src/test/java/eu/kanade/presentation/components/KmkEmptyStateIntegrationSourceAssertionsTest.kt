@@ -1,5 +1,6 @@
 package eu.kanade.presentation.components
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -53,19 +54,38 @@ class KmkEmptyStateIntegrationSourceAssertionsTest {
     }
 
     @Test
-    fun `For You illustration is wired only into profileIsEmpty and hasNoResults, never loading or offline`() {
+    fun `For You illustrates only an empty profile and settled no matches`() {
         val source = readSource("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt")
-
-        assertTrue(source.contains("state.profileIsEmpty -> {"))
-        assertTrue(source.contains("if (hasNoResults) {"))
-        assertIllustrationOnlyBetween(
-            source,
-            artwork = "FOR_YOU",
-            mustContainMarker = "KmkEmptyStateArtwork.FOR_YOU",
-            mustNotContain = listOf("state.isLoading -> {", "state.isOffline -> {"),
+        val content = source.substringAfter("private fun PersonalRecommendationsContent(")
+            .substringBefore("private fun ForYouSelectionBottomBar(")
+        val markers = listOf(
+            "state.loadFailed && state.items.isEmpty() && state.combinedResult == null -> {",
+            "state.isOffline && state.items.isEmpty() && state.combinedResult == null -> {",
+            "state.isLoading && state.items.isEmpty() -> {",
+            "state.profileIsEmpty -> {",
+            "\n        else -> {",
         )
-        assertTrue(source.contains("state.isLoading && state.items.isEmpty() -> {"), "the loading branch must still exist")
-        assertTrue(source.contains("state.isOffline -> {"), "the offline branch must still exist, untouched")
+        val starts = markers.map { marker ->
+            content.indexOf(marker).also { assertTrue(it >= 0, "expected For You branch '$marker'") }
+        }
+        assertTrue(starts.zipWithNext().all { (first, next) -> first < next }, "expected recovery before empty-state artwork")
+        val (error, offline, loading, emptyProfile) = starts.zipWithNext { start, end -> content.substring(start, end) }
+        val noMatchesStart = content.indexOf("if (settledPresentation == ForYouSettledPresentation.NoMatches) {", starts.last())
+        assertTrue(noMatchesStart >= 0, "expected a settled no-matches branch in the feed")
+        val noMatchesEnd = content.indexOf("\n            } else {", noMatchesStart)
+        assertTrue(noMatchesEnd > noMatchesStart, "expected the feed branch after no matches")
+        val noMatches = content.substring(noMatchesStart, noMatchesEnd)
+
+        assertTrue(error.contains("ForYouLoadFailure(onRefresh"), "load failure must offer refresh")
+        assertTrue(offline.contains("rec_for_you_offline") && offline.contains("onClick = onRefresh"), "offline must offer refresh")
+        assertTrue(loading.contains("CircularProgressIndicator()"), "initial loading must show progress")
+        for ((name, branch) in listOf("load failure" to error, "offline" to offline, "loading" to loading)) {
+            assertFalse(branch.contains("KmkEmptyStateIllustration("), "unexpected artwork during $name")
+        }
+        val artwork = Regex("artwork\\s*=\\s*KmkEmptyStateArtwork\\.FOR_YOU\\b")
+        assertEquals(1, artwork.findAll(emptyProfile).count(), "empty profile artwork")
+        assertEquals(1, artwork.findAll(noMatches).count(), "settled no-matches artwork")
+        assertEquals(2, artwork.findAll(source).count(), "For You artwork must be confined to those two branches")
     }
 
     @Test

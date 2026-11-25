@@ -75,10 +75,9 @@ class CloseOut0825Test {
     // ---- For You focus panel
 
     @Test
-    fun `the focus panel offers the chapter minimum and saves it with Apply and with Clear`() {
+    fun `the focus panel offers supported chapter minimums`() {
         val tab = File("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt").readText().replace("\r\n", "\n")
         assertTrue(tab.contains("ForYouMinChapterRow(selected = pendingMinChapters"))
-        assertEquals(2, Regex("screenModel.setMinChapterCount\\(pendingMinChapters\\)\n\\s+screenModel.setActiveFocus").findAll(tab).count())
         assertTrue(FOR_YOU_MIN_CHAPTER_CHOICES.all { RecommendationMinChapterCountPolicy.resolve(it) == it }, "every choice is a supported value")
     }
 

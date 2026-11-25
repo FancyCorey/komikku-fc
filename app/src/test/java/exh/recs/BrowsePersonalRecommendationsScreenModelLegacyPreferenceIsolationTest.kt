@@ -67,9 +67,15 @@ class BrowsePersonalRecommendationsScreenModelLegacyPreferenceIsolationTest {
         Dispatchers.resetMain()
     }
 
+    private fun successfulRatingBatch() = mockk<SetMangaTasteBatch> {
+        io.mockk.coEvery { awaitWithUndo(any(), any(), any()) } coAnswers {
+            firstArg<List<Manga>>().forEach { thirdArg<(MangaTasteUndoReceipt?) -> Unit>()(null) }
+        }
+    }
+
     private fun buildModel(
         sourcePreferences: SourcePreferences,
-        setMangaTasteBatch: SetMangaTasteBatch = mockk(relaxed = true),
+        setMangaTasteBatch: SetMangaTasteBatch = successfulRatingBatch(),
         confirmedMangaGroupTargets: ConfirmedMangaGroupTargets = mockk(relaxed = true),
         confirmedGroupLocalTrackingPropagator: ConfirmedGroupLocalTrackingPropagator = mockk(relaxed = true),
         localTrackerRepository: LocalTrackerRepository = mockk(relaxed = true),
@@ -122,10 +128,7 @@ class BrowsePersonalRecommendationsScreenModelLegacyPreferenceIsolationTest {
         val sourcePreferences = SourcePreferences(store)
         val staleLegacyValue = "9|/manga/stale"
         sourcePreferences.seenRecommendationMangaKeys().set(staleLegacyValue)
-        val setMangaTasteBatch = mockk<SetMangaTasteBatch>(relaxed = true)
-        io.mockk.coEvery { setMangaTasteBatch.awaitWithUndo(any(), any(), any()) } coAnswers {
-            firstArg<List<Manga>>().forEach { thirdArg<(MangaTasteUndoReceipt?) -> Unit>()(null) }
-        }
+        val setMangaTasteBatch = successfulRatingBatch()
         val model = buildModel(sourcePreferences, setMangaTasteBatch)
         val targets = listOf(candidate(1L, 10L, "/manga/a"))
 
@@ -146,10 +149,7 @@ class BrowsePersonalRecommendationsScreenModelLegacyPreferenceIsolationTest {
         val sourcePreferences = SourcePreferences(store)
         val staleLegacyValue = "9|/manga/stale"
         sourcePreferences.seenRecommendationMangaKeys().set(staleLegacyValue)
-        val setMangaTasteBatch = mockk<SetMangaTasteBatch>(relaxed = true)
-        io.mockk.coEvery { setMangaTasteBatch.awaitWithUndo(any(), any(), any()) } coAnswers {
-            firstArg<List<Manga>>().forEach { thirdArg<(MangaTasteUndoReceipt?) -> Unit>()(null) }
-        }
+        val setMangaTasteBatch = successfulRatingBatch()
         val model = buildModel(sourcePreferences, setMangaTasteBatch)
         val targets = listOf(candidate(2L, 20L, "/manga/b"))
 
@@ -183,6 +183,28 @@ class BrowsePersonalRecommendationsScreenModelLegacyPreferenceIsolationTest {
             sourcePreferences.seenRecommendationMangaKeys().get(),
             "no rollback coordination across MangaTaste and the legacy preference should exist -- there is nothing to roll back",
         )
+    }
+
+    @Test
+    fun `a partial rating write starts tracking only for the manga actually saved`() = runTest {
+        val saved = candidate(4L, 40L, "/saved")
+        val unsaved = candidate(5L, 50L, "/unsaved")
+        val batch = mockk<SetMangaTasteBatch>()
+        io.mockk.coEvery { batch.awaitWithUndo(any(), any(), any()) } coAnswers {
+            thirdArg<(MangaTasteUndoReceipt?) -> Unit>()(null)
+            throw IllegalStateException("second write failed")
+        }
+        val groups = mockk<ConfirmedMangaGroupTargets>()
+        io.mockk.coEvery { groups.await(saved) } returns listOf(saved)
+        val tracking = mockk<ConfirmedGroupLocalTrackingPropagator>(relaxed = true)
+        val model = buildModel(SourcePreferences(FakePreferenceStore()), batch, groups, tracking)
+
+        val outcome = model.rateSelected(listOf(saved, unsaved), MangaRating.LOVE)
+
+        assertEquals(1, outcome.successCount)
+        assertEquals(1, outcome.failureCount)
+        coVerify(exactly = 1) { tracking.ensureTrackedForRating(listOf(saved)) }
+        coVerify(exactly = 0) { groups.await(unsaved) }
     }
 
     @Test

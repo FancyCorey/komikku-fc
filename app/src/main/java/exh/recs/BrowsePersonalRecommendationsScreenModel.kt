@@ -3729,12 +3729,13 @@ class BrowsePersonalRecommendationsScreenModel(
                 succeeded++
                 recordWrite(receipt)
             }
-            if (succeeded > 0) propagateConfirmedLocalTracking(manga)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            return BulkTasteOutcome(manga.size, succeeded, manga.size - succeeded)
+            logcat(LogPriority.WARN) { "Could not save every selected rating" }
         }
+        // The batch reports each committed write in input order, including before a later write fails.
+        propagateConfirmedLocalTracking(manga.take(succeeded))
         return BulkTasteOutcome(manga.size, succeeded, manga.size - succeeded)
     }
 
@@ -3790,9 +3791,15 @@ class BrowsePersonalRecommendationsScreenModel(
 
     private suspend fun propagateConfirmedLocalTracking(manga: List<Manga>) {
         manga.distinctBy { it.source to it.url }.forEach { origin ->
-            confirmedGroupLocalTrackingPropagator.ensureTrackedForRating(
-                confirmedMangaGroupTargets.await(origin),
-            )
+            try {
+                confirmedGroupLocalTrackingPropagator.ensureTrackedForRating(
+                    confirmedMangaGroupTargets.await(origin),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                logcat(LogPriority.WARN) { "Could not start local tracking for a rated manga" }
+            }
         }
     }
     // KMK <--
