@@ -8,6 +8,8 @@ The latest published Komikku FC feature version is **v0.8.25**. **v0.9.0** is in
 
 ## In development for v0.9.0
 
+- **Recent reading respects your ratings.** For the same reading activity, For You favors suggestions related to manga you love over manga you like. Disliked and not-interested manga and their confirmed versions add no recent interest. [Recent-reading settings](feature-guides/recommendation-settings.md#use-recent-reading)
+
 - **Track locally finds your groups:** Track locally on a manga that is not in a group yet offers the groups it could join. The group with its name is already chosen, several groups with the name are listed without a choice made, close names come after, and a group holding a title you marked **Not the same manga** cannot be chosen. **Add to group** brings the group's local tracking, with **Undo**. When none of your groups has the name or a close one, the manga is tracked on its own straight away. See [Track locally with your groups](feature-guides/local-tracking.md#track-locally-with-your-groups).
 - **Track locally for several manga:** select manga in For You, the library or a rated list and choose **More > Track locally**. A list shows the group each one will join, a menu to change it, and **Track all**.
 - **Download from one scanlator:** a manga with chapters from several scanlators has **From one scanlator…** in its download menu: pick a scanlator, **Unread** or **All**, and optionally **Use only** that scanlator for the manga. The dialog says what its button will do and opens again after Use only. See [Downloads](feature-guides/downloads.md#download-from-one-scanlator).
