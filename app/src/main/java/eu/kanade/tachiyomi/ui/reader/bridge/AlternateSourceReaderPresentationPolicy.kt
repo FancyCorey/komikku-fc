@@ -16,7 +16,6 @@ data class AlternateSourceReaderCandidateRow(
     val latestChapter: Float? = null,
     val chaptersAhead: Int = 0,
     // KMK v0.8.25: the chapter reading would continue with, shown in the list the Next row opens
-    val nextChapter: Float? = null,
 ) {
     init {
         require((primaryLabel != null) xor (genericLabel != null))

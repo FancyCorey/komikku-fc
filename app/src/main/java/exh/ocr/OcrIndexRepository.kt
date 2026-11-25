@@ -58,7 +58,7 @@ class OcrIndexRepository(
     ): Boolean = writeGate.withLock {
         if (runGeneration != generation) return@withLock false
         val rowsAffected = handler.await(inTransaction = true) {
-            ocr_indexed_pageQueries.upsertPage(
+            val inserted = ocr_indexed_pageQueries.upsertPage(
                 mangaId = mangaId,
                 sourceId = sourceId,
                 mangaUrl = mangaUrl,
@@ -82,6 +82,17 @@ class OcrIndexRepository(
                 recognizedWordCount = recognizedWordCount,
                 ocrStatus = ocrStatus,
             ).await()
+            if (inserted > 0) {
+                ocr_indexed_pageQueries.deleteSupersededPage(
+                    chapterId = chapterId,
+                    mangaId = mangaId,
+                    pageIndex = pageIndex.toLong(),
+                    engineKey = engineKey,
+                    engineVersion = engineVersion,
+                    pageIdentity = pageIdentity,
+                ).await()
+            }
+            inserted
         }
         rowsAffected > 0
     }
@@ -102,7 +113,7 @@ class OcrIndexRepository(
             ocr_indexed_pageQueries.searchSuccessful(
                 engineVersion = engineVersion,
                 query = normalizedQuery,
-                mapper = ocrRawRowMapper(),
+                mapper = ::OcrRawRow,
             )
         }
         val exactResults = exactRows.map { row ->
@@ -122,7 +133,7 @@ class OcrIndexRepository(
                 ocr_indexed_pageQueries.searchCandidatesForToken(
                     engineVersion = engineVersion,
                     token = token,
-                    mapper = ocrRawRowMapper(),
+                    mapper = ::OcrRawRow,
                 )
             }
             for (row in rows) {
@@ -237,7 +248,6 @@ class OcrIndexRepository(
     }
 }
 
-// Internal raw row: only the 9 columns selected by searchSuccessful / searchCandidatesForToken
 private data class OcrRawRow(
     val id: Long,
     val mangaId: Long,
@@ -248,22 +258,10 @@ private data class OcrRawRow(
     val pageIndex: Long,
     val rawText: String,
     val normalizedText: String,
+    val pageIdentity: String,
+    val pageModifiedAt: Long?,
+    val pageSize: Long?,
 )
-
-private fun ocrRawRowMapper(): (Long, Long, Long, String, Long, String, Long, String, String) -> OcrRawRow =
-    { id, mangaId, sourceId, mangaTitle, chapterId, chapterName, pageIndex, rawText, normalizedText ->
-        OcrRawRow(
-            id = id,
-            mangaId = mangaId,
-            sourceId = sourceId,
-            mangaTitle = mangaTitle,
-            chapterId = chapterId,
-            chapterName = chapterName,
-            pageIndex = pageIndex,
-            rawText = rawText,
-            normalizedText = normalizedText,
-        )
-    }
 
 private fun OcrRawRow.toSearchResult(score: OcrMatchScore, query: String): OcrSearchResult =
     OcrSearchResult(
@@ -279,6 +277,11 @@ private fun OcrRawRow.toSearchResult(score: OcrMatchScore, query: String): OcrSe
         matchedWords = score.matchedWords,
         missingWords = score.missingWords,
         matchScore = score.score,
+        pageFingerprint = if (pageModifiedAt != null && pageSize != null) {
+            OcrPageFingerprint(pageIdentity, pageModifiedAt, pageSize)
+        } else {
+            null
+        },
     )
 
 // KMK <--

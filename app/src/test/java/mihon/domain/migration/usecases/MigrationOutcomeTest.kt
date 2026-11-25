@@ -21,6 +21,13 @@ import org.junit.jupiter.api.Test
  * harness was judged disproportionate to this use case's platform-dependency surface.
  */
 class MigrationOutcomeTest {
+    @Test
+    fun copyNeverUsesTheRemoveDownloadsFlag() {
+        val flags = MigrationFlag.entries.toSet()
+        assertEquals(flags - MigrationFlag.REMOVE_DOWNLOAD, MigrationFlag.forOperation(flags, replace = false))
+        assertEquals(flags, MigrationFlag.forOperation(flags, replace = true))
+    }
+
 
     @Test
     fun `no completed or skipped flags, no current step, and no final update means the migration never started`() {

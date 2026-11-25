@@ -54,6 +54,7 @@ class OcrPersistedProgressTest {
     fun `persisted failure is not presented as completion or running`() {
         val info = mockk<WorkInfo> {
             every { state } returns WorkInfo.State.FAILED
+            every { outputData } returns Data.EMPTY
             every { progress } returns Data.Builder()
                 .putString("last_error", "ocr_error_storage")
                 .build()
@@ -65,5 +66,27 @@ class OcrPersistedProgressTest {
         assertEquals("ocr_error_storage", progress.lastError)
         assertFalse(progress.isComplete)
         assertFalse(progress.isRunning)
+    }
+
+    @Test
+    fun `finished work restores the partial summary from its output after progress is cleared`() {
+        val info = mockk<WorkInfo> {
+            every { state } returns WorkInfo.State.SUCCEEDED
+            every { outputData } returns OcrIndexProgress(
+                completedPages = 4,
+                recognizedPages = 3,
+                failedPages = 1,
+                unreadableChapters = 2,
+                isComplete = true,
+            ).toWorkData()
+            every { progress } returns Data.EMPTY
+        }
+
+        val progress = OcrIndexWorker.progressFromWorkInfo(info)
+
+        assertEquals(4, progress.completedPages)
+        assertEquals(1, progress.failedPages)
+        assertEquals(2, progress.unreadableChapters)
+        assertEquals(true, progress.isComplete)
     }
 }

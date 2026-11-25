@@ -74,16 +74,30 @@ class OcrNotifier(private val context: Context) : OcrIndexWorkerNotifier {
         context.cancelNotification(Notifications.ID_OCR_INDEX_PROGRESS)
     }
 
-    override fun showComplete(recognizedPages: Int, emptyPages: Int, failedPages: Int) {
+    override fun showComplete(progress: OcrIndexProgress) {
         context.cancelNotification(Notifications.ID_OCR_INDEX_PROGRESS)
         context.notify(Notifications.ID_OCR_INDEX_COMPLETE, Notifications.CHANNEL_OCR_INDEXING) {
             setSmallIcon(R.drawable.ic_launcher_fc_monochrome)
             setColor(ContextCompat.getColor(context, R.color.ic_launcher))
             setAutoCancel(true)
-            setContentTitle(context.stringResource(KMR.strings.ocr_indexing_complete))
-            setContentText(
-                context.stringResource(KMR.strings.ocr_notification_complete_v2, recognizedPages, emptyPages, failedPages),
+            val pageSummary = context.stringResource(
+                KMR.strings.ocr_notification_complete_v2,
+                progress.recognizedPages,
+                progress.emptyPages,
+                progress.failedPages,
             )
+            setContentTitle(context.stringResource(KMR.strings.ocr_indexing_complete))
+            if (progress.unreadableChapters > 0) {
+                val chapterSummary = context.pluralStringResource(
+                    KMR.plurals.ocr_unreadable_chapters,
+                    count = progress.unreadableChapters,
+                    progress.unreadableChapters,
+                )
+                setContentText(chapterSummary)
+                setStyle(NotificationCompat.BigTextStyle().bigText("$pageSummary\n$chapterSummary"))
+            } else {
+                setContentText(pageSummary)
+            }
             setContentIntent(openOcrIntent)
         }
     }

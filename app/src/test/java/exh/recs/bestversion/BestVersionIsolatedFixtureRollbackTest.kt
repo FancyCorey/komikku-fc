@@ -158,6 +158,7 @@ class BestVersionIsolatedFixtureRollbackTest {
                 ReplaceCrossSourceIdentityDecisions(identityRepository),
             ),
             confirmedGroupTasteRatingActions = NoOpConfirmedGroupTasteRatingActions,
+            migrationOperations = BestVersionMigrationOperations(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate)),
         )
         val key = MangaIdentityKey(target.source, target.url)
         model.forceOriginManga(origin)

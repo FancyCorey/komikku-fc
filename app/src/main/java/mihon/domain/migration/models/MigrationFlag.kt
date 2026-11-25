@@ -19,6 +19,10 @@ enum class MigrationFlag(val flag: Int) {
     ;
 
     companion object {
+        /** Copy keeps the origin's offline chapters even when removal is configured for migration. */
+        internal fun forOperation(flags: Set<MigrationFlag>, replace: Boolean): Set<MigrationFlag> =
+            if (replace) flags else flags - REMOVE_DOWNLOAD
+
         fun fromBit(bit: Int): Set<MigrationFlag> {
             return buildSet {
                 entries.forEach { entry ->

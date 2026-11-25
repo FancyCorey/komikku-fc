@@ -228,7 +228,7 @@ class OcrRepositoryDeletionIntegrationTest {
             insertChapter(driver, 10, 1)
             val repository = OcrIndexRepository(AndroidDatabaseHandler(database, driver))
             val generation = repository.beginIndexing()
-            suspend fun write(modifiedAt: Long, size: Long) = repository.upsertPage(
+            suspend fun write(modifiedAt: Long, size: Long, identity: String = "page") = repository.upsertPage(
                 mangaId = 1,
                 sourceId = 1,
                 mangaUrl = "/manga/1",
@@ -237,8 +237,8 @@ class OcrRepositoryDeletionIntegrationTest {
                 chapterUrl = "/chapter/10",
                 chapterName = "Chapter",
                 pageIndex = 0,
-                pageUri = "page",
-                pageIdentity = "page",
+                pageUri = identity,
+                pageIdentity = identity,
                 pageModifiedAt = modifiedAt,
                 pageSize = size,
                 engineKey = "mlkit",
@@ -260,6 +260,10 @@ class OcrRepositoryDeletionIntegrationTest {
             assertEquals(1001L, state.pageSize)
             assertEquals(1L, driver.longScalar("SELECT COUNT(*) FROM ocr_indexed_page"))
             assertTrue(shouldSkipOcrPage(state, "page", 101, 1001, OcrRetryMode.SKIP_SUCCESS_RETRY_EMPTY_FAILED))
+            assertTrue(write(102, 1002, "renamed"))
+            assertEquals(null, repository.getExistingPageState(10, 0, "page", "mlkit", "1"))
+            assertEquals("renamed", repository.getExistingPageState(10, 0, "renamed", "mlkit", "1")?.pageIdentity)
+            assertEquals(1L, driver.longScalar("SELECT COUNT(*) FROM ocr_indexed_page"))
         }
     }
 

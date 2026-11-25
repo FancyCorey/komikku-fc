@@ -48,6 +48,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.migration.usecases.MigrateMangaUseCase
+import mihon.domain.migration.usecases.MigrationOutcome
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.interactor.GetManga
@@ -80,6 +81,7 @@ sealed interface BestVersionStep {
 }
 
 sealed interface BestVersionErrorReason {
+    data object Interrupted : BestVersionErrorReason
     data object OriginMissing : BestVersionErrorReason
     data object GroupConflict : BestVersionErrorReason
     data object SourceUnavailable : BestVersionErrorReason
@@ -220,6 +222,8 @@ class BestVersionCompareScreenModel(
         exh.recs.matching.CrossSourceIdentityDecisionController(),
     private val confirmedGroupTasteRatingActions: exh.recs.matching.ConfirmedGroupTasteRatingActions =
         exh.recs.matching.ConfirmedGroupTasteRatingManager(),
+    private val migrationOperations: BestVersionMigrationOperations = BestVersionMigrationOperations.shared,
+    private val restoreMigration: Boolean = true,
 ) : StateScreenModel<BestVersionCompareScreenModel.State>(State()) {
 
     // KMK V3 Phase B: kept as a plain val (not a computed property) so every existing SourceRuntime.run
@@ -235,6 +239,8 @@ class BestVersionCompareScreenModel(
     private var previewJob: Job? = null
     private var fullscreenPageListJob: Job? = null
     private var originLookupJob: Job? = null
+    private var migrationObserver: Job? = null
+    private var observedMigration: BestVersionMigrationOperations.Operation? = null
     private var chapterLoadGeneration = 0L
     private var previewRunGeneration = 0L
     private var originManga: Manga? = null
@@ -313,6 +319,8 @@ class BestVersionCompareScreenModel(
         // best) rather than an actual migrateMangaUseCase migrate/copy -- lets the Done screen show
         // truthful "kept current version" wording instead of "migration complete".
         val keptCurrentVersion: Boolean = false,
+        val copiedVersion: Boolean = false,
+        val migrationFailure: BestVersionMigrationResult.Failure? = null,
     ) {
         val searchProgress: Int get() = candidates.count { it.value !is SameMangaCandidateResult.Loading }
         val searchTotal: Int get() = candidates.size
@@ -349,6 +357,15 @@ class BestVersionCompareScreenModel(
     }
 
     init {
+        val operation = if (restoreMigration) migrationOperations.current(originMangaId) else null
+        if (operation != null) {
+            observeMigration(operation)
+        } else {
+            loadOrigin()
+        }
+    }
+
+    private fun loadOrigin() {
         originLookupJob = screenModelScope.launch {
             val manga = getMangaInteractor.await(originMangaId)
             if (!currentCoroutineContext().isActive) return@launch
@@ -394,7 +411,7 @@ class BestVersionCompareScreenModel(
         chapterRetryJob?.cancel()
         previewJob?.cancel()
         fullscreenPageListJob?.cancel()
-        migrationJob?.cancel()
+        migrationObserver?.cancel()
         previewRunGeneration++
         mutableState.update { it.copy(previewRunGeneration = previewRunGeneration) }
         if (!disposed) {
@@ -1355,145 +1372,137 @@ class BestVersionCompareScreenModel(
             return
         }
         // KMK <--
-        mutableState.update { it.copy(step = BestVersionStep.PreparingMigration, isMigrating = true) }
-        migrationJob = screenModelScope.launch {
-            try {
-                if (!isCurrentMigrationTarget(target)) {
-                    mutableState.update {
-                        it.copy(
-                            step = BestVersionStep.Error(BestVersionErrorReason.SourceUnavailable),
-                            selectedBestKey = null,
-                            isMigrating = false,
-                        )
-                    }
-                    return@launch
-                }
-                val groupError = GroupTrackingMembershipCoordinator.withMembershipLock {
-                    ensureConfirmedPairGroup(origin, target)
-                }
-                if (groupError != null) {
-                    mutableState.update {
-                        it.copy(step = BestVersionStep.Error(groupError), selectedBestKey = null, isMigrating = false)
-                    }
-                    return@launch
-                }
-                // This covers targets that were already locally tracked. If the requested TRACK
-                // migration creates the target source relationship, the success branch retries
-                // after MigrateMangaUseCase has committed that relationship.
-                confirmedGroupTasteRatingActions.propagateToConfirmedMember(origin, target)
-                // KMK Confirmed Blocker Remediation Phase 4: migrateMangaUseCase now returns a
-                // truthful mihon.domain.migration.usecases.MigrationOutcome instead of Unit -- a
-                // non-fatal exception partway through the migration previously vanished silently,
-                // and this call site unconditionally recorded MIGRATION_COMPLETED and navigated to
-                // Done regardless. Only Success reaches that path now; PartialFailure/NotStarted
-                // surface a truthful error instead, matching the plan's explicit requirement to
-                // "never record a successful migration... before the underlying operation returns
-                // success."
-                when (
-                    val outcome = migrateMangaUseCase(
-                        current = origin,
-                        target = target,
-                        replace = replace,
-                        presetFlags = migrationPresetFlags,
-                    )
-                ) {
-                    is mihon.domain.migration.usecases.MigrationOutcome.Success -> {
-                        // KMK v0.8.20-fix1: migration has no safe local-database inverse (see
-                        // best_version_migrate_not_undoable -- it may delete downloaded chapters and
-                        // can update an external tracker this device cannot roll back), so it is
-                        // recorded as a non-undoable, visibility-only Action History event rather
-                        // than a fake Undo. Only recorded after the migration write above actually
-                        // succeeded. See exh.util.NonUndoableEventJournal's doc for the exact scope.
-                        // KMK Universal Action History Recovery Plan 2026-07-31: a typed
-                        // MigrationReceipt is recorded alongside the event (same shared-id
-                        // correlation pattern as PackageOperationReceipt) so ActionHistoryRegistry
-                        // can offer a real "Migrate back" compensating action -- a fresh reverse
-                        // migration through the same use case, never a database rollback. See
-                        // MigrationReceipt's own doc for exactly what this can and cannot recover.
-                        val sharedId = exh.util.NonUndoableEvent.newId()
-                        exh.util.NonUndoableEventJournal.record(
-                            exh.util.NonUndoableEvent(
-                                id = sharedId,
-                                timestamp = System.currentTimeMillis(),
-                                eventType = exh.util.NonUndoableEventType.MIGRATION_COMPLETED,
-                            ),
-                        )
-                        exh.util.MigrationReceiptJournal.record(
-                            exh.util.MigrationReceipt(
-                                id = sharedId,
-                                timestamp = System.currentTimeMillis(),
-                                originMangaId = origin.id,
-                                originSourceId = origin.source,
-                                targetMangaId = target.id,
-                                targetSourceId = target.source,
-                                replace = replace,
-                            ),
-                        )
-                        mutableState.update {
-                            it.copy(
-                                step = BestVersionStep.Done,
-                                isMigrating = false,
-                                migrationComplete = true,
-                                completedTargetMangaId = target.id,
-                            )
-                        }
-                        try {
-                            confirmedGroupTasteRatingActions.propagateToConfirmedMember(origin, target)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            // Migration success is already recorded; rating sync remains best-effort.
-                        }
-                        // The migration has already completed at this point. The optional quality
-                        // signal is deliberately best-effort and runs only after the truthful event,
-                        // receipt, and Done state have been committed; cancellation or a storage
-                        // failure here must not erase visibility of an irreversible completed action.
-                        saveQualitySignal(origin, target)
-                    }
-                    is mihon.domain.migration.usecases.MigrationOutcome.PartialFailure -> {
-                        mutableState.update {
-                            it.copy(
-                                step = BestVersionStep.Error(
-                                    BestVersionErrorReason.Recommendation(
-                                        RecommendationErrorClassifier.classify(outcome.cause),
-                                    ),
-                                ),
-                                isMigrating = false,
-                            )
-                        }
-                    }
-                    is mihon.domain.migration.usecases.MigrationOutcome.NotStarted -> {
-                        mutableState.update {
-                            it.copy(
-                                step = BestVersionStep.Error(
-                                    BestVersionErrorReason.Recommendation(
-                                        outcome.cause?.let(RecommendationErrorClassifier::classify)
-                                            ?: RecommendationErrorKind.Internal,
-                                    ),
-                                ),
-                                isMigrating = false,
-                            )
-                        }
-                    }
-                }
-            } catch (e: CancellationException) {
-                // KMK Confirmed Blocker Remediation Corrective Completion Plan V3 2026-07-29 Phase A:
-                // CancellationException is a subtype of Exception -- the broad catch below previously
-                // swallowed it and converted a real coroutine cancellation into a fake
-                // BestVersionStep.Error, breaking structured concurrency (the caller/parent scope never
-                // observed the cancellation). Must always be rethrown before the broad catch runs.
-                throw e
-            } catch (e: Exception) {
-                mutableState.update {
-                    it.copy(
-                        // KMK v0.8.20-fix5: typed classification, never raw exception text.
-                        step = BestVersionStep.Error(
-                            BestVersionErrorReason.Recommendation(RecommendationErrorClassifier.classify(e)),
-                        ),
-                        isMigrating = false,
-                    )
-                }
+        val validateTarget = isCurrentMigrationTarget
+        val flags = migrationPresetFlags
+        val operation = migrationOperations.start(originMangaId, replace) { publish ->
+            performMigration(origin, target, replace, flags, validateTarget, publish)
+        }
+        observeMigration(operation)
+    }
+
+    private fun observeMigration(operation: BestVersionMigrationOperations.Operation) {
+        if (observedMigration === operation) return
+        observedMigration = operation
+        migrationJob = operation.job
+        showMigrationResult(operation.result.value)
+        migrationObserver?.cancel()
+        migrationObserver = screenModelScope.launch {
+            operation.result.collect(::showMigrationResult)
+        }
+    }
+
+    private fun showMigrationResult(result: BestVersionMigrationResult) {
+        mutableState.update { current ->
+            when (result) {
+                is BestVersionMigrationResult.Running -> current.copy(
+                    step = BestVersionStep.PreparingMigration,
+                    isMigrating = true,
+                    copiedVersion = !result.replace,
+                )
+                is BestVersionMigrationResult.Success -> current.copy(
+                    step = BestVersionStep.Done,
+                    selectedBestKey = null,
+                    isMigrating = false,
+                    migrationComplete = true,
+                    completedTargetMangaId = result.targetId,
+                    copiedVersion = !result.replace,
+                )
+                is BestVersionMigrationResult.Failure -> current.copy(
+                    step = BestVersionStep.Error(result.reason),
+                    selectedBestKey = null,
+                    isMigrating = false,
+                    migrationFailure = result,
+                )
             }
+        }
+    }
+
+    fun acknowledgeMigration() {
+        observedMigration?.let { migrationOperations.acknowledge(originMangaId, it) }
+    }
+
+    private suspend fun performMigration(
+        origin: Manga,
+        target: Manga,
+        replace: Boolean,
+        flags: Set<MigrationFlag>?,
+        validateTarget: suspend (Manga) -> Boolean,
+        publish: (BestVersionMigrationResult) -> Unit,
+    ) {
+        var linkSaved = false
+        var writesMayHaveStarted = false
+        var completed = false
+        try {
+            if (!validateTarget(target)) {
+                publish(BestVersionMigrationResult.Failure(BestVersionErrorReason.SourceUnavailable))
+                return
+            }
+            val groupError = GroupTrackingMembershipCoordinator.withMembershipLock {
+                writesMayHaveStarted = true
+                ensureConfirmedPairGroup(origin, target)
+            }
+            if (groupError != null) {
+                publish(BestVersionMigrationResult.Failure(groupError))
+                return
+            }
+            linkSaved = true
+            confirmedGroupTasteRatingActions.propagateToConfirmedMember(origin, target)
+            when (val outcome = migrateMangaUseCase(origin, target, replace, presetFlags = flags)) {
+                is MigrationOutcome.Success -> {
+                    val sharedId = exh.util.NonUndoableEvent.newId()
+                    val timestamp = System.currentTimeMillis()
+                    exh.util.NonUndoableEventJournal.record(
+                        exh.util.NonUndoableEvent(sharedId, timestamp, exh.util.NonUndoableEventType.MIGRATION_COMPLETED),
+                    )
+                    exh.util.MigrationReceiptJournal.record(
+                        exh.util.MigrationReceipt(
+                            id = sharedId,
+                            timestamp = timestamp,
+                            originMangaId = origin.id,
+                            originSourceId = origin.source,
+                            targetMangaId = target.id,
+                            targetSourceId = target.source,
+                            replace = replace,
+                        ),
+                    )
+                    completed = true
+                    publish(BestVersionMigrationResult.Success(target.id, replace))
+                    try {
+                        confirmedGroupTasteRatingActions.propagateToConfirmedMember(origin, target)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // The confirmed operation has already completed.
+                    }
+                    saveQualitySignal(origin, target)
+                }
+                is MigrationOutcome.PartialFailure -> publish(
+                    BestVersionMigrationResult.Failure(
+                        BestVersionErrorReason.Recommendation(RecommendationErrorClassifier.classify(outcome.cause)),
+                        linkSaved = true,
+                        mayHavePartialChanges = true,
+                    ),
+                )
+                is MigrationOutcome.NotStarted -> publish(
+                    BestVersionMigrationResult.Failure(
+                        BestVersionErrorReason.Recommendation(
+                            outcome.cause?.let(RecommendationErrorClassifier::classify) ?: RecommendationErrorKind.Internal,
+                        ),
+                        linkSaved = true,
+                    ),
+                )
+            }
+        } catch (e: CancellationException) {
+            if (!completed) publish(BestVersionMigrationResult.Failure(BestVersionErrorReason.Interrupted, linkSaved, writesMayHaveStarted))
+            throw e
+        } catch (e: Exception) {
+            if (!completed) publish(
+                BestVersionMigrationResult.Failure(
+                    BestVersionErrorReason.Recommendation(RecommendationErrorClassifier.classify(e)),
+                    linkSaved,
+                    writesMayHaveStarted,
+                ),
+            )
         }
     }
 

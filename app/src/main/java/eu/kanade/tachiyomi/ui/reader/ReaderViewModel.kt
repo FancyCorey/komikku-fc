@@ -106,6 +106,9 @@ import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.DiskUtil.MAX_FILE_NAME_BYTES
 import eu.kanade.tachiyomi.util.storage.cacheImageDir
 import exh.metadata.metadata.RaisedSearchMetadata
+import exh.ocr.OcrPageUnavailableException
+import exh.ocr.OcrReaderTarget
+import exh.ocr.OcrResultPageValidator
 import exh.recs.bridge.AlternateSourceBridgeController
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
@@ -1074,11 +1077,18 @@ class ReaderViewModel @JvmOverloads constructor(
      * Initializes this presenter with the given [mangaId] and [initialChapterId]. This method will
      * fetch the manga from the database and initialize the initial chapter.
      */
-    suspend fun init(mangaId: Long, initialChapterId: Long /* SY --> */, page: Int?/* SY <-- */): Result<Boolean> {
+    suspend fun init(
+        mangaId: Long,
+        initialChapterId: Long,
+        page: Int?,
+        ocrTarget: OcrReaderTarget? = null,
+    ): Result<Boolean> {
         if (!needsInit()) return Result.success(true)
         val requestedChapterId = chapterId.takeUnless { it == -1L } ?: initialChapterId
         val restoredPage = chapterPageIndex.takeIf { chapterId >= 0 }
-        return when (val replacement = replaceReaderRoute(mangaId, requestedChapterId, page, restoredPage)) {
+        return when (val replacement = replaceReaderRoute(
+            mangaId, requestedChapterId, page, restoredPage, ocrTarget = ocrTarget,
+        )) {
             is ReaderRouteReplacementResult.Applied -> {
                 restoreAlternateSourceReaderSession()
                 Result.success(true)
@@ -1103,8 +1113,11 @@ class ReaderViewModel @JvmOverloads constructor(
         chapterId: Long,
         page: Int?,
         preview: Boolean = false,
+        ocrTarget: OcrReaderTarget? = null,
     ): Result<Boolean> {
-        return when (val replacement = replaceReaderRoute(mangaId, chapterId, page, preview = preview)) {
+        return when (val replacement = replaceReaderRoute(
+            mangaId, chapterId, page, preview = preview, ocrTarget = ocrTarget,
+        )) {
             is ReaderRouteReplacementResult.Applied -> {
                 restoreAlternateSourceReaderSession()
                 Result.success(true)
@@ -1129,11 +1142,14 @@ class ReaderViewModel @JvmOverloads constructor(
         page: Int?,
         restoredPage: Int? = null,
         preview: Boolean = savedState.get<Boolean>(ReaderActivity.EXTRA_PREVIEW) == true,
+        ocrTarget: OcrReaderTarget? = null,
     ): ReaderRouteReplacementResult {
         var presetValues: Map<String, String> = emptyMap()
         return routeOwner.replace(
             build = { generation ->
-                val candidate = buildReaderRoute(mangaId, requestedChapterId, page, generation, restoredPage, preview)
+                val candidate = buildReaderRoute(
+                    mangaId, requestedChapterId, page, generation, restoredPage, preview, ocrTarget,
+                )
                 try {
                     presetValues = readerPresetsHolder.value?.valuesFor(candidate.manga).orEmpty()
                     candidate
@@ -1168,8 +1184,13 @@ class ReaderViewModel @JvmOverloads constructor(
         generation: Long,
         restoredPage: Int? = null,
         preview: Boolean,
+        ocrTarget: OcrReaderTarget?,
     ): ReaderRouteState {
-        val manga = getManga.await(mangaId) ?: throw ReaderMangaUnavailableException()
+        val manga = getManga.await(mangaId) ?: if (ocrTarget != null) {
+            throw OcrPageUnavailableException()
+        } else {
+            throw ReaderMangaUnavailableException()
+        }
         sourceManager.isInitialized.first { it }
         val source = sourceManager.getOrStub(manga.source)
         val metadataSource = source.getMainSource<MetadataSource<*, *>>()
@@ -1193,6 +1214,9 @@ class ReaderViewModel @JvmOverloads constructor(
             getMergedChaptersByMangaId.await(manga.id, applyFilter = true)
         } else {
             getChaptersByMangaId.await(manga.id, applyFilter = true)
+        }
+        if (ocrTarget != null && chapters.none { it.id == requestedChapterId }) {
+            throw OcrPageUnavailableException()
         }
         val selectedIndex = ReaderInitialChapterPolicy.resolveIndex(chapters.map { it.id }, requestedChapterId)
         val selectedChapter = chapters.getOrNull(selectedIndex ?: -1)
@@ -1252,7 +1276,11 @@ class ReaderViewModel @JvmOverloads constructor(
             .map { it.toDbChapter() }
             .map(::ReaderChapter)
         val selectedReaderChapter = readerChapters.firstOrNull { it.chapter.id == selectedChapter.id }
-            ?: error("Selected chapter unavailable after reader filtering")
+            ?: if (ocrTarget?.chapterId == selectedChapter.id) {
+                throw OcrPageUnavailableException()
+            } else {
+                error("Selected chapter unavailable after reader filtering")
+            }
         val archiveDegradations = mutableListOf<ArchiveReaderDegradation>()
         val route = ReaderRouteState(
             generation = generation,
@@ -1271,6 +1299,16 @@ class ReaderViewModel @JvmOverloads constructor(
                 readerPrefs = readerPreferences,
                 mergedReferences = mergedReferences,
                 mergedManga = mergedManga,
+                ocrPageLoader = ocrTarget?.let { target ->
+                    { chapter ->
+                        if (chapter.chapter.id == target.chapterId) {
+                            val domainChapter = chapter.chapter.toDomainChapter() ?: throw OcrPageUnavailableException()
+                            OcrResultPageValidator(Injekt.get<Application>()).pageLoader(manga, domainChapter, target)
+                        } else {
+                            null
+                        }
+                    }
+                },
                 onArchiveDegraded = { degradation ->
                     if (activeRoute?.generation == generation) {
                         eventChannel.trySend(Event.ArchiveReaderDegraded(degradation))
@@ -1281,6 +1319,7 @@ class ReaderViewModel @JvmOverloads constructor(
             ),
             // KMK v0.8.25: a preview from Best Version is read like incognito: nothing is recorded
             incognitoMode = preview || getIncognitoState.await(manga.source),
+            preview = preview,
             selectedChapterId = selectedChapter.id,
             dateRelativeTime = uiPreferences.relativeTime().get(),
             autoScrollFrequency = readerPreferences.autoscrollInterval().get(),
@@ -1309,7 +1348,9 @@ class ReaderViewModel @JvmOverloads constructor(
         check(!candidate.isReleased())
         invalidateAlternateSourceCandidateStateForRouteChange()
         val previousRoute = activeRoute
-        candidate.pendingDownload = candidate.viewerChapters?.currChapter?.let(::cancelQueuedDownloads)
+        if (!candidate.preview) {
+            candidate.pendingDownload = candidate.viewerChapters?.currChapter?.let(::cancelQueuedDownloads)
+        }
         activeRoute = candidate
         chapterId = candidate.selectedChapterId
         setTimerSessionKey(candidate.manga.id, candidate.selectedChapterId)
@@ -1726,9 +1767,30 @@ class ReaderViewModel @JvmOverloads constructor(
         }
     }
 
+    private data class CorrectionTarget(val route: ReaderRouteState, val sessionId: String, val chapterId: Long)
+
+    private var correctionRetry: CorrectionTarget? = null
+
+    private fun currentCorrectionTarget(): CorrectionTarget? {
+        val route = activeRoute ?: return null
+        val session = alternateSourceReaderState.value.session ?: return null
+        val chapterId = route.viewerChapters?.currChapter?.chapter?.id ?: return null
+        return CorrectionTarget(route, session.sessionId, chapterId)
+    }
+
     fun correctAlternateSourceMapping() {
+        val target = currentCorrectionTarget() ?: return
+        retryCorrection(target)
+    }
+
+    private fun retryCorrection(target: CorrectionTarget) {
         launchAlternateSourceCommand(AlternateSourceReaderResolvingPurpose.CORRECTION, explicitUserCommand = true) {
-            correctAlternateSourceBridge()
+            correctionRetry = target
+            if (currentCorrectionTarget() == target) {
+                correctAlternateSourceBridge()
+            } else {
+                AlternateSourceReaderCommandResult.Stale
+            }
         }
     }
 
@@ -1800,6 +1862,10 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     fun retryAlternateSourcePresentation() {
+        correctionRetry?.let {
+            retryCorrection(it)
+            return
+        }
         retainedAlternateSourceSelection?.let {
             runAlternateSourceSelection(it, explicitUserRetry = true)
             return
@@ -1962,7 +2028,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 }
                 mutableAlternateSourcePresentation.value = AlternateSourceReaderPresentation.RecoverableFailure(
                     mapped.reason,
-                    mapped.canRetry,
+                    mapped.canRetry && (correctionRetry?.let { !mapped.invalidateTokens && it == currentCorrectionTarget() } ?: true),
                     mapped.invalidateTokens,
                 )
             }
@@ -2027,6 +2093,7 @@ class ReaderViewModel @JvmOverloads constructor(
         alternateSourceConflictRetryUsed = false
         selectedAlternateSourceToken = null
         if (!keepRequest) {
+            correctionRetry = null
             lastAlternateSourceCandidateRequest = null
             pendingReadNextKey = null
             pendingContinuation = false
@@ -2114,7 +2181,6 @@ class ReaderViewModel @JvmOverloads constructor(
             .sortedWith(compareByDescending<Triple<*, *, AlternateSourceReaderAheadPolicy.Ahead>> { it.third.latestChapter })
             .map { (token, selection, version) ->
                 selection.candidate.toPresentationRow(token).copy(
-                    nextChapter = version.nextChapter,
                     latestChapter = version.latestChapter,
                     chaptersAhead = version.chaptersAhead,
                 )
@@ -2373,7 +2439,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 if (activeRoute !== route || route.isReleased()) return@withUIContext false
                 val previousChapters = route.viewerChapters
                 route.viewerChapters = newChapters
-                route.pendingDownload = cancelQueuedDownloads(newChapters.currChapter)
+                if (!route.preview) route.pendingDownload = cancelQueuedDownloads(newChapters.currChapter)
                 mutableState.update {
                     it.copy(
                         viewerChapters = newChapters,
@@ -2594,7 +2660,7 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     private fun downloadNextChapters(route: ReaderRouteState) {
-        if (downloadAheadAmount == 0) return
+        if (route.preview || downloadAheadAmount == 0) return
         val manga = route.manga
 
         // Only download ahead if current + next chapter is already downloaded too to avoid jank

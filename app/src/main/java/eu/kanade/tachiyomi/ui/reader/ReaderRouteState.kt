@@ -24,6 +24,7 @@ internal class ReaderRouteState(
     val autoScrollFrequency: Float,
     val archiveDegradations: List<ArchiveReaderDegradation>,
     private val restoreQueuedDownload: (Download) -> Unit,
+    val preview: Boolean = false,
 ) {
     private val releaseLock = Any()
 

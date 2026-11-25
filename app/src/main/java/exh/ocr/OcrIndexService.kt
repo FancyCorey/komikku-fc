@@ -23,6 +23,7 @@ data class OcrIndexProgress(
     val emptyPages: Int = 0,
     val totalPages: Int = 0,
     val failedPages: Int = 0,
+    val unreadableChapters: Int = 0,
     val lastError: String? = null,
     val isRunning: Boolean = false,
     val isComplete: Boolean = false,
@@ -86,7 +87,7 @@ class OcrIndexService(
         runGeneration: Long,
         onProgress: OcrProgressCallback,
     ) {
-        val allPages = try {
+        val enumeration = try {
             pageProvider.enumeratePages(scope, maxPages)
         } catch (e: CancellationException) {
             throw e
@@ -97,14 +98,20 @@ class OcrIndexService(
             return
         }
 
-        val effectivePages = allPages
+        val effectivePages = enumeration.pages
         val total = effectivePages.size
+        val unreadableChapters = enumeration.unreadableChapters
+        if (total == 0) {
+            val error = if (unreadableChapters > 0) OcrErrorKey.UnreadableChapters else OcrErrorKey.NoDownloadedPages
+            onProgress(OcrIndexProgress(isFailed = true, lastError = error.storageKey, unreadableChapters = unreadableChapters))
+            return
+        }
         var completed = 0
         var recognized = 0
         var empty = 0
         var failed = 0
 
-        onProgress(OcrIndexProgress(totalPages = total, isRunning = true))
+        onProgress(OcrIndexProgress(totalPages = total, unreadableChapters = unreadableChapters, isRunning = true))
 
         for (pageRef in effectivePages) {
             if (!currentCoroutineContext().isActive) {
@@ -115,6 +122,7 @@ class OcrIndexService(
                         emptyPages = empty,
                         totalPages = total,
                         failedPages = failed,
+                        unreadableChapters = unreadableChapters,
                         isCancelled = true,
                     ),
                 )
@@ -158,6 +166,7 @@ class OcrIndexService(
                         emptyPages = empty,
                         totalPages = total,
                         failedPages = failed,
+                        unreadableChapters = unreadableChapters,
                         isRunning = true,
                     ),
                 )
@@ -165,14 +174,10 @@ class OcrIndexService(
             }
 
             try {
-                val stream = pageRef.streamProvider()
-                val rawText = if (stream != null) {
-                    val result = recognizer.recognizeText(OcrImageInput(stream, pageRef.pageIdentity))
-                    if (result.isLimited) throw OcrResourceLimitException()
-                    result.rawText
-                } else {
-                    ""
-                }
+                val stream = pageRef.streamProvider() ?: throw java.io.FileNotFoundException()
+                val result = recognizer.recognizeText(OcrImageInput(stream, pageRef.pageIdentity))
+                if (result.isLimited) throw OcrResourceLimitException()
+                val rawText = result.rawText
 
                 val normalizedText = OcrSearchQueryNormalizer.normalize(rawText)
                 val wordCount = OcrSearchRanker.tokenize(normalizedText).size.toLong()
@@ -215,6 +220,7 @@ class OcrIndexService(
                             emptyPages = empty,
                             totalPages = total,
                             failedPages = failed,
+                            unreadableChapters = unreadableChapters,
                             isCancelled = true,
                         ),
                     )
@@ -270,6 +276,7 @@ class OcrIndexService(
                                 emptyPages = empty,
                                 totalPages = total,
                                 failedPages = failed,
+                                unreadableChapters = unreadableChapters,
                                 isCancelled = true,
                             ),
                         )
@@ -291,6 +298,7 @@ class OcrIndexService(
                     emptyPages = empty,
                     totalPages = total,
                     failedPages = failed,
+                    unreadableChapters = unreadableChapters,
                     isRunning = true,
                 ),
             )
@@ -303,6 +311,7 @@ class OcrIndexService(
                 emptyPages = empty,
                 totalPages = total,
                 failedPages = failed,
+                unreadableChapters = unreadableChapters,
                 isComplete = true,
             ),
         )

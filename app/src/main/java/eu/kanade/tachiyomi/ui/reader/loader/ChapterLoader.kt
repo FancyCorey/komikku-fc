@@ -43,6 +43,7 @@ class ChapterLoader(
     private val pageLoaderFactory: ((ReaderChapter) -> PageLoader)? = null,
     private val emptyPageExceptionFactory: (() -> Throwable)? = null,
     private val onArchiveDegraded: (ArchiveReaderDegradation) -> Unit = {},
+    private val ocrPageLoader: ((ReaderChapter) -> PageLoader?)? = null,
 ) {
 
     /**
@@ -59,7 +60,9 @@ class ChapterLoader(
             logcat { "Loading pages for ${chapter.chapter.name}" }
             var loader: PageLoader? = null
             try {
-                val createdLoader = pageLoaderFactory?.invoke(chapter) ?: getPageLoader(chapter)
+                val createdLoader = ocrPageLoader?.invoke(chapter)
+                    ?: pageLoaderFactory?.invoke(chapter)
+                    ?: getPageLoader(chapter)
                 loader = createdLoader
                 chapter.pageLoader = createdLoader
 

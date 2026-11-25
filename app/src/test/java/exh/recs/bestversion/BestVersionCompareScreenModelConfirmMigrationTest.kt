@@ -169,6 +169,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
             restoreCrossSourceGroupState = restoreCrossSourceGroupState,
             identityController = identityDecisionController,
             confirmedGroupTasteRatingActions = confirmedGroupTasteRatingActions,
+            migrationOperations = BestVersionMigrationOperations(kotlinx.coroutines.CoroutineScope(Dispatchers.Main.immediate)),
         )
     }
 
@@ -745,7 +746,8 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         assertTrue(job!!.isCancelled, "the CancellationException must propagate out of the coroutine, not be caught")
         assertTrue(!job.isActive, "the cancelled job must have actually completed, not be hung")
         assertTrue(NonUndoableEventJournal.isEmpty(), "a cancelled migration must never record a receipt")
-        assertTrue(model.state.value.step !is BestVersionStep.Error, "a real cancellation must never be turned into a fake Error step")
+        assertEquals(BestVersionStep.Error(BestVersionErrorReason.Interrupted), model.state.value.step)
+        assertTrue(model.state.value.migrationFailure?.linkSaved == true)
         assertTrue(!model.state.value.migrationComplete, "a cancelled migration must never be marked complete")
         assertEquals(null, model.state.value.completedTargetMangaId, "a cancelled migration must never resolve a completed target")
         coVerify(exactly = 1) { ratingActions.propagateToConfirmedMember(origin, target) }

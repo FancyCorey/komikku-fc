@@ -44,7 +44,6 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
-import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.data.database.models.toDomainChapter
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
@@ -114,9 +113,8 @@ fun ChapterTransition(
 }
 
 // KMK v0.8.25 -->
-/** The chapter a linked version has after the one just finished; [versionCount] above one means a list opens first. */
+/** A continuation offer. The actual chapter is resolved with any saved mapping when the action is used. */
 data class NextFromLinkedVersion(
-    val chapterNumber: Float,
     val sourceLabel: String?,
     val versionCount: Int,
 )
@@ -477,7 +475,7 @@ private fun NextFromLinkedVersionRow(
         Column(modifier = Modifier.weight(1f)) {
             ChapterText(
                 header = header,
-                name = stringResource(MR.strings.display_mode_chapter, formatChapterNumber(next.chapterNumber.toDouble())),
+                name = stringResource(KMR.strings.alternate_source_reader_continue_title),
                 scanlator = detail,
                 downloaded = false,
             )
