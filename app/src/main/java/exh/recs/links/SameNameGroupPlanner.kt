@@ -21,7 +21,7 @@ object SameNameGroupPlanner {
         /** Every name the group goes by: link titles, library titles and original titles. */
         val names: Set<String>,
         val members: List<CrossSourceRecordKey>,
-        /** Versions on the rated lists (Love, Like or Dislike). */
+        /** Versions on the rated lists. */
         val ratedVersions: Int,
         val tracked: Boolean,
         /** When the group's first version was linked. */
@@ -47,6 +47,17 @@ object SameNameGroupPlanner {
 
     fun setKey(groupIds: Collection<String>): String = groupIds.sorted().joinToString(",")
 
+    internal fun sharedNames(groups: List<GroupFacts>): Map<String, Set<String>> {
+        val byName = HashMap<String, MutableSet<String>>()
+        for (group in groups) {
+            for (raw in group.names) {
+                val name = LibraryGroupSuggestionPlanner.normalize(raw)
+                if (name.isNotEmpty()) byName.getOrPut(name) { LinkedHashSet() } += group.groupId
+            }
+        }
+        return byName.filterValues { it.size >= 2 }
+    }
+
     /** Best group to keep: most rated versions, then most versions, then the oldest. */
     val keepOrder: Comparator<GroupFacts> = compareByDescending<GroupFacts> { it.ratedVersions }
         .thenByDescending { it.versions }
@@ -65,17 +76,12 @@ object SameNameGroupPlanner {
         keepOverride: Map<String, String> = emptyMap(),
         selectedBySet: Map<String, Set<String>> = emptyMap(),
     ): Plan {
-        val byName = HashMap<String, MutableSet<String>>()
-        groups.forEach { group ->
-            group.names.map(LibraryGroupSuggestionPlanner::normalize).filter { it.isNotEmpty() }.toSet().forEach { name ->
-                byName.getOrPut(name) { LinkedHashSet() } += group.groupId
-            }
-        }
+        val byName = sharedNames(groups)
         val facts = groups.associateBy { it.groupId }
         // one set per distinct group set, found by any of the names its groups share
         val namesByKey = LinkedHashMap<String, MutableList<String>>()
         val idsByKey = HashMap<String, Set<String>>()
-        byName.filterValues { it.size >= 2 }.toSortedMap().forEach { (name, ids) ->
+        byName.toSortedMap().forEach { (name, ids) ->
             val key = setKey(ids)
             namesByKey.getOrPut(key) { mutableListOf() } += name
             idsByKey[key] = ids

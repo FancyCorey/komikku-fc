@@ -47,6 +47,25 @@ class SameNameGroupPlannerTest {
     }
 
     @Test
+    fun `a failed ratings read cannot silently choose the wrong group to keep`() = runTest {
+        val ratings = mockk<tachiyomi.domain.taste.interactor.GetMangaTaste>()
+        val failure = IllegalStateException("unavailable")
+        coEvery { ratings.awaitAll() } throws failure
+        val loader = SameNameGroupFactsLoader(ratings, mockk(), mockk(relaxed = true))
+        assertEquals(failure, runCatching { loader.load(emptyList()) }.exceptionOrNull())
+    }
+
+    @Test
+    fun `two shared aliases for the same two groups count once`() {
+        val groups = listOf("a", "b").map { id ->
+            LinkGroup(id, listOf("Hero", "Other title").map { name -> CrossSourceMangaLink(1, "$id/$name", id, name, 1, 1) })
+        }
+        val planned = SameNameGroupPlanner.plan(SameNameGroupFactsLoader.basicFacts(groups), emptySet())
+        assertEquals(1, planned.sets.size)
+        assertEquals(planned.sets.size, SameNameGroupFactsLoader.setCount(groups))
+    }
+
+    @Test
     fun `groups with one name form a set that keeps the rated group and ticks the other`() {
         val rated = group("g1", "Overgeared", key(1, "/a"), key(2, "/b"), rated = 2)
         val unrated = group("g2", "Overgeared", key(3, "/c"), key(4, "/d"), key(5, "/e"))
