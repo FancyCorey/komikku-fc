@@ -383,13 +383,13 @@ class MangaCoverFetcher(
         val bufferedSource = if (openSource != null) {
             val source = try {
                 openSource()
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 // Expected when the request is cancelled or the connection drops, Coil will report it if it matters
-                logcat(LogPriority.WARN, e) { "Failed to open cover source for metadata" }
+                logcat(LogPriority.WARN) { "Failed to open cover source for metadata" }
                 null
-            } catch (e: OutOfMemoryError) {
+            } catch (_: OutOfMemoryError) {
                 // Colors are optional, don't fail the cover's fetch because its copy doesn't fit in memory
-                logcat(LogPriority.ERROR, e) { "Not enough memory to open cover source for metadata" }
+                logcat(LogPriority.ERROR) { "Not enough memory to open cover source for metadata" }
                 null
             }
             // Skip rather than fall back to CoverCache, which may still hold an older cover than the one being loaded
@@ -410,12 +410,12 @@ class MangaCoverFetcher(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 // Colors are optional, never let them crash the app
-                logcat(LogPriority.ERROR, e) { "Failed to extract cover ratio & colors" }
-            } catch (e: OutOfMemoryError) {
+                logcat(LogPriority.ERROR) { "Failed to extract cover ratio & colors" }
+            } catch (_: OutOfMemoryError) {
                 // Same for a cover which is too large to decode, it's only this bitmap which doesn't fit
-                logcat(LogPriority.ERROR, e) { "Not enough memory to extract cover ratio & colors" }
+                logcat(LogPriority.ERROR) { "Not enough memory to extract cover ratio & colors" }
             }
         }
     }

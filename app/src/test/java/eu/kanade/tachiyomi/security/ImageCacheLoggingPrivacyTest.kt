@@ -17,6 +17,7 @@ class ImageCacheLoggingPrivacyTest {
 
         listOf(
             "logcat(LogPriority.ERROR, e)",
+            "logcat(LogPriority.WARN, e)",
             "page preview cache ${'$'}diskCacheKey",
             "cover cache ${'$'}{cacheFile.name}",
         ).forEach { fragment ->
