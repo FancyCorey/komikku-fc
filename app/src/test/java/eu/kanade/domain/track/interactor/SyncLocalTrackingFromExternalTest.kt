@@ -58,7 +58,6 @@ class SyncLocalTrackingFromExternalTest {
         coVerify(exactly = 0) { repository.upsertWork(any()) }
     }
 
-
     @Test
     fun `external completion advances a non-terminal local work without overwriting manual terminal choices`() = runTest {
         val repository = mockk<LocalTrackerRepository>(relaxed = true)

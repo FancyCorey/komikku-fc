@@ -919,8 +919,11 @@ private fun ForYouLoadFailure(
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            if (isOffline) stringResource(KMR.strings.rec_for_you_offline)
-            else androidStringResource(R.string.kmk_for_you_load_failed),
+            if (isOffline) {
+                stringResource(KMR.strings.rec_for_you_offline)
+            } else {
+                androidStringResource(R.string.kmk_for_you_load_failed)
+            },
         )
         TextButton(onClick = onRetry) { Text(stringResource(MR.strings.action_retry)) }
     }

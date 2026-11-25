@@ -2,6 +2,8 @@ package exh.recs
 
 // KMK independent_codex_recheck_2026-08-26 -->
 import android.content.Context
+import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
+import cafe.adriel.voyager.core.model.ScreenModelStore
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -51,6 +53,7 @@ import tachiyomi.domain.track.repository.TrackRepository
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 
 /**
  * Production-bound proof for the independent_codex_recheck_2026-08-26 finding that
@@ -64,7 +67,10 @@ import java.nio.file.Path
  * [SourcePreferences] backed by [FakePreferenceStore]) -- the real [BrowsePersonalRecommendationsScreenModel]
  * is constructed and its real `refresh()` is driven, not a copy of its logic.
  */
+@OptIn(InternalVoyagerApi::class)
 class BrowsePersonalRecommendationsFocusAliasTest {
+
+    private val modelHolder = "for-you-focus-alias-${UUID.randomUUID()}"
 
     @BeforeEach
     fun setUp() {
@@ -73,7 +79,11 @@ class BrowsePersonalRecommendationsFocusAliasTest {
 
     @AfterEach
     fun tearDown() {
-        Dispatchers.resetMain()
+        try {
+            ScreenModelStore.onDisposeNavigator(modelHolder)
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     private fun buildModel(
@@ -83,40 +93,42 @@ class BrowsePersonalRecommendationsFocusAliasTest {
     ): BrowsePersonalRecommendationsScreenModel {
         val trackRepository = mockk<TrackRepository>(relaxed = true)
         val localTrackerRepository = mockk<LocalTrackerRepository>(relaxed = true)
-        return BrowsePersonalRecommendationsScreenModel(
-            context = mockk<Context>(relaxed = true),
-            isOnline = { true },
-            clock = { 1_000L },
-            searchDispatcher = searchDispatcher,
-            isLowRamDevice = false,
-            autoLoad = false,
-            getTasteProfile = getTasteProfile,
-            getTagAliases = getTagAliases,
-            getDisabledSources = mockk<GetDisabledRecommendationSources>(relaxed = true),
-            sourceManager = mockk<SourceManager>(relaxed = true),
-            networkToLocalManga = mockk<NetworkToLocalManga>(relaxed = true),
-            getMangaInteractor = mockk<GetManga>(relaxed = true),
-            getMangaTaste = mockk<GetMangaTaste>(relaxed = true),
-            sourcePreferences = SourcePreferences(FakePreferenceStore()),
-            getRecommendationCache = mockk<GetRecommendationCache>(relaxed = true),
-            upsertRecommendationCache = mockk<UpsertRecommendationCache>(relaxed = true),
-            clearRecommendationCache = mockk<ClearRecommendationCache>(relaxed = true),
-            getKnownMangaIds = mockk<GetKnownRecommendationMangaIds>(relaxed = true),
-            getChapterCounts = mockk<GetChapterCountsByMangaIds>(relaxed = true),
-            getMemory = mockk<GetRecommendationCandidateMemory>(relaxed = true),
-            upsertMemory = mockk<UpsertRecommendationCandidateMemory>(relaxed = true),
-            pruneMemory = mockk<PruneRecommendationCandidateMemory>(relaxed = true),
-            getDiscoveryProgress = mockk<GetRecommendationDiscoveryProgress>(relaxed = true),
-            upsertDiscoveryProgress = mockk<UpsertRecommendationDiscoveryProgress>(relaxed = true),
-            setMangaTasteBatch = mockk<SetMangaTasteBatch>(relaxed = true),
-            clearMangaTaste = mockk<ClearMangaTaste>(relaxed = true),
-            localTrackerRepository = localTrackerRepository,
-            confirmedMangaGroupTargets = mockk<ConfirmedMangaGroupTargets>(relaxed = true),
-            getTracks = tachiyomi.domain.track.interactor.GetTracks(trackRepository),
-            getRecommendationExposure = mockk(relaxed = true),
-            recordRecommendationExposure = mockk<RecordRecommendationExposure>(relaxed = true),
-            pruneRecommendationExposure = mockk<PruneRecommendationExposure>(relaxed = true),
-        )
+        return ScreenModelStore.getOrPut(modelHolder, null) {
+            BrowsePersonalRecommendationsScreenModel(
+                context = mockk<Context>(relaxed = true),
+                isOnline = { true },
+                clock = { 1_000L },
+                searchDispatcher = searchDispatcher,
+                isLowRamDevice = false,
+                autoLoad = false,
+                getTasteProfile = getTasteProfile,
+                getTagAliases = getTagAliases,
+                getDisabledSources = mockk<GetDisabledRecommendationSources>(relaxed = true),
+                sourceManager = mockk<SourceManager>(relaxed = true),
+                networkToLocalManga = mockk<NetworkToLocalManga>(relaxed = true),
+                getMangaInteractor = mockk<GetManga>(relaxed = true),
+                getMangaTaste = mockk<GetMangaTaste>(relaxed = true),
+                sourcePreferences = SourcePreferences(FakePreferenceStore()),
+                getRecommendationCache = mockk<GetRecommendationCache>(relaxed = true),
+                upsertRecommendationCache = mockk<UpsertRecommendationCache>(relaxed = true),
+                clearRecommendationCache = mockk<ClearRecommendationCache>(relaxed = true),
+                getKnownMangaIds = mockk<GetKnownRecommendationMangaIds>(relaxed = true),
+                getChapterCounts = mockk<GetChapterCountsByMangaIds>(relaxed = true),
+                getMemory = mockk<GetRecommendationCandidateMemory>(relaxed = true),
+                upsertMemory = mockk<UpsertRecommendationCandidateMemory>(relaxed = true),
+                pruneMemory = mockk<PruneRecommendationCandidateMemory>(relaxed = true),
+                getDiscoveryProgress = mockk<GetRecommendationDiscoveryProgress>(relaxed = true),
+                upsertDiscoveryProgress = mockk<UpsertRecommendationDiscoveryProgress>(relaxed = true),
+                setMangaTasteBatch = mockk<SetMangaTasteBatch>(relaxed = true),
+                clearMangaTaste = mockk<ClearMangaTaste>(relaxed = true),
+                localTrackerRepository = localTrackerRepository,
+                confirmedMangaGroupTargets = mockk<ConfirmedMangaGroupTargets>(relaxed = true),
+                getTracks = tachiyomi.domain.track.interactor.GetTracks(trackRepository),
+                getRecommendationExposure = mockk(relaxed = true),
+                recordRecommendationExposure = mockk<RecordRecommendationExposure>(relaxed = true),
+                pruneRecommendationExposure = mockk<PruneRecommendationExposure>(relaxed = true),
+            )
+        }
     }
 
     private fun nonEmptyProfile() = TasteProfile(

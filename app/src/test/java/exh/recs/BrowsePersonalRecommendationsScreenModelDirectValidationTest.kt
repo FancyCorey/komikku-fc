@@ -84,6 +84,7 @@ import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import java.lang.reflect.InvocationTargetException
 import java.net.ServerSocket
 import java.net.SocketException
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.Continuation
@@ -102,7 +103,10 @@ import kotlin.reflect.jvm.isAccessible
  * The full search assembly remains separately classified as partial because it requires the
  * application context, source runtime, and 25-collaborator load graph.
  */
+@OptIn(InternalVoyagerApi::class)
 class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
+
+    private val modelHolders = mutableListOf<String>()
 
     @BeforeEach
     fun setUp() {
@@ -111,7 +115,11 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
 
     @AfterEach
     fun tearDown() {
-        Dispatchers.resetMain()
+        try {
+            modelHolders.forEach(ScreenModelStore::onDisposeNavigator)
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     private data class Harness(
@@ -143,46 +151,51 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         preferences: SourcePreferences = SourcePreferences(FakePreferenceStore()),
         naturalObservationSink: ((String) -> Unit)? = null,
         debugBuild: Boolean = eu.kanade.tachiyomi.BuildConfig.DEBUG,
+        holder: String = "for-you-direct-${UUID.randomUUID()}",
     ): Harness {
-        val model = BrowsePersonalRecommendationsScreenModel(
-            context = mockk<Context>(relaxed = true),
-            isOnline = isOnline,
-            clock = clock,
-            searchDispatcher = searchDispatcher,
-            isLowRamDevice = false,
-            autoLoad = false,
-            naturalObservationSink = naturalObservationSink,
-            isDebugBuild = debugBuild,
-            getTasteProfile = getTasteProfile,
-            getRecentReadingTagWeights = getRecentReadingTagWeights,
-            isNetworkConstrained = isNetworkConstrained,
-            getSourceRecommendationFit = getSourceRecommendationFit,
-            getTagAliases = getTagAliases,
-            getDisabledSources = getDisabledSources,
-            sourceManager = sourceManager,
-            networkToLocalManga = networkToLocalManga,
-            getMangaInteractor = getManga,
-            getMangaTaste = getMangaTaste,
-            sourcePreferences = preferences,
-            getRecommendationCache = getCache,
-            upsertRecommendationCache = mockk<UpsertRecommendationCache>(relaxed = true),
-            clearRecommendationCache = mockk<ClearRecommendationCache>(relaxed = true),
-            getKnownMangaIds = getKnownManga,
-            getChapterCounts = getChapterCounts,
-            getMemory = getMemory,
-            upsertMemory = mockk<UpsertRecommendationCandidateMemory>(relaxed = true),
-            pruneMemory = mockk<PruneRecommendationCandidateMemory>(relaxed = true),
-            getDiscoveryProgress = mockk<GetRecommendationDiscoveryProgress>(relaxed = true),
-            upsertDiscoveryProgress = upsertDiscovery,
-            setMangaTasteBatch = mockk<SetMangaTasteBatch>(relaxed = true),
-            clearMangaTaste = mockk<ClearMangaTaste>(relaxed = true),
-            getTracks = GetTracks(trackRepository),
-            localTrackerRepository = mockk<LocalTrackerRepository>(relaxed = true),
-            confirmedMangaGroupTargets = mockk<ConfirmedMangaGroupTargets>(relaxed = true),
-            getRecommendationExposure = mockk(relaxed = true),
-            recordRecommendationExposure = recordExposure,
-            pruneRecommendationExposure = mockk<PruneRecommendationExposure>(relaxed = true),
-        )
+        // Match rememberScreenModel: construction itself starts preference collectors on the Voyager scope.
+        modelHolders += holder
+        val model = ScreenModelStore.getOrPut(holder, null) {
+            BrowsePersonalRecommendationsScreenModel(
+                context = mockk<Context>(relaxed = true),
+                isOnline = isOnline,
+                clock = clock,
+                searchDispatcher = searchDispatcher,
+                isLowRamDevice = false,
+                autoLoad = false,
+                naturalObservationSink = naturalObservationSink,
+                isDebugBuild = debugBuild,
+                getTasteProfile = getTasteProfile,
+                getRecentReadingTagWeights = getRecentReadingTagWeights,
+                isNetworkConstrained = isNetworkConstrained,
+                getSourceRecommendationFit = getSourceRecommendationFit,
+                getTagAliases = getTagAliases,
+                getDisabledSources = getDisabledSources,
+                sourceManager = sourceManager,
+                networkToLocalManga = networkToLocalManga,
+                getMangaInteractor = getManga,
+                getMangaTaste = getMangaTaste,
+                sourcePreferences = preferences,
+                getRecommendationCache = getCache,
+                upsertRecommendationCache = mockk<UpsertRecommendationCache>(relaxed = true),
+                clearRecommendationCache = mockk<ClearRecommendationCache>(relaxed = true),
+                getKnownMangaIds = getKnownManga,
+                getChapterCounts = getChapterCounts,
+                getMemory = getMemory,
+                upsertMemory = mockk<UpsertRecommendationCandidateMemory>(relaxed = true),
+                pruneMemory = mockk<PruneRecommendationCandidateMemory>(relaxed = true),
+                getDiscoveryProgress = mockk<GetRecommendationDiscoveryProgress>(relaxed = true),
+                upsertDiscoveryProgress = upsertDiscovery,
+                setMangaTasteBatch = mockk<SetMangaTasteBatch>(relaxed = true),
+                clearMangaTaste = mockk<ClearMangaTaste>(relaxed = true),
+                getTracks = GetTracks(trackRepository),
+                localTrackerRepository = mockk<LocalTrackerRepository>(relaxed = true),
+                confirmedMangaGroupTargets = mockk<ConfirmedMangaGroupTargets>(relaxed = true),
+                getRecommendationExposure = mockk(relaxed = true),
+                recordRecommendationExposure = recordExposure,
+                pruneRecommendationExposure = mockk<PruneRecommendationExposure>(relaxed = true),
+            )
+        }
         return Harness(model, recordExposure)
     }
 
@@ -496,7 +509,6 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
     }
 
     @Test
-    @OptIn(InternalVoyagerApi::class)
     fun `disposing the registered screen cancels suspended recommendation loading`() = runTest {
         val profile = mockk<GetTasteProfile>()
         var started = false
@@ -510,9 +522,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             }
         }
         val holder = "recommendation-disposal-test"
-        val model = ScreenModelStore.getOrPut(holder, null) {
-            buildHarness(getTasteProfile = profile).model
-        }
+        val model = buildHarness(getTasteProfile = profile, holder = holder).model
         val job = model.screenModelScope.coroutineContext[Job]!!
         try {
             model.refresh()
@@ -532,7 +542,6 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
     }
 
     @Test
-    @OptIn(InternalVoyagerApi::class)
     @Suppress("DEPRECATION")
     fun `registered model disposal closes its additional page HTTP request without retry writes`() = runBlocking {
         val activeCall = AtomicReference<Call>()
@@ -546,9 +555,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             .build()
         val holder = "recommendation-http-disposal-test"
         val progress = mockk<UpsertRecommendationDiscoveryProgress>(relaxed = true)
-        val model = ScreenModelStore.getOrPut(holder, null) {
-            buildHarness(searchDispatcher = Dispatchers.IO, upsertDiscovery = progress).model
-        }
+        val model = buildHarness(searchDispatcher = Dispatchers.IO, upsertDiscovery = progress, holder = holder).model
         try {
             ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()).use { server ->
                 server.soTimeout = 3_000
@@ -612,7 +619,6 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
     }
 
     @Test
-    @OptIn(InternalVoyagerApi::class)
     fun `a cancelled profile result cannot overwrite a newer offline refresh`() = runTest {
         for (lateProfile in listOf(TasteProfile.EMPTY, TasteProfile.EMPTY.copy(learnedTagWeights = mapOf("action" to 1.0)))) {
             val profile = mockk<GetTasteProfile>()
@@ -626,9 +632,12 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                 result
             }
             val holder = "recommendation-late-profile-test"
-            val model = ScreenModelStore.getOrPut(holder, null) {
-                buildHarness(getTasteProfile = profile, getTagAliases = aliases, isOnline = { online }).model
-            }
+            val model = buildHarness(
+                getTasteProfile = profile,
+                getTagAliases = aliases,
+                isOnline = { online },
+                holder = holder,
+            ).model
             try {
                 model.refresh()
                 advanceUntilIdle()
@@ -664,7 +673,6 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
     private enum class SetupRead { ALIASES, DISABLED_SOURCES, RATINGS }
 
     @Test
-    @OptIn(InternalVoyagerApi::class)
     fun `late setup results stop without consulting sources or clearing newer picks`() = runTest {
         val unwantedWork = mutableListOf<String>()
         for (stage in SetupRead.entries) {
@@ -699,16 +707,15 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                 emptyList()
             }
             val holder = "recommendation-late-setup-test"
-            val model = ScreenModelStore.getOrPut(holder, null) {
-                buildHarness(
-                    getTasteProfile = profile,
-                    getTagAliases = aliases,
-                    getDisabledSources = disabled,
-                    getMangaTaste = tastes,
-                    sourceManager = sources,
-                    isOnline = { online },
-                ).model
-            }
+            val model = buildHarness(
+                getTasteProfile = profile,
+                getTagAliases = aliases,
+                getDisabledSources = disabled,
+                getMangaTaste = tastes,
+                sourceManager = sources,
+                isOnline = { online },
+                holder = holder,
+            ).model
             try {
                 model.refresh()
                 advanceUntilIdle()
@@ -1761,7 +1768,6 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             val model = buildHarness(preferences = preferences, naturalObservationSink = { events.add(it) }).model
             naturalObserver(model).generationStart(1)
             assertEquals(developer && !evaluation, events.isNotEmpty())
-            model.onDispose()
         }
     }
 
@@ -1795,7 +1801,6 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         assertTrue(events.last().contains("\"outcome\":\"cancelled\""))
         assertFalse(events.any { it.contains("provider_return") || it.contains("source_applied") || it.contains("private") })
         coVerify(exactly = 1) { source.getSearchManga(1, any(), any()) }
-        model.onDispose()
     }
 
     @Test
@@ -1845,7 +1850,6 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         assertTrue(delegate.value.items.isEmpty())
         assertTrue(events.last().contains("source_dropped"))
         assertFalse(events.any { it.contains("source_applied") || it.contains("refill_applied") })
-        model.onDispose()
     }
 
     @Test
@@ -1857,7 +1861,6 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         val model = buildHarness(preferences = preferences, naturalObservationSink = { events.add(it) }, debugBuild = true).model
         naturalObserver(model).generationStart(1)
         assertTrue(events.isEmpty())
-        model.onDispose()
     }
 
     @Test
@@ -1899,7 +1902,6 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         assertEquals(1, events.count { it.contains("source_applied") })
         assertTrue(events.single { it.contains("refill_applied") }.contains("\"candidates\":1"))
         assertTrue(events.last().contains("source_applied"))
-        model.onDispose()
     }
 
     @Test
@@ -1952,7 +1954,6 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             assertFalse(events.any { it.contains("source_applied") || it.contains("private") })
         } finally {
             eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry.clear(3994)
-            model.onDispose()
         }
     }
 
@@ -1960,7 +1961,8 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
     fun `observed exact cache entry is recognized by a fresh model cache read`() = runTest {
         val preferences = SourcePreferences(FakePreferenceStore())
         preferences.developerOptionsEnabled().set(true)
-        val first = buildHarness(preferences = preferences, naturalObservationSink = {}).model
+        val firstHolder = "for-you-observed-cache-writer"
+        val first = buildHarness(preferences = preferences, naturalObservationSink = {}, holder = firstHolder).model
         val observer = naturalObserver(first)
         observer.generationStart(1)
         val request = observer.requestStart(1, 3998, "actual query and filter identity", "profile", 1)!!
@@ -1980,7 +1982,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             .single { it.name == "saveToCache" }.apply { isAccessible = true }
         val entry = save.callSuspend(first, 3998L, "query", "profile", listOf(manga), listOf(1.0), null) as RecommendationCacheEntry
         observer.rememberCache(entry.cacheKey, "profile", request, entry, entry.expiresAt)
-        first.onDispose()
+        ScreenModelStore.onDisposeNavigator(firstHolder)
         val repository = mockk<tachiyomi.domain.manga.repository.MangaRepository>()
         coEvery { repository.getMangaByIds(listOf(1L)) } returns listOf(manga)
         val cache = mockk<GetRecommendationCache>()
@@ -2007,6 +2009,5 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             RatedMangaVisibility.SHOW_ALL_RATED, false, emptySet<SeenMangaKey>(), 0, 1L,
         )
         assertEquals(1, events.count { it.contains("cache_hit") })
-        current.onDispose()
     }
 }
