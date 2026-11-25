@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -184,8 +183,6 @@ private fun RecommendationSettingsSearchResult(
                     ) {
                         Text(
                             text = entry.title,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
                             fontWeight = FontWeight.Normal,
                             style = MaterialTheme.typography.titleMedium,
                         )
@@ -213,8 +210,6 @@ private fun RecommendationSettingsSearchResult(
                             Text(
                                 text = subtitle,
                                 modifier = Modifier.paddingFromBaseline(top = 4.dp),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
                             )
