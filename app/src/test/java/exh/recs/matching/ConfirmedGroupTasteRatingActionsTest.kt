@@ -21,6 +21,7 @@ import tachiyomi.domain.taste.interactor.SetMangaTasteBatch
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 
 class ConfirmedGroupTasteRatingActionsTest {
@@ -80,11 +81,11 @@ class ConfirmedGroupTasteRatingActionsTest {
         coEvery { getTaste.await(origin.source, origin.url) } returns taste(origin, MangaRating.LIKE, 100)
         coEvery { getTaste.await(sibling.source, sibling.url) } returns taste(sibling, MangaRating.LOVE, 200)
         coEvery { getTaste.await(member.source, member.url) } returns null
-        coEvery { insertTaste.await(member, MangaRating.LOVE) } returns true
+        coEvery { insertTaste.awaitWithUndo(member, MangaRating.LOVE) } returns MangaTasteUndoReceipt(null, taste(member, MangaRating.LOVE, 400))
 
         actions().propagateToConfirmedMember(origin, member)
 
-        coVerify(exactly = 1) { insertTaste.await(member, MangaRating.LOVE) }
+        coVerify(exactly = 1) { insertTaste.awaitWithUndo(member, MangaRating.LOVE) }
         coVerify(exactly = 0) { getManga.await(unconfirmed.url, unconfirmed.source) }
     }
 
@@ -95,11 +96,11 @@ class ConfirmedGroupTasteRatingActionsTest {
         coEvery { getTaste.await(origin.source, origin.url) } returns taste(origin, MangaRating.LOVE, 100)
         coEvery { getTaste.await(sibling.source, sibling.url) } returns null
         coEvery { getTaste.await(member.source, member.url) } returns null
-        coEvery { insertTaste.await(member, MangaRating.LOVE) } returns true
+        coEvery { insertTaste.awaitWithUndo(member, MangaRating.LOVE) } returns MangaTasteUndoReceipt(null, taste(member, MangaRating.LOVE, 400))
 
         actions().propagateToConfirmedMember(origin, member)
 
-        coVerify(exactly = 1) { insertTaste.await(member, MangaRating.LOVE) }
+        coVerify(exactly = 1) { insertTaste.awaitWithUndo(member, MangaRating.LOVE) }
     }
 
     @Test
@@ -108,7 +109,7 @@ class ConfirmedGroupTasteRatingActionsTest {
         preferences.confirmedTrackedVersionRatingPropagationEnabled().set(false)
         actions().propagateToConfirmedMember(origin, member)
         coVerify(exactly = 0) { links.awaitBySourceUrl(any(), any()) }
-        coVerify(exactly = 0) { setTaste.await(any(), any()) }
+        coVerify(exactly = 0) { setTaste.awaitWithUndo(any(), any(), any()) }
 
         preferences.confirmedTrackedVersionRatingPropagationEnabled().set(true)
         setupGroup()
@@ -118,7 +119,7 @@ class ConfirmedGroupTasteRatingActionsTest {
 
         actions().propagateToConfirmedMember(origin, member)
 
-        coVerify(exactly = 0) { setTaste.await(any(), any()) }
+        coVerify(exactly = 0) { setTaste.awaitWithUndo(any(), any(), any()) }
     }
 
     @Test
@@ -127,12 +128,12 @@ class ConfirmedGroupTasteRatingActionsTest {
         coEvery { getTaste.await(origin.source, origin.url) } returns taste(origin, MangaRating.LOVE, 200)
         coEvery { getTaste.await(sibling.source, sibling.url) } returns null
         coEvery { getTaste.await(member.source, member.url) } returns null
-        coEvery { insertTaste.await(member, MangaRating.LOVE) } returns false
+        coEvery { insertTaste.awaitWithUndo(member, MangaRating.LOVE) } returns null
 
         actions().propagateToConfirmedMember(origin, member)
 
-        coVerify(exactly = 1) { insertTaste.await(member, MangaRating.LOVE) }
-        coVerify(exactly = 0) { setTaste.await(any(), any()) }
+        coVerify(exactly = 1) { insertTaste.awaitWithUndo(member, MangaRating.LOVE) }
+        coVerify(exactly = 0) { setTaste.awaitWithUndo(any(), any(), any()) }
         assertEquals(0, exh.util.EvaluationModeUndoJournal.snapshot().size)
     }
 
@@ -154,8 +155,8 @@ class ConfirmedGroupTasteRatingActionsTest {
         actions().propagateToConfirmedMember(origin, unconfirmed)
 
         coVerify(exactly = 0) { getTaste.await(any(), any()) }
-        coVerify(exactly = 0) { setTaste.await(any(), any()) }
-        coVerify(exactly = 0) { insertTaste.await(any(), any()) }
+        coVerify(exactly = 0) { setTaste.awaitWithUndo(any(), any(), any()) }
+        coVerify(exactly = 0) { insertTaste.awaitWithUndo(any(), any()) }
         coVerify(exactly = 0) { getManga.await(unconfirmed.url, unconfirmed.source) }
     }
 
@@ -167,12 +168,12 @@ class ConfirmedGroupTasteRatingActionsTest {
         coEvery { getTaste.await(origin.source, origin.url) } returns taste(origin, MangaRating.LIKE, 100)
         coEvery { getTaste.await(sibling.source, sibling.url) } returns null
         coEvery { getTaste.await(member.source, member.url) } returns null
-        coEvery { insertTaste.await(member, MangaRating.LIKE) } returns true
+        coEvery { insertTaste.awaitWithUndo(member, MangaRating.LIKE) } returns MangaTasteUndoReceipt(null, taste(member, MangaRating.LIKE, 400))
 
         actions().propagateToConfirmedMember(origin, member)
 
-        coVerify(exactly = 1) { insertTaste.await(member, MangaRating.LIKE) }
-        coVerify(exactly = 0) { setTaste.await(any(), any()) }
+        coVerify(exactly = 1) { insertTaste.awaitWithUndo(member, MangaRating.LIKE) }
+        coVerify(exactly = 0) { setTaste.awaitWithUndo(any(), any(), any()) }
     }
 
     @Test
@@ -185,7 +186,7 @@ class ConfirmedGroupTasteRatingActionsTest {
 
         actions().propagateToConfirmedMember(origin, member)
 
-        coVerify(exactly = 0) { insertTaste.await(any(), any()) }
+        coVerify(exactly = 0) { insertTaste.awaitWithUndo(any(), any()) }
     }
 
     @Test
@@ -194,10 +195,17 @@ class ConfirmedGroupTasteRatingActionsTest {
         coEvery { getTaste.await(any(), any()) } returns null
         coEvery { tracker.getWorkIdBySourceUrl(any(), any()) } returns null
 
+        coEvery { setTaste.awaitWithUndo(any(), MangaRating.DISLIKE, any()) } coAnswers {
+            firstArg<List<Manga>>().forEach { manga ->
+                thirdArg<(MangaTasteUndoReceipt?) -> Unit>()(
+                    MangaTasteUndoReceipt(null, taste(manga, MangaRating.DISLIKE, 400)),
+                )
+            }
+        }
         actions().setGroupRating(origin, MangaRating.DISLIKE)
         actions().setGroupRating(origin, null)
 
-        coVerify(exactly = 1) { setTaste.await(listOf(origin, sibling, member), MangaRating.DISLIKE) }
+        coVerify(exactly = 1) { setTaste.awaitWithUndo(listOf(origin, sibling, member), MangaRating.DISLIKE, any()) }
         coVerify(exactly = 1) { clearTaste.await(origin.source, origin.url) }
         coVerify(exactly = 1) { clearTaste.await(sibling.source, sibling.url) }
         coVerify(exactly = 1) { clearTaste.await(member.source, member.url) }

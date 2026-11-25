@@ -169,21 +169,34 @@ class BackupCleanupRecoveryStoreTest {
     }
 
     @Test
-    fun `stale picker cannot claim a live reservation or offer its registered document for removal`() {
+    fun `backup picker launch rejection releases its reservation without creating a cleanup offer`() {
+        val id = checkNotNull(BackupCleanupRecoveryStore.beginOperation())
+        assertFalse(
+            tryLaunchExportPicker(onFailure = { BackupCleanupRecoveryStore.cancelReservation(id) }) {
+                throw SecurityException()
+            },
+        )
+        assertNull(BackupCleanupRecoveryStore.offer.value)
+        assertTrue(BackupCleanupRecoveryStore.beginOperation() != null)
+    }
+
+    @Test
+    fun `stale picker cannot claim either a live reservation or a persisted document`() {
         val current = BackupCleanupRecoveryStore.beginOperation()!!
         val document = uri()
         val stale = BackupCleanupRecoveryStore.newOperationId()
 
         assertFalse(BackupCleanupRecoveryStore.registerPickerUri(stale, document))
-        assertTrue(BackupCleanupRecoveryStore.canOfferUnclaimedDocument(document))
+        assertNull(BackupCleanupRecoveryStore.offer.value)
         BackupCleanupRecoveryStore.cancelReservation(stale)
         assertTrue(BackupCleanupRecoveryStore.registerPickerUri(current, document))
-        assertFalse(BackupCleanupRecoveryStore.canOfferUnclaimedDocument(document))
+        assertEquals(document, BackupCleanupRecoveryStore.offer.value?.uri)
 
         val durable = fakePreferenceStore.getString(RECORD_PREFERENCE_KEY, "").get()
         BackupCleanupRecoveryStore.resetForTesting()
         seedRawRecord(durable)
-        assertFalse(BackupCleanupRecoveryStore.canOfferUnclaimedDocument(document))
+        assertFalse(BackupCleanupRecoveryStore.registerPickerUri(current, document))
+        assertEquals(durable, fakePreferenceStore.getString(RECORD_PREFERENCE_KEY, "").get())
     }
 
     @Test

@@ -65,14 +65,8 @@ class ConfirmedGroupTasteRatingManager(
             destinationTaste = destinationTaste,
             existingGroupTastes = groupTastes,
         ) ?: return
-        val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChange(
-            getMangaTaste = getMangaTaste,
-            manga = listOf(member),
-            newRating = rating.value,
-            actionType = ratingActionType(rating),
-        )
-        if (!insertMangaTasteIfAbsent.await(member, rating)) return
-        exh.util.EvaluationModeJournalRecorder.commit(journalEntries)
+        val receipt = insertMangaTasteIfAbsent.awaitWithUndo(member, rating) ?: return
+        exh.util.EvaluationModeJournalRecorder.recordRatingWrites(rating, 1)(receipt)
     }
 
     override suspend fun applyGroupRatingToJoinedMember(groupMembers: List<CrossSourceMangaLink>, member: Manga) {
@@ -85,14 +79,8 @@ class ConfirmedGroupTasteRatingManager(
             destinationTaste = getMangaTaste.await(member.source, member.url),
             existingGroupTastes = groupTastes,
         ) ?: return
-        val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChange(
-            getMangaTaste = getMangaTaste,
-            manga = listOf(member),
-            newRating = rating.value,
-            actionType = ratingActionType(rating),
-        )
-        if (!insertMangaTasteIfAbsent.await(member, rating)) return
-        exh.util.EvaluationModeJournalRecorder.commit(journalEntries)
+        val receipt = insertMangaTasteIfAbsent.awaitWithUndo(member, rating) ?: return
+        exh.util.EvaluationModeJournalRecorder.recordRatingWrites(rating, 1)(receipt)
     }
 
     override suspend fun currentRating(origin: Manga): MangaRating? {
@@ -106,26 +94,19 @@ class ConfirmedGroupTasteRatingManager(
     override suspend fun setGroupRating(origin: Manga, rating: MangaRating?) {
         val targets = trackedTargets.await(origin)
         if (targets.isEmpty()) return
-        val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChange(
-            getMangaTaste = getMangaTaste,
-            manga = targets,
-            newRating = rating?.value,
-            actionType = ratingActionType(rating),
-        )
         if (rating == null) {
+            val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChange(
+                getMangaTaste, targets, null, exh.util.EvaluationJournalActionType.CLEAR_RATING,
+            )
             targets.forEach { manga -> clearMangaTaste.await(manga.source, manga.url) }
+            exh.util.EvaluationModeJournalRecorder.commit(journalEntries)
         } else {
-            setMangaTasteBatch.await(targets, rating)
+            setMangaTasteBatch.awaitWithUndo(
+                targets,
+                rating,
+                exh.util.EvaluationModeJournalRecorder.recordRatingWrites(rating, targets.size),
+            )
         }
-        exh.util.EvaluationModeJournalRecorder.commit(journalEntries)
-    }
-
-    private fun ratingActionType(rating: MangaRating?): exh.util.EvaluationJournalActionType = when (rating) {
-        MangaRating.LOVE -> exh.util.EvaluationJournalActionType.RATE_LOVE
-        MangaRating.LIKE -> exh.util.EvaluationJournalActionType.RATE_LIKE
-        MangaRating.DISLIKE -> exh.util.EvaluationJournalActionType.RATE_DISLIKE
-        MangaRating.NOT_INTERESTED -> exh.util.EvaluationJournalActionType.NOT_INTERESTED
-        null -> exh.util.EvaluationJournalActionType.CLEAR_RATING
     }
 
     private suspend fun confirmedGroupLinks(origin: Manga): List<CrossSourceMangaLink> {

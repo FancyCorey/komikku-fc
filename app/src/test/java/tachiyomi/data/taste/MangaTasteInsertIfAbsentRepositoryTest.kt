@@ -24,8 +24,63 @@ import tachiyomi.domain.taste.interactor.InsertMangaTasteIfAbsent
 import tachiyomi.domain.taste.interactor.SetMangaTasteBatch
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 
 class MangaTasteInsertIfAbsentRepositoryTest {
+    @Test
+    fun `same value and timestamps from a later write supersede undo for that row only`() = runTest {
+        val (mangas, repository) = repositories()
+        val first = Manga.create().copy(source = 41L, url = "/first", ogTitle = "First")
+        val second = Manga.create().copy(source = 42L, url = "/second", ogTitle = "Second")
+        val rows = mangas.insertNetworkManga(listOf(first, second), updateInfo = false)
+        val initial = rows.map { MangaTaste(it.id, it.source, it.url, it.title, MangaRating.LIKE.value, 5L, 10L) }
+        initial.forEach { repository.upsertMangaTaste(it) }
+        val (one, two) = initial.map {
+            requireNotNull(repository.writeMangaTasteWithUndo(it.copy(rating = MangaRating.NOT_INTERESTED.value, updatedAt = 20L)))
+        }
+        // A restore/import may replay the identical row and timestamps. It is still a newer write.
+        repository.upsertMangaTaste(one.written)
+
+        assertFalse(repository.undoMangaTaste(one))
+        assertEquals(one.written, repository.getMangaTaste(one.written.mangaId))
+        assertTrue(repository.undoMangaTaste(two))
+        assertFalse(repository.undoMangaTaste(two))
+        assertEquals(two.previous, repository.getMangaTaste(two.written.mangaId))
+    }
+
+    @Test
+    fun `partial group write returns committed receipts and undo preserves prior order and later edits`() = runTest {
+        val (mangas, repository) = repositories()
+        val group = (1L..3L).map {
+            Manga.create().copy(source = it, url = "/group/$it", ogTitle = "Version $it")
+        }
+        val rows = mangas.insertNetworkManga(group, updateInfo = false)
+        val old = rows.mapIndexed { index, manga ->
+            MangaTaste(manga.id, manga.source, manga.url, manga.title, MangaRating.LOVE.value, 5L, 10L + index)
+        }
+        old.take(2).forEach { repository.upsertMangaTaste(it) }
+        val receipts = mutableListOf<MangaTasteUndoReceipt>()
+        val rates = SetMangaTasteBatch(repository, mangas)
+        var failed = false
+        try {
+            rates.awaitWithUndo(rows + rows.first().copy(url = ""), MangaRating.NOT_INTERESTED) {
+                receipts += requireNotNull(it)
+            }
+        } catch (_: IllegalArgumentException) {
+            failed = true
+        }
+        assertTrue(failed)
+        assertEquals(3, receipts.size)
+        val later = receipts[1].written.copy(rating = MangaRating.DISLIKE.value, updatedAt = receipts[1].written.updatedAt + 1)
+        repository.upsertMangaTaste(later)
+
+        assertEquals(listOf(true, false, true), receipts.map { repository.undoMangaTaste(it) })
+        assertEquals(old[0], repository.getMangaTaste(rows[0].id))
+        assertEquals(later, repository.getMangaTaste(rows[1].id))
+        assertNull(repository.getMangaTaste(rows[2].id))
+        assertEquals(later, repository.getAllMangaTastes().maxByOrNull { it.updatedAt })
+    }
+
     private fun repositories(): Pair<MangaRepositoryImpl, TasteRepositoryImpl> {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         driver.execute(null, "PRAGMA foreign_keys = ON", 0)

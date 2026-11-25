@@ -1,27 +1,20 @@
 package eu.kanade.presentation.more.settings.screen.data
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.net.toUri
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.work.WorkInfo
@@ -32,11 +25,13 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
 import eu.kanade.tachiyomi.data.backup.create.BackupCreator
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.util.export.BackupCleanupRecoveryStore
 import eu.kanade.tachiyomi.util.export.SafArtifactOutcome
+import eu.kanade.tachiyomi.util.export.tryLaunchExportPicker
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.ImmutableList
@@ -46,7 +41,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.LabeledCheckbox
@@ -63,12 +57,10 @@ class CreateBackupScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val model = rememberScreenModel { CreateBackupScreenModel() }
         val state by model.state.collectAsState()
-        val scope = rememberCoroutineScope()
 
         var pendingPicker by rememberSaveable(stateSaver = PendingBackupPicker.Saver) {
             mutableStateOf<PendingBackupPicker?>(null)
         }
-        var unclaimedDocuments by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
         val chooseBackupDir = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/*"),
         ) { uri ->
@@ -79,48 +71,8 @@ class CreateBackupScreen : Screen() {
                 uri = uri,
                 cancel = BackupCleanupRecoveryStore::cancelReservation,
                 start = { request, document -> model.createBackup(context, request, document) },
-                preserve = { document ->
-                    if (BackupCleanupRecoveryStore.canOfferUnclaimedDocument(document)) {
-                        val path = document.toString()
-                        if (path !in unclaimedDocuments) unclaimedDocuments = ArrayList(unclaimedDocuments + path)
-                    } else {
-                        context.toast(KMR.strings.generic_export_cleanup_unresolved_body)
-                    }
-                },
-            )
-        }
-
-        unclaimedDocuments.firstOrNull()?.let { document ->
-            var removing by remember(document) { mutableStateOf(false) }
-            val keep = { unclaimedDocuments = ArrayList(unclaimedDocuments - document) }
-            AlertDialog(
-                onDismissRequest = { if (!removing) keep() },
-                title = { Text(stringResource(KMR.strings.generic_export_cleanup_unresolved_title)) },
-                text = { Text(stringResource(KMR.strings.generic_export_cleanup_unresolved_body)) },
-                confirmButton = {
-                    TextButton(
-                        enabled = !removing,
-                        onClick = {
-                            removing = true
-                            scope.launch {
-                                val removed = withIOContext {
-                                    BackupCleanupRecoveryStore.removeUnclaimedDocument(context, document.toUri())
-                                }
-                                removing = false
-                                if (removed) {
-                                    keep()
-                                    context.toast(KMR.strings.extension_export_cleanup_removed)
-                                } else {
-                                    context.toast(KMR.strings.extension_export_cleanup_failed)
-                                }
-                            }
-                        },
-                    ) { Text(stringResource(KMR.strings.extension_export_cleanup_remove)) }
-                },
-                dismissButton = {
-                    TextButton(enabled = !removing, onClick = keep) {
-                        Text(stringResource(KMR.strings.extension_export_cleanup_keep))
-                    }
+                preserve = {
+                    context.toast(context.getString(R.string.kmk_backup_picker_unverified))
                 },
             )
         }
@@ -141,22 +93,23 @@ class CreateBackupScreen : Screen() {
             LazyColumnWithAction(
                 contentPadding = contentPadding,
                 actionLabel = stringResource(MR.strings.action_create),
-                actionEnabled = state.options.canCreate() && pendingPicker == null && unclaimedDocuments.isEmpty(),
+                actionEnabled = state.options.canCreate() && pendingPicker == null,
                 onClickAction = {
-                    if (pendingPicker != null || unclaimedDocuments.isNotEmpty()) return@LazyColumnWithAction
+                    if (pendingPicker != null) return@LazyColumnWithAction
                     if (!BackupCreateJob.isManualJobRunning(context)) {
                         val operationId = BackupCleanupRecoveryStore.beginOperation()
                         if (operationId == null) {
                             context.toast(KMR.strings.saf_export_operation_pending)
                         } else {
-                            try {
-                                pendingPicker = PendingBackupPicker(operationId, state.options)
-                                chooseBackupDir.launch(BackupCreator.getFilename())
-                            } catch (e: ActivityNotFoundException) {
-                                BackupCleanupRecoveryStore.cancelReservation(operationId)
-                                pendingPicker = null
-                                context.toast(MR.strings.file_picker_error)
-                            }
+                            val filename = BackupCreator.getFilename()
+                            pendingPicker = PendingBackupPicker(operationId, state.options)
+                            val launched = tryLaunchExportPicker(
+                                onFailure = {
+                                    BackupCleanupRecoveryStore.cancelReservation(operationId)
+                                    pendingPicker = null
+                                },
+                            ) { chooseBackupDir.launch(filename) }
+                            if (!launched) context.toast(context.getString(R.string.kmk_export_picker_launch_failed))
                         }
                     } else {
                         context.toast(MR.strings.backup_in_progress)

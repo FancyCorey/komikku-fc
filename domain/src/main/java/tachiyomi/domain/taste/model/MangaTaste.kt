@@ -11,6 +11,9 @@ data class MangaTaste(
     val updatedAt: Long,
 )
 
+/** Process-local proof of a committed rating change. Never persisted or included in backups. */
+class MangaTasteUndoReceipt(val previous: MangaTaste?, val written: MangaTaste)
+
 enum class MangaRating(val value: Int) {
     // KMK v0.8.21-fix2: NOT_INTERESTED joins the shared rating family (AUG-02 redesign) instead of
     // living in a separate seenRecommendationMangaKeys preference store -- see the "AUG-02 frozen

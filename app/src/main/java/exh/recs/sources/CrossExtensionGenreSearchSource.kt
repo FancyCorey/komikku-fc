@@ -87,6 +87,11 @@ internal class CrossExtensionGenreSearchSource(
     var cachedTextQuery: String = ""
         private set
 
+    internal fun restoreBrowseSearch(textQuery: String, filtersJson: String?) {
+        cachedTextQuery = textQuery
+        cachedFiltersJson = filtersJson
+    }
+
     // KMK --> v0.7.44: last classified attempt outcome, for row-level diagnostics/logging. Null
     // until requestNextPage completes at least one attempt.
     var lastFailureKind: RecommendationQueryFailureKind? = null

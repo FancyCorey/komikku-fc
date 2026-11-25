@@ -26,6 +26,7 @@ interface RecommendationCandidateMemoryRepository {
     suspend fun deleteBySource(sourceId: Long)
 
     suspend fun deleteAll()
+    suspend fun resetDiscoveryHistory()
 
     suspend fun pruneOldestBySource(sourceId: Long, pruneCount: Long)
 }

@@ -148,7 +148,15 @@ data class ExtensionDetailsScreen(
                                 } else {
                                     screenModel.extensionSnapshot = extension
                                     pendingOperationId = operationId
-                                    exportLauncher.launch(ExtensionApkExporter.suggestedApkFileName(extension))
+                                    val filename = ExtensionApkExporter.suggestedApkFileName(extension)
+                                    val launched = screenModel.exportCoordinator.launchPicker(
+                                        operationId = operationId,
+                                        clearPending = {
+                                            pendingOperationId = null
+                                            screenModel.extensionSnapshot = null
+                                        },
+                                    ) { exportLauncher.launch(filename) }
+                                    if (!launched) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed))
                                 }
                             }
                         },

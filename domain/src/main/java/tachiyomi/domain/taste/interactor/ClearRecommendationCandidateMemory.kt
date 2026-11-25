@@ -8,5 +8,8 @@ class ClearRecommendationCandidateMemory(
 ) {
     /** Clears ALL stored For You discovery candidates. Does not affect ratings, seen manga, or source preferences. */
     suspend fun await() = repository.deleteAll()
+
+    /** Resets remembered candidates and evaluated pages together. */
+    suspend fun awaitWithDiscoveryProgress() = repository.resetDiscoveryHistory()
 }
 // KMK <--

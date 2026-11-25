@@ -59,6 +59,7 @@ enum class RecommendationDiagnosticsSection(
             "confirmed_tracked_version_local_tracking_propagation",
             "automatic_local_tracking_status_inference",
             "automatic_rated_group_primary",
+            "manage_link_groups",
             "identity_review",
             // KMK v0.8.24: Best Version is part of how linked versions work, so it is a section of this page
             "best_version_header",

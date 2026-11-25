@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.util.export
 
+import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -38,6 +39,37 @@ import java.util.concurrent.TimeUnit
 // operation-keyed, atomic SafExportCoordinator contract (beginOperation/registerUri/performWrite/
 // clear, all keyed by an opaque operationId; IN_PROGRESS as a real non-terminal state).
 class SafExportCoordinatorTest {
+
+    @Test
+    fun `recoverable picker launch failures clear the exact pending operation and allow retry`() {
+        val failures = listOf(mockk<ActivityNotFoundException>(), SecurityException(), IllegalStateException())
+        for (failure in failures) {
+            val coordinator = SafExportCoordinator()
+            val id = checkNotNull(coordinator.beginOperation())
+            var pending: String? = "selected payload"
+            assertFalse(coordinator.launchPicker(id, clearPending = { pending = null }) { throw failure })
+            assertNull(pending)
+            assertNull(coordinator.cleanupOffer.value)
+            val retry = checkNotNull(coordinator.beginOperation())
+            assertTrue(coordinator.launchPicker(retry, clearPending = { error("Launch succeeded") }) {})
+            assertTrue(coordinator.ownsReservation(retry))
+        }
+    }
+
+    @Test
+    fun `failed stale launch does not release a newer reservation and cancellation propagates`() {
+        val coordinator = SafExportCoordinator()
+        val stale = checkNotNull(coordinator.beginOperation())
+        coordinator.cancelReservation(stale)
+        val current = checkNotNull(coordinator.beginOperation())
+        assertFalse(coordinator.launchPicker(stale, clearPending = { error("Newer selection must be retained") }) { throw SecurityException() })
+        assertTrue(coordinator.ownsReservation(current))
+        val cancellation = CancellationException()
+        val result = runCatching {
+            coordinator.launchPicker(current, clearPending = { error("Cancellation must propagate") }) { throw cancellation }
+        }
+        assertSame(cancellation, result.exceptionOrNull())
+    }
 
     @AfterEach
     fun tearDown() {

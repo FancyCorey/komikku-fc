@@ -8,11 +8,16 @@ import android.provider.DocumentsContract
 import eu.kanade.tachiyomi.extension.model.Extension
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
 import io.mockk.mockkStatic
+import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -35,16 +40,27 @@ import java.util.zip.ZipInputStream
 class ExtensionApkExporterTest {
 
     private val tempDir = Files.createTempDirectory("apk-exporter-test").toFile()
+    private val archiveIdentities = mutableMapOf<List<Byte>, ExtensionLoader.ArchiveIdentity>()
+
+    @BeforeEach
+    fun setUpArchiveReader() {
+        mockkObject(ExtensionLoader)
+        every { ExtensionLoader.readArchiveIdentity(any(), any()) } answers {
+            archiveIdentities[secondArg<File>().readBytes().toList()]
+        }
+    }
 
     @AfterEach
     fun tearDown() {
         tempDir.deleteRecursively()
         unmockkStatic(DocumentsContract::class)
+        unmockkObject(ExtensionLoader)
     }
 
     private fun fakeContext(): Context {
         val context = mockk<Context>()
         every { context.filesDir } returns tempDir
+        every { context.cacheDir } returns File(tempDir, "cache").apply { mkdirs() }
         return context
     }
 
@@ -54,7 +70,74 @@ class ExtensionApkExporterTest {
     ): Extension.Installed {
         val extsDir = File(tempDir, "exts").apply { mkdirs() }
         File(extsDir, "$pkgName.ext").writeBytes(bytes)
-        return installedExtension(pkgName = pkgName)
+        val selection = installedExtension(pkgName = pkgName)
+        archiveIdentities[bytes.toList()] = ExtensionLoader.ArchiveIdentity(
+            selection.pkgName,
+            selection.versionName,
+            selection.versionCode,
+            selection.signatureHash,
+        )
+        return selection
+    }
+
+    @Test
+    fun `changed or unreadable package identity cannot open the single export destination`() = runTest {
+        val bytes = byteArrayOf(1, 2, 3)
+        val selection = installedExtensionWithFile("example.selection", bytes)
+        val expected = checkNotNull(archiveIdentities[bytes.toList()])
+        val context = fakeContext()
+        val resolver = mockk<ContentResolver>()
+        every { context.contentResolver } returns resolver
+        val destination = mockk<Uri>()
+        for (actual in listOf(
+            expected.copy(packageName = "example.other"),
+            expected.copy(versionName = "1.2.4"),
+            expected.copy(versionCode = 2),
+            expected.copy(signatureHash = "other"),
+            null,
+        )) {
+            if (actual == null) archiveIdentities.remove(bytes.toList()) else archiveIdentities[bytes.toList()] = actual
+            assertEquals(
+                ExtensionApkExporter.ExportResult.SourceIdentityChanged,
+                ExtensionApkExporter.exportSingle(context, selection, destination),
+            )
+        }
+        verify(exactly = 0) { resolver.openOutputStream(any()) }
+        assertTrue(context.cacheDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `zip manifest and payload include only verified bytes even if the installed file is replaced during export`() = runTest {
+        val original = "verified-bytes".toByteArray()
+        val kept = installedExtensionWithFile("example.kept", original)
+        val stale = installedExtensionWithFile("example.stale", "old-bytes".toByteArray())
+        File(tempDir, "exts/${stale.pkgName}.ext").writeText("replacement-before-verification")
+        val context = fakeContext()
+        val destination = mockk<Uri>()
+        val output = ByteArrayOutputStream()
+        every { context.contentResolver } returns mockk<ContentResolver>().also {
+            every { it.openOutputStream(destination) } answers {
+                File(tempDir, "exts/${kept.pkgName}.ext").writeText("replacement-after-verification")
+                output
+            }
+        }
+        val summary = ExtensionApkExporter.exportMultiple(context, listOf(kept, stale), destination, "1", "1").getOrThrow()
+        assertEquals(1, summary.exportedCount)
+        assertEquals(listOf(stale.pkgName), summary.skippedPkgNames)
+        val entries = ZipInputStream(output.toByteArray().inputStream()).use { zip ->
+            buildMap {
+                generateSequence { zip.nextEntry }.forEach { put(it.name, zip.readBytes()) }
+            }
+        }
+        assertEquals(setOf("manifest.json", "${kept.pkgName}.apk"), entries.keys)
+        assertTrue(original.contentEquals(entries.getValue("${kept.pkgName}.apk")))
+        val manifest = Json.decodeFromString<ExtensionApkExporter.ExportManifest>(entries.getValue("manifest.json").decodeToString())
+        val entry = manifest.extensions.single()
+        assertEquals(kept.pkgName, entry.pkgName)
+        assertEquals(kept.versionName, entry.versionName)
+        assertEquals(kept.versionCode, entry.versionCode)
+        assertEquals(kept.signatureHash, entry.signatureHash)
+        assertTrue(context.cacheDir.listFiles().orEmpty().isEmpty())
     }
 
     private fun installedExtension(

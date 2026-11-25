@@ -1939,25 +1939,16 @@ class MangaScreenModel(
         val manga = successState?.manga ?: return
         runTasteAction {
             try {
-                val journalActionType = when (rating) {
-                    MangaRating.LOVE -> exh.util.EvaluationJournalActionType.RATE_LOVE
-                    MangaRating.LIKE -> exh.util.EvaluationJournalActionType.RATE_LIKE
-                    MangaRating.DISLIKE -> exh.util.EvaluationJournalActionType.RATE_DISLIKE
-                    MangaRating.NOT_INTERESTED -> exh.util.EvaluationJournalActionType.NOT_INTERESTED
-                }
                 val targetMangas = if (sourcePreferences.confirmedTrackedVersionRatingPropagationEnabled().get()) {
                     confirmedTrackedMangaTasteTargets.await(manga)
                 } else {
                     listOf(manga)
                 }
-                val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChange(
-                    getMangaTaste,
+                setMangaTasteBatch.awaitWithUndo(
                     targetMangas,
-                    rating.value,
-                    journalActionType,
+                    rating,
+                    exh.util.EvaluationModeJournalRecorder.recordRatingWrites(rating, targetMangas.size),
                 )
-                setMangaTasteBatch.await(targetMangas, rating)
-                exh.util.EvaluationModeJournalRecorder.commit(journalEntries)
                 if (rating != MangaRating.NOT_INTERESTED) {
                     confirmedGroupLocalTrackingPropagator.ensureTrackedForRating(targetMangas)
                 }

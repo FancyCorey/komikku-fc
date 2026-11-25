@@ -70,29 +70,10 @@ class MangaScreenModelTasteJournalTest {
         EvaluationModeUndoJournal.clear()
     }
 
-    private fun journalActionType(rating: MangaRating) = when (rating) {
-        MangaRating.LOVE -> EvaluationJournalActionType.RATE_LOVE
-        MangaRating.LIKE -> EvaluationJournalActionType.RATE_LIKE
-        MangaRating.DISLIKE -> EvaluationJournalActionType.RATE_DISLIKE
-        MangaRating.NOT_INTERESTED -> EvaluationJournalActionType.NOT_INTERESTED
-    }
-
-    /** Mirrors [MangaScreenModel.setMangaTaste]'s exact build/write/commit sequence. */
+    /** Records the exact receipt from the same writer used by Manga detail. */
     private suspend fun setMangaTasteWithJournal(rating: MangaRating) {
-        val journalEntries = EvaluationModeJournalRecorder.buildRatingChange(
-            getMangaTaste,
-            listOf(manga),
-            rating.value,
-            journalActionType(rating),
-        )
-        setMangaTaste.await(
-            mangaId = manga.id,
-            source = manga.source,
-            url = manga.url,
-            title = manga.title,
-            rating = rating,
-        )
-        EvaluationModeJournalRecorder.commit(journalEntries)
+        val receipt = setMangaTaste.awaitWithUndo(manga.id, manga.source, manga.url, manga.title, rating)
+        EvaluationModeJournalRecorder.recordRatingWrites(rating, 1)(receipt)
     }
 
     /** Mirrors [MangaScreenModel.clearMangaTaste]'s exact build/write/commit sequence. */

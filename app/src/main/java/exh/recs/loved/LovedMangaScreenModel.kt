@@ -17,8 +17,8 @@ import exh.recs.matching.ConfirmedMangaGroupTargets
 import exh.recs.matching.ConfirmedTrackedMangaTasteTargets
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.recs.share.RecommendationBundleExporter
-import exh.util.EvaluationJournalActionType
 import exh.util.EvaluationModeJournalRecorder
+import exh.util.EvaluationModeUndoJournal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -49,6 +49,7 @@ import tachiyomi.domain.taste.interactor.UpsertCrossSourceMangaLinks
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -404,12 +405,6 @@ class LovedMangaScreenModel(
     }
 
     private suspend fun writeSelectedRating(targets: List<LovedMangaEntry>, rating: MangaRating): BulkTasteOutcome {
-        val action = when (rating) {
-            MangaRating.LOVE -> EvaluationJournalActionType.RATE_LOVE
-            MangaRating.LIKE -> EvaluationJournalActionType.RATE_LIKE
-            MangaRating.DISLIKE -> EvaluationJournalActionType.RATE_DISLIKE
-            MangaRating.NOT_INTERESTED -> EvaluationJournalActionType.NOT_INTERESTED
-        }
         val expanded = if (sourcePreferences.confirmedTrackedVersionRatingPropagationEnabled().get()) {
             targets.mapNotNull { it.manga }
                 .flatMap { confirmedTrackedMangaTasteTargets.await(it) }
@@ -418,10 +413,7 @@ class LovedMangaScreenModel(
             emptyMap()
         }
         val direct = targets.filterNot { RatedMangaKey.of(it.taste) in expanded }
-        val journalByKey = (
-            EvaluationModeJournalRecorder.buildRatingChange(getMangaTaste, expanded.values.toList(), rating.value, action) +
-                EvaluationModeJournalRecorder.buildRatingChangeFromTaste(direct.map { it.taste }, rating.value, action)
-            ).associateBy { RatedMangaKey(it.source, it.url) }
+        val recordWrite = EvaluationModeJournalRecorder.recordRatingWrites(rating, expanded.size + direct.size)
 
         val updated = mutableSetOf<RatedMangaKey>()
         suspend fun write(key: RatedMangaKey, persist: suspend () -> Unit) {
@@ -433,18 +425,17 @@ class LovedMangaScreenModel(
                 return
             }
             updated += key
-            journalByKey[key]?.let { EvaluationModeJournalRecorder.commit(listOf(it)) }
         }
 
         // SetMangaTasteBatch loops over writes without a transaction. Record each confirmed
         // result separately so a later write failure cannot hide committed ratings or journal entries.
         expanded.forEach { (key, manga) ->
-            write(key) { setMangaTasteBatch.await(listOf(manga), rating) }
+            write(key) { setMangaTasteBatch.awaitWithUndo(listOf(manga), rating, recordWrite) }
         }
         direct.forEach { entry ->
             val taste = entry.taste
             write(RatedMangaKey.of(taste)) {
-                setMangaTaste.await(taste.mangaId, taste.source, taste.url, entry.manga?.title ?: taste.title, rating)
+                recordWrite(setMangaTaste.awaitWithUndo(taste.mangaId, taste.source, taste.url, entry.manga?.title ?: taste.title, rating))
             }
         }
 
@@ -517,114 +508,68 @@ class LovedMangaScreenModel(
         return outcome to clearedEntries
     }
 
-    /**
-     * Marks the selection Not Interested -- writes `MangaTaste.rating = NOT_INTERESTED` through
-     * the same [setMangaTaste] every other rating change on this screen model uses. Returns the
-     * pre-action [MangaTaste] snapshot for each successfully-changed entry so the caller can Undo
-     * via [restoreRatings] -- the same pattern [clearSelectedRatings] already uses, rather than a
-     * separate bespoke undo path.
-     *
-     * KMK v0.8.21-fix3: R1 correction -- this previously wrote ONLY the legacy
-     * seenRecommendationMangaKeys preference and never touched MangaTaste at all, a dangling
-     * writer the corrected architecture cannot allow. Because it now genuinely overwrites the
-     * manga's prior rating (LOVE/LIKE/DISLIKE) with NOT_INTERESTED instead of leaving it
-     * untouched, Undo must restore that exact prior rating, not merely clear to unrated -- hence
-     * returning the pre-action snapshot instead of the old key-only "just remove the seen-key"
-     * inverse, which would have silently left the manga unrated rather than restored.
-     */
-    suspend fun markSelectedNotInterested(): Pair<BulkTasteOutcome, List<MangaTaste>> {
+    /** Records the committed writes for both Action History and this screen's Undo. */
+    suspend fun markSelectedNotInterested(): Pair<BulkTasteOutcome, List<MangaTasteUndoReceipt>> {
         val current = mutableState.value as? State.Success ?: return BulkTasteOutcome(0, 0, 0) to emptyList()
-        val targets = current.selectedKeys
-        if (targets.isEmpty()) return BulkTasteOutcome(0, 0, 0) to emptyList()
-        val targetEntries = current.entries.filter { RatedMangaKey.of(it.taste) in targets }
-        val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChangeFromTaste(
-            targetEntries.map { it.taste },
-            MangaRating.NOT_INTERESTED.value,
-            exh.util.EvaluationJournalActionType.NOT_INTERESTED,
-        )
-        val restoredEntries = mutableListOf<MangaTaste>()
-        var failureCount = 0
-        targetEntries.forEachIndexed { index, entry ->
-            try {
-                setMangaTaste.await(
-                    mangaId = entry.taste.mangaId,
-                    source = entry.taste.source,
-                    url = entry.taste.url,
-                    title = entry.manga?.title ?: entry.taste.title,
-                    rating = MangaRating.NOT_INTERESTED,
-                )
-                restoredEntries += entry.taste
-                journalEntries.getOrNull(index)?.let { exh.util.EvaluationModeJournalRecorder.commit(listOf(it)) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failureCount++
-            }
-        }
-        clearSelection()
-        val outcome = BulkTasteOutcome(requestedCount = targets.size, successCount = restoredEntries.size, failureCount = failureCount)
-        return outcome to restoredEntries
-    }
-    // KMK <--
-
-    // KMK v0.8.7 -->
-    /**
-     * Undo for [clearSelectedRatings]: re-applies each snapshotted [MangaTaste] exactly as it was
-     * before the clear, using the same [setMangaTaste] interactor a normal rating change uses.
-     * [snapshot] must be captured by the caller *before* invoking [clearSelectedRatings] — this
-     * screen model does not keep its own undo history, matching the existing project convention
-     * (see `LibraryTab.kt`'s merge-undo Snackbar) of the caller owning the pre-action snapshot and
-     * the Snackbar's `SnackbarResult.ActionPerformed` branch driving the restore call.
-     *
-     * KMK v0.8.19: now `suspend` and returns [BulkTasteOutcome] so the caller can report an honest
-     * "Undo partially failed" message instead of silently discarding per-item restore failures.
-     */
-    suspend fun restoreRatings(snapshot: List<MangaTaste>, expectedRating: MangaRating?): BulkTasteOutcome {
-        if (snapshot.isEmpty()) return BulkTasteOutcome(0, 0, 0)
-        var successCount = 0
-        var failureCount = 0
-        snapshot.forEach { taste ->
-            try {
-                val previousRating = MangaRating.fromValue(taste.rating)
-                if (previousRating == null) {
-                    failureCount++
-                    return@forEach
-                }
-                if (expectedRating == null) {
-                    val manga = getManga.await(taste.url, taste.source)
-                    if (manga != null && insertMangaTasteIfAbsent.value.await(manga, previousRating)) {
-                        successCount++
-                    } else {
-                        failureCount++
-                    }
-                    return@forEach
-                }
-                val current = getMangaTaste.await(taste.source, taste.url)
-                if (current?.rating != expectedRating.value) {
-                    failureCount++
-                    return@forEach
-                }
-                setMangaTaste.await(
+        val targets = current.entries.filter { RatedMangaKey.of(it.taste) in current.selectedKeys }
+        val recordWrite = EvaluationModeJournalRecorder.recordRatingWrites(MangaRating.NOT_INTERESTED, targets.size)
+        val receipts = mutableListOf<MangaTasteUndoReceipt>()
+        var succeeded = 0
+        targets.forEach { entry ->
+            val taste = entry.taste
+            val receipt = try {
+                setMangaTaste.awaitWithUndo(
                     mangaId = taste.mangaId,
                     source = taste.source,
                     url = taste.url,
-                    title = taste.title,
-                    rating = previousRating,
+                    title = entry.manga?.title ?: taste.title,
+                    rating = MangaRating.NOT_INTERESTED,
                 )
-                successCount++
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                failureCount++
+            } catch (_: Exception) {
+                return@forEach
             }
+            succeeded++
+            receipt?.let(receipts::add)
+            recordWrite(receipt)
         }
-        return BulkTasteOutcome(requestedCount = snapshot.size, successCount = successCount, failureCount = failureCount)
+        clearSelection()
+        return BulkTasteOutcome(targets.size, succeeded, targets.size - succeeded) to receipts
     }
 
-    // KMK v0.8.21-fix3: R1 correction -- the bespoke undoMarkNotInterested (which only ever removed
-    // a legacy preference key) is removed; markSelectedNotInterested's Undo now goes through
-    // restoreRatings(), the same real-snapshot-restore every other rating-change Undo on this
-    // screen model already uses.
+    suspend fun restoreClearedRatings(snapshot: List<MangaTaste>): BulkTasteOutcome {
+        var restored = 0
+        for (taste in snapshot) {
+            try {
+                val previousRating = MangaRating.fromValue(taste.rating) ?: continue
+                val manga = getManga.await(taste.url, taste.source) ?: continue
+                if (insertMangaTasteIfAbsent.value.await(manga, previousRating)) restored++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                continue
+            }
+        }
+        return BulkTasteOutcome(snapshot.size, restored, snapshot.size - restored)
+    }
+
+    suspend fun restoreRatingWrites(receipts: List<MangaTasteUndoReceipt>): BulkTasteOutcome {
+        var restored = 0
+        for (receipt in receipts) {
+            try {
+                if (setMangaTaste.undo(receipt)) {
+                    restored++
+                    EvaluationModeUndoJournal.removeByRatingWrite(receipt)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                continue
+            }
+        }
+        return BulkTasteOutcome(receipts.size, restored, receipts.size - restored)
+    }
 
     // KMK --> v0.8.0: group actions
     // Membership-only writes refresh the same projection as a rating change.

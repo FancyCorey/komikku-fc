@@ -1,6 +1,10 @@
 package tachiyomi.data.taste
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
@@ -11,9 +15,11 @@ import tachiyomi.domain.taste.model.CrossSourceIdentityReviewState
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.taste.model.TagAlias
 import tachiyomi.domain.taste.model.TagTaste
 import tachiyomi.domain.taste.repository.TasteRepository
+import java.util.WeakHashMap
 
 // KMK -->
 class TasteRepositoryImpl(
@@ -21,6 +27,9 @@ class TasteRepositoryImpl(
 ) : TasteRepository {
 
     // region manga_taste
+
+    private val ratingWriteMutex = Mutex()
+    private val ratingUndoReceipts = WeakHashMap<MangaTasteUndoReceipt, Unit>()
 
     override suspend fun getMangaTaste(mangaId: Long): MangaTaste? {
         return handler.awaitOneOrNull {
@@ -61,32 +70,34 @@ class TasteRepositoryImpl(
     }
 
     override suspend fun upsertMangaTaste(taste: MangaTaste) {
-        require(taste.mangaId > 0L) { "A MangaTaste must reference a persisted Manga row" }
-        handler.await(inTransaction = true) {
-            // Remove any existing row with the same source+url that has a different manga_id.
-            // This handles cross-device restore or different-path navigation giving different local IDs.
-            manga_tasteQueries.deleteBySourceUrl(taste.source, taste.url)
-            // Insert/update by manga_id (no source+url conflict possible after the delete above).
-            manga_tasteQueries.upsert(
-                mangaId = taste.mangaId,
-                source = taste.source,
-                url = taste.url,
-                title = taste.title,
-                rating = taste.rating.toLong(),
-                createdAt = taste.createdAt,
-                updatedAt = taste.updatedAt,
-            )
-        }
+        saveMangaTaste(taste, onlyIfAbsent = false, captureUndo = false)
     }
 
-    override suspend fun insertMangaTasteIfAbsent(taste: MangaTaste): Boolean {
+    override suspend fun insertMangaTasteIfAbsent(taste: MangaTaste): Boolean =
+        saveMangaTaste(taste, onlyIfAbsent = true, captureUndo = false).first
+
+    override suspend fun writeMangaTasteWithUndo(taste: MangaTaste, onlyIfAbsent: Boolean): MangaTasteUndoReceipt? =
+        saveMangaTaste(taste, onlyIfAbsent, captureUndo = true).second
+
+    private suspend fun saveMangaTaste(
+        taste: MangaTaste,
+        onlyIfAbsent: Boolean,
+        captureUndo: Boolean,
+    ): Pair<Boolean, MangaTasteUndoReceipt?> = mutateMangaTaste {
         require(taste.mangaId > 0L) { "A MangaTaste must reference a persisted Manga row" }
-        return handler.await(inTransaction = true) {
-            val byId = manga_tasteQueries.getByMangaId(taste.mangaId, mangaTasteMapper).executeAsOneOrNull()
-            val bySourceUrl = manga_tasteQueries
-                .getBySourceUrl(taste.source, taste.url, mangaTasteMapper)
-                .executeAsOneOrNull()
-            if (byId != null || bySourceUrl != null) return@await false
+        val result = handler.await(inTransaction = true) {
+            val previous = if (onlyIfAbsent || captureUndo) {
+                manga_tasteQueries.getBySourceUrl(taste.source, taste.url, mangaTasteMapper).executeAsOneOrNull()
+            } else {
+                null
+            }
+            if (onlyIfAbsent) {
+                if (previous != null || manga_tasteQueries.getByMangaId(taste.mangaId, mangaTasteMapper).executeAsOneOrNull() != null) {
+                    return@await false to null
+                }
+            } else {
+                manga_tasteQueries.deleteBySourceUrl(taste.source, taste.url)
+            }
             manga_tasteQueries.upsert(
                 mangaId = taste.mangaId,
                 source = taste.source,
@@ -96,21 +107,74 @@ class TasteRepositoryImpl(
                 createdAt = taste.createdAt,
                 updatedAt = taste.updatedAt,
             )
+            val receipt = if (captureUndo && previous?.rating != taste.rating) {
+                val written = manga_tasteQueries.getByMangaId(taste.mangaId, mangaTasteMapper).executeAsOne()
+                MangaTasteUndoReceipt(previous, written)
+            } else {
+                null
+            }
+            true to receipt
+        }
+        if (result.first) {
+            invalidateMangaTasteReceipts(taste)
+            result.second?.let { ratingUndoReceipts[it] = Unit }
+        }
+        result
+    }
+
+    override suspend fun undoMangaTaste(receipt: MangaTasteUndoReceipt): Boolean = mutateMangaTaste {
+        if (receipt !in ratingUndoReceipts) return@mutateMangaTaste false
+        val expected = receipt.written
+        val restored = handler.await(inTransaction = true) {
+            val current = manga_tasteQueries.getBySourceUrl(expected.source, expected.url, mangaTasteMapper).executeAsOneOrNull()
+            if (current != expected) return@await false
+            val previous = receipt.previous
+            if (previous == null) {
+                manga_tasteQueries.deleteBySourceUrl(expected.source, expected.url)
+            } else {
+                manga_tasteQueries.restoreRating(
+                    rating = previous.rating.toLong(),
+                    createdAt = previous.createdAt,
+                    updatedAt = previous.updatedAt,
+                    mangaId = expected.mangaId,
+                    source = expected.source,
+                    url = expected.url,
+                )
+            }
             true
         }
+        ratingUndoReceipts.remove(receipt)
+        restored
     }
 
-    override suspend fun deleteMangaTaste(mangaId: Long) {
+    override suspend fun deleteMangaTaste(mangaId: Long) = mutateMangaTaste {
         handler.await { manga_tasteQueries.delete(mangaId) }
+        ratingUndoReceipts.keys.removeAll { it.written.mangaId == mangaId }
+        Unit
     }
 
-    override suspend fun deleteMangaTaste(source: Long, url: String) {
+    override suspend fun deleteMangaTaste(source: Long, url: String) = mutateMangaTaste {
         handler.await { manga_tasteQueries.deleteBySourceUrl(source, url) }
+        ratingUndoReceipts.keys.removeAll { it.written.source == source && it.written.url == url }
+        Unit
     }
 
-    override suspend fun deleteAllMangaTastes() {
+    override suspend fun deleteAllMangaTastes() = mutateMangaTaste {
         handler.await { manga_tasteQueries.deleteAll() }
+        ratingUndoReceipts.clear()
     }
+
+    private fun invalidateMangaTasteReceipts(taste: MangaTaste) {
+        ratingUndoReceipts.keys.removeAll {
+            val written = it.written
+            written.mangaId == taste.mangaId || (written.source == taste.source && written.url == taste.url)
+        }
+    }
+
+    // Keep database commit and receipt bookkeeping ordered even if the caller is cancelled.
+    // Weak keys let receipts expire with Action History entries and snackbars.
+    private suspend fun <T> mutateMangaTaste(block: suspend () -> T): T =
+        ratingWriteMutex.withLock { withContext(NonCancellable) { block() } }
 
     // endregion
 

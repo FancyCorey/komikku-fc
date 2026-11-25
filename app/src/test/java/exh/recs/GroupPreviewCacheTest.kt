@@ -36,35 +36,47 @@ class GroupPreviewCacheTest {
     @Test
     fun `put then get returns the same list for an identical key`() {
         val mangas = listOf(manga("A"), manga("B"))
-        GroupPreviewCache.put(key(), mangas)
-        assertEquals(mangas, GroupPreviewCache.get(key()))
+        GroupPreviewCache.put(key(), GroupPreviewCache.Result(mangas))
+        assertEquals(mangas, GroupPreviewCache.get(key())?.mangas)
+    }
+
+    @Test
+    fun `cached preview keeps the search for the full source`() {
+        val preview = GroupPreviewCache.Result(
+            mangas = listOf(manga("A")),
+            textQuery = "historical",
+            filtersJson = """{"genre":"drama"}""",
+        )
+        GroupPreviewCache.put(key(), preview)
+        val reopened = GroupPreviewCache.get(key())
+        assertEquals(preview, reopened)
     }
 
     @Test
     fun `mutating the supplied list after put does not change the cached value`() {
         val mangas = mutableListOf(manga("A"))
-        GroupPreviewCache.put(key(), mangas)
+        GroupPreviewCache.put(key(), GroupPreviewCache.Result(mangas))
 
         mangas += manga("B")
 
-        assertEquals(listOf(manga("A")), GroupPreviewCache.get(key()))
+        assertEquals(listOf(manga("A")), GroupPreviewCache.get(key())?.mangas)
     }
 
     @Test
     fun `mutating a returned list does not change the cached value`() {
         val cached = listOf(manga("A"), manga("B"))
-        GroupPreviewCache.put(key(), cached)
+        GroupPreviewCache.put(key(), GroupPreviewCache.Result(cached))
         @Suppress("UNCHECKED_CAST")
-        val returned = GroupPreviewCache.get(key()) as MutableList<Manga>
+        val returned = GroupPreviewCache.get(key())!!.mangas as MutableList<Manga>
 
         returned += manga("C")
 
-        assertEquals(cached, GroupPreviewCache.get(key()))
+        assertEquals(cached, GroupPreviewCache.get(key())?.mangas)
     }
 
     @Test
     fun `differing any single key component is a miss`() {
-        GroupPreviewCache.put(key(), listOf(manga("A")))
+        GroupPreviewCache.put(key(), GroupPreviewCache.Result(listOf(manga("A"))))
         assertNull(GroupPreviewCache.get(key(sourceId = 2L)))
         assertNull(GroupPreviewCache.get(key(language = "ja")))
         assertNull(GroupPreviewCache.get(key(normalizedSeed = "other-seed")))
@@ -77,7 +89,7 @@ class GroupPreviewCacheTest {
     fun `entry expires after TTL`() {
         val mangas = listOf(manga("A"))
         val k = key()
-        GroupPreviewCache.put(k, mangas, nowMs = 1_000L)
+        GroupPreviewCache.put(k, GroupPreviewCache.Result(mangas), nowMs = 1_000L)
         assertNotNull(GroupPreviewCache.get(k, nowMs = 1_000L + GroupPreviewCache.TTL_MS - 1))
         assertNull(GroupPreviewCache.get(k, nowMs = 1_000L + GroupPreviewCache.TTL_MS + 1))
     }
@@ -85,13 +97,13 @@ class GroupPreviewCacheTest {
     @Test
     fun `oldest entry is evicted once MAX_ENTRIES is exceeded`() {
         repeat(GroupPreviewCache.MAX_ENTRIES) { i ->
-            GroupPreviewCache.put(key(sourceId = i.toLong()), listOf(manga("m$i")))
+            GroupPreviewCache.put(key(sourceId = i.toLong()), GroupPreviewCache.Result(listOf(manga("m$i"))))
         }
         assertEquals(GroupPreviewCache.MAX_ENTRIES, GroupPreviewCache.size())
         assertNotNull(GroupPreviewCache.get(key(sourceId = 0L)))
 
         // One more insert should evict the oldest (sourceId = 0)
-        GroupPreviewCache.put(key(sourceId = 9999L), listOf(manga("overflow")))
+        GroupPreviewCache.put(key(sourceId = 9999L), GroupPreviewCache.Result(listOf(manga("overflow"))))
         assertEquals(GroupPreviewCache.MAX_ENTRIES, GroupPreviewCache.size())
         assertNull(GroupPreviewCache.get(key(sourceId = 0L)))
         assertNotNull(GroupPreviewCache.get(key(sourceId = 9999L)))
@@ -99,7 +111,7 @@ class GroupPreviewCacheTest {
 
     @Test
     fun `invalidateAll clears every entry`() {
-        GroupPreviewCache.put(key(), listOf(manga("A")))
+        GroupPreviewCache.put(key(), GroupPreviewCache.Result(listOf(manga("A"))))
         GroupPreviewCache.invalidateAll()
         assertEquals(0, GroupPreviewCache.size())
         assertNull(GroupPreviewCache.get(key()))

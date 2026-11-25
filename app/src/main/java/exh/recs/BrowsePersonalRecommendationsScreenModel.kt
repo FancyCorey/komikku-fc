@@ -3712,73 +3712,41 @@ class BrowsePersonalRecommendationsScreenModel(
      * KMK v0.8.17-fix1: now suspends and returns a [BulkTasteActionOutcome] instead of firing-and-
      * forgetting inside `screenModelScope.launch` with a swallowing `runCatching` -- the caller (the
      * Tab) awaits this in its own coroutine scope and shows real success/failure feedback.
-     * `SetMangaTasteBatch.await` writes every manga in one suspend call, so a failure is currently
-     * all-or-nothing for this batch (not per-item) -- reported honestly as such below.
+     * Each committed rating contributes to the result and Action History, including when a later
+     * write in the selection fails.
      */
     suspend fun rateSelected(manga: List<Manga>, rating: tachiyomi.domain.taste.model.MangaRating): BulkTasteOutcome {
-        if (manga.isEmpty()) return BulkTasteOutcome(0, 0, 0)
-        return try {
-            // KMK v0.8.19: builds pre-write entries for the local Action History. Built before the
-            // write so it captures the *previous* state, but only
-            // committed to the journal after the write succeeds -- otherwise a failed write would leave
-            // a stale entry that never actually happened.
-            val journalActionType = when (rating) {
-                tachiyomi.domain.taste.model.MangaRating.LOVE -> exh.util.EvaluationJournalActionType.RATE_LOVE
-                tachiyomi.domain.taste.model.MangaRating.LIKE -> exh.util.EvaluationJournalActionType.RATE_LIKE
-                tachiyomi.domain.taste.model.MangaRating.DISLIKE -> exh.util.EvaluationJournalActionType.RATE_DISLIKE
-                // Bulk-rate selection never offers Not Interested as a rating choice (it has its own
-                // bulk action elsewhere) -- kept exhaustive since MangaRating is the shared enum.
-                tachiyomi.domain.taste.model.MangaRating.NOT_INTERESTED -> exh.util.EvaluationJournalActionType.NOT_INTERESTED
+        var succeeded = 0
+        val recordWrite = exh.util.EvaluationModeJournalRecorder.recordRatingWrites(rating, manga.size)
+        try {
+            setMangaTasteBatch.awaitWithUndo(manga, rating) { receipt ->
+                succeeded++
+                recordWrite(receipt)
             }
-            val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChange(getMangaTaste, manga, rating.value, journalActionType)
-            // KMK v0.8.21-fix4: R1 correction -- this used to also remove/restore keys in the
-            // legacy seenRecommendationMangaKeys preference around the setMangaTasteBatch write,
-            // coordinating a rollback across two stores for a preference nothing reads live
-            // anymore (Not Interested exclusion is MangaTaste-derived everywhere now, see
-            // RecommendsScreenModel and this class's own `seenKeys` above). MangaTaste is the sole
-            // rating-family authority; the legacy preference is migration/old-backup-restore-only.
-            try {
-                setMangaTasteBatch.await(manga, rating)
-                exh.util.EvaluationModeJournalRecorder.commit(journalEntries)
-                propagateConfirmedLocalTracking(manga)
-                BulkTasteOutcome.success(manga.size)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                BulkTasteOutcome.failed(manga.size)
-            }
+            if (succeeded > 0) propagateConfirmedLocalTracking(manga)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            BulkTasteOutcome.failed(manga.size)
+        } catch (_: Exception) {
+            return BulkTasteOutcome(manga.size, succeeded, manga.size - succeeded)
         }
+        return BulkTasteOutcome(manga.size, succeeded, manga.size - succeeded)
     }
 
-    /**
-     * Marks the selection Not Interested -- writes `MangaTaste.rating = NOT_INTERESTED` through
-     * the same [setMangaTasteBatch] every other bulk rating uses, per [rateSelected].
-     *
-     * KMK v0.8.21-fix3: R1 correction -- this previously wrote ONLY the legacy
-     * seenRecommendationMangaKeys preference and never touched MangaTaste, a dangling writer the
-     * corrected architecture cannot allow.
-     */
     suspend fun markSelectedNotInterested(manga: List<Manga>): BulkTasteOutcome {
-        if (manga.isEmpty()) return BulkTasteOutcome(0, 0, 0)
-        return try {
-            val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChange(
-                getMangaTaste,
-                manga,
-                tachiyomi.domain.taste.model.MangaRating.NOT_INTERESTED.value,
-                exh.util.EvaluationJournalActionType.NOT_INTERESTED,
-            )
-            setMangaTasteBatch.await(manga, tachiyomi.domain.taste.model.MangaRating.NOT_INTERESTED)
-            exh.util.EvaluationModeJournalRecorder.commit(journalEntries)
-            BulkTasteOutcome.success(manga.size)
+        val rating = tachiyomi.domain.taste.model.MangaRating.NOT_INTERESTED
+        val recordWrite = exh.util.EvaluationModeJournalRecorder.recordRatingWrites(rating, manga.size)
+        var succeeded = 0
+        try {
+            setMangaTasteBatch.awaitWithUndo(manga, rating) { receipt ->
+                succeeded++
+                recordWrite(receipt)
+            }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            BulkTasteOutcome.failed(manga.size)
+        } catch (_: Exception) {
+            return BulkTasteOutcome(manga.size, succeeded, manga.size - succeeded)
         }
+        return BulkTasteOutcome(manga.size, succeeded, manga.size - succeeded)
     }
 
     // KMK v0.8.17-fix1: Clear Rating for For You selection -- reuses the same `ClearMangaTaste`

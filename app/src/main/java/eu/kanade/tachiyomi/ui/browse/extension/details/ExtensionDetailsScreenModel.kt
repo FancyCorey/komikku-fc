@@ -97,6 +97,10 @@ class ExtensionDetailsScreenModel(
                             context.toast(context.stringResource(KMR.strings.extension_export_source_missing))
                             SafArtifactOutcome.PARTIAL_OR_EMPTY
                         }
+                        ExtensionApkExporter.ExportResult.SourceIdentityChanged -> {
+                            context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_extension_export_identity_changed))
+                            SafArtifactOutcome.PARTIAL_OR_EMPTY
+                        }
                         is ExtensionApkExporter.ExportResult.WriteFailed -> {
                             context.toast(context.stringResource(KMR.strings.extension_export_failed))
                             SafArtifactOutcome.FAILED
