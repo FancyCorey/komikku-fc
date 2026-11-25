@@ -85,6 +85,7 @@ class FindNewSourcesScreen(
         val state by screenModel.state.collectAsState()
 
         val preferences = remember { Injekt.get<SourcePreferences>() }
+        val appContext = context.applicationContext
         val autoEnabledPref = remember { preferences.recommendationAutoRecheckEnabled() }
         val intervalPref = remember { preferences.recommendationAutoRecheckIntervalDays() }
         val unmeteredPref = remember { preferences.recommendationAutoRecheckUnmeteredOnly() }
@@ -116,7 +117,7 @@ class FindNewSourcesScreen(
             ) + sourceEvaluationUpdateKeys(evalState) + sourceEvaluationInstallerKeys(evalState)
         }
         ScrollToAnchorEffect(lazyListState, itemKeysInOrder, anchor)
-        SourceEvaluationDialogs(evalState, evalModel)
+        SourceEvaluationDialogs(evalState, evalModel, showScreenError = true)
         if (showUpdateResults) {
             SourceEvaluationUpdateResultsDialog(evalState, evalModel, onDismiss = { showUpdateResults = false })
         }
@@ -174,8 +175,9 @@ class FindNewSourcesScreen(
                         subtitle = stringResource(KMR.strings.rec_auto_recheck_summary),
                         checked = autoEnabled,
                         onCheckedChanged = {
-                            journalled(preferences, "autoRecheckEnabled", autoEnabledPref, it)
-                            SourceAutoRecheckScheduler.sync(context, preferences)
+                            journalled(preferences, "autoRecheckEnabled", autoEnabledPref, it) {
+                                SourceAutoRecheckScheduler.sync(appContext, preferences)
+                            }
                         },
                     )
                 }
@@ -210,8 +212,9 @@ class FindNewSourcesScreen(
                             checked = unmeteredOnly,
                             onCheckedChanged = {
                                 if (autoEnabled) {
-                                    journalled(preferences, "autoRecheckUnmeteredOnly", unmeteredPref, it)
-                                    SourceAutoRecheckScheduler.sync(context, preferences)
+                                    journalled(preferences, "autoRecheckUnmeteredOnly", unmeteredPref, it) {
+                                        SourceAutoRecheckScheduler.sync(appContext, preferences)
+                                    }
                                 }
                             },
                         )
@@ -243,8 +246,9 @@ class FindNewSourcesScreen(
                             checked = batteryGuard,
                             onCheckedChanged = {
                                 if (autoEnabled) {
-                                    journalled(preferences, "autoRecheckBatteryGuard", batteryPref, it)
-                                    SourceAutoRecheckScheduler.sync(context, preferences)
+                                    journalled(preferences, "autoRecheckBatteryGuard", batteryPref, it) {
+                                        SourceAutoRecheckScheduler.sync(appContext, preferences)
+                                    }
                                 }
                             },
                         )
@@ -261,8 +265,9 @@ class FindNewSourcesScreen(
                 currentDays = intervalDays,
                 onDismiss = { showIntervalDialog = false },
                 onConfirm = { days ->
-                    journalled(preferences, "autoRecheckIntervalDays", intervalPref, SourceAutoRecheckPolicy.coerceIntervalDays(days))
-                    SourceAutoRecheckScheduler.sync(context, preferences)
+                    journalled(preferences, "autoRecheckIntervalDays", intervalPref, SourceAutoRecheckPolicy.coerceIntervalDays(days)) {
+                        SourceAutoRecheckScheduler.sync(appContext, preferences)
+                    }
                     showIntervalDialog = false
                 },
             )
@@ -271,7 +276,13 @@ class FindNewSourcesScreen(
 }
 
 /** Writes [newValue] and records it in Action History, so the change can be undone like other recommendation settings. */
-private fun <T> journalled(preferences: SourcePreferences, identityKey: String, preference: Preference<T>, newValue: T) {
+internal fun <T> journalled(
+    preferences: SourcePreferences,
+    identityKey: String,
+    preference: Preference<T>,
+    newValue: T,
+    onChanged: () -> Unit = {},
+) {
     val entry = PreferenceUndoRecorder.buildPreferenceEntry(
         preferences,
         PreferenceJournalActionType.AUTO_RECHECK,
@@ -281,7 +292,15 @@ private fun <T> journalled(preferences: SourcePreferences, identityKey: String, 
         newValue,
     )
     preference.set(newValue)
-    entry?.let { PreferenceUndoJournal.record(it) }
+    onChanged()
+    entry?.let {
+        PreferenceUndoJournal.record(
+            it.copy(restore = { value ->
+                it.restore(value)
+                onChanged()
+            }),
+        )
+    }
 }
 
 /** Dims a row that cannot be used yet. Its summary carries the reason, so the dimming is never the only signal. */

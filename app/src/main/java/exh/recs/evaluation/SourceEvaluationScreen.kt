@@ -114,6 +114,7 @@ private const val REASSESSMENT_THRESHOLD = 100
 @Composable
 private fun ScreenErrorKey.toLocalString(): String = when (this) {
     is ScreenErrorKey.Offline -> stringResource(KMR.strings.source_evaluation_offline_error)
+    ScreenErrorKey.InstallerUnavailable -> stringResource(KMR.strings.source_evaluation_installer_unavailable)
     is ScreenErrorKey.CandidateLoadFailed -> {
         val kind = SourceEvaluationProbeErrorKind.fromStorageKey(detail)
         if (kind == null) {
@@ -499,8 +500,7 @@ class SourceEvaluationScreen(
                                     .padding(MaterialTheme.padding.medium),
                                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                             ) {
-                                val canStart = state.installerPolicy?.readiness ==
-                                    SourceEvaluationInstallerPolicy.InstallerReadiness.READY &&
+                                val canStart = state.installerPolicy?.canStart == true &&
                                     state.candidates.isNotEmpty()
                                 Button(
                                     onClick = screenModel::startEvaluation,
@@ -518,8 +518,7 @@ class SourceEvaluationScreen(
 
                         // KMK v0.8.24: a disabled Start button always says why
                         item(key = "start_button_reason") {
-                            val ready = state.installerPolicy?.readiness ==
-                                SourceEvaluationInstallerPolicy.InstallerReadiness.READY
+                            val ready = state.installerPolicy?.canStart == true
                             val reason = when {
                                 !ready -> KMR.strings.source_evaluation_start_reason_installer
                                 state.candidates.isEmpty() && state.repoUnavailableWarning ->
@@ -548,8 +547,7 @@ class SourceEvaluationScreen(
                                         .padding(horizontal = MaterialTheme.padding.medium),
                                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                                 ) {
-                                    val canContinue = state.installerPolicy?.readiness ==
-                                        SourceEvaluationInstallerPolicy.InstallerReadiness.READY
+                                    val canContinue = state.installerPolicy?.canStart == true
                                     OutlinedButton(
                                         onClick = screenModel::continueEvaluation,
                                         enabled = canContinue,
@@ -759,7 +757,6 @@ class SourceEvaluationScreen(
                         ) { _, evaluation ->
                             // KMK --> v0.7.6: pass rec-quality fit for display
                             // KMK v0.8.1-fix4: source/library-quality key is extension-level ("a|sig|pkg")
-                            val evalQualityKey = "a|${evaluation.extensionKey}"
                             // KMK v0.8.15-fix1: per-row Install eligibility -- see
                             // SourceEvaluationRowActionPolicy and SourceEvaluationScreenModel
                             // .installEvaluatedSource().
@@ -776,8 +773,12 @@ class SourceEvaluationScreen(
                                 // KMK --> v0.7.42-fix2: shared `now` so row labels agree with the queue/sort
                                 now = now,
                                 // KMK <--
-                                isQualityDisliked = evalQualityKey in state.qualityDislikedSourceKeys,
-                                isQualityExplicit = evalQualityKey in state.qualityExplicitSourceKeys,
+                                isQualityDisliked = exh.recs.sourceprefs.SourceQualityMarkPolicy.isAvailableMarked(
+                                    state.qualityDislikedSourceKeys, evaluation.signatureHash, evaluation.extensionPkgName, evaluation.sourceId,
+                                ),
+                                isQualityExplicit = exh.recs.sourceprefs.SourceQualityMarkPolicy.isAvailableMarked(
+                                    state.qualityExplicitSourceKeys, evaluation.signatureHash, evaluation.extensionPkgName, evaluation.sourceId,
+                                ),
                                 onMarkQualityPoor = { screenModel.markSourceQualityPoor(evaluation) },
                                 onMarkQualityExplicit = { screenModel.markSourceQualityExplicit(evaluation) },
                                 onClearQualityMark = { screenModel.clearSourceQualityMark(evaluation) },
@@ -2447,7 +2448,46 @@ private fun VerdictBadge(verdict: SourceEvaluationVerdict) {
 fun SourceEvaluationDialogs(
     state: SourceEvaluationScreenModel.State,
     screenModel: SourceEvaluationScreenModel,
+    showScreenError: Boolean = false,
 ) {
+    val error = state.screenError
+    if (showScreenError && (error == ScreenErrorKey.Offline || error == ScreenErrorKey.InstallerUnavailable || error is ScreenErrorKey.JobConflict)) {
+        AlertDialog(
+            onDismissRequest = screenModel::clearScreenError,
+            text = { Text(requireNotNull(error).toLocalString()) },
+            confirmButton = {
+                TextButton(onClick = screenModel::clearScreenError) { Text(stringResource(MR.strings.action_ok)) }
+            },
+        )
+    }
+    state.extensionActionFeedback?.let { feedback ->
+        AlertDialog(
+            onDismissRequest = screenModel::dismissExtensionActionFeedback,
+            title = {
+                Text(
+                    stringResource(
+                        if (feedback.succeeded) KMR.strings.source_evaluation_extension_action_succeeded
+                        else KMR.strings.source_evaluation_extension_action_failed,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = if (feedback.succeeded) screenModel::dismissExtensionActionFeedback else screenModel::retryExtensionAction,
+                ) {
+                    Text(stringResource(if (feedback.succeeded) MR.strings.action_ok else MR.strings.action_retry))
+                }
+            },
+            dismissButton = {
+                if (!feedback.succeeded) {
+                    TextButton(onClick = screenModel::dismissExtensionActionFeedback) {
+                        Text(stringResource(MR.strings.action_cancel))
+                    }
+                }
+            },
+        )
+    }
+
     // KMK --> v0.7.11: pre-run consent dialog
     if (state.showConsentDialog) {
         AlertDialog(
@@ -2957,7 +2997,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceMatchItems(
 fun sourceEvaluationInstallerKeys(state: SourceEvaluationScreenModel.State): List<String> = buildList {
     if (!state.queueState.isIdle) return@buildList
     add("installer_header")
-    val ready = state.installerPolicy?.readiness == SourceEvaluationInstallerPolicy.InstallerReadiness.READY
+    val ready = state.installerPolicy?.canStart == true
     if (ready) add("installer_details_toggle")
     if (state.showInstallerDetails || !ready) add("installer_mode")
     if (state.showShizukuSetup) add("shizuku_setup") else add("shizuku_setup_toggle")
@@ -2999,8 +3039,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationInstallerItem
         // the installer is already ready; force it visible (not collapsible) whenever it
         // isn't ready, since that's exactly the critical-setup case the plan says must stay
         // visible. "installer_header" remains the search anchor either way.
-        val installerReady = state.installerPolicy?.readiness ==
-            SourceEvaluationInstallerPolicy.InstallerReadiness.READY
+        val installerReady = state.installerPolicy?.canStart == true
         val showInstallerModeSelector = state.showInstallerDetails || !installerReady
         if (installerReady) {
             item(key = "installer_details_toggle") {
@@ -3121,8 +3160,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateItems(
             ) {
                 OutlinedButton(
                     onClick = onShowUpdateResults,
-                    enabled = state.installerPolicy?.readiness ==
-                        SourceEvaluationInstallerPolicy.InstallerReadiness.READY &&
+                    enabled = state.installerPolicy?.canStart == true &&
                         !state.queueState.isRunning,
                 ) {
                     Text(stringResource(KMR.strings.source_evaluation_update_results_button))
@@ -3203,7 +3241,7 @@ fun SourceEvaluationUpdateResultsDialog(
 ) {
     val ratingsSinceBaseline = state.currentRatedCount - state.reassessmentBaselineCount
     run {
-        val installerReady = state.installerPolicy?.readiness == SourceEvaluationInstallerPolicy.InstallerReadiness.READY
+        val installerReady = state.installerPolicy?.canStart == true
         val idle = !state.queueState.isRunning
         val choose: (() -> Unit) -> Unit = { action ->
             onDismiss()

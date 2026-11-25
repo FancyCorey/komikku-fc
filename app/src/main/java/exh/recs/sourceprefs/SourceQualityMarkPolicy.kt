@@ -41,6 +41,10 @@ object SourceQualityMarkPolicy {
     /** Clear every source-quality mark, returning all three sets to empty. */
     fun clearAll(): State = State(liked = emptySet(), disliked = emptySet(), explicit = emptySet())
 
+    fun isAvailableMarked(keys: Set<String>, signer: String, packageName: String, sourceId: Long?): Boolean =
+        RecommendationSourcePreferenceStore.availableKey(signer, packageName, null) in keys ||
+            RecommendationSourcePreferenceStore.availableKey(signer, packageName, sourceId) in keys
+
     fun isPoor(state: State, key: String): Boolean = key in state.disliked && key !in state.explicit
 
     fun isExplicit(state: State, key: String): Boolean = key in state.disliked && key in state.explicit

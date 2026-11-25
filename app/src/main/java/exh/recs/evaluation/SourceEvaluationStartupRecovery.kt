@@ -81,10 +81,13 @@ class SourceEvaluationStartupRecovery(
                             " (phase=${decision.marker.phase})"
                     }
                     // KMK --> SEC-01 v0.7.16: if extension is still physically installed, record it so the UI can prompt uninstall
-                    val isStillInstalled = extensionManager.installedExtensionsFlow.value
-                        .any { it.pkgName == decision.marker.extensionPkgName }
-                    if (isStillInstalled) {
-                        sourcePreferences.sourceEvaluationLeftoverPkg().set(decision.marker.extensionPkgName)
+                    val leftover = extensionManager.installedExtensionsFlow.value
+                        .firstOrNull { it.pkgName == decision.marker.extensionPkgName && it.signatureHash == decision.marker.signatureHash }
+                    if (leftover != null) {
+                        SourceEvaluationLeftover.add(
+                            sourcePreferences.sourceEvaluationLeftoverPkg(),
+                            SourceEvaluationLeftover(leftover.pkgName, leftover.signatureHash, leftover.versionCode),
+                        )
                         logcat(LogPriority.WARN) {
                             "KMK SourceEvaluation startup recovery: leftover extension detected"
                         }

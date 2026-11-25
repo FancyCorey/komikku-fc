@@ -6,11 +6,13 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry
 import eu.kanade.tachiyomi.source.SourceRuntimeHealthIssue
 import eu.kanade.tachiyomi.source.SourceRuntimeHealthReporter
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.isOnline
+import eu.kanade.tachiyomi.util.system.isPackageInstalled
 import exh.recs.KmkRecsReleaseNotes
 import exh.recs.RecommendationSourceFilter
 import exh.util.NonUndoableEvent
@@ -21,12 +23,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.taste.interactor.ClearSourceEvaluationProbeMarker
@@ -56,6 +59,7 @@ import uy.kohesive.injekt.api.get
 sealed interface ScreenErrorKey {
     /** Device was offline when evaluation was attempted. */
     data object Offline : ScreenErrorKey
+    data object InstallerUnavailable : ScreenErrorKey
     /** The candidate subscription flow threw during initialization. */
     data class CandidateLoadFailed(val detail: String?) : ScreenErrorKey
     /** Crash-quarantine recovery: an extension was marked unsafe on this or a previous run. */
@@ -237,7 +241,8 @@ class SourceEvaluationScreenModel(
         val continuationCursorStale: SourceEvaluationCursor? = null,
         val canContinueStale: Boolean = false,
         val remainingStaleCandidateCount: Int = 0,
-        val pendingStaleReassessmentAfterPromptWarning: Boolean = false,
+        val pendingInstallerWarningAction: PendingConsentAction? = null,
+        val extensionActionFeedback: ExtensionActionFeedback? = null,
         // KMK <--
         // KMK v0.8.8: reconciles visible "Outdated" rows against actual reassessment-queue
         // eligibility — see SourceEvaluationOutdatedReconciliation.
@@ -255,9 +260,19 @@ class SourceEvaluationScreenModel(
         START_EVALUATION,
         REASSESS_UPDATED,
         CONTINUE_EVALUATION,
-        STALE_REASSESSMENT, // KMK v0.8.1-fix3
+        STALE_REASSESSMENT,
+        RESTART_STALE_REASSESSMENT,
         VIEW_ONLY,
     }
+    enum class ExtensionActionKind { INSTALL, UPDATE, REINSTALL }
+
+    data class ExtensionActionFeedback(
+        val kind: ExtensionActionKind,
+        val packageName: String,
+        val signer: String?,
+        val succeeded: Boolean,
+    )
+
     // KMK <--
 
     // KMK --> v0.6.19: runner field replaced by SourceEvaluationJob (WorkManager)
@@ -272,6 +287,7 @@ class SourceEvaluationScreenModel(
         // Startup recovery in App.kt normally runs first; if the marker was already cleared there,
         // this call becomes DoNothing. Both paths share the same policy and reason strings.
         screenModelScope.launch {
+            if (evaluationJobGateway.isRunning()) return@launch
             val result = SourceEvaluationStartupRecovery(
                 getProbeMarker = getSourceEvaluationProbeMarker,
                 clearProbeMarker = clearSourceEvaluationProbeMarker,
@@ -372,10 +388,10 @@ class SourceEvaluationScreenModel(
                 // KMK --> v0.6.20: update reassessment baseline when evaluation completes
                 if (jobQueueState?.status == SourceEvaluationQueueState.Status.Completed) {
                     updateReassessmentBaseline()
-                    // KMK --> v0.7.6: advance cursor + reload rec-quality fits
-                    updateContinuationCursor()
                     loadRecommendationFits()
-                    // KMK <--
+                }
+                if (jobQueueState?.isTerminal == true) {
+                    updateContinuationCursor()
                 }
                 // KMK <--
             }
@@ -433,20 +449,12 @@ class SourceEvaluationScreenModel(
         }.launchIn(screenModelScope)
         // KMK <--
 
-        // KMK --> SEC-01 v0.7.16: surface leftover-extension warning if startup recovery detected one
-        screenModelScope.launch {
-            try {
-                val pkg = sourcePreferences.sourceEvaluationLeftoverPkg().get()
-                if (pkg.isNotBlank()) {
-                    mutableState.update { it.copy(leftoverPkgName = pkg) }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.WARN) { "KMK SourceEvaluation: failed to load leftover pkg preference" }
+        sourcePreferences.sourceEvaluationLeftoverPkg().changes()
+            .onEach { raw ->
+                val first = SourceEvaluationLeftover.parse(raw).firstOrNull()
+                mutableState.update { it.copy(leftoverPkgName = first?.packageName) }
             }
-        }
-        // KMK <--
+            .launchIn(screenModelScope)
 
         // KMK --> v0.7.7 follow-up: keep installedExtensionKeys in sync with extension installs/uninstalls
         extensionManager.installedExtensionsFlow
@@ -587,113 +595,89 @@ class SourceEvaluationScreenModel(
     }
 
     // KMK --> v0.7.4: start evaluation restricted to extensions updated since last evaluation
-    fun startReassessUpdated() {
-        if (SourceEvaluationDebugFixture.requiresNetwork(debugFixtureMode()) && !isOnline()) {
-            mutableState.update {
-                it.copy(screenError = ScreenErrorKey.Offline) // KMK v0.7.18
-            }
-            return
-        }
-        // KMK --> v0.7.11: require pre-run consent (same gate as startEvaluation)
-        if (SourceEvaluationConsentPolicy.isConsentRequired(sourcePreferences.sourceEvaluationConsentGiven().get())) {
-            mutableState.update { it.copy(showConsentDialog = true, pendingConsentAction = PendingConsentAction.REASSESS_UPDATED) }
-            return
-        }
-        // KMK <--
-        doReassessUpdated()
-    }
+    fun startReassessUpdated() = requestEvaluation(PendingConsentAction.REASSESS_UPDATED)
 
-    private fun doReassessUpdated() {
-        mutableState.update { it.copy(options = it.options.copy(onlyUpdatedEvaluated = true, skipAlreadyEvaluated = false)) }
-        applyOptionsAndUpdateState()
+    fun startEvaluation() = requestEvaluation(PendingConsentAction.START_EVALUATION)
+
+    private fun requestEvaluation(action: PendingConsentAction, promptPermission: Boolean? = null) {
         val s = state.value
-        if (s.candidates.isEmpty()) {
-            mutableState.update { it.copy(options = it.options.copy(onlyUpdatedEvaluated = false, skipAlreadyEvaluated = true)) }
-            applyOptionsAndUpdateState()
-            return
+        val hasWork = when (action) {
+            PendingConsentAction.START_EVALUATION -> s.candidates.isNotEmpty()
+            PendingConsentAction.CONTINUE_EVALUATION -> s.canContinue
+            PendingConsentAction.REASSESS_UPDATED -> s.updatedEvaluatedExtensionCount > 0
+            PendingConsentAction.STALE_REASSESSMENT, PendingConsentAction.RESTART_STALE_REASSESSMENT -> s.staleCandidates.isNotEmpty()
+            PendingConsentAction.VIEW_ONLY -> false
         }
-        launchEvaluation(promptHeavyCleanupAllowed = false)
-        mutableState.update { it.copy(options = it.options.copy(onlyUpdatedEvaluated = false, skipAlreadyEvaluated = true)) }
-    }
-    // KMK <--
-
-    fun startEvaluation() {
-        // KMK --> v0.6.12: candidates are already filtered by applyOptionsAndUpdateState()
-        val s = state.value
-        val candidates = s.candidates
-        if (candidates.isEmpty()) return
-        // KMK <--
-
-        // KMK --> v0.7.11: require pre-run consent before any connectivity or dialog checks
+        if (!hasWork || !s.queueState.isIdle) return
         if (SourceEvaluationConsentPolicy.isConsentRequired(sourcePreferences.sourceEvaluationConsentGiven().get())) {
-            mutableState.update { it.copy(showConsentDialog = true, pendingConsentAction = PendingConsentAction.START_EVALUATION) }
+            mutableState.update { it.copy(showConsentDialog = true, pendingConsentAction = action) }
             return
         }
-        // KMK <--
-
-        // KMK --> v0.6.19 follow-up: guard against starting without internet connectivity
         if (SourceEvaluationDebugFixture.requiresNetwork(debugFixtureMode()) && !isOnline()) {
-            // KMK --> v0.7.11
-            mutableState.update {
-                it.copy(screenError = ScreenErrorKey.Offline) // KMK v0.7.18
-            }
-            // KMK <--
+            mutableState.update { it.copy(screenError = ScreenErrorKey.Offline) }
             return
-        }
-        // KMK <--
-
-        // KMK --> v0.6.13: show warning dialog before prompt-heavy modes with batch > 1
-        val policy = s.installerPolicy
-        if (policy != null && policy.requiresPromptWarning && s.options.batchSize > 1) {
-            mutableState.update { it.copy(showPromptHeavyWarningDialog = true) }
-            return
-        }
-        // KMK <--
-
-        launchEvaluation(promptHeavyCleanupAllowed = false)
-    }
-
-    // KMK --> v0.6.13: dialog actions for prompt-heavy mode warning
-
-    /** User confirmed continuing with prompt-heavy mode. */
-    fun confirmAndStartWithPrompts() {
-        // KMK --> v0.6.19 follow-up: re-check connectivity at dialog confirmation time
-        if (SourceEvaluationDebugFixture.requiresNetwork(debugFixtureMode()) && !isOnline()) {
-            // KMK --> v0.8.0
-            mutableState.update {
-                it.copy(
-                    showPromptHeavyWarningDialog = false,
-                    screenError = ScreenErrorKey.Offline, // KMK v0.7.18
-                )
-            }
-            // KMK <--
-            return
-        }
-        // KMK <--
-        // KMK --> v0.8.1-fix3
-        val staleRun = state.value.pendingStaleReassessmentAfterPromptWarning
-        val isContinuation = if (staleRun) state.value.canContinueStale else false
-        mutableState.update { it.copy(showPromptHeavyWarningDialog = false, pendingStaleReassessmentAfterPromptWarning = false) }
-        launchEvaluation(promptHeavyCleanupAllowed = true, isContinuation = isContinuation, staleRun = staleRun)
-        // KMK <--
-    }
-
-    /** User chose to switch to Private instead of continuing with prompt-heavy mode. */
-    fun switchToPrivateAndStart() {
-        // KMK --> v0.8.1-fix3
-        val staleRun = state.value.pendingStaleReassessmentAfterPromptWarning
-        val isContinuation = if (staleRun) state.value.canContinueStale else false
-        // KMK <--
-        mutableState.update {
-            it.copy(
-                showPromptHeavyWarningDialog = false,
-                pendingStaleReassessmentAfterPromptWarning = false, // KMK v0.8.1-fix3
-                options = it.options.copy(installerMode = SourceEvaluationInstallerPolicy.InstallerMode.PRIVATE),
-                showShizukuSetup = false, // KMK --> v0.6.19
-            )
         }
         refreshInstallerPolicy()
-        launchEvaluation(promptHeavyCleanupAllowed = false, isContinuation = isContinuation, staleRun = staleRun)
+        val policy = state.value.installerPolicy
+        if (policy != null && !policy.canStart) {
+            mutableState.update { it.copy(screenError = ScreenErrorKey.InstallerUnavailable) }
+            return
+        }
+        if (promptPermission == null && policy?.requiresPromptWarning == true && s.options.batchSize > 1) {
+            mutableState.update { it.copy(showPromptHeavyWarningDialog = true, pendingInstallerWarningAction = action) }
+            return
+        }
+
+        // KMK --> v0.7.43/v0.7.44: Source Evaluation and For You compatibility checks both may
+        // temporarily install/uninstall extensions and must not run at the same time. The decision
+        // itself is a pure, tested policy (SourceRecommendationQualityJobConflictPolicyTest);
+        // only the isRunning() reads here are Android/WorkManager-backed.
+        val evaluationConflict = SourceRecommendationQualityJobConflictPolicy.conflictFor(
+            starting = ScreenErrorKey.ActiveJobKind.SOURCE_EVALUATION,
+            sourceEvaluationRunning = evaluationJobGateway.isRunning(),
+            recommendationQualityRunning = isRecommendationQualityRunning(),
+        )
+        if (evaluationConflict != null) {
+            mutableState.update { it.copy(screenError = ScreenErrorKey.JobConflict(evaluationConflict)) }
+            return
+        }
+        // KMK <--
+        val promptsAllowed = promptPermission == true
+        when (action) {
+            PendingConsentAction.START_EVALUATION -> launchEvaluation(promptsAllowed)
+            PendingConsentAction.CONTINUE_EVALUATION -> launchEvaluation(promptsAllowed, isContinuation = true)
+            PendingConsentAction.STALE_REASSESSMENT -> launchEvaluation(promptsAllowed, isContinuation = s.canContinueStale, staleRun = true)
+            PendingConsentAction.RESTART_STALE_REASSESSMENT -> {
+                sourcePreferences.sourceEvaluationContinuationCursorStale().set("")
+                mutableState.update { it.copy(continuationCursorStale = null, canContinueStale = false) }
+                launchEvaluation(promptsAllowed, staleRun = true)
+            }
+            PendingConsentAction.REASSESS_UPDATED -> {
+                val previousOptions = state.value.options
+                mutableState.update { it.copy(options = previousOptions.copy(onlyUpdatedEvaluated = true, skipAlreadyEvaluated = false)) }
+                applyOptionsAndUpdateState()
+                try {
+                    if (state.value.candidates.isNotEmpty()) launchEvaluation(promptsAllowed)
+                } finally {
+                    mutableState.update { it.copy(options = previousOptions) }
+                    applyOptionsAndUpdateState()
+                }
+            }
+            PendingConsentAction.VIEW_ONLY -> Unit
+        }
+    }
+
+    fun confirmAndStartWithPrompts() {
+        val action = state.value.pendingInstallerWarningAction ?: return
+        dismissPromptWarningDialog()
+        requestEvaluation(action, promptPermission = true)
+    }
+
+    fun switchToPrivateAndStart() {
+        val action = state.value.pendingInstallerWarningAction ?: return
+        dismissPromptWarningDialog()
+        switchToPrivate()
+        requestEvaluation(action)
     }
 
     /** Switch to Private installer without starting evaluation. Used from Shizuku card. */
@@ -708,7 +692,7 @@ class SourceEvaluationScreenModel(
     }
 
     fun dismissPromptWarningDialog() {
-        mutableState.update { it.copy(showPromptHeavyWarningDialog = false, pendingStaleReassessmentAfterPromptWarning = false) }
+        mutableState.update { it.copy(showPromptHeavyWarningDialog = false, pendingInstallerWarningAction = null) }
     }
 
     // KMK --> v0.7.11: consent dialog actions
@@ -731,12 +715,8 @@ class SourceEvaluationScreenModel(
         sourcePreferences.sourceEvaluationConsentGiven().set(true)
         val pendingAction = state.value.pendingConsentAction
         mutableState.update { it.copy(showConsentDialog = false, pendingConsentAction = null) }
-        when (pendingAction) {
-            PendingConsentAction.START_EVALUATION -> startEvaluation()
-            PendingConsentAction.REASSESS_UPDATED -> doReassessUpdated()
-            PendingConsentAction.CONTINUE_EVALUATION -> continueEvaluation()
-            PendingConsentAction.STALE_REASSESSMENT -> startOrContinueStaleReassessment() // KMK v0.8.1-fix3
-            PendingConsentAction.VIEW_ONLY, null -> { /* view-only — never starts evaluation */ }
+        if (pendingAction != null && pendingAction != PendingConsentAction.VIEW_ONLY) {
+            requestEvaluation(pendingAction)
         }
     }
 
@@ -746,20 +726,6 @@ class SourceEvaluationScreenModel(
     // normal unassessed queue — separate candidate list, cursor slot, and fingerprint, so neither
     // queue's continuation progress can clobber the other's. See SOURCE_EVALUATION_CONTINUATION_FIX_PLAN.
     private fun launchEvaluation(promptHeavyCleanupAllowed: Boolean, isContinuation: Boolean = false, staleRun: Boolean = false) {
-        // KMK --> v0.7.43/v0.7.44: Source Evaluation and For You compatibility checks both may
-        // temporarily install/uninstall extensions and must not run at the same time. The decision
-        // itself is a pure, tested policy (SourceRecommendationQualityJobConflictPolicyTest);
-        // only the isRunning() reads here are Android/WorkManager-backed.
-        val evaluationConflict = SourceRecommendationQualityJobConflictPolicy.conflictFor(
-            starting = ScreenErrorKey.ActiveJobKind.SOURCE_EVALUATION,
-            sourceEvaluationRunning = false,
-            recommendationQualityRunning = isRecommendationQualityRunning(),
-        )
-        if (evaluationConflict != null) {
-            mutableState.update { it.copy(screenError = ScreenErrorKey.JobConflict(evaluationConflict)) }
-            return
-        }
-        // KMK <--
         val s = state.value
         // KMK --> v0.8.1-fix3: stale reassessment always treats candidates as already-evaluated-but-
         // stale, regardless of the user's persisted skipAlreadyEvaluated/reEvaluateStale toggles —
@@ -814,6 +780,7 @@ class SourceEvaluationScreenModel(
                 fingerprint = fingerprint,
                 allCandidates = allCandidates,
                 isStaleRun = staleRun,
+                advancesCursor = !opts.onlyUpdatedEvaluated,
             ),
         )
         // KMK <--
@@ -830,31 +797,9 @@ class SourceEvaluationScreenModel(
     // separate from startEvaluation()/continueEvaluation() (which only ever operate on the
     // unassessed queue) — see plan requirement "restart/reassess-from-beginning explicit and
     // separate from continue".
-    fun startOrContinueStaleReassessment() {
-        val s = state.value
-        if (s.staleCandidates.isEmpty()) return
-        if (SourceEvaluationConsentPolicy.isConsentRequired(sourcePreferences.sourceEvaluationConsentGiven().get())) {
-            mutableState.update { it.copy(showConsentDialog = true, pendingConsentAction = PendingConsentAction.STALE_REASSESSMENT) }
-            return
-        }
-        if (SourceEvaluationDebugFixture.requiresNetwork(debugFixtureMode()) && !isOnline()) {
-            mutableState.update { it.copy(screenError = ScreenErrorKey.Offline) }
-            return
-        }
-        val policy = s.installerPolicy
-        if (policy != null && policy.requiresPromptWarning && s.options.batchSize > 1) {
-            mutableState.update { it.copy(showPromptHeavyWarningDialog = true, pendingStaleReassessmentAfterPromptWarning = true) }
-            return
-        }
-        launchEvaluation(promptHeavyCleanupAllowed = false, isContinuation = s.canContinueStale, staleRun = true)
-    }
+    fun startOrContinueStaleReassessment() = requestEvaluation(PendingConsentAction.STALE_REASSESSMENT)
 
-    /** Explicitly restart the stale/outdated reassessment queue from the beginning, discarding its cursor. */
-    fun restartStaleReassessment() {
-        sourcePreferences.sourceEvaluationContinuationCursorStale().set("")
-        mutableState.update { it.copy(continuationCursorStale = null, canContinueStale = false) }
-        startOrContinueStaleReassessment()
-    }
+    fun restartStaleReassessment() = requestEvaluation(PendingConsentAction.RESTART_STALE_REASSESSMENT)
     // KMK <--
 
     fun cancelEvaluation() {
@@ -865,30 +810,59 @@ class SourceEvaluationScreenModel(
 
     // KMK --> SEC-02 v0.7.16: trigger system uninstall prompts for extensions left behind by Shizuku/Current-mode runs
     fun cleanupPromptRequiredExtensions() {
-        if (mutableState.value.queueState.isRunning) return
-        val promptRequired = mutableState.value.queueState.results
+        if (!state.value.queueState.isIdle) return
+        state.value.queueState.results
             .filter { it.cleanupStatus == SourceEvaluationQueueState.CleanupStatus.PromptRequired }
             .distinctBy { it.pkgName to it.signatureHash }
-        promptRequired.forEach { result ->
-            val installedExt = extensionManager.installedExtensionsFlow.value.find {
-                it.pkgName == result.pkgName && it.signatureHash == result.signatureHash
-            }
-            if (installedExt != null) {
-                extensionManager.uninstallExtension(installedExt)
-            }
-        }
+            .forEach { requestCleanup(it.pkgName, it.signatureHash) }
     }
-    // KMK <--
 
-    // KMK --> SEC-01 v0.7.16: uninstall a leftover extension that survived process death
     fun dismissLeftoverExtension() {
-        val pkgName = mutableState.value.leftoverPkgName ?: return
-        val ext = extensionManager.installedExtensionsFlow.value.find { it.pkgName == pkgName }
-        if (ext != null) {
-            extensionManager.uninstallExtension(ext)
+        if (!state.value.queueState.isIdle) return
+        val target = SourceEvaluationLeftover.parse(sourcePreferences.sourceEvaluationLeftoverPkg().get()).firstOrNull() ?: return
+        requestCleanup(target.packageName, target.signer)
+    }
+
+    private fun requestCleanup(packageName: String, signer: String) {
+        val preference = sourcePreferences.sourceEvaluationLeftoverPkg()
+        val target = SourceEvaluationLeftover.parse(preference.get()).firstOrNull {
+            it.packageName == packageName && (it.signer.isEmpty() || signer == it.signer)
         }
-        sourcePreferences.sourceEvaluationLeftoverPkg().set("")
-        mutableState.update { it.copy(leftoverPkgName = null) }
+        val current = extensionManager.installedExtensionsFlow.value
+        val expected = target ?: SourceEvaluationLeftover(packageName, signer)
+        val installed = current.firstOrNull { expected.matches(it.pkgName, it.signatureHash, it.versionCode) }
+        if (installed == null) {
+            val replaced = current.any { it.pkgName == packageName }
+            if (target != null && (replaced || !context.isPackageInstalled(packageName))) {
+                SourceEvaluationLeftover.remove(preference, target)
+            }
+            return
+        }
+        extensionManager.uninstallExtension(installed)
+        screenModelScope.launch {
+            val removed = withTimeoutOrNull(60_000L) {
+                extensionManager.installedExtensionsFlow.first { extensions ->
+                    extensions.none { it.pkgName == packageName } &&
+                        (!installed.isShared || !context.isPackageInstalled(packageName))
+                }
+            } != null
+            if (!removed) return@launch
+
+            target?.let { SourceEvaluationLeftover.remove(preference, it) }
+            mutableState.update { current ->
+                current.copy(
+                    queueState = current.queueState.copy(
+                        results = current.queueState.results.map {
+                            if (it.pkgName == packageName && it.signatureHash == installed.signatureHash) {
+                                it.copy(cleanupStatus = SourceEvaluationQueueState.CleanupStatus.NotNeeded)
+                            } else {
+                                it
+                            }
+                        },
+                    ),
+                )
+            }
+        }
     }
     // KMK <--
 
@@ -918,78 +892,66 @@ class SourceEvaluationScreenModel(
         SourceRuntimeFailureRegistry.clear(sourceId)
     }
 
-    fun updateRuntimeHealthExtension(pkgName: String) {
-        val installedExt = extensionManager.installedExtensionsFlow.value.find { it.pkgName == pkgName }
-            ?: return
-        if (!installedExt.hasUpdate) return
-        screenModelScope.launch {
-            try {
-                extensionManager.updateExtension(installedExt)
-                    .takeWhile { !it.isCompleted() }
-                    .collect()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.WARN) { "KMK SourceEvaluation: runtime-health update failed" }
-            }
-        }
+    fun updateRuntimeHealthExtension(pkgName: String) =
+        runExtensionAction(ExtensionActionKind.UPDATE, pkgName)
+
+    fun installEvaluatedSource(pkgName: String, signatureHash: String) =
+        runExtensionAction(ExtensionActionKind.INSTALL, pkgName, signatureHash)
+
+    fun reinstallRuntimeHealthExtension(pkgName: String) =
+        runExtensionAction(ExtensionActionKind.REINSTALL, pkgName)
+
+    fun dismissExtensionActionFeedback() {
+        mutableState.update { it.copy(extensionActionFeedback = null) }
     }
 
-    // KMK v0.8.15-fix1 -->
-    /**
-     * Installs a source directly from a Source Evaluation row's `Install` action, reusing the same
-     * `extensionManager.installExtension(...)` path (and its existing installer safety/prompt
-     * behavior) as everywhere else in the app -- no new installer. Only ever called for a row where
-     * [SourceEvaluationRowActionPolicy.canOfferInstall] returned true, so this does not attempt to
-     * re-install an already-installed, blocked/quarantined, or no-longer-available extension.
-     */
-    fun installEvaluatedSource(pkgName: String, signatureHash: String) {
-        val availableExt = extensionManager.availableExtensionsFlow.value.find {
-            it.pkgName == pkgName && it.signatureHash == signatureHash
-        } ?: return
-        mutableState.update { it.copy(installingPkgNames = it.installingPkgNames + pkgName) }
+    fun retryExtensionAction() {
+        val action = state.value.extensionActionFeedback ?: return
+        runExtensionAction(action.kind, action.packageName, action.signer)
+    }
+
+    private fun runExtensionAction(kind: ExtensionActionKind, packageName: String, signer: String? = null) {
+        val current = state.value
+        if (packageName in current.installingPkgNames) return
+        val installed = extensionManager.installedExtensionsFlow.value.find { it.pkgName == packageName }
+        val expectedSigner = signer ?: installed?.signatureHash
+        val available = extensionManager.availableExtensionsFlow.value.filter {
+            it.pkgName == packageName && (expectedSigner == null || it.signatureHash == expectedSigner)
+        }.singleOrNull()
+        val eligible = when (kind) {
+            ExtensionActionKind.UPDATE -> installed?.hasUpdate == true && installed.signatureHash == expectedSigner
+            ExtensionActionKind.INSTALL -> installed == null &&
+                current.blockedPackages.none { it.pkgName == packageName } &&
+                current.unsafeSources.none { it.extensionPkgName == packageName && it.signatureHash == expectedSigner }
+            ExtensionActionKind.REINSTALL -> installed == null || installed.signatureHash == expectedSigner
+        }
+        if (!eligible || available == null) {
+            mutableState.update {
+                it.copy(extensionActionFeedback = ExtensionActionFeedback(kind, packageName, expectedSigner, succeeded = false))
+            }
+            return
+        }
+
+        mutableState.update { it.copy(installingPkgNames = it.installingPkgNames + packageName, extensionActionFeedback = null) }
         screenModelScope.launch {
-            try {
-                // KMK v0.8.20-fix1: verify the terminal step is actually Installed (not just "completed",
-                // which .isCompleted() also returns for Error/Idle) before recording a non-undoable
-                // Action History event -- see exh.util.NonUndoableEventJournal's doc for why this
-                // operation can never have an Undo action. Same terminal-step check already used by
-                // SourceEvaluationRunner.installAndCheck/SourceRecommendationQualityRunner.
-                // KMK Code-Only Completion Plan 2026-07-31: routed through the shared
-                // installAndRecordUserInitiated() helper -- see its doc for why this was extracted.
-                extensionManager.installAndRecordUserInitiated(availableExt) { sourcePreferences.evaluationMode().get() }
+            val succeeded = try {
+                val terminal = withTimeoutOrNull(90_000L) {
+                    extensionManager.installAndRecordUserInitiated(
+                        available,
+                        if (kind == ExtensionActionKind.UPDATE) exh.util.PackageOperationKind.UPDATE else exh.util.PackageOperationKind.INSTALL,
+                    ) { sourcePreferences.evaluationMode().get() }
+                }
+                if (terminal == null) extensionManager.cancelInstallUpdateExtension(available)
+                terminal == InstallStep.Installed
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.WARN) { "KMK SourceEvaluation: install failed" }
+            } catch (_: Exception) {
+                false
             } finally {
-                mutableState.update { it.copy(installingPkgNames = it.installingPkgNames - pkgName) }
+                mutableState.update { it.copy(installingPkgNames = it.installingPkgNames - packageName) }
             }
-        }
-    }
-    // KMK <--
-
-    // KMK Code-Only Completion Plan 2026-07-31: this is a real user-initiated install action (the
-    // runtime-health recovery card's "Reinstall" button, wired from SourceEvaluationScreen.kt) --
-    // previously it called extensionManager.installExtension(...) directly, bypassing the shared
-    // recordUserInitiatedInstall()/recordPackageOperationReceipt() chain every other user-initiated
-    // install call site uses (installEvaluatedSource() above, ExtensionsScreenModel.installExtension(),
-    // RecommendationBundleImportScreenModel's install path). That meant a user recovering a broken
-    // source via Reinstall got no Action History visibility at all -- unlike every sibling install
-    // path. Fixed to route through the same shared exh.util.installAndRecordUserInitiated() helper
-    // installEvaluatedSource() above now also uses -- records only on a verified InstallStep.Installed,
-    // records nothing on cancellation/failure, and shares an id between the event and receipt for
-    // follow-up eligibility.
-    fun reinstallRuntimeHealthExtension(pkgName: String) {
-        val availableExt = extensionManager.availableExtensionsFlow.value.find { it.pkgName == pkgName }
-            ?: return
-        screenModelScope.launch {
-            try {
-                extensionManager.installAndRecordUserInitiated(availableExt) { sourcePreferences.evaluationMode().get() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.WARN) { "KMK SourceEvaluation: runtime-health reinstall failed" }
+            mutableState.update {
+                it.copy(extensionActionFeedback = ExtensionActionFeedback(kind, packageName, available.signatureHash, succeeded))
             }
         }
     }
@@ -1087,28 +1049,7 @@ class SourceEvaluationScreenModel(
 
     // KMK --> v0.7.6: continuation and display filter actions
 
-    fun continueEvaluation() {
-        val s = state.value
-        if (!s.canContinue) return
-        // KMK --> v0.7.11: require pre-run consent (same gate as startEvaluation)
-        if (SourceEvaluationConsentPolicy.isConsentRequired(sourcePreferences.sourceEvaluationConsentGiven().get())) {
-            mutableState.update { it.copy(showConsentDialog = true, pendingConsentAction = PendingConsentAction.CONTINUE_EVALUATION) }
-            return
-        }
-        // KMK <--
-        if (SourceEvaluationDebugFixture.requiresNetwork(debugFixtureMode()) && !isOnline()) {
-            mutableState.update {
-                it.copy(screenError = ScreenErrorKey.Offline) // KMK v0.7.18
-            }
-            return
-        }
-        val policy = s.installerPolicy
-        if (policy != null && policy.requiresPromptWarning && s.options.batchSize > 1) {
-            mutableState.update { it.copy(showPromptHeavyWarningDialog = true) }
-            return
-        }
-        launchEvaluation(promptHeavyCleanupAllowed = false, isContinuation = true)
-    }
+    fun continueEvaluation() = requestEvaluation(PendingConsentAction.CONTINUE_EVALUATION)
 
     fun setShowInstalled(show: Boolean) {
         mutableState.update { it.copy(showInstalled = show) }
@@ -1212,7 +1153,6 @@ class SourceEvaluationScreenModel(
     fun markSourceQualityExplicit(evaluation: SourceEvaluation) = applySourceQualityMark(evaluation, poor = false)
 
     fun clearSourceQualityMark(evaluation: SourceEvaluation) {
-        val key = "a|${evaluation.extensionKey}"
         val likedPref = sourcePreferences.likedSourceQualityKeys()
         val dislikedPref = sourcePreferences.dislikedSourceQualityKeys()
         val explicitPref = sourcePreferences.explicitSourceQualityKeys()
@@ -1221,6 +1161,13 @@ class SourceEvaluationScreenModel(
             disliked = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(dislikedPref.get()),
             explicit = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(explicitPref.get()),
         )
+        val packageKey = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.availableKey(
+            evaluation.signatureHash, evaluation.extensionPkgName, null,
+        )
+        val sourceKey = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.availableKey(
+            evaluation.signatureHash, evaluation.extensionPkgName, evaluation.sourceId,
+        )
+        val key = if (packageKey in current.disliked) packageKey else sourceKey
         val next = exh.recs.sourceprefs.SourceQualityMarkPolicy.clear(current, key)
         likedPref.set(exh.recs.sourceprefs.RecommendationSourcePreferenceStore.serialize(next.liked))
         dislikedPref.set(exh.recs.sourceprefs.RecommendationSourcePreferenceStore.serialize(next.disliked))
@@ -1328,6 +1275,7 @@ class SourceEvaluationScreenModel(
                 val completedKeys = evaluationJobGateway.lastCompletedCandidateKeys
                 if (completedKeys.isEmpty()) return@launch
                 val continuationMetadata = evaluationJobGateway.continuationMetadata ?: return@launch
+                if (!continuationMetadata.advancesCursor) return@launch
                 val fingerprint = continuationMetadata.fingerprint
                 // KMK --> v0.8.1-fix3: route to the stale-queue cursor slot when this run was a
                 // stale/outdated reassessment batch, so it never overwrites the unassessed cursor.

@@ -50,6 +50,7 @@ data class NonInstalledSourceSuggestion(
     val reasons: List<NonInstalledSuggestionReason>,
     val rankingEvidence: SourcesToTryRankingEvidence = SourcesToTryRankingEvidence(),
 ) {
+    internal val installPackageKey: String = "${extension.signatureHash}|${extension.pkgName}"
     val dismissalKey: String = buildDismissalKey(extension.signatureHash, extension.pkgName, source?.id)
     val displayName: String = source?.name ?: extension.name
     val displayLang: String = source?.lang ?: extension.lang

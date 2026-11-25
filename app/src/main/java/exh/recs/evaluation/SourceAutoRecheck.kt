@@ -113,11 +113,9 @@ class SourceAutoRecheckWorker(
                     SourceEvaluationInstallerPolicy.InstallerMode.CURRENT,
                     // The check itself, not only this launcher, must wait for Wi-Fi and battery as chosen.
                     automaticConstraints = SourceAutoRecheckScheduler.constraints(preferences),
+                    automaticRatedCount = ratedNow,
                 )
             }
-            // A skipped run still counts as checked: nothing needed doing, or another check was already doing it.
-            preferences.recommendationAutoRecheckLastRunMillis().set(System.currentTimeMillis())
-            preferences.recommendationAutoRecheckRatedCount().set(ratedNow)
             Result.success()
         } catch (e: CancellationException) {
             throw e

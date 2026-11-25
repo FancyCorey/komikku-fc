@@ -83,7 +83,14 @@ object SourceEvaluationCandidateFilter {
                 continue
             }
             // KMK v0.8.1-fix4: source/library-quality dislike hides regardless of recommendation dislike
-            if (dislikeKey in qualityDislikedKeys) {
+            if (dislikeKey in qualityDislikedKeys || (
+                    ext.sources.isNotEmpty() && ext.sources.all {
+                        exh.recs.sourceprefs.SourceQualityMarkPolicy.isAvailableMarked(
+                            qualityDislikedKeys, ext.signatureHash, ext.pkgName, it.id,
+                        )
+                    }
+                )
+            ) {
                 qualityDislikedCount++
                 continue
             }

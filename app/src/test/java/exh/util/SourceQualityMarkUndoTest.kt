@@ -4,6 +4,8 @@ import exh.recs.sourceprefs.SourceQualityMarkPolicy
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // KMK -->
@@ -92,5 +94,18 @@ class SourceQualityMarkUndoTest {
         assertEquals(GroupUndoResult.RESTORED, service.undo(entry.id))
         assertEquals(previous, live)
     }
+    @Test
+    fun `package marks cover children and source marks preserve sibling eligibility`() {
+        val store = exh.recs.sourceprefs.RecommendationSourcePreferenceStore
+        val policy = exh.recs.sourceprefs.SourceQualityMarkPolicy
+        val packageMark = setOf(store.availableKey("signer", "pkg", null))
+        val childMark = setOf(store.availableKey("signer", "pkg", 1L))
+        assertTrue(policy.isAvailableMarked(packageMark, "signer", "pkg", 1L))
+        assertTrue(policy.isAvailableMarked(packageMark, "signer", "pkg", 2L))
+        assertTrue(policy.isAvailableMarked(childMark, "signer", "pkg", 1L))
+        assertFalse(policy.isAvailableMarked(childMark, "signer", "pkg", 2L))
+        assertFalse(policy.isAvailableMarked(packageMark, "replacement", "pkg", 1L))
+    }
+
 }
 // KMK <--

@@ -119,11 +119,15 @@ object SourceAutoRecheckPolicy {
             .mapNotNull { it.sourceId }
             .toSet()
 
-    /** Applies [skipped] to [sourceIds], but never leaves For You with no source at all. */
+    /** The skip set after eligibility and the all-sources fallback. */
+    fun effectiveSkippedSourceIds(eligible: Set<Long>, skipped: Set<Long>): Set<Long> =
+        if (eligible.all { it in skipped }) emptySet() else eligible.intersect(skipped)
+
+    /** Applies [skipped] to eligible sources, retaining the list if all sources would be skipped. */
     fun <T> withoutSkipped(items: List<T>, skipped: Set<Long>, idOf: (T) -> Long): List<T> {
         if (skipped.isEmpty()) return items
-        val kept = items.filter { idOf(it) !in skipped }
-        return if (kept.isEmpty()) items else kept
+        val effective = effectiveSkippedSourceIds(items.mapTo(HashSet(), idOf), skipped)
+        return if (effective.isEmpty()) items else items.filterNot { idOf(it) in effective }
     }
 }
 // KMK <--

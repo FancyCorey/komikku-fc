@@ -9,7 +9,11 @@ import androidx.work.WorkInfo
 import androidx.work.testing.WorkManagerTestInitHelper
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.util.system.workManager
+import exh.recs.settings.journalled
 import exh.util.FakePreferenceStore
+import exh.util.PreferenceUndoJournal
+import exh.util.PreferenceUndoService
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +51,7 @@ class SourceAutoRecheckWorkManagerTest {
     @After
     fun tearDown() {
         context.workManager.cancelAllWork().result.get()
+        PreferenceUndoJournal.clear()
     }
 
     private fun qualityJobs(): List<WorkInfo> =
@@ -103,5 +108,22 @@ class SourceAutoRecheckWorkManagerTest {
         val state = qualityJobs().single().state
         assertFalse("manual check must not be cancelled, was $state", state == WorkInfo.State.CANCELLED)
     }
+    @Test
+    fun `undo resynchronizes the scheduled work with the restored network guard`() = runBlocking {
+        preferences.recommendationAutoRecheckEnabled().set(true)
+        val preference = preferences.recommendationAutoRecheckUnmeteredOnly()
+        preference.set(true)
+        journalled(preferences, "autoRecheckUnmeteredOnly", preference, false) {
+            SourceAutoRecheckScheduler.sync(context, preferences)
+        }
+        val changed = context.workManager.getWorkInfosByTag("SourceAutoRecheck").get().single()
+        assertEquals(NetworkType.CONNECTED, changed.constraints.requiredNetworkType)
+
+        PreferenceUndoService().undo(PreferenceUndoJournal.snapshot().single().id)
+        val restored = context.workManager.getWorkInfosByTag("SourceAutoRecheck").get().single()
+        assertTrue(preference.get())
+        assertEquals(NetworkType.UNMETERED, restored.constraints.requiredNetworkType)
+    }
+
 }
 // KMK <--

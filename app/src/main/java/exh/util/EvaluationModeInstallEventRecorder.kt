@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.extension.model.InstallStep
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -109,13 +110,18 @@ fun Flow<InstallStep>.recordPackageOperationReceipt(
  */
 suspend fun ExtensionManager.installAndRecordUserInitiated(
     extension: Extension.Available,
+    kind: PackageOperationKind = PackageOperationKind.INSTALL,
     isEvaluationModeEnabled: () -> Boolean,
 ): InstallStep {
     val receiptId = NonUndoableEvent.newId()
     return installExtension(extension)
-        .recordUserInitiatedInstall(id = receiptId, isEvaluationModeEnabled = isEvaluationModeEnabled)
+        .recordUserInitiatedInstall(
+            eventType = if (kind == PackageOperationKind.UPDATE) NonUndoableEventType.EXTENSION_UPDATED else NonUndoableEventType.EXTENSION_INSTALLED,
+            id = receiptId,
+            isEvaluationModeEnabled = isEvaluationModeEnabled,
+        )
         .recordPackageOperationReceipt(
-            kind = PackageOperationKind.INSTALL,
+            kind = kind,
             packageName = extension.pkgName,
             signatureHash = extension.signatureHash,
             versionCode = extension.versionCode,
@@ -123,7 +129,7 @@ suspend fun ExtensionManager.installAndRecordUserInitiated(
             id = receiptId,
             isEvaluationModeEnabled = isEvaluationModeEnabled,
         )
-        .first { it == InstallStep.Installed || it == InstallStep.Error }
+        .firstOrNull { it.isCompleted() } ?: InstallStep.Error
 }
 // KMK <--
 
