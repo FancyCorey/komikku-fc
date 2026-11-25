@@ -4,22 +4,29 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.util.ExtensionApkExporter
+import eu.kanade.tachiyomi.extension.util.ExtensionLoader
 import eu.kanade.tachiyomi.util.export.SafArtifactOutcome
 import eu.kanade.tachiyomi.util.export.SafExportCoordinator
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
 import io.mockk.mockkStatic
+import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
+import io.mockk.verify
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
-import java.nio.file.Files
 
 // KMK -->
 // ExtensionDetailsScreen.kt
@@ -194,20 +201,17 @@ class ExtensionDetailsScreenExportCleanupTest {
     }
 
     @Test
-    fun `cancellation from exportSingle itself propagates instead of being classified as an outcome`() {
-        // If exportSingle rethrows CancellationException, the launcher's coroutine is cancelled
-        // before it ever reaches singleExportArtifactKindFor -- there is no ExportResult to classify
-        // in that case, so no cleanup state is ever set from a cancelled export attempt. This test
-        // proves ExtensionApkExporter.exportSingle's own cancellation contract (the boundary this
-        // screen relies on), matching the existing coverage in ExtensionApkExporterTest.kt.
+    fun `cancellation from exportSingle itself propagates instead of being classified as an outcome`(@TempDir root: File) {
         val context = mockk<Context>()
-        val extsDir = Files.createTempDirectory("single-export-cancel-test").toFile()
-        every { context.filesDir } returns extsDir
+        val cache = File(root, "cache").apply { mkdirs() }
+        every { context.filesDir } returns root
+        every { context.cacheDir } returns cache
         val destUri = mockk<Uri>()
-        every { context.contentResolver } returns mockk<ContentResolver>().also {
-            every { it.openOutputStream(destUri) } throws kotlinx.coroutines.CancellationException("scope cancelled")
-        }
-        val extension = eu.kanade.tachiyomi.extension.model.Extension.Installed(
+        val resolver = mockk<ContentResolver>()
+        val cancellation = CancellationException("destination write cancelled")
+        every { context.contentResolver } returns resolver
+        every { resolver.openOutputStream(destUri) } throws cancellation
+        val extension = Extension.Installed(
             name = "Test",
             pkgName = "eu.kanade.tachiyomi.extension.en.test",
             versionName = "1.0",
@@ -222,21 +226,36 @@ class ExtensionDetailsScreenExportCleanupTest {
             icon = null,
             isShared = false,
         )
-        val exts = File(extsDir, "exts").apply { mkdirs() }
-        File(exts, "${extension.pkgName}.ext").writeBytes("bytes".toByteArray())
+        val bytes = "bytes".toByteArray()
+        val exts = File(root, "exts").apply { mkdirs() }
+        File(exts, "${extension.pkgName}.ext").writeBytes(bytes)
+        val coordinator = SafExportCoordinator()
+        val id = coordinator.beginOperation()!!
+        assertTrue(coordinator.registerUri(id, destUri))
 
-        var thrown: kotlinx.coroutines.CancellationException? = null
+        mockkObject(ExtensionLoader)
         try {
-            kotlinx.coroutines.runBlocking {
-                ExtensionApkExporter.exportSingle(context, extension, destUri)
+            every { ExtensionLoader.readArchiveIdentity(context, any()) } answers {
+                assertTrue(secondArg<File>().readBytes().contentEquals(bytes))
+                ExtensionLoader.ArchiveIdentity(extension.pkgName, extension.versionName, extension.versionCode, extension.signatureHash)
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            thrown = e
-        } finally {
-            extsDir.deleteRecursively()
-        }
 
-        assertTrue(thrown != null, "a cancelled exportSingle must propagate CancellationException, not report a result")
+            val thrown = assertThrows(CancellationException::class.java) {
+                runBlocking {
+                    coordinator.performWrite(id) {
+                        val result = ExtensionApkExporter.exportSingle(context, extension, destUri)
+                        throw AssertionError("Export returned $result despite destination cancellation")
+                    }
+                }
+            }
+            assertEquals(cancellation.message, thrown.message)
+            verify(exactly = 1) { resolver.openOutputStream(destUri) }
+            assertEquals(destUri, coordinator.cleanupOffer.value?.uri)
+            assertEquals(SafArtifactOutcome.CANCELLED, coordinator.cleanupOffer.value?.outcome)
+            assertTrue(cache.listFiles().orEmpty().isEmpty())
+        } finally {
+            unmockkObject(ExtensionLoader)
+        }
     }
 }
 // KMK <--

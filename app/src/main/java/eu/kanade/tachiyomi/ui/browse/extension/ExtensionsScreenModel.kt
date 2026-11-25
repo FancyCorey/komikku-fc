@@ -78,10 +78,8 @@ class ExtensionsScreenModel(
     val bulkExportCoordinator = SafExportCoordinator(allowSuccessfulRemoval = BuildConfig.DEBUG)
 
     /**
-     * [selected] is captured by the caller (extensionsTab's launcher callback) at the moment the
-     * picker returns, from the same selection snapshot the callback already reads off `state` --
-     * this function does not re-read selection itself, since the caller's exit-selection-mode timing
-     * must stay caller-owned. [operationId] must come from a prior successful
+     * [selected] is captured at confirmation before the picker opens and kept on this model until
+     * the result arrives. [operationId] must come from a prior successful
      * [SafExportCoordinator.beginOperation] call made by the caller before the picker was launched.
      * Returns `false` if [operationId] could not be registered so the caller can fall back to a
      * truthful cleanup path for [uri] instead of silently discarding it.
@@ -89,52 +87,55 @@ class ExtensionsScreenModel(
     fun exportSelectedExtensions(context: Context, operationId: String, uri: Uri, selected: List<Extension.Installed>): Boolean {
         if (!bulkExportCoordinator.registerUri(operationId, uri)) return false
         screenModelScope.launch {
-            bulkExportCoordinator.performWrite(operationId) {
-                if (selected.isEmpty()) {
-                    SafArtifactOutcome.PARTIAL_OR_EMPTY
-                } else {
-                    val result = ExtensionApkExporter.exportMultiple(
-                        context = context,
-                        extensions = selected,
-                        destUri = uri,
-                        appVersion = eu.kanade.tachiyomi.BuildConfig.VERSION_NAME,
-                        kmkVersion = KmkRecsReleaseNotes.VERSION_NAME,
-                    )
-                    val outcome = result.fold(
-                        onSuccess = { summary ->
-                            if (summary.exportedCount > 0) SafArtifactOutcome.SUCCESS else SafArtifactOutcome.PARTIAL_OR_EMPTY
-                        },
-                        onFailure = { SafArtifactOutcome.FAILED },
-                    )
-                    withUIContext {
-                        result.fold(
-                            onSuccess = { summary ->
-                                val message = if (summary.skippedPkgNames.isEmpty()) {
-                                    context.contextPluralStringResource(KMR.plurals.extension_export_multi_success, count = summary.exportedCount, summary.exportedCount)
-                                } else {
-                                    context.contextStringResource(
-                                        KMR.strings.extension_export_multi_partial,
-                                        context.contextPluralStringResource(
-                                            KMR.plurals.extension_export_exported_extension_fragment,
-                                            count = summary.exportedCount,
-                                            summary.exportedCount,
-                                        ),
-                                        context.contextPluralStringResource(
-                                            KMR.plurals.extension_export_missing_file_fragment,
-                                            count = summary.skippedPkgNames.size,
-                                            summary.skippedPkgNames.size,
-                                        ),
-                                    )
-                                }
-                                context.toast(message)
-                            },
-                            onFailure = { context.toast(context.contextStringResource(KMR.strings.extension_export_failed)) },
+            try {
+                bulkExportCoordinator.performWrite(operationId) {
+                    if (selected.isEmpty()) {
+                        SafArtifactOutcome.PARTIAL_OR_EMPTY
+                    } else {
+                        val result = ExtensionApkExporter.exportMultiple(
+                            context = context,
+                            extensions = selected,
+                            destUri = uri,
+                            appVersion = eu.kanade.tachiyomi.BuildConfig.VERSION_NAME,
+                            kmkVersion = KmkRecsReleaseNotes.VERSION_NAME,
                         )
+                        val outcome = result.fold(
+                            onSuccess = { summary ->
+                                if (summary.exportedCount > 0) SafArtifactOutcome.SUCCESS else SafArtifactOutcome.PARTIAL_OR_EMPTY
+                            },
+                            onFailure = { SafArtifactOutcome.FAILED },
+                        )
+                        withUIContext {
+                            result.fold(
+                                onSuccess = { summary ->
+                                    val message = if (summary.skippedPkgNames.isEmpty()) {
+                                        context.contextPluralStringResource(KMR.plurals.extension_export_multi_success, count = summary.exportedCount, summary.exportedCount)
+                                    } else {
+                                        context.contextStringResource(
+                                            KMR.strings.extension_export_multi_partial,
+                                            context.contextPluralStringResource(
+                                                KMR.plurals.extension_export_exported_extension_fragment,
+                                                count = summary.exportedCount,
+                                                summary.exportedCount,
+                                            ),
+                                            context.contextPluralStringResource(
+                                                KMR.plurals.extension_export_missing_file_fragment,
+                                                count = summary.skippedPkgNames.size,
+                                                summary.skippedPkgNames.size,
+                                            ),
+                                        )
+                                    }
+                                    context.toast(message)
+                                },
+                                onFailure = { context.toast(context.contextStringResource(KMR.strings.extension_export_failed)) },
+                            )
+                        }
+                        outcome
                     }
-                    outcome
                 }
+            } finally {
+                exitExtensionSelectionMode()
             }
-            exitExtensionSelectionMode()
         }
         return true
     }

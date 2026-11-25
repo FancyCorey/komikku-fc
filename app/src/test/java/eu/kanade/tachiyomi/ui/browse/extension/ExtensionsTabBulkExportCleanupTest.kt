@@ -225,8 +225,10 @@ class ExtensionsTabBulkExportCleanupTest {
             "ExtensionsScreenModel must own a screenModelScope-scoped SafExportCoordinator for bulk export",
         )
         assertTrue(
-            source.contains("exitExtensionSelectionMode()"),
-            "exportSelectedExtensions must exit selection mode after the write completes, regardless of outcome",
+            source.substringAfter("fun exportSelectedExtensions(")
+                .substringBefore("\n    init {")
+                .contains(Regex("finally \\{\\s+exitExtensionSelectionMode\\(\\)")),
+            "exportSelectedExtensions must exit selection mode after any write outcome, including cancellation",
         )
     }
 
@@ -259,9 +261,10 @@ class ExtensionsTabBulkExportCleanupTest {
         assertTrue(file.exists(), "expected source file at ${file.path} (relative to the app module directory) -- did it move?")
         val source = file.readText()
 
+        val modelSource = File("src/main/java/eu/kanade/tachiyomi/ui/browse/extension/ExtensionsScreenModel.kt").readText()
         assertTrue(
-            source.contains("var selectedExtensionsForExport by remember"),
-            "the selection must be held in a pre-picker snapshot var, not derived live inside the launcher callback",
+            modelSource.contains("var selectedExtensionsForExport: List<Extension.Installed>"),
+            "the pre-picker selection must live on the same screen model as the reservation",
         )
 
         val launcherStart = source.indexOf("val bulkExportLauncher = rememberLauncherForActivityResult(")
@@ -273,7 +276,7 @@ class ExtensionsTabBulkExportCleanupTest {
         val launcherBody = source.substring(launcherBodyStart, launcherBodyEnd)
 
         assertTrue(
-            launcherBody.contains("val selected = selectedExtensionsForExport"),
+            launcherBody.contains("val selected = extensionsScreenModel.selectedExtensionsForExport"),
             "the launcher callback must read the pre-picker snapshot, not reconstruct the selection",
         )
         assertFalse(
@@ -282,14 +285,24 @@ class ExtensionsTabBulkExportCleanupTest {
                 "found a reference to state.items/state.selectedExtensionKeys inside the callback body",
         )
 
-        val confirmClickStart = source.indexOf("showBulkExportConfirmDialog = false\n")
+        val confirmClickStart = source.indexOf("val operationId = extensionsScreenModel.bulkExportCoordinator.beginOperation()")
         assertTrue(confirmClickStart >= 0, "expected to find the bulk-export confirm dialog's onClick body")
         val confirmClickEnd = source.indexOf("bulkExportLauncher.launch(", confirmClickStart)
         assertTrue(confirmClickEnd >= 0, "expected the confirm click to launch the picker")
         val confirmClickBody = source.substring(confirmClickStart, confirmClickEnd)
         assertTrue(
-            confirmClickBody.contains("selectedExtensionsForExport = state.items"),
-            "the selection must be captured from live state at the confirm-click boundary, immediately before launch()",
+            confirmClickBody.contains("extensionsScreenModel.selectedExtensionsForExport = state.items") &&
+                confirmClickBody.contains(".filterIsInstance<Extension.Installed>()") &&
+                confirmClickBody.contains("in state.selectedExtensionKeys"),
+            "the selected installed extensions must be captured at confirmation before the picker starts",
+        )
+        val ownershipCheck = launcherBody.indexOf("bulkExportCoordinator.ownsReservation(operationId)")
+        val snapshotRead = launcherBody.indexOf("val selected = extensionsScreenModel.selectedExtensionsForExport")
+        val snapshotClear = launcherBody.indexOf("extensionsScreenModel.selectedExtensionsForExport = emptyList()")
+        val export = launcherBody.indexOf("exportSelectedExtensions(context, operationId, uri, selected)")
+        assertTrue(
+            ownershipCheck in 0 until snapshotRead && snapshotClear in (snapshotRead + 1) until export,
+            "only a matching picker result may consume the snapshot and hand it to the export",
         )
     }
 }
