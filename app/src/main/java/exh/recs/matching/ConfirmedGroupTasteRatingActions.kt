@@ -96,7 +96,10 @@ class ConfirmedGroupTasteRatingManager(
         if (targets.isEmpty()) return
         if (rating == null) {
             val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChange(
-                getMangaTaste, targets, null, exh.util.EvaluationJournalActionType.CLEAR_RATING,
+                getMangaTaste,
+                targets,
+                null,
+                exh.util.EvaluationJournalActionType.CLEAR_RATING,
             )
             targets.forEach { manga -> clearMangaTaste.await(manga.source, manga.url) }
             exh.util.EvaluationModeJournalRecorder.commit(journalEntries)

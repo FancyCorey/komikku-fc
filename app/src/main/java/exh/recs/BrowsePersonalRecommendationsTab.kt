@@ -814,7 +814,9 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                 screenModel.pendingExportIsTopPicks = false
                                 screenModel.exportInputSnapshot = screenModel.state.value
                                 exportPendingOperationId = operationId
-                                val filename = if (hideSourceNamesForExport) "kmk_recommendations.json" else {
+                                val filename = if (hideSourceNamesForExport) {
+                                    "kmk_recommendations.json"
+                                } else {
                                     "kmk_${source.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_")}.json"
                                 }
                                 val launched = screenModel.exportCoordinator.launchPicker(
