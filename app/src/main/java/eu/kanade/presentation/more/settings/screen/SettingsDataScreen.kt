@@ -747,10 +747,12 @@ object SettingsDataScreen : SearchableSettings {
                             launching = true
                             scope.launch {
                                 try {
-                                    when (openDriveAuthorization(
-                                        prepare = { withIOContext { googleDriveSync.getSignInIntent() } },
-                                        launch = context::startActivity,
-                                    )) {
+                                    when (
+                                        openDriveAuthorization(
+                                            prepare = { withIOContext { googleDriveSync.getSignInIntent() } },
+                                            launch = context::startActivity,
+                                        )
+                                    ) {
                                         DriveAuthorization.OPENED -> Unit
                                         DriveAuthorization.UNCONFIGURED -> {
                                             signInAvailable = false

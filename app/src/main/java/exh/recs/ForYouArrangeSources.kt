@@ -199,16 +199,20 @@ internal fun ForYouArrangeSources(
                         isLiked = isLiked,
                         isDisliked = isDisliked,
                         onLike = {
-                            if (canEdit) screenModel.setInstalledSourcePreference(
-                                source.id,
-                                if (isLiked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.LIKE,
-                            )
+                            if (canEdit) {
+                                screenModel.setInstalledSourcePreference(
+                                    source.id,
+                                    if (isLiked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.LIKE,
+                                )
+                            }
                         },
                         onDislike = {
-                            if (canEdit) screenModel.setInstalledSourcePreference(
-                                source.id,
-                                if (isDisliked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.DISLIKE,
-                            )
+                            if (canEdit) {
+                                screenModel.setInstalledSourcePreference(
+                                    source.id,
+                                    if (isDisliked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.DISLIKE,
+                                )
+                            }
                         },
                         onMoveUp = if (index > 0) {
                             { moveSource(index, index - 1) }
