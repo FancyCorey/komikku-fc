@@ -231,16 +231,22 @@ class RecordLocalTrackedChapterProgress(
                     )
                 }
                 if (pendingManga != null && pendingChapter != null) {
-                    markChaptersReadThrough(pendingManga, pendingChapter.url, pendingChapter.chapterNumber)
                     val progressAt = work.lastProgressAt ?: System.currentTimeMillis()
-                    localTrackerRepository.recordProgress(
-                        workId = work.id,
-                        source = pendingManga.source,
-                        chapterNumber = pendingChapter.chapterNumber,
-                        chapterUrl = pendingChapter.url,
-                        chapterLabel = pendingChapter.name,
-                        progressAt = progressAt,
-                    )
+                    if (pendingChapter.chapterNumber >= pendingTrackerProgress) {
+                        localTrackerRepository.recordProgress(
+                            workId = work.id,
+                            source = pendingManga.source,
+                            chapterNumber = pendingChapter.chapterNumber,
+                            chapterUrl = pendingChapter.url,
+                            chapterLabel = pendingChapter.name,
+                            progressAt = progressAt,
+                        )
+                        effectiveWork = work.copy(
+                            lastChapterNumber = pendingChapter.chapterNumber,
+                            lastChapterUrl = pendingChapter.url,
+                            lastChapterLabel = pendingChapter.name,
+                        )
+                    }
                     val resolvedProgress = LocalTrackedWorkSourceProgress(
                         workId = work.id,
                         source = pendingManga.source,
@@ -251,15 +257,11 @@ class RecordLocalTrackedChapterProgress(
                         progressAt = progressAt,
                         updatedAt = progressAt,
                     )
-                    localTrackerRepository.recordSourceProgress(resolvedProgress)
-                    effectiveWork = work.copy(
-                        lastChapterNumber = pendingChapter.chapterNumber,
-                        lastChapterUrl = pendingChapter.url,
-                        lastChapterLabel = pendingChapter.name,
-                    )
-                    progressRows = progressRows
-                        .filterNot { it.source == resolvedProgress.source && it.url == resolvedProgress.url } +
-                        resolvedProgress
+                    val existing = progressRows.singleOrNull { it.source == resolvedProgress.source && it.url == resolvedProgress.url }
+                    if (!isAtLeast(existing, resolvedProgress)) {
+                        localTrackerRepository.recordSourceProgress(resolvedProgress)
+                        progressRows = progressRows.filterNot { it == existing } + resolvedProgress
+                    }
                 }
             }
             val excludedProgress = progressRows.filter { progress ->
@@ -292,6 +294,8 @@ class RecordLocalTrackedChapterProgress(
             }
             val aggregateChapterUrl = effectiveWork.lastChapterUrl
             val aggregateProgressAt = effectiveWork.lastProgressAt
+            val pendingBoundary = effectiveWork.lastChapterNumber
+                ?.takeIf { aggregateChapterUrl == null && it.isFinite() && it > 0.0 }
             val aggregateProgress = aggregateSource?.let { source ->
                 aggregateChapterUrl?.takeIf { it.isNotBlank() }?.let { chapterUrl ->
                     aggregateProgressAt?.let { progressAt ->
@@ -301,7 +305,7 @@ class RecordLocalTrackedChapterProgress(
                             url = source.url,
                             chapterNumber = effectiveWork.lastChapterNumber,
                             chapterUrl = chapterUrl,
-                            chapterLabel = work.lastChapterLabel?.takeIf { it.isNotBlank() }
+                            chapterLabel = effectiveWork.lastChapterLabel?.takeIf { it.isNotBlank() }
                                 ?: "Chapter ${effectiveWork.lastChapterNumber ?: "unknown"}",
                             progressAt = progressAt,
                             updatedAt = progressAt,
@@ -326,6 +330,17 @@ class RecordLocalTrackedChapterProgress(
                     originChapterUrl = aggregateProgress.chapterUrl,
                     originChapterNumber = aggregateProgress.chapterNumber,
                     progressAt = aggregateProgress.progressAt,
+                    bridges = bridges,
+                    mappings = mappings,
+                )
+            } else if (aggregateSource != null && aggregateProgressAt != null && pendingBoundary != null) {
+                propagate(
+                    origin = Manga.create().copy(source = aggregateSource.source, url = aggregateSource.url),
+                    originWork = effectiveWork,
+                    // Only a concrete source row may supply a URL for an explicit chapter map.
+                    originChapterUrl = null,
+                    originChapterNumber = pendingBoundary,
+                    progressAt = aggregateProgressAt,
                     bridges = bridges,
                     mappings = mappings,
                 )
@@ -366,7 +381,7 @@ class RecordLocalTrackedChapterProgress(
     private suspend fun propagate(
         origin: Manga,
         originWork: tachiyomi.domain.tracker.model.LocalTrackedWork?,
-        originChapterUrl: String,
+        originChapterUrl: String?,
         originChapterNumber: Double?,
         progressAt: Long,
         bridges: List<AlternateSourceBridge>? = null,
@@ -412,7 +427,7 @@ class RecordLocalTrackedChapterProgress(
     private suspend fun inheritToTarget(
         origin: Manga,
         originWork: tachiyomi.domain.tracker.model.LocalTrackedWork?,
-        originChapterUrl: String,
+        originChapterUrl: String?,
         originChapterNumber: Double?,
         targetSource: Long,
         targetUrl: String,
@@ -430,15 +445,17 @@ class RecordLocalTrackedChapterProgress(
                 .singleOrNull { it.source == targetSource && it.url == targetUrl }
         }
         if (targetSourceRow?.inheritanceOptedOut == true) return
-        val mapping = LocalTrackedProgressSourceMappingPolicy.resolve(
-            originSource = origin.source,
-            originUrl = origin.url,
-            originChapterUrl = originChapterUrl,
-            targetSource = targetSource,
-            targetUrl = targetUrl,
-            bridges = bridges,
-            mappings = mappings,
-        )
+        val mapping = originChapterUrl?.let {
+            LocalTrackedProgressSourceMappingPolicy.resolve(
+                originSource = origin.source,
+                originUrl = origin.url,
+                originChapterUrl = it,
+                targetSource = targetSource,
+                targetUrl = targetUrl,
+                bridges = bridges,
+                mappings = mappings,
+            )
+        }
         // An available confirmed URL is authoritative. If refresh has not produced that target
         // chapter row yet, fall back to the greatest recognized number at or below the saved
         // progress; duplicate rows at that boundary use the mapping policy's stable representative.
@@ -461,9 +478,13 @@ class RecordLocalTrackedChapterProgress(
         // Keep the shared work's aggregate at the greatest progress observed across sources even
         // when this source has fewer chapters. The source-specific row and read flags still use
         // the concrete target chapter (for example, 110) while the aggregate can remain 126.
-        val aggregateUpdate = update.copy(
-            chapterNumber = listOfNotNull(originChapterNumber, update.chapterNumber).maxOrNull(),
-        )
+        val aggregateUpdate = if (originChapterUrl == null) {
+            // A separate work only gets the concrete target chapter. The pending boundary
+            // stays on the originating work, where it can be replayed after another refresh.
+            update
+        } else {
+            update.copy(chapterNumber = listOfNotNull(originChapterNumber, update.chapterNumber).maxOrNull())
+        }
         val existingTargetProgress = localTrackerRepository.getSourceProgress(
             workId = targetWork.id,
             source = targetSource,

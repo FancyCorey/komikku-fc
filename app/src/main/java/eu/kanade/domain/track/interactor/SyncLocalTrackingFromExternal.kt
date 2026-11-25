@@ -70,34 +70,34 @@ class SyncLocalTrackingFromExternal(
     }
 
     private suspend fun saveCachedProgress(manga: Manga, workId: String, track: Track, now: Long) {
+        val trackerProgress = track.lastChapterRead
+        if (!trackerProgress.isFinite()) return
         val chapter = TrackerChapterProgressMappingPolicy.resolve(
             chapters = getChaptersByMangaId.await(manga.id),
-            trackerProgress = track.lastChapterRead,
+            trackerProgress = trackerProgress,
             allowReadingOrderFallback = trackPreferences.matchTrackerProgressByReadingOrder().get(),
         )
-        if (chapter == null) {
-            // Keep the remote number on the work when this source has not loaded its chapter rows
-            // yet. The next replay resolves it by number; dropping it here loses the refresh.
+        if (chapter == null || chapter.chapterNumber < trackerProgress) {
+            // Keep the shared boundary pending until a concrete chapter resolves it. A shorter
+            // source still gets its own chapter row, while an ordinal match can resolve the work.
             localTrackerRepository.recordPendingProgress(
                 workId = workId,
                 source = manga.source,
-                chapterNumber = track.lastChapterRead,
-                chapterLabel = "Chapter ${track.lastChapterRead}",
+                chapterNumber = trackerProgress,
+                chapterLabel = "Chapter $trackerProgress",
                 progressAt = now,
             )
-            return
+        } else {
+            localTrackerRepository.recordProgress(
+                workId = workId,
+                source = manga.source,
+                chapterNumber = chapter.chapterNumber,
+                chapterUrl = chapter.url,
+                chapterLabel = chapter.name,
+                progressAt = now,
+            )
         }
-        // The repository applies this update with a chapter/progress monotonic predicate. Keeping
-        // the compare-and-write in the database prevents a slower refresh from regressing a newer
-        // tracker result after both callers have read the same initial work row.
-        localTrackerRepository.recordProgress(
-            workId = workId,
-            source = manga.source,
-            chapterNumber = chapter.chapterNumber,
-            chapterUrl = chapter.url,
-            chapterLabel = chapter.name,
-            progressAt = now,
-        )
+        if (chapter == null) return
         localTrackerRepository.recordSourceProgress(
             LocalTrackedWorkSourceProgress(
                 workId = workId,

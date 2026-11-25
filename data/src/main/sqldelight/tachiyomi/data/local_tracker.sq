@@ -257,12 +257,10 @@ SET
     start_date = CASE WHEN :chapterNumber > 0 THEN coalesce(start_date, :progressAt) ELSE start_date END,
     updated_at = max(updated_at, :progressAt)
 WHERE id = :workId
-  AND last_chapter_url IS NULL
   AND (
-      last_progress_at IS NULL
-      OR last_chapter_number IS NULL
+      (last_chapter_url IS NULL AND (last_progress_at IS NULL OR last_chapter_number IS NULL))
       OR :chapterNumber > last_chapter_number
-      OR (:chapterNumber = last_chapter_number AND :progressAt >= last_progress_at)
+      OR (last_chapter_url IS NULL AND :chapterNumber = last_chapter_number AND :progressAt >= last_progress_at)
   );
 
 upsertSource:

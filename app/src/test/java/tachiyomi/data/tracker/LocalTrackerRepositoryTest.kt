@@ -1,6 +1,13 @@
 package tachiyomi.data.tracker
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress
+import eu.kanade.domain.track.interactor.SyncLocalTrackingFromExternal
+import eu.kanade.domain.track.service.TrackPreferences
+import exh.util.FakePreferenceStore
+import io.mockk.coEvery
+import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -17,6 +24,22 @@ import tachiyomi.data.Mangas
 import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ChapterUpdate
+import tachiyomi.domain.chapter.repository.ChapterRepository
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.model.AlternateSourceBridge
+import tachiyomi.domain.taste.model.AlternateSourceBridgeKey
+import tachiyomi.domain.taste.model.AlternateSourceBridgeMapping
+import tachiyomi.domain.taste.model.AlternateSourceBridgeMappingKey
+import tachiyomi.domain.taste.model.AlternateSourceBridgeMappingRelation
+import tachiyomi.domain.taste.model.AlternateSourceBridgeMappingState
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
+import tachiyomi.domain.taste.repository.AlternateSourceBridgeRepository
+import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkList
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
@@ -473,6 +496,12 @@ class LocalTrackerRepositoryTest {
         val repository = repository()
         repository.upsertWork(work().copy(status = LocalTrackedWorkStatus.PLANNED))
 
+        repository.recordPendingProgress("work-1", 1, 0.0, "Chapter 0", 2_000)
+        val statusOnly = repository.getWork("work-1")!!
+        assertEquals(0.0, statusOnly.lastChapterNumber)
+        assertEquals(LocalTrackedWorkStatus.PLANNED, statusOnly.status)
+        assertNull(statusOnly.startDate)
+
         repository.recordPendingProgress("work-1", 1, 5.0, "Chapter 5", 4_000)
         repository.recordPendingProgress("work-1", 1, 3.0, "Chapter 3", 5_000)
         repository.recordPendingProgress("work-1", 1, 5.0, "Older chapter 5", 3_000)
@@ -486,19 +515,194 @@ class LocalTrackerRepositoryTest {
     }
 
     @Test
-    fun `pending progress cannot replace a resolved source chapter`() = runTest {
+    fun `only a higher pending boundary can replace a resolved work chapter`() = runTest {
         val repository = repository()
         repository.upsertWork(work())
         repository.upsertSource(source())
         repository.recordProgress("work-1", 1, 12.0, "/chapter-12", "Chapter 12", 4_000)
 
-        repository.recordPendingProgress("work-1", 1, 20.0, "Chapter 20", 5_000)
+        repository.recordPendingProgress("work-1", 1, 12.0, "Chapter 12", 5_000)
 
         val retained = repository.getWork("work-1")!!
         assertEquals(12.0, retained.lastChapterNumber)
         assertEquals("/chapter-12", retained.lastChapterUrl)
         assertEquals("Chapter 12", retained.lastChapterLabel)
         assertEquals(4_000L, retained.lastProgressAt)
+
+        val malformed = runCatching {
+            repository.recordPendingProgress("work-1", 1, Double.POSITIVE_INFINITY, "Invalid chapter", 5_500)
+        }
+        assertTrue(malformed.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(retained, repository.getWork("work-1"))
+
+        repository.recordPendingProgress("work-1", 1, 20.0, "Chapter 20", 6_000)
+        repository.recordProgress("work-1", 1, 19.0, "/chapter-19", "Chapter 19", 7_000)
+
+        val pending = repository.getWork("work-1")!!
+        assertEquals(20.0, pending.lastChapterNumber)
+        assertNull(pending.lastChapterUrl)
+        assertEquals(6_000L, pending.lastProgressAt)
+        assertEquals(4_000L, pending.startDate)
+    }
+
+    @Test
+    fun `remote import retains 126 as shorter and confirmed sources catch up`() = runTest {
+        val repository = repository()
+        val workId = "work-1"
+        val origin = Manga.create().copy(id = 1L, source = 1L, url = "/example", ogTitle = "Example")
+        val sibling = Manga.create().copy(id = 2L, source = 2L, url = "/sibling", ogTitle = "Example")
+        repository.upsertWork(work())
+        repository.upsertSource(source())
+        repository.upsertSource(source(url = sibling.url).copy(source = sibling.source))
+        val preferenceStore = FakePreferenceStore()
+        val preferences = TrackPreferences(preferenceStore).also {
+            it.autoSyncLocalTrackingFromTrackers().set(true)
+            it.autoInheritLocalProgress().set(true)
+        }
+        val mangaRepository = mockk<MangaRepository>()
+        coEvery { mangaRepository.getMangaById(origin.id) } returns origin
+        coEvery { mangaRepository.getMangaByUrlAndSourceId(origin.url, origin.source) } returns origin
+        coEvery { mangaRepository.getMangaByUrlAndSourceId(sibling.url, sibling.source) } returns sibling
+        val chapterRepository = mockk<ChapterRepository>()
+        val getChapters = mockk<GetChaptersByMangaId>()
+        val links = mockk<GetCrossSourceMangaLinks>()
+        coEvery { links.awaitBySourceUrl(any(), any()) } returns null
+        val bridgeRepository = mockk<AlternateSourceBridgeRepository>()
+        val replay = RecordLocalTrackedChapterProgress(
+            repository,
+            preferences,
+            getCrossSourceMangaLinks = links,
+            identityAuthorizationResolver = mockk(relaxed = true),
+            alternateSourceBridgeRepository = bridgeRepository,
+            mangaRepository = mangaRepository,
+            chapterRepository = chapterRepository,
+        )
+        val importer = SyncLocalTrackingFromExternal(
+            repository,
+            mangaRepository,
+            getChapters,
+            preferences,
+            SourcePreferences(preferenceStore),
+            replay,
+            links,
+            identityAuthorizationResolver = mockk(relaxed = true),
+        )
+        fun chapter(manga: Manga, number: Long) = Chapter.create().copy(
+            id = manga.id * 1_000 + number,
+            mangaId = manga.id,
+            chapterNumber = number.toDouble(),
+            url = "${manga.url}/chapter-$number",
+            name = "Chapter $number",
+        )
+        val origin110 = chapter(origin, 110)
+        val origin111 = chapter(origin, 111)
+        val origin126 = chapter(origin, 126)
+        val sibling110 = chapter(sibling, 110)
+        val sibling126 = chapter(sibling, 126)
+        val sibling127 = chapter(sibling, 127)
+        val bridge = AlternateSourceBridge(
+            key = AlternateSourceBridgeKey(
+                CrossSourceRecordKey(origin.source, origin.url),
+                CrossSourceRecordKey(sibling.source, sibling.url),
+            ),
+            version = 2,
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+        fun confirmedMapping(from: Chapter, to: Chapter, id: String) = AlternateSourceBridgeMapping(
+            key = AlternateSourceBridgeMappingKey(bridge.key, id),
+            primaryChapterUrl = from.url,
+            alternateChapterUrl = to.url,
+            relation = if (from.chapterNumber == to.chapterNumber) {
+                AlternateSourceBridgeMappingRelation.EXACT
+            } else {
+                AlternateSourceBridgeMappingRelation.OFFSET
+            },
+            state = AlternateSourceBridgeMappingState.CONFIRMED,
+            offsetMilli = ((to.chapterNumber - from.chapterNumber) * 1_000).toLong().takeIf { it != 0L },
+            version = 2,
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+        coEvery { bridgeRepository.getAllBridges() } returns listOf(bridge)
+        coEvery { bridgeRepository.getAllMappings() } returns listOf(
+            confirmedMapping(origin110, sibling110, "00000000-0000-4000-8000-000000000001"),
+            confirmedMapping(origin126, sibling127, "00000000-0000-4000-8000-000000000002"),
+        )
+        val chapters = mutableListOf(origin110)
+        coEvery { chapterRepository.getChapterByMangaId(any()) } answers {
+            chapters.filter { it.mangaId == firstArg<Long>() }
+        }
+        coEvery { chapterRepository.getChapterByUrlAndMangaId(any(), any()) } answers {
+            chapters.singleOrNull { it.url == firstArg<String>() && it.mangaId == secondArg<Long>() }
+        }
+        coEvery { chapterRepository.updateAll(any()) } answers {
+            val updates = firstArg<List<ChapterUpdate>>()
+            updates.forEach { change ->
+                val index = chapters.indexOfFirst { it.id == change.id }
+                chapters[index] = chapters[index].copy(read = change.read == true)
+            }
+        }
+        coEvery { getChapters.await(origin.id) } answers { chapters.filter { it.mangaId == origin.id } }
+        val remote = Track(
+            id = 1L,
+            mangaId = origin.id,
+            trackerId = 10L,
+            remoteId = 20L,
+            libraryId = null,
+            title = origin.title,
+            lastChapterRead = 126.0,
+            totalChapters = 0L,
+            status = 1L,
+            score = 0.0,
+            remoteUrl = "https://tracker.example/manga",
+            startDate = 0L,
+            finishDate = 0L,
+            private = false,
+        )
+
+        assertTrue(importer.syncForBatch(remote, workId) { true })
+        importer.synchronizeFor(origin)
+        val imported = repository.getWork(workId)!!
+        assertEquals(126.0, imported.lastChapterNumber)
+        assertNull(imported.lastChapterUrl)
+        assertEquals(origin110.url, repository.getSourceProgress(workId, origin.source, origin.url)?.chapterUrl)
+        assertTrue(chapters.single().read)
+
+        chapters += listOf(sibling110, sibling126, sibling127)
+        importer.synchronizeFor(origin)
+        assertEquals(sibling126.url, repository.getSourceProgress(workId, sibling.source, sibling.url)?.chapterUrl)
+        assertTrue(chapters.single { it.id == sibling126.id }.read)
+        assertFalse(chapters.single { it.id == sibling127.id }.read)
+
+        chapters += origin111
+        importer.synchronizeFor(origin)
+        assertEquals(
+            setOf(origin110.id, origin111.id, sibling110.id, sibling126.id),
+            chapters.filter { it.read }.map { it.id }.toSet(),
+        )
+        assertEquals(imported, repository.getWork(workId))
+        val advanced = repository.getSourceProgress(workId, origin.source, origin.url)!!
+        assertEquals(origin111.url, advanced.chapterUrl)
+        assertEquals(imported.lastProgressAt, advanced.progressAt)
+
+        chapters += origin126
+        importer.synchronizeFor(origin)
+        val resolved = repository.getWork(workId)!!
+        assertEquals(origin126.url, resolved.lastChapterUrl)
+        assertEquals(imported.lastProgressAt, resolved.lastProgressAt)
+        assertEquals(imported.startDate, resolved.startDate)
+        assertEquals(sibling127.url, repository.getSourceProgress(workId, sibling.source, sibling.url)?.chapterUrl)
+        assertTrue(chapters.single { it.id == sibling127.id }.read)
+
+        importer.sync(remote.copy(lastChapterRead = Double.POSITIVE_INFINITY))
+        assertEquals(resolved, repository.getWork(workId))
+
+        importer.sync(remote.copy(lastChapterRead = 128.0))
+        val refreshed = repository.getWork(workId)!!
+        assertEquals(128.0, refreshed.lastChapterNumber)
+        assertNull(refreshed.lastChapterUrl)
+        assertEquals(origin126.url, repository.getSourceProgress(workId, origin.source, origin.url)?.chapterUrl)
     }
 
     @Test

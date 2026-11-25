@@ -341,7 +341,7 @@ class LocalTrackerRepositoryImpl(
     ) {
         require(workId.isNotBlank())
         require(source > 0L)
-        require(chapterNumber >= 0.0)
+        require(chapterNumber.isFinite() && chapterNumber >= 0.0)
         require(chapterLabel.isNotBlank())
         require(progressAt > 0L)
         handler.await {
