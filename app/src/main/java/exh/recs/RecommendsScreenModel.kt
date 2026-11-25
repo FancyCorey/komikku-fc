@@ -12,6 +12,7 @@ import exh.recs.group.GroupRecommendationSeed
 import exh.recs.group.GroupRecommendationSeedBuilder
 import exh.recs.group.GroupSeedRecommendationScorer
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
+import exh.recs.sources.CrossExtensionGenreSearchSource
 import exh.recs.sources.RECOMMENDS_SOURCE
 import exh.recs.sources.RecommendationPagingSource
 import exh.recs.sources.RecommendationSource
@@ -349,10 +350,14 @@ open class RecommendsScreenModel(
                     val cachedResult = cacheKey?.let { GroupPreviewCache.get(it) }
                     if (cachedResult != null) {
                         logcat(LogPriority.DEBUG, tag = TAG) {
-                            "GROUP_PREVIEW cache HIT count=${cachedResult.size}"
+                            "GROUP_PREVIEW cache HIT count=${cachedResult.mangas.size}"
                         }
                         if (isActive && generationGuard.isCurrent(myGeneration)) {
-                            updateItem(recSource, RecommendationItemResult.Success(cachedResult))
+                            (recSource as? CrossExtensionGenreSearchSource)?.restoreBrowseSearch(
+                                cachedResult.textQuery,
+                                cachedResult.filtersJson,
+                            )
+                            updateItem(recSource, RecommendationItemResult.Success(cachedResult.mangas))
                         }
                         return@async
                     } else if (cacheKey != null) {
@@ -495,7 +500,15 @@ open class RecommendsScreenModel(
                         // KMK v0.8.6: populate the GROUP_PREVIEW cache with the final, normalized,
                         // already-budgeted result. Never touched for single-manga/merged rows.
                         if (cacheKey != null && isActive && generationGuard.isCurrent(myGeneration)) {
-                            GroupPreviewCache.put(cacheKey, budgeted)
+                            val extensionSearch = recSource as? CrossExtensionGenreSearchSource
+                            GroupPreviewCache.put(
+                                cacheKey,
+                                GroupPreviewCache.Result(
+                                    mangas = budgeted,
+                                    textQuery = extensionSearch?.cachedTextQuery.orEmpty(),
+                                    filtersJson = extensionSearch?.cachedFiltersJson,
+                                ),
+                            )
                         }
 
                         logcat(LogPriority.DEBUG, tag = TAG) {

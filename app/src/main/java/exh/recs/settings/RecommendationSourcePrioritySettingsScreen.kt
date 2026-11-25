@@ -544,6 +544,7 @@ class RecommendationSourcePrioritySettingsScreen(
         if (showForYouPreview) {
             ForYouSnapshotPreviewDialog(
                 snapshot = state.forYouPreviewSnapshot,
+                evaluationModeEnabled = rememberEvaluationModeEnabled(),
                 onDismiss = { showForYouPreview = false },
             )
         }
@@ -568,8 +569,9 @@ class RecommendationSourcePrioritySettingsScreen(
  * top-right icon that would be the only top-right close affordance in the app.
  */
 @Composable
-private fun ForYouSnapshotPreviewDialog(
+internal fun ForYouSnapshotPreviewDialog(
     snapshot: RecommendationForYouPreviewSnapshot?,
+    evaluationModeEnabled: Boolean,
     onDismiss: () -> Unit,
 ) {
     androidx.compose.ui.window.Dialog(
@@ -605,7 +607,7 @@ private fun ForYouSnapshotPreviewDialog(
                     // scrolls normally, unlike the old 420dp-capped AlertDialog list.
                     LazyColumn(modifier = Modifier.fillMaxWidth()) {
                         items(items = snapshot.rows, key = { it.rowKey }) { row ->
-                            ForYouSnapshotPreviewRow(row)
+                            ForYouSnapshotPreviewRow(row, evaluationModeEnabled)
                         }
                     }
                 }
@@ -615,13 +617,13 @@ private fun ForYouSnapshotPreviewDialog(
 }
 
 @Composable
-private fun ForYouSnapshotPreviewRow(row: RecommendationForYouPreviewRow) {
+private fun ForYouSnapshotPreviewRow(row: RecommendationForYouPreviewRow, evaluationModeEnabled: Boolean) {
     Column(modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small)) {
         Text(
-            text = if (row.rowType == RecommendationForYouPreviewRowType.TOP_PICKS) {
-                stringResource(KMR.strings.rec_top_picks_title)
-            } else {
-                row.title
+            text = when {
+                row.rowType == RecommendationForYouPreviewRowType.TOP_PICKS -> stringResource(KMR.strings.rec_top_picks_title)
+                evaluationModeEnabled -> EvaluationModeFormatter.sourceLabel(row.rowKey)
+                else -> row.title
             },
             style = MaterialTheme.typography.titleSmall,
         )

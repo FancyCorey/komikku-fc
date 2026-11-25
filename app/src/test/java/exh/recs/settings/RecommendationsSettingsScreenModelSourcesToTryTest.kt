@@ -1,5 +1,7 @@
 package exh.recs.settings
 
+import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
+import cafe.adriel.voyager.core.model.ScreenModelStore
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
@@ -22,6 +24,7 @@ import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +38,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import mihon.domain.extension.model.ExtensionStore
 import org.junit.jupiter.api.AfterEach
@@ -45,7 +49,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.ClearRecommendationCandidateMemory
-import tachiyomi.domain.taste.interactor.ClearRecommendationDiscoveryProgress
 import tachiyomi.domain.taste.interactor.ClearTagTaste
 import tachiyomi.domain.taste.interactor.GetDisabledRecommendationSources
 import tachiyomi.domain.taste.interactor.GetSourceEvaluations
@@ -54,6 +57,11 @@ import tachiyomi.domain.taste.interactor.GetTasteDiagnostics
 import tachiyomi.domain.taste.interactor.GetTasteSuggestions
 import tachiyomi.domain.taste.interactor.SetRecommendationSourceEnabled
 import tachiyomi.domain.taste.interactor.SetTagTaste
+import tachiyomi.domain.taste.interactor.TasteDiagnosticsResult
+import tachiyomi.domain.taste.interactor.TasteDiagnosticsSummary
+import tachiyomi.domain.taste.interactor.TasteRatingCounts
+import tachiyomi.domain.taste.model.TasteProfileConfidence
+import tachiyomi.i18n.kmk.KMR
 
 /**
  * KMK Code-Only Completion Plan 2026-07-31, Phase 2: [RecommendationsSettingsScreenModel] backs the
@@ -66,6 +74,7 @@ import tachiyomi.domain.taste.interactor.SetTagTaste
  * `RecommendationBundleImportScreenModelTest`) so every `Preference<T>` round-trips through actual
  * get/set/changes() semantics rather than needing dozens of individual property mocks.
  */
+@OptIn(ExperimentalCoroutinesApi::class, InternalVoyagerApi::class)
 class RecommendationsSettingsScreenModelSourcesToTryTest {
 
     @Test
@@ -136,6 +145,8 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
             every { subscribe() } returns flowOf(emptyList())
         },
         setSourceEnabled: SetRecommendationSourceEnabled = mockk(relaxed = true),
+        clearMemory: ClearRecommendationCandidateMemory = mockk(relaxed = true),
+        getTasteDiagnostics: GetTasteDiagnostics = mockk(relaxed = true),
     ): RecommendationsSettingsScreenModel {
         val sourceManager = mockk<SourceManager>(relaxed = true)
         every { sourceManager.getVisibleSources() } returns emptyList()
@@ -159,10 +170,9 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
             sourcePreferences = sourcePreferences,
             extensionManager = extensionManager,
             getNonInstalledSourceSuggestions = getNonInstalledSourceSuggestions,
-            clearMemory = mockk<ClearRecommendationCandidateMemory>(relaxed = true),
-            clearDiscoveryProgress = mockk<ClearRecommendationDiscoveryProgress>(relaxed = true),
+            clearMemory = clearMemory,
             getTasteSuggestions = mockk<GetTasteSuggestions>(relaxed = true),
-            getTasteDiagnostics = mockk<GetTasteDiagnostics>(relaxed = true),
+            getTasteDiagnostics = getTasteDiagnostics,
             getSourceEvaluations = getSourceEvaluations,
             clearRecommendationExposure = clearRecommendationExposure,
         )
@@ -214,6 +224,83 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
         every { extensionManager.availableExtensionsFlow } returns MutableStateFlow(emptyList())
         every { extensionManager.untrustedExtensionsFlow } returns MutableStateFlow(emptyList())
         return extensionManager
+    }
+
+    @Test
+    fun `discovery reset cancels without writing and can retry a failed reset`() = runTest {
+        val clearMemory = mockk<ClearRecommendationCandidateMemory>()
+        coEvery { clearMemory.awaitWithDiscoveryProgress() } throws IllegalStateException("unavailable")
+        val holder = "recommendation-discovery-reset-test"
+        val model = ScreenModelStore.getOrPut(holder, null) {
+            buildModel(fakeExtensionManager(), clearMemory = clearMemory)
+        }
+        try {
+            model.requestClearDiscoveryHistory()
+            assertTrue(model.state.value.showClearDiscoveryHistoryDialog)
+            model.dismissClearDiscoveryHistoryDialog()
+            model.confirmClearDiscoveryHistory()
+            coVerify(exactly = 0) { clearMemory.awaitWithDiscoveryProgress() }
+
+            model.requestClearDiscoveryHistory()
+            model.confirmClearDiscoveryHistory()
+            val failure = withContext(Dispatchers.Default) {
+                withTimeout(5_000) { model.discoveryHistoryResetMessages.first() }
+            }
+            assertEquals(KMR.strings.rec_reset_discovery_history_failed, failure)
+            assertFalse(model.state.value.isResettingDiscoveryHistory)
+
+            coEvery { clearMemory.awaitWithDiscoveryProgress() } returns Unit
+            model.requestClearDiscoveryHistory()
+            model.confirmClearDiscoveryHistory()
+            val success = withContext(Dispatchers.Default) {
+                withTimeout(5_000) { model.discoveryHistoryResetMessages.first() }
+            }
+            assertEquals(KMR.strings.rec_reset_discovery_history_done, success)
+            coVerify(exactly = 2) { clearMemory.awaitWithDiscoveryProgress() }
+        } finally {
+            ScreenModelStore.onDisposeNavigator(holder)
+        }
+    }
+
+    @Test
+    fun `reopening taste diagnostics supersedes an in-flight summary`() = runTest {
+        fun diagnostics(love: Int) = TasteDiagnosticsResult(
+            summary = TasteDiagnosticsSummary(
+                ratingCounts = TasteRatingCounts(love, 0, 0),
+                preferredTagEvidence = emptyList(),
+                blockedTagEvidence = emptyList(),
+                explicitPreferredTagCount = 0,
+                explicitBlockedTagCount = 0,
+                explicitDislikedTagCount = 0,
+            ),
+            confidence = TasteProfileConfidence.EMPTY,
+        )
+        val reader = mockk<GetTasteDiagnostics>()
+        coEvery { reader.await() } returns diagnostics(1)
+        val holder = "recommendation-taste-diagnostics-test"
+        val model = ScreenModelStore.getOrPut(holder, null) {
+            buildModel(fakeExtensionManager(), getTasteDiagnostics = reader)
+        }
+        try {
+            advanceUntilIdle()
+            assertEquals(1, model.state.value.tasteDiagnostics?.summary?.ratingCounts?.love)
+
+            val staleReadStarted = CompletableDeferred<Unit>()
+            coEvery { reader.await() } coAnswers {
+                staleReadStarted.complete(Unit)
+                awaitCancellation()
+            }
+            model.refreshTasteInsights()
+            staleReadStarted.await()
+            coEvery { reader.await() } returns diagnostics(2)
+            model.refreshTasteInsights()
+            advanceUntilIdle()
+
+            assertEquals(2, model.state.value.tasteDiagnostics?.summary?.ratingCounts?.love)
+            assertFalse(model.state.value.tasteInsightsLoading)
+        } finally {
+            ScreenModelStore.onDisposeNavigator(holder)
+        }
     }
 
     // --- installSuggestion: success, failure, cancellation ---

@@ -67,7 +67,6 @@ import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.ClearRecommendationCandidateMemory
-import tachiyomi.domain.taste.interactor.ClearRecommendationDiscoveryProgress
 import tachiyomi.domain.taste.interactor.ClearTagTaste
 import tachiyomi.domain.taste.interactor.GetDisabledRecommendationSources
 import tachiyomi.domain.taste.interactor.GetSourceEvaluations
@@ -140,9 +139,6 @@ class RecommendationsSettingsScreenModel(
     // KMK <--
     // KMK --> v0.7.38: For You discovery memory reset
     private val clearMemory: ClearRecommendationCandidateMemory = Injekt.get(),
-    // KMK <--
-    // KMK --> v0.7.39: also clear discovery progress when user resets discovery history
-    private val clearDiscoveryProgress: ClearRecommendationDiscoveryProgress = Injekt.get(),
     // KMK <--
     // KMK v0.8.10: Taste suggestions + diagnostics -- both read-only, on-demand (same pattern as
     // GetTasteProfile.await() elsewhere), deliberately not reactive Flow subscriptions since they
@@ -218,6 +214,9 @@ class RecommendationsSettingsScreenModel(
     // KMK <--
 
     private val sourceSelectionReadAttempt = MutableStateFlow(0)
+    private var tasteInsightsJob: Job? = null
+    private val discoveryHistoryResetResults = Channel<StringResource>(Channel.BUFFERED)
+    val discoveryHistoryResetMessages = discoveryHistoryResetResults.receiveAsFlow()
 
     init {
         val languages = RecommendationSourceFilter.normalizeLanguages(languagesPref.get())
@@ -555,17 +554,16 @@ class RecommendationsSettingsScreenModel(
 
     // KMK v0.8.10: Taste suggestions + diagnostics loading -->
     /**
-     * Loads (or reloads) both the taste-suggestion candidates and the diagnostics summary. Safe to
-     * call repeatedly -- guarded against overlapping loads so a rapid sequence of tag preference
-     * changes doesn't queue up redundant DB scans.
+     * Reloads suggestions and diagnostics, replacing any older read still in flight.
      */
     private fun loadTasteInsights() {
-        if (state.value.tasteInsightsLoading) return
+        tasteInsightsJob?.cancel()
         mutableState.update { it.copy(tasteInsightsLoading = true) }
-        screenModelScope.launch {
+        tasteInsightsJob = screenModelScope.launch {
             try {
                 val suggestions = getTasteSuggestions.await()
                 val diagnostics = getTasteDiagnostics.await()
+                ensureActive()
                 mutableState.update {
                     it.copy(tasteSuggestions = suggestions, tasteDiagnostics = diagnostics, tasteInsightsLoading = false)
                 }
@@ -574,6 +572,7 @@ class RecommendationsSettingsScreenModel(
             } catch (_: Exception) {
                 // Local-DB-only aggregation; a failure here must never crash the settings screen --
                 // simply leave the previous (possibly empty) insights in place.
+                ensureActive()
                 mutableState.update { it.copy(tasteInsightsLoading = false) }
             }
         }
@@ -1369,7 +1368,9 @@ class RecommendationsSettingsScreenModel(
 
     // KMK --> v0.7.38: For You discovery memory reset
     fun requestClearDiscoveryHistory() {
-        mutableState.update { it.copy(showClearDiscoveryHistoryDialog = true) }
+        mutableState.update { state ->
+            if (state.isResettingDiscoveryHistory) state else state.copy(showClearDiscoveryHistoryDialog = true)
+        }
     }
 
     fun dismissClearDiscoveryHistoryDialog() {
@@ -1377,12 +1378,20 @@ class RecommendationsSettingsScreenModel(
     }
 
     fun confirmClearDiscoveryHistory() {
-        mutableState.update { it.copy(showClearDiscoveryHistoryDialog = false) }
+        if (!state.value.showClearDiscoveryHistoryDialog) return
+        mutableState.update { it.copy(showClearDiscoveryHistoryDialog = false, isResettingDiscoveryHistory = true) }
         screenModelScope.launchNonCancellable {
-            clearMemory.await()
-            // KMK --> v0.7.39: also clear progress so discovery restarts from page 1
-            clearDiscoveryProgress.await()
-            // KMK <--
+            val message = try {
+                clearMemory.awaitWithDiscoveryProgress()
+                KMR.strings.rec_reset_discovery_history_done
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                KMR.strings.rec_reset_discovery_history_failed
+            } finally {
+                mutableState.update { it.copy(isResettingDiscoveryHistory = false) }
+            }
+            discoveryHistoryResetResults.trySend(message)
         }
     }
     // KMK <--
@@ -1868,6 +1877,7 @@ class RecommendationsSettingsScreenModel(
         // KMK <--
         // KMK --> v0.7.38: For You discovery memory reset dialog
         val showClearDiscoveryHistoryDialog: Boolean = false,
+        val isResettingDiscoveryHistory: Boolean = false,
         // KMK <--
         // KMK --> v0.7.0: Phase 1 – number of dismissed source suggestions
         val dismissedSuggestionCount: Int = 0,

@@ -8,6 +8,8 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.util.lang.launchNonCancellable
@@ -21,6 +23,9 @@ class QualitySignalHistoryScreenModel(
     private val getSignals: GetMangaSourceQualitySignals = Injekt.get(),
     private val deleteSignal: DeleteMangaSourceQualitySignal = Injekt.get(),
 ) : StateScreenModel<QualitySignalHistoryScreenModel.State>(State()) {
+
+    private val deletionFailures = Channel<Unit>(Channel.BUFFERED)
+    val deletionErrors = deletionFailures.receiveAsFlow()
 
     init {
         screenModelScope.launch {
@@ -37,12 +42,14 @@ class QualitySignalHistoryScreenModel(
     }
 
     fun deleteRecord(id: Long) {
-        screenModelScope.launchNonCancellable {
+        delete {
             deleteSignal.await(id)
-            val updated = state.value.groups.map { group ->
-                group.copy(records = group.records.filter { it.id != id }.toImmutableList())
-            }.filter { it.records.isNotEmpty() }.toImmutableList()
-            mutableState.update { it.copy(groups = updated) }
+            mutableState.update { state ->
+                val groups = state.groups.map { group ->
+                    group.copy(records = group.records.filter { it.id != id }.toImmutableList())
+                }.filter { it.records.isNotEmpty() }.toImmutableList()
+                state.copy(groups = groups)
+            }
         }
     }
 
@@ -55,10 +62,23 @@ class QualitySignalHistoryScreenModel(
     }
 
     fun confirmDeleteAll() {
+        if (!state.value.showDeleteAllDialog) return
         mutableState.update { it.copy(showDeleteAllDialog = false) }
-        screenModelScope.launchNonCancellable {
+        delete {
             deleteSignal.awaitAll()
             mutableState.update { it.copy(groups = persistentListOf()) }
+        }
+    }
+
+    private fun delete(action: suspend () -> Unit) {
+        screenModelScope.launchNonCancellable {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                deletionFailures.trySend(Unit)
+            }
         }
     }
 

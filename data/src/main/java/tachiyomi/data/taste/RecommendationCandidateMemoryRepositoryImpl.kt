@@ -104,6 +104,13 @@ class RecommendationCandidateMemoryRepositoryImpl(
         }
     }
 
+    override suspend fun resetDiscoveryHistory() {
+        handler.await(inTransaction = true) {
+            recommendation_candidate_memoryQueries.deleteAll()
+            recommendation_discovery_progressQueries.deleteAll()
+        }
+    }
+
     override suspend fun pruneOldestBySource(sourceId: Long, pruneCount: Long) {
         handler.await {
             recommendation_candidate_memoryQueries.pruneOldestBySource(sourceId, pruneCount)
