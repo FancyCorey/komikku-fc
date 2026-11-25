@@ -32,6 +32,8 @@ Open the Loved, Liked, Disliked, or Not interested collection from For You to re
 | Use top-right rating actions | Changes whether rating actions are in the top-right menu or on each rated manga card. |
 | Choose a primary version automatically | Chooses the entry shown for a linked group when you have not chosen one yourself; see below. |
 
+If you rate several manga in For You and only some ratings save, those manga still qualify for automatic local tracking. You can retry the others.
+
 The recommendation settings contain the linked-version, prompt, action-placement, and automatic-primary controls. **Start tracking when you rate a manga** is in Tracking settings. See [Recommendation settings](recommendation-settings.md) and [Local tracking](local-tracking.md) for the related controls.
 
 These settings do different jobs:
