@@ -34,5 +34,6 @@ object Constants {
     // KMK OCR -->
     const val OPEN_OCR_SEARCH = "eu.kanade.tachiyomi.OPEN_OCR_SEARCH"
     // KMK OCR <--
+    const val SHORTCUT_MANGADEX_SETTINGS = "eu.kanade.tachiyomi.SHOW_MANGADEX_SETTINGS"
     // KMK <--
 }
