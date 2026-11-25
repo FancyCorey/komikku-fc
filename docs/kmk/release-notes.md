@@ -267,7 +267,7 @@ Komikku FC is an independent fork. It has its own app logo, uses the package nam
 
 ## Limitations recorded in earlier releases
 
-Name hiding covers supported labels, not every screen. The download queue can still show source names **even when name hiding is enabled**. Check the whole image before sharing a screenshot; manga artwork and reader pages are not hidden.
+Name hiding covers supported labels, not every screen. In v0.8.25, download queue headings can still show source names with name hiding enabled. The v0.9.0 development build uses neutral labels for those headings. Check the whole image before sharing a screenshot; manga artwork and reader pages are not hidden.
 
 **Text and layout:** descriptions in **Confirmed versions** can show Markdown markers such as asterisks instead of formatting. The reading timer's **60 min** button can wrap onto two lines on narrow screens.
 

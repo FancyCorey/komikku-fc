@@ -128,6 +128,7 @@ import eu.kanade.presentation.more.settings.widget.PreferenceGroupHeader
 import eu.kanade.presentation.more.settings.widget.PrefsHorizontalPadding
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import exh.recs.RecommendationSourceRunStatus
@@ -822,10 +823,13 @@ internal fun ReorderableCollectionItemScope.SourcePriorityItem(
     isDisliked: Boolean,
     onLike: () -> Unit,
     onDislike: () -> Unit,
-    onToggle: () -> Unit,
+    onToggle: (Boolean) -> Unit,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    toggleEnabled: Boolean = true,
+    toggleFailed: Boolean = false,
+    toggleSaving: Boolean = false,
 ) {
     val evaluationModeEnabled = rememberEvaluationModeEnabled()
     val sourceDisplayLabel = if (evaluationModeEnabled) {
@@ -1039,6 +1043,15 @@ internal fun ReorderableCollectionItemScope.SourcePriorityItem(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (toggleFailed || toggleSaving) {
+                    Text(
+                        text = androidx.compose.ui.res.stringResource(
+                            if (toggleFailed) R.string.kmk_for_you_source_save_failed else R.string.kmk_for_you_source_saving,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (toggleFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (isLiked) {
                     Text(
                         text = stringResource(KMR.strings.rec_source_preference_preferred_badge),
@@ -1085,7 +1098,8 @@ internal fun ReorderableCollectionItemScope.SourcePriorityItem(
             }
             Switch(
                 checked = enabled,
-                onCheckedChange = { onToggle() },
+                enabled = toggleEnabled,
+                onCheckedChange = onToggle,
                 modifier = Modifier.semantics {
                     contentDescription = sourceEnabledDescription
                 },

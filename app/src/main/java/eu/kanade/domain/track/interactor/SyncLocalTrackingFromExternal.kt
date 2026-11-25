@@ -4,6 +4,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.Tracker
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
+import exh.recs.matching.GroupTrackingMembershipCoordinator
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
@@ -48,6 +49,27 @@ class SyncLocalTrackingFromExternal(
                 ),
             )
         }
+        saveCachedProgress(manga, workId, track, now)
+        // Replay the imported chapter immediately for the regular tracker refresh path.
+        recordLocalTrackedChapterProgress?.synchronize(setOf(workId))
+    }
+
+    /** Batch setup imports progress into its own saved work, keeping the chosen local status. */
+    internal suspend fun syncForBatch(
+        track: Track,
+        expectedWorkId: String,
+        isCurrentLocked: suspend () -> Boolean,
+    ): Boolean = GroupTrackingMembershipCoordinator.withMembershipLock {
+        if (!isCurrentLocked()) return@withMembershipLock false
+        if (!trackPreferences.autoSyncLocalTrackingFromTrackers().get()) return@withMembershipLock true
+        val manga = mangaRepository.getMangaById(track.mangaId)
+        val currentWorkId = localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url)
+        if (currentWorkId != expectedWorkId) return@withMembershipLock false
+        saveCachedProgress(manga, expectedWorkId, track, System.currentTimeMillis())
+        true
+    }
+
+    private suspend fun saveCachedProgress(manga: Manga, workId: String, track: Track, now: Long) {
         val chapter = TrackerChapterProgressMappingPolicy.resolve(
             chapters = getChaptersByMangaId.await(manga.id),
             trackerProgress = track.lastChapterRead,
@@ -57,13 +79,12 @@ class SyncLocalTrackingFromExternal(
             // Keep the remote number on the work when this source has not loaded its chapter rows
             // yet. The next replay resolves it by number; dropping it here loses the refresh.
             localTrackerRepository.recordPendingProgress(
-                workId = work.id,
+                workId = workId,
                 source = manga.source,
                 chapterNumber = track.lastChapterRead,
                 chapterLabel = "Chapter ${track.lastChapterRead}",
                 progressAt = now,
             )
-            recordLocalTrackedChapterProgress?.synchronize(setOf(workId))
             return
         }
         // The repository applies this update with a chapter/progress monotonic predicate. Keeping
@@ -89,10 +110,6 @@ class SyncLocalTrackingFromExternal(
                 updatedAt = now,
             ),
         )
-        // Replay immediately so the refreshed tracker chapter is reflected in the source chapter
-        // rows before the manga screen chooses its next unread chapter. The batch replay in
-        // RefreshTracks remains as a recovery pass for multiple trackers and cross-source writes.
-        recordLocalTrackedChapterProgress?.synchronize(setOf(workId))
     }
 
     /** Apply only safe automatic transitions; explicit paused/terminal local choices win. */

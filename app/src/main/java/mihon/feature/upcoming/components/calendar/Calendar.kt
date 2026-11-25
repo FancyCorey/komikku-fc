@@ -76,7 +76,7 @@ private fun CalendarGrid(
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val localeFirstDayOfWeek = WeekFields.of(locale).firstDayOfWeek.value
-    val weekDays = remember {
+    val weekDays = remember(localeFirstDayOfWeek) {
         (0 until DAYS_OF_WEEK)
             .map { DayOfWeek.of((localeFirstDayOfWeek - 1 + it) % DAYS_OF_WEEK + 1) }
             .toImmutableList()

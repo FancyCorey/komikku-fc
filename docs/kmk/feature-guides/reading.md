@@ -193,7 +193,7 @@ The additional reader-options section under **Settings > Reader** contains these
 <p align="center"><img src="../visual-guide/v0.8.25/reader-presets.png" width="260" alt="Reader settings, first tab, with the Preset row under For this series showing Usual settings, a saved preset called Webtoon, and the Save as preset, Update and Delete chips"></p>
 <p align="center"><em>The Preset row with Webtoon saved and in use.</em></p>
 
-- Open the row to pick **Usual settings** or a saved preset, or choose **Save current settings as a preset** and give it a name.
+- Open the row to pick **Usual settings** or a saved preset, or choose **Save current settings as a preset** and give it a name. If that name already exists, choose **Go back** to enter a different name or **Replace preset** to update every series using it.
 - When a preset is in use, the row also offers **Update “name”** to save what the reader looks like now into it, and **Delete “name”**.
 - A preset applies when the reader opens that series and your usual settings come back when you leave, so it never leaks into other series.
 - Choosing a preset, or **Usual settings**, applies to the series and to every version you confirmed as the same manga, wherever you choose it. When there are linked versions, the row says how many.

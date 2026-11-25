@@ -24,6 +24,7 @@ import eu.kanade.tachiyomi.util.system.notificationBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import tachiyomi.core.common.i18n.stringResource
@@ -42,6 +43,8 @@ import kotlin.math.floor
 class DiscordRPCService : Service() {
 
     private val connectionsManager: ConnectionsManager by injectLazy()
+
+    private var initialScreenUpdate: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -71,13 +74,7 @@ class DiscordRPCService : Service() {
         try {
             rpc = DiscordRPC(token, status)
 
-            // KMK -->
-            try {
-                discordScope.launchIO { setScreen(this@DiscordRPCService) }
-            } catch (_: Exception) {
-                Timber.tag(TAG).e("Discord initial screen update failed")
-                stopSelf()
-            }
+            updateInitialScreen()
         } catch (_: Exception) {
             Timber.tag(TAG).e("Discord RPC initialization failed")
             connectionsPreferences.enableDiscordRPC().set(false)
@@ -86,7 +83,21 @@ class DiscordRPCService : Service() {
         // KMK <--
     }
 
+    private fun updateInitialScreen() {
+        initialScreenUpdate?.cancel()
+        initialScreenUpdate = discordScope.launchIO {
+            try {
+                setScreen(this@DiscordRPCService)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Timber.tag(TAG).e("Discord initial screen update failed")
+            }
+        }
+    }
+
     override fun onDestroy() {
+        initialScreenUpdate?.cancel()
         NotificationReceiver.dismissNotification(this, Notifications.ID_DISCORD_RPC)
         rpc?.run {
             closeRPC()
@@ -132,9 +143,7 @@ class DiscordRPCService : Service() {
 
             // Reinitialize RPC
             rpc = DiscordRPC(token, status)
-            discordScope.launchIO {
-                setScreen(this@DiscordRPCService)
-            }
+            updateInitialScreen()
             Timber.tag(TAG).i("Discord RPC restarted successfully")
         } catch (_: Exception) {
             Timber.tag(TAG).e("Discord RPC restart failed")

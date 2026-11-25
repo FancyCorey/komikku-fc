@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_google_drive_sign_in_unavailable">Google Drive sync is unavailable in this build.</string>
+    <string name="kmk_google_drive_browser_unavailable">Android couldn’t open a browser. Enable a browser and try signing in again.</string>
+</resources>

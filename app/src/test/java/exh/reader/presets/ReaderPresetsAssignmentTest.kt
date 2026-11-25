@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
@@ -23,14 +24,59 @@ class ReaderPresetsAssignmentTest {
     private val b = Manga.create().copy(id = 2L, source = 2L, url = "/b")
     private val members = listOf(link(1L, "/a"), link(2L, "/b"))
 
-    private fun presets(): ReaderPresets {
+    private fun presets(store: PreferenceStore = FakePreferenceStore()): ReaderPresets {
         val links = mockk<GetCrossSourceMangaLinks>()
         coEvery { links.awaitBySourceUrl(any(), any()) } coAnswers { members.first { it.source == firstArg<Long>() } }
         coEvery { links.awaitByGroupId("group") } returns members
         val resolver = mockk<CrossSourceIdentityAuthorizationResolver>()
         coEvery { resolver.confirmedGroupMembers(any(), any(), any()) } returns members
-        val store = FakePreferenceStore()
         return ReaderPresets(ReaderPreferences(store), store, links, resolver)
+    }
+
+    @Test
+    fun `saving a new preset never replaces an existing series preset by accident`() = runTest {
+        val presets = presets()
+        val original = mapOf("readerTheme" to "1")
+        val replacement = mapOf("readerTheme" to "2")
+        assertEquals(ReaderPresets.SaveResult.Saved, presets.saveAndAssign(a, "Webtoon", original))
+        val existing = ReaderPreset("Webtoon", original)
+        assertEquals(ReaderPresets.SaveResult.Duplicate(existing), presets.saveAndAssign(a, " Webtoon ", replacement))
+        assertEquals(original, presets.presets().single().values)
+        assertEquals("Webtoon", presets.presetNameFor(b))
+        assertEquals(ReaderPresets.SaveResult.Saved, presets.saveAndAssign(a, "Webtoon", replacement, expected = existing))
+        assertEquals(replacement, presets.presets().single().values)
+    }
+
+    @Test
+    fun `replacement cannot overwrite a newer edit after confirmation was shown`() = runTest {
+        val presets = presets()
+        val first = presets.saveAs("Day", mapOf("readerTheme" to "1"))
+        val newer = presets.saveAs("Day", mapOf("readerTheme" to "2"))
+        assertEquals(ReaderPresets.SaveResult.Duplicate(newer), presets.saveAndAssign(a, first.name, first.values, first))
+        assertEquals(newer, presets.presets().single())
+        assertNull(presets.presetNameFor(a))
+    }
+
+    @Test
+    fun `assignment failure restores both the previous preset and its series assignments`() = runTest {
+        val backing = FakePreferenceStore()
+        var failAssignment = false
+        val store = object : PreferenceStore by backing {
+            override fun commitStrings(values: Map<String, String>): Boolean {
+                val saved = backing.commitStrings(values)
+                if (!failAssignment) return saved
+                failAssignment = false
+                return false
+            }
+        }
+        val presets = presets(store)
+        val first = presets.saveAs("Day", mapOf("readerTheme" to "1"))
+        failAssignment = true
+        val failure = runCatching { presets.saveAndAssign(a, first.name, mapOf("readerTheme" to "2"), first) }
+        assertEquals(true, failure.isFailure)
+        assertEquals(first, presets.presets().single())
+        assertNull(presets.presetNameFor(a))
+        assertNull(presets.presetNameFor(b))
     }
 
     @Test
@@ -60,6 +106,7 @@ class ReaderPresetsAssignmentTest {
         assertEquals("Paged", presets.presetNameFor(a), "both actions reach every version, not only the one being read")
         assertEquals("Paged", presets.presetNameFor(b))
         assertEquals(1, presets.linkedVersionCount(a))
+        assertEquals(ReaderPresets.Selection("Paged", 1), presets.selectionFor(a))
     }
 
     @Test

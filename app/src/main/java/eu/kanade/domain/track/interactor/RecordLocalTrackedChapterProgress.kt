@@ -156,11 +156,24 @@ class RecordLocalTrackedChapterProgress(
      * Replays the saved progress of the work(s) these manga belong to, not of every tracked work. Opening one manga or tracking
      * its other versions only ever changes its own record, so replaying the whole library there only made each of them slow.
      */
-    suspend fun synchronizeFor(manga: Collection<Manga>) = GroupTrackingMembershipCoordinator.withMembershipLock {
+    suspend fun synchronizeFor(manga: Collection<Manga>) {
+        synchronizeForCurrentMembership(manga) { true }
+    }
+
+    internal suspend fun synchronizeForCurrentMembership(
+        manga: Collection<Manga>,
+        allowCrossSource: Boolean = true,
+        isCurrentLocked: suspend () -> Boolean,
+    ): Boolean = GroupTrackingMembershipCoordinator.withMembershipLock {
+        if (!isCurrentLocked()) return@withMembershipLock false
         val ids = manga.flatMap { m ->
-            listOfNotNull(localTrackerRepository.getWorkIdBySourceUrl(m.source, m.url), resolveConfirmedWorkId(m))
+            listOfNotNull(
+                localTrackerRepository.getWorkIdBySourceUrl(m.source, m.url),
+                if (allowCrossSource) resolveConfirmedWorkId(m) else null,
+            )
         }.toSet()
-        synchronizeLocked(ids)
+        synchronizeLocked(ids, allowCrossSource)
+        true
     }
 
     suspend fun synchronizeFor(manga: Manga) = synchronizeFor(listOf(manga))
@@ -175,7 +188,7 @@ class RecordLocalTrackedChapterProgress(
 
     // All work/source snapshots and writes stay in the same membership section as a split.
     // These repositories are local; no join or network operation runs here.
-    private suspend fun synchronizeLocked(onlyWorkIds: Set<String>?) {
+    private suspend fun synchronizeLocked(onlyWorkIds: Set<String>?, allowCrossSource: Boolean = true) {
         if (onlyWorkIds != null && onlyWorkIds.isEmpty()) return
         val startedAt = System.nanoTime()
         val works = localTrackerRepository.getAllWorksAsFlow().first()
@@ -184,7 +197,7 @@ class RecordLocalTrackedChapterProgress(
         val bridges = alternateSourceBridgeRepository.getAllBridges()
         val mappings = alternateSourceBridgeRepository.getAllMappings()
         try {
-            replayWorks(works, bridges, mappings)
+            replayWorks(works, bridges, mappings, allowCrossSource)
         } finally {
             logcat(LogPriority.DEBUG) {
                 "KMK local tracking replay: ${works.size} work(s) in ${(System.nanoTime() - startedAt) / 1_000_000} ms"
@@ -196,6 +209,7 @@ class RecordLocalTrackedChapterProgress(
         works: List<tachiyomi.domain.tracker.model.LocalTrackedWork>,
         bridges: List<AlternateSourceBridge>,
         mappings: List<tachiyomi.domain.taste.model.AlternateSourceBridgeMapping>,
+        allowCrossSource: Boolean,
     ) {
         works.forEach { work ->
             var effectiveWork = work
@@ -269,7 +283,7 @@ class RecordLocalTrackedChapterProgress(
             // Chapter read flags mirror persisted local progress even when the user has disabled
             // propagation to other confirmed versions. Keep these concerns independent so a
             // tracker refresh cannot leave the currently tracked source visually behind.
-            if (!trackPreferences.autoInheritLocalProgress().get()) return@forEach
+            if (!allowCrossSource || !trackPreferences.autoInheritLocalProgress().get()) return@forEach
             val aggregateSource = effectiveWork.lastChapterSource?.let { source ->
                 sourceRows.singleOrNull {
                     it.source == source && it.confirmation == tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation.USER_CONFIRMED &&

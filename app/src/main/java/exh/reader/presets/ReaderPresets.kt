@@ -115,7 +115,7 @@ class ReaderPresetSession(
 /** Presets, which series uses which, and the live session. Assignments follow a series to its confirmed versions. */
 class ReaderPresets(
     private val readerPreferences: ReaderPreferences = Injekt.get(),
-    preferenceStore: PreferenceStore = Injekt.get(),
+    private val preferenceStore: PreferenceStore = Injekt.get(),
     private val getCrossSourceMangaLinks: GetCrossSourceMangaLinks = Injekt.get(),
     private val identityResolver: CrossSourceIdentityAuthorizationResolver = CrossSourceIdentityAuthorizationResolver(),
 ) {
@@ -144,17 +144,73 @@ class ReaderPresets(
 
     fun currentValues(): Map<String, String> = settings.associate { it.id to it.read() }
 
-    fun saveAs(name: String, values: Map<String, String> = currentValues()): ReaderPreset {
+    /** The preset shown in a replacement confirmation must still match at the moment of the write. */
+    sealed interface SaveResult {
+        data object Saved : SaveResult
+        data class Duplicate(val existing: ReaderPreset) : SaveResult
+        data object Removed : SaveResult
+    }
+
+    suspend fun saveAndAssign(
+        manga: Manga,
+        name: String,
+        values: Map<String, String>,
+        expected: ReaderPreset? = null,
+    ): SaveResult {
         val trimmed = name.trim()
-        val preset = ReaderPreset(trimmed, values)
-        presetsPref.set(Json.encodeToString(presetListSerializer, presets().filterNot { it.name == trimmed } + preset))
-        return preset
+        require(trimmed.isNotEmpty())
+        val keys = listOf(keyOf(manga)) + confirmedVersionKeys(manga)
+        return synchronized(editLock) {
+            val saved = presets()
+            val existing = saved.firstOrNull { it.name == trimmed }
+            if (existing != expected) {
+                return@synchronized existing?.let { SaveResult.Duplicate(it) } ?: SaveResult.Removed
+            }
+            val preset = ReaderPreset(trimmed, values)
+            val updated = assignments().toMutableMap()
+            keys.forEach { updated[it] = trimmed }
+            writeAndApply(saved.filterNot { it.name == trimmed } + preset, updated, values)
+            SaveResult.Saved
+        }
+    }
+
+    suspend fun select(manga: Manga, name: String?) {
+        val keys = listOf(keyOf(manga)) + confirmedVersionKeys(manga)
+        synchronized(editLock) {
+            val values = name?.let { selected -> presets().first { it.name == selected }.values }.orEmpty()
+            val updated = assignments().toMutableMap()
+            if (name == null) keys.forEach(updated::remove) else keys.forEach { updated[it] = name }
+            writeAndApply(null, updated, values)
+        }
+    }
+
+    private fun writeAndApply(list: List<ReaderPreset>?, assignment: Map<String, String>, values: Map<String, String>) {
+        val next = buildMap {
+            if (list != null) put(presetsPref.key(), Json.encodeToString(presetListSerializer, list))
+            put(assignmentsPref.key(), Json.encodeToString(assignmentSerializer, assignment))
+        }
+        val previous = next.keys.associateWith { preferenceStore.getString(it).get() }
+        try {
+            check(preferenceStore.commitStrings(next))
+            session.begin(values)
+        } catch (e: Exception) {
+            // begin() restores the live reader and pending snapshot when applying the values fails.
+            runCatching { check(preferenceStore.commitStrings(previous)) }.onFailure(e::addSuppressed)
+            throw e
+        }
+    }
+
+    fun saveAs(name: String, values: Map<String, String> = currentValues()): ReaderPreset = synchronized(editLock) {
+        val preset = ReaderPreset(name.trim(), values)
+        val updated = presets().filterNot { it.name == preset.name } + preset
+        check(presetsPref.commit(Json.encodeToString(presetListSerializer, updated)))
+        preset
     }
 
     fun delete(name: String) {
-        presetsPref.set(Json.encodeToString(presetListSerializer, presets().filterNot { it.name == name }))
-        val kept = assignments().filterValues { it != name }
-        assignmentsPref.set(Json.encodeToString(assignmentSerializer, kept))
+        synchronized(editLock) {
+            writeAndApply(presets().filterNot { it.name == name }, assignments().filterValues { it != name }, emptyMap())
+        }
     }
 
     /** The preset this series uses, found on the series itself or on one of its confirmed versions. */
@@ -171,10 +227,22 @@ class ReaderPresets(
      * stored on one version and the others only inherited it unless they had their own.)
      */
     suspend fun assign(manga: Manga, name: String?) {
-        val updated = assignments().toMutableMap()
         val keys = listOf(keyOf(manga)) + confirmedVersionKeys(manga)
-        if (name == null) keys.forEach(updated::remove) else keys.forEach { updated[it] = name }
-        assignmentsPref.set(Json.encodeToString(assignmentSerializer, updated))
+        synchronized(editLock) {
+            val updated = assignments().toMutableMap()
+            if (name == null) keys.forEach(updated::remove) else keys.forEach { updated[it] = name }
+            check(assignmentsPref.commit(Json.encodeToString(assignmentSerializer, updated)))
+        }
+    }
+
+    data class Selection(val name: String?, val otherVersions: Int)
+
+    /** The settings row needs both values from the same linked group. */
+    suspend fun selectionFor(manga: Manga): Selection {
+        val own = keyOf(manga)
+        val versions = confirmedVersionKeys(manga).toSet() - own
+        val stored = assignments()
+        return Selection(stored[own] ?: versions.firstNotNullOfOrNull { stored[it] }, versions.size)
     }
 
     /** How many other versions a preset choice here also applies to, shown under the preset row. */
@@ -200,7 +268,7 @@ class ReaderPresets(
     }
 
     /** Called only at the serialized route commit, before publishing the new viewer. */
-    fun applyValues(values: Map<String, String>) = session.begin(values)
+    fun applyValues(values: Map<String, String>) = synchronized(editLock) { session.begin(values) }
 
     /** Settings changes apply immediately; route construction uses valuesFor/applyValues instead. */
     suspend fun beginFor(manga: Manga) {
@@ -213,10 +281,15 @@ class ReaderPresets(
         }
     }
 
-    fun endSession() = session.end()
+    fun endSession() = synchronized(editLock) { session.end() }
 
     /** Puts back global settings left behind by a reader that was killed. */
-    fun restorePending() = session.restore()
+    fun restorePending() = synchronized(editLock) { session.restore() }
+
+    private companion object {
+        // Reader, settings and startup can each hold their own ReaderPresets instance.
+        val editLock = Any()
+    }
 
     private fun keyOf(manga: Manga) = "${manga.source}|${manga.url}"
 }

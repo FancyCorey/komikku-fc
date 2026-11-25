@@ -1587,6 +1587,40 @@ class RecordLocalTrackedChapterProgressTest {
         }
     }
 
+    @Test
+    fun guardedBatchReplaySkipsPeersWhenTrackingPropagationIsDisabled() = runTest {
+        val repository = mockk<LocalTrackerRepository>(relaxed = true)
+        val links = mockk<GetCrossSourceMangaLinks>()
+        val origin = manga(1L, "/origin")
+        val saved = work("saved", "Origin").copy(
+            lastChapterSource = origin.source,
+            lastChapterNumber = 12.0,
+            lastChapterUrl = "/origin/ch-12",
+            lastChapterLabel = "Chapter 12",
+            lastProgressAt = 20L,
+        )
+        coEvery { repository.getWorkIdBySourceUrl(origin.source, origin.url) } returns saved.id
+        coEvery { repository.getAllWorksAsFlow() } returns flowOf(listOf(saved))
+        coEvery { repository.getSources(saved.id) } returns listOf(source(saved.id, origin.source, origin.url, origin.title))
+        coEvery { repository.getSourceProgressForWork(saved.id) } returns emptyList()
+
+        val interactor = RecordLocalTrackedChapterProgress(
+            repository,
+            TrackPreferences(FakePreferenceStore()).also { it.autoInheritLocalProgress().set(true) },
+            getCrossSourceMangaLinks = links,
+            identityAuthorizationResolver = mockk(),
+            alternateSourceBridgeRepository = mockk(relaxed = true),
+            mangaRepository = mockk(relaxed = true),
+            chapterRepository = mockk(relaxed = true),
+        )
+        assertEquals(false, interactor.synchronizeForCurrentMembership(listOf(origin), allowCrossSource = false) { false })
+        coVerify(exactly = 0) { repository.getAllWorksAsFlow() }
+        assertEquals(true, interactor.synchronizeForCurrentMembership(listOf(origin), allowCrossSource = false) { true })
+        coVerify(exactly = 1) { repository.getAllWorksAsFlow() }
+        coVerify(exactly = 0) { links.awaitBySourceUrl(any(), any()) }
+        coVerify(exactly = 0) { repository.upsertSource(any()) }
+    }
+
     private fun manga(source: Long, url: String) = Manga.create().copy(id = source, source = source, url = url, ogTitle = url)
 
     private fun source(workId: String, source: Long, url: String, title: String) = LocalTrackedWorkSource(

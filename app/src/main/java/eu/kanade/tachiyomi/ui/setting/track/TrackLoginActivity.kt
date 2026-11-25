@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.setting.track
 
 import android.net.Uri
 import androidx.lifecycle.lifecycleScope
+import eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -56,19 +57,7 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
 
     // KMK --> v0.8.24: from Mihon; the state must match the one sent with the sign-in request
     private suspend fun handleMangaBaka(code: String?, state: String?) {
-        if (state == null) {
-            logcat(LogPriority.WARN) { "Did not receive state parameter from MangaBaka OAuth" }
-            return
-        }
-        if (code != null) {
-            if (!trackerManager.mangaBaka.verifyOAuthState(state)) {
-                logcat(LogPriority.WARN) { "Received wrong OAuth state back from MangaBaka" }
-                return
-            }
-            trackerManager.mangaBaka.login(code)
-        } else {
-            trackerManager.mangaBaka.logout()
-        }
+        completeMangaBakaSignIn(trackerManager.mangaBaka, code, state)
     }
     // KMK <--
 
@@ -87,4 +76,13 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
             trackerManager.shikimori.logout()
         }
     }
+}
+
+internal suspend fun completeMangaBakaSignIn(tracker: MangaBaka, code: String?, state: String?) {
+    if (state.isNullOrBlank() || !tracker.verifyOAuthState(state)) {
+        tracker.logcat(LogPriority.WARN) { "No matching MangaBaka sign-in request" }
+        return
+    }
+    // Cancelling browser sign-in leaves the existing account alone.
+    if (!code.isNullOrBlank()) tracker.login(code)
 }

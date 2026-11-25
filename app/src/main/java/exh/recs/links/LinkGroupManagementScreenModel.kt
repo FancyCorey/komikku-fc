@@ -14,6 +14,9 @@ import exh.util.GroupUndoOutcome
 import exh.util.GroupUndoService
 import exh.util.RatedLinkKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
@@ -94,6 +97,9 @@ class LinkGroupManagementScreenModel(
     },
 ) : StateScreenModel<LinkGroupManagementScreenModel.State>(State.Loading) {
     // KMK <--
+
+    private val mutablePendingEdits = MutableStateFlow(0)
+    val pendingEdits = mutablePendingEdits.asStateFlow()
 
     init {
         screenModelScope.launch { load() }
@@ -251,10 +257,16 @@ class LinkGroupManagementScreenModel(
     }
 
     /** Removes only the requested member; it never unlinks its former group peers. */
-    fun ungroupMember(source: Long, url: String, onResult: (LinkGroupMutationResult) -> Unit = {}) {
+    fun ungroupMember(
+        source: Long,
+        url: String,
+        expectedGroupId: String? = null,
+        onResult: (LinkGroupMutationResult) -> Unit = {},
+    ) {
         mutate(onResult) {
             val links = getCrossSourceMangaLinks.awaitAll()
             val member = links.singleOrNull { it.source == source && it.url == url } ?: return@mutate failed()
+            if (expectedGroupId != null && member.groupId != expectedGroupId) return@mutate failed()
             val primaries = getCrossSourceGroupPrimary.awaitAll()
             val primary = primaries.singleOrNull { it.groupId == member.groupId }
             val remaining = links.filter { it.groupId == member.groupId && (it.source != source || it.url != url) }
@@ -349,24 +361,27 @@ class LinkGroupManagementScreenModel(
      */
     fun setPrimaryVersion(groupId: String, source: Long, url: String, onResult: (LinkGroupMutationResult) -> Unit = {}) {
         mutate(onResult) {
-            val previous = getCrossSourceGroupPrimary.awaitByGroupId(groupId)
-            val entry = exh.util.GroupUndoRecorder.buildSetPrimaryEntry(
-                sourcePreferences.value,
-                groupId,
-                previous,
-                RatedLinkKey(source, url),
-            )
-            setCrossSourceGroupPrimary.value.await(groupId, source, url)
-            entry?.let(GroupUndoJournal::record)
-            LinkGroupMutationResult(true, entry?.id)
+            exh.recs.matching.GroupTrackingMembershipCoordinator.withMembershipLock {
+                if (getCrossSourceMangaLinks.awaitBySourceUrl(source, url)?.groupId != groupId) {
+                    return@withMembershipLock failed()
+                }
+                val previous = getCrossSourceGroupPrimary.awaitByGroupId(groupId)
+                val entry = exh.util.GroupUndoRecorder.buildSetPrimaryEntry(
+                    sourcePreferences.value,
+                    groupId,
+                    previous,
+                    RatedLinkKey(source, url),
+                )
+                setCrossSourceGroupPrimary.value.await(groupId, source, url)
+                entry?.let(GroupUndoJournal::record)
+                LinkGroupMutationResult(true, entry?.id)
+            }
         }
     }
 
     fun undo(entryId: String, onResult: (GroupUndoOutcome) -> Unit = {}) {
-        screenModelScope.launch {
-            val outcome = trackingLifecycle.value.undo(entryId, groupUndoService, groupConfirmations.value)
-            load()
-            onResult(outcome)
+        launchEdit(onResult) {
+            trackingLifecycle.value.undo(entryId, groupUndoService, groupConfirmations.value)
         }
     }
 
@@ -477,16 +492,27 @@ class LinkGroupManagementScreenModel(
         onResult: (LinkGroupMutationResult) -> Unit,
         action: suspend () -> LinkGroupMutationResult,
     ) {
-        screenModelScope.launch {
-            val result = try {
+        launchEdit(onResult) {
+            try {
                 action()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                LinkGroupMutationResult(succeeded = false)
+                failed()
             }
-            load()
-            onResult(result)
+        }
+    }
+
+    private fun <T> launchEdit(onResult: (T) -> Unit, action: suspend () -> T) {
+        mutablePendingEdits.update { it + 1 }
+        screenModelScope.launch {
+            try {
+                val result = action()
+                load()
+                onResult(result)
+            } finally {
+                mutablePendingEdits.update { it - 1 }
+            }
         }
     }
 

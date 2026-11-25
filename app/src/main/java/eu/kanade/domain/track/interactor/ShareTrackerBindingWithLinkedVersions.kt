@@ -28,20 +28,25 @@ class ShareTrackerBindingWithLinkedVersions(
 ) {
 
     suspend fun await(bound: Track) {
-        if (bound.remoteId <= 0L) return
         try {
-            if (!sourcePreferences().confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) return
-            val origin = getManga().await(bound.mangaId) ?: return
-            val siblingIds = confirmedTargets().await(origin).map { it.id }.filter { it != bound.mangaId }.distinct()
-            if (siblingIds.isEmpty()) return
-            val existing = getTracks().await(siblingIds)
-            val writer = insertTrack()
-            TrackerBindingSharePolicy.newBindings(bound, siblingIds, existing).forEach { writer.await(it) }
+            shareForGroupSetup(bound)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.WARN, e) { "KMK tracker: could not link the entry to other versions" }
         }
+    }
+
+    /** The retry owner needs database failures to leave this step pending. */
+    internal suspend fun shareForGroupSetup(bound: Track) {
+        if (bound.remoteId <= 0L) return
+        if (!sourcePreferences().confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) return
+        val origin = getManga().await(bound.mangaId) ?: return
+        val siblingIds = confirmedTargets().await(origin).map { it.id }.filter { it != bound.mangaId }.distinct()
+        if (siblingIds.isEmpty()) return
+        val existing = getTracks().await(siblingIds)
+        val writer = insertTrack()
+        TrackerBindingSharePolicy.newBindings(bound, siblingIds, existing).forEach { writer.await(it) }
     }
 }
 

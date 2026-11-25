@@ -3,19 +3,14 @@ package exh.recs.links
 // KMK --> v0.8.0
 import androidx.compose.runtime.Immutable
 import cafe.adriel.voyager.core.model.StateScreenModel
-import cafe.adriel.voyager.core.model.screenModelScope
 import exh.recs.loved.RatedMangaKey
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
-import tachiyomi.domain.taste.interactor.ClearCrossSourceGroupPrimary
-import tachiyomi.domain.taste.interactor.DeleteCrossSourceMangaLink
 import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.GetMangaTaste
-import tachiyomi.domain.taste.interactor.SetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
@@ -83,16 +78,10 @@ class LinkedVersionListScreenModel(
     private val getManga: GetManga = Injekt.get(),
     private val getMangaTaste: GetMangaTaste = Injekt.get(),
     private val sourceManager: SourceManager = Injekt.get(),
-    private val setCrossSourceGroupPrimary: SetCrossSourceGroupPrimary = Injekt.get(),
-    private val deleteCrossSourceMangaLink: DeleteCrossSourceMangaLink = Injekt.get(),
-    private val clearCrossSourceGroupPrimary: ClearCrossSourceGroupPrimary = Injekt.get(),
 ) : StateScreenModel<LinkedVersionListScreenModel.State>(State.Loading) {
 
-    init {
-        screenModelScope.launch { load() }
-    }
-
-    private suspend fun load() {
+    suspend fun load() {
+        if (mutableState.value is State.Error) mutableState.value = State.Loading
         try {
             val links = getCrossSourceMangaLinks.awaitByGroupId(groupId)
             if (links.isEmpty()) {
@@ -141,56 +130,6 @@ class LinkedVersionListScreenModel(
             throw e
         } catch (e: Exception) {
             mutableState.value = State.Error(e)
-        }
-    }
-
-    fun reload() {
-        screenModelScope.launch { load() }
-    }
-
-    fun setPrimary(key: RatedMangaKey) {
-        screenModelScope.launch {
-            try {
-                setCrossSourceGroupPrimary.await(groupId, key.source, key.url)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // load() below still runs and reflects whatever the actual persisted state is.
-            }
-            load()
-        }
-    }
-
-    fun removeFromGroup(key: RatedMangaKey) {
-        screenModelScope.launch {
-            try {
-                deleteCrossSourceMangaLink.awaitBySourceUrl(key.source, key.url)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // load() below still runs and reflects whatever the actual persisted state is.
-            }
-            load()
-        }
-    }
-
-    fun ungroup() {
-        screenModelScope.launch {
-            try {
-                deleteCrossSourceMangaLink.awaitByGroupId(groupId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // load() below still runs and reflects whatever the actual persisted state is.
-            }
-            try {
-                clearCrossSourceGroupPrimary.await(groupId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // load() below still runs and reflects whatever the actual persisted state is.
-            }
-            load()
         }
     }
 

@@ -14,23 +14,28 @@ import exh.util.NonUndoableEventJournal
 import exh.util.PackageOperationJournal
 import exh.util.PreferenceJournalActionType
 import exh.util.PreferenceUndoJournal
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import mihon.domain.extension.model.ExtensionStore
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -127,15 +132,16 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
         // action's success/failure/cancellation paths can be driven directly.
         clearRecommendationExposure: tachiyomi.domain.taste.interactor.ClearRecommendationExposure =
             mockk(relaxed = true),
+        getDisabledSources: GetDisabledRecommendationSources = mockk {
+            every { subscribe() } returns flowOf(emptyList())
+        },
+        setSourceEnabled: SetRecommendationSourceEnabled = mockk(relaxed = true),
     ): RecommendationsSettingsScreenModel {
         val sourceManager = mockk<SourceManager>(relaxed = true)
         every { sourceManager.getVisibleSources() } returns emptyList()
 
         val getTagTaste = mockk<GetTagTaste>(relaxed = true)
         every { getTagTaste.subscribeAll() } returns flowOf(emptyList())
-
-        val getDisabledSources = mockk<GetDisabledRecommendationSources>(relaxed = true)
-        every { getDisabledSources.subscribe() } returns flowOf(emptyList())
 
         val getSourceEvaluations = mockk<GetSourceEvaluations>(relaxed = true)
         every { getSourceEvaluations.subscribeAll() } returns flowOf(emptyList())
@@ -148,7 +154,7 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
             setTagTaste = mockk<SetTagTaste>(relaxed = true),
             clearTagTaste = mockk<ClearTagTaste>(relaxed = true),
             getDisabledSources = getDisabledSources,
-            setSourceEnabled = mockk<SetRecommendationSourceEnabled>(relaxed = true),
+            setSourceEnabled = setSourceEnabled,
             sourceManager = sourceManager,
             sourcePreferences = sourcePreferences,
             extensionManager = extensionManager,
@@ -160,6 +166,46 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
             getSourceEvaluations = getSourceEvaluations,
             clearRecommendationExposure = clearRecommendationExposure,
         )
+    }
+
+    @Test
+    fun `source toggle reports a failed write and confirms a retry only after persistence`() = runBlocking {
+        val sourceId = 42L
+        val disabledIds = MutableStateFlow<List<Long>>(emptyList())
+        val reader = mockk<GetDisabledRecommendationSources> {
+            every { subscribe() } returns disabledIds
+            coEvery { await() } answers { disabledIds.value }
+        }
+        val writer = mockk<SetRecommendationSourceEnabled>()
+        coEvery { writer.await(sourceId, false) } throws IllegalStateException("write rejected")
+        val model = buildModel(fakeExtensionManager(), getDisabledSources = reader, setSourceEnabled = writer)
+        withTimeout(5_000L) {
+            model.state.first { it.sourceSelectionReady }
+            val baseline = model.readForYouArrangement()
+            model.setSourceIncluded(sourceId, enabled = false)
+            val failed = model.state.first { sourceId in it.failedSourceSaveIds && it.savingSourceIds.isEmpty() }
+            assertFalse(sourceId in failed.disabledSourceIds)
+            assertEquals(baseline, model.readForYouArrangement())
+            assertTrue(PreferenceUndoJournal.snapshot().isEmpty())
+
+            val commit = CompletableDeferred<Unit>()
+            coEvery { writer.await(sourceId, false) } coAnswers {
+                commit.await()
+                disabledIds.value = listOf(sourceId)
+            }
+            model.setSourceIncluded(sourceId, enabled = false)
+            model.state.first { sourceId in it.savingSourceIds }
+            model.setSourceIncluded(sourceId, enabled = false)
+            assertFalse(sourceId in model.state.value.disabledSourceIds)
+            assertEquals(baseline, model.readForYouArrangement())
+
+            commit.complete(Unit)
+            val saved = model.state.first { sourceId in it.disabledSourceIds && it.savingSourceIds.isEmpty() }
+            assertFalse(sourceId in saved.failedSourceSaveIds)
+            assertEquals(setOf(sourceId), model.readForYouArrangement().excludedIds)
+            assertEquals(PreferenceJournalActionType.SOURCE_EXCLUSION, PreferenceUndoJournal.snapshot().single().actionType)
+            coVerify(exactly = 2) { writer.await(sourceId, false) }
+        }
     }
 
     private fun fakeExtensionManager(): ExtensionManager {

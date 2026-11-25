@@ -9,7 +9,7 @@ Open **Settings > Advanced** and, under **Developer tools**, turn on **Hide tech
 <p align="center"><img src="../visual-guide/v0.8.24/hide-names-setting.png" width="360" alt="Hide technical names in screenshots switch turned on"></p>
 <p align="center"><em>Settings, Advanced, Developer tools: Hide technical names in screenshots.</em></p>
 
-This changes supported screen labels and the suggested filename for For You source exports, not saved data or file contents. Manga titles, artwork, reader pages, ratings, history, account names, notifications, and Android controls are not hidden automatically. **The download queue can still show source names even with name hiding on.**
+This changes supported screen labels and the suggested filename for For You source exports, not saved data or file contents. Manga titles, artwork, reader pages, ratings, history, account names, notifications, and Android controls are not hidden automatically. In v0.8.25, download queue headings can still show a source name. In the v0.9.0 development build, these headings use the same neutral source labels.
 
 Before taking a screenshot, check the whole screen and cover or crop anything you do not want to share.
 

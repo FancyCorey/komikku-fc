@@ -57,6 +57,14 @@ class ConfirmedGroupJoinSynchronizer(
     private val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     // KMK v0.8.25: which confirmations grouping wrote, so removing or undoing the grouping can take them back
     private val confirmations: Lazy<GroupJoinConfirmations> = lazy { GroupJoinConfirmations() },
+    private val guardedProgressReplay: suspend (List<Manga>, suspend () -> Boolean) -> Boolean = { manga, current ->
+        val propagate = sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()
+        Injekt.get<RecordLocalTrackedChapterProgress>().synchronizeForCurrentMembership(
+            manga,
+            allowCrossSource = propagate,
+            isCurrentLocked = current,
+        )
+    },
 ) {
 
     /**
@@ -66,7 +74,29 @@ class ConfirmedGroupJoinSynchronizer(
     data class JoinOutcome(
         val sharingComplete: Boolean,
         val rejected: List<CrossSourceIdentityPair> = emptyList(),
+        val membershipChanged: Boolean = false,
     )
+
+    internal enum class JoinStep { CONFIRM, TRACKING, RATING, BINDINGS, PROGRESS, CHAPTERS }
+
+    internal class JoinProgress {
+        private val completed = mutableSetOf<JoinStep>()
+
+        suspend fun run(step: JoinStep, action: suspend () -> Boolean): Boolean {
+            if (step in completed) return true
+            return action().also { if (it) completed += step }
+        }
+    }
+
+    internal suspend fun resumeJoin(
+        groupId: String,
+        joined: Pair<Long, String>,
+        actionId: String,
+        progress: JoinProgress,
+        isCurrentLocked: suspend () -> Boolean,
+    ): JoinOutcome = synchronize(groupId, listOf(joined), actionId, true, progress, isCurrentLocked)
+
+    private class MembershipChanged : Exception()
 
     /** @return true when every step ran without error. */
     suspend fun onMembersJoined(groupId: String, joined: Collection<Pair<Long, String>>): Boolean =
@@ -85,17 +115,55 @@ class ConfirmedGroupJoinSynchronizer(
         joined: Collection<Pair<Long, String>>,
         actionId: String?,
         confirmGroup: Boolean,
+        progress: JoinProgress? = null,
+        isCurrentLocked: (suspend () -> Boolean)? = null,
     ): JoinOutcome {
         if (joined.isEmpty()) return JoinOutcome(true)
         var ok = true
         var rejected = emptyList<CrossSourceIdentityPair>()
+        suspend fun <T> checked(locked: Boolean = false, action: suspend () -> T): T {
+            val check = isCurrentLocked ?: return action()
+            if (locked) {
+                return GroupTrackingMembershipCoordinator.withMembershipLock {
+                    if (!check()) throw MembershipChanged()
+                    action()
+                }
+            }
+            GroupTrackingMembershipCoordinator.withMembershipLock {
+                if (!check()) throw MembershipChanged()
+            }
+            return action()
+        }
+
+        suspend fun checkpoint(name: JoinStep, action: suspend () -> Boolean): Boolean =
+            progress?.run(name, action) ?: action()
+
+        suspend fun replay(manga: List<Manga>) {
+            if (isCurrentLocked == null) {
+                progressReplay(manga)
+            } else {
+                val targets = if (sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
+                    manga
+                } else {
+                    manga.filter { (it.source to it.url) in joined }
+                }
+                if (!guardedProgressReplay(targets, isCurrentLocked)) throw MembershipChanged()
+            }
+        }
+
         try {
-            val members = getCrossSourceMangaLinks.awaitByGroupId(groupId)
+            val members = checked(locked = true) { getCrossSourceMangaLinks.awaitByGroupId(groupId) }
             val joinedKeys = joined.toSet()
             if (confirmGroup) {
-                val confirmed = confirmMembers(members, actionId)
-                rejected = confirmed.second
-                if (!confirmed.first || rejected.isNotEmpty()) return JoinOutcome(false, rejected)
+                val confirmed = checkpoint(JoinStep.CONFIRM) {
+                    checked(locked = true) {
+                        confirmMembers(members, actionId).let { (complete, refused) ->
+                            rejected = refused
+                            complete && refused.isEmpty()
+                        }
+                    }
+                }
+                if (!confirmed) return JoinOutcome(false, rejected)
             } else {
                 val keys = members.map { it.recordKey() }
                 val receivers = joinedKeys.map { CrossSourceRecordKey(it.first, it.second) }
@@ -112,47 +180,75 @@ class ConfirmedGroupJoinSynchronizer(
             val allManga = members.mapNotNull { it.toManga() }
             val sharingMembers = members
 
-            ok = step {
-                localTrackingPropagator.propagateIfAnyTracked(
-                    allManga,
-                    enabled = sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get(),
-                )
+            ok = checkpoint(JoinStep.TRACKING) {
+                checked {
+                    step {
+                        val enabled = sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()
+                        if (isCurrentLocked == null) {
+                            localTrackingPropagator.propagateIfAnyTracked(allManga, enabled)
+                        } else {
+                            localTrackingPropagator.propagateIfAnyTracked(allManga, enabled) {
+                                if (!isCurrentLocked()) throw MembershipChanged()
+                            }
+                        }
+                    }
+                }
             } && ok
-            // The rating is a local database write, so it comes straight after tracking and is never behind a network wait.
-            ok = step {
-                allManga
-                    .filter { (it.source to it.url) in joinedKeys }
-                    .forEach { ratingActions.applyGroupRatingToJoinedMember(sharingMembers, it) }
+            // The rating write is local and must use the group the user approved.
+            ok = checkpoint(JoinStep.RATING) {
+                checked(locked = true) {
+                    step {
+                        allManga
+                            .filter { (it.source to it.url) in joinedKeys }
+                            .forEach { ratingActions.applyGroupRatingToJoinedMember(sharingMembers, it) }
+                    }
+                }
             } && ok
-            ok = step {
-                for (track in getTracks.await(anchor.id)) shareTrackerBinding.await(track)
+            ok = checkpoint(JoinStep.BINDINGS) {
+                checked(locked = true) {
+                    step {
+                        for (track in getTracks.await(anchor.id)) {
+                            if (progress == null) shareTrackerBinding.await(track) else shareTrackerBinding.shareForGroupSetup(track)
+                        }
+                    }
+                }
             } && ok
-            // give every version that already has chapters the group's chapter progress right now
-            ok = step { progressReplay(allManga) } && ok
+            ok = checkpoint(JoinStep.PROGRESS) {
+                step { replay(allManga) }
+            } && ok
 
-            // A version that was never opened has no chapter list, so there is nothing to attach the group's chapter to.
-            // Loading it needs the source, so it happens in the background and the chapter appears when it is done.
-            val needChapters = allManga.filter { (it.source to it.url) in joinedKeys && chapterCount(it) == 0 }
-            if (needChapters.isNotEmpty()) {
-                backgroundScope.launch {
+            // Download missing chapter lists without holding the membership lock.
+            checkpoint(JoinStep.CHAPTERS) {
+                val needChapters = checked {
+                    allManga.filter { (it.source to it.url) in joinedKeys && chapterCount(it) == 0 }
+                }
+                if (needChapters.isNotEmpty()) backgroundScope.launch {
                     try {
                         needChapters.forEach { manga ->
                             try {
-                                fetchChapters(manga)
+                                checked { fetchChapters(manga) }
                             } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: MembershipChanged) {
                                 throw e
                             } catch (e: Exception) {
                                 logcat(LogPriority.WARN, e) { "KMK group: could not load the chapters of a new group member" }
                             }
                         }
-                        progressReplay(allManga)
+                        replay(allManga)
                     } catch (e: CancellationException) {
                         throw e
+                    } catch (_: MembershipChanged) {
+                        // The saved join no longer owns this replay.
                     } catch (e: Exception) {
                         logcat(LogPriority.WARN, e) { "KMK group: could not apply progress after loading chapters" }
                     }
                 }
+                true
             }
+            checked { Unit }
+        } catch (_: MembershipChanged) {
+            return JoinOutcome(false, membershipChanged = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -187,6 +283,8 @@ class ConfirmedGroupJoinSynchronizer(
     private suspend fun step(block: suspend () -> Unit): Boolean = try {
         block()
         true
+    } catch (e: MembershipChanged) {
+        throw e
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

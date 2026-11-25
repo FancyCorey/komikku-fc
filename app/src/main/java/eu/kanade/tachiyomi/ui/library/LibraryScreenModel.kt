@@ -23,8 +23,10 @@ import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.presentation.components.SEARCH_DEBOUNCE_MILLIS
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import eu.kanade.presentation.manga.DownloadAction
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
+import eu.kanade.tachiyomi.data.download.DownloadEnqueueResult
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.track.TrackStatus
@@ -39,6 +41,7 @@ import eu.kanade.tachiyomi.source.online.all.MergedSource
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
+import eu.kanade.tachiyomi.util.system.toast
 import exh.favorites.FavoritesSyncHelper
 import exh.log.xLogE
 import exh.md.utils.FollowStatus
@@ -94,6 +97,7 @@ import tachiyomi.core.common.util.lang.compareToWithCollator
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.category.model.Category
@@ -912,70 +916,70 @@ class LibraryScreenModel(
      */
     fun performDownloadAction(action: DownloadAction) {
         when (action) {
-            DownloadAction.NEXT_1_CHAPTER -> downloadNextChapters(1)
-            DownloadAction.NEXT_5_CHAPTERS -> downloadNextChapters(5)
-            DownloadAction.NEXT_10_CHAPTERS -> downloadNextChapters(10)
-            DownloadAction.NEXT_25_CHAPTERS -> downloadNextChapters(25)
-            DownloadAction.UNREAD_CHAPTERS -> downloadNextChapters(null)
-            DownloadAction.BOOKMARKED_CHAPTERS -> downloadBookmarkedChapters()
+            DownloadAction.NEXT_1_CHAPTER -> downloadSelectedChapters(1)
+            DownloadAction.NEXT_5_CHAPTERS -> downloadSelectedChapters(5)
+            DownloadAction.NEXT_10_CHAPTERS -> downloadSelectedChapters(10)
+            DownloadAction.NEXT_25_CHAPTERS -> downloadSelectedChapters(25)
+            DownloadAction.UNREAD_CHAPTERS -> downloadSelectedChapters()
+            DownloadAction.BOOKMARKED_CHAPTERS -> downloadSelectedChapters(bookmarked = true)
             // KMK v0.9.0: only offered on the manga screen
             DownloadAction.FROM_ONE_SCANLATOR -> Unit
         }
         clearSelection()
     }
 
-    private fun downloadNextChapters(amount: Int?) {
+    private fun downloadSelectedChapters(amount: Int? = null, bookmarked: Boolean = false) {
         val mangas = state.value.selectedManga
+        if (mangas.isEmpty()) return
         screenModelScope.launchNonCancellable {
-            mangas.forEach { manga ->
-                // SY -->
-                if (manga.source == MERGED_SOURCE_ID) {
-                    val mergedMangas = getMergedMangaById.await(manga.id)
-                        .associateBy { it.id }
+            var admission = DownloadEnqueueResult()
+            var skippedPresent = false
+            var skippedByOneCopy = false
+            for (manga in mangas) {
+                val matching = if (bookmarked) {
+                    getBookmarkedChaptersByMangaId.await(manga.id)
+                } else {
                     getNextChapters.await(manga.id)
-                        .let { if (amount != null) it.take(amount) else it }
-                        .groupBy { it.mangaId }
-                        .forEach ab@{ (mangaId, chapters) ->
-                            val mergedManga = mergedMangas[mangaId] ?: return@ab
-                            val downloadChapters = chapters.fastFilterNot { chapter ->
-                                downloadManager.queueState.value.fastAny { chapter.id == it.chapter.id } ||
-                                    downloadManager.isChapterDownloaded(
-                                        chapter.name,
-                                        chapter.scanlator,
-                                        chapter.url,
-                                        mergedManga.ogTitle,
-                                        mergedManga.source,
-                                    )
-                            }
-
-                            downloadManager.downloadChapters(mergedManga, downloadChapters)
+                }
+                if (manga.source == MERGED_SOURCE_ID) {
+                    val mergedMangas = getMergedMangaById.await(manga.id).associateBy { it.id }
+                    val limited = if (amount != null) matching.take(amount) else matching
+                    for ((mangaId, chapters) in limited.groupBy { it.mangaId }) {
+                        val mergedManga = mergedMangas[mangaId]
+                        if (mergedManga == null) {
+                            admission += DownloadEnqueueResult(requested = chapters.size, unavailable = chapters.size)
+                            continue
                         }
-
-                    return@forEach
+                        val candidates = chaptersNotPresent(mergedManga, chapters)
+                        skippedPresent = skippedPresent || candidates.size < chapters.size
+                        admission += downloadManager.enqueueChapters(mergedManga, candidates)
+                    }
+                    continue
                 }
 
-                // SY <--
-                val chapters = getNextChapters.await(manga.id)
-                    .fastFilterNot { chapter ->
-                        downloadManager.getQueuedDownloadOrNull(chapter.id) != null ||
-                            downloadManager.isChapterDownloaded(
-                                chapter.name,
-                                chapter.scanlator,
-                                chapter.url,
-                                // SY -->
-                                manga.ogTitle,
-                                // SY <--
-                                manga.source,
-                            )
-                    }
-                    // KMK v0.9.0: with several scanlators, each chapter number once (Settings > Downloads)
-                    .let { candidates -> oneCopyPerNumber(manga, candidates) }
-                    .let { if (amount != null) it.take(amount) else it }
-
-                downloadManager.downloadChapters(manga, chapters)
+                val candidates = chaptersNotPresent(manga, matching)
+                skippedPresent = skippedPresent || candidates.size < matching.size
+                val selected = if (bookmarked) candidates else oneCopyPerNumber(manga, candidates)
+                skippedByOneCopy = skippedByOneCopy || selected.size < candidates.size
+                val limited = if (amount != null) selected.take(amount) else selected
+                admission += downloadManager.enqueueChapters(manga, limited)
             }
+
+            val emptyMessage = when {
+                skippedByOneCopy -> R.string.kmk_enqueue_one_copy_empty
+                skippedPresent -> R.string.kmk_enqueue_duplicate_empty
+                else -> R.string.kmk_enqueue_selection_empty
+            }
+            val context = preferences.context
+            withUIContext { context.toast(admission.enqueueMessage(context, emptyMessage)) }
         }
     }
+
+    private fun chaptersNotPresent(manga: Manga, chapters: List<Chapter>): List<Chapter> =
+        chapters.fastFilterNot { chapter ->
+            downloadManager.getQueuedDownloadOrNull(chapter.id) != null ||
+                downloadManager.isChapterDownloaded(chapter.name, chapter.scanlator, chapter.url, manga.ogTitle, manga.source)
+        }
 
     // KMK v0.9.0 -->
     private suspend fun oneCopyPerNumber(
@@ -1003,54 +1007,6 @@ class LibraryScreenModel(
         }
     }
     // KMK <--
-
-    private fun downloadBookmarkedChapters() {
-        val mangas = state.value.selectedManga
-        screenModelScope.launchNonCancellable {
-            mangas.forEach { manga ->
-                // SY -->
-                if (manga.source == MERGED_SOURCE_ID) {
-                    val mergedMangas = getMergedMangaById.await(manga.id)
-                        .associateBy { it.id }
-                    getBookmarkedChaptersByMangaId.await(manga.id)
-                        .groupBy { it.mangaId }
-                        .forEach ab@{ (mangaId, chapters) ->
-                            val mergedManga = mergedMangas[mangaId] ?: return@ab
-                            val downloadChapters = chapters.fastFilterNot { chapter ->
-                                downloadManager.queueState.value.fastAny { chapter.id == it.chapter.id } ||
-                                    downloadManager.isChapterDownloaded(
-                                        chapter.name,
-                                        chapter.scanlator,
-                                        chapter.url,
-                                        mergedManga.ogTitle,
-                                        mergedManga.source,
-                                    )
-                            }
-
-                            downloadManager.downloadChapters(mergedManga, downloadChapters)
-                        }
-
-                    return@forEach
-                }
-                // SY <--
-
-                val chapters = getBookmarkedChaptersByMangaId.await(manga.id)
-                    .fastFilterNot { chapter ->
-                        downloadManager.getQueuedDownloadOrNull(chapter.id) != null ||
-                            downloadManager.isChapterDownloaded(
-                                chapter.name,
-                                chapter.scanlator,
-                                chapter.url,
-                                // SY -->
-                                manga.ogTitle,
-                                // SY <--
-                                manga.source,
-                            )
-                    }
-                downloadManager.downloadChapters(manga, chapters)
-            }
-        }
-    }
 
     // SY -->
     fun cleanTitles() {

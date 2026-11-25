@@ -28,7 +28,6 @@ import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.tracker.model.LocalTrackedWork
-import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 
 class TrackLocallyGroupsTest {
@@ -194,20 +193,54 @@ class TrackLocallyGroupsTest {
         val undo: GroupUndoService,
         val confirmations: GroupJoinConfirmations,
         val tracker: LocalTrackerRepository,
+        val replaceMembers: (List<CrossSourceMangaLink>) -> Unit,
     )
 
     private fun join(links: List<CrossSourceMangaLink>): JoinFixture {
+        var current = links
         val reader = mockk<GetCrossSourceMangaLinks>()
-        coEvery { reader.awaitAll() } returns links
+        coEvery { reader.awaitAll() } answers { current }
+        coEvery { reader.awaitByGroupId(any()) } answers { current.filter { it.groupId == firstArg<String>() } }
         val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        coEvery { restore.await(any(), any(), any(), any()) } answers {
+            current = current + firstArg<List<CrossSourceMangaLink>>()
+        }
         val tracker = mockk<LocalTrackerRepository>(relaxed = true)
         val synchronizer = mockk<ConfirmedGroupJoinSynchronizer>()
         coEvery { synchronizer.join(any(), any(), any()) } returns ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
         val undo = mockk<GroupUndoService>()
         coEvery { undo.undo(any()) } returns GroupUndoOutcome(GroupUndoResult.RESTORED, GroupJournalActionType.ADD_MEMBER)
         val confirmations = mockk<GroupJoinConfirmations>(relaxed = true)
+        coEvery { confirmations.rejectedAmong(any(), any()) } returns emptyList()
         val action = GroupJoinAction(reader, restore, tracker, lazy { synchronizer }, lazy { undo }, lazy { confirmations }) { 42L }
-        return JoinFixture(action, restore, synchronizer, undo, confirmations, tracker)
+        return JoinFixture(action, restore, synchronizer, undo, confirmations, tracker) { current = it }
+    }
+
+    @Test
+    fun retryUsesSavedMembershipAndOriginalUndoId() = runTest {
+        val f = join(listOf(link("g1", 1L, "/a", "Hero")))
+        val saved = f.action.save(manga(9L, "/x", "Hero"), "g1") as GroupJoinResult.Saved
+        coEvery { f.synchronizer.resumeJoin("g1", 9L to "/x", saved.entryId, saved.sharing, any()) } returnsMany
+            listOf(ConfirmedGroupJoinSynchronizer.JoinOutcome(false), ConfirmedGroupJoinSynchronizer.JoinOutcome(true))
+
+        assertEquals(GroupJoinResult.Added(saved.entryId, false), f.action.resume(saved))
+        assertEquals(GroupJoinResult.Added(saved.entryId, true), f.action.resume(saved))
+        assertEquals(saved.entryId, GroupUndoJournal.snapshot().single().id)
+        coVerify(exactly = 1) { f.restore.await(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { f.synchronizer.join(any(), any(), any()) }
+    }
+
+    @Test
+    fun retryRefusesMovedAndRejoinedRows() = runTest {
+        val original = link("g1", 1L, "/a", "Hero")
+        val f = join(listOf(original))
+        val saved = f.action.save(manga(9L, "/x", "Hero"), "g1") as GroupJoinResult.Saved
+        f.replaceMembers(listOf(original, saved.link.copy(groupId = "g2")))
+        assertEquals(GroupJoinResult.Unavailable, f.action.resume(saved))
+        f.replaceMembers(listOf(original, saved.link.copy(createdAt = 43L, updatedAt = 43L)))
+        assertEquals(GroupJoinResult.Unavailable, f.action.resume(saved))
+        coVerify(exactly = 0) { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { f.restore.await(any(), any(), any(), any()) }
     }
 
     @Test

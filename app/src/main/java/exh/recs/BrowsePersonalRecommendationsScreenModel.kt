@@ -47,6 +47,7 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -658,19 +659,38 @@ class BrowsePersonalRecommendationsScreenModel(
             // Reserve the generation before launching work. A cancelled older load can otherwise
             // reach its late state reset after this request and steal the active-generation slot.
             val refreshGeneration = mutableState.updateAndGet {
-                it.copy(resultGeneration = it.resultGeneration + 1)
+                it.withoutLoadingRows().copy(
+                    resultGeneration = it.resultGeneration + 1,
+                    isLoading = true,
+                    loadFailed = false,
+                    isOffline = false,
+                    profileIsEmpty = false,
+                )
             }.resultGeneration
             naturalObservation.generationStart(refreshGeneration)
             activeRefreshGeneration.updateAndGet { currentGeneration ->
                 RecommendationRefreshGenerationPolicy.activate(currentGeneration, refreshGeneration)
             }
             loadJob = screenModelScope.launch(loadDispatcher ?: kotlin.coroutines.EmptyCoroutineContext) {
-                load(
-                    forceRefresh = forceRefresh,
-                    retrySourceIds = retrySourceIds,
-                    refreshGeneration = refreshGeneration,
-                )
+                try {
+                    load(
+                        forceRefresh = forceRefresh,
+                        retrySourceIds = retrySourceIds,
+                        refreshGeneration = refreshGeneration,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    failLoad(refreshGeneration)
+                }
             }
+        }
+    }
+
+    private fun failLoad(refreshGeneration: Long) {
+        mutableState.update { state ->
+            if (state.resultGeneration != refreshGeneration) return@update state
+            state.withoutLoadingRows().copy(isLoading = false, loadFailed = true)
         }
     }
 
@@ -766,22 +786,12 @@ class BrowsePersonalRecommendationsScreenModel(
         )
         ForYouRefreshTelemetry.begin(fixtureMode, refreshGeneration)
         ForYouStartupTrace.mark("load_start")
-        // KMK --> v0.7.25: reset offline state when starting a new load
-        mutableState.update {
-            if (it.resultGeneration != refreshGeneration) return@update it
-            it.copy(
-                isLoading = retryOnly == null,
-                profileIsEmpty = false,
-                isOffline = false,
-            )
-        }
-
         if (!ForYouDebugFixture.usesFixtureInputs(fixtureMode) && !isOnline()) {
             mutableState.update {
                 if (it.resultGeneration != refreshGeneration) {
                     it
                 } else {
-                    State(isLoading = false, isOffline = true, resultGeneration = refreshGeneration)
+                    it.copy(isLoading = false, isOffline = true)
                 }
             }
             return
@@ -1003,66 +1013,6 @@ class BrowsePersonalRecommendationsScreenModel(
         val visibility = sourcePreferences.recommendationRatedMangaVisibility().get()
         val fallbackQuery = topTags.take(3).joinToString(" ")
 
-        // Reset UI state — sources will be added in batches
-        //
-        // KMK F2-03 atomicity correction (2026-08-27): an independent review correctly found that
-        // capturing refreshGeneration via a SEPARATE `mutableState.value.resultGeneration` read
-        // AFTER this update() call was not atomic with the increment itself -- two overlapping
-        // refresh() invocations could both finish their own update() (each correctly incrementing
-        // resultGeneration by exactly 1 from whatever it currently was) and then both read the SAME
-        // final `.value` afterward if a second update() from the other invocation landed between the
-        // first invocation's update() and its OWN subsequent `.value` read. That would hand both
-        // refreshes the identical generation number, defeating the entire point of a per-refresh
-        // generation ("capture a unique immutable generation for each load invocation"). `update {}`'s
-        // own increment (`it.resultGeneration + 1`) is internally atomic (a compareAndSet retry loop),
-        // but the OLD code's separate `.value` read after it was not part of that same atomic step.
-        // `updateAndGet {}` returns the POST-update state from the SAME atomic operation that performed
-        // the update, so the generation captured below is guaranteed to be the exact one THIS
-        // invocation's update produced, even under real concurrent overlapping refresh() calls.
-        mutableState.update {
-            if (it.resultGeneration != refreshGeneration) return@update it
-            if (retryOnly == null) {
-                it.copy(
-                    items = persistentMapOf(),
-                    sourceOrder = persistentListOf(),
-                    combinedResult = null,
-                    combinedDetailResult = null,
-                    sourceStatuses = persistentMapOf(),
-                    searchContexts = persistentMapOf(),
-                    // Keep the full-refresh loading state active until the asynchronous source
-                    // batches below have reached their terminal boundary. Clearing it here lets
-                    // the renderer present an empty/non-loading surface while the first batch is
-                    // still in flight.
-                    isLoading = true,
-                    profileIsEmpty = false,
-                    // A new generation invalidates the Tab's exposure-recording effect for the
-                    // previous refresh.
-                    resultGeneration = refreshGeneration,
-                    focusAliasMap = focusAliasMap,
-                    focusKnownGroups = focusKnownGroups,
-                    // KMK v0.8.24
-                    focusPreferredGroups = FocusPickerLayout.preferredGroups(scoringProfile, focusAliasMap),
-                )
-            } else {
-                it.copy(
-                    items = it.items.mutate { map ->
-                        map.entries
-                            .filter { (source, result) -> source.id in retryOnly && result is PersonalRecommendationResult.Error }
-                            .forEach { (source, _) -> map[source] = PersonalRecommendationResult.Loading }
-                    },
-                    combinedResult = retryCombined?.first,
-                    combinedDetailResult = retryCombined?.second,
-                    sourceStatuses = it.sourceStatuses.mutate { map -> retryOnly.forEach(map::remove) },
-                    isLoading = false,
-                    profileIsEmpty = false,
-                    resultGeneration = refreshGeneration,
-                    focusAliasMap = focusAliasMap,
-                    focusKnownGroups = focusKnownGroups,
-                    // KMK v0.8.24
-                    focusPreferredGroups = FocusPickerLayout.preferredGroups(scoringProfile, focusAliasMap),
-                )
-            }
-        }
         // KMK F2-03 corrective slice B: reuses the request-reserved resultGeneration (rather than
         // inventing a second, parallel counter) as SourceGenreCatalogCache's own per-source staleness
         // generation -- it is already the exact "monotonically increasing, fixed for this whole
@@ -1113,7 +1063,14 @@ class BrowsePersonalRecommendationsScreenModel(
         synchronized(loadLaunchLock) {
             if (!loadContext.isActive || activeRefreshGeneration.get() != refreshGeneration) return
             searchJob?.cancel()
-            searchJob = screenModelScope.launch(effectiveSearchDispatcher) {
+            val handleSearchFailure = CoroutineExceptionHandler { _, error ->
+                if (error is Exception) {
+                    failLoad(refreshGeneration)
+                } else {
+                    throw error
+                }
+            }
+            searchJob = screenModelScope.launch(effectiveSearchDispatcher + handleSearchFailure) {
                 val allStatuses = mutableMapOf<Long, RecommendationSourceRunStatus>()
                 var usefulCount = 0
                 val refreshFocus = activeFocusCriteria.value
@@ -1165,6 +1122,33 @@ class BrowsePersonalRecommendationsScreenModel(
                 } else {
                     MAX_VISIBLE_SOURCE_ROWS
                 }
+                // Finish setup before replacing previous rows. Only a worker that starts can
+                // publish Loading, and a retry drops failed rows that are now ineligible.
+                val scheduledIds = candidateSources.mapTo(HashSet()) { it.id }
+                currentCoroutineContext().ensureActive()
+                mutableState.update { state ->
+                    if (state.resultGeneration != refreshGeneration) return@update state
+                    val base = if (retryOnly == null) {
+                        state.copy(
+                            items = persistentMapOf(),
+                            sourceOrder = persistentListOf(),
+                            combinedResult = null,
+                            combinedDetailResult = null,
+                            sourceStatuses = persistentMapOf(),
+                            searchContexts = persistentMapOf(),
+                        )
+                    } else {
+                        state.withoutSourceRows(retryOnly - scheduledIds).copy(
+                            combinedResult = retryCombined?.first,
+                            combinedDetailResult = retryCombined?.second,
+                        )
+                    }
+                    base.copy(
+                        focusAliasMap = focusAliasMap,
+                        focusKnownGroups = focusKnownGroups,
+                        focusPreferredGroups = FocusPickerLayout.preferredGroups(scoringProfile, focusAliasMap),
+                    )
+                }
                 val workers = candidateSources.map { source ->
                     launch {
                         slots.withPermit {
@@ -1173,6 +1157,7 @@ class BrowsePersonalRecommendationsScreenModel(
                             // Register this source in the UI as Loading when its search actually starts
                             val initialContext = RecommendationSearchContext(fallbackQuery, topTags)
                             mutableState.update { state ->
+                                if (state.resultGeneration != refreshGeneration) return@update state
                                 state.copy(
                                     items = state.items.mutate { map ->
                                         map.keys.filter { it.id == source.id }.forEach { map.remove(it) }
@@ -1302,7 +1287,8 @@ class BrowsePersonalRecommendationsScreenModel(
                     allStatuses.clear()
                     allStatuses.putAll(adjusted)
                     mutableState.update { state ->
-                        state.copy(sourceStatuses = adjusted.toPersistentMap())
+                        if (state.resultGeneration != refreshGeneration) return@update state
+                        state.copy(sourceStatuses = state.sourceStatuses.mutate { it.putAll(adjusted) })
                     }
 
                     // KMK v0.8.14-fix1: persist a read-only preview snapshot for Recommendation Settings'
@@ -4196,6 +4182,7 @@ class BrowsePersonalRecommendationsScreenModel(
         // KMK v0.8.24: results of "Check source" on failing rows, by source id
         val sourceChecks: PersistentMap<Long, ForYouSourceFailurePolicy.Check> = persistentMapOf(),
         val isLoading: Boolean = true,
+        val loadFailed: Boolean = false,
         val profileIsEmpty: Boolean = false,
         // KMK --> v0.7.25: true when device has no internet at load time
         val isOffline: Boolean = false,
@@ -4217,6 +4204,19 @@ class BrowsePersonalRecommendationsScreenModel(
         // KMK v0.8.24: the user's strongest liked tags, listed first in Focus
         val focusPreferredGroups: Set<String> = emptySet(),
     ) {
+        internal fun withoutLoadingRows(): State =
+            withoutSourceRows(items.filterValues { it is PersonalRecommendationResult.Loading }.keys.mapTo(HashSet()) { it.id })
+
+        internal fun withoutSourceRows(sourceIds: Set<Long>): State {
+            if (sourceIds.isEmpty()) return this
+            return copy(
+                items = items.mutate { rows -> rows.keys.filter { it.id in sourceIds }.forEach(rows::remove) },
+                sourceOrder = sourceOrder.filterNot { it.id in sourceIds }.toPersistentList(),
+                sourceStatuses = sourceStatuses.mutate { statuses -> sourceIds.forEach(statuses::remove) },
+                searchContexts = searchContexts.mutate { contexts -> sourceIds.forEach(contexts::remove) },
+            )
+        }
+
         val progress: Int = items.count { it.value !is PersonalRecommendationResult.Loading }
         val total: Int = items.size
 

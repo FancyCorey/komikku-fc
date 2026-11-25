@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="kmk_for_you_source_failure_summary">
+        <item quantity="one">No titles loaded. %d source failed.</item>
+        <item quantity="other">No titles loaded. %d sources failed.</item>
+    </plurals>
+    <string name="kmk_for_you_retry_failed_sources">Retry failed sources</string>
+    <string name="kmk_for_you_load_failed">For You couldn’t finish loading. Try again.</string>
+    <string name="kmk_for_you_source_selection_load_failed">Couldn’t read your source choices.</string>
+    <string name="kmk_for_you_source_saving">Saving source changes…</string>
+    <string name="kmk_for_you_source_save_failed">Couldn’t save this change. Try the switch again.</string>
+</resources>

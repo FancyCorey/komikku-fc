@@ -1,6 +1,8 @@
 package eu.kanade.presentation.reader.settings
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
@@ -16,10 +18,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
+import eu.kanade.tachiyomi.util.system.toast
+import exh.reader.presets.ReaderPreset
+import exh.reader.presets.ReaderPresets
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.SettingsChipRow
@@ -38,55 +48,123 @@ import tachiyomi.presentation.core.i18n.stringResource
 internal fun ReaderPresetSection(screenModel: ReaderSettingsScreenModel) {
     val manga by screenModel.mangaFlow.collectAsState()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val failure = stringResource(KMR.strings.reader_preset_save_failed)
+    val success = stringResource(KMR.strings.reader_preset_saved)
+    var saving by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
     val presets = remember(version) { screenModel.presets.presets() }
-    var assigned by remember { mutableStateOf<String?>(null) }
-    var naming by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
+    var selection by remember(manga) { mutableStateOf<ReaderPresets.Selection?>(null) }
+    var loadFailed by remember(manga) { mutableStateOf(false) }
+    val assigned = selection?.name
+    var naming by rememberSaveable { mutableStateOf(false) }
+    var newName by rememberSaveable { mutableStateOf("") }
+    var replacement by remember { mutableStateOf<ReaderPreset?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var linkedVersions by remember { mutableIntStateOf(0) }
+    val linkedVersions = selection?.otherVersions ?: 0
 
     LaunchedEffect(manga, version) {
-        assigned = manga?.let { screenModel.presets.presetNameFor(it) }
-        linkedVersions = manga?.let { screenModel.presets.linkedVersionCount(it) } ?: 0
+        loadFailed = false
+        val current = manga ?: return@LaunchedEffect
+        try {
+            selection = withContext(Dispatchers.IO) { screenModel.presets.selectionFor(current) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            selection = null
+            loadFailed = true
+        }
+    }
+
+    fun edit(action: suspend () -> Unit) {
+        if (saving) return
+        saving = true
+        scope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                context.toast(failure)
+            } finally {
+                saving = false
+            }
+        }
     }
 
     fun use(name: String?) {
         val current = manga ?: return
-        scope.launch {
-            screenModel.presets.endSession()
-            screenModel.presets.assign(current, name)
-            screenModel.presets.beginFor(current)
+        edit {
+            withContext(Dispatchers.IO) { screenModel.presets.select(current, name) }
             version++
         }
     }
 
+    fun save(expected: ReaderPreset? = null) {
+        val current = manga ?: return
+        val name = newName
+        val values = screenModel.presets.currentValues()
+        edit {
+            val result = withContext(Dispatchers.IO) { screenModel.presets.saveAndAssign(current, name, values, expected) }
+            when (result) {
+                ReaderPresets.SaveResult.Saved -> {
+                    naming = false
+                    replacement = null
+                    version++
+                    context.toast(success)
+                }
+                is ReaderPresets.SaveResult.Duplicate -> replacement = result.existing
+                ReaderPresets.SaveResult.Removed -> {
+                    replacement = null
+                    context.toast(failure)
+                }
+            }
+        }
+    }
+
+    if (loadFailed) {
+        TextButton(onClick = { version++ }) {
+            Text(stringResource(KMR.strings.reader_presets_load_retry))
+        }
+        return
+    }
+
     SettingsChipRow(KMR.strings.reader_presets_label) {
         FilterChip(
-            selected = assigned == null,
+            selected = selection != null && assigned == null,
+            enabled = selection != null && !saving,
             onClick = { use(null) },
             label = { Text(stringResource(KMR.strings.reader_presets_none)) },
         )
         presets.forEach { preset ->
             FilterChip(
                 selected = assigned == preset.name,
+                enabled = selection != null && !saving,
                 onClick = { use(preset.name) },
                 label = { Text(preset.name) },
             )
         }
         AssistChip(
-            onClick = { naming = true },
+            enabled = selection != null && !saving,
+            onClick = {
+                newName = ""
+                naming = true
+            },
             label = { Text(stringResource(KMR.strings.reader_presets_save_chip)) },
         )
         assigned?.let { name ->
             AssistChip(
+                enabled = selection != null && !saving,
                 onClick = {
-                    screenModel.presets.saveAs(name)
-                    version++
+                    val expected = presets.firstOrNull { it.name == name } ?: return@AssistChip
+                    newName = name
+                    naming = true
+                    replacement = expected
                 },
                 label = { Text(stringResource(KMR.strings.reader_presets_update_named, name)) },
             )
             AssistChip(
+                enabled = selection != null && !saving,
                 onClick = { confirmDelete = true },
                 label = { Text(stringResource(KMR.strings.reader_presets_delete_named, name)) },
             )
@@ -102,9 +180,9 @@ internal fun ReaderPresetSection(screenModel: ReaderSettingsScreenModel) {
         )
     }
 
-    if (naming) {
+    if (naming && replacement == null) {
         AlertDialog(
-            onDismissRequest = { naming = false },
+            onDismissRequest = { if (!saving) naming = false },
             title = { Text(stringResource(KMR.strings.reader_presets_save_new)) },
             text = {
                 OutlinedTextField(
@@ -116,22 +194,38 @@ internal fun ReaderPresetSection(screenModel: ReaderSettingsScreenModel) {
             },
             confirmButton = {
                 TextButton(
-                    enabled = newName.isNotBlank(),
-                    onClick = {
-                        // read the settings as they are on screen before the series' own preset is put away
-                        val values = screenModel.presets.currentValues()
-                        val name = newName.trim()
-                        naming = false
-                        newName = ""
-                        scope.launch {
-                            screenModel.presets.saveAs(name, values)
-                            use(name)
-                        }
-                    },
+                    enabled = newName.isNotBlank() && !saving,
+                    onClick = { save() },
                 ) { Text(stringResource(MR.strings.action_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { naming = false }) { Text(stringResource(MR.strings.action_cancel)) }
+                TextButton(enabled = !saving, onClick = { naming = false }) { Text(stringResource(MR.strings.action_cancel)) }
+            },
+        )
+    }
+
+    replacement?.let { expected ->
+        val name = expected.name
+        val backToName = { if (!saving) replacement = null }
+        AlertDialog(
+            onDismissRequest = backToName,
+            title = { Text(stringResource(KMR.strings.reader_preset_replace_title)) },
+            text = {
+                Text(
+                    text = stringResource(KMR.strings.reader_preset_replace_message, name),
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        save(expected)
+                    },
+                    enabled = !saving,
+                ) { Text(stringResource(KMR.strings.reader_preset_replace_action)) }
+            },
+            dismissButton = {
+                TextButton(enabled = !saving, onClick = backToName) { Text(stringResource(KMR.strings.reader_preset_back_to_name)) }
             },
         )
     }
@@ -144,10 +238,9 @@ internal fun ReaderPresetSection(screenModel: ReaderSettingsScreenModel) {
             confirmButton = {
                 TextButton(
                     onClick = {
-                        confirmDelete = false
-                        scope.launch {
-                            screenModel.presets.endSession()
-                            screenModel.presets.delete(toDelete)
+                        edit {
+                            withContext(Dispatchers.IO) { screenModel.presets.delete(toDelete) }
+                            confirmDelete = false
                             version++
                         }
                     },

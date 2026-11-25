@@ -186,6 +186,18 @@ class ConfirmedGroupLocalTrackingPropagator(
         return finish(GroupTrackingMembershipCoordinator.withMembershipLock { propagateLocked(currentTargets(targets)) })
     }
 
+    internal suspend fun propagateIfAnyTracked(
+        targets: List<Manga>,
+        enabled: Boolean,
+        validateLocked: suspend () -> Unit,
+    ): Boolean {
+        if (!enabled) return false
+        return GroupTrackingMembershipCoordinator.withMembershipLock {
+            validateLocked()
+            finish(propagateLocked(currentTargets(targets)))
+        }
+    }
+
     private suspend fun propagateLocked(resolved: List<Manga>): MembershipResult {
         val existingWorkIds = resolved.mapNotNull { manga ->
             repository.getWorkIdBySourceUrl(manga.source, manga.url)

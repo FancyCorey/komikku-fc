@@ -24,7 +24,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +53,7 @@ import eu.kanade.presentation.theme.colorscheme.AndroidViewColorScheme
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.databinding.DownloadListBinding
 import kotlinx.collections.immutable.persistentListOf
-import tachiyomi.core.common.util.lang.launchUI
+import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -68,7 +68,6 @@ object DownloadQueueScreen : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val scope = rememberCoroutineScope()
         val screenModel = rememberScreenModel {
             DownloadQueueScreenModel(
                 // KMK -->
@@ -264,32 +263,24 @@ object DownloadQueueScreen : Screen() {
                 AndroidView(
                     modifier = Modifier.fillMaxWidth(),
                     factory = { context ->
-                        screenModel.controllerBinding = DownloadListBinding.inflate(LayoutInflater.from(context))
+                        val binding = DownloadListBinding.inflate(LayoutInflater.from(context))
+                        screenModel.controllerBinding = binding
                         screenModel.adapter = DownloadAdapter(
                             screenModel.listener,
-                            // KMK -->
                             colorScheme,
-                            // KMK <--
                         )
-                        screenModel.controllerBinding.root.adapter = screenModel.adapter
+                        binding.root.adapter = screenModel.adapter
                         screenModel.adapter?.isHandleDragEnabled = true
-                        screenModel.controllerBinding.root.layoutManager = LinearLayoutManager(context)
-
-                        ViewCompat.setNestedScrollingEnabled(screenModel.controllerBinding.root, true)
-
-                        scope.launchUI {
-                            screenModel.getDownloadStatusFlow()
-                                .collect(screenModel::onStatusChange)
-                        }
-                        scope.launchUI {
-                            screenModel.getDownloadProgressFlow()
-                                .collect(screenModel::onUpdateDownloadedPages)
-                        }
-
-                        screenModel.controllerBinding.root
+                        binding.root.layoutManager = LinearLayoutManager(context)
+                        ViewCompat.setNestedScrollingEnabled(binding.root, true)
+                        binding.root
                     },
-                    update = {
-                        screenModel.controllerBinding.root
+                    onRelease = { view ->
+                        if (screenModel.controllerBinding?.root === view) screenModel.releaseView()
+                        view.adapter = null
+                    },
+                    update = { view ->
+                        view
                             .updatePadding(
                                 left = left,
                                 top = top,
@@ -300,7 +291,17 @@ object DownloadQueueScreen : Screen() {
                         screenModel.adapter?.updateDataSet(downloadList)
                     },
                 )
+                ObserveDownloadQueue(screenModel)
             }
         }
+    }
+}
+
+/** Collect only while the nonempty queue and its Android view are on screen. */
+@Composable
+internal fun ObserveDownloadQueue(screenModel: DownloadQueueScreenModel) {
+    LaunchedEffect(screenModel) {
+        launch { screenModel.getDownloadStatusFlow().collect(screenModel::onStatusChange) }
+        launch { screenModel.getDownloadProgressFlow().collect(screenModel::onUpdateDownloadedPages) }
     }
 }

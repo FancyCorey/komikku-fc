@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.download
 
 import android.annotation.SuppressLint
 import android.view.View
+import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.ItemTouchHelper
 import eu.davidea.flexibleadapter.FlexibleAdapter
 import eu.davidea.viewholders.ExpandableViewHolder
@@ -10,6 +11,10 @@ import eu.kanade.tachiyomi.databinding.DownloadHeaderBinding
 class DownloadHeaderHolder(view: View, adapter: FlexibleAdapter<*>) : ExpandableViewHolder(view, adapter) {
 
     private val binding = DownloadHeaderBinding.bind(view)
+
+    init {
+        ViewCompat.setAccessibilityHeading(binding.title, true)
+    }
 
     @SuppressLint("SetTextI18n")
     fun bind(item: DownloadHeaderItem) {

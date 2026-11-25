@@ -283,6 +283,9 @@ class GoogleDriveService(private val context: Context) {
 
     private fun availableClientSecrets(): GoogleClientSecrets? = loadClientSecrets().secrets
 
+    internal fun isSignInAvailable(): Boolean =
+        loadClientSecrets().state == GoogleDriveClientConfigurationState.AVAILABLE
+
     private fun logUnavailableConfiguration(state: GoogleDriveClientConfigurationState) {
         this.logcat(LogPriority.WARN) {
             "Google Drive unavailable: client configuration state=${state.name}"

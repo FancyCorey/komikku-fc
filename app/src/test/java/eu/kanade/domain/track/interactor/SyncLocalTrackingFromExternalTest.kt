@@ -10,6 +10,8 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
@@ -24,6 +26,38 @@ import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 
 class SyncLocalTrackingFromExternalTest {
+    @Test
+    fun batchImportUsesOnlyTheSavedWorkAndLeavesStatusAlone() = runTest {
+        val manga = manga(1L, 2L, "/track")
+        val repository = mockk<LocalTrackerRepository>(relaxed = true)
+        val mangaRepository = mockk<MangaRepository>()
+        val chapters = mockk<GetChaptersByMangaId>()
+        val preferences = TrackPreferences(FakePreferenceStore()).also {
+            it.autoSyncLocalTrackingFromTrackers().set(true)
+        }
+        val sync = SyncLocalTrackingFromExternal(
+            localTrackerRepository = repository,
+            mangaRepository = mangaRepository,
+            getChaptersByMangaId = chapters,
+            trackPreferences = preferences,
+            sourcePreferences = SourcePreferences(FakePreferenceStore()),
+            getCrossSourceMangaLinks = mockk(),
+            identityAuthorizationResolver = mockk(),
+        )
+        val track = track(manga, 7.0)
+        coEvery { mangaRepository.getMangaById(manga.id) } returns manga
+        coEvery { chapters.await(manga.id) } returns emptyList()
+        coEvery { repository.getWorkIdBySourceUrl(manga.source, manga.url) } returns "different"
+        assertFalse(sync.syncForBatch(track, "saved") { true })
+        assertFalse(sync.syncForBatch(track, "different") { false })
+
+        coEvery { repository.getWorkIdBySourceUrl(manga.source, manga.url) } returns "saved"
+        assertTrue(sync.syncForBatch(track, "saved") { true })
+        coVerify(exactly = 1) { repository.recordPendingProgress("saved", manga.source, 7.0, any(), any()) }
+        coVerify(exactly = 0) { repository.recordPendingProgress("different", any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.upsertWork(any()) }
+    }
+
 
     @Test
     fun `external completion advances a non-terminal local work without overwriting manual terminal choices`() = runTest {
