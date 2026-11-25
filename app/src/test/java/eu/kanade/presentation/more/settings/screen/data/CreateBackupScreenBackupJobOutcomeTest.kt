@@ -1,8 +1,13 @@
 package eu.kanade.presentation.more.settings.screen.data
 
+import android.net.Uri
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.work.WorkInfo
+import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.util.export.SafArtifactOutcome
+import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
 
 // KMK -->
@@ -14,6 +19,40 @@ import org.junit.jupiter.api.Test
 // must leave a real cleanup offer behind, never silently report success or pretend an unknown
 // WorkManager state proves the destination is empty.
 class CreateBackupScreenBackupJobOutcomeTest {
+    @Test
+    fun `picker recreation retains the reservation and options chosen before launch`() {
+        val pending = PendingBackupPicker("reservation", BackupOptions(privateSettings = true, tasteProfile = false))
+        val saved = with(PendingBackupPicker.Saver) { SaverScope { true }.save(pending) }
+        assertNotNull(saved)
+        val recreated = PendingBackupPicker.Saver.restore(checkNotNull(saved))
+        val document = mockk<Uri>()
+        handleBackupPickerResult(
+            recreated,
+            document,
+            cancel = { error("Accepted result should not cancel") },
+            start = { request, uri ->
+                assertEquals(pending, request)
+                assertEquals(document, uri)
+                true
+            },
+            preserve = { error("Accepted result should not enter fallback") },
+        )
+    }
+
+    @Test
+    fun `unmatched and unsolicited documents go to explicit preservation`() {
+        val document = mockk<Uri>()
+        val stale = PendingBackupPicker("stale", BackupOptions())
+        val preserved = mutableListOf<Uri>()
+        val cancelled = mutableListOf<String>()
+
+        handleBackupPickerResult(stale, document, { cancelled.add(it) }, { _, _ -> false }, { preserved.add(it) })
+        handleBackupPickerResult(null, document, { cancelled.add(it) }, { _, _ -> error("No reservation") }, { preserved.add(it) })
+        handleBackupPickerResult(stale, null, { cancelled.add(it) }, { _, _ -> error("Picker cancelled") }, { preserved.add(it) })
+
+        assertEquals(listOf(document, document), preserved)
+        assertEquals(listOf("stale", "stale"), cancelled)
+    }
 
     @Test
     fun `SUCCEEDED maps to SUCCESS`() {

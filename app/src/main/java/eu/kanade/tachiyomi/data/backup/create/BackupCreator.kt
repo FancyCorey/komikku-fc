@@ -99,21 +99,24 @@ class BackupCreator(
 ) {
 
     suspend fun backup(uri: Uri, options: BackupOptions): String {
+        val directory = if (isAutoBackup) UniFile.fromUri(context, uri) else null
+        val previousBackups = directory?.listFiles { _, filename -> FILENAME_REGEX.matches(filename) }.orEmpty()
         var file: UniFile? = null
-        try {
+        val validatedUri = try {
             file = if (isAutoBackup) {
-                // Get dir of file and create
-                val dir = UniFile.fromUri(context, uri)
-
-                // Delete older backups
-                dir?.listFiles { _, filename -> FILENAME_REGEX.matches(filename) }
-                    .orEmpty()
-                    .sortedByDescending { it.name }
-                    .drop(MAX_AUTO_BACKUPS - 1)
-                    .forEach { it.delete() }
-
-                // Create new file to place backup
-                dir?.createFile(getFilename())
+                val existingNames = previousBackups.mapTo(HashSet()) { it.name }
+                val filename = getFilename()
+                val unusedName = if (filename in existingNames) {
+                    val stem = filename.removeSuffix(".tachibk")
+                    generateSequence(1) { it + 1 }
+                        .map { suffix -> "$stem-${suffix.toString().padStart(8, '0')}.tachibk" }
+                        .first { it !in existingNames }
+                } else {
+                    filename
+                }
+                directory?.createFile(unusedName)?.takeUnless { created ->
+                    previousBackups.any { it.uri == created.uri }
+                }
             } else {
                 UniFile.fromUri(context, uri)
             }
@@ -175,16 +178,26 @@ class BackupCreator(
             // Make sure it's a valid backup file
             BackupFileValidator(context).validate(fileUri)
 
-            if (isAutoBackup) {
-                backupPreferences.lastAutoBackupTimestamp().set(Instant.now().toEpochMilli())
-            }
-
-            return fileUri.toString()
+            fileUri
         } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e)
-            file?.delete()
+            // Manual failure is handled by the backup cleanup dialog for the picker-owned URI.
+            if (isAutoBackup) runCatching { file?.delete() }
             throw e
         }
+
+        if (isAutoBackup) {
+            previousBackups
+                .sortedByDescending { it.name?.removeSuffix(".tachibk") }
+                .drop(MAX_AUTO_BACKUPS - 1)
+                .forEach { previous ->
+                    if (runCatching { previous.delete() }.getOrDefault(false).not()) {
+                        logcat(LogPriority.WARN) { "Could not remove an older automatic backup" }
+                    }
+                }
+            backupPreferences.lastAutoBackupTimestamp().set(Instant.now().toEpochMilli())
+        }
+
+        return validatedUri.toString()
     }
 
     suspend fun backupCategories(options: BackupOptions): List<BackupCategory> {
@@ -316,7 +329,7 @@ class BackupCreator(
 
     companion object {
         private const val MAX_AUTO_BACKUPS: Int = 4
-        private val FILENAME_REGEX = """${BuildConfig.APPLICATION_ID}_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}.tachibk""".toRegex()
+        private val FILENAME_REGEX = """${Regex.escape(BuildConfig.APPLICATION_ID)}_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}(?:-\d{8})?\.tachibk""".toRegex()
 
         fun getFilename(): String {
             val date = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.ENGLISH).format(Date())

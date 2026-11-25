@@ -24,7 +24,7 @@ class PreferenceBackupCreator(
 
     fun createApp(includePrivatePreferences: Boolean): List<BackupPreference> {
         return preferenceStore.getAll().toBackupPreferences()
-            .withPrivatePreferences(includePrivatePreferences)
+            .withPrivatePreferences(includePrivatePreferences, legacySyncCredentialKeys)
     }
 
     fun createSource(includePrivatePreferences: Boolean): List<BackupSourcePreferences> {
@@ -59,10 +59,15 @@ class PreferenceBackupCreator(
             }
     }
 
-    private fun List<BackupPreference>.withPrivatePreferences(include: Boolean) =
+    private fun List<BackupPreference>.withPrivatePreferences(include: Boolean, additionalPrivateKeys: Set<String> = emptySet()) =
         if (include) {
             this
         } else {
-            this.filter { !Preference.isPrivate(it.key) }
+            this.filter { !Preference.isPrivate(it.key) && it.key !in additionalPrivateKeys }
         }
+
+    private companion object {
+        // Preserve the keys used by existing local settings and old backups.
+        val legacySyncCredentialKeys = setOf("connection_sync_client_api_key", "connection_webdav_password")
+    }
 }
