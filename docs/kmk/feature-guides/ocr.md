@@ -13,7 +13,7 @@ Open **More > OCR Search Downloads**. The search screen lets you process all dow
 
 First process your downloads, then enter the words you want to find. Processing can take time, storage, and battery. The current text reader uses Latin-script recognition, so do not expect reliable results for every language, unusual lettering, or low-quality image.
 
-Only downloaded pages for manga currently in your library are processed. Downloads belonging to manga outside the library are not included in the all-download action. This feature does not fetch every remote chapter or upload your page images for recognition. A page with no recognized text cannot provide a search match, even if the image contains words you can see.
+The all-download action processes downloads and Local source chapter images for manga in your library. Downloads belonging to manga outside the library are not included in the all-download action. This feature does not fetch every remote chapter or upload your page images for recognition. A page with no recognized text cannot provide a search match, even if the image contains words you can see.
 
 ## Choose how much to process
 
@@ -28,9 +28,9 @@ Choose **Unlimited**, 50, 100, 250, or 500 pages. The limit applies to the downl
 
 ## Work, cancellation, and results
 
-Processing runs in the background because a large download library can take time and battery. Cancelling stops further work; it does not mean processing finished. Successfully saved search text remains usable after a partial run. You can run processing again or clear that text.
+Processing runs in the background. Cancelling stops further work. If the app could not list the pages in some chapters, it reports those chapters separately from individual pages that failed during recognition. Successfully saved text remains searchable. Check the chapter files and storage access, then run OCR again to retry.
 
-Search puts stronger word matches above partial matches. Select a result to open the reader at its saved manga, chapter, and page. If the manga, chapter, or downloaded page has changed or disappeared, opening it can fail. Check your downloads and process the downloaded pages again rather than assuming the old result still points to an available page. Ordinary reader use can update reading progress.
+Search puts stronger word matches higher. Changing the query clears the previous results. If a search fails, **Retry** uses the words still in the search box. Finishing an index run or clearing saved text refreshes the current search.
 
 ## Before sharing a result
 
@@ -54,7 +54,7 @@ Only recognized text can supply a search match. An empty or failed result does n
 
 <img src="../diagrams/ocr/search-result.svg" width="420" alt="Search recognized words, select a result and open its saved page. If it is no longer available, check your downloads and process them again.">
 
-Stronger word matches appear higher in the results. A result is a saved reference, not a guarantee that its page is still available.
+Selecting a result checks the saved page against the selected chapter on your device before opening the reader. If the page was moved, replaced, or removed, check the chapter files and process them again. A result saved without file details can also require reprocessing. You can clear old matches for that chapter from its result menu. The selected chapter opens from local storage. Moving to another chapter uses the reader's usual loading behavior. Reading can update your progress.
 
 ## Privacy and cleanup
 

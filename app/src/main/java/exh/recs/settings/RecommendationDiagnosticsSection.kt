@@ -131,9 +131,22 @@ internal fun rememberAutoCheckSkippedSourceNames(): State<List<String>> {
                         exh.recs.SourceFitStatsStore.parse(preferences.recommendationSourceFitStats().get()),
                         System.currentTimeMillis(),
                     )
-                    fits.filter { it.sourceId in skipped }.mapNotNull { fit ->
-                        val sourceId = fit.sourceId ?: return@mapNotNull null
-                        if (hideSourceNames) exh.util.EvaluationModeFormatter.sourceLabel(sourceId) else fit.sourceName
+                    val preferenceStore = exh.recs.sourceprefs.RecommendationSourcePreferenceStore
+                    val exclusions = Injekt.get<tachiyomi.domain.taste.interactor.GetDisabledRecommendationSources>().await().toSet() +
+                        preferenceStore.installedSourceIds(preferenceStore.parse(preferences.dislikedRecommendationSourceKeys().get())) +
+                        preferenceStore.installedSourceIds(preferenceStore.parse(preferences.dislikedSourceQualityKeys().get()))
+                    val eligible = exh.recs.RecommendationSourceSelector.select(
+                        sources = Injekt.get<tachiyomi.domain.source.service.SourceManager>().getVisibleSources(),
+                        languages = preferences.recommendationSourceLanguages().get(),
+                        storedOrder = emptyList(),
+                        effectiveDisabledIds = exclusions,
+                    )
+                    val effective = exh.recs.evaluation.SourceAutoRecheckPolicy.effectiveSkippedSourceIds(
+                        eligible.mapTo(HashSet()) { it.id },
+                        skipped,
+                    )
+                    eligible.filter { it.id in effective }.map { source ->
+                        if (hideSourceNames) exh.util.EvaluationModeFormatter.sourceLabel(source.id) else source.name
                     }.distinct().sorted()
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e

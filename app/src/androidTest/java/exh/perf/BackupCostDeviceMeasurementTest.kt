@@ -95,7 +95,7 @@ class BackupCostDeviceMeasurementTest {
     }
 
     @Test
-    fun interruptedWriteDeletesPartialBackupOutput() {
+    fun interruptedManualWriteLeavesOutputForCleanupChoice() {
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             DisposableTestEnvironmentGuard.assumeDisposableEnvironment(context)
@@ -123,8 +123,9 @@ class BackupCostDeviceMeasurementTest {
                 }
 
                 assertTrue("failure injector must run", injectedFailure)
-                assertFalse("partial backup output must be deleted after failure", backupFile.exists())
-                Log.i(TAG, "Interrupted-write measurement: partial output cleaned up")
+                assertTrue("partial manual backup remains for Keep or Remove", backupFile.exists())
+                assertEquals(3L, backupFile.length())
+                Log.i(TAG, "Interrupted-write measurement: partial output retained for explicit cleanup")
             } finally {
                 if (backupFile.exists()) {
                     check(backupFile.delete()) {

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_best_version_change_title">Choose how to use this version</string>
+    <string name="kmk_best_version_confirm_operation">Confirm</string>
+    <string name="kmk_best_version_confirm_copy">Confirm copy</string>
+    <string name="kmk_best_version_confirm_migrate">Confirm migration</string>
+    <string name="kmk_best_version_copy_description">Keep the original library entry and its downloads. Copying can update connected trackers, depending on your migration settings.</string>
+    <string name="kmk_best_version_copy_complete">Copy complete</string>
+    <string name="kmk_best_version_copying">Copying version&#8230;</string>
+    <string name="kmk_best_version_can_leave">You can leave this screen. Open Best Version again from the original title to check the result.</string>
+    <string name="kmk_best_version_link_saved">The link between versions was saved.</string>
+    <string name="kmk_best_version_partial">Some changes may already have been applied. Check both versions before trying again.</string>
+    <string name="kmk_best_version_interrupted">The operation was interrupted.</string>
+    <string name="kmk_best_version_current_included">Current version, included in comparison</string>
+    <string name="kmk_best_version_retry_failed_previews">Retry failed previews</string>
+</resources>

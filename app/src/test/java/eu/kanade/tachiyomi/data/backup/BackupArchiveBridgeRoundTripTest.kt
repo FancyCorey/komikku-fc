@@ -6,7 +6,13 @@ import android.net.Uri
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.backup.create.BackupCreator
+import eu.kanade.tachiyomi.data.backup.create.BackupFileWriter
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
+import eu.kanade.tachiyomi.data.backup.create.creators.PreferenceBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.writeBackupFile
+import eu.kanade.tachiyomi.data.backup.models.Backup
+import eu.kanade.tachiyomi.data.backup.models.BackupPreference
+import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.create.creators.SourcesBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.TasteBackupCreator
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreOutcome
@@ -21,11 +27,14 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.SavedSearchRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.TasteRestorer
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import exh.ocr.OcrIndexRepository
+import exh.util.FakePreferenceStore
 import io.mockk.coEvery
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,6 +79,110 @@ import java.nio.file.Files
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class BackupArchiveBridgeRoundTripTest {
+
+    @Test
+    fun `automatic rotation waits for validation and manual failure preserves the partial output`() = runTest {
+        bindArchiveDecoderAndValidationDependencies()
+        val context = RuntimeEnvironment.getApplication() as Context
+        val directory = Files.createTempDirectory("backup-file-lifecycle").toFile()
+        try {
+            val prefix = BackupCreator.getFilename().substringBeforeLast('_').substringBeforeLast('_')
+            val previous = (1..4).map { day ->
+                File(directory, "${prefix}_2020-01-0${day}_00-00.tachibk").apply { writeText("old-$day") }
+            }
+            val options = backupOptions().copy(tasteProfile = false, appSettings = true)
+            val invalidWriter = BackupFileWriter { file, _ ->
+                file.openOutputStream().use { it.write(1) }
+            }
+            val invalid = runCatching {
+                fileLifecycleCreator(context, true, invalidWriter).backup(Uri.fromFile(directory), options)
+            }
+            assertTrue(invalid.isFailure)
+            assertEquals(previous.map { it.name }.toSet(), directory.listFiles().orEmpty().map { it.name }.toSet())
+            assertEquals(listOf("old-1", "old-2", "old-3", "old-4"), previous.map { it.readText() })
+
+            val replacement = fileLifecycleCreator(context, true).backup(Uri.fromFile(directory), options)
+            val decoded = BackupDecoder(context, ProtoBuf).decode(Uri.parse(replacement))
+            assertEquals("fixture", (decoded.backupPreferences.single().value as StringPreferenceValue).value)
+            assertFalse(previous.first().exists())
+            assertEquals(4, directory.listFiles().orEmpty().size)
+
+            val manual = File(directory, "manual.tachibk").apply { createNewFile() }
+            val failed = runCatching {
+                fileLifecycleCreator(context, false, invalidWriter).backup(Uri.fromFile(manual), options)
+            }
+            assertTrue(failed.isFailure)
+            assertEquals(1L, manual.length())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `settings write failures from both sections produce a partial restore outcome`() = runTest {
+        bindArchiveDecoderAndValidationDependencies()
+        val context = RuntimeEnvironment.getApplication() as Context
+        val file = Files.createTempFile("backup-settings-outcome", ".tachibk").toFile()
+        try {
+            val uri = Uri.fromFile(file)
+            val options = backupOptions().copy(tasteProfile = false, appSettings = true)
+            fileLifecycleCreator(context, false).backup(uri, options)
+            val preferenceRestorer = mockk<PreferenceRestorer>()
+            coEvery { preferenceRestorer.restoreApp(any(), null) } returns 2
+            coEvery { preferenceRestorer.restoreSource(emptyList()) } returns 1
+            val notifier = mockk<BackupNotifier>(relaxed = true)
+            val restorer = BackupRestorer(
+                context = context,
+                notifier = notifier,
+                isSync = false,
+                categoriesRestorer = mockk(relaxed = true),
+                preferenceRestorer = preferenceRestorer,
+                extensionStoreRestorer = mockk(relaxed = true),
+                mangaRestorer = mockk(relaxed = true),
+                savedSearchRestorer = mockk(relaxed = true),
+                feedRestorer = mockk(relaxed = true),
+                tasteRestorer = mockk(relaxed = true),
+                localTrackerBackupRestorer = mockk(relaxed = true),
+                ocrIndexRepository = mockk(relaxed = true),
+            )
+            val outcome = restorer.restore(uri, restoreOptions().copy(tasteProfile = false, appSettings = true, sourceSettings = true))
+            assertEquals(BackupRestoreOutcome.PartialSuccess(restoredCount = 2, errorCount = 3), outcome)
+            verify { notifier.showRestoreComplete(any(), 3, any(), any(), false) }
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun fileLifecycleCreator(
+        context: Context,
+        auto: Boolean,
+        writer: BackupFileWriter = BackupFileWriter(::writeBackupFile),
+    ): BackupCreator {
+        val store = FakePreferenceStore().apply { getString("fixture_setting").set("fixture") }
+        val favorites = mockk<GetFavorites>()
+        coEvery { favorites.await() } returns emptyList()
+        val mergedManga = mockk<GetMergedManga>()
+        coEvery { mergedManga.await() } returns emptyList()
+        return BackupCreator(
+            context = context,
+            isAutoBackup = auto,
+            parser = ProtoBuf,
+            getFavorites = favorites,
+            backupPreferences = mockk(relaxed = true),
+            mangaRepository = mockk(relaxed = true),
+            categoriesBackupCreator = mockk(relaxed = true),
+            mangaBackupCreator = mockk(relaxed = true),
+            preferenceBackupCreator = PreferenceBackupCreator(mockk(relaxed = true), store),
+            extensionStoresBackupCreator = mockk(relaxed = true),
+            sourcesBackupCreator = mockk(relaxed = true),
+            feedBackupCreator = mockk(relaxed = true),
+            tasteBackupCreator = mockk(relaxed = true),
+            localTrackerBackupCreator = mockk(relaxed = true),
+            savedSearchBackupCreator = mockk(relaxed = true),
+            getMergedManga = mergedManga,
+            fileWriter = writer,
+        )
+    }
 
     private data class Repositories(
         val driver: JdbcSqliteDriver,
@@ -278,15 +391,19 @@ class BackupArchiveBridgeRoundTripTest {
         localTracker = false,
     )
 
-    private fun bindArchiveDecoderAndValidationDependencies() {
-        Injekt.importModule(
-            object : InjektModule {
-                override fun InjektRegistrar.registerInjectables() {
-                    addSingletonFactory<ProtoBuf> { ProtoBuf }
-                    addSingletonFactory<SourceManager> { mockk(relaxed = true) }
-                    addSingletonFactory { mockk<TrackerManager>(relaxed = true) }
-                }
-            },
-        )
+    private fun bindArchiveDecoderAndValidationDependencies() = archiveDependencies.value
+
+    private companion object {
+        val archiveDependencies = lazy {
+            Injekt.importModule(
+                object : InjektModule {
+                    override fun InjektRegistrar.registerInjectables() {
+                        addSingletonFactory<ProtoBuf> { ProtoBuf }
+                        addSingletonFactory<SourceManager> { mockk(relaxed = true) }
+                        addSingletonFactory { mockk<TrackerManager>(relaxed = true) }
+                    }
+                },
+            )
+        }
     }
 }

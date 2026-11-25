@@ -113,7 +113,7 @@ class SettingsDataScreenCsvExportCleanupTest {
             "the CSV route must no longer own its own remember-scoped SafExportCoordinator",
         )
         assertTrue(
-            source.contains("exportSnapshot = favorites to options"),
+            source.contains("screenModel.exportSnapshot = favorites.orEmpty() to options"),
             "the favorites/options snapshot must be captured at the confirm click, before the picker launches",
         )
     }

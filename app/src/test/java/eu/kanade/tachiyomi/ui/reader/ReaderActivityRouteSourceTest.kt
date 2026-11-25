@@ -15,7 +15,9 @@ class ReaderActivityRouteSourceTest {
 
         assertTrue(initBlock.contains("parseReaderRouteIntent("))
         assertTrue(initBlock.contains("if (route == null)"))
-        assertTrue(initBlock.contains("viewModel.init(route.mangaId, route.chapterId"))
+        assertTrue(initBlock.contains("viewModel.init("))
+        assertTrue(initBlock.contains("route.chapterId"))
+        assertTrue(initBlock.contains("OcrReaderTarget.fromIntent(intent, route.chapterId)"))
         assertTrue(initBlock.contains("route.page"))
     }
 
@@ -29,6 +31,7 @@ class ReaderActivityRouteSourceTest {
         assertTrue(replacement.contains("setIntent(intent)"))
         assertTrue(replacement.contains("NotificationReceiver.dismissNotification(this, route.mangaId.hashCode(), Notifications.ID_NEW_CHAPTERS)"))
         assertTrue(replacement.contains("viewModel.openFromIntent("))
+        assertTrue(replacement.contains("OcrReaderTarget.fromIntent(intent, route.chapterId)"))
         assertTrue(replacement.contains("preview = intent.getBooleanExtra(EXTRA_PREVIEW, false)"))
     }
 

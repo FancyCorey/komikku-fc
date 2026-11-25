@@ -27,6 +27,7 @@ object SourceEvaluationJobState {
 
     @Volatile
     private var pendingGeneration: Long? = null
+    private var claimedGeneration: Long? = null
 
     /** Current state of the active evaluation run. Null means no run has started or it was reset. */
     val activeQueueState = MutableStateFlow<SourceEvaluationQueueState?>(null)
@@ -76,10 +77,11 @@ object SourceEvaluationJobState {
     ): Long = synchronized(lock) {
         val generation = activeGeneration + 1L
         activeGeneration = generation
+        claimedGeneration = null
         pendingGeneration = generation
         pendingCandidates = candidates
         pendingOptions = options
-        pendingCursorFingerprint = continuationMetadata.fingerprint
+        pendingCursorFingerprint = continuationMetadata.fingerprint.takeIf { continuationMetadata.advancesCursor }
         pendingAllCandidates = continuationMetadata.allCandidates
         pendingIsStaleRun = continuationMetadata.isStaleRun
         lastCompletedCandidateKeys = emptySet()
@@ -99,12 +101,34 @@ object SourceEvaluationJobState {
         PendingRun(generation, candidates, options)
     }
 
+    internal fun claimPendingRun(): PendingRun? = synchronized(lock) {
+        val run = pendingRun() ?: return@synchronized null
+        if (claimedGeneration == run.generation) return@synchronized null
+        claimedGeneration = run.generation
+        run
+    }
+
+    internal fun requestCancellation() = synchronized(lock) {
+        if (activeQueueState.value?.isIdle != false) return@synchronized
+        if (claimedGeneration != activeGeneration) {
+            cancelActive()
+        } else {
+            val active = activeQueueState.value
+            if (active?.isRunning == true) {
+                activeQueueState.value = active.copy(status = SourceEvaluationQueueState.Status.Cancelling)
+            }
+        }
+    }
+
     fun stateFor(generation: Long): SourceEvaluationQueueState? = synchronized(lock) {
         activeQueueState.value.takeIf { generation == activeGeneration }
     }
 
     fun publish(generation: Long, state: SourceEvaluationQueueState?): Boolean = synchronized(lock) {
         if (generation != activeGeneration) return@synchronized false
+        if (activeQueueState.value?.status == SourceEvaluationQueueState.Status.Cancelling && state?.isTerminal != true) {
+            return@synchronized false
+        }
         activeQueueState.value = state
         true
     }
@@ -112,6 +136,7 @@ object SourceEvaluationJobState {
     fun finish(generation: Long, completedCandidateKeys: Set<String>): Boolean = synchronized(lock) {
         if (generation != activeGeneration) return@synchronized false
         lastCompletedCandidateKeys = completedCandidateKeys
+        if (claimedGeneration == generation) claimedGeneration = null
         if (pendingGeneration == generation) {
             pendingGeneration = null
             pendingCandidates = null
@@ -122,6 +147,7 @@ object SourceEvaluationJobState {
 
     fun cancelActive() = synchronized(lock) {
         activeGeneration += 1L
+        claimedGeneration = null
         pendingGeneration = null
         pendingCandidates = null
         pendingOptions = null
@@ -135,6 +161,7 @@ object SourceEvaluationJobState {
     fun reset() {
         synchronized(lock) {
             activeGeneration += 1L
+            claimedGeneration = null
             pendingGeneration = null
             pendingCandidates = null
             pendingOptions = null

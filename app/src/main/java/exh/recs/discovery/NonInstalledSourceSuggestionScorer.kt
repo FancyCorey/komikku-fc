@@ -110,7 +110,10 @@ object NonInstalledSourceSuggestionScorer {
                     if (dismissalKey in dismissed) continue
                     val candKey = RecommendationSourcePreferenceStore.availableKey(ext.signatureHash, ext.pkgName, src.id)
                     if (candKey in dislikedKeys) continue
-                    if (candKey in qualityDislikedKeys) continue // KMK v0.8.1-fix4
+                    if (exh.recs.sourceprefs.SourceQualityMarkPolicy.isAvailableMarked(
+                            qualityDislikedKeys, ext.signatureHash, ext.pkgName, src.id,
+                        )
+                    ) continue
                     // KMK -->
                     val evaluation = evaluations[dismissalKey]
                     val fit = fits[dismissalKey]

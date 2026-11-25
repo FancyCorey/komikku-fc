@@ -21,7 +21,9 @@ Check these options before creating the file:
 | Local tracking | Local reading status, last-read chapter, score, dates, lists, linked source entries, and each version's saved progress and choice about sharing progress. |
 | App settings | App preferences, including recommendation controls stored as settings. Select this as well as Taste profile if you want those controls back. |
 | Source settings | Settings belonging to your installed configurable sources. |
-| Include sensitive settings | Optional private settings, such as tracker sign-in details. This is off by default; leave it off unless you need those details in the backup. |
+| Include sensitive settings | Optional private settings such as tracker sign-in details, the SyncYomi API key, and the WebDAV password. This is off by default for backups. Leave it off unless you need those details in the file. |
+
+You can select **Taste profile** by itself to save just that data. Scheduled backups keep older copies until a new backup passes validation.
 
 For a backup of linked reading progress, include **Taste profile** and **Local tracking**, along with the library and chapter data you want to keep. These are separate choices: saving ratings does not automatically save local tracking. A backup does not undo changes on a tracker website or other outside service.
 
@@ -29,7 +31,7 @@ For a backup of linked reading progress, include **Taste profile** and **Local t
 
 1. Create a fresh backup of your current data before restoring over it.
 2. Choose a backup you trust, then select what to restore.
-3. Read the completion message and any error report. Some entries may be missing even when the restore finishes.
+3. Read the completion message. If it reports errors, open the error report to see which parts need attention, including settings that could not be applied.
 4. Check your library, ratings, linked and preferred versions, and local chapter progress before retrying anything.
 
 Cancelling stops the remaining work; it does not undo entries already restored. Older backups cannot restore fields they never saved. You may need to reinstall a source extension or sign in again.
@@ -37,6 +39,10 @@ Cancelling stops the remaining work; it does not undo entries already restored. 
 ## Protect your backup
 
 Keep the backup somewhere you trust. It can reveal your library, ratings, reading preferences, and any sensitive settings you included. Hiding its location in a settings summary does not encrypt the file or make it safe to share publicly.
+
+Backup files exclude Google Drive sign-in tokens. Sync has its own choice for including sensitive settings.
+
+If a manual backup fails or the app cannot verify the result after returning from the file picker, the file may be incomplete. If prompted, choose **Keep** to leave it in place or **Remove** to delete that file. Check a kept file before relying on it.
 
 ## Preferred versions after restoring
 

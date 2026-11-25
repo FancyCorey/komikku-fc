@@ -4,6 +4,11 @@ package exh.recs.bestversion
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,9 +72,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource as androidStringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -84,6 +89,7 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.KmkEmptyStateArtwork
 import eu.kanade.presentation.components.KmkEmptyStateIllustration
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.coil.previewTraceId
 import eu.kanade.tachiyomi.data.coil.safeTypeChain
 import eu.kanade.tachiyomi.source.model.SChapter
@@ -126,8 +132,12 @@ private fun finishWithSelection(context: android.content.Context, mangaId: Long)
 // exhaustive and resource-backed, so a new failure cannot accidentally become verbatim UI text.
 @Composable
 private fun bestVersionErrorText(reason: BestVersionErrorReason): String {
+    if (reason == BestVersionErrorReason.Interrupted) {
+        return androidStringResource(R.string.kmk_best_version_interrupted)
+    }
     return stringResource(
         when (reason) {
+            BestVersionErrorReason.Interrupted -> error("Handled above")
             BestVersionErrorReason.GroupConflict -> KMR.strings.rec_match_group_conflict
             BestVersionErrorReason.OriginMissing -> KMR.strings.best_version_error_origin_missing
             BestVersionErrorReason.SourceUnavailable -> KMR.strings.best_version_error_source_unavailable
@@ -176,6 +186,7 @@ class BestVersionCompareScreen(
                 originMangaId = originMangaId,
                 fixtureOperationId = fixtureOperationId,
                 fixtureRouteResolver = fixtureRouteResolver,
+                restoreMigration = !returnSelection,
             )
         }
         val state by screenModel.state.collectAsState()
@@ -397,7 +408,17 @@ class BestVersionCompareScreen(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 CircularProgressIndicator()
                                 Spacer(Modifier.height(8.dp))
-                                Text(stringResource(KMR.strings.best_version_preparing_migration))
+                                Text(
+                                    if (state.copiedVersion) {
+                                        androidStringResource(R.string.kmk_best_version_copying)
+                                    } else {
+                                        stringResource(KMR.strings.best_version_preparing_migration)
+                                    },
+                                )
+                                Text(
+                                    text = androidStringResource(R.string.kmk_best_version_can_leave),
+                                    modifier = Modifier.padding(MaterialTheme.padding.medium),
+                                )
                             }
                         }
                     }
@@ -406,20 +427,17 @@ class BestVersionCompareScreen(
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = stringResource(
-                                        // KMK v0.8.18: honest wording -- keepCurrentVersion() never
-                                        // migrated/copied anything, so Done must not claim it did.
-                                        if (state.keptCurrentVersion) {
-                                            KMR.strings.best_version_kept_current_complete
-                                        } else {
-                                            KMR.strings.best_version_migration_complete
-                                        },
-                                    ),
+                                    text = when {
+                                        state.keptCurrentVersion -> stringResource(KMR.strings.best_version_kept_current_complete)
+                                        state.copiedVersion -> androidStringResource(R.string.kmk_best_version_copy_complete)
+                                        else -> stringResource(KMR.strings.best_version_migration_complete)
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 Spacer(Modifier.height(16.dp))
                                 Button(
                                     onClick = {
+                                        screenModel.acknowledgeMigration()
                                         // KMK v0.8.16: Done should open the manga the user migrated/
                                         // copied to, not bounce back to the origin -- falls back to
                                         // pop() if the target id could not be resolved.
@@ -458,7 +476,16 @@ class BestVersionCompareScreen(
                                     color = MaterialTheme.colorScheme.error,
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                Button(onClick = { navigator.pop() }) {
+                                if (state.migrationFailure?.linkSaved == true) {
+                                    Text(androidStringResource(R.string.kmk_best_version_link_saved))
+                                }
+                                if (state.migrationFailure?.mayHavePartialChanges == true) {
+                                    Text(androidStringResource(R.string.kmk_best_version_partial))
+                                }
+                                Button(onClick = {
+                                    screenModel.acknowledgeMigration()
+                                    if (returnSelection) finishToReader() else navigator.pop()
+                                }) {
                                     Text(stringResource(KMR.strings.best_version_error_back_action))
                                 }
                             }
@@ -588,9 +615,9 @@ private fun ConfirmCandidatesContent(
                 item(key = "origin_${origin.source}|${origin.url}") {
                     CandidateRow(
                         manga = origin,
-                        sourceName = stringResource(KMR.strings.best_version_current_version_label),
+                        sourceName = androidStringResource(R.string.kmk_best_version_current_included),
                         selected = true,
-                        onClick = {},
+                        onClick = null,
                     )
                 }
             }
@@ -665,28 +692,23 @@ private fun ConfirmCandidatesContent(
     }
 }
 
-// KMK R2-AUG-05-ACTUAL-BEST-VERSION-FAILURE-PATH: the literal checkmark glyph decoration
-// previously rendered here read as a misleading "Best Version" marker (see the contract's checkmark
-// defect) and was never accessible -- a plain Text glyph carries no selected semantics. Replaced with
-// this codebase's own established selection convention (Modifier.selectedBackground, the same tint
-// CommonMangaItem/library rows use for a selected state) plus real accessible selected semantics --
-// no new decorative corner badge/icon was added in its place.
 @Composable
 private fun CandidateRow(
     manga: Manga,
     sourceName: String,
     selected: Boolean,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
 ) {
+    val selection = if (onClick == null) {
+        Modifier
+    } else {
+        Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
+    }
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.extraSmall)
-            .semantics {
-                role = Role.Checkbox
-                this.selected = selected
-            }
-            .clickable { onClick() },
+            .then(selection),
     ) {
         Row(
             modifier = Modifier
@@ -710,9 +732,8 @@ private fun CandidateRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // KMK v0.8.16: show which extension this candidate belongs to
                 Text(
-                    text = stringResource(KMR.strings.best_version_candidate_source, sourceName),
+                    text = if (onClick == null) sourceName else stringResource(KMR.strings.best_version_candidate_source, sourceName),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1215,7 +1236,7 @@ private fun ComparePreviewContent(
                                         modifier = Modifier.weight(1f),
                                     )
                                     TextButton(onClick = { onRetryCandidate(key) }) {
-                                        Text(stringResource(KMR.strings.best_version_retry))
+                                        Text(androidStringResource(R.string.kmk_best_version_retry_failed_previews))
                                     }
                                 }
                             }
@@ -1258,7 +1279,7 @@ private fun ComparePreviewContent(
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = { onRetryCandidate(key) }) {
-                                    Text(stringResource(KMR.strings.best_version_retry))
+                                    Text(androidStringResource(R.string.kmk_best_version_retry_failed_previews))
                                 }
                             }
                         }
@@ -1320,37 +1341,59 @@ private fun MigrationConfirmDialog(
     onMigrate: () -> Unit,
     onCopy: () -> Unit,
 ) {
+    var replace by rememberSaveable(targetTitle) { mutableStateOf<Boolean?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(KMR.strings.best_version_migrate_title)) },
+        title = { Text(androidStringResource(R.string.kmk_best_version_change_title)) },
         text = {
-            // KMK Undo Expansion Phase 4: honest preflight wording -- migration is not automatically
-            // reversible (see MigrateMangaUseCase's non-transactional flag sequence and enhanced-
-            // tracker remote writes, documented in the private Undo coverage audit). No "Undo
-            // migration" affordance is offered anywhere in this feature.
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(targetTitle)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(KMR.strings.best_version_migrate_not_undoable),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                Column(Modifier.selectableGroup()) {
+                    for (isMigration in listOf(false, true)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .selectable(replace == isMigration, role = Role.RadioButton, onClick = { replace = isMigration }),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = replace == isMigration, onClick = null)
+                            Text(
+                                stringResource(
+                                    if (isMigration) KMR.strings.best_version_migrate_action else KMR.strings.best_version_copy_action,
+                                ),
+                            )
+                        }
+                    }
+                }
+                when (replace) {
+                    true -> Text(stringResource(KMR.strings.best_version_migrate_not_undoable))
+                    false -> Text(androidStringResource(R.string.kmk_best_version_copy_description))
+                    null -> Unit
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = onMigrate) {
-                Text(stringResource(KMR.strings.best_version_migrate_action))
+            TextButton(
+                enabled = replace != null,
+                onClick = {
+                    when (replace) {
+                        true -> onMigrate()
+                        false -> onCopy()
+                        null -> Unit
+                    }
+                },
+            ) {
+                Text(
+                    when (replace) {
+                        true -> androidStringResource(R.string.kmk_best_version_confirm_migrate)
+                        false -> androidStringResource(R.string.kmk_best_version_confirm_copy)
+                        null -> androidStringResource(R.string.kmk_best_version_confirm_operation)
+                    },
+                )
             }
         },
         dismissButton = {
-            Row {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(tachiyomi.i18n.MR.strings.action_cancel))
-                }
-                TextButton(onClick = onCopy) {
-                    Text(stringResource(KMR.strings.best_version_copy_action))
-                }
-            }
+            TextButton(onClick = onDismiss) { Text(stringResource(tachiyomi.i18n.MR.strings.action_cancel)) }
         },
     )
 }

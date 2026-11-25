@@ -45,6 +45,8 @@ object KmkRecsReleaseNotes {
         - **Track locally for several manga:** Select manga in For You, the library or a rated list and choose Track locally in More. A list shows each manga with the group it will join, a menu to change it, and Track all.
         - **Download from one scanlator:** When a manga has chapters from several scanlators, its download menu has From one scanlator. Pick a scanlator, Unread or All, and optionally Use only this scanlator for this manga, which sets the scanlator filter. The dialog says what the button will do, and opens again after Use only so you can switch or show every scanlator again.
         - **One copy of each chapter:** Download next and Download unread, on the manga screen and in the library, take each chapter number once when a series has several scanlators: from the scanlator you read most recently, skipping numbers already read, downloaded or queued in any of them. Turn it off under Settings, Downloads, Download one copy of each chapter.
+        - **Library exports:** Rotating the screen in the file picker keeps your selection. An empty library explains how to get started. If the list fails to load, tap to retry.
+        - **Recommendation bundles:** Installing a missing source keeps your choices. After an import, you can retry the remaining titles. If a title was added but its categories could not be saved, the summary tells you.
         - **Groups with the same name:** Manage linked manga versions lists the groups that share a name, when there are any. Each set keeps the group with the most rated versions and ticks the others to merge into it; you can keep another one, untick a group, open it first, or keep the set apart. Undo restores group membership for the whole selection. A pair marked Not the same manga stops the merge. If sharing rating or tracking is incomplete, choose Retry. Track locally lists the group on your rated lists first and says which of several same-name groups is on them.
 
         ##### Improve
@@ -64,6 +66,7 @@ object KmkRecsReleaseNotes {
 
         ##### Fix
 
+        - **OCR Search Downloads:** Indexing reports unreadable chapters separately from failed pages. Search results check that the saved page is still available on your device before opening it.
         - **Rated lists:** Empty and error messages have room beside the settings shortcut.
         - **Update message:** The dialog names the version you installed and links to What's new.
         - **Saved groups:** If Track other versions finds your selection spans saved groups, deselect versions or choose Merge into group in Manage linked manga versions. Rated lists keep separate same-name groups apart. Restoring an older membership keeps a newer group choice for that version.

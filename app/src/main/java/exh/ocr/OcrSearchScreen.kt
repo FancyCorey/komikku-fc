@@ -39,6 +39,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,7 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
+import kotlinx.coroutines.launch
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
@@ -71,6 +73,8 @@ class OcrSearchScreen : Screen() {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { OcrSearchScreenModel(context) }
+        val resultScope = rememberCoroutineScope()
+        var checkingResult by remember { mutableStateOf(false) }
         val state by screenModel.state.collectAsState()
 
         Scaffold(
@@ -190,6 +194,43 @@ class OcrSearchScreen : Screen() {
                     Spacer(Modifier.height(MaterialTheme.padding.extraSmall))
                 }
 
+                state.indexProgress?.takeUnless { it.isRunning }?.let { progress ->
+                    if (progress.isFailed) {
+                        val error = OcrErrorKey.fromStorageKey(progress.lastError) ?: OcrErrorKey.Internal
+                        Text(
+                            text = stringResource(ocrErrorMessageRes(error)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (progress.isCancelled) {
+                        Text(
+                            text = stringResource(KMR.strings.ocr_error_cancelled),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (progress.failedPages > 0) {
+                        Text(
+                            text = pluralStringResource(
+                                KMR.plurals.ocr_failed_pages_run,
+                                count = progress.failedPages,
+                                progress.failedPages,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (progress.unreadableChapters > 0) {
+                        Text(
+                            text = pluralStringResource(
+                                KMR.plurals.ocr_unreadable_chapters,
+                                count = progress.unreadableChapters,
+                                progress.unreadableChapters,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+
                 // Action buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -244,11 +285,20 @@ class OcrSearchScreen : Screen() {
                 HorizontalDivider(modifier = Modifier.padding(vertical = MaterialTheme.padding.small))
 
                 // Results or empty state
+                if (checkingResult) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(
+                        text = stringResource(KMR.strings.ocr_checking_result),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 if (state.isSearching) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
-                } else if (state.query.isNotBlank() && state.results.isEmpty()) {
+                } else if (state.query.isNotBlank() && state.results.isEmpty() &&
+                    state.errorAction != OcrSearchScreenModel.ErrorAction.RETRY_SEARCH
+                ) {
                     Text(
                         text = stringResource(KMR.strings.ocr_empty_state_no_results_partial, state.query),
                         style = MaterialTheme.typography.bodyMedium,
@@ -277,14 +327,24 @@ class OcrSearchScreen : Screen() {
                         items(state.results) { result ->
                             OcrResultCard(
                                 result = result,
+                                canOpen = !checkingResult,
                                 onClick = {
-                                    val intent = ReaderActivity.newIntent(
-                                        context,
-                                        result.mangaId,
-                                        result.chapterId,
-                                        result.pageIndex,
-                                    )
-                                    context.startActivity(intent)
+                                    if (!checkingResult) {
+                                        checkingResult = true
+                                        resultScope.launch {
+                                            try {
+                                                screenModel.openResult(result) { target ->
+                                                    val intent = ReaderActivity.newIntent(
+                                                        context, result.mangaId, result.chapterId, result.pageIndex,
+                                                    )
+                                                    target.writeTo(intent)
+                                                    context.startActivity(intent)
+                                                }
+                                            } finally {
+                                                checkingResult = false
+                                            }
+                                        }
+                                    }
                                 },
                                 onClearChapter = { pendingClearChapterId = result.chapterId },
                                 onClearManga = { pendingClearMangaId = result.mangaId },
@@ -468,6 +528,8 @@ private fun MaxPagesRow(currentLimit: Int, onSelect: (Int) -> Unit) {
 // KMK v0.7.46: maps a typed OcrErrorKey to its KMR string, including a generic fallback for legacy
 // stored rows whose error_message predates this classification and holds raw exception text.
 private fun ocrErrorMessageRes(key: OcrErrorKey) = when (key) {
+    OcrErrorKey.UnreadableChapters -> KMR.strings.ocr_error_unreadable_chapters
+    OcrErrorKey.ResultUnavailable -> KMR.strings.ocr_error_result_unavailable
     OcrErrorKey.Storage -> KMR.strings.ocr_error_storage
     OcrErrorKey.ImageDecode -> KMR.strings.ocr_error_image_decode
     OcrErrorKey.ResourceLimit -> KMR.strings.ocr_error_resource_limit
@@ -480,6 +542,7 @@ private fun ocrErrorMessageRes(key: OcrErrorKey) = when (key) {
 @Composable
 private fun OcrResultCard(
     result: OcrSearchResult,
+    canOpen: Boolean,
     onClick: () -> Unit,
     onClearChapter: () -> Unit,
     onClearManga: () -> Unit,
@@ -487,7 +550,7 @@ private fun OcrResultCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(enabled = canOpen, onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(MaterialTheme.padding.medium)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

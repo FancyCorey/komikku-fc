@@ -22,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,7 +42,6 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.util.export.SafArtifactOutcome
 import eu.kanade.tachiyomi.util.export.SafExportCoordinator
-import eu.kanade.tachiyomi.util.export.handleUnregisterableUri
 import eu.kanade.tachiyomi.util.system.toast
 import exh.recs.share.RecommendationBundleExporter
 import kotlinx.collections.immutable.persistentListOf
@@ -80,31 +80,27 @@ class TopPicksScreen(
         // coordinator now lives on TopPicksScreenModel (screenModelScope-owned), not `remember`ed in
         // this Composable, so navigation/recomposition of this screen alone cannot destroy a retained
         // cleanup offer for as long as the screen stays on the back stack.
-        var mangasToExport by remember { mutableStateOf<List<Manga>?>(null) }
         // The operation is reserved
         // at the export-click, before the picker launches -- see the export action's onClick below.
-        var pendingOperationId by remember { mutableStateOf<String?>(null) }
+        var pendingOperationId by rememberSaveable { mutableStateOf<String?>(null) }
         val cleanupOffer by screenModel.exportCoordinator.cleanupOffer.collectAsState()
         val exportLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/json"),
         ) { uri ->
-            val snapshot = mangasToExport
-            mangasToExport = null
             val operationId = pendingOperationId
             pendingOperationId = null
-            if (uri == null) {
-                operationId?.let { screenModel.exportCoordinator.cancelReservation(it) }
+            if (operationId == null || !screenModel.exportCoordinator.ownsReservation(operationId)) {
+                if (uri != null) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
                 return@rememberLauncherForActivityResult
             }
-            if (operationId == null || !screenModel.exportTopPicks(context, operationId, uri, snapshot)) {
-                handleUnregisterableUri(
-                    context,
-                    uri,
-                    screenModel.exportCoordinator,
-                    KMR.strings.saf_export_registration_failed,
-                    KMR.strings.saf_export_registration_failed_retained,
-                    KMR.strings.saf_export_registration_failed_unrecoverable,
-                )
+            val snapshot = screenModel.mangasToExport
+            screenModel.mangasToExport = null
+            if (uri == null) {
+                screenModel.exportCoordinator.cancelReservation(operationId)
+                return@rememberLauncherForActivityResult
+            }
+            if (!screenModel.exportTopPicks(context, operationId, uri, snapshot)) {
+                context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
             }
         }
         // KMK <--
@@ -128,7 +124,7 @@ class TopPicksScreen(
                                             if (operationId == null) {
                                                 scope.launch { withUIContext { context.toast(KMR.strings.saf_export_operation_pending) } }
                                             } else {
-                                                mangasToExport = state.mangas
+                                                screenModel.mangasToExport = state.mangas
                                                 pendingOperationId = operationId
                                                 exportLauncher.launch("kmk_top_picks.json")
                                             }
@@ -221,6 +217,7 @@ private class TopPicksScreenModel(
 ) : StateScreenModel<TopPicksScreenModel.State>(State()) {
 
     // screenModelScope-owned, not Composable-`remember`-owned.
+    internal var mangasToExport: List<Manga>? = null
     val exportCoordinator = SafExportCoordinator()
 
     init {

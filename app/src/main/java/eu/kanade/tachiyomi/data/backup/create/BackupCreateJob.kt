@@ -62,7 +62,11 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
         return try {
             val location = BackupCreator(context, isAutoBackup).backup(uri, options)
             if (!isAutoBackup) {
-                notifier.showBackupComplete(UniFile.fromUri(context, location.toUri())!!)
+                runCatching {
+                    UniFile.fromUri(context, location.toUri())?.let(notifier::showBackupComplete)
+                }.onFailure {
+                    logcat(LogPriority.WARN) { "Could not show the backup completion notification" }
+                }
             }
             Result.success()
         } catch (e: CancellationException) {

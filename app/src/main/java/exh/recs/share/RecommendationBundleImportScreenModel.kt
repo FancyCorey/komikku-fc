@@ -15,8 +15,10 @@ import exh.util.PackageOperationKind
 import exh.util.recordPackageOperationReceipt
 import exh.util.recordUserInitiatedInstall
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
@@ -58,7 +60,7 @@ data class ImportItemEntry(
     val localManga: Manga? = null,
 )
 
-data class AddSummary(val added: Int, val alreadyInLibrary: Int, val failed: Int)
+data class AddSummary(val added: Int, val alreadyInLibrary: Int, val failed: Int, val categoryFailures: Int = 0)
 
 class RecommendationBundleImportScreenModel(
     private val uriString: String,
@@ -69,6 +71,7 @@ class RecommendationBundleImportScreenModel(
     private val getManga: GetManga = Injekt.get(),
     private val networkToLocalManga: NetworkToLocalManga = Injekt.get(),
     private val libraryAdder: RecommendationBundleLibraryAdder = RecommendationBundleLibraryAdder(),
+    private val fileDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : StateScreenModel<RecommendationBundleImportScreenModel.State>(State.Loading) {
 
     sealed interface State {
@@ -86,6 +89,7 @@ class RecommendationBundleImportScreenModel(
             val isAdding: Boolean = false,
             val addSummary: AddSummary? = null,
             val installingPkgName: String? = null,
+            val failedInstallPkgName: String? = null,
         ) : State {
             val selectableCount: Int get() = items.count { entry ->
                 entry.itemState is RecommendationImportItemState.ReadyToAdd ||
@@ -100,7 +104,9 @@ class RecommendationBundleImportScreenModel(
 
     private suspend fun load() {
         mutableState.value = State.Loading
-        val readResult = RecommendationBundleImporter.readFromUri(context, Uri.parse(uriString))
+        val readResult = withContext(fileDispatcher) {
+            RecommendationBundleImporter.readFromUri(context, Uri.parse(uriString))
+        }
         val bundle = when (val v = readResult.validation) {
             is RecommendationBundleValidator.ValidationResult.Valid -> v.bundle
             is RecommendationBundleValidator.ValidationResult.WrongSchema ->
@@ -262,14 +268,16 @@ class RecommendationBundleImportScreenModel(
 
     fun addSelected() {
         val preview = mutableState.value as? State.Preview ?: return
-        if (preview.selectedIndices.isEmpty() || preview.isAdding) return
+        if (preview.selectedIndices.isEmpty() || preview.isAdding || preview.installingPkgName != null) return
+        if (!mutableState.compareAndSet(preview, preview.copy(isAdding = true))) return
 
         screenModelScope.launch {
-            mutableState.update { s -> (s as? State.Preview)?.copy(isAdding = true) ?: s }
 
             var added = 0
             var alreadyInLibrary = 0
             var failed = 0
+            var categoryFailures = 0
+            val saved = mutableMapOf<Int, Manga>()
 
             for (idx in preview.selectedIndices.sorted()) {
                 val entry = preview.items.getOrNull(idx) ?: continue
@@ -308,8 +316,17 @@ class RecommendationBundleImportScreenModel(
 
                 val result = libraryAdder.addToLibrary(manga, skipDuplicates = true)
                 when (result.outcome) {
-                    is RecommendationBundleLibraryAdder.Outcome.Added -> added++
-                    is RecommendationBundleLibraryAdder.Outcome.AlreadyFavorite -> alreadyInLibrary++
+                    RecommendationBundleLibraryAdder.Outcome.Added,
+                    RecommendationBundleLibraryAdder.Outcome.AddedWithoutCategories,
+                    -> {
+                        added++
+                        if (result.outcome == RecommendationBundleLibraryAdder.Outcome.AddedWithoutCategories) categoryFailures++
+                        saved[idx] = manga.copy(favorite = true)
+                    }
+                    RecommendationBundleLibraryAdder.Outcome.AlreadyFavorite -> {
+                        alreadyInLibrary++
+                        saved[idx] = manga.copy(favorite = true)
+                    }
                     is RecommendationBundleLibraryAdder.Outcome.Duplicate -> alreadyInLibrary++
                     is RecommendationBundleLibraryAdder.Outcome.Error -> failed++
                 }
@@ -319,10 +336,17 @@ class RecommendationBundleImportScreenModel(
             }
 
             mutableState.update { s ->
-                (s as? State.Preview)?.copy(
+                val current = s as? State.Preview ?: return@update s
+                current.copy(
                     isAdding = false,
-                    addSummary = AddSummary(added, alreadyInLibrary, failed),
-                ) ?: s
+                    items = current.items.mapIndexed { index, entry ->
+                        saved[index]?.let { manga ->
+                            entry.copy(localManga = manga, itemState = RecommendationImportItemState.AlreadyInLibrary(manga))
+                        } ?: entry
+                    },
+                    selectedIndices = current.selectedIndices - saved.keys,
+                    addSummary = AddSummary(added, alreadyInLibrary, failed, categoryFailures),
+                )
             }
         }
     }
@@ -330,11 +354,10 @@ class RecommendationBundleImportScreenModel(
     fun installMissingExtension(ext: Extension.Available) {
         val preview = mutableState.value as? State.Preview ?: return
 
-        screenModelScope.launch {
-            mutableState.update { s ->
-                (s as? State.Preview)?.copy(installingPkgName = ext.pkgName) ?: s
-            }
+        if (preview.isAdding || preview.installingPkgName != null) return
+        if (!mutableState.compareAndSet(preview, preview.copy(installingPkgName = ext.pkgName, failedInstallPkgName = null))) return
 
+        screenModelScope.launch {
             try {
                 val receiptId = exh.util.NonUndoableEvent.newId()
                 extensionManager.installExtension(ext)
@@ -349,21 +372,23 @@ class RecommendationBundleImportScreenModel(
                         artifactUri = ext.apkUrl,
                         id = receiptId,
                     ) { sourcePreferences.evaluationMode().get() }
-                    .collectLatest { step ->
-                        if (step == InstallStep.Installed) {
+                    .collect { step ->
+                        if (step == InstallStep.Error) {
+                            mutableState.update { (it as? State.Preview)?.copy(failedInstallPkgName = ext.pkgName) ?: it }
+                        } else if (step == InstallStep.Installed) {
                             // Re-resolve items after install
-                            val currentPreview = mutableState.value as? State.Preview ?: return@collectLatest
+                            val currentPreview = mutableState.value as? State.Preview ?: return@collect
                             val newItems = resolveItems(currentPreview.bundle)
                             mutableState.update { s ->
-                                (s as? State.Preview)?.copy(
+                                val previous = s as? State.Preview ?: return@update s
+                                previous.copy(
                                     items = newItems,
-                                    installingPkgName = null,
-                                    selectedIndices = newItems.indices.filter { idx ->
-                                        val st = newItems[idx].itemState
-                                        st is RecommendationImportItemState.ReadyToAdd ||
-                                            st is RecommendationImportItemState.SourceInstalledNeedsResolve
-                                    }.toSet(),
-                                ) ?: s
+                                    selectedIndices = previous.selectedIndices.filterTo(mutableSetOf()) { index ->
+                                        val item = newItems.getOrNull(index)?.itemState
+                                        item is RecommendationImportItemState.ReadyToAdd ||
+                                            item is RecommendationImportItemState.SourceInstalledNeedsResolve
+                                    },
+                                )
                             }
                         }
                     }
@@ -371,6 +396,8 @@ class RecommendationBundleImportScreenModel(
                 throw e
             } catch (e: Exception) {
                 logcat(LogPriority.WARN) { "KMK recommendation bundle: extension installation failed" }
+                mutableState.update { (it as? State.Preview)?.copy(failedInstallPkgName = ext.pkgName) ?: it }
+            } finally {
                 mutableState.update { s ->
                     (s as? State.Preview)?.copy(installingPkgName = null) ?: s
                 }

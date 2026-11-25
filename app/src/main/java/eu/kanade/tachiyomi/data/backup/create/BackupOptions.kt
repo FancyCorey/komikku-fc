@@ -49,7 +49,8 @@ data class BackupOptions(
     )
 
     fun canCreate() =
-        libraryEntries || categories || appSettings || extensionStores || sourceSettings || savedSearchesFeeds || localTracker
+        libraryEntries || categories || appSettings || extensionStores || sourceSettings ||
+            savedSearchesFeeds || tasteProfile || localTracker
 
     companion object {
         val libraryOptions = persistentListOf(

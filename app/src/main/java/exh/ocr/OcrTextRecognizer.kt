@@ -7,11 +7,11 @@ import com.google.mlkit.common.sdkinternal.MlKitContext
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
@@ -27,6 +27,8 @@ data class OcrPageText(
 )
 
 class OcrResourceLimitException : IllegalStateException()
+
+internal class OcrImageDecodeException : IOException()
 
 object OcrResourcePolicy {
     const val MAX_INPUT_BYTES = 25 * 1024 * 1024
@@ -94,19 +96,15 @@ class MlKitLatinOcrTextRecognizer(
             }
         } catch (e: OutOfMemoryError) {
             return OcrPageText(rawText = "", isLimited = true)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return OcrPageText(rawText = "")
         }
-        if (bytes.isEmpty()) return OcrPageText(rawText = "")
+        if (bytes.isEmpty()) throw OcrImageDecodeException()
 
         // Decode bounds only
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
         val origWidth = boundsOpts.outWidth
         val origHeight = boundsOpts.outHeight
-        if (origWidth <= 0 || origHeight <= 0) return OcrPageText(rawText = "")
+        if (origWidth <= 0 || origHeight <= 0) throw OcrImageDecodeException()
         if (!OcrResourcePolicy.isPixelCountAllowed(origWidth, origHeight)) {
             return OcrPageText(rawText = "", isLimited = true)
         }
@@ -124,8 +122,8 @@ class MlKitLatinOcrTextRecognizer(
         val fullBitmap = try {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
         } catch (e: OutOfMemoryError) {
-            return OcrPageText(rawText = "")
-        } ?: return OcrPageText(rawText = "")
+            return OcrPageText(rawText = "", isLimited = true)
+        } ?: throw OcrImageDecodeException()
 
         val tiles = OcrTilePlanner.planTiles(fullBitmap.height)
         if (tiles.size == 1) {
@@ -140,7 +138,7 @@ class MlKitLatinOcrTextRecognizer(
                 val tileBitmap = try {
                     Bitmap.createBitmap(fullBitmap, 0, tile.y, fullBitmap.width, tile.height)
                 } catch (e: OutOfMemoryError) {
-                    break
+                    return OcrPageText(rawText = "", isLimited = true)
                 }
                 val tileText = runMlKit(tileBitmap)
                 if (tileText.isNotBlank()) textParts.add(tileText)

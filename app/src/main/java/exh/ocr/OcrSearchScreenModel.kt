@@ -4,6 +4,7 @@ import android.content.Context
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -11,7 +12,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
@@ -25,6 +26,9 @@ class OcrSearchScreenModel(
     private val context: Context,
     private val repository: OcrIndexRepository = Injekt.get(),
     private val sourceManager: SourceManager = Injekt.get(),
+    private val validateResultPage: suspend (Long, OcrReaderTarget) -> Unit = { mangaId, target ->
+        OcrResultPageValidator(context).validate(mangaId, target)
+    },
     private val persistedWorkInfoProvider: suspend (Context) -> androidx.work.WorkInfo? = {
         OcrIndexWorker.getPersistedWorkInfo(it)
     },
@@ -41,6 +45,7 @@ class OcrSearchScreenModel(
         val query: String = "",
         val results: List<OcrSearchResult> = emptyList(),
         val isSearching: Boolean = false,
+        internal val searchGeneration: Long = 0,
         val indexStats: OcrIndexStats = OcrIndexStats(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
         val indexProgress: OcrIndexProgress? = null,
         val isIndexRunning: Boolean = false,
@@ -103,6 +108,7 @@ class OcrSearchScreenModel(
                         if (terminal && lastTerminalWorkId != info.id) {
                             lastTerminalWorkId = info.id
                             refreshStats()
+                            retrySearch()
                         }
                     }
                 } catch (e: CancellationException) {
@@ -131,31 +137,37 @@ class OcrSearchScreenModel(
         }
     }
 
+    @Synchronized
     fun onQueryChange(query: String) {
-        mutableState.update { it.copy(query = query, errorKey = null, errorAction = ErrorAction.DISMISS) }
         searchJob?.cancel()
-        if (query.isBlank()) {
-            mutableState.update { it.copy(results = emptyList(), isSearching = false) }
-            return
+        val generation = state.value.searchGeneration + 1
+        mutableState.update {
+            it.copy(
+                query = query,
+                searchGeneration = generation,
+                results = emptyList(),
+                isSearching = query.isNotBlank(),
+                errorKey = null,
+                errorAction = ErrorAction.DISMISS,
+            )
         }
+        if (query.isBlank()) return
         searchJob = screenModelScope.launchIO {
-            mutableState.update { it.copy(isSearching = true) }
             try {
                 val rawResults = repository.searchSmart(query, engineVersion)
                 currentCoroutineContext().ensureActive()
-                // Resolve source names
-                val results = rawResults.map { result ->
-                    val name = sourceManager.get(result.sourceId)?.name
-                    result.copy(sourceName = name)
-                }
+                val names = rawResults.map { it.sourceId }.distinct().associateWith { sourceManager.get(it)?.name }
+                val results = rawResults.map { it.copy(sourceName = names[it.sourceId]) }
                 currentCoroutineContext().ensureActive()
-                mutableState.update { it.copy(results = results, isSearching = false) }
+                mutableState.update {
+                    if (it.searchGeneration == generation) it.copy(results = results, isSearching = false) else it
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
                 mutableState.update {
-                    it.copy(
+                    if (it.searchGeneration != generation) it else it.copy(
                         isSearching = false,
                         errorKey = OcrErrorClassifier.classify(e),
                         errorAction = ErrorAction.RETRY_SEARCH,
@@ -165,9 +177,36 @@ class OcrSearchScreenModel(
         }
     }
 
+    @Synchronized
     fun retrySearch() {
         val query = state.value.query
         if (query.isNotBlank()) onQueryChange(query)
+    }
+
+    internal suspend fun openResult(result: OcrSearchResult, launchReader: (OcrReaderTarget) -> Unit) {
+        val initialState = state.value
+        if (result !in initialState.results) return
+        val generation = initialState.searchGeneration
+        try {
+            val fingerprint = result.pageFingerprint ?: throw OcrPageUnavailableException()
+            val target = OcrReaderTarget(result.sourceId, result.chapterId, result.pageIndex, fingerprint)
+            withContext(Dispatchers.IO) { validateResultPage(result.mangaId, target) }
+            currentCoroutineContext().ensureActive()
+            synchronized(this) {
+                val current = state.value
+                if (current.searchGeneration == generation && result in current.results) launchReader(target)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            mutableState.update {
+                if (it.searchGeneration != generation || result !in it.results) it else it.copy(
+                    errorKey = OcrErrorKey.ResultUnavailable,
+                    errorAction = ErrorAction.DISMISS,
+                )
+            }
+        }
     }
 
     // Index all (retry empty/failed by default in v0.1.1)
@@ -242,6 +281,8 @@ class OcrSearchScreenModel(
                         indexStats = OcrIndexStats(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
                     )
                 }
+                retrySearch()
+                refreshStats()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -256,6 +297,7 @@ class OcrSearchScreenModel(
             try {
                 repository.deleteOldEngineRows(engineVersion)
                 currentCoroutineContext().ensureActive()
+                retrySearch()
                 refreshStats()
             } catch (e: CancellationException) {
                 throw e
@@ -273,6 +315,7 @@ class OcrSearchScreenModel(
                 repository.deleteByManga(mangaId)
                 currentCoroutineContext().ensureActive()
                 mutableState.update { it.copy(results = it.results.filterNot { r -> r.mangaId == mangaId }) }
+                retrySearch()
                 refreshStats()
             } catch (e: CancellationException) {
                 throw e
@@ -289,6 +332,7 @@ class OcrSearchScreenModel(
                 repository.deleteByChapter(chapterId)
                 currentCoroutineContext().ensureActive()
                 mutableState.update { it.copy(results = it.results.filterNot { r -> r.chapterId == chapterId }) }
+                retrySearch()
                 refreshStats()
             } catch (e: CancellationException) {
                 throw e
@@ -304,6 +348,7 @@ class OcrSearchScreenModel(
             try {
                 repository.deleteEmptyAndFailed()
                 currentCoroutineContext().ensureActive()
+                retrySearch()
                 refreshStats()
             } catch (e: CancellationException) {
                 throw e
@@ -327,7 +372,7 @@ class OcrSearchScreenModel(
         statsRefreshJob = null
         backgroundJobs.forEach { it.cancel() }
         backgroundJobs.clear()
-        operationJobs.toList().forEach { it.cancel() }
+        synchronized(operationJobs) { operationJobs.toList() }.forEach { it.cancel() }
         operationJobs.clear()
     }
 }

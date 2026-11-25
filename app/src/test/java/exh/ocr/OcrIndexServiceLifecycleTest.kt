@@ -6,7 +6,10 @@ import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.manga.model.Manga
 import java.io.IOException
 
 class OcrIndexServiceLifecycleTest {
@@ -33,6 +36,50 @@ class OcrIndexServiceLifecycleTest {
         assertEquals(OcrErrorKey.Storage.storageKey, progress.single().lastError)
         assertTrue(progress.single().lastError!!.contains("ocr_error_"))
         assertTrue(!progress.single().lastError!!.contains("private"))
+    }
+
+    @Test
+    fun `an unreadable chapter is a terminal failure when no pages are available`() = runBlocking {
+        val pageProvider = mockk<OcrDownloadPageProvider>()
+        val repository = mockk<OcrIndexRepository>()
+        coEvery { repository.beginIndexing() } returns 7L
+        coEvery { pageProvider.enumeratePages(any(), any()) } returns OcrPageEnumeration(emptyList(), 2)
+        val service = OcrIndexService(mockk(), RecordingRecognizer(), pageProvider, repository)
+        val progress = mutableListOf<OcrIndexProgress>()
+
+        service.runIndexing(OcrScope.AllDownloaded, onProgress = progress::add)
+
+        val terminal = progress.single()
+        assertTrue(terminal.isFailed)
+        assertEquals(2, terminal.unreadableChapters)
+        assertEquals(0, terminal.failedPages)
+        assertEquals(OcrErrorKey.UnreadableChapters.storageKey, terminal.lastError)
+    }
+
+    @Test
+    fun `a partial run preserves recognized pages and reports unreadable chapters separately`() = runBlocking {
+        val pageProvider = mockk<OcrDownloadPageProvider>()
+        val repository = mockk<OcrIndexRepository>()
+        val manga = Manga.create().copy(id = 1)
+        val chapter = Chapter.create().copy(id = 2, mangaId = manga.id)
+        val page = OcrPageRef(manga, chapter, 0, "page", 30, 40, streamProvider = {
+            fail("An unchanged successful page should be reused")
+        })
+        coEvery { repository.beginIndexing() } returns 7L
+        coEvery { repository.getExistingPageState(2, 0, "page", "test", "test") } returns
+            OcrPageState("page", OCR_STATUS_SUCCESS, 2, null, 30, 40)
+        coEvery { pageProvider.enumeratePages(any(), any()) } returns OcrPageEnumeration(listOf(page), 2)
+        val service = OcrIndexService(mockk(), RecordingRecognizer(), pageProvider, repository)
+        val progress = mutableListOf<OcrIndexProgress>()
+
+        service.runIndexing(OcrScope.AllDownloaded, onProgress = progress::add)
+
+        val terminal = progress.last()
+        assertTrue(terminal.isComplete)
+        assertEquals(1, terminal.totalPages)
+        assertEquals(1, terminal.recognizedPages)
+        assertEquals(2, terminal.unreadableChapters)
+        assertEquals(0, terminal.failedPages)
     }
 
     @Test

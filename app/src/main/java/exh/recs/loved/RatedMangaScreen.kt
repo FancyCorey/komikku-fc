@@ -6,9 +6,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -17,6 +19,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Close
@@ -51,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -67,6 +73,7 @@ import eu.kanade.tachiyomi.util.system.toast
 import exh.recs.BulkTasteActionType
 import exh.recs.RecommendsScreen
 import exh.recs.bulkTasteActionMessage
+import exh.recs.bulkTasteActionRatingType
 import exh.recs.links.LinkGroupManagementScreen
 import exh.recs.links.LinkedVersionListScreen
 import exh.recs.matching.CrossExtensionMatchMode
@@ -261,31 +268,27 @@ internal fun RatedMangaCollectionContent(
     // SafExportCoordinator.
     // the
     // coordinator now lives on LovedMangaScreenModel (screenModelScope-owned), not `remember`ed here.
-    var exportSnapshot by remember { mutableStateOf<LovedMangaScreenModel.State.Success?>(null) }
     // The operation is reserved at
     // the export-click, before the picker launches -- see the export action's onClick below.
-    var exportPendingOperationId by remember { mutableStateOf<String?>(null) }
+    var exportPendingOperationId by rememberSaveable { mutableStateOf<String?>(null) }
     val exportCleanupOffer by screenModel.exportCoordinator.cleanupOffer.collectAsState()
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
-        val snapState = exportSnapshot
-        exportSnapshot = null
         val operationId = exportPendingOperationId
         exportPendingOperationId = null
-        if (uri == null) {
-            operationId?.let { screenModel.exportCoordinator.cancelReservation(it) }
+        if (operationId == null || !screenModel.exportCoordinator.ownsReservation(operationId)) {
+            if (uri != null) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
             return@rememberLauncherForActivityResult
         }
-        if (operationId == null || !screenModel.exportRatedManga(context, operationId, uri, snapState)) {
-            eu.kanade.tachiyomi.util.export.handleUnregisterableUri(
-                context,
-                uri,
-                screenModel.exportCoordinator,
-                KMR.strings.saf_export_registration_failed,
-                KMR.strings.saf_export_registration_failed_retained,
-                KMR.strings.saf_export_registration_failed_unrecoverable,
-            )
+        val snapState = screenModel.exportSnapshot
+        screenModel.exportSnapshot = null
+        if (uri == null) {
+            screenModel.exportCoordinator.cancelReservation(operationId)
+            return@rememberLauncherForActivityResult
+        }
+        if (!screenModel.exportRatedManga(context, operationId, uri, snapState)) {
+            context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
         }
     }
 
@@ -487,7 +490,7 @@ internal fun RatedMangaCollectionContent(
                                                     if (operationId == null) {
                                                         scope.launch { withUIContext { context.toast(KMR.strings.saf_export_operation_pending) } }
                                                     } else {
-                                                        exportSnapshot = s
+                                                        screenModel.exportSnapshot = s
                                                         exportPendingOperationId = operationId
                                                         exportLauncher.launch(exportFilename)
                                                     }
@@ -813,7 +816,7 @@ internal fun RatedMangaCollectionContent(
                                 withDismissAction = true,
                             )
                             if (result == SnackbarResult.ActionPerformed) {
-                                val undoOutcome = screenModel.restoreRatings(successSnapshot)
+                                val undoOutcome = screenModel.restoreRatings(successSnapshot, expectedRating = null)
                                 if (undoOutcome.partialFailure || undoOutcome.allFailed) {
                                     snackbarHostState.showSnackbar(
                                         context.contextStringResource(
@@ -850,7 +853,7 @@ internal fun RatedMangaCollectionContent(
                                 withDismissAction = true,
                             )
                             if (result == SnackbarResult.ActionPerformed) {
-                                val undoOutcome = screenModel.restoreRatings(successSnapshot)
+                                val undoOutcome = screenModel.restoreRatings(successSnapshot, expectedRating = MangaRating.NOT_INTERESTED)
                                 if (undoOutcome.partialFailure || undoOutcome.allFailed) {
                                     snackbarHostState.showSnackbar(
                                         context.contextStringResource(
@@ -917,7 +920,10 @@ internal fun RatedMangaCollectionContent(
             RatedMangaChangeRatingDialog(
                 onSelect = { newRating ->
                     changeRatingTarget = false
-                    screenModel.changeSelectedRating(newRating)
+                    screenModel.changeSelectedRating(newRating) { outcome ->
+                        val message = bulkTasteActionMessage(context, bulkTasteActionRatingType(newRating), outcome)
+                        if (message != null) scope.launch { snackbarHostState.showSnackbar(message) }
+                    }
                 },
                 onDismiss = { changeRatingTarget = false },
             )
@@ -1282,14 +1288,21 @@ private fun RatedMangaChangeRatingDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(KMR.strings.rated_manga_change_rating_dialog_title)) },
         text = {
-            Row {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                 listOf(
                     MangaRating.LOVE to KMR.strings.rated_manga_rating_love,
                     MangaRating.LIKE to KMR.strings.rated_manga_rating_like,
                     MangaRating.DISLIKE to KMR.strings.rated_manga_rating_dislike,
                 ).forEach { (r, labelRes) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = false, onClick = { onSelect(r) })
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .selectable(selected = false, role = Role.RadioButton, onClick = { onSelect(r) }),
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = false, onClick = null)
                         Text(stringResource(labelRes))
                     }
                 }

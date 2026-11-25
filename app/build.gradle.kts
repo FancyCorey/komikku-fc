@@ -612,6 +612,10 @@ dependencies {
 }
 
 androidComponents {
+    onVariants(selector().withBuildType("debug")) {
+        // API 30 loaded the large dev build by inflating DEX on the main thread during package replacement.
+        it.packaging.dex.useLegacyPackaging.set(false)
+    }
     onVariants(selector().withFlavor("default" to "standard")) {
         // Only excluding in standard flavor because this breaks
         // Layout Inspector's Compose tree

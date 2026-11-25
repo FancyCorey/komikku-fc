@@ -8,6 +8,14 @@ import org.junit.jupiter.api.Test
 
 // KMK v0.8.25 -->
 class AlternateSourceReaderAheadPolicyTest {
+    @Test
+    fun sparseAndDuplicateNumbersCountOnlyAvailableChapters() {
+        val a = AlternateSourceReaderAheadPolicy.ahead(2f, listOf(version("A", 100f, 100f, 101f))).single()
+        assertEquals(100f, a.nextChapter)
+        assertEquals(101f, a.latestChapter)
+        assertEquals(2, a.chaptersAhead)
+    }
+
 
     private fun version(key: String, vararg numbers: Float) = VersionChapters(key, numbers.toList())
 
@@ -18,7 +26,7 @@ class AlternateSourceReaderAheadPolicyTest {
         val a = ahead.single()
         assertEquals(35f, a.nextChapter)
         assertEquals(41f, a.latestChapter)
-        assertEquals(7, a.chaptersAhead)
+        assertEquals(3, a.chaptersAhead)
     }
 
     @Test

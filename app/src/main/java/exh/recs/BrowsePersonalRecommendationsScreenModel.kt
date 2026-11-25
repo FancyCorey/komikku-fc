@@ -335,6 +335,9 @@ class BrowsePersonalRecommendationsScreenModel(
     private val coroutineDispatcher = effectiveSearchDispatcher
 
     // screenModelScope-owned, not Composable-`remember`-owned.
+    internal var pendingExportSource: Source? = null
+    internal var pendingExportIsTopPicks: Boolean = false
+    internal var exportInputSnapshot: BrowsePersonalRecommendationsScreenModel.State? = null
     val exportCoordinator = SafExportCoordinator()
 
     // [snapshot],

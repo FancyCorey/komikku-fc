@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.data.updater.AppUpdateJob
 import eu.kanade.tachiyomi.source.sourcePreferences
 import exh.EXHMigrations
 import exh.log.xLogE
+import kotlinx.coroutines.CancellationException
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.plusAssign
@@ -35,8 +36,8 @@ class PreferenceRestorer(
     suspend fun restoreApp(
         preferences: List<BackupPreference>,
         backupCategories: List<BackupCategory>?,
-    ) {
-        restorePreferences(
+    ): Int {
+        val failed = restorePreferences(
             preferences,
             preferenceStore,
             backupCategories,
@@ -47,24 +48,25 @@ class PreferenceRestorer(
         // KMK -->
         AppUpdateJob.setupTask(context)
         // KMK <--
+        return failed
     }
 
-    suspend fun restoreSource(preferences: List<BackupSourcePreferences>) {
-        preferences.forEach {
+    suspend fun restoreSource(preferences: List<BackupSourcePreferences>): Int =
+        preferences.sumOf {
             val sourcePrefs = AndroidPreferenceStore(context, sourcePreferences(it.sourceKey))
             restorePreferences(it.prefs, sourcePrefs)
         }
-    }
 
     internal suspend fun restorePreferences(
         toRestore: List<BackupPreference>,
         preferenceStore: PreferenceStore,
         backupCategories: List<BackupCategory>? = null,
-    ) {
+    ): Int {
         val allCategories = if (backupCategories != null) getCategories.await() else emptyList()
         val categoriesByName = allCategories.associateBy { it.name }
         val backupCategoriesById = backupCategories?.associateBy { it.id.toString() }.orEmpty()
         val prefs = preferenceStore.getAll()
+        var failed = 0
         toRestore.forEach { (key, value) ->
             // Old backups included this device-local journal as an ordinary preference.
             if (exh.recs.matching.GroupJoinConfirmations.isOwnershipPreference(key)) return@forEach
@@ -128,12 +130,16 @@ class PreferenceRestorer(
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 // KMK -->
+                failed++
                 xLogE("Preference restore failed")
                 // KMK <--
             }
         }
+        return failed
     }
 
     private fun restoreCategoriesPreference(

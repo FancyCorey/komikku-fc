@@ -2,6 +2,7 @@ package exh.recs.share
 
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.source.service.SourcePreferences
+import exh.recs.RecommendationErrorKind
 import exh.recs.RecommendationErrorClassifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
@@ -40,6 +41,7 @@ class RecommendationBundleLibraryAdder(
 ) {
 
     sealed interface Outcome {
+        data object AddedWithoutCategories : Outcome
         data object Added : Outcome
         data object AlreadyFavorite : Outcome
         data class Duplicate(val duplicates: List<Manga>) : Outcome
@@ -76,12 +78,17 @@ class RecommendationBundleLibraryAdder(
             val journalEntry = exh.util.LibraryUndoRecorder.buildFavoriteEntry(sourcePreferences, manga, newFavorite = true)
             setMangaDefaultChapterFlags.await(manga)
             val favoriteWritten = updateManga.awaitUpdateFavorite(manga.id, true)
-            if (favoriteWritten) {
-                journalEntry?.let { exh.util.LibraryUndoJournal.record(it) }
-            }
+            if (!favoriteWritten) return AddResult(manga, Outcome.Error(RecommendationErrorKind.Internal.storageKey))
+            journalEntry?.let { exh.util.LibraryUndoJournal.record(it) }
 
-            val resolvedCategories = categoryIds.ifEmpty { resolveDefaultCategoryIds() }
-            setMangaCategories.await(manga.id, resolvedCategories)
+            try {
+                val resolvedCategories = categoryIds.ifEmpty { resolveDefaultCategoryIds() }
+                if (!setMangaCategories.await(manga.id, resolvedCategories)) return AddResult(manga, Outcome.AddedWithoutCategories)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return AddResult(manga, Outcome.AddedWithoutCategories)
+            }
 
             if (libraryPreferences.fetchMetadataOnAdd().get()) {
                 try {

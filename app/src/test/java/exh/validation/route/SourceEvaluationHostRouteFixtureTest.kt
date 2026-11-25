@@ -5,6 +5,7 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.extension.model.InstallStep
 import exh.recs.evaluation.EvaluationCandidate
 import exh.recs.evaluation.ScreenErrorKey
 import exh.recs.evaluation.ShizukuSetupHelper
@@ -114,6 +115,126 @@ class SourceEvaluationHostRouteFixtureTest {
             assertTrue(fixture.model.state.value.screenError is ScreenErrorKey.Offline)
             assertTrue(fixture.gateway.starts.isEmpty())
         }
+    }
+
+    @Test
+    fun `normal Continue keeps its cursor across consent and both installer warning choices`() {
+        for (switchToPrivate in listOf(false, true)) {
+            HostRouteTestEnvironment().use { environment ->
+                val first = candidate("first")
+                val second = candidate("second")
+                val third = candidate("third")
+                val preferences = continuationPreferences(first)
+                val fixture = fixture(
+                    environment,
+                    flowOf(pool(first, second, third)),
+                    sourcePreferences = preferences,
+                    globalInstaller = BasePreferences.ExtensionInstaller.LEGACY,
+                )
+                environment.advanceUntilIdle()
+                fixture.model.setInstallerMode(exh.recs.evaluation.SourceEvaluationInstallerPolicy.InstallerMode.CURRENT)
+                fixture.model.setBatchSize(2)
+                assertTrue(fixture.model.state.value.canContinue)
+                fixture.model.continueEvaluation()
+                assertTrue(fixture.model.state.value.showConsentDialog)
+                fixture.model.confirmConsent()
+                assertTrue(fixture.model.state.value.showPromptHeavyWarningDialog)
+                assertTrue(fixture.gateway.starts.isEmpty())
+
+                if (switchToPrivate) fixture.model.switchToPrivateAndStart() else fixture.model.confirmAndStartWithPrompts()
+                environment.advanceUntilIdle()
+                assertEquals(listOf(second, third), fixture.gateway.starts.single().candidates)
+            }
+        }
+    }
+
+    @Test
+    fun `installer confirmation rechecks connectivity without losing the cursor`() {
+        HostRouteTestEnvironment().use { environment ->
+            val first = candidate("first")
+            val second = candidate("second")
+            var connected = true
+            val fixture = fixture(
+                environment,
+                flowOf(pool(first, second)),
+                sourcePreferences = continuationPreferences(first),
+                connectionAvailable = { connected },
+                globalInstaller = BasePreferences.ExtensionInstaller.LEGACY,
+            )
+            environment.advanceUntilIdle()
+            fixture.model.setInstallerMode(exh.recs.evaluation.SourceEvaluationInstallerPolicy.InstallerMode.CURRENT)
+            fixture.model.setBatchSize(2)
+            fixture.model.continueEvaluation()
+            fixture.model.confirmConsent()
+            assertTrue(fixture.model.state.value.showPromptHeavyWarningDialog)
+            connected = false
+            fixture.model.confirmAndStartWithPrompts()
+            assertTrue(fixture.model.state.value.screenError is ScreenErrorKey.Offline)
+            assertTrue(fixture.model.state.value.canContinue)
+            assertTrue(fixture.gateway.starts.isEmpty())
+        }
+    }
+
+    @Test
+    fun `uninstall recovery is retained until the matching extension disappears`() {
+        HostRouteTestEnvironment().use { environment ->
+            val extension = mockk<Extension.Installed>(relaxed = true) {
+                every { pkgName } returns "invalid.synthetic.leftover"
+                every { signatureHash } returns "signer"
+                every { isShared } returns false
+            }
+            val installed = MutableStateFlow(listOf(extension))
+            val preferences = preferences().apply { sourceEvaluationLeftoverPkg().set("invalid.synthetic.leftover|signer") }
+            val fixture = fixture(environment, flowOf(pool()), sourcePreferences = preferences, installed = installed)
+            environment.runCurrent()
+            fixture.model.dismissLeftoverExtension()
+            environment.advanceUntilIdle()
+            assertEquals("invalid.synthetic.leftover|signer", preferences.sourceEvaluationLeftoverPkg().get())
+            assertEquals("invalid.synthetic.leftover", fixture.model.state.value.leftoverPkgName)
+
+            fixture.model.dismissLeftoverExtension()
+            environment.runCurrent()
+            installed.value = emptyList()
+            environment.advanceUntilIdle()
+            assertEquals("", preferences.sourceEvaluationLeftoverPkg().get())
+            assertEquals(null, fixture.model.state.value.leftoverPkgName)
+        }
+    }
+
+    @Test
+    fun `a failed evaluated install clears pending state and can be retried`() {
+        HostRouteTestEnvironment().use { environment ->
+            val extension = candidate("install").extension
+            val fixture = fixture(environment, flowOf(pool())) { manager ->
+                every { manager.availableExtensionsFlow } returns MutableStateFlow(listOf(extension))
+                every { manager.installExtension(extension) } returnsMany listOf(
+                    flowOf(InstallStep.Error),
+                    flowOf(InstallStep.Installed),
+                )
+            }
+            environment.runCurrent()
+            fixture.model.installEvaluatedSource(extension.pkgName, extension.signatureHash)
+            environment.advanceUntilIdle()
+            assertEquals(false, fixture.model.state.value.extensionActionFeedback?.succeeded)
+            assertTrue(fixture.model.state.value.installingPkgNames.isEmpty())
+
+            fixture.model.retryExtensionAction()
+            environment.advanceUntilIdle()
+            assertEquals(true, fixture.model.state.value.extensionActionFeedback?.succeeded)
+            assertTrue(fixture.model.state.value.installingPkgNames.isEmpty())
+        }
+    }
+
+    private fun continuationPreferences(first: EvaluationCandidate) = preferences().apply {
+        blockExplicitPornHentaiSources().set(false)
+        val opts = SourceEvaluationOptions()
+        val fingerprint = exh.recs.evaluation.SourceEvaluationContinuationPolicy.buildFilterFingerprint(
+            setOf("en"), opts.includeExplicitCandidates, opts.skipAlreadyEvaluated, opts.reEvaluateStale,
+            opts.onlyUpdatedEvaluated, false,
+        )
+        val key = "${first.extension.signatureHash}|${first.extension.pkgName}"
+        val cursor = exh.recs.evaluation.SourceEvaluationCursor(fingerprint, key, setOf(key), System.currentTimeMillis())
+        sourceEvaluationContinuationCursor().set(exh.recs.evaluation.SourceEvaluationContinuationPolicy.serialize(cursor))
     }
 
     @Test
@@ -326,13 +447,18 @@ class SourceEvaluationHostRouteFixtureTest {
         gateway: FakeSourceEvaluationJobGateway = FakeSourceEvaluationJobGateway(),
         sourcePreferences: SourcePreferences = preferences(),
         online: Boolean = true,
+        connectionAvailable: () -> Boolean = { online },
+        globalInstaller: BasePreferences.ExtensionInstaller? = null,
+        installed: MutableStateFlow<List<Extension.Installed>> = MutableStateFlow(emptyList()),
+        configureExtensions: (ExtensionManager) -> Unit = {},
     ): Fixture {
         val context = mockk<Context>(relaxed = true)
         val extensionManager = mockk<ExtensionManager>(relaxed = true) {
-            every { installedExtensionsFlow } returns MutableStateFlow(emptyList())
+            every { installedExtensionsFlow } returns installed
             every { availableExtensionsFlow } returns MutableStateFlow(emptyList())
             every { untrustedExtensionsFlow } returns MutableStateFlow(emptyList())
         }
+        configureExtensions(extensionManager)
         val getEvaluations = mockk<GetSourceEvaluations>(relaxed = true) {
             every { subscribeAll() } returns flowOf(emptyList())
         }
@@ -362,7 +488,9 @@ class SourceEvaluationHostRouteFixtureTest {
         val model = environment.createScreenModel {
             SourceEvaluationScreenModel(
                 context = context,
-                basePreferences = BasePreferences(context, FakePreferenceStore()),
+                basePreferences = BasePreferences(context, FakePreferenceStore()).apply {
+                    globalInstaller?.let { extensionInstaller().set(it) }
+                },
                 extensionManager = extensionManager,
                 getSourceEvaluations = getEvaluations,
                 clearSourceEvaluations = mockk<ClearSourceEvaluations>(relaxed = true),
@@ -383,7 +511,7 @@ class SourceEvaluationHostRouteFixtureTest {
                 getSourceRecommendationFit = getRecommendationFit,
                 upsertUnsafeExtensionPackage = mockk<UpsertUnsafeExtensionPackage>(relaxed = true),
                 evaluationJobGateway = gateway,
-                isOnline = { online },
+                isOnline = connectionAvailable,
                 isRecommendationQualityRunning = { false },
                 clock = { 1_000_000L },
                 readShizukuState = {

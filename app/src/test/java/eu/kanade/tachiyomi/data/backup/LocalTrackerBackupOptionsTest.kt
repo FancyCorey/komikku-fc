@@ -8,6 +8,13 @@ import org.junit.jupiter.api.Test
 
 class LocalTrackerBackupOptionsTest {
     @Test
+    fun tasteProfileAloneAllowsCreation() {
+        val empty = BackupOptions.fromBooleanArray(BooleanArray(14))
+        assertFalse(empty.canCreate())
+        assertTrue(empty.copy(tasteProfile = true).canCreate())
+    }
+
+    @Test
     fun oldBackupCreateOptionsKeepLocalTrackingEnabled() {
         assertTrue(BackupOptions.fromBooleanArray(BooleanArray(13)).localTracker)
     }

@@ -30,7 +30,7 @@ import tachiyomi.core.common.util.system.logcat
 internal interface OcrIndexWorkerNotifier {
     fun updateProgress(progress: OcrIndexProgress)
     fun dismissProgress()
-    fun showComplete(recognizedPages: Int, emptyPages: Int, failedPages: Int)
+    fun showComplete(progress: OcrIndexProgress)
 }
 
 /**
@@ -62,11 +62,11 @@ internal suspend fun runOcrIndexWork(
             notifier.dismissProgress()
         } else if (lastProgress.isFailed) {
             notifier.dismissProgress()
-            return Result.failure()
+            return Result.failure(lastProgress.toWorkData())
         } else {
-            notifier.showComplete(lastProgress.recognizedPages, lastProgress.emptyPages, lastProgress.failedPages)
+            notifier.showComplete(lastProgress)
         }
-        Result.success()
+        Result.success(lastProgress.toWorkData())
     } catch (e: CancellationException) {
         // KMK: previously caught here and converted into Result.success() ("assume success
         // although cancelled"), which reported a cancelled run as succeeded to WorkManager and
@@ -77,9 +77,14 @@ internal suspend fun runOcrIndexWork(
         throw e
     } catch (e: Exception) {
         logUnexpectedError(e)
-        markFailed(lastProgress.copy(isFailed = true, lastError = OcrErrorClassifier.classifyToStorageKey(e)))
+        val failed = lastProgress.copy(
+            isRunning = false,
+            isFailed = true,
+            lastError = OcrErrorClassifier.classifyToStorageKey(e),
+        )
+        markFailed(failed)
         notifier.dismissProgress()
-        Result.failure()
+        Result.failure(failed.toWorkData())
     } finally {
         markNotRunning()
     }
@@ -161,7 +166,12 @@ class OcrIndexWorker(
             )
 
         internal fun progressFromWorkInfo(info: androidx.work.WorkInfo): OcrIndexProgress {
-            val progress = info.progress.toOcrIndexProgress(
+            val data = when (info.state) {
+                androidx.work.WorkInfo.State.SUCCEEDED, androidx.work.WorkInfo.State.FAILED ->
+                    info.outputData.takeUnless { it == androidx.work.Data.EMPTY } ?: info.progress
+                else -> info.progress
+            }
+            val progress = data.toOcrIndexProgress(
                 isRunning = info.state == androidx.work.WorkInfo.State.RUNNING ||
                     info.state == androidx.work.WorkInfo.State.ENQUEUED ||
                     info.state == androidx.work.WorkInfo.State.BLOCKED,
@@ -236,7 +246,7 @@ internal fun selectPersistedWorkInfo(
         .thenBy { it.id.toString() },
 )
 
-private fun OcrIndexProgress.toWorkData(): androidx.work.Data = workDataOf(
+internal fun OcrIndexProgress.toWorkData(): androidx.work.Data = workDataOf(
     "current_manga" to currentManga,
     "current_chapter" to currentChapter,
     "completed_pages" to completedPages,
@@ -244,6 +254,7 @@ private fun OcrIndexProgress.toWorkData(): androidx.work.Data = workDataOf(
     "empty_pages" to emptyPages,
     "total_pages" to totalPages,
     "failed_pages" to failedPages,
+    "unreadable_chapters" to unreadableChapters,
     "last_error" to (lastError ?: ""),
     "is_cancelled" to isCancelled,
     "is_complete" to isComplete,
@@ -265,6 +276,7 @@ internal fun androidx.work.Data.toOcrIndexProgress(
         emptyPages = getInt("empty_pages", 0),
         totalPages = getInt("total_pages", 0),
         failedPages = getInt("failed_pages", 0),
+        unreadableChapters = getInt("unreadable_chapters", 0),
         lastError = getString("last_error")?.takeIf { it.isNotBlank() },
         isRunning = isRunning,
         isComplete = !cancelled && (isComplete || getBoolean("is_complete", false)),

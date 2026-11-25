@@ -56,9 +56,23 @@ class SourceAutoRecheckTriggersTest {
 
         assertTrue(worker.contains("SourceAutoRecheckPolicy.tasteChanged("))
         assertTrue(worker.contains("checked = queue.checkedPromising"))
-        assertTrue(worker.contains("preferences.recommendationAutoRecheckRatedCount().set(ratedNow)"))
+        assertTrue(worker.contains("automaticRatedCount = ratedNow"))
+        assertFalse(worker.contains("recommendationAutoRecheckRatedCount().set("))
         assertTrue(worker.contains("SourceEvaluationInstallerPolicy.InstallerMode.CURRENT"))
         assertFalse(worker.contains("InstallerMode.PRIVATE"))
         assertFalse(worker.contains("InstallerMode.SHIZUKU"))
     }
+    @Test
+    fun `only a completed automatic probe can consume the ratings baseline`() {
+        val completed = SourceRecommendationQualityQueueState(
+            status = SourceRecommendationQualityQueueState.Status.Completed,
+            completedCount = 2,
+            nonInstalledSkippedCount = 1,
+        )
+        assertTrue(shouldRecordAutomaticCheck(200, completed))
+        assertFalse(shouldRecordAutomaticCheck(200, completed.copy(status = SourceRecommendationQualityQueueState.Status.Cancelled)))
+        assertFalse(shouldRecordAutomaticCheck(200, completed.copy(nonInstalledSkippedCount = 2)))
+        assertFalse(shouldRecordAutomaticCheck(-1, completed))
+    }
+
 }

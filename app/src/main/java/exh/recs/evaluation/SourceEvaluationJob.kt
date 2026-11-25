@@ -16,8 +16,10 @@ import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
@@ -53,7 +55,7 @@ internal suspend fun runSourceEvaluationWork(
     notifier: SourceEvaluationWorkerNotifier,
     getState: () -> SourceEvaluationQueueState?,
     setState: (SourceEvaluationQueueState?) -> Unit,
-    cancelRunner: () -> Unit,
+    cancelRunner: suspend () -> Unit,
     finallyCleanup: () -> Unit,
     logUnexpectedError: (Throwable) -> Unit,
 ): Result {
@@ -81,7 +83,7 @@ internal suspend fun runSourceEvaluationWork(
         // any external observer of this work's WorkInfo. Rethrowing after the same cleanup lets
         // CoroutineWorker's own cancellation handling report the run as actually cancelled; the
         // finally block below still runs cleanup either way.
-        cancelRunner()
+        withContext(NonCancellable) { cancelRunner() }
         setState(getState()?.copy(status = SourceEvaluationQueueState.Status.Cancelled))
         notifier.dismissProgress()
         throw e
@@ -122,7 +124,7 @@ class SourceEvaluationJob(
     private val notifier = SourceEvaluationNotifier(context)
 
     override suspend fun doWork(): Result {
-        val pendingRun = SourceEvaluationJobState.pendingRun()
+        val pendingRun = SourceEvaluationJobState.claimPendingRun()
 
         if (pendingRun == null || pendingRun.candidates.isEmpty()) {
             logcat(LogPriority.WARN) {
@@ -140,8 +142,6 @@ class SourceEvaluationJob(
         val candidates = pendingRun.candidates
         val options = pendingRun.options
 
-        setForegroundSafely()
-
         val runner = selectSourceEvaluationRunner(
             isDebugBuild = BuildConfig.DEBUG,
             fixtureMode = SourceEvaluationDebugFixtureMode.fromPrefValue(
@@ -150,18 +150,26 @@ class SourceEvaluationJob(
             realRunnerProvider = { SourceEvaluationRunner(context) },
             fixtureRunnerProvider = { mode -> SourceEvaluationDebugFixtureRunner(mode) },
         )
-        runner.start(candidates, options)
-
         return runSourceEvaluationWork(
             collectUntilTerminal = { onState ->
+                setForegroundSafely()
+                runner.start(candidates, options)
                 runner.state
                     .onEach { onState(it) }
                     .first { it.isTerminal }
             },
             notifier = notifier,
             getState = { SourceEvaluationJobState.stateFor(pendingRun.generation) },
-            setState = { SourceEvaluationJobState.publish(pendingRun.generation, it) },
-            cancelRunner = { runner.cancel() },
+            setState = { queueState ->
+                if (queueState?.isTerminal == true) {
+                    SourceEvaluationJobState.finish(pendingRun.generation, runner.completedCandidateKeys)
+                }
+                SourceEvaluationJobState.publish(pendingRun.generation, queueState)
+            },
+            cancelRunner = {
+                runner.cancel()
+                runner.awaitStopped()
+            },
             finallyCleanup = {
                 // KMK: snapshot only what SourceEvaluationScreenModel actually needs (see
                 // SourceEvaluationJobState.lastCompletedCandidateKeys) instead of publishing the
@@ -191,7 +199,7 @@ class SourceEvaluationJob(
         private const val UNIQUE_WORK_NAME = "SourceEvaluationJob:active"
 
         fun isRunning(context: Context): Boolean =
-            context.workManager.isRunning(TAG_JOB)
+            SourceEvaluationJobState.activeQueueState.value?.isIdle == false || context.workManager.isRunning(TAG_JOB)
 
         fun start(context: Context) {
             val request = OneTimeWorkRequestBuilder<SourceEvaluationJob>()

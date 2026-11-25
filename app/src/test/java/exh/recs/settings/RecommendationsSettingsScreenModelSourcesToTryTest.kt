@@ -231,7 +231,7 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
         model.installSuggestion(s)
         advanceUntilIdle()
 
-        assertFalse(s.dismissalKey in model.state.value.installingSuggestionKeys)
+        assertFalse(s.installPackageKey in model.state.value.installingSuggestionPackages)
         val events = NonUndoableEventJournal.snapshot()
         val receipts = PackageOperationJournal.snapshot()
         assertEquals(1, events.size, "exactly one visibility event must be recorded")
@@ -254,7 +254,7 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
         model.installSuggestion(s)
         advanceUntilIdle()
 
-        assertFalse(s.dismissalKey in model.state.value.installingSuggestionKeys)
+        assertFalse(s.installPackageKey in model.state.value.installingSuggestionPackages)
         assertTrue(NonUndoableEventJournal.snapshot().isEmpty(), "a failed install must never record a visibility event")
         assertTrue(PackageOperationJournal.snapshot().isEmpty(), "a failed install must never record a package receipt")
         assertTrue(model.state.value.suggestionInstallFeedback is SourcesToTryInstallFeedback.Failed)
@@ -286,7 +286,7 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
         advanceUntilIdle()
 
         assertTrue(model.state.value.suggestionInstallFeedback is SourcesToTryInstallFeedback.Failed)
-        assertFalse(model.state.value.installingSuggestionKeys.isNotEmpty())
+        assertFalse(model.state.value.installingSuggestionPackages.isNotEmpty())
     }
 
     @Test
@@ -323,11 +323,34 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
 
         verify(exactly = 1) { extensionManager.cancelInstallUpdateExtension(ext) }
         assertTrue(model.state.value.suggestionInstallFeedback is SourcesToTryInstallFeedback.Cancelled)
-        assertTrue(model.state.value.installingSuggestionKeys.isEmpty())
+        assertTrue(model.state.value.installingSuggestionPackages.isEmpty())
         model.retrySuggestionInstallFailures()
         advanceUntilIdle()
         verify(exactly = 2) { extensionManager.installExtension(ext) }
         model.cancelSuggestionInstall(s)
+    }
+
+    @Test
+    fun `two source rows share one pending package install and either row can cancel it`() = runTest {
+        val extension = availableExtension()
+        val first = suggestion(extension.pkgName).copy(
+            source = Extension.Available.Source(1, "en", "One", ""),
+        )
+        val second = first.copy(source = Extension.Available.Source(2, "en", "Two", ""))
+        val manager = fakeExtensionManager()
+        every { manager.installExtension(extension) } returns flow {
+            emit(InstallStep.Downloading)
+            awaitCancellation()
+        }
+        val model = buildModel(manager, suggestionsFlow = flowOf(listOf(first, second)))
+        model.installSuggestion(first)
+        model.installSuggestion(second)
+        assertEquals(setOf(first.installPackageKey), model.state.value.installingSuggestionPackages)
+        verify(exactly = 1) { manager.installExtension(extension) }
+        model.cancelSuggestionInstall(second)
+        advanceUntilIdle()
+        assertTrue(model.state.value.installingSuggestionPackages.isEmpty())
+        verify(exactly = 1) { manager.cancelInstallUpdateExtension(extension) }
     }
 
     @Test
@@ -390,7 +413,7 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
 
         // The `finally` block must clear the installing flag even though the coroutine was
         // cancelled -- a cancelled install must never leave a suggestion stuck as "installing".
-        assertFalse(s.dismissalKey in model.state.value.installingSuggestionKeys)
+        assertFalse(s.installPackageKey in model.state.value.installingSuggestionPackages)
         assertTrue(NonUndoableEventJournal.snapshot().isEmpty(), "a cancelled install must never record a visibility event")
         assertTrue(PackageOperationJournal.snapshot().isEmpty(), "a cancelled install must never record a package receipt")
     }
@@ -434,7 +457,7 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
         advanceUntilIdle()
 
         assertFalse(model.state.value.isBulkInstallingSuggestions, "bulk install must finish, not hang, after a partial failure")
-        assertTrue(model.state.value.installingSuggestionKeys.isEmpty(), "every key must be cleared once the batch finishes")
+        assertTrue(model.state.value.installingSuggestionPackages.isEmpty(), "every key must be cleared once the batch finishes")
         val events = NonUndoableEventJournal.snapshot()
         val receipts = PackageOperationJournal.snapshot()
         assertEquals(1, events.size, "only the succeeding extension records a visibility event")
@@ -463,7 +486,7 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
         verify(exactly = 1) { extensionManager.cancelInstallUpdateExtension(ext) }
         assertTrue(model.state.value.suggestionInstallFeedback is SourcesToTryInstallFeedback.Cancelled)
         assertFalse(model.state.value.isBulkInstallingSuggestions)
-        assertTrue(model.state.value.installingSuggestionKeys.isEmpty())
+        assertTrue(model.state.value.installingSuggestionPackages.isEmpty())
     }
 
     @Test
@@ -513,7 +536,7 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
 
         assertFalse(model.state.value.isBulkInstallingSuggestions, "the outer finally must reset the bulk flag even on cancellation")
         assertTrue(
-            model.state.value.installingSuggestionKeys.isEmpty(),
+            model.state.value.installingSuggestionPackages.isEmpty(),
             "the per-item installing flag must also be cleared, not just the bulk flag",
         )
         assertTrue(NonUndoableEventJournal.snapshot().isEmpty(), "a cancelled bulk item must never record a visibility event")

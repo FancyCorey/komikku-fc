@@ -155,5 +155,9 @@ class SourceEvaluationDebugFixtureRunner(
         }
         job.cancel()
     }
+
+    override suspend fun awaitStopped() {
+        runJob?.join()
+    }
 }
 // KMK <--

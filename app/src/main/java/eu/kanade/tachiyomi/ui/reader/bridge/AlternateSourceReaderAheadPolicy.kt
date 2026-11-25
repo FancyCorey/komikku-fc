@@ -1,7 +1,5 @@
 package eu.kanade.tachiyomi.ui.reader.bridge
 
-import kotlin.math.floor
-
 // KMK v0.8.25 -->
 /**
  * What the last chapter of a series shows: which linked versions have something after the chapter just finished.
@@ -45,14 +43,14 @@ object AlternateSourceReaderAheadPolicy {
         if (!finishedChapter.isUsable()) return emptyList()
         return versions.asSequence()
             .mapNotNull { version ->
-                val above = version.chapterNumbers.filter { it.isUsable() && it > finishedChapter }
+                val above = version.chapterNumbers.filter { it.isUsable() && it > finishedChapter }.toSet()
                 val next = above.minOrNull() ?: return@mapNotNull null
                 val latest = above.max()
                 Ahead(
                     key = version.key,
                     nextChapter = next,
                     latestChapter = latest,
-                    chaptersAhead = floor(latest - finishedChapter).toInt().coerceAtLeast(1),
+                    chaptersAhead = above.size,
                 )
             }
             .sortedWith(compareByDescending<Ahead> { it.latestChapter }.thenBy { it.key })

@@ -160,6 +160,8 @@ class RecommendationBundleImportScreen(
                         InstallExtensionCard(
                             ext = ext,
                             isInstalling = state.installingPkgName == ext.pkgName,
+                            enabled = state.installingPkgName == null && !state.isAdding,
+                            failed = state.failedInstallPkgName == ext.pkgName,
                             onInstall = { screenModel.installMissingExtension(ext) },
                         )
                     }
@@ -171,6 +173,8 @@ class RecommendationBundleImportScreen(
                         InstallExtensionCard(
                             ext = ext,
                             isInstalling = state.installingPkgName == ext.pkgName,
+                            enabled = state.installingPkgName == null && !state.isAdding,
+                            failed = state.failedInstallPkgName == ext.pkgName,
                             onInstall = { screenModel.installMissingExtension(ext) },
                             labelRes = KMR.strings.rec_bundle_ambiguous_source_prompt,
                         )
@@ -198,7 +202,7 @@ class RecommendationBundleImportScreen(
                 ) {
                     CircularProgressIndicator()
                 }
-            } else if (state.selectedIndices.isNotEmpty()) {
+            } else if (state.selectableCount > 0) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -225,6 +229,7 @@ class RecommendationBundleImportScreen(
                     }
                     Button(
                         onClick = screenModel::addSelected,
+                        enabled = state.selectedIndices.isNotEmpty() && state.installingPkgName == null,
                         modifier = Modifier.weight(2f),
                     ) {
                         Text(
@@ -247,7 +252,14 @@ class RecommendationBundleImportScreen(
                             summary.added,
                             summary.alreadyInLibrary,
                             summary.failed,
-                        ),
+                        ) + if (summary.categoryFailures > 0) {
+                            "\n" + androidx.compose.ui.res.stringResource(
+                                eu.kanade.tachiyomi.R.string.kmk_bundle_unsaved_categories,
+                                summary.categoryFailures,
+                            )
+                        } else {
+                            ""
+                        },
                     )
                 },
                 confirmButton = {
@@ -296,6 +308,8 @@ class RecommendationBundleImportScreen(
     private fun InstallExtensionCard(
         ext: Extension.Available,
         isInstalling: Boolean,
+        enabled: Boolean,
+        failed: Boolean,
         onInstall: () -> Unit,
         labelRes: StringResource = KMR.strings.rec_bundle_missing_source_prompt,
     ) {
@@ -319,8 +333,11 @@ class RecommendationBundleImportScreen(
                 if (isInstalling) {
                     CircularProgressIndicator()
                 } else {
-                    OutlinedButton(onClick = onInstall) {
-                        Text(stringResource(KMR.strings.rec_bundle_install_extension))
+                    OutlinedButton(onClick = onInstall, enabled = enabled) {
+                        Text(
+                            if (failed) stringResource(tachiyomi.i18n.MR.strings.action_retry)
+                            else stringResource(KMR.strings.rec_bundle_install_extension),
+                        )
                     }
                 }
             }

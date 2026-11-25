@@ -7,6 +7,7 @@ data class SourceEvaluationContinuationMetadata(
     val fingerprint: String,
     val allCandidates: List<EvaluationCandidate>,
     val isStaleRun: Boolean,
+    val advancesCursor: Boolean = true,
 )
 
 interface SourceEvaluationJobGateway {
@@ -55,8 +56,8 @@ class WorkManagerSourceEvaluationJobGateway(
     }
 
     override fun cancel() {
+        SourceEvaluationJobState.requestCancellation()
         SourceEvaluationJob.cancel(context)
-        SourceEvaluationJobState.cancelActive()
     }
 
     override fun isRunning(): Boolean = SourceEvaluationJob.isRunning(context)

@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -59,6 +60,92 @@ class OcrSearchScreenModelTest {
             assertEquals(20L, state.results.single().chapterId)
             assertEquals("dragon", state.query)
         } finally {
+            model.onDispose()
+        }
+    }
+
+    @Test
+    fun `a failed new query cannot show or open hits from the previous query`() = runBlocking {
+        val repository = mockk<OcrIndexRepository>(relaxed = true)
+        coEvery { repository.getStats(any()) } returns emptyStats()
+        coEvery { repository.searchSmart("first", any()) } returns listOf(result(20L))
+        coEvery { repository.searchSmart("second", any()) } throws IllegalStateException()
+        val model = OcrSearchScreenModel(mockk(relaxed = true), repository, mockk(relaxed = true))
+
+        try {
+            model.onQueryChange("first")
+            awaitState(model) { it.results.isNotEmpty() }
+            model.onQueryChange("second")
+            val failed = awaitState(model) { it.errorAction == OcrSearchScreenModel.ErrorAction.RETRY_SEARCH }
+            assertEquals("second", failed.query)
+            assertTrue(failed.results.isEmpty())
+
+            coEvery { repository.searchSmart("second", any()) } returns listOf(result(21L))
+            model.retrySearch()
+            assertEquals(21L, awaitState(model) { it.results.isNotEmpty() }.results.single().chapterId)
+        } finally {
+            model.onDispose()
+        }
+    }
+
+    @Test
+    fun `a stale file shows recovery and does not launch the reader`() = runBlocking {
+        val repository = mockk<OcrIndexRepository>(relaxed = true)
+        val hit = result(20L).copy(pageFingerprint = OcrPageFingerprint("page.jpg", 100, 200))
+        coEvery { repository.searchSmart("dragon", any()) } returns listOf(hit)
+        val model = OcrSearchScreenModel(
+            mockk(relaxed = true),
+            repository,
+            mockk(relaxed = true),
+            validateResultPage = { mangaId, target ->
+                assertEquals(hit.mangaId, mangaId)
+                assertEquals(hit.chapterId, target.chapterId)
+                throw OcrPageUnavailableException()
+            },
+        )
+        var launched = false
+        try {
+            model.onQueryChange("dragon")
+            val result = awaitState(model) { it.results.isNotEmpty() }.results.single()
+            model.openResult(result) { launched = true }
+
+            assertEquals(OcrErrorKey.ResultUnavailable, model.state.value.errorKey)
+            assertEquals(false, launched)
+            assertEquals(listOf(result), model.state.value.results)
+        } finally {
+            model.onDispose()
+        }
+    }
+
+    @Test
+    fun `a result that validates after the query changes cannot launch`() = runBlocking {
+        val repository = mockk<OcrIndexRepository>(relaxed = true)
+        val hit = result(20L).copy(pageFingerprint = OcrPageFingerprint("page.jpg", 100, 200))
+        coEvery { repository.searchSmart("dragon", any()) } returns listOf(hit)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val model = OcrSearchScreenModel(
+            mockk(relaxed = true),
+            repository,
+            mockk(relaxed = true),
+            validateResultPage = { _, _ ->
+                started.complete(Unit)
+                release.await()
+            },
+        )
+        var launched = false
+        try {
+            model.onQueryChange("dragon")
+            val result = awaitState(model) { it.results.isNotEmpty() }.results.single()
+            val opening = launch { model.openResult(result) { launched = true } }
+            withTimeout(5.seconds) { started.await() }
+            model.onQueryChange("")
+            release.complete(Unit)
+            opening.join()
+
+            assertEquals(false, launched)
+        } finally {
+            release.complete(Unit)
             model.onDispose()
         }
     }

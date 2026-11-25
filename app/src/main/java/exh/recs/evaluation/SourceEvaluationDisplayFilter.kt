@@ -47,8 +47,12 @@ object SourceEvaluationDisplayFilter {
                 hiddenInstalledCount++
                 return@filter false
             }
-            val qualityKey = "a|$key"
-            val isQualityDisliked = qualityKey in qualityDislikedExtensionKeys
+            val isQualityDisliked = exh.recs.sourceprefs.SourceQualityMarkPolicy.isAvailableMarked(
+                qualityDislikedExtensionKeys,
+                eval.signatureHash,
+                eval.extensionPkgName,
+                eval.sourceId,
+            )
             if (!showSourceQualityDisliked && isQualityDisliked) {
                 hiddenQualityCount++
                 return@filter false

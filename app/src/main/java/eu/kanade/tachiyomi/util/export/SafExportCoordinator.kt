@@ -309,6 +309,8 @@ class SafExportCoordinator(
         }
     }
 
+    fun ownsReservation(operationId: String): Boolean = synchronized(lock) { reservedOperationId == operationId }
+
     /**
      * Releases a reservation obtained from [beginOperation] without ever creating an offer -- call
      * this when the picker returns `null` (user cancelled before any document existed). A no-op if

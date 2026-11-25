@@ -344,6 +344,11 @@
     <string name="taste_settings_add_tag">Add tag</string>
     <string name="taste_settings_tag_dialog_title">Tag Preference</string>
     <string name="taste_settings_tag_name">Tag name</string>
+    <string name="taste_settings_tag_save_failed">Couldn’t save this tag preference. Try again.</string>
+    <string name="taste_settings_tag_remove_failed">Couldn’t remove this tag preference. Try again.</string>
+    <string name="seeded_recommendations_missing_manga">This manga is no longer available on this device. Go back and choose another manga, or retry if you’ve restored it.</string>
+    <string name="seeded_recommendations_seed_read_failed">Couldn’t load the manga for these recommendations. Try again.</string>
+    <string name="seeded_recommendations_browse_broader">%1$s · Browse broader results</string>
     <string name="taste_settings_sources">Sources for Recommendations</string>
     <string name="taste_pref_prefer">Prefer</string>
     <string name="taste_pref_dislike">Avoid</string>
@@ -1170,6 +1175,17 @@
     <!-- KMK --> <string name="ocr_error_storage">OCR failed — could not read or write local storage.</string>
     <!-- KMK --> <string name="ocr_error_image_decode">OCR failed — could not read this page image.</string>
     <!-- KMK --> <string name="ocr_error_resource_limit">OCR skipped this page because it exceeds the resource limit.</string>
+    <!-- KMK --> <string name="ocr_error_unreadable_chapters">No pages could be listed. Check the chapter files and storage access, then run OCR again.</string>
+    <!-- KMK --> <string name="ocr_checking_result">Checking the indexed page…</string>
+    <!-- KMK --> <string name="ocr_error_result_unavailable">This indexed page is unavailable or has changed. Check the chapter files, then process the pages again.</string>
+    <!-- KMK --> <plurals name="ocr_failed_pages_run">
+        <item quantity="one">%1$d page failed during this run.</item>
+        <item quantity="other">%1$d pages failed during this run.</item>
+    </plurals>
+    <!-- KMK --> <plurals name="ocr_unreadable_chapters">
+        <item quantity="one">%1$d chapter could not be read.</item>
+        <item quantity="other">%1$d chapters could not be read.</item>
+    </plurals>
     <!-- KMK --> <string name="ocr_error_no_downloaded_pages">No downloaded pages were found to index.</string>
     <!-- KMK --> <string name="ocr_error_cancelled">OCR was cancelled.</string>
     <!-- KMK --> <string name="ocr_error_file_access">OCR failed — the app could not access this file.</string>
@@ -1685,6 +1701,8 @@
     <!-- KMK --> <string name="source_evaluation_runtime_health_warning">Some sources failed while loading. One extension may be incompatible or missing a dependency. Other sources can continue.</string>
     <!-- KMK --> <string name="source_evaluation_runtime_health_details">Details</string>
     <!-- KMK --> <string name="source_evaluation_runtime_health_dialog_title">Source health</string>
+    <string name="source_evaluation_extension_action_succeeded">Extension is ready</string>
+    <string name="source_evaluation_extension_action_failed">Couldn’t finish the extension action</string>
     <!-- KMK --> <string name="source_evaluation_runtime_health_issue_summary">%1$s failed while loading (%2$s). Try updating or reinstalling the extension. If it keeps failing, uninstall it or disable it from loading.</string>
     <!-- KMK -->
     <!-- KMK --> <string name="source_evaluation_runtime_health_retry">Retry now</string>

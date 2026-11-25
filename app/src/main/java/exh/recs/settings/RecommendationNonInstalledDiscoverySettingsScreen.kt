@@ -233,7 +233,10 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                             SourceSuggestionItem(
                                 suggestion = suggestion,
                                 onInstall = { screenModel.installSuggestion(suggestion) },
-                                onCancelInstall = { screenModel.cancelSuggestionInstall(suggestion) },
+                                onCancelInstall = if (state.isBulkInstallingSuggestions) null else {
+                                    { screenModel.cancelSuggestionInstall(suggestion) }
+                                },
+                                installEnabled = !state.isBulkInstallingSuggestions,
                                 onDismiss = { screenModel.dismissSuggestion(suggestion) },
                                 isLiked = isSuggestionLiked,
                                 isDisliked = isSuggestionDisliked,
@@ -249,7 +252,7 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                                         if (isSuggestionDisliked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.DISLIKE,
                                     )
                                 },
-                                isInstalling = suggestion.dismissalKey in state.installingSuggestionKeys,
+                                isInstalling = suggestion.installPackageKey in state.installingSuggestionPackages,
                                 selectionMode = state.isSuggestionSelectionMode,
                                 selected = suggestion.dismissalKey in state.selectedSuggestionKeys,
                                 onToggleSelected = { screenModel.toggleSuggestionSelected(suggestion) },
@@ -286,10 +289,13 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                                 verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
                             ) {
                                 if (state.isSuggestionSelectionMode) {
-                                    val selectedCount = visibleSuggestions.count { it.dismissalKey in state.selectedSuggestionKeys }
+                                    val selectedCount = visibleSuggestions
+                                        .filter { it.dismissalKey in state.selectedSuggestionKeys }
+                                        .distinctBy { it.installPackageKey }
+                                        .size
                                     Button(
                                         onClick = { screenModel.installSelectedSuggestions(visibleSuggestions) },
-                                        enabled = selectedCount > 0 && !state.isBulkInstallingSuggestions,
+                                        enabled = selectedCount > 0 && !state.isBulkInstallingSuggestions && state.installingSuggestionPackages.isEmpty(),
                                     ) {
                                         Text(stringResource(KMR.strings.rec_suggestion_install_selected, selectedCount))
                                     }
@@ -309,9 +315,10 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                                 } else {
                                     Button(
                                         onClick = { screenModel.installSuggestions(visibleSuggestions) },
-                                        enabled = visibleSuggestions.isNotEmpty(),
+                                        enabled = visibleSuggestions.isNotEmpty() && state.installingSuggestionPackages.isEmpty(),
                                     ) {
-                                        Text(stringResource(KMR.strings.rec_suggestion_install_visible, visibleSuggestions.size))
+                                        val packageCount = visibleSuggestions.distinctBy { it.installPackageKey }.size
+                                        Text(stringResource(KMR.strings.rec_suggestion_install_visible, packageCount))
                                     }
                                     TextButton(
                                         onClick = screenModel::enterSuggestionSelectionMode,

@@ -48,7 +48,9 @@ object SourceEvaluationInstallerPolicy {
         val requiresPromptWarning: Boolean,
         val cleanupIsSilent: Boolean,
         val messageKey: InstallerPolicyMessage?,
-    )
+    ) {
+        val canStart: Boolean get() = readiness == InstallerReadiness.READY || readiness == InstallerReadiness.PROMPT_HEAVY
+    }
 
     /**
      * Validate a requested evaluation installer mode.

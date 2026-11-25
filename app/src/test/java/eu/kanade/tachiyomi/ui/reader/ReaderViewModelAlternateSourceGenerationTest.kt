@@ -38,7 +38,9 @@ import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderPhase
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderPresentation
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderRecoveryReason
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderRouteRole
+import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
@@ -46,6 +48,7 @@ import exh.util.FakePreferenceStore
 import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.verify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
@@ -153,6 +156,92 @@ class ReaderViewModelAlternateSourceGenerationTest {
             confirmUntilAlternate(current) { assertFalse(it is AlternateSourceReaderPresentation.ChoosingChapter) }
             assertEquals(CANDIDATE_CHAPTER3_ID, current.viewModel.currentChapter?.id)
             assertEquals(0, current.searchCalls.get())
+        } finally {
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun previewSkipsDownloadAheadButIncognitoReadingCanStillQueueDownloads() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(downloadAhead = 1, incognito = true)
+            val current = requireNotNull(fixture)
+            val next = current.originChapters[1]
+            val later = next.copy(id = next.id + 100, url = "/chapter/3", name = "Chapter 3", chapterNumber = 3.0)
+            val queued = CountDownLatch(1)
+            coEvery { current.getNextChapters.await(MANGA_ID, next.id) } returns listOf(later)
+            every {
+                current.downloadManager.isChapterDownloaded(next.name, next.scanlator, next.url, current.originManga.ogTitle, ORIGIN_SOURCE_ID)
+            } returns true
+            every { current.downloadManager.downloadChapters(current.originManga, listOf(later)) } answers {
+                queued.countDown()
+            }
+            fun selectMiddlePage() {
+                val chapter = requireNotNull(current.viewModel.state.value.viewerChapters?.currChapter)
+                chapter.pageLoader = mockk<DownloadPageLoader>(relaxed = true)
+                val pages = List(4) { index -> ReaderPage(index).also { it.chapter = chapter } }
+                chapter.state = ReaderChapter.State.Loaded(pages)
+                current.viewModel.onPageSelected(pages[1], "2/4", false)
+            }
+
+            assertTrue(current.viewModel.openFromIntent(MANGA_ID, FIRST_CHAPTER_ID, null, preview = true).getOrThrow())
+            selectMiddlePage()
+            assertFalse(awaitReal(500) { queued.await(100, TimeUnit.MILLISECONDS) })
+            verify(exactly = 0) { current.downloadManager.getQueuedDownloadOrNull(any()) }
+
+            assertTrue(current.viewModel.openFromIntent(MANGA_ID, FIRST_CHAPTER_ID, null, preview = false).getOrThrow())
+            assertTrue(current.viewModel.incognitoMode)
+            selectMiddlePage()
+            assertTrue(awaitReal(3_000) { queued.await(2, TimeUnit.SECONDS) })
+        } finally {
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun correctionConflictCanRetryTheSameMappingWithoutReturningToTheChooser() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        try {
+            fixture = retainedFixture(mappingState = AlternateSourceBridgeMappingState.PROVISIONAL)
+            val current = requireNotNull(fixture)
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            current.viewModel.enterAlternateSourceBridge(
+                retainedBridgeKey(),
+                FIRST_CHAPTER_ID,
+                SECOND_CHAPTER_ID,
+                confirmProvisional = true,
+            )
+            assertEquals(CANDIDATE_CHAPTER_ID, current.viewModel.currentChapter?.id)
+            coEvery { ReaderViewModelTestBindings.replaceAlternateSourceBridge.await(any()) } returns false
+            val beforeCorrection = scopeJobs(current)
+            current.viewModel.correctAlternateSourceMapping()
+            val failed = awaitReal(5_000) {
+                current.viewModel.alternateSourcePresentation.first { it is AlternateSourceReaderPresentation.RecoverableFailure }
+            } as AlternateSourceReaderPresentation.RecoverableFailure
+            assertTrue(failed.canRetry)
+            awaitNewWorkCompletion(current, beforeCorrection)
+            coVerify(exactly = 1) { ReaderViewModelTestBindings.replaceAlternateSourceBridge.await(any()) }
+
+            var bridge = requireNotNull(ReaderViewModelTestBindings.getAlternateSourceBridge.await(retainedBridgeKey()))
+            coEvery { ReaderViewModelTestBindings.getAlternateSourceBridge.await(retainedBridgeKey()) } answers { bridge }
+            coEvery { ReaderViewModelTestBindings.replaceAlternateSourceBridge.await(any()) } answers {
+                val replacement = firstArg<tachiyomi.domain.taste.model.AlternateSourceBridgeStateReplacement>()
+                bridge = bridge.copy(
+                    bridge = requireNotNull(replacement.replacementBridge),
+                    mappings = replacement.mappingReplacements.mapNotNull { it.replacement },
+                )
+                true
+            }
+            current.viewModel.retryAlternateSourcePresentation()
+            awaitReal(5_000) {
+                current.viewModel.alternateSourcePresentation.first { it == AlternateSourceReaderPresentation.Hidden }
+            }
+            coVerify(exactly = 2) { ReaderViewModelTestBindings.replaceAlternateSourceBridge.await(any()) }
+            assertEquals(AlternateSourceBridgeMappingState.CONFIRMED, bridge.mappings.single().state)
+            assertEquals(CANDIDATE_CHAPTER_ID, current.viewModel.currentChapter?.id)
         } finally {
             closeRetainedFixture(fixture)
         }
@@ -270,7 +359,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             } as AlternateSourceReaderPresentation.ChoosingSource
             assertTrue(chooser.continuation)
             val row = (chooser.content as AlternateSourceReaderLoadState.Content).items.single()
-            assertEquals(3f, row.nextChapter)
+            assertEquals(1, row.chaptersAhead)
             assertEquals(0, current.searchCalls.get())
             current.viewModel.toggleAlternateSourceCandidate(row.token)
             current.viewModel.confirmAlternateSourceCandidate()
@@ -1060,7 +1149,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             awaitNewWorkCompletion(current, existingJobs)
             val row = (chooser.content as AlternateSourceReaderLoadState.Content).items.single()
             assertTrue("the Next row opens the short list, not the full chooser", chooser.continuation)
-            assertEquals(3f, row.nextChapter)
+            assertEquals(1, row.chaptersAhead)
             assertEquals(3f, row.latestChapter)
             current.viewModel.toggleAlternateSourceCandidate(row.token)
 
@@ -1391,7 +1480,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
         )
     }
 
-    private fun fixture(): Fixture {
+    private fun fixture(downloadAhead: Int = 0, incognito: Boolean = false): Fixture {
         val application = ApplicationProvider.getApplicationContext<Application>()
         val preferenceStore = FakePreferenceStore()
         val readerPreferences = ReaderPreferences(preferenceStore)
@@ -1470,17 +1559,22 @@ class ReaderViewModelAlternateSourceGenerationTest {
         val chapterCache = ReaderViewModelTestBindings.chapterCache
         every { chapterCache.getPageListFromCache(any()) } throws IllegalStateException("synthetic page-list cache miss")
         val upsertHistory = mockk<UpsertHistory>(relaxed = true)
+        val downloadManager = mockk<DownloadManager>(relaxed = true)
+        val getNextChapters = mockk<GetNextChapters>(relaxed = true)
+        val downloadPreferences = DownloadPreferences(preferenceStore)
+        downloadPreferences.autoDownloadWhileReading().set(downloadAhead)
+        val incognitoState = mockk<GetIncognitoState>().also { every { it.await(any()) } returns incognito }
 
         val viewModel = ReaderViewModel(
             savedState = SavedStateHandle(),
             sourceManager = sourceManager,
-            downloadManager = mockk<DownloadManager>(relaxed = true),
+            downloadManager = downloadManager,
             downloadProvider = mockk<DownloadProvider>(relaxed = true),
             tempFileManager = mockk<UniFileTempFileManager>(relaxed = true),
             imageSaver = mockk<ImageSaver>(relaxed = true),
             readerPreferences = readerPreferences,
             basePreferences = BasePreferences(application, preferenceStore),
-            downloadPreferences = DownloadPreferences(preferenceStore),
+            downloadPreferences = downloadPreferences,
             trackPreferences = TrackPreferences(preferenceStore),
             trackChapter = mockk<TrackChapter>(relaxed = true),
             recordLocalTrackedChapterProgress = mockk<RecordLocalTrackedChapterProgress>(relaxed = true),
@@ -1488,11 +1582,11 @@ class ReaderViewModelAlternateSourceGenerationTest {
             updateManga = mockk<UpdateManga>(relaxed = true),
             getChapter = getChapter,
             getChaptersByMangaId = getChaptersByMangaId,
-            getNextChapters = mockk<GetNextChapters>(relaxed = true),
+            getNextChapters = getNextChapters,
             upsertHistory = upsertHistory,
             updateChapter = mockk<UpdateChapter>(relaxed = true),
             setMangaViewerFlags = mockk<SetMangaViewerFlags>(relaxed = true),
-            getIncognitoState = mockk<GetIncognitoState>(relaxed = true),
+            getIncognitoState = incognitoState,
             libraryPreferences = LibraryPreferences(preferenceStore),
             syncPreferences = SyncPreferences(preferenceStore),
             uiPreferences = UiPreferences(preferenceStore),
@@ -1529,6 +1623,8 @@ class ReaderViewModelAlternateSourceGenerationTest {
             preferenceStore,
             readerPreferences,
             upsertHistory,
+            downloadManager,
+            getNextChapters,
         )
     }
 
@@ -1564,6 +1660,8 @@ class ReaderViewModelAlternateSourceGenerationTest {
         val preferenceStore: FakePreferenceStore,
         val readerPreferences: ReaderPreferences,
         val upsertHistory: UpsertHistory,
+        val downloadManager: DownloadManager,
+        val getNextChapters: GetNextChapters,
     )
 
     private object ReaderViewModelTestBindings {

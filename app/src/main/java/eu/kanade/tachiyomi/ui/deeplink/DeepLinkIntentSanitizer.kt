@@ -61,19 +61,19 @@ object DeepLinkIntentSanitizer {
         return when (action) {
             Intent.ACTION_SEARCH, GOOGLE_SEARCH_ACTION -> {
                 val query = extra(SearchManager.QUERY)
-                if (query.isNullOrEmpty()) null else SanitizedDeepLink.SearchQuery(query)
+                if (query.isNullOrBlank()) null else SanitizedDeepLink.SearchQuery(query)
             }
             Intent.ACTION_SEND -> {
                 if (mimeType != PLAIN_TEXT_MIME_TYPE) {
                     null
                 } else {
                     val text = extra(Intent.EXTRA_TEXT)
-                    if (text.isNullOrEmpty()) null else SanitizedDeepLink.SendText(text)
+                    if (text.isNullOrBlank()) null else SanitizedDeepLink.SendText(text)
                 }
             }
             MainActivity.INTENT_SEARCH -> {
                 val query = extra(MainActivity.INTENT_SEARCH_QUERY)
-                if (query.isNullOrEmpty()) null else SanitizedDeepLink.NamedSearch(query, extra(MainActivity.INTENT_SEARCH_FILTER))
+                if (query.isNullOrBlank()) null else SanitizedDeepLink.NamedSearch(query, extra(MainActivity.INTENT_SEARCH_FILTER))
             }
             else -> null
         }

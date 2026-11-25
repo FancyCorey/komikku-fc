@@ -18,8 +18,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -58,6 +61,7 @@ interface SourceEvaluationRunnerContract {
     val completedCandidateKeys: Set<String>
     fun start(candidates: List<EvaluationCandidate>, options: SourceEvaluationOptions)
     fun cancel()
+    suspend fun awaitStopped() = Unit
 }
 
 /**
@@ -111,7 +115,7 @@ class SourceEvaluationRunner(
     // KMK <--
 
     override fun start(candidates: List<EvaluationCandidate>, options: SourceEvaluationOptions) {
-        if (runJob?.isActive == true) return
+        if (runJob?.isCompleted == false) return
 
         // KMK --> v0.6.13: compute privateAvailable once for diagnostics logging
         val basePrefs = Injekt.get<BasePreferences>()
@@ -119,9 +123,10 @@ class SourceEvaluationRunner(
             basePrefs.extensionInstaller().entries
         // KMK <--
 
+        val currentInstaller = basePrefs.extensionInstaller().get()
         val installerOverride = SourceEvaluationInstallerPolicy.effectiveInstallerOverride(
             mode = options.installerMode,
-            currentGlobalInstaller = basePrefs.extensionInstaller().get(),
+            currentGlobalInstaller = currentInstaller,
             privateAvailable = privateAvailable,
         )
 
@@ -201,7 +206,7 @@ class SourceEvaluationRunner(
                         // added once evaluateExtension() confirms a durable write happened, so the
                         // stale cursor and end-of-run "durable handled" check both reflect reality.
                         // KMK --> v0.6.13: pass options and privateAvailable for diagnostics + cleanup
-                        val durablyHandled = evaluateExtension(ext, installerOverride, tasteProfile, aliasMap, recLanguages, options, privateAvailable, batchId)
+                        val durablyHandled = evaluateExtension(ext, installerOverride ?: currentInstaller, tasteProfile, aliasMap, recLanguages, options, privateAvailable, batchId)
                         // KMK <--
                         if (durablyHandled) {
                             _completedCandidateKeys.add("${ext.signatureHash}|${ext.pkgName}")
@@ -247,6 +252,10 @@ class SourceEvaluationRunner(
         runJob?.cancel()
     }
 
+    override suspend fun awaitStopped() {
+        runJob?.join()
+    }
+
     fun reset() {
         runJob?.cancel()
         _state.value = SourceEvaluationQueueState()
@@ -260,7 +269,7 @@ class SourceEvaluationRunner(
     // treated as handled.
     private suspend fun evaluateExtension(
         ext: Extension.Available,
-        installerOverride: BasePreferences.ExtensionInstaller?,
+        installer: BasePreferences.ExtensionInstaller,
         tasteProfile: TasteProfile,
         // KMK --> v0.7.42
         aliasMap: Map<String, String>,
@@ -295,15 +304,13 @@ class SourceEvaluationRunner(
         val extStartedAt = System.currentTimeMillis()
         // KMK <--
 
-        try {
+        var installedForProbe = false
+        suspend fun installAndEvaluate(installation: () -> Flow<InstallStep>): Boolean {
             // Install phase
             setPhase(ext.name, null, SourceEvaluationQueueState.Phase.Downloading)
-            // KMK --> v0.6.16: crash quarantine — write marker before risky install
-            writeProbeMarker(ext, null, null, ext.lang, SourceEvaluationQueueState.Phase.Downloading, batchId, extStartedAt)
-            // KMK <--
             // KMK --> v0.6.14: withTimeoutOrNull so install timeout is a local failure, not batch cancel
             val installResult = withTimeoutOrNull(90_000L) {
-                installAndWait(ext, installerOverride)
+                installAndWait(ext, installation)
             }
             if (installResult == null) {
                 logcat(LogPriority.INFO) { "KMK SourceEvaluation timeout: install phase exceeded 90000ms" }
@@ -340,10 +347,30 @@ class SourceEvaluationRunner(
             }
             // KMK <-- (closes v0.6.14 load timeout block)
 
-            if (!evaluateCatalogueSources(ext, installedExt, tasteProfile, aliasMap, batchId, extStartedAt)) {
-                return recordExtensionError(ext, "No catalogue sources found in extension")
+            installedForProbe = true
+            return evaluateCatalogueSources(ext, installedExt, tasteProfile, aliasMap, batchId, extStartedAt)
+                ?: recordExtensionError(ext, "No catalogue sources found in extension")
+        }
+
+        val privateInstall = installer == BasePreferences.ExtensionInstaller.PRIVATE
+        var privateCleanupStatus = SourceEvaluationQueueState.CleanupStatus.NotNeeded
+        try {
+            writeProbeMarker(ext, null, null, ext.lang, SourceEvaluationQueueState.Phase.Downloading, batchId, extStartedAt)
+            if (!privateInstall) return installAndEvaluate { extensionManager.installExtension(ext, installer) }
+
+            try {
+                return extensionManager.withTemporaryPrivateExtension(ext) { installation ->
+                    installAndEvaluate { installation }
+                }.also {
+                    if (installedForProbe) privateCleanupStatus = SourceEvaluationQueueState.CleanupStatus.PrivateRemoved
+                }
+            } catch (e: CancellationException) {
+                if (e.suppressed.isNotEmpty()) privateCleanupStatus = SourceEvaluationQueueState.CleanupStatus.Failed
+                throw e
+            } catch (e: Exception) {
+                privateCleanupStatus = SourceEvaluationQueueState.CleanupStatus.Failed
+                throw e
             }
-            return true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -360,35 +387,43 @@ class SourceEvaluationRunner(
             logcat(LogPriority.ERROR) { "KMK SourceEvaluation: extension evaluation failed due to linkage" }
             return recordExtensionError(ext, SourceEvaluationProbeErrorClassifier.classifyToStorageKey(unwrapped))
         } finally {
-            // KMK --> v0.6.16: crash quarantine — write marker before cleanup, then clear after
-            writeProbeMarker(ext, null, null, ext.lang, SourceEvaluationQueueState.Phase.Cleanup, batchId, extStartedAt)
-            // KMK <--
-            // KMK --> v0.6.13: private-aware cleanup
-            // KMK --> SEC-02 v0.7.16: capture cleanup status and patch results so promptRequiredCleanupCount is accurate
-            val cleanupStatus = cleanupExtension(ext, wasPreExisting = false, options.promptHeavyCleanupAllowed)
-            _state.update { s ->
-                s.copy(
-                    results = s.results.map {
-                        if (it.pkgName == ext.pkgName && it.signatureHash == ext.signatureHash) {
-                            it.copy(cleanupStatus = cleanupStatus)
-                        } else {
-                            it
-                        }
-                    },
-                )
+            withContext(NonCancellable) {
+                val cleanupStatus = if (privateInstall) {
+                    privateCleanupStatus
+                } else {
+                    writeProbeMarker(ext, null, null, ext.lang, SourceEvaluationQueueState.Phase.Cleanup, batchId, extStartedAt)
+                    cleanupExtension(ext, wasPreExisting = false, options.promptHeavyCleanupAllowed)
+                }
+                if (!privateInstall && cleanupStatus in setOf(
+                        SourceEvaluationQueueState.CleanupStatus.PromptRequired,
+                        SourceEvaluationQueueState.CleanupStatus.Failed,
+                    )
+                ) {
+                    SourceEvaluationLeftover.add(
+                        sourcePreferences.sourceEvaluationLeftoverPkg(),
+                        SourceEvaluationLeftover(ext.pkgName, ext.signatureHash, ext.versionCode),
+                    )
+                }
+                _state.update { state ->
+                    state.copy(
+                        results = state.results.map {
+                            if (it.pkgName == ext.pkgName && it.signatureHash == ext.signatureHash) {
+                                it.copy(cleanupStatus = cleanupStatus)
+                            } else {
+                                it
+                            }
+                        },
+                        completedCount = state.completedCount + 1,
+                    )
+                }
+                if (cleanupStatus != SourceEvaluationQueueState.CleanupStatus.Failed) {
+                    try {
+                        clearProbeMarker.await()
+                    } catch (e: Exception) {
+                        logcat(LogPriority.WARN) { "KMK SourceEvaluation: failed to clear the completed probe marker" }
+                    }
+                }
             }
-            // KMK <--
-            // KMK <--
-            // KMK --> v0.6.16: crash quarantine — clear marker after normal completion
-            try {
-                clearProbeMarker.await()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) { /* ignore DB errors in finally */ }
-            // KMK <--
-            // KMK --> v0.6.14: advance completedCount for all outcomes (success, fail, timeout) except pre-existing skip
-            _state.update { it.copy(completedCount = it.completedCount + 1) }
-            // KMK <--
         }
     }
 
@@ -399,11 +434,18 @@ class SourceEvaluationRunner(
         aliasMap: Map<String, String>,
         batchId: String,
         startedAt: Long,
-    ): Boolean {
+    ): Boolean? {
         val catalogueSources = installedExt.sources.filterIsInstance<CatalogueSource>()
-        if (catalogueSources.isEmpty()) return false
+        if (catalogueSources.isEmpty()) return null
+        val marked = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(
+            sourcePreferences.dislikedSourceQualityKeys().get(),
+        )
+        val eligible = catalogueSources.filterNot {
+            exh.recs.sourceprefs.SourceQualityMarkPolicy.isAvailableMarked(marked, ext.signatureHash, ext.pkgName, it.id)
+        }
+        if (eligible.isEmpty()) return false
 
-        for (source in catalogueSources) {
+        for (source in eligible) {
             if (_state.value.status == SourceEvaluationQueueState.Status.Cancelling) break
             try {
                 val evaluation = probeAndScore(ext, installedExt, source, tasteProfile, aliasMap, batchId, startedAt)
@@ -491,11 +533,11 @@ class SourceEvaluationRunner(
 
     private suspend fun installAndWait(
         ext: Extension.Available,
-        installerOverride: BasePreferences.ExtensionInstaller?,
+        installation: () -> Flow<InstallStep>,
     ): Boolean {
         return try {
             setPhase(ext.name, null, SourceEvaluationQueueState.Phase.Installing)
-            val flow = extensionManager.installExtension(ext, installerOverride)
+            val flow = installation()
             flow.first { step ->
                 step == InstallStep.Installed || step == InstallStep.Error
             } == InstallStep.Installed
@@ -690,7 +732,8 @@ class SourceEvaluationRunner(
         setPhaseBackground(ext.name, null, SourceEvaluationQueueState.Phase.Cleanup)
         return try {
             val installedExt = extensionManager.installedExtensionsFlow.value.find {
-                it.pkgName == ext.pkgName && it.signatureHash == ext.signatureHash
+                it.pkgName == ext.pkgName && it.signatureHash == ext.signatureHash &&
+                    it.versionCode == ext.versionCode && it.isShared
             }
 
             val decision = SourceEvaluationCleanupPolicy.cleanupDecision(

@@ -63,7 +63,6 @@ class ReaderTransitionView @JvmOverloads constructor(
                         AlternateSourceReaderAheadPolicy.Offer.None -> null
                         is AlternateSourceReaderAheadPolicy.Offer.One -> LinkedVersionAhead(
                             next = NextFromLinkedVersion(
-                                chapterNumber = offer.ahead.nextChapter,
                                 sourceLabel = answered.report.candidatesByKey[offer.ahead.key]
                                     ?.let(viewModel::linkedVersionLabel),
                                 versionCount = 1,
@@ -72,7 +71,6 @@ class ReaderTransitionView @JvmOverloads constructor(
                         )
                         is AlternateSourceReaderAheadPolicy.Offer.Several -> LinkedVersionAhead(
                             next = NextFromLinkedVersion(
-                                chapterNumber = offer.versions.minOf { it.nextChapter },
                                 sourceLabel = null,
                                 versionCount = offer.versions.size,
                             ),

@@ -39,8 +39,8 @@ class OcrIndexWorkerCancellationTest {
             dismissProgressCalled = true
         }
 
-        override fun showComplete(recognizedPages: Int, emptyPages: Int, failedPages: Int) {
-            showCompleteCall = Triple(recognizedPages, emptyPages, failedPages)
+        override fun showComplete(progress: OcrIndexProgress) {
+            showCompleteCall = Triple(progress.recognizedPages, progress.emptyPages, progress.failedPages)
         }
     }
 
@@ -99,7 +99,7 @@ class OcrIndexWorkerCancellationTest {
             logUnexpectedError = { },
         )
 
-        assertEquals(Result.failure(), result)
+        assertEquals(Result.failure(failedProgress!!.toWorkData()), result)
         assertTrue(notifier.dismissProgressCalled)
         assertNull(notifier.showCompleteCall)
         assertTrue(failedProgress?.isFailed == true)
@@ -112,10 +112,9 @@ class OcrIndexWorkerCancellationTest {
         val notifier = FakeNotifier()
         var notRunning = false
 
+        val terminal = OcrIndexProgress(recognizedPages = 5, emptyPages = 1, unreadableChapters = 2, isComplete = true)
         val result = runOcrIndexWork(
-            runIndexing = { onProgress ->
-                onProgress(OcrIndexProgress(recognizedPages = 5, emptyPages = 1, failedPages = 0, isComplete = true))
-            },
+            runIndexing = { onProgress -> onProgress(terminal) },
             notifier = notifier,
             publishProgress = { },
             markCancelled = { fail("markCancelled must not be called on success") },
@@ -124,7 +123,7 @@ class OcrIndexWorkerCancellationTest {
             logUnexpectedError = { },
         )
 
-        assertEquals(Result.success(), result)
+        assertEquals(Result.success(terminal.toWorkData()), result)
         assertFalse(notifier.dismissProgressCalled)
         assertEquals(Triple(5, 1, 0), notifier.showCompleteCall)
         assertTrue(notRunning)
@@ -135,10 +134,9 @@ class OcrIndexWorkerCancellationTest {
         val notifier = FakeNotifier()
         var notRunning = false
 
+        val terminal = OcrIndexProgress(isFailed = true, lastError = OcrErrorKey.Storage.storageKey)
         val result = runOcrIndexWork(
-            runIndexing = { onProgress ->
-                onProgress(OcrIndexProgress(isFailed = true, lastError = OcrErrorKey.Storage.storageKey))
-            },
+            runIndexing = { onProgress -> onProgress(terminal) },
             notifier = notifier,
             publishProgress = { },
             markCancelled = { fail("markCancelled must not be called on failure") },
@@ -147,7 +145,7 @@ class OcrIndexWorkerCancellationTest {
             logUnexpectedError = { },
         )
 
-        assertEquals(Result.failure(), result)
+        assertEquals(Result.failure(terminal.toWorkData()), result)
         assertTrue(notifier.dismissProgressCalled)
         assertNull(notifier.showCompleteCall)
         assertTrue(notRunning)

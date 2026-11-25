@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
 import exh.recs.bestversion.BestVersionCandidateSearchGateway
 import exh.recs.bestversion.BestVersionCompareScreenModel
+import exh.recs.bestversion.BestVersionMigrationOperations
 import exh.recs.bestversion.BestVersionStep
 import exh.recs.bestversion.CandidateChapterState
 import exh.recs.bestversion.CandidatePreviewState
@@ -827,7 +828,7 @@ class BestVersionHostRouteFixtureTest {
                 route.advanceUntilIdle()
 
                 assertTrue(route.model.migrationJob?.isCancelled == true)
-                assertFalse(route.state.step is BestVersionStep.Error)
+                assertEquals(BestVersionStep.Error(exh.recs.bestversion.BestVersionErrorReason.Interrupted), route.state.step)
                 assertFalse(route.state.migrationComplete)
                 assertTrue(NonUndoableEventJournal.isEmpty())
                 assertTrue(MigrationReceiptJournal.isEmpty())
@@ -1027,35 +1028,47 @@ class BestVersionHostRouteFixtureTest {
     }
 
     @Test
-    fun `route disposal cancels an active migration and records nothing`() {
+    fun confirmedCopyCompletesAfterDisposalAndReopeningShowsTheResult() {
         HostRouteTestEnvironment().use { environment ->
             val source = source(917L, "Dispose")
             val target = manga(917L, "/dispose", 57L)
             val origin = origin()
             val started = CompletableDeferred<Unit>()
+            val complete = CompletableDeferred<Unit>()
+            val operations = BestVersionMigrationOperations(kotlinx.coroutines.CoroutineScope(environment.dispatcher))
             val migrate = mockk<MigrateMangaUseCase>().also { useCase ->
                 coEvery { useCase(current = origin, target = target, replace = false, presetFlags = any(), throttleFunc = any()) } coAnswers {
                     started.complete(Unit)
-                    awaitCancellation()
+                    complete.await()
+                    MigrationOutcome.Success(emptySet(), emptySet(), emptySet())
                 }
             }
             val gateway = ScriptedBestVersionSearchGateway(
                 listOf(source),
                 mapOf(source to SameMangaCandidateResult.Success(listOf(target))),
             )
-            val route = BestVersionHostRouteFixture(environment, origin, gateway, migrateMangaUseCase = migrate)
+            val route = BestVersionHostRouteFixture(environment, origin, gateway, migrateMangaUseCase = migrate, operations = operations)
             route.advanceUntilIdle()
             route.model.selectBestVersion(MangaIdentityKey(target.source, target.url))
             route.model.confirmMigration(replace = false)
             environment.runCurrent()
             assertTrue(started.isCompleted)
-
             route.close()
-            route.advanceUntilIdle()
+            assertTrue(route.model.migrationJob?.isActive == true)
 
-            assertTrue(route.model.migrationJob?.isCancelled == true)
-            assertTrue(NonUndoableEventJournal.isEmpty())
-            assertTrue(MigrationReceiptJournal.isEmpty())
+            complete.complete(Unit)
+            environment.advanceUntilIdle()
+            assertEquals(target.id, MigrationReceiptJournal.snapshot().single().targetMangaId)
+            BestVersionHostRouteFixture(environment, origin, gateway, migrateMangaUseCase = migrate, operations = operations).use { reopened ->
+                reopened.advanceUntilIdle()
+                assertEquals(BestVersionStep.Done, reopened.state.step)
+                assertTrue(reopened.state.copiedVersion)
+                assertEquals(target.id, reopened.state.completedTargetMangaId)
+                assertEquals(1, gateway.searchCount)
+                reopened.model.acknowledgeMigration()
+            }
+            assertEquals(null, operations.current(origin.id))
+            coVerify(exactly = 1) { migrate(origin, target, false, any(), any()) }
         }
     }
 
@@ -1147,6 +1160,7 @@ private class BestVersionHostRouteFixture(
     fixtureOperationId: String? = null,
     fixtureRouteResolver: BestVersionPairedFixtureRouteResolverContract? = null,
     upsertQualitySignal: UpsertMangaSourceQualitySignal = mockk(relaxed = true),
+    operations: BestVersionMigrationOperations = BestVersionMigrationOperations(kotlinx.coroutines.CoroutineScope(environment.dispatcher)),
 ) : AutoCloseable {
     private var closed = false
     private val originId = origin?.id ?: 9_001L
@@ -1185,6 +1199,7 @@ private class BestVersionHostRouteFixture(
                 getCrossSourceGroupPrimary = GetCrossSourceGroupPrimary(identityRepository),
                 restoreCrossSourceGroupState = RestoreCrossSourceGroupState(identityRepository),
                 confirmedGroupTasteRatingActions = NoOpConfirmedGroupTasteRatingActions,
+                migrationOperations = operations,
             )
         }
     }

@@ -72,35 +72,25 @@ class SameNameGroupFactsLoader(
     data class Facts(val groups: List<GroupFacts>, val rejected: Set<CrossSourceIdentityPair>)
 
     suspend fun load(groups: List<LinkGroup>): Facts {
-        val rated = guarded(emptySet()) { getMangaTaste.awaitAll().mapTo(HashSet()) { it.source to it.url } }
+        val rated = getMangaTaste.awaitAll().mapTo(HashSet()) { it.source to it.url }
         val rejected = getDecisions.awaitAll().filter(CrossSourceIdentityDecisionPolicy::isCurrentRejection).mapTo(HashSet()) { it.pair }
         val facts = basicFacts(groups).map { group ->
             group.copy(ratedVersions = group.members.count { (it.source to it.url) in rated })
         }
         // tracking is read only for groups that share a name with another group: one read per version
-        val inSets = SameNameGroupPlanner.plan(facts, emptySet()).let { plan ->
-            (plan.sets + plan.keptApart).flatMap { listOf(it.kept) + it.others }.mapTo(HashSet()) { it.groupId }
-        }
+        val inSets = SameNameGroupPlanner.sharedNames(facts).values.flatten().toHashSet()
         val withTracking = facts.map { group ->
             if (group.groupId !in inSets) {
                 group
             } else {
                 group.copy(
                     tracked = group.members.any { key ->
-                        guarded(null) { localTrackerRepository.getWorkIdBySourceUrl(key.source, key.url) } != null
+                        localTrackerRepository.getWorkIdBySourceUrl(key.source, key.url) != null
                     },
                 )
             }
         }
         return Facts(withTracking, rejected)
-    }
-
-    private suspend fun <T> guarded(fallback: T, block: suspend () -> T): T = try {
-        block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        fallback
     }
 
     companion object {
@@ -121,7 +111,7 @@ class SameNameGroupFactsLoader(
         }
 
         /** How many sets the review would list. */
-        fun setCount(groups: List<LinkGroup>): Int = SameNameGroupPlanner.plan(basicFacts(groups), emptySet()).sets.size
+        fun setCount(groups: List<LinkGroup>): Int = SameNameGroupPlanner.sharedNames(basicFacts(groups)).values.toSet().size
     }
 }
 

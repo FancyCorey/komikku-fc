@@ -129,6 +129,8 @@ import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
+import exh.ocr.OcrPageUnavailableException
+import exh.ocr.OcrReaderTarget
 import exh.source.isEhBasedSource
 import exh.util.defaultReaderType
 import exh.util.mangaType
@@ -136,6 +138,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -283,8 +286,14 @@ class ReaderActivity : BaseActivity() {
             }
             NotificationReceiver.dismissNotification(this, route.mangaId.hashCode(), Notifications.ID_NEW_CHAPTERS)
 
-            lifecycleScope.launchNonCancellable {
-                val initResult = viewModel.init(route.mangaId, route.chapterId/* SY --> */, route.page/* SY <-- */)
+            val ocrTarget = OcrReaderTarget.fromIntent(intent, route.chapterId)
+            launchReaderIntent(ocrTarget) {
+                val initResult = viewModel.init(
+                    route.mangaId,
+                    route.chapterId,
+                    route.page,
+                    ocrTarget = ocrTarget,
+                )
                 if (!initResult.getOrDefault(false)) {
                     val exception = initResult.exceptionOrNull() ?: IllegalStateException("Unknown err")
                     withUIContext {
@@ -892,12 +901,14 @@ class ReaderActivity : BaseActivity() {
         setIntent(intent)
         NotificationReceiver.dismissNotification(this, route.mangaId.hashCode(), Notifications.ID_NEW_CHAPTERS)
 
-        lifecycleScope.launchNonCancellable {
+        val ocrTarget = OcrReaderTarget.fromIntent(intent, route.chapterId)
+        launchReaderIntent(ocrTarget) {
             val result = viewModel.openFromIntent(
                 route.mangaId,
                 route.chapterId,
                 route.page,
                 preview = intent.getBooleanExtra(EXTRA_PREVIEW, false),
+                ocrTarget = ocrTarget,
             )
             if (!result.getOrDefault(false)) {
                 val exception = result.exceptionOrNull() ?: IllegalStateException("Unknown err")
@@ -905,6 +916,14 @@ class ReaderActivity : BaseActivity() {
                     setInitialChapterError(exception)
                 }
             }
+        }
+    }
+
+    private fun launchReaderIntent(ocrTarget: OcrReaderTarget?, open: suspend CoroutineScope.() -> Unit) {
+        if (ocrTarget != null) {
+            lifecycleScope.launchIO(block = open)
+        } else {
+            lifecycleScope.launchNonCancellable(open)
         }
     }
 
@@ -1551,7 +1570,11 @@ class ReaderActivity : BaseActivity() {
         val category = ReaderInitialChapterLoadFailurePolicy.category(error)
         logcat(LogPriority.ERROR) { "Reader initial chapter load failed (${category.name})" }
         finish()
-        toast(with(this) { error.readerErrorMessage })
+        if (error is OcrPageUnavailableException) {
+            toast(stringResource(KMR.strings.ocr_error_result_unavailable))
+        } else {
+            toast(with(this) { error.readerErrorMessage })
+        }
     }
 
     /**

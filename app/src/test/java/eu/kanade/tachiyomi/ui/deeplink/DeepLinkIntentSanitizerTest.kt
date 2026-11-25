@@ -187,6 +187,17 @@ class DeepLinkIntentSanitizerTest {
         assertNull(result)
     }
 
+    @Test
+    fun `whitespace alone never launches a search or shared-text lookup`() {
+        for ((action, key) in listOf(
+            Intent.ACTION_SEARCH to SearchManager.QUERY,
+            Intent.ACTION_SEND to Intent.EXTRA_TEXT,
+            MainActivity.INTENT_SEARCH to MainActivity.INTENT_SEARCH_QUERY,
+        )) {
+            assertNull(DeepLinkIntentSanitizer.sanitize(action, "text/plain", extrasOf(key to " \t\n")))
+        }
+    }
+
     // --- unexpected components/flags are structurally impossible to leak through this API ---
 
     @Test

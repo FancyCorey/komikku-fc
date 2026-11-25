@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.backup.restore
 
 import android.content.Context
 import android.net.Uri
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.data.backup.BackupDecoder
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
 import eu.kanade.tachiyomi.data.backup.models.Backup
@@ -308,19 +309,28 @@ class BackupRestorer(
         categories: List<BackupCategory>?,
     ) = launch {
         ensureActive()
-        preferenceRestorer.restoreApp(
+        val failed = preferenceRestorer.restoreApp(
             preferences,
             categories,
         )
 
-        recordProgress(context.stringResource(MR.strings.app_settings))
+        recordPreferenceRestore(MR.strings.app_settings, failed)
     }
 
     private fun CoroutineScope.restoreSourcePreferences(preferences: List<BackupSourcePreferences>) = launch {
         ensureActive()
-        preferenceRestorer.restoreSource(preferences)
+        val failed = preferenceRestorer.restoreSource(preferences)
 
-        recordProgress(context.stringResource(MR.strings.source_settings))
+        recordPreferenceRestore(MR.strings.source_settings, failed)
+    }
+
+    private suspend fun recordPreferenceRestore(section: StringResource, failed: Int) {
+        val label = context.stringResource(section)
+        if (failed > 0) {
+            val message = "$label: ${context.stringResource(MR.strings.unknown_error)}"
+            repeat(failed) { recordError(message) }
+        }
+        recordProgress(label)
     }
 
     private fun CoroutineScope.restoreExtensionStores(

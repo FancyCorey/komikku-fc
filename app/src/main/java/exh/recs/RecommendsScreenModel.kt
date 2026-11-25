@@ -150,7 +150,7 @@ open class RecommendsScreenModel(
             var qualityDislikedSourceRaw = ""
             val recommendationSources = when (args) {
                 is RecommendsScreen.Args.SingleSourceManga -> {
-                    val manga = getManga.await(args.mangaId) ?: return@launch
+                    val manga = resolveSeed { getManga.await(args.mangaId) } ?: return@launch
                     mutableState.update { it.copy(title = manga.title, primaryMangaId = manga.id) }
                     sourceManga = manga
 
@@ -169,8 +169,10 @@ open class RecommendsScreenModel(
                 // the only differences are the seed genre/title lists fed to cross-extension rows,
                 // eligible-source selection, candidate visibility, and scoring (below).
                 is RecommendsScreen.Args.CrossSourceGroupSeed -> {
-                    val manga = getManga.await(args.url, args.sourceId) ?: return@launch
-                    val seed = seedBuilder.build(args.sourceId, args.url, args.primaryTitle)
+                    val (manga, seed) = resolveSeed {
+                        val localManga = getManga.await(args.url, args.sourceId) ?: return@resolveSeed null
+                        localManga to seedBuilder.build(args.sourceId, args.url, args.primaryTitle)
+                    } ?: return@launch
                     groupSeed = seed
                     mutableState.update { it.copy(title = args.primaryTitle, primaryMangaId = manga.id) }
                     sourceManga = manga
@@ -536,6 +538,7 @@ open class RecommendsScreenModel(
                     }
                 }
             }.awaitAll()
+            mutableState.update { it.copy(loadFinished = true) }
 
             // KMK v0.8.25: as on For You, check the chapter counts the rows do not know yet and take out what is too short
             if (minChapterCount > 0 && isActive && generationGuard.isCurrent(myGeneration)) {
@@ -549,6 +552,17 @@ open class RecommendsScreenModel(
                     "maxObservedConcurrency=${groupPreviewCoordinator.observedMaxConcurrency()}"
             }
         }
+    }
+
+    private suspend fun <T> resolveSeed(read: suspend () -> T?): T? = try {
+        read().also { seed ->
+            if (seed == null) mutableState.update { it.copy(seedProblem = SeedProblem.Missing) }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        mutableState.update { it.copy(seedProblem = SeedProblem.ReadFailed) }
+        null
     }
 
     @Composable
@@ -597,7 +611,9 @@ open class RecommendsScreenModel(
         mutableState.update {
             it.copy(
                 items = items
-                    .toSortedMap(sortComparator(items))
+                    .entries
+                    .sortedWith(compareBy(sortComparator(items)) { it.key })
+                    .associate { it.toPair() }
                     .toPersistentMap(),
             )
         }
@@ -613,12 +629,16 @@ open class RecommendsScreenModel(
             }
             currentState.copy(
                 items = newItems
-                    .toSortedMap(sortComparator(newItems))
+                    .entries
+                    .sortedWith(compareBy(sortComparator(newItems)) { it.key })
+                    .associate { it.toPair() }
                     .toPersistentMap(),
             )
         }
         // KMK <--
     }
+
+    enum class SeedProblem { Missing, ReadFailed }
 
     @Immutable
     data class State(
@@ -626,12 +646,17 @@ open class RecommendsScreenModel(
         val items: PersistentMap<RecommendationPagingSource, RecommendationItemResult> = persistentMapOf(),
         // KMK --> v0.7.43: local manga id of the resolved primary manga (single-manga or group primary)
         val primaryMangaId: Long? = null,
+        val seedProblem: SeedProblem? = null,
+        val loadFinished: Boolean = false,
         // KMK <--
     ) {
         val progress: Int = items.count { it.value !is RecommendationItemResult.Loading }
         val total: Int = items.size
         val filteredItems = items.filter { (_, result) -> result.isVisible(false) }
             .toImmutableMap()
+        val hasNoResults: Boolean = loadFinished && filteredItems.values.all {
+            it is RecommendationItemResult.Success && it.isEmpty
+        }
     }
 }
 

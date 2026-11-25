@@ -1,8 +1,6 @@
 package exh.recs.batch
 
 import android.content.Context
-import android.net.wifi.WifiManager
-import android.os.PowerManager
 import androidx.annotation.StringRes
 import androidx.core.net.toUri
 import eu.kanade.domain.manga.model.toSManga
@@ -14,8 +12,10 @@ import exh.log.ResettableLogger
 import exh.log.safeXLogTag
 import exh.recs.RecommendationErrorClassifier
 import exh.recs.sources.RecommendationPagingSource
+import exh.recs.sources.RecommendationProviderKey
 import exh.recs.sources.RecommendationSource
 import exh.recs.sources.TrackerRecommendationPagingSource
+import exh.recs.sources.providerKey
 import exh.smartsearch.SmartLibrarySearchEngine
 import exh.util.ThrottleManager
 import exh.util.createPartialWakeLock
@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +42,6 @@ import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.model.Track
 import uy.kohesive.injekt.injectLazy
 import java.io.Serializable
-import java.util.Collections
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -50,9 +50,6 @@ class RecommendationSearchHelper(val context: Context) {
     private val getTracks: GetTracks by injectLazy()
     private val networkToLocalManga: NetworkToLocalManga by injectLazy()
     private val preferences: SourcePreferences by injectLazy()
-
-    private var wifiLock: WifiManager.WifiLock? = null
-    private var wakeLock: PowerManager.WakeLock? = null
 
     private val smartSearchEngine by lazy { SmartLibrarySearchEngine() }
 
@@ -74,6 +71,23 @@ class RecommendationSearchHelper(val context: Context) {
     }
 
     private suspend fun beginSearch(mangaList: List<Manga>) {
+        val wakeLock = ignore { context.createPartialWakeLock("tsy:RecommendationSearchWakelock") }
+        val wifiLock = ignore { context.createWifiLock("tsy:RecommendationSearchWifiLock") }
+        try {
+            search(mangaList)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            status.value = SearchStatus.Error(RecommendationErrorClassifier.classifyToStorageKey(e))
+            logger()?.e("Error during recommendation search", e)
+        } finally {
+            ignore { wakeLock?.release() }
+            ignore { wifiLock?.release() }
+        }
+    }
+
+    private suspend fun search(mangaList: List<Manga>) = coroutineScope {
         val flags = preferences.recommendationSearchFlags().get()
         // KMK --> v0.8.24 network review: decided once for the whole search
         val dataSaving = try {
@@ -95,124 +109,103 @@ class RecommendationSearchHelper(val context: Context) {
                 initial = if (stricterThrottling) 2.seconds else 0.seconds,
             )
 
-        try {
-            // Take wake + wifi locks
-            ignore { wakeLock?.release() }
-            wakeLock = ignore { context.createPartialWakeLock("tsy:RecommendationSearchWakelock") }
-            ignore { wifiLock?.release() }
-            wifiLock = ignore { context.createWifiLock("tsy:RecommendationSearchWifiLock") }
+        // Map of results grouped by recommendation source
+        val resultsMap = mutableMapOf<RecommendationProviderKey, SearchResults>()
+        var completedProvider = false
+        var firstFailure: Throwable? = null
 
-            // Map of results grouped by recommendation source
-            val resultsMap = Collections.synchronizedMap(mutableMapOf<String, SearchResults>())
+        mangaList.forEachIndexed { index, sourceManga ->
+            // Check if the job has been cancelled
+            currentCoroutineContext().ensureActive()
 
-            mangaList.forEachIndexed { index, sourceManga ->
-                // Check if the job has been cancelled
-                currentCoroutineContext().ensureActive()
+            status.value = SearchStatus.Processing(sourceManga.toSManga(), index + 1, mangaList.size)
 
-                status.value = SearchStatus.Processing(sourceManga.toSManga(), index + 1, mangaList.size)
+            val jobs = RecommendationPagingSource.createSources(
+                sourceManga,
+                // KMK -->
+                RecommendationSource(sourceManga.source),
+                // v0.8.24 network review: one search can cover many manga, so the setting matters most here
+                dataSaving = dataSaving,
+                // KMK <--
+            ).mapNotNull { source ->
+                // Apply source filters
+                if (source is TrackerRecommendationPagingSource && !SearchFlags.hasIncludeTrackers(flags)) {
+                    return@mapNotNull null
+                }
 
-                val jobs = RecommendationPagingSource.createSources(
-                    sourceManga,
-                    // KMK -->
-                    RecommendationSource(sourceManga.source),
-                    // v0.8.24 network review: one search can cover many manga, so the setting matters most here
-                    dataSaving = dataSaving,
-                    // KMK <--
-                ).mapNotNull { source ->
-                    // Apply source filters
-                    if (source is TrackerRecommendationPagingSource && !SearchFlags.hasIncludeTrackers(flags)) {
-                        return@mapNotNull null
-                    }
+                if (source.associatedSourceId != null && !SearchFlags.hasIncludeSources(flags)) {
+                    return@mapNotNull null
+                }
 
-                    if (source.associatedSourceId != null && !SearchFlags.hasIncludeSources(flags)) {
-                        return@mapNotNull null
-                    }
+                // Parallelize fetching recommendations from all sources in the current context
+                async<Result<Pair<RecommendationPagingSource, List<SManga>>>>(Dispatchers.IO) {
+                    val providerKey = source.providerKey
 
-                    // Parallelize fetching recommendations from all sources in the current context
-                    CoroutineScope(currentCoroutineContext()).async(Dispatchers.IO) {
-                        val recSourceId = source::class.qualifiedName!!
+                    try {
+                        val page = source.requestNextPage(1)
 
-                        try {
-                            val page = source.requestNextPage(1)
+                        // Try to filter out mangas that are already in the library
+                        val mangas = page.mangas
+                            .distinctBy(SManga::url)
+                            .filterLibraryItemsIfEnabled(source, libraryManga, tracks, flags)
 
-                            // Try to filter out mangas that are already in the library
-                            val mangas = page.mangas
-                                .filterLibraryItemsIfEnabled(source, libraryManga, tracks)
-
-                            // Add or update the result collection for the current source
-                            resultsMap.getOrPut(recSourceId) {
-                                SearchResults(
-                                    recSourceName = source.name,
-                                    recSourceCategoryResId = source.category.resourceId,
-                                    recAssociatedSourceId = source.associatedSourceId,
-                                    results = mutableListOf(),
-                                )
-                            }.results.addAll(mangas)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: NoResultsException) {
-                        } catch (e: Exception) {
-                            logger()?.e("Error while fetching recommendations for $recSourceId", e)
-                        } catch (e: Error) {
-                            // KMK v0.8.10-fix3: a broken/incompletely-packaged extension can throw a
-                            // LinkageError from requestNextPage() (which can delegate to a locally
-                            // installed source via RecommendationSource) -- previously uncaught here,
-                            // escaping awaitAll() and aborting the whole bulk search instead of just
-                            // this one source. Genuinely fatal VM errors still rethrow.
-                            val unwrapped = e.unwrapSourceRuntimeCause()
-                            if (!unwrapped.isRecoverableSourceRuntimeFailure()) throw e
-                            logger()?.e("Error while fetching recommendations for $recSourceId (extension linkage failure)", unwrapped)
-                        }
+                        Result.success(source to mangas)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: NoResultsException) {
+                        Result.success(source to emptyList())
+                    } catch (e: Exception) {
+                        logger()?.e("Error while fetching recommendations for ${providerKey.implementation}", e)
+                        Result.failure(e)
+                    } catch (e: Error) {
+                        // KMK v0.8.10-fix3: a broken/incompletely-packaged extension can throw a
+                        // LinkageError from requestNextPage() (which can delegate to a locally
+                        // installed source via RecommendationSource) -- previously uncaught here,
+                        // escaping awaitAll() and aborting the whole bulk search instead of just
+                        // this one source. Genuinely fatal VM errors still rethrow.
+                        val unwrapped = e.unwrapSourceRuntimeCause()
+                        if (!unwrapped.isRecoverableSourceRuntimeFailure()) throw e
+                        logger()?.e("Error while fetching recommendations for ${providerKey.implementation} (extension linkage failure)", unwrapped)
+                        Result.failure(unwrapped)
                     }
                 }
-                jobs.awaitAll()
-
-                // Continuously slow down the search to avoid hitting rate limits
-                throttleManager.throttle()
+            }
+            jobs.awaitAll().forEach { result ->
+                val (source, mangas) = result.getOrElse { failure ->
+                    if (firstFailure == null) firstFailure = failure
+                    return@forEach
+                }
+                completedProvider = true
+                if (mangas.isEmpty()) return@forEach
+                resultsMap.getOrPut(source.providerKey) {
+                    SearchResults(
+                        recSourceName = source.name,
+                        recSourceCategoryResId = source.category.resourceId,
+                        recAssociatedSourceId = source.associatedSourceId,
+                        results = mutableListOf(),
+                    )
+                }.results.addAll(mangas)
             }
 
-            val rankedMap = resultsMap.map {
-                RankedSearchResults(
-                    recSourceName = it.value.recSourceName,
-                    recSourceCategoryResId = it.value.recSourceCategoryResId,
-                    recAssociatedSourceId = it.value.recAssociatedSourceId,
-                    results = it.value.results
-                        // Group by URL and count occurrences
-                        .groupingBy(SManga::url)
-                        .eachCount()
-                        .entries
-                        // Sort by occurrences desc
-                        .sortedByDescending(Map.Entry<String, Int>::value)
-                        // Resolve SManga instances from URL keys
-                        .associate { (url, count) ->
-                            val manga = it.value.results.first { manga -> manga.url == url }
-                            manga to count
-                        },
-                )
-            }
+            // Continuously slow down the search to avoid hitting rate limits
+            throttleManager.throttle()
+        }
 
-            status.value = when {
-                rankedMap.isNotEmpty() -> SearchStatus.Finished.WithResults(rankedMap)
-                else -> SearchStatus.Finished.WithoutResults
-            }
-        } catch (e: CancellationException) {
-            // Cancellation belongs to the Library screen-model scope. Propagate it so leaving the
-            // flow or pressing Cancel does not turn a cancelled search into a normally completed job.
-            throw e
-        } catch (e: Exception) {
-            status.value = SearchStatus.Error(RecommendationErrorClassifier.classifyToStorageKey(e))
-            logger()?.e("Error during recommendation search", e)
-            return
-        } finally {
-            // Release wake + wifi locks
-            ignore {
-                wakeLock?.release()
-                wakeLock = null
-            }
-            ignore {
-                wifiLock?.release()
-                wifiLock = null
-            }
+        val rankedMap = resultsMap.map {
+            RankedSearchResults(
+                recSourceName = it.value.recSourceName,
+                recSourceCategoryResId = it.value.recSourceCategoryResId,
+                recAssociatedSourceId = it.value.recAssociatedSourceId,
+                results = rankRecommendationResults(it.value.results),
+            )
+        }
+
+        currentCoroutineContext().ensureActive()
+        val failure = firstFailure
+        status.value = when {
+            rankedMap.isNotEmpty() -> SearchStatus.Finished.WithResults(rankedMap)
+            !completedProvider && failure != null -> SearchStatus.Error(RecommendationErrorClassifier.classifyToStorageKey(failure))
+            else -> SearchStatus.Finished.WithoutResults
         }
     }
 
@@ -220,9 +213,8 @@ class RecommendationSearchHelper(val context: Context) {
         recSource: RecommendationPagingSource,
         libraryManga: List<LibraryManga>,
         tracks: List<Track>,
+        flags: Int,
     ): List<SManga> {
-        val flags = preferences.recommendationSearchFlags().get()
-
         if (!SearchFlags.hasHideLibraryResults(flags)) {
             return this
         }
@@ -250,6 +242,13 @@ class RecommendationSearchHelper(val context: Context) {
             smartSearchEngine.smartSearch(libraryManga, manga.title) != null
         }
     }
+}
+
+internal fun rankRecommendationResults(results: List<SManga>): Map<SManga, Int> {
+    val firstByUrl = results.distinctBy(SManga::url)
+    val countsByUrl = results.groupingBy(SManga::url).eachCount()
+    return firstByUrl.sortedByDescending { countsByUrl.getValue(it.url) }
+        .associateWith { countsByUrl.getValue(it.url) }
 }
 
 // Contains the search results for a single source

@@ -10,7 +10,7 @@ Find Best Version searches sources available to global search, using your enable
 
 ## What the workflow helps you decide
 
-The matching screen answers “are these the same manga?” The Best Version screen answers “which confirmed version is more useful to me?” Keeping those questions separate prevents a search result from becoming trusted merely because its title looks similar. The reader can inspect candidates, reject mismatches, compare chapter samples, retry an individual preview, and keep the current version without starting migration.
+The matching screen answers “are these the same manga?” The Best Version screen answers “which confirmed version is more useful to me?” Keeping those questions separate prevents a search result from becoming trusted merely because its title looks similar. The reader can inspect candidates, reject mismatches, compare chapter samples, retry failed previews, and keep the current version without starting migration.
 
 | Action | What it changes |
 | --- | --- |
@@ -43,7 +43,7 @@ These are older captures and do not show **View in Reader**, which current build
 
 Choose **View in Reader** on the current version or another version to inspect its selected chapter. This action is available even when the small previews fail. When you start Best Version from a manga page, it opens the full reader. In v0.8.25, when you start the comparison from an already-open reader, it uses a full-screen preview with page navigation and zoom instead. This keeps your original reader and the comparison available when you go back.
 
-Press **Back** to return to the comparison screen. Opening the reader does not select a best version or start migration. In v0.8.24 this counts as ordinary reading and can update progress. In v0.8.25 it is a preview: it leaves your reading history, chapter progress and trackers unchanged.
+Press **Back** to return to the comparison screen. Opening the reader does not select a best version or start migration. In v0.8.24 this counts as ordinary reading and can update progress. In v0.8.25 it is a preview: it leaves your reading history, chapter progress and trackers unchanged. It also leaves the download queue and automatic downloads alone.
 
 If a candidate's chapter list cannot be loaded, use **Retry** for the failed candidates; successful and unavailable candidates keep their own results. If a chapter cannot be found, choose a chapter from that candidate's own list. A failed thumbnail alone does not mean that the full reader will fail.
 
@@ -63,7 +63,7 @@ Automatic chapter matching helps you find a starting point; it does not guarante
 
 ## Check pages or open the reader
 
-Compare loaded previews or open them full screen. Use **Retry** for a failed preview, or **View in Reader** to inspect the full chapter. If the chapter cannot open there either, read the message and choose another chapter or source. Press Back to return to comparison; see [Read a chapter before choosing](#read-a-chapter-before-choosing).
+Compare loaded previews or open them full screen. Use **Retry failed previews** to retry the failed versions, or **View in Reader** to inspect the full chapter. If the chapter cannot open there either, read the message and choose another chapter or source. Press Back to return to comparison; see [Read a chapter before choosing](#read-a-chapter-before-choosing).
 
 Each linked version tracks its own preview. If one preview fails, the other comparisons remain visible.
 
@@ -73,9 +73,9 @@ Each linked version tracks its own preview. If one preview fails, the other comp
 
 Confirming a Best Version adds it to the confirmed group. It also receives the group's rating when it is locally tracked and **Rate linked versions together** is on, without replacing a rating you set yourself; see [Ratings](ratings.md#rate-a-whole-group-at-once).
 
-**Keep current version** finishes the comparison without starting migration. Selecting another version opens a confirmation: **Migrate** replaces your current entry, **Copy** keeps the current entry as well, and **Cancel** returns without applying either choice. Read the warning before proceeding: migration cannot be automatically undone and can affect downloaded chapters or connected tracker accounts.
+**Keep current version** finishes the comparison without starting migration. Selecting another version opens a confirmation: **Migrate** replaces your current entry, **Copy** keeps the current entry and its downloaded chapters. Choose an action, then confirm it, or select **Cancel** to return to the comparison. Read the warning before proceeding: migration cannot be automatically undone and can affect downloaded chapters or connected tracker accounts.
 
-When you confirm **Migrate** or **Copy**, the confirmed relationship is saved before migration starts. A later migration failure does not undo that link.
+When you confirm **Migrate** or **Copy**, the confirmed relationship is saved before migration starts. A later migration failure does not undo that link. You can leave once you confirm. Open Best Version again from the original title to see the result while the app is still running. If some changes were already applied before a failure, check both versions before trying again.
 
 If a step fails, check the result before trying again. Some changes may already have finished; failure does not mean everything was put back as it was.
 

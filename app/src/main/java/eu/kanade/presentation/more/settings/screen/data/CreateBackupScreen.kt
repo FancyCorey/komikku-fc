@@ -6,6 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,8 +16,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.work.WorkInfo
@@ -39,7 +46,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.LazyColumnWithAction
 import tachiyomi.presentation.core.components.SectionCard
@@ -54,42 +63,66 @@ class CreateBackupScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val model = rememberScreenModel { CreateBackupScreenModel() }
         val state by model.state.collectAsState()
+        val scope = rememberCoroutineScope()
 
-        // The operation is reserved
-        // at the create-action click, before the picker launches -- see onClickAction below.
-        var pendingOperationId by remember { mutableStateOf<String?>(null) }
+        var pendingPicker by rememberSaveable(stateSaver = PendingBackupPicker.Saver) {
+            mutableStateOf<PendingBackupPicker?>(null)
+        }
+        var unclaimedDocuments by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
         val chooseBackupDir = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/*"),
-        ) {
-            val operationId = pendingOperationId
-            pendingOperationId = null
-            if (it != null) {
-                context.contentResolver.takePersistableUriPermission(
-                    it,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                )
-                // The
-                // picker already created the destination document at this point. Cleanup ownership
-                // for it lives in BackupCleanupRecoveryStore (application-scoped), not in this screen
-                // or its ScreenModel -- see CreateBackupScreenModel.createBackup and
-                // BackupCleanupRecoveryStore's own KDoc for why a screen/model-scoped coordinator is
-                // not safe here: the WorkManager job this triggers is designed to outlive this screen.
-                // The shared cleanup dialog is rendered once, at the application composition root
-                // (MainActivity's BackupCleanupRecoveryDialog()), not here, so it stays reachable even
-                // after this screen is popped.
-                if (operationId == null || !model.createBackup(context, operationId, it)) {
-                    eu.kanade.tachiyomi.util.export.handleUnregisterableBackupUri(
-                        context,
-                        it,
-                        tachiyomi.i18n.kmk.KMR.strings.saf_export_registration_failed,
-                        tachiyomi.i18n.kmk.KMR.strings.saf_export_registration_failed_retained,
-                        tachiyomi.i18n.kmk.KMR.strings.saf_export_registration_failed_unrecoverable,
-                    )
-                }
-            } else {
-                operationId?.let { id -> BackupCleanupRecoveryStore.cancelReservation(id) }
-            }
+        ) { uri ->
+            val pending = pendingPicker
+            pendingPicker = null
+            handleBackupPickerResult(
+                pending = pending,
+                uri = uri,
+                cancel = BackupCleanupRecoveryStore::cancelReservation,
+                start = { request, document -> model.createBackup(context, request, document) },
+                preserve = { document ->
+                    if (BackupCleanupRecoveryStore.canOfferUnclaimedDocument(document)) {
+                        val path = document.toString()
+                        if (path !in unclaimedDocuments) unclaimedDocuments = ArrayList(unclaimedDocuments + path)
+                    } else {
+                        context.toast(KMR.strings.generic_export_cleanup_unresolved_body)
+                    }
+                },
+            )
+        }
+
+        unclaimedDocuments.firstOrNull()?.let { document ->
+            var removing by remember(document) { mutableStateOf(false) }
+            val keep = { unclaimedDocuments = ArrayList(unclaimedDocuments - document) }
+            AlertDialog(
+                onDismissRequest = { if (!removing) keep() },
+                title = { Text(stringResource(KMR.strings.generic_export_cleanup_unresolved_title)) },
+                text = { Text(stringResource(KMR.strings.generic_export_cleanup_unresolved_body)) },
+                confirmButton = {
+                    TextButton(
+                        enabled = !removing,
+                        onClick = {
+                            removing = true
+                            scope.launch {
+                                val removed = withIOContext {
+                                    BackupCleanupRecoveryStore.removeUnclaimedDocument(context, document.toUri())
+                                }
+                                removing = false
+                                if (removed) {
+                                    keep()
+                                    context.toast(KMR.strings.extension_export_cleanup_removed)
+                                } else {
+                                    context.toast(KMR.strings.extension_export_cleanup_failed)
+                                }
+                            }
+                        },
+                    ) { Text(stringResource(KMR.strings.extension_export_cleanup_remove)) }
+                },
+                dismissButton = {
+                    TextButton(enabled = !removing, onClick = keep) {
+                        Text(stringResource(KMR.strings.extension_export_cleanup_keep))
+                    }
+                },
+            )
         }
 
         LaunchedEffect(Unit) {
@@ -108,19 +141,20 @@ class CreateBackupScreen : Screen() {
             LazyColumnWithAction(
                 contentPadding = contentPadding,
                 actionLabel = stringResource(MR.strings.action_create),
-                actionEnabled = state.options.canCreate(),
+                actionEnabled = state.options.canCreate() && pendingPicker == null && unclaimedDocuments.isEmpty(),
                 onClickAction = {
+                    if (pendingPicker != null || unclaimedDocuments.isNotEmpty()) return@LazyColumnWithAction
                     if (!BackupCreateJob.isManualJobRunning(context)) {
                         val operationId = BackupCleanupRecoveryStore.beginOperation()
                         if (operationId == null) {
-                            context.toast(tachiyomi.i18n.kmk.KMR.strings.saf_export_operation_pending)
+                            context.toast(KMR.strings.saf_export_operation_pending)
                         } else {
                             try {
-                                pendingOperationId = operationId
+                                pendingPicker = PendingBackupPicker(operationId, state.options)
                                 chooseBackupDir.launch(BackupCreator.getFilename())
                             } catch (e: ActivityNotFoundException) {
                                 BackupCleanupRecoveryStore.cancelReservation(operationId)
-                                pendingOperationId = null
+                                pendingPicker = null
                                 context.toast(MR.strings.file_picker_error)
                             }
                         }
@@ -171,7 +205,7 @@ class CreateBackupScreen : Screen() {
 
 private class CreateBackupScreenModel : StateScreenModel<CreateBackupScreenModel.State>(State()) {
 
-    private val _navigateBack = Channel<Unit>()
+    private val _navigateBack = Channel<Unit>(Channel.CONFLATED)
     val navigateBack: Flow<Unit> = _navigateBack.receiveAsFlow()
 
     fun toggle(setter: (BackupOptions, Boolean) -> BackupOptions, enabled: Boolean) {
@@ -188,12 +222,21 @@ private class CreateBackupScreenModel : StateScreenModel<CreateBackupScreenModel
     // cancel the coroutine that polls `BackupCreateJob` to a terminal state, even though the
     // underlying WorkManager job itself keeps running. `ProcessLifecycleOwner.lifecycleScope` is
     // cancelled only when the app process itself is torn down, matching the actual lifetime of the
-    // WorkManager job this tracks. [options] is snapshotted from `state.value` here, before the write
-    // starts, exactly like every other CreateDocument writer in this app snapshots its input before
-    // the picker/write boundary.
-    fun createBackup(context: Context, operationId: String, uri: Uri): Boolean {
-        val options = state.value.options
-        if (!BackupCleanupRecoveryStore.registerUri(operationId, uri)) return false
+    // WorkManager job this tracks. The request carries the options confirmed before opening the picker.
+    fun createBackup(context: Context, request: PendingBackupPicker, uri: Uri): Boolean {
+        val (operationId, options) = request
+        if (!BackupCleanupRecoveryStore.isCurrentReservation(operationId)) return false
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (_: SecurityException) {
+            return false
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        if (!BackupCleanupRecoveryStore.registerPickerUri(operationId, uri)) return false
         ProcessLifecycleOwner.get().lifecycleScope.launch {
             val outcome = BackupCleanupRecoveryStore.performWrite(operationId) {
                 // Durably mark the enqueue attempt BEFORE startNow -- if the process dies between
@@ -208,11 +251,9 @@ private class CreateBackupScreenModel : StateScreenModel<CreateBackupScreenModel
             }
             if (outcome == SafArtifactOutcome.SUCCESS) {
                 // A successful backup is never offered for cleanup and never presented as reversible -- clear
-                // the recovery-store entry immediately and, if this screen is still around to hear
-                // it, navigate back. If the screen (and this model) were already disposed, this
-                // Channel send is a harmless no-op -- nothing is listening anymore.
+                // the recovery-store entry immediately and let the current screen navigate back.
                 BackupCleanupRecoveryStore.clear(operationId)
-                _navigateBack.send(Unit)
+                _navigateBack.trySend(Unit)
             }
             // Any other outcome leaves the offer retained in BackupCleanupRecoveryStore (set by
             // performWrite above) so BackupCleanupRecoveryDialog -- rendered at the application
@@ -226,6 +267,29 @@ private class CreateBackupScreenModel : StateScreenModel<CreateBackupScreenModel
     data class State(
         val options: BackupOptions = BackupOptions(),
     )
+}
+
+internal data class PendingBackupPicker(val operationId: String, val options: BackupOptions) {
+    companion object {
+        val Saver = listSaver<PendingBackupPicker?, Any>(
+            save = { pending ->
+                if (pending == null) emptyList() else listOf(pending.operationId, pending.options.asBooleanArray())
+            },
+            restore = { PendingBackupPicker(it[0] as String, BackupOptions.fromBooleanArray(it[1] as BooleanArray)) },
+        )
+    }
+}
+
+internal fun handleBackupPickerResult(
+    pending: PendingBackupPicker?,
+    uri: Uri?,
+    cancel: (String) -> Unit,
+    start: (PendingBackupPicker, Uri) -> Boolean,
+    preserve: (Uri) -> Unit,
+) {
+    if (uri != null && pending != null && start(pending, uri)) return
+    pending?.let { cancel(it.operationId) }
+    if (uri != null) preserve(uri)
 }
 
 // Extracted so the WorkInfo.State ->

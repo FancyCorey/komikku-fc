@@ -73,8 +73,15 @@ SET
     recognized_word_count = :recognizedWordCount,
     ocr_status = :ocrStatus;
 
+deleteSupersededPage:
+DELETE FROM ocr_indexed_page
+WHERE chapter_id = :chapterId AND manga_id = :mangaId AND page_index = :pageIndex
+  AND engine_key = :engineKey AND engine_version = :engineVersion
+  AND page_identity != :pageIdentity;
+
 searchSuccessful:
-SELECT id, manga_id, source_id, manga_title, chapter_id, chapter_name, page_index, raw_text, normalized_text
+SELECT id, manga_id, source_id, manga_title, chapter_id, chapter_name, page_index, raw_text, normalized_text,
+       page_identity, page_modified_at, page_size
 FROM ocr_indexed_page
 WHERE engine_version = :engineVersion
   AND ocr_status = 'success'
@@ -85,7 +92,8 @@ ORDER BY manga_title ASC, chapter_name ASC, page_index ASC
 LIMIT 50;
 
 searchCandidatesForToken:
-SELECT id, manga_id, source_id, manga_title, chapter_id, chapter_name, page_index, raw_text, normalized_text
+SELECT id, manga_id, source_id, manga_title, chapter_id, chapter_name, page_index, raw_text, normalized_text,
+       page_identity, page_modified_at, page_size
 FROM ocr_indexed_page
 WHERE engine_version = :engineVersion
   AND ocr_status = 'success'

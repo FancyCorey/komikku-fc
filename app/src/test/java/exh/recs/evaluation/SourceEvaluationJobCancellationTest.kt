@@ -2,6 +2,10 @@ package exh.recs.evaluation
 
 import androidx.work.ListenableWorker.Result
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -80,6 +84,32 @@ class SourceEvaluationJobCancellationTest {
         assertTrue(notifier.dismissProgressCalled)
         assertNull(notifier.showCompleteCall)
         assertTrue(finallyRan)
+    }
+
+    @Test
+    fun `actual worker cancellation waits before publishing its terminal state`() = runTest {
+        val cleaned = CompletableDeferred<Unit>()
+        var queue: SourceEvaluationQueueState? = SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Running)
+        val worker = launch {
+            runSourceEvaluationWork(
+                collectUntilTerminal = { awaitCancellation() },
+                notifier = FakeNotifier(),
+                getState = { queue },
+                setState = { queue = it },
+                cancelRunner = { cleaned.await() },
+                finallyCleanup = {},
+                logUnexpectedError = { fail("Unexpected worker error") },
+            )
+        }
+        runCurrent()
+        worker.cancel()
+        runCurrent()
+        assertFalse(worker.isCompleted)
+        assertEquals(SourceEvaluationQueueState.Status.Running, queue?.status)
+        cleaned.complete(Unit)
+        runCurrent()
+        assertTrue(worker.isCompleted)
+        assertEquals(SourceEvaluationQueueState.Status.Cancelled, queue?.status)
     }
 
     @Test

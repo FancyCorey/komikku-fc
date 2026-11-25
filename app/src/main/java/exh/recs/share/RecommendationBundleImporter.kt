@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import exh.recs.RecommendationErrorClassifier
 import exh.recs.recommendationErrorMessageRes
+import kotlinx.coroutines.CancellationException
+import okio.buffer
+import okio.source
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.kmk.KMR
 
@@ -18,7 +21,13 @@ object RecommendationBundleImporter {
 
     fun readFromUri(context: Context, uri: Uri): ImportReadResult {
         val bytes = try {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            context.contentResolver.openInputStream(uri)?.source()?.buffer()?.use { source ->
+                val limit = RecommendationBundleValidator.MAX_FILE_SIZE_BYTES
+                if (source.request(limit + 1L)) {
+                    return ImportReadResult(RecommendationBundleValidator.ValidationResult.FileTooLarge, limit + 1)
+                }
+                source.readByteArray()
+            }
                 ?: return ImportReadResult(
                     // KMK v0.7.46: already a KMR string, not raw text
                     RecommendationBundleValidator.ValidationResult.MalformedJson(
@@ -26,6 +35,8 @@ object RecommendationBundleImporter {
                     ),
                     0,
                 )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // KMK v0.7.46: classified + localized, not raw exception text
             return ImportReadResult(

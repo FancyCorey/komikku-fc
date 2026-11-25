@@ -130,6 +130,21 @@ class SourceEvaluationJobStateLeakSafetyTest {
     }
 
     @Test
+    fun `claimed work remains cancelling until worker cleanup publishes a terminal state`() {
+        val item = candidate("cleanup")
+        val generation = SourceEvaluationJobState.beginRun(
+            listOf(item), SourceEvaluationOptions(batchSize = 1), metadata("cleanup", listOf(item)),
+        )
+        assertEquals(generation, SourceEvaluationJobState.claimPendingRun()?.generation)
+        SourceEvaluationJobState.requestCancellation()
+        assertEquals(SourceEvaluationQueueState.Status.Cancelling, SourceEvaluationJobState.activeQueueState.value?.status)
+        assertFalse(SourceEvaluationJobState.publish(generation, SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Running)))
+        assertTrue(SourceEvaluationJobState.finish(generation, setOf("committed-key")))
+        assertTrue(SourceEvaluationJobState.publish(generation, SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Cancelled)))
+        assertEquals(setOf("committed-key"), SourceEvaluationJobState.lastCompletedCandidateKeys)
+    }
+
+    @Test
     fun `SourceRecommendationQualityJobState reset clears pending targets and queue state`() {
         SourceRecommendationQualityJobState.pendingTargets = emptyList()
         SourceRecommendationQualityJobState.activeQueueState.value =

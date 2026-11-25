@@ -69,6 +69,7 @@ class ExtensionDetailsScreenModel(
     // for as long as this screen model stays alive on the back stack.
     // A successful export is removable only in the debug fixture build. Release-derived builds
     // retain the established behavior: a successful user export is never offered for deletion.
+    internal var extensionSnapshot: Extension.Installed? = null
     val exportCoordinator = SafExportCoordinator(allowSuccessfulRemoval = BuildConfig.DEBUG)
 
     /**

@@ -9,29 +9,28 @@ import tachiyomi.domain.manga.model.Manga
 
 class StaticResultPagingSource(
     val data: RankedSearchResults,
-) : RecommendationPagingSource(Manga.create()) {
+) : RecommendationPagingSource(Manga.create(), RecommendationSource(data.recAssociatedSourceId ?: RECOMMENDS_SOURCE)) {
 
     override val name: String get() = data.recSourceName
     override val category: StringResource get() = StringResource(data.recSourceCategoryResId)
     override val associatedSourceId: Long? get() = data.recAssociatedSourceId
 
-    override suspend fun requestNextPage(currentPage: Int): MangasPage =
-        // Use virtual paging to improve performance for large lists
-        data.results
-            .entries
-            .chunked(PAGE_SIZE)
-            .getOrElse(currentPage - 1) { emptyList() }
-            .let { chunk ->
-                MetadataMangasPage(
-                    mangas = chunk.map { it.key },
-                    hasNextPage = data.results.size > currentPage * PAGE_SIZE,
-                    mangasMetadata = chunk
-                        .map { it.value }
-                        .map { count ->
-                            RankedSearchMetadata().also { it.rank = count }
-                        },
-                )
-            }
+    private val rankedEntries by lazy { data.results.entries.toList() }
+
+    override suspend fun requestNextPage(currentPage: Int): MangasPage {
+        val offset = (currentPage.toLong() - 1) * PAGE_SIZE
+        val chunk = if (offset in 0L until rankedEntries.size.toLong()) {
+            val start = offset.toInt()
+            rankedEntries.subList(start, start + minOf(PAGE_SIZE, rankedEntries.size - start))
+        } else {
+            emptyList()
+        }
+        return MetadataMangasPage(
+            mangas = chunk.map { it.key },
+            hasNextPage = chunk.isNotEmpty() && offset + chunk.size < rankedEntries.size,
+            mangasMetadata = chunk.map { (_, count) -> RankedSearchMetadata().also { it.rank = count } },
+        )
+    }
 
     companion object {
         const val PAGE_SIZE = 25

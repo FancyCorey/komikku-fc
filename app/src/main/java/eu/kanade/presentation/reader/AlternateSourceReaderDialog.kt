@@ -353,17 +353,7 @@ private fun CandidateRow(
                     )
                 }
                 // KMK v0.8.25 -->
-                if (row.nextChapter != null && row.latestChapter != null) {
-                    Text(
-                        text = stringResource(
-                            KMR.strings.alternate_source_reader_next_and_latest,
-                            formatChapterNumber(row.nextChapter.toDouble()),
-                            formatChapterNumber(row.latestChapter.toDouble()),
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                row.latestChapter?.takeIf { row.nextChapter == null }?.let { latest ->
+                row.latestChapter?.let { latest ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = stringResource(MR.strings.display_mode_chapter, formatChapterNumber(latest.toDouble())),

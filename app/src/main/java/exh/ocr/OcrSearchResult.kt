@@ -15,6 +15,7 @@ data class OcrSearchResult(
     val matchedWords: List<String>,
     val missingWords: List<String>,
     val matchScore: Double,
+    val pageFingerprint: OcrPageFingerprint? = null,
 )
 
 data class OcrIndexStats(

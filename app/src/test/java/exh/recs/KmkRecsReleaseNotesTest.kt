@@ -50,6 +50,8 @@ class KmkRecsReleaseNotesTest {
             "**Track locally finds your groups:**",
             "tracked on its own straight away",
             "**Track locally for several manga:**",
+            "**Library exports:**",
+            "**Recommendation bundles:**",
             "**Download from one scanlator:**",
             "**One copy of each chapter:**",
             "**Groups with the same name:**",
