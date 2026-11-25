@@ -138,9 +138,9 @@ object TrackLocallyBatchPolicy {
     fun canTrack(rows: List<TrackLocallyRow>): Boolean =
         rows.any { runnable(it) && it.target != TrackLocallyTarget.Skip && it.target != TrackLocallyTarget.ChooseGroup }
 
-    /** Leaving asks first only while something is set up and nothing has been tracked yet. */
+    /** Leaving discards unsubmitted choices or the retry for a partially completed join. */
     fun shouldConfirmLeave(rows: List<TrackLocallyRow>, ranOnce: Boolean): Boolean =
-        !ranOnce && rows.any { it.result == null && it.target != TrackLocallyTarget.Skip }
+        rows.any { it.pendingSetup != null } || (!ranOnce && rows.any { it.result == null && it.target != TrackLocallyTarget.Skip })
 }
 
 class TrackLocallyBatchScreenModel(
@@ -505,8 +505,12 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
                 onDismissRequest = { confirmLeave = false },
                 title = { Text(stringResource(KMR.strings.track_locally_leave_title)) },
                 text = {
-                    val pending = state.rows.count { it.result == null && it.target != TrackLocallyTarget.Skip }
-                    Text(pluralStringResource(KMR.plurals.track_locally_leave_message, pending, pending))
+                    if (state.rows.any { it.pendingSetup != null }) {
+                        Text(androidStringResource(R.string.kmk_batch_tracking_leave_incomplete))
+                    } else {
+                        val pending = state.rows.count { it.result == null && it.target != TrackLocallyTarget.Skip }
+                        Text(pluralStringResource(KMR.plurals.track_locally_leave_message, pending, pending))
+                    }
                 },
                 confirmButton = {
                     TextButton(onClick = {

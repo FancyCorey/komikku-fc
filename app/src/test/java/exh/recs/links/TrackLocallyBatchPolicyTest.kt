@@ -79,6 +79,7 @@ class TrackLocallyBatchPolicyTest {
             assertFalse(f.model.state.value.running)
             assertNull(f.model.state.value.finishingSetup)
             assertEquals(TrackLocallyResult.SETUP_INCOMPLETE, f.model.state.value.rows.single().result)
+            assertTrue(TrackLocallyBatchPolicy.shouldConfirmLeave(f.model.state.value.rows, ranOnce = true))
             coVerify(exactly = 0) { f.start.completeBatchSetup(f.manga, LocalTrackedWorkStatus.ON_HOLD, any(), any()) }
 
             val finish = CompletableDeferred<StartLocalTracking.BatchSetupResult>()
@@ -96,6 +97,7 @@ class TrackLocallyBatchPolicyTest {
             assertNull(f.model.state.value.finishingSetup)
             assertNull(f.model.state.value.rows.single().pendingSetup)
             assertEquals(TrackLocallyResult.ADDED, f.model.state.value.rows.single().result)
+            assertFalse(TrackLocallyBatchPolicy.shouldConfirmLeave(f.model.state.value.rows, ranOnce = true))
             coVerify(exactly = 1) { f.action.save(f.manga, f.group.groupId) }
         } finally {
             Dispatchers.resetMain()
