@@ -774,10 +774,16 @@ class SourceEvaluationScreen(
                                 now = now,
                                 // KMK <--
                                 isQualityDisliked = exh.recs.sourceprefs.SourceQualityMarkPolicy.isAvailableMarked(
-                                    state.qualityDislikedSourceKeys, evaluation.signatureHash, evaluation.extensionPkgName, evaluation.sourceId,
+                                    state.qualityDislikedSourceKeys,
+                                    evaluation.signatureHash,
+                                    evaluation.extensionPkgName,
+                                    evaluation.sourceId,
                                 ),
                                 isQualityExplicit = exh.recs.sourceprefs.SourceQualityMarkPolicy.isAvailableMarked(
-                                    state.qualityExplicitSourceKeys, evaluation.signatureHash, evaluation.extensionPkgName, evaluation.sourceId,
+                                    state.qualityExplicitSourceKeys,
+                                    evaluation.signatureHash,
+                                    evaluation.extensionPkgName,
+                                    evaluation.sourceId,
                                 ),
                                 onMarkQualityPoor = { screenModel.markSourceQualityPoor(evaluation) },
                                 onMarkQualityExplicit = { screenModel.markSourceQualityExplicit(evaluation) },
@@ -2466,8 +2472,11 @@ fun SourceEvaluationDialogs(
             title = {
                 Text(
                     stringResource(
-                        if (feedback.succeeded) KMR.strings.source_evaluation_extension_action_succeeded
-                        else KMR.strings.source_evaluation_extension_action_failed,
+                        if (feedback.succeeded) {
+                            KMR.strings.source_evaluation_extension_action_succeeded
+                        } else {
+                            KMR.strings.source_evaluation_extension_action_failed
+                        },
                     ),
                 )
             },

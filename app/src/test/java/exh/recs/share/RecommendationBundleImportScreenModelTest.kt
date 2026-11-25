@@ -399,7 +399,9 @@ class RecommendationBundleImportScreenModelTest {
         val limit = RecommendationBundleValidator.MAX_FILE_SIZE_BYTES
         var closed = false
         val stream = object : java.io.ByteArrayInputStream(ByteArray(limit * 2)) {
-            override fun close() { closed = true }
+            override fun close() {
+                closed = true
+            }
         }
         val context = mockk<Context>(relaxed = true)
         every { context.contentResolver.openInputStream(any()) } returns stream

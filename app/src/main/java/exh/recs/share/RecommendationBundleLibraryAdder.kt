@@ -2,8 +2,8 @@ package exh.recs.share
 
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.source.service.SourcePreferences
-import exh.recs.RecommendationErrorKind
 import exh.recs.RecommendationErrorClassifier
+import exh.recs.RecommendationErrorKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 import logcat.LogPriority

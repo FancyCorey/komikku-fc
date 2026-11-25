@@ -233,7 +233,9 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                             SourceSuggestionItem(
                                 suggestion = suggestion,
                                 onInstall = { screenModel.installSuggestion(suggestion) },
-                                onCancelInstall = if (state.isBulkInstallingSuggestions) null else {
+                                onCancelInstall = if (state.isBulkInstallingSuggestions) {
+                                    null
+                                } else {
                                     { screenModel.cancelSuggestionInstall(suggestion) }
                                 },
                                 installEnabled = !state.isBulkInstallingSuggestions,

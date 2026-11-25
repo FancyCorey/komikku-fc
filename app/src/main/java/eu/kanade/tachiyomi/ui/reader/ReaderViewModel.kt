@@ -1086,9 +1086,15 @@ class ReaderViewModel @JvmOverloads constructor(
         if (!needsInit()) return Result.success(true)
         val requestedChapterId = chapterId.takeUnless { it == -1L } ?: initialChapterId
         val restoredPage = chapterPageIndex.takeIf { chapterId >= 0 }
-        return when (val replacement = replaceReaderRoute(
-            mangaId, requestedChapterId, page, restoredPage, ocrTarget = ocrTarget,
-        )) {
+        return when (
+            val replacement = replaceReaderRoute(
+                mangaId,
+                requestedChapterId,
+                page,
+                restoredPage,
+                ocrTarget = ocrTarget,
+            )
+        ) {
             is ReaderRouteReplacementResult.Applied -> {
                 restoreAlternateSourceReaderSession()
                 Result.success(true)
@@ -1115,9 +1121,15 @@ class ReaderViewModel @JvmOverloads constructor(
         preview: Boolean = false,
         ocrTarget: OcrReaderTarget? = null,
     ): Result<Boolean> {
-        return when (val replacement = replaceReaderRoute(
-            mangaId, chapterId, page, preview = preview, ocrTarget = ocrTarget,
-        )) {
+        return when (
+            val replacement = replaceReaderRoute(
+                mangaId,
+                chapterId,
+                page,
+                preview = preview,
+                ocrTarget = ocrTarget,
+            )
+        ) {
             is ReaderRouteReplacementResult.Applied -> {
                 restoreAlternateSourceReaderSession()
                 Result.success(true)
@@ -1148,7 +1160,13 @@ class ReaderViewModel @JvmOverloads constructor(
         return routeOwner.replace(
             build = { generation ->
                 val candidate = buildReaderRoute(
-                    mangaId, requestedChapterId, page, generation, restoredPage, preview, ocrTarget,
+                    mangaId,
+                    requestedChapterId,
+                    page,
+                    generation,
+                    restoredPage,
+                    preview,
+                    ocrTarget,
                 )
                 try {
                     presetValues = readerPresetsHolder.value?.valuesFor(candidate.manga).orEmpty()

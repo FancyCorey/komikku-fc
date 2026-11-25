@@ -576,8 +576,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
             screenModel.exportCoordinator.cancelReservation(operationId)
             return@rememberLauncherForActivityResult
         }
-        if (!screenModel.exportRecommendationBundle(context, operationId, uri, snapState, targetSource, isTopPicks)
-        ) {
+        if (!screenModel.exportRecommendationBundle(context, operationId, uri, snapState, targetSource, isTopPicks)) {
             context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
         }
     }

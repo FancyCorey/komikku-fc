@@ -16,7 +16,6 @@ class AlternateSourceReaderAheadPolicyTest {
         assertEquals(2, a.chaptersAhead)
     }
 
-
     private fun version(key: String, vararg numbers: Float) = VersionChapters(key, numbers.toList())
 
     @Test

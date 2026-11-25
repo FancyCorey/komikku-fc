@@ -28,7 +28,6 @@ class MigrationOutcomeTest {
         assertEquals(flags, MigrationFlag.forOperation(flags, replace = true))
     }
 
-
     @Test
     fun `no completed or skipped flags, no current step, and no final update means the migration never started`() {
         val cause = RuntimeException("remote refresh failed")

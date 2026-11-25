@@ -17,10 +17,10 @@ import exh.util.recordUserInitiatedInstall
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.manga.model.toDomainManga
 import tachiyomi.core.common.util.system.logcat
@@ -272,7 +272,6 @@ class RecommendationBundleImportScreenModel(
         if (!mutableState.compareAndSet(preview, preview.copy(isAdding = true))) return
 
         screenModelScope.launch {
-
             var added = 0
             var alreadyInLibrary = 0
             var failed = 0

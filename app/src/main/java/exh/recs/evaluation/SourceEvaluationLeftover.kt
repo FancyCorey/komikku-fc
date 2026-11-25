@@ -36,10 +36,12 @@ internal data class SourceEvaluationLeftover(
         }
 
         private fun write(preference: Preference<String>, entries: List<SourceEvaluationLeftover>) {
-            preference.set(entries.distinct().joinToString("\n") {
-                listOfNotNull(it.packageName, it.signer.takeIf { signer -> signer.isNotEmpty() || it.versionCode != null }, it.versionCode)
-                    .joinToString("|")
-            })
+            preference.set(
+                entries.distinct().joinToString("\n") {
+                    listOfNotNull(it.packageName, it.signer.takeIf { signer -> signer.isNotEmpty() || it.versionCode != null }, it.versionCode)
+                        .joinToString("|")
+                },
+            )
         }
     }
 }

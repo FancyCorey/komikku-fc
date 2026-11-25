@@ -335,7 +335,10 @@ class OcrSearchScreen : Screen() {
                                             try {
                                                 screenModel.openResult(result) { target ->
                                                     val intent = ReaderActivity.newIntent(
-                                                        context, result.mangaId, result.chapterId, result.pageIndex,
+                                                        context,
+                                                        result.mangaId,
+                                                        result.chapterId,
+                                                        result.pageIndex,
                                                     )
                                                     target.writeTo(intent)
                                                     context.startActivity(intent)

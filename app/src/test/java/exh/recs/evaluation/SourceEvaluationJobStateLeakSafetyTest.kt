@@ -133,7 +133,9 @@ class SourceEvaluationJobStateLeakSafetyTest {
     fun `claimed work remains cancelling until worker cleanup publishes a terminal state`() {
         val item = candidate("cleanup")
         val generation = SourceEvaluationJobState.beginRun(
-            listOf(item), SourceEvaluationOptions(batchSize = 1), metadata("cleanup", listOf(item)),
+            listOf(item),
+            SourceEvaluationOptions(batchSize = 1),
+            metadata("cleanup", listOf(item)),
         )
         assertEquals(generation, SourceEvaluationJobState.claimPendingRun()?.generation)
         SourceEvaluationJobState.requestCancellation()

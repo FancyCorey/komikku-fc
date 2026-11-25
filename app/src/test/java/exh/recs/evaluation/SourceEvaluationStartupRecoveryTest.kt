@@ -101,6 +101,7 @@ class SourceEvaluationStartupRecoveryTest {
         assertNull(result.recoveredExtensionName)
         assertNull(result.recoveredPhase)
     }
+
     @Test
     fun `leftover recovery accepts legacy records and matches the exact recorded version`() {
         val (legacy, current) = SourceEvaluationLeftover.parse("legacy.pkg\nmodern.pkg|signer|10")
@@ -109,6 +110,5 @@ class SourceEvaluationStartupRecoveryTest {
         assertFalse(current.matches("modern.pkg", "signer", 11))
         assertFalse(current.matches("modern.pkg", "other-signer", 10))
     }
-
 }
 // KMK <--

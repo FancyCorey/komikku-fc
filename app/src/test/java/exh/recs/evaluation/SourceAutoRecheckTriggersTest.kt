@@ -62,6 +62,7 @@ class SourceAutoRecheckTriggersTest {
         assertFalse(worker.contains("InstallerMode.PRIVATE"))
         assertFalse(worker.contains("InstallerMode.SHIZUKU"))
     }
+
     @Test
     fun `only a completed automatic probe can consume the ratings baseline`() {
         val completed = SourceRecommendationQualityQueueState(
@@ -74,5 +75,4 @@ class SourceAutoRecheckTriggersTest {
         assertFalse(shouldRecordAutomaticCheck(200, completed.copy(nonInstalledSkippedCount = 2)))
         assertFalse(shouldRecordAutomaticCheck(-1, completed))
     }
-
 }

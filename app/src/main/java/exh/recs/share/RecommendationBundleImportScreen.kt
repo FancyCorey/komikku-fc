@@ -335,8 +335,11 @@ class RecommendationBundleImportScreen(
                 } else {
                     OutlinedButton(onClick = onInstall, enabled = enabled) {
                         Text(
-                            if (failed) stringResource(tachiyomi.i18n.MR.strings.action_retry)
-                            else stringResource(KMR.strings.rec_bundle_install_extension),
+                            if (failed) {
+                                stringResource(tachiyomi.i18n.MR.strings.action_retry)
+                            } else {
+                                stringResource(KMR.strings.rec_bundle_install_extension)
+                            },
                         )
                     }
                 }

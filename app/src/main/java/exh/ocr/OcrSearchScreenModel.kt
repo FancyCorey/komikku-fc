@@ -167,11 +167,15 @@ class OcrSearchScreenModel(
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
                 mutableState.update {
-                    if (it.searchGeneration != generation) it else it.copy(
-                        isSearching = false,
-                        errorKey = OcrErrorClassifier.classify(e),
-                        errorAction = ErrorAction.RETRY_SEARCH,
-                    )
+                    if (it.searchGeneration != generation) {
+                        it
+                    } else {
+                        it.copy(
+                            isSearching = false,
+                            errorKey = OcrErrorClassifier.classify(e),
+                            errorAction = ErrorAction.RETRY_SEARCH,
+                        )
+                    }
                 }
             }
         }
@@ -201,10 +205,14 @@ class OcrSearchScreenModel(
         } catch (_: Exception) {
             currentCoroutineContext().ensureActive()
             mutableState.update {
-                if (it.searchGeneration != generation || result !in it.results) it else it.copy(
-                    errorKey = OcrErrorKey.ResultUnavailable,
-                    errorAction = ErrorAction.DISMISS,
-                )
+                if (it.searchGeneration != generation || result !in it.results) {
+                    it
+                } else {
+                    it.copy(
+                        errorKey = OcrErrorKey.ResultUnavailable,
+                        errorAction = ErrorAction.DISMISS,
+                    )
+                }
             }
         }
     }

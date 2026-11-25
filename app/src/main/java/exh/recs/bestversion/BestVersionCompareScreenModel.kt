@@ -1496,13 +1496,15 @@ class BestVersionCompareScreenModel(
             if (!completed) publish(BestVersionMigrationResult.Failure(BestVersionErrorReason.Interrupted, linkSaved, writesMayHaveStarted))
             throw e
         } catch (e: Exception) {
-            if (!completed) publish(
-                BestVersionMigrationResult.Failure(
-                    BestVersionErrorReason.Recommendation(RecommendationErrorClassifier.classify(e)),
-                    linkSaved,
-                    writesMayHaveStarted,
-                ),
-            )
+            if (!completed) {
+                publish(
+                    BestVersionMigrationResult.Failure(
+                        BestVersionErrorReason.Recommendation(RecommendationErrorClassifier.classify(e)),
+                        linkSaved,
+                        writesMayHaveStarted,
+                    ),
+                )
+            }
         }
     }
 

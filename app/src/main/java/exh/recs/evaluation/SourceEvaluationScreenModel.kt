@@ -920,9 +920,10 @@ class SourceEvaluationScreenModel(
         }.singleOrNull()
         val eligible = when (kind) {
             ExtensionActionKind.UPDATE -> installed?.hasUpdate == true && installed.signatureHash == expectedSigner
-            ExtensionActionKind.INSTALL -> installed == null &&
-                current.blockedPackages.none { it.pkgName == packageName } &&
-                current.unsafeSources.none { it.extensionPkgName == packageName && it.signatureHash == expectedSigner }
+            ExtensionActionKind.INSTALL ->
+                installed == null &&
+                    current.blockedPackages.none { it.pkgName == packageName } &&
+                    current.unsafeSources.none { it.extensionPkgName == packageName && it.signatureHash == expectedSigner }
             ExtensionActionKind.REINSTALL -> installed == null || installed.signatureHash == expectedSigner
         }
         if (!eligible || available == null) {
@@ -1162,10 +1163,14 @@ class SourceEvaluationScreenModel(
             explicit = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(explicitPref.get()),
         )
         val packageKey = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.availableKey(
-            evaluation.signatureHash, evaluation.extensionPkgName, null,
+            evaluation.signatureHash,
+            evaluation.extensionPkgName,
+            null,
         )
         val sourceKey = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.availableKey(
-            evaluation.signatureHash, evaluation.extensionPkgName, evaluation.sourceId,
+            evaluation.signatureHash,
+            evaluation.extensionPkgName,
+            evaluation.sourceId,
         )
         val key = if (packageKey in current.disliked) packageKey else sourceKey
         val next = exh.recs.sourceprefs.SourceQualityMarkPolicy.clear(current, key)

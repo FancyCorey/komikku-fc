@@ -163,11 +163,11 @@ class SourceAutoRecheckPolicyTest {
         assertTrue(SourceAutoRecheckPolicy.DEFAULT_APPLY_TO_FOR_YOU)
         assertFalse(SourceAutoRecheckPolicy.DEFAULT_ENABLED)
     }
+
     @Test
     fun `diagnostic skips agree with the feed after eligibility and fallback`() {
         assertEquals(emptySet<Long>(), SourceAutoRecheckPolicy.effectiveSkippedSourceIds(setOf(1), setOf(1, 9)))
         assertEquals(setOf(1L), SourceAutoRecheckPolicy.effectiveSkippedSourceIds(setOf(1, 2), setOf(1, 9)))
         assertEquals(listOf(2L), SourceAutoRecheckPolicy.withoutSkipped(listOf(1L, 2L), setOf(1, 9)) { it })
     }
-
 }

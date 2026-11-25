@@ -26,7 +26,10 @@ class OcrReaderTargetTest {
             requests += Triple(selectedManga.id, selectedChapter.id, maxPages)
             listOf(
                 page(0, fingerprint.copy(identity = "page1.jpg")) { fail("Opened an unrelated page") },
-                page(1) { probes++; ByteArrayInputStream(byteArrayOf(42)) },
+                page(1) {
+                    probes++
+                    ByteArrayInputStream(byteArrayOf(42))
+                },
             )
         }
 
@@ -60,9 +63,12 @@ class OcrReaderTargetTest {
     fun `reader loads the same local list and refuses a page that disappears after validation`() = runTest {
         var available = true
         val validator = validator { _, _, _ ->
-            listOf(page(0), page(1) {
-                if (available) ByteArrayInputStream(byteArrayOf(42)) else null
-            })
+            listOf(
+                page(0),
+                page(1) {
+                    if (available) ByteArrayInputStream(byteArrayOf(42)) else null
+                },
+            )
         }
         validator.validate(manga.id, target)
         val loader = validator.pageLoader(manga, chapter, target)
@@ -111,7 +117,12 @@ class OcrReaderTargetTest {
         fingerprint: OcrPageFingerprint = this.fingerprint,
         stream: () -> ByteArrayInputStream? = { null },
     ) = OcrPageRef(
-        manga, chapter, index, fingerprint.identity, fingerprint.modifiedAt, fingerprint.size,
+        manga,
+        chapter,
+        index,
+        fingerprint.identity,
+        fingerprint.modifiedAt,
+        fingerprint.size,
         streamProvider = stream,
         openIfUnchanged = stream,
     )

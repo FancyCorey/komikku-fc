@@ -5,9 +5,9 @@ import com.hippo.unifile.UniFile
 import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
-import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.all.MergedSource
+import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -149,7 +149,11 @@ class OcrDownloadPageProvider(
                 try {
                     // The cache also lets us report a known download that disappeared.
                     if (source !is LocalSource && !downloadManager.isChapterDownloaded(
-                            chapter.name, chapter.scanlator, chapter.url, manga.ogTitle, manga.source,
+                            chapter.name,
+                            chapter.scanlator,
+                            chapter.url,
+                            manga.ogTitle,
+                            manga.source,
                         )
                     ) {
                         continue
@@ -179,7 +183,11 @@ class OcrDownloadPageProvider(
         coroutine.ensureActive()
         if (chapter.mangaId != manga.id || source is MergedSource) return null
         val download = downloadProvider.findChapterDir(
-            chapter.name, chapter.scanlator, chapter.url, manga.ogTitle, source,
+            chapter.name,
+            chapter.scanlator,
+            chapter.url,
+            manga.ogTitle,
+            source,
         )
         val pages = when {
             download?.isFile == true -> archivePages(manga, chapter, download, maxPages)
@@ -255,7 +263,12 @@ class OcrDownloadPageProvider(
         stream: () -> InputStream?,
     ): OcrPageRef =
         OcrPageRef(
-            manga, chapter, index, identity, modifiedAt, size,
+            manga,
+            chapter,
+            index,
+            identity,
+            modifiedAt,
+            size,
             streamProvider = stream,
             openIfUnchanged = {
                 fun matches() = file != null && modifiedAt != null && size != null &&

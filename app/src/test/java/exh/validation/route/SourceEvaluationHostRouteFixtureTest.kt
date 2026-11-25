@@ -229,8 +229,12 @@ class SourceEvaluationHostRouteFixtureTest {
         blockExplicitPornHentaiSources().set(false)
         val opts = SourceEvaluationOptions()
         val fingerprint = exh.recs.evaluation.SourceEvaluationContinuationPolicy.buildFilterFingerprint(
-            setOf("en"), opts.includeExplicitCandidates, opts.skipAlreadyEvaluated, opts.reEvaluateStale,
-            opts.onlyUpdatedEvaluated, false,
+            setOf("en"),
+            opts.includeExplicitCandidates,
+            opts.skipAlreadyEvaluated,
+            opts.reEvaluateStale,
+            opts.onlyUpdatedEvaluated,
+            false,
         )
         val key = "${first.extension.signatureHash}|${first.extension.pkgName}"
         val cursor = exh.recs.evaluation.SourceEvaluationCursor(fingerprint, key, setOf(key), System.currentTimeMillis())

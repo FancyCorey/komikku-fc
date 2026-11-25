@@ -94,6 +94,7 @@ class SourceQualityMarkUndoTest {
         assertEquals(GroupUndoResult.RESTORED, service.undo(entry.id))
         assertEquals(previous, live)
     }
+
     @Test
     fun `package marks cover children and source marks preserve sibling eligibility`() {
         val store = exh.recs.sourceprefs.RecommendationSourcePreferenceStore
@@ -106,6 +107,5 @@ class SourceQualityMarkUndoTest {
         assertFalse(policy.isAvailableMarked(childMark, "signer", "pkg", 2L))
         assertFalse(policy.isAvailableMarked(packageMark, "replacement", "pkg", 1L))
     }
-
 }
 // KMK <--

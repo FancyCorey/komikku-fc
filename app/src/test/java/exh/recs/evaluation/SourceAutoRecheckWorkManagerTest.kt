@@ -108,6 +108,7 @@ class SourceAutoRecheckWorkManagerTest {
         val state = qualityJobs().single().state
         assertFalse("manual check must not be cancelled, was $state", state == WorkInfo.State.CANCELLED)
     }
+
     @Test
     fun `undo resynchronizes the scheduled work with the restored network guard`() = runBlocking {
         preferences.recommendationAutoRecheckEnabled().set(true)
@@ -124,6 +125,5 @@ class SourceAutoRecheckWorkManagerTest {
         assertTrue(preference.get())
         assertEquals(NetworkType.UNMETERED, restored.constraints.requiredNetworkType)
     }
-
 }
 // KMK <--

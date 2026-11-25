@@ -86,10 +86,13 @@ object SourceEvaluationCandidateFilter {
             if (dislikeKey in qualityDislikedKeys || (
                     ext.sources.isNotEmpty() && ext.sources.all {
                         exh.recs.sourceprefs.SourceQualityMarkPolicy.isAvailableMarked(
-                            qualityDislikedKeys, ext.signatureHash, ext.pkgName, it.id,
+                            qualityDislikedKeys,
+                            ext.signatureHash,
+                            ext.pkgName,
+                            it.id,
                         )
                     }
-                )
+                    )
             ) {
                 qualityDislikedCount++
                 continue
