@@ -37,7 +37,12 @@ class GroupUndoServiceRestoreTest {
     private val deleteCrossSourceGroupCompletely = DeleteCrossSourceGroupCompletely(repo)
     private val getCrossSourceGroupPrimary = GetCrossSourceGroupPrimary(repo)
     private val restoreCrossSourceGroupState = RestoreCrossSourceGroupState(repo)
-    private val service = GroupUndoService(getCrossSourceMangaLinks, getCrossSourceGroupPrimary, restoreCrossSourceGroupState)
+    private val service = GroupUndoService(
+        getCrossSourceMangaLinks,
+        getCrossSourceGroupPrimary,
+        restoreCrossSourceGroupState,
+        inTransaction = { it() },
+    )
 
     @AfterEach
     fun tearDown() {

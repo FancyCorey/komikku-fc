@@ -501,6 +501,61 @@ class LocalTrackerRepositoryTest {
     }
 
     @Test
+    fun `primary-only undo checks the current row inside the restore transaction`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            val handler = databaseHandler(driver)
+            val taste = TasteRepositoryImpl(handler)
+            val links = GetCrossSourceMangaLinks(taste)
+            val primaries = GetCrossSourceGroupPrimary(taste)
+            val previous = GroupPrimarySnapshot("group", 1L, "/previous", 1L)
+            val expected = GroupPrimarySnapshot("group", 2L, "/expected", 2L)
+            val later = GroupPrimarySnapshot("group", 3L, "/later", 3L)
+            val entry = GroupJournalEntry(
+                id = GroupJournalEntry.newId(),
+                timestamp = 2L,
+                actionType = GroupJournalActionType.SET_PRIMARY,
+                touchedKeys = emptySet(),
+                previousLinks = emptyMap(),
+                expectedPostLinks = emptyMap(),
+                touchedGroupIds = setOf("group"),
+                previousPrimaries = mapOf("group" to previous),
+                expectedPostPrimaries = mapOf("group" to expected),
+            )
+            val fresh = entry.copy(id = GroupJournalEntry.newId())
+            var transactions = 0
+            val service = GroupUndoService(links, primaries, RestoreCrossSourceGroupState(taste)) { block ->
+                if (transactions++ == 0) {
+                    // Model a competing write just before Undo takes the transaction, without relying on the process watch.
+                    handler.await {
+                        manga_cross_source_group_primaryQueries.upsert(later.groupId, later.source, later.url, later.updatedAt)
+                    }
+                }
+                handler.await(inTransaction = true) { block() }
+            }
+            val lifecycle = GroupTrackingLifecycle(links, primaries, repository = lazy { error("Primary Undo does not split tracking") })
+            val confirmations = mockk<GroupJoinConfirmations>(relaxed = true)
+            taste.upsertCrossSourceGroupPrimary(expected.toPrimary())
+            GroupUndoJournal.record(entry)
+            try {
+                assertEquals(GroupUndoResult.CONFLICT, lifecycle.undo(entry.id, service, confirmations).result)
+                assertEquals(later.toPrimary(), primaries.awaitByGroupId("group"))
+                assertEquals(listOf(entry), GroupUndoJournal.snapshot())
+
+                GroupUndoJournal.removeById(entry.id)
+                taste.upsertCrossSourceGroupPrimary(expected.toPrimary())
+                GroupUndoJournal.record(fresh)
+                assertEquals(GroupUndoResult.RESTORED, lifecycle.undo(fresh.id, service, confirmations).result)
+                assertEquals(previous.toPrimary(), primaries.awaitByGroupId("group"))
+                assertTrue(GroupUndoJournal.isEmpty())
+                assertEquals(2, transactions)
+            } finally {
+                GroupUndoJournal.removeById(entry.id)
+                GroupUndoJournal.removeById(fresh.id)
+            }
+        }
+    }
+
+    @Test
     fun `group observation only reads watched rows and never enumerates a bulk clear`() = runTest {
         JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
             val queries = mutableListOf<String>()
@@ -653,7 +708,9 @@ class LocalTrackerRepositoryTest {
                 taste.restoreCrossSourceGroupState(listOf(refreshed.copy(groupId = "c")), emptyList(), emptyList(), emptyList())
                 taste.restoreCrossSourceGroupState(listOf(refreshed), emptyList(), emptyList(), emptyList())
                 assertTrue(GroupUndoJournal.isSuperseded(entry.id))
-                val service = GroupUndoService(links, primaries, RestoreCrossSourceGroupState(taste))
+                val service = GroupUndoService(links, primaries, RestoreCrossSourceGroupState(taste)) { block ->
+                    handler.await(inTransaction = true) { block() }
+                }
                 assertEquals(GroupUndoResult.CONFLICT, service.restore(entry.id).result)
                 assertEquals(refreshed, links.awaitBySourceUrl(1L, "/member"))
             } finally {
