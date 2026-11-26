@@ -15,6 +15,8 @@ import eu.kanade.tachiyomi.data.backup.create.writeBackupFile
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupMangaSourceQualitySignal
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
+import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
+import eu.kanade.tachiyomi.data.backup.models.BooleanPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreOutcome
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestorer
@@ -27,9 +29,13 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.SavedSearchRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.TasteRestorer
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.source.ConfigurableSource
+import eu.kanade.tachiyomi.source.preferenceKey
 import exh.ocr.OcrIndexRepository
 import exh.util.FakePreferenceStore
 import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
@@ -76,6 +82,7 @@ import tachiyomi.domain.taste.repository.TasteRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektModule
 import uy.kohesive.injekt.api.InjektRegistrar
+import uy.kohesive.injekt.api.addFactory
 import uy.kohesive.injekt.api.addSingletonFactory
 import java.io.File
 import java.nio.file.Files
@@ -129,11 +136,40 @@ class BackupArchiveBridgeRoundTripTest {
         val file = Files.createTempFile("backup-settings-outcome", ".tachibk").toFile()
         try {
             val uri = Uri.fromFile(file)
-            val options = backupOptions().copy(tasteProfile = false, appSettings = true)
-            fileLifecycleCreator(context, false).backup(uri, options)
+            val appStore = FakePreferenceStore().apply {
+                getString("fixture_setting").set("fixture")
+                getBoolean("fixture_toggle").set(true)
+            }
+            val source = mockk<ConfigurableSource>()
+            every { source.id } returns 990_123L
+            val sourceManager = mockk<SourceManager>()
+            every { sourceManager.getAll() } returns listOf(source)
+            val sourceKey = source.preferenceKey()
+            val sourceSetting = BackupPreference("fixture_source_setting", StringPreferenceValue("source fixture"))
+            val sourceStore = context.getSharedPreferences(sourceKey, Context.MODE_PRIVATE)
+            assertTrue(sourceStore.edit().putString(sourceSetting.key, "source fixture").commit())
+
+            val options = backupOptions().copy(tasteProfile = false, appSettings = true, sourceSettings = true)
+            fileLifecycleCreator(
+                context,
+                auto = false,
+                preferenceCreator = PreferenceBackupCreator(sourceManager, appStore),
+            ).backup(uri, options)
+
+            val decoded = BackupDecoder(context, ProtoBuf).decode(uri)
+            assertEquals(2, decoded.backupPreferences.size)
+            assertEquals(
+                setOf(
+                    BackupPreference("fixture_setting", StringPreferenceValue("fixture")),
+                    BackupPreference("fixture_toggle", BooleanPreferenceValue(true)),
+                ),
+                decoded.backupPreferences.toSet(),
+            )
+            assertEquals(listOf(BackupSourcePreferences(sourceKey, listOf(sourceSetting))), decoded.backupSourcePreferences)
+
             val preferenceRestorer = mockk<PreferenceRestorer>()
-            coEvery { preferenceRestorer.restoreApp(any(), null) } returns 2
-            coEvery { preferenceRestorer.restoreSource(emptyList()) } returns 1
+            coEvery { preferenceRestorer.restoreApp(decoded.backupPreferences, null) } returns 2
+            coEvery { preferenceRestorer.restoreSource(decoded.backupSourcePreferences) } returns 1
             val notifier = mockk<BackupNotifier>(relaxed = true)
             val restorer = BackupRestorer(
                 context = context,
@@ -151,6 +187,8 @@ class BackupArchiveBridgeRoundTripTest {
             )
             val outcome = restorer.restore(uri, restoreOptions().copy(tasteProfile = false, appSettings = true, sourceSettings = true))
             assertEquals(BackupRestoreOutcome.PartialSuccess(restoredCount = 2, errorCount = 3), outcome)
+            coVerify(exactly = 1) { preferenceRestorer.restoreApp(decoded.backupPreferences, null) }
+            coVerify(exactly = 1) { preferenceRestorer.restoreSource(decoded.backupSourcePreferences) }
             verify { notifier.showRestoreComplete(any(), 3, any(), any(), false) }
         } finally {
             file.delete()
@@ -162,8 +200,11 @@ class BackupArchiveBridgeRoundTripTest {
         auto: Boolean,
         writer: BackupFileWriter = BackupFileWriter(::writeBackupFile),
         tasteCreator: TasteBackupCreator = mockk(relaxed = true),
+        preferenceCreator: PreferenceBackupCreator = PreferenceBackupCreator(
+            mockk(relaxed = true),
+            FakePreferenceStore().apply { getString("fixture_setting").set("fixture") },
+        ),
     ): BackupCreator {
-        val store = FakePreferenceStore().apply { getString("fixture_setting").set("fixture") }
         val favorites = mockk<GetFavorites>()
         coEvery { favorites.await() } returns emptyList()
         val mergedManga = mockk<GetMergedManga>()
@@ -177,7 +218,7 @@ class BackupArchiveBridgeRoundTripTest {
             mangaRepository = mockk(relaxed = true),
             categoriesBackupCreator = mockk(relaxed = true),
             mangaBackupCreator = mockk(relaxed = true),
-            preferenceBackupCreator = PreferenceBackupCreator(mockk(relaxed = true), store),
+            preferenceBackupCreator = preferenceCreator,
             extensionStoresBackupCreator = mockk(relaxed = true),
             sourcesBackupCreator = mockk(relaxed = true),
             feedBackupCreator = mockk(relaxed = true),
@@ -477,6 +518,7 @@ class BackupArchiveBridgeRoundTripTest {
             Injekt.importModule(
                 object : InjektModule {
                     override fun InjektRegistrar.registerInjectables() {
+                        addFactory<Application> { RuntimeEnvironment.getApplication() }
                         addSingletonFactory<ProtoBuf> { ProtoBuf }
                         addSingletonFactory<SourceManager> { mockk(relaxed = true) }
                         addSingletonFactory { mockk<TrackerManager>(relaxed = true) }
