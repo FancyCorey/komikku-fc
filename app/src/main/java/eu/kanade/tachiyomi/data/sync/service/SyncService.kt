@@ -156,7 +156,6 @@ abstract class SyncService(
         )
         // KMK <--
 
-
         val quality = (local.backupMangaSourceQualitySignals + remote.backupMangaSourceQualitySignals)
             .groupBy { Triple(it.originSourceId, it.originUrl, it.selectedSourceId) }
             .values.map { rows -> rows.maxBy { it.selectedAt } }

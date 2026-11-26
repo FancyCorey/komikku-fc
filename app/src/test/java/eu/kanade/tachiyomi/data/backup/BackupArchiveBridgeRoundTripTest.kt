@@ -63,8 +63,8 @@ import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
-import tachiyomi.domain.taste.interactor.GetMangaTaste
 import tachiyomi.domain.taste.interactor.GetMangaSourceQualitySignals
+import tachiyomi.domain.taste.interactor.GetMangaTaste
 import tachiyomi.domain.taste.model.AlternateSourceBridgePolicy
 import tachiyomi.domain.taste.model.AlternateSourceBridgeState
 import tachiyomi.domain.taste.model.AlternateSourceBridgeTargetResolution

@@ -175,7 +175,7 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
         }
         val request = drive.files().list()
             .setSpaces("appDataFolder")
-            .setQ("${mimeFilter} and name = '$remoteFileName' and trashed = false")
+            .setQ("$mimeFilter and name = '$remoteFileName' and trashed = false")
             .setFields("nextPageToken,incompleteSearch,files(id,name,createdTime,appProperties)")
         val files = mutableListOf<File>()
         do {
