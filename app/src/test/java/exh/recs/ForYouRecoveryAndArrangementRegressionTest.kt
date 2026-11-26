@@ -47,14 +47,28 @@ class ForYouRecoveryAndArrangementRegressionTest {
     @Test
     fun `clear focus cannot save draft chapters but apply still does`() {
         val tab = File("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt").readText()
-        val dialogActions = tab.substringAfter("title = { Text(stringResource(KMR.strings.rec_for_you_focus_title)) }")
-            .substringBefore("Text(stringResource(KMR.strings.rec_for_you_focus_clear))")
-        val apply = dialogActions.substringAfter("confirmButton = {").substringBefore("dismissButton = {")
-        val clear = dialogActions.substringAfter("dismissButton = {")
+        val dialogActions = tab.substringAfter("FocusDraftActions(", "").substringBefore("if (saveAsDialogOpen)")
+        val apply = dialogActions.substringAfter("onApply = {", "")
+        val clear = dialogActions.substringAfter("onClear = {", "").substringBefore("onSaveAs = {")
         assertTrue(apply.contains("screenModel.setMinChapterCount(pendingMinChapters)"))
         assertTrue(apply.contains("screenModel.setActiveFocus(focusCriteria)"))
         assertFalse(clear.contains("setMinChapterCount("))
         assertTrue(clear.contains("screenModel.setActiveFocus(RecommendationFocusPolicy.FocusCriteria.EMPTY)"))
+    }
+
+    @Test
+    fun `Focus mounts draft actions outside the tag list and matching before the catalogue`() {
+        val tab = File("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt").readText()
+        val focus = tab.substringAfter("if (focusDialogOpen) {", "").substringBefore("if (saveAsDialogOpen)")
+        val list = focus.substringBefore("confirmButton = {")
+        val actions = focus.substringAfter("confirmButton = {", "")
+        val draft = list.substringAfter("beforeTags = {", "").substringBefore("if (savedFocusModes.isNotEmpty())")
+
+        assertTrue(draft.contains("FocusMatchOptions(focusInclude.size, focusMatchAll"))
+        assertFalse(list.contains("FocusDraftActions("))
+        assertTrue(actions.contains("FocusDraftActions("))
+        assertTrue(actions.contains("canSave = focusCriteria.isActive"))
+        assertTrue(actions.contains("onSaveAs = { saveAsDialogOpen = true }"))
     }
 
     @Test

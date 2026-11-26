@@ -7,18 +7,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -69,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
@@ -287,6 +293,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
+                            FocusMatchOptions(focusInclude.size, focusMatchAll, onChange = { focusMatchAll = it })
                         }
                         if (savedFocusModes.isNotEmpty()) {
                             item(key = "saved-heading") {
@@ -396,68 +403,32 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                 Text(stringResource(KMR.strings.rec_for_you_focus_empty))
                             } else if (visibleFocusOptions.isEmpty()) {
                                 Text(stringResource(KMR.strings.rec_for_you_focus_search_empty))
-                            } else {
-                                // KMK v0.8.21-fix5: R4/AUG-14 completion -- Match All vs Match Any governs
-                                // only focusInclude, and only matters with more than one include criterion;
-                                // Match All is the default. Excludes always work as "match none", regardless.
-                                if (focusInclude.size > 1) {
-                                    Column {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            RadioButton(
-                                                selected = focusMatchAll,
-                                                onClick = { focusMatchAll = true },
-                                            )
-                                            Text(
-                                                text = stringResource(KMR.strings.rec_for_you_focus_match_all),
-                                                modifier = Modifier.clickable { focusMatchAll = true },
-                                            )
-                                        }
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            RadioButton(
-                                                selected = !focusMatchAll,
-                                                onClick = { focusMatchAll = false },
-                                            )
-                                            Text(
-                                                text = stringResource(KMR.strings.rec_for_you_focus_match_any),
-                                                modifier = Modifier.clickable { focusMatchAll = false },
-                                            )
-                                        }
-                                    }
-                                }
-                                TextButton(
-                                    onClick = { saveAsDialogOpen = true },
-                                    enabled = focusCriteria.isActive,
-                                ) {
-                                    Text(stringResource(KMR.strings.rec_for_you_focus_save_as))
-                                }
                             }
                         }
                     },
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    focusSearchQuery = ""
-                    showBroaderResults = false
-                    screenModel.setMinChapterCount(pendingMinChapters)
-                    screenModel.setActiveFocus(focusCriteria)
-                    focusDialogOpen = false
-                }) {
-                    Text(stringResource(KMR.strings.rec_for_you_focus_apply))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    focusInclude = emptySet()
-                    focusExclude = emptySet()
-                    focusMatchAll = true
-                    focusSearchQuery = ""
-                    showBroaderResults = false
-                    screenModel.setActiveFocus(RecommendationFocusPolicy.FocusCriteria.EMPTY)
-                    focusDialogOpen = false
-                }) {
-                    Text(stringResource(KMR.strings.rec_for_you_focus_clear))
-                }
+                FocusDraftActions(
+                    canSave = focusCriteria.isActive,
+                    onClear = {
+                        focusInclude = emptySet()
+                        focusExclude = emptySet()
+                        focusMatchAll = true
+                        focusSearchQuery = ""
+                        showBroaderResults = false
+                        screenModel.setActiveFocus(RecommendationFocusPolicy.FocusCriteria.EMPTY)
+                        focusDialogOpen = false
+                    },
+                    onSaveAs = { saveAsDialogOpen = true },
+                    onApply = {
+                        focusSearchQuery = ""
+                        showBroaderResults = false
+                        screenModel.setMinChapterCount(pendingMinChapters)
+                        screenModel.setActiveFocus(focusCriteria)
+                        focusDialogOpen = false
+                    },
+                )
             },
         )
     }
@@ -1740,6 +1711,45 @@ private fun FailureNote(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
+}
+// KMK <--
+
+// KMK -->
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun FocusDraftActions(canSave: Boolean, onClear: () -> Unit, onSaveAs: () -> Unit, onApply: () -> Unit) {
+    // The dialog actions stay visible while its single tag list scrolls and can wrap at large text sizes.
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+    ) {
+        TextButton(onClick = onClear) { Text(stringResource(KMR.strings.rec_for_you_focus_clear)) }
+        TextButton(onClick = onSaveAs, enabled = canSave) { Text(stringResource(KMR.strings.rec_for_you_focus_save_as)) }
+        TextButton(onClick = onApply) { Text(stringResource(KMR.strings.rec_for_you_focus_apply)) }
+    }
+}
+
+@Composable
+internal fun FocusMatchOptions(includeCount: Int, matchAll: Boolean, onChange: (Boolean) -> Unit) {
+    if (includeCount < 2) return
+    Column(Modifier.selectableGroup()) {
+        for (all in listOf(true, false)) {
+            val selected = matchAll == all
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .selectable(selected = selected, role = Role.RadioButton, onClick = { onChange(all) }),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = null)
+                Text(
+                    stringResource(if (all) KMR.strings.rec_for_you_focus_match_all else KMR.strings.rec_for_you_focus_match_any),
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
+        }
+    }
 }
 // KMK <--
 
