@@ -79,7 +79,7 @@ After a library update, the app also refreshes the tracker of each linked group 
 
 To track several manga at once, select them in For You, the library or a rated list and choose **More > Track locally**. Each row shows the group the manga will join, or **On its own**; its menu changes that or skips the manga. A row with several groups of the same name asks you to choose one. **Track all** adds and tracks every row that is ready, and each row then says what happened. If you choose tracking statuses manually, cancelling a status prompt stops the remaining batch. Earlier rows keep their changes.
 
-If a row says tracking setup is incomplete, the manga has already joined the group. Tap **Retry setup** under that manga to finish. Other rows keep their results.
+If tracking setup stops after a manga joins a group, the membership is already saved. For one manga, choose **Retry setup** in its open Trackers dialog, or **Undo** to reverse the join. For a batch, tap **Retry setup** on the affected row. Other rows keep their results.
 
 ### Manage groups you already have
 
@@ -167,6 +167,8 @@ When you add an external tracker, your reading progress and, when there is one, 
 **Update progress when marked as read** is a separate choice for manual read marking. It applies when a connected tracker is available and the selected chapters are farther ahead than saved tracker progress. Marking chapters unread does not send a lower chapter through this action.
 
 ### Connect an external tracker
+
+If you also choose to remove a title from the online tracker, a failed request leaves its remote status uncertain. Check your list on that service before trying again.
 
 In **Settings > Tracking**, select a service to sign in. Some services open their sign-in page in your browser; others show a login dialog. When the source-provided tracker link is unavailable or cannot be registered, choose the matching manga in title search when adding ordinary external tracking. Signing in does not turn on **Update progress after reading**.
 
