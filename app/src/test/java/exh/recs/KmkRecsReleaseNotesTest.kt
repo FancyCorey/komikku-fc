@@ -61,6 +61,7 @@ class KmkRecsReleaseNotesTest {
             "**Extension stores:**",
             "**Track locally:**",
             "**Reader presets:**",
+            "**AniList:** Removing an older tracking link",
             "**Reading schedule:** Undo in Action History restores whether the schedule was enabled, its mode, and its time windows together.",
             "**For You:**",
             "**Downloads:**",

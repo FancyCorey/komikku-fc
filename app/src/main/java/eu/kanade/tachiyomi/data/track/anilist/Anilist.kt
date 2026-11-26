@@ -173,12 +173,11 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
     }
 
     override suspend fun delete(track: DomainTrack) {
-        if (track.libraryId == null || track.libraryId == 0L) {
-            val libManga = api.findLibManga(track.toDbTrack(), getUsername().toInt()) ?: return
-            return api.deleteLibManga(track.copy(id = libManga.library_id!!))
-        }
-
-        api.deleteLibManga(track)
+        deleteAnilistListEntry(
+            cachedListId = track.libraryId,
+            findListId = { api.findLibManga(track.toDbTrack(), getUsername().toInt())?.library_id },
+            delete = api::deleteLibManga,
+        )
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
@@ -267,4 +266,14 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
     // KMK -->
     override fun hasNotStartedReading(status: Long): Boolean = status == PLAN_TO_READ
     // KMK <--
+}
+
+internal suspend fun deleteAnilistListEntry(
+    cachedListId: Long?,
+    findListId: suspend () -> Long?,
+    delete: suspend (Long) -> Unit,
+) {
+    val listId = cachedListId?.takeIf { it > 0 } ?: findListId() ?: return
+    require(listId > 0) { "Invalid AniList list entry ID" }
+    delete(listId)
 }

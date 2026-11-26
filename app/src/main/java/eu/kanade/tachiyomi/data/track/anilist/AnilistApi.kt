@@ -168,7 +168,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
         }
     }
 
-    suspend fun deleteLibManga(track: DomainTrack) {
+    suspend fun deleteLibManga(listId: Long) {
         withIOContext {
             val query = $$"""
             |mutation DeleteManga($listId: Int) {
@@ -181,7 +181,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
             val payload = buildJsonObject {
                 put("query", query)
                 putJsonObject("variables") {
-                    put("listId", track.libraryId)
+                    put("listId", listId)
                 }
             }
             authClient.newCall(POST(API_URL, body = payload.toString().toRequestBody(jsonMime)))
