@@ -27,13 +27,16 @@ The latest published Komikku FC feature version is **v0.8.25**. **v0.9.0** is in
 - **For You refresh loads less:** the detail-page setting is one allowance for a source's whole search, a title whose tags are already known is not opened again, and a slow source no longer holds up the others while its detail pages load. With a minimum chapter count set, For You starts with the first cards in each row. Scrolling can check more cards when data saving is off.
 - **Downloads into a chosen folder:** pages are saved in the app's own storage first, and the finished chapter is then copied into your download folder.
 - **Download errors say why:** a failed chapter or page names the site's HTTP status, a timeout, no connection, or no pages when that is known. Downloads do not start without a usable download folder, and the notice opens **Storage location**. See [When a download fails](feature-guides/downloads.md#when-a-download-fails).
+- **Suggestions on a manga page.** Fixed missing related titles for sources that have an enhanced version in Komikku.
 - **From Komikku:** an extension update must match the installed package name and signing key. Another store can supply a matching update. Update rows name the store the update comes from. Global search no longer leaves sources loading forever or leaks threads. Custom smart-update intervals work in every build, and LANraragi metadata from newer servers parses again. With **Hide technical names** on, the new extension store messages use the same labels as the Extensions screen.
 
 ### Tablet checks and limitations for v0.9.0
 
 On an earlier development build, a tablet listed 120 same-name sets. Choosing which group to keep, keeping a set apart and reopening it were checked. The Track locally picker showed three same-name groups with the rated group first. The tablet check stopped before Merge, so it did not exercise Undo either. The scanlator dialog was checked on an earlier build, including reopening it after **Use only**.
 
-On the same tablet, a For You refresh in a running app took 5.8 seconds and made 51 requests. An earlier first load after a cold start took 24.3 seconds and made 194 requests. These were different startup conditions. Release-build performance and the final v0.9.0 changes have yet to be verified on a device.
+On the same tablet, a For You refresh in a running app took 5.8 seconds and made 51 requests. An earlier first load after a cold start took 24.3 seconds and made 194 requests. These were different startup conditions. Release-build performance has yet to be measured.
+
+On an Android 11 emulator, marking a title **Not interested** removed it from For You and Top Picks. Undo brought it back. At twice the normal text size, the Focus dialog kept its action buttons visible when two tags were selected and when a search found no tags.
 
 The download notification can still encounter Android’s foreground-job restriction. If Android stops the app during the final chapter copy, a temporary file or folder can remain in the chosen download folder. See [When a download fails](feature-guides/downloads.md#when-a-download-fails).
 
