@@ -18,7 +18,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * v0.8.25: the reader's schedule editor offers the schedule's own on/off switch, so a schedule configured from inside a
  * manga can never look active while Reader settings still has it off. The switch is part of the draft: applied on Save
- * (before the schedule is saved), discarded by Cancel, and absent where the caller has its own switch.
+ * with mode and windows, discarded by Cancel, and absent where the caller has its own switch.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -42,16 +42,15 @@ class ReaderScheduleDialogEnableSwitchTest {
                     onDismissRequest = { events += "dismiss" },
                     initialMode = ReaderScheduleMode.RESTRICTED,
                     initialWindows = emptyList(),
-                    onSave = { _, _ -> events += "save" },
+                    onSave = { mode, windows, enabled -> events += "save=$mode,$windows,$enabled" },
                     initialEnabled = initialEnabled,
-                    onEnabledSave = { events += "enabled=$it" },
                 )
             }
         }
     }
 
     @Test
-    fun `an off schedule says it is off and saving with the switch on enables it before the schedule is saved`() {
+    fun `an off schedule says it is off and Save includes the enabled draft`() {
         val events = mutableListOf<String>()
         setDialog(initialEnabled = false, events = events)
 
@@ -61,7 +60,7 @@ class ReaderScheduleDialogEnableSwitchTest {
         composeTestRule.onNodeWithText("Enable reading schedule").performClick()
         composeTestRule.onNodeWithText("Save").performClick()
 
-        assertEquals(listOf("enabled=true", "save", "dismiss"), events)
+        assertEquals(listOf("save=RESTRICTED,[],true", "dismiss"), events)
     }
 
     @Test
@@ -82,7 +81,7 @@ class ReaderScheduleDialogEnableSwitchTest {
 
         composeTestRule.onNodeWithText("Save").performClick()
 
-        assertEquals(listOf("enabled=true", "save", "dismiss"), events)
+        assertEquals(listOf("save=RESTRICTED,[],true", "dismiss"), events)
     }
 
     @Test
@@ -92,7 +91,7 @@ class ReaderScheduleDialogEnableSwitchTest {
 
         composeTestRule.onNodeWithText("Save").performClick()
 
-        assertEquals(listOf("save", "dismiss"), events)
+        assertEquals(listOf("save=RESTRICTED,[],null", "dismiss"), events)
         composeTestRule.onAllNodesWithTextCount("Enable reading schedule", 0)
     }
 }

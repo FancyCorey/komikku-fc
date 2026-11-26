@@ -69,6 +69,7 @@ object KmkRecsReleaseNotes {
 
         ##### Fix
 
+        - **Reading schedule:** Undo in Action History restores whether the schedule was enabled, its mode, and its time windows together.
         - **OCR Search Downloads:** Indexing reports unreadable chapters separately from failed pages. Search results check that the saved page is still available on your device before opening it.
         - **Rated lists:** Empty and error messages have room beside the settings shortcut.
         - **Update message:** The dialog names the version you installed and links to What's new.

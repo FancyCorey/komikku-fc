@@ -86,13 +86,9 @@ fun ReaderScheduleDialog(
     onDismissRequest: () -> Unit,
     initialMode: ReaderScheduleMode,
     initialWindows: List<ReaderScheduleWindow>,
-    onSave: (mode: ReaderScheduleMode, windows: List<ReaderScheduleWindow>) -> Unit,
-    // KMK v0.8.25: when the editor is opened from the reader, the schedule's own on/off switch is offered here, because
-    // the schedule is enforced only while Reader settings > Enable reading schedule is on. [initialEnabled] null (the
-    // Reader settings screen, which has that switch itself) shows no switch. The choice is part of the draft: it is
-    // applied on Save, just before [onSave], and discarded by Cancel or Back like the rest of the draft.
+    onSave: (mode: ReaderScheduleMode, windows: List<ReaderScheduleWindow>, enabled: Boolean?) -> Unit,
+    // Settings has its own immediate switch and omits the enable draft from the editor.
     initialEnabled: Boolean? = null,
-    onEnabledSave: ((Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -290,9 +286,7 @@ fun ReaderScheduleDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                // KMK v0.8.25: switch first, so the evaluation that follows the save sees the final on/off state
-                if (initialEnabled != null) onEnabledSave?.invoke(enabled)
-                onSave(mode, windows)
+                onSave(mode, windows, if (initialEnabled != null) enabled else null)
                 onDismissRequest()
             }) {
                 Text(stringResource(MR.strings.action_save))

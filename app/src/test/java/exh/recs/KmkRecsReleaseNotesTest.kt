@@ -61,6 +61,7 @@ class KmkRecsReleaseNotesTest {
             "**Extension stores:**",
             "**Track locally:**",
             "**Reader presets:**",
+            "**Reading schedule:** Undo in Action History restores whether the schedule was enabled, its mode, and its time windows together.",
             "**For You:**",
             "**Downloads:**",
             "**Linked versions:**",

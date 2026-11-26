@@ -3234,12 +3234,12 @@ class ReaderViewModel @JvmOverloads constructor(
         }
     }
 
-    fun saveReadingSchedule(mode: ReaderScheduleMode, windows: List<ReaderScheduleWindow>) {
+    fun saveReadingSchedule(mode: ReaderScheduleMode, windows: List<ReaderScheduleWindow>, enabled: Boolean?) {
         ReaderSchedulePersistence.save(
             readerPreferences = readerPreferences,
-            sourcePreferences = sourcePreferencesForRatingPrompt,
             newMode = mode,
             newWindows = windows,
+            newEnabled = enabled,
         )
         evaluateSchedule()
     }

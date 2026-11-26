@@ -22,28 +22,43 @@ object ReaderScheduleStore {
     private const val FIELD_SEP = ":"
     private const val DAY_SEP = ","
 
-    fun serializeWindows(windows: List<ReaderScheduleWindow>): String = windows.joinToString(WINDOW_SEP) { w ->
-        w.weekdays.map { it.value }.sorted().joinToString(DAY_SEP) + FIELD_SEP + w.startMinuteOfDay +
-            FIELD_SEP + w.endMinuteOfDay + FIELD_SEP + (if (w.allDay) "1" else "0")
+    fun serializeWindows(windows: List<ReaderScheduleWindow>): String = windows.joinToString(WINDOW_SEP, transform = ::serializeWindow)
+
+    internal fun serializeEditedWindows(previous: String, windows: List<ReaderScheduleWindow>): String {
+        if (parseWindows(previous) == windows) return previous
+
+        // Keep untouched legacy entries in their original format and retain entries this editor cannot display.
+        val original = previous.split(WINDOW_SEP).filter(String::isNotBlank)
+            .groupBy(::parseWindow)
+            .mapValues { (_, entries) -> ArrayDeque(entries) }
+        return buildList {
+            windows.forEach { window ->
+                add(original[window]?.removeFirstOrNull() ?: serializeWindow(window))
+            }
+            addAll(original[null].orEmpty())
+        }.joinToString(WINDOW_SEP)
     }
 
-    fun parseWindows(raw: String): List<ReaderScheduleWindow> {
-        if (raw.isBlank()) return emptyList()
-        return raw.split(WINDOW_SEP).mapNotNull { entry ->
-            val parts = entry.split(FIELD_SEP)
-            if (parts.size != 3 && parts.size != 4) return@mapNotNull null
-            val weekdays = parts[0].split(DAY_SEP)
-                .mapNotNull { it.trim().toIntOrNull() }
-                .mapNotNull { value -> runCatching { DayOfWeek.of(value) }.getOrNull() }
-                .toSet()
-            val start = parts[1].toIntOrNull() ?: return@mapNotNull null
-            val end = parts[2].toIntOrNull() ?: return@mapNotNull null
-            // KMK v0.8.7: pre-v0.8.7 data has no fourth field -- allDay defaults to false, preserving
-            // the exact old meaning of every previously-serialized window.
-            val allDay = parts.getOrNull(3) == "1"
-            if (!ReaderScheduleWindow.isValid(weekdays, start, end, allDay)) return@mapNotNull null
-            ReaderScheduleWindow(weekdays, start, end, allDay)
-        }
+    private fun serializeWindow(window: ReaderScheduleWindow): String =
+        window.weekdays.map { it.value }.sorted().joinToString(DAY_SEP) + FIELD_SEP + window.startMinuteOfDay +
+            FIELD_SEP + window.endMinuteOfDay + FIELD_SEP + (if (window.allDay) "1" else "0")
+
+    fun parseWindows(raw: String): List<ReaderScheduleWindow> =
+        raw.split(WINDOW_SEP).mapNotNull(::parseWindow)
+
+    private fun parseWindow(entry: String): ReaderScheduleWindow? {
+        val parts = entry.split(FIELD_SEP)
+        if (parts.size != 3 && parts.size != 4) return null
+        val weekdays = parts[0].split(DAY_SEP)
+            .mapNotNull { it.trim().toIntOrNull() }
+            .mapNotNull { value -> runCatching { DayOfWeek.of(value) }.getOrNull() }
+            .toSet()
+        val start = parts[1].toIntOrNull() ?: return null
+        val end = parts[2].toIntOrNull() ?: return null
+        // Pre-v0.8.7 data omits the fourth field and defaults to a timed window.
+        val allDay = parts.getOrNull(3) == "1"
+        if (!ReaderScheduleWindow.isValid(weekdays, start, end, allDay)) return null
+        return ReaderScheduleWindow(weekdays, start, end, allDay)
     }
 
     fun serializeMode(mode: ReaderScheduleMode): String = mode.name

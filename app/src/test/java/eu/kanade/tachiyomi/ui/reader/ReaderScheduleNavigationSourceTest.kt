@@ -41,7 +41,8 @@ class ReaderScheduleNavigationSourceTest {
         val settings = File("src/main/java/eu/kanade/presentation/more/settings/screen/SettingsReaderScreen.kt").readText()
 
         assertTrue(reader.contains("initialEnabled = readerPreferences.readingScheduleEnabled().get()"))
-        assertTrue(reader.contains("onEnabledSave = { readerPreferences.readingScheduleEnabled().set(it) }"))
+        assertFalse(reader.contains("readingScheduleEnabled().set("))
+        assertTrue(settings.contains("ReaderSchedulePersistence.save("))
         // Reader settings keeps its own switch, so its editor shows none
         assertTrue(settings.contains("preference = readerPreferences.readingScheduleEnabled()"))
         assertFalse(settings.substringAfter("ReaderScheduleDialog(").substringBefore("return Preference.PreferenceGroup").contains("initialEnabled"))
@@ -60,12 +61,14 @@ class ReaderScheduleNavigationSourceTest {
     @Test
     fun `reader lifecycle and schedule persistence retain their shared contracts`() {
         val reader = File("src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderActivity.kt").readText()
-        val persistence = File("src/main/java/eu/kanade/tachiyomi/ui/reader/schedule/ReaderSchedulePersistence.kt").readText()
+        val viewModel = File("src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt").readText()
+        val save = viewModel.substringAfter("fun saveReadingSchedule(").substringBefore("fun closeDialog(")
 
         assertTrue(reader.contains("viewModel.onReaderBackground()"))
         assertTrue(reader.contains("viewModel.onReaderForeground()"))
-        assertTrue(persistence.contains("PreferenceJournalActionType.READING_SCHEDULE"))
-        assertTrue(persistence.contains("PreferenceUndoJournal.record(it)"))
+        assertTrue(save.contains("ReaderSchedulePersistence.save("))
+        assertTrue(save.contains("newEnabled = enabled"))
+        assertTrue(save.indexOf("evaluateSchedule()") > save.indexOf("newEnabled = enabled"))
     }
 
     @Test

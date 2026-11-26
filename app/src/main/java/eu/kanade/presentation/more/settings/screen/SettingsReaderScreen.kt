@@ -723,10 +723,9 @@ object SettingsReaderScreen : SearchableSettings {
                 onDismissRequest = { showDialog = false },
                 initialMode = mode,
                 initialWindows = windows,
-                onSave = { newMode, newWindows ->
+                onSave = { newMode, newWindows, _ ->
                     ReaderSchedulePersistence.save(
                         readerPreferences = readerPreferences,
-                        sourcePreferences = Injekt.get(),
                         newMode = newMode,
                         newWindows = newWindows,
                     )
