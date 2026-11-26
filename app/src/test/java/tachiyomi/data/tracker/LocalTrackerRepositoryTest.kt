@@ -72,7 +72,7 @@ import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 class LocalTrackerRepositoryTest {
 
     private fun repository(
-        driver: JdbcSqliteDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY),
+        driver: SqlDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY),
     ): LocalTrackerRepositoryImpl = LocalTrackerRepositoryImpl(databaseHandler(driver))
 
     private fun databaseHandler(driver: SqlDriver): AndroidDatabaseHandler {
