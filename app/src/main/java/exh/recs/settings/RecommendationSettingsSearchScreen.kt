@@ -2,8 +2,11 @@ package exh.recs.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,11 +28,17 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -67,16 +76,9 @@ class RecommendationSettingsSearchScreen : Screen() {
         val softKeyboardController = LocalSoftwareKeyboardController.current
         val focusManager = LocalFocusManager.current
         val focusRequester = remember { FocusRequester() }
-        val listState = rememberLazyListState()
 
         DisposableEffect(Unit) {
             onDispose { softKeyboardController?.hide() }
-        }
-
-        LaunchedEffect(listState.isScrollInProgress) {
-            if (listState.isScrollInProgress) {
-                focusManager.clearFocus()
-            }
         }
 
         LaunchedEffect(focusRequester) {
@@ -134,27 +136,46 @@ class RecommendationSettingsSearchScreen : Screen() {
                 }
             },
         ) { contentPadding ->
-            RecommendationSettingsSearchResult(
-                searchKey = textFieldState.text.toString(),
-                contentPadding = contentPadding,
-                onItemClick = { entry ->
-                    navigator.push(entry.destination)
-                },
-            )
+            val searchKey = textFieldState.text.toString()
+            if (searchKey.isNotEmpty()) {
+                RecommendationSettingsSearchResult(
+                    searchKey = searchKey,
+                    entries = rememberRecommendationSettingsSearchEntries(),
+                    contentPadding = contentPadding,
+                    onUserScroll = { focusManager.clearFocus() },
+                    onItemClick = { entry -> navigator.push(entry.destination) },
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun RecommendationSettingsSearchResult(
+internal fun RecommendationSettingsSearchResult(
     searchKey: String,
-    modifier: Modifier = Modifier,
-    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(),
+    entries: List<RecommendationSettingsSearchIndex.Entry>,
+    contentPadding: PaddingValues,
+    onUserScroll: () -> Unit,
     onItemClick: (RecommendationSettingsSearchIndex.Entry) -> Unit,
 ) {
-    if (searchKey.isEmpty()) return
+    // Scroll position is saveable for Back, while editing starts a fresh list at its first hit.
+    val listState = key(searchKey) { rememberLazyListState() }
+    val onScroll = rememberUpdatedState(onUserScroll)
+    val userScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y != 0f) onScroll.value()
+                return Offset.Zero
+            }
+        }
+    }
+    // Inset the viewport itself so rows cannot scroll under the toolbar or the keyboard.
+    val viewport = Modifier
+        .fillMaxSize()
+        .padding(contentPadding)
+        .consumeWindowInsets(contentPadding)
+        .imePadding()
 
-    val entries = rememberRecommendationSettingsSearchEntries()
     // KMK v0.8.13-fix1: this was previously `produceState(initialValue = null, ...)` wrapped in
     // `Crossfade(targetState = result)` -- every keystroke intentionally passed through a null state
     // and cross-faded from blank to the result list. RecommendationSettingsSearchIndex.search() is a
@@ -168,11 +189,11 @@ private fun RecommendationSettingsSearchResult(
     }
 
     when {
-        result.isEmpty() -> EmptyScreen(stringResource(MR.strings.no_results_found), modifier = modifier)
+        result.isEmpty() -> EmptyScreen(stringResource(MR.strings.no_results_found), modifier = viewport)
         else -> {
             LazyColumn(
-                modifier = modifier.fillMaxSize(),
-                contentPadding = contentPadding,
+                modifier = viewport.nestedScroll(userScroll),
+                state = listState,
             ) {
                 items(items = result, key = { it.key }) { entry ->
                     Column(

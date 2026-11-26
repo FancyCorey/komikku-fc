@@ -211,7 +211,7 @@ Each entry opens one page, and Find new sources also links to Source evaluation 
 
 ![Search for a setting, choose a result, then review or change its value.](../diagrams/recommendation-settings/search.svg)
 
-Search results explain both the setting and the page that contains it.
+Search results explain both the setting and the page that contains it. In v0.9.0, changing your search takes you to the first match. Open a result and tap Back to return to your place.
 
 ## Quick-access panel
 
