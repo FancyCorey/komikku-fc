@@ -85,6 +85,8 @@ import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toast
 import exh.metadata.metadata.base.TrackerIdMetadata
 import exh.recs.links.GroupJoinResult
+import exh.recs.links.GroupUndoNotice
+import exh.recs.links.toGroupUndoNotice
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
 import exh.recs.matching.CrossExtensionMatchMode
@@ -174,7 +176,7 @@ internal class TrackerSearchRequestGate {
 internal data class GroupNotice(
     val groupLabel: String,
     val entryId: String,
-    val undoResult: exh.util.GroupUndoResult? = null,
+    val undoResult: GroupUndoNotice? = null,
 )
 
 data class TrackInfoDialogHomeScreen(
@@ -579,12 +581,14 @@ data class TrackInfoDialogHomeScreen(
 
         fun undoGroupAdd() {
             val notice = state.value.groupNotice ?: return
+            if (notice.undoResult != null && notice.undoResult != GroupUndoNotice.PENDING) return
             runLocalTrackingAction {
                 val outcome = groupJoinAction.value.undo(notice.entryId)
+                val result = outcome.result.toGroupUndoNotice(notice.undoResult == GroupUndoNotice.PENDING)
                 mutableState.update {
                     if (it.groupNotice?.entryId != notice.entryId) it
                     else it.copy(
-                        groupNotice = if (outcome.result == exh.util.GroupUndoResult.RESTORED) null else notice.copy(undoResult = outcome.result),
+                        groupNotice = if (result == GroupUndoNotice.RESTORED) null else notice.copy(undoResult = result),
                     )
                 }
             }

@@ -42,7 +42,6 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import exh.recs.links.SameNameGroupPlanner.GroupFacts
 import exh.recs.links.SameNameGroupPlanner.SameNameSet
-import exh.util.GroupUndoResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -190,18 +189,15 @@ class SameNameGroupsScreen : Screen() {
                                     working = true
                                     model.undo(id) { undo ->
                                         working = false
-                                        outcome = when (undo.result) {
-                                            GroupUndoResult.RESTORED -> null
-                                            GroupUndoResult.MEMBERSHIP_RESTORED -> result.copy(
-                                                undoError = undo.result,
+                                        val notice = undo.result.toGroupUndoNotice(result.undoNotice == GroupUndoNotice.PENDING)
+                                        outcome = when {
+                                            notice == GroupUndoNotice.RESTORED -> null
+                                            notice.membershipRestored -> result.copy(
+                                                undoId = id.takeIf { notice == GroupUndoNotice.PENDING },
+                                                undoNotice = notice,
                                                 incomplete = false,
                                             )
-                                            GroupUndoResult.RECOVERY_CONFLICT -> result.copy(
-                                                undoId = null,
-                                                undoError = undo.result,
-                                                incomplete = false,
-                                            )
-                                            else -> result.copy(undoError = undo.result)
+                                            else -> result.copy(undoNotice = notice)
                                         }
                                     }
                                 }, onRetry = {
@@ -299,13 +295,13 @@ class SameNameGroupsScreen : Screen() {
         val undoId: String?,
         val refused: String?,
         val incomplete: Boolean,
-        val undoError: GroupUndoResult? = null,
+        val undoNotice: GroupUndoNotice? = null,
     )
 
     @Composable
     private fun OutcomeRow(result: Outcome, working: Boolean, onUndo: (String) -> Unit, onRetry: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
-            if (result.merged > 0 && result.undoError?.membershipRestored != true) {
+            if (result.merged > 0 && result.undoNotice?.membershipRestored != true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         pluralStringResource(KMR.plurals.same_name_groups_merged, result.merged, result.merged, result.keptLabel),
@@ -323,11 +319,11 @@ class SameNameGroupsScreen : Screen() {
             if (result.merged == 0 && result.refused == null) {
                 Text(stringResource(KMR.strings.link_group_management_operation_failed), color = MaterialTheme.colorScheme.error)
             }
-            result.undoError?.let { error ->
+            result.undoNotice?.let { error ->
                 if (error.membershipRestored) {
                     GroupUndoRecoveryNotice(error, onRetry = { result.undoId?.let(onUndo) }, enabled = !working)
                 } else {
-                    val message = if (error == GroupUndoResult.CONFLICT) KMR.strings.rated_manga_group_undo_conflict
+                    val message = if (error == GroupUndoNotice.CONFLICT) KMR.strings.rated_manga_group_undo_conflict
                     else KMR.strings.rated_manga_group_undo_failed
                     Text(stringResource(message), color = MaterialTheme.colorScheme.error)
                 }

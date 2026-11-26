@@ -1516,6 +1516,7 @@
     <!-- KMK v0.9.0 --> <string name="group_undo_recovery_pending">Some same-manga confirmations or shared ratings and progress still need updating.</string>
     <!-- KMK v0.9.0 --> <string name="group_undo_recovery_retry">Finish restoring groups</string>
     <!-- KMK v0.9.0 --> <string name="group_undo_recovery_conflict">Follow-up stopped. Later group or confirmation edits were kept.</string>
+    <!-- KMK v0.9.0 --> <string name="group_undo_recovery_unavailable">This follow-up is no longer available.</string>
     <!-- KMK -->
     <!-- KMK --> <string name="rated_manga_confirm_cancel">Cancel</string>
     <!-- KMK --> <string name="rated_manga_confirm_confirm">Confirm</string>
