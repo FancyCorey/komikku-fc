@@ -2,6 +2,7 @@ package exh.recs.links
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.R
 import eu.kanade.presentation.manga.components.MangaCover
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
@@ -37,6 +39,7 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 // KMK v0.9.0 -->
 /**
@@ -211,12 +214,42 @@ internal fun GroupChoiceRow(choice: GroupChoice, selected: Boolean, showRated: B
     }
 }
 
-/** The line in the Trackers sheet after a manga was added to a group, with Undo. */
+/** The Trackers sheet result for a saved join, including setup and Undo recovery. */
 @Composable
-internal fun GroupAddedNotice(groupLabel: String, undoResult: GroupUndoNotice?, enabled: Boolean, onUndo: () -> Unit) {
+internal fun GroupAddedNotice(
+    groupLabel: String,
+    undoResult: GroupUndoNotice?,
+    enabled: Boolean,
+    onUndo: () -> Unit,
+    setupIncomplete: Boolean,
+    membershipChanged: Boolean,
+    onRetrySetup: () -> Unit,
+) {
     if (undoResult?.membershipRestored == true && undoResult != GroupUndoNotice.RESTORED) {
         Column(Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
             GroupUndoRecoveryNotice(undoResult, onRetry = onUndo, enabled = enabled)
+        }
+        return
+    }
+    if (undoResult == null && (setupIncomplete || membershipChanged)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
+            Text(
+                text = if (membershipChanged) {
+                    androidStringResource(R.string.kmk_batch_tracking_group_changed)
+                } else {
+                    stringResource(KMR.strings.group_picker_setup_incomplete, groupLabel)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            FlowRow {
+                if (setupIncomplete) {
+                    TextButton(onClick = onRetrySetup, enabled = enabled) {
+                        Text(stringResource(KMR.strings.track_locally_retry_setup))
+                    }
+                }
+                TextButton(onClick = onUndo, enabled = enabled) { Text(stringResource(MR.strings.action_undo)) }
+            }
         }
         return
     }

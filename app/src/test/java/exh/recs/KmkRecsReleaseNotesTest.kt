@@ -49,6 +49,8 @@ class KmkRecsReleaseNotesTest {
         listOf(
             "**Track locally finds your groups:**",
             "tracked on its own straight away",
+            "Retry setup in the Trackers dialog or on that manga’s row",
+            "still undo the join from the Trackers dialog",
             "**Track locally for several manga:**",
             "**Library exports:**",
             "**Recommendation bundles:**",

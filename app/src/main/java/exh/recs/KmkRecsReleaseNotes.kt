@@ -51,7 +51,7 @@ object KmkRecsReleaseNotes {
 
         ##### Improve
 
-        - **Track locally:** If a manga joins a group but tracking setup fails, retry just that manga from its row.
+        - **Track locally:** If a manga joins a group but tracking setup fails, use Retry setup in the Trackers dialog or on that manga’s row when tracking several manga. You can still undo the join from the Trackers dialog.
         - **Restore backup:** Only sections containing data can be selected. A taste-only backup offers just Taste profile.
         - **Ratings and recent reading:** Reading a manga you love gives its tags a stronger boost than reading one you like. Titles marked Dislike or Not interested and their confirmed versions stay out of For You and Top Picks, and add no recent interest.
         - **For You:** When sources fail, you can see what happened and retry them. Leaving Arrange sources updates the feed when your source choices changed. Clear focus keeps your saved chapter minimum.

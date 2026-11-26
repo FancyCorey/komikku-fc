@@ -1,22 +1,37 @@
 package exh.recs.links
 
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.domain.track.interactor.RefreshTracks
+import eu.kanade.tachiyomi.ui.manga.track.StartLocalTracking
+import eu.kanade.tachiyomi.ui.manga.track.TrackInfoDialogHomeScreen
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
 import exh.recs.matching.GroupJoinConfirmations
+import exh.recs.matching.GroupTrackingMembershipCoordinator
 import exh.util.GroupUndoJournal
 import exh.util.GroupUndoResult
 import exh.util.GroupUndoService
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
@@ -25,6 +40,7 @@ import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
 import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
+import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
@@ -225,6 +241,212 @@ class TrackLocallyGroupsTest {
             undoLifecycle = lazy { lifecycle },
         )
         return JoinFixture(action, restore, synchronizer, confirmations, tracker) { current = it }
+    }
+
+    private class SingleJoinFixture(
+        join: JoinFixture,
+        val manga: Manga,
+    ) {
+        val choice = GroupChoice("g1", "Hero", listOf("Hero"), 1, null, null, false)
+        val start = mockk<StartLocalTracking>()
+        val model: TrackInfoDialogHomeScreen.Model
+
+        init {
+            val getManga = mockk<GetManga>()
+            coEvery { getManga.await(manga.id) } returns manga
+            val getTracks = mockk<GetTracks>()
+            every { getTracks.subscribe(manga.id) } returns emptyFlow()
+            val refreshTracks = mockk<RefreshTracks>()
+            coEvery { refreshTracks.await(manga.id) } returns emptyList()
+            val preferences = mockk<SourcePreferences>()
+            every { preferences.automaticLocalTrackingStatusInferenceEnabled().get() } returns false
+            every { preferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get() } returns false
+            coEvery { join.tracker.getWorkIdBySourceUrl(manga.source, manga.url) } returns null
+            every { join.tracker.observeWorkIdBySourceUrl(manga.source, manga.url) } returns emptyFlow()
+            every { join.tracker.getAllWorksAsFlow() } returns emptyFlow()
+            model = TrackInfoDialogHomeScreen.Model(
+                mangaId = manga.id,
+                sourceId = manga.source,
+                getTracks = getTracks,
+                trackerManager = mockk(),
+                trackPreferences = mockk(),
+                sourceManager = mockk(),
+                localTrackerRepository = join.tracker,
+                getHistory = mockk(),
+                getChapter = mockk(),
+                getChaptersByMangaId = mockk(),
+                sourcePreferences = preferences,
+                confirmedMangaGroupTargets = mockk(),
+                recordLocalTrackedChapterProgress = mockk(relaxUnitFun = true),
+                startLocalTracking = start,
+                groupJoinAction = lazy { join.action },
+                application = mockk(),
+                getMangaById = getManga,
+                refreshTracks = lazy { refreshTracks },
+            )
+        }
+    }
+
+    @Test
+    fun singleJoinSavesOnceAndFencesConcurrentRetryAndUndo() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val f = join(listOf(link("g1", 1L, "/a", "Hero")))
+            val single = SingleJoinFixture(f, manga(9L, "/x", "Hero"))
+            val retry = CompletableDeferred<ConfirmedGroupJoinSynchronizer.JoinOutcome>()
+            var attempts = 0
+            coEvery { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) } coAnswers {
+                if (++attempts == 1) ConfirmedGroupJoinSynchronizer.JoinOutcome(false) else retry.await()
+            }
+
+            single.model.addToGroup(single.choice)
+            runCurrent()
+            val notice = requireNotNull(single.model.state.value.groupNotice)
+            val pending = requireNotNull(notice.pendingSetup)
+            assertEquals(notice.entryId, GroupUndoJournal.snapshot().single().id)
+            assertFalse(single.model.state.value.isLocalTrackingActionInProgress)
+
+            single.model.retryGroupSetup()
+            runCurrent()
+            assertTrue(single.model.state.value.isLocalTrackingActionInProgress)
+            single.model.retryGroupSetup()
+            single.model.undoGroupAdd()
+            single.model.addToGroup(single.choice)
+            runCurrent()
+            assertSame(pending, single.model.state.value.groupNotice?.pendingSetup)
+            assertEquals(2, attempts)
+
+            // Sharing successfully attached the existing group work.
+            coEvery { f.tracker.getWorkIdBySourceUrl(9L, "/x") } returns "shared"
+            retry.complete(ConfirmedGroupJoinSynchronizer.JoinOutcome(true))
+            runCurrent()
+            assertEquals(notice.entryId, single.model.state.value.groupNotice?.entryId)
+            assertNull(single.model.state.value.groupNotice?.pendingSetup)
+            assertFalse(single.model.state.value.isLocalTrackingActionInProgress)
+            coVerify(exactly = 1) { f.restore.await(any(), any(), any(), any()) }
+            coVerify(exactly = 2) {
+                f.synchronizer.resumeJoin("g1", 9L to "/x", notice.entryId, pending.saved.sharing, any())
+            }
+            coVerify(exactly = 0) { single.start.completeBatchSetup(any(), any(), any(), any()) }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun singleJoinKeepsManualStatusAndLocalCheckpointAcrossFailure() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val f = join(listOf(link("g1", 1L, "/a", "Hero")))
+            val single = SingleJoinFixture(f, manga(9L, "/x", "Hero"))
+            val status = LocalTrackedWorkStatus.ON_HOLD
+            coEvery { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) } returns
+                ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+            coEvery { single.start.completeBatchSetup(single.manga, null, any(), any()) } returns
+                StartLocalTracking.BatchSetupResult.NEEDS_STATUS
+
+            single.model.addToGroup(single.choice)
+            runCurrent()
+            val pending = requireNotNull(single.model.state.value.groupNotice?.pendingSetup)
+            assertTrue(single.model.state.value.showGroupSetupStatusDialog)
+            single.model.dismissLocalStatusDialog()
+            assertFalse(single.model.state.value.showGroupSetupStatusDialog)
+            assertSame(pending, single.model.state.value.groupNotice?.pendingSetup)
+            coVerify(exactly = 0) { single.start.completeBatchSetup(single.manga, status, any(), any()) }
+
+            single.model.retryGroupSetup()
+            runCurrent()
+            assertTrue(single.model.state.value.showGroupSetupStatusDialog)
+            coEvery { single.start.completeBatchSetup(single.manga, status, pending.localSetup, any()) } coAnswers {
+                // Local setup attached a work before failing during a later step.
+                coEvery { f.tracker.getWorkIdBySourceUrl(9L, "/x") } returns "attached"
+                throw IllegalStateException("local setup failed")
+            }
+            single.model.retryGroupSetup(status)
+            runCurrent()
+            assertFalse(single.model.state.value.showGroupSetupStatusDialog)
+            assertEquals(status, single.model.state.value.groupNotice?.pendingSetup?.status)
+            assertSame(pending.localSetup, single.model.state.value.groupNotice?.pendingSetup?.localSetup)
+
+            coEvery { single.start.completeBatchSetup(single.manga, status, pending.localSetup, any()) } returns
+                StartLocalTracking.BatchSetupResult.COMPLETE
+            single.model.retryGroupSetup()
+            runCurrent()
+            assertEquals(pending.saved.entryId, single.model.state.value.groupNotice?.entryId)
+            assertNull(single.model.state.value.groupNotice?.pendingSetup)
+            coVerify(exactly = 2) { single.start.completeBatchSetup(single.manga, status, pending.localSetup, any()) }
+            coVerify(exactly = 1) { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) }
+            coVerify(exactly = 1) { f.restore.await(any(), any(), any(), any()) }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun singleJoinRejectsAStatusAnswerForStaleMembership() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val original = link("g1", 1L, "/a", "Hero")
+            val f = join(listOf(original))
+            val single = SingleJoinFixture(f, manga(9L, "/x", "Hero"))
+            val status = LocalTrackedWorkStatus.READING
+            coEvery { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) } returns
+                ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+            coEvery { single.start.completeBatchSetup(single.manga, null, any(), any()) } returns
+                StartLocalTracking.BatchSetupResult.NEEDS_STATUS
+            coEvery { single.start.completeBatchSetup(single.manga, status, any(), any()) } coAnswers {
+                val isCurrent = arg<suspend () -> Boolean>(3)
+                assertFalse(GroupTrackingMembershipCoordinator.withMembershipLock(isCurrent))
+                StartLocalTracking.BatchSetupResult.MEMBERSHIP_CHANGED
+            }
+
+            single.model.addToGroup(single.choice)
+            runCurrent()
+            val pending = requireNotNull(single.model.state.value.groupNotice?.pendingSetup)
+            assertTrue(single.model.state.value.showGroupSetupStatusDialog)
+            f.replaceMembers(listOf(original, pending.saved.link.copy(groupId = "moved")))
+            single.model.retryGroupSetup(status)
+            runCurrent()
+            assertTrue(single.model.state.value.groupNotice?.membershipChanged == true)
+            assertNull(single.model.state.value.groupNotice?.pendingSetup)
+            assertFalse(single.model.state.value.showGroupSetupStatusDialog)
+            single.model.retryGroupSetup()
+            runCurrent()
+            coVerify(exactly = 1) { single.start.completeBatchSetup(single.manga, status, pending.localSetup, any()) }
+            coVerify(exactly = 1) { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) }
+            coVerify(exactly = 1) { f.restore.await(any(), any(), any(), any()) }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun singleJoinUndoClearsIncompleteSetup() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val f = join(listOf(link("g1", 1L, "/a", "Hero")))
+            val single = SingleJoinFixture(f, manga(9L, "/x", "Hero"))
+            coEvery { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) } returns
+                ConfirmedGroupJoinSynchronizer.JoinOutcome(false)
+
+            single.model.addToGroup(single.choice)
+            runCurrent()
+            val pending = requireNotNull(single.model.state.value.groupNotice?.pendingSetup)
+            single.model.undoGroupAdd()
+            runCurrent()
+            assertNull(single.model.state.value.groupNotice)
+            assertTrue(GroupUndoJournal.snapshot().isEmpty())
+            single.model.retryGroupSetup()
+            runCurrent()
+
+            assertEquals(GroupJoinResult.Unavailable, f.action.resume(pending.saved))
+            coVerify(exactly = 1) { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) }
+            coVerify(exactly = 0) { single.start.completeBatchSetup(any(), any(), any(), any()) }
+            coVerify { f.confirmations.reverseForAction(pending.saved.entryId, requireComplete = true) }
+            coVerify { f.tracker.separateSources(setOf(9L to "/x"), 42L) }
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     @Test

@@ -86,11 +86,13 @@ import eu.kanade.tachiyomi.util.system.toast
 import exh.metadata.metadata.base.TrackerIdMetadata
 import exh.recs.links.GroupJoinResult
 import exh.recs.links.GroupUndoNotice
+import exh.recs.links.PendingGroupTracking
 import exh.recs.links.toGroupUndoNotice
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
 import exh.recs.matching.CrossExtensionMatchMode
 import exh.recs.matching.CrossExtensionMatchScreen
+import exh.recs.matching.GroupTrackingMembershipCoordinator
 import exh.source.MERGED_SOURCE_ID
 import exh.source.getMainSource
 import exh.util.TrackWriteField
@@ -177,6 +179,9 @@ internal data class GroupNotice(
     val groupLabel: String,
     val entryId: String,
     val undoResult: GroupUndoNotice? = null,
+    val pendingSetup: PendingGroupTracking? = null,
+    val sharingComplete: Boolean = false,
+    val membershipChanged: Boolean = false,
 )
 
 data class TrackInfoDialogHomeScreen(
@@ -219,8 +224,11 @@ data class TrackInfoDialogHomeScreen(
                     exh.recs.links.GroupAddedNotice(
                         notice.groupLabel,
                         notice.undoResult,
-                        enabled = !state.isLocalTrackingActionInProgress,
+                        enabled = !state.isLocalTrackingActionInProgress && !state.showGroupSetupStatusDialog,
                         onUndo = screenModel::undoGroupAdd,
+                        setupIncomplete = notice.pendingSetup != null,
+                        membershipChanged = notice.membershipChanged,
+                        onRetrySetup = { screenModel.retryGroupSetup() },
                     )
                 }
                 TrackInfoDialogHome(
@@ -336,7 +344,14 @@ data class TrackInfoDialogHomeScreen(
             }
         }
         // KMK <--
-        if (state.showLocalStatusDialog) {
+        if (state.showGroupSetupStatusDialog && !state.isLocalTrackingActionInProgress) {
+            LocalTrackStatusDialog(
+                currentStatus = null,
+                onStatusSelected = { screenModel.retryGroupSetup(it) },
+                onRemove = {},
+                onDismissRequest = screenModel::dismissLocalStatusDialog,
+            )
+        } else if (state.showLocalStatusDialog) {
             LocalTrackStatusDialog(
                 currentStatus = state.localWork?.status,
                 onStatusSelected = screenModel::setLocalTrackingStatus,
@@ -401,7 +416,7 @@ data class TrackInfoDialogHomeScreen(
         }
     }
 
-    private class Model(
+    internal class Model(
         private val mangaId: Long,
         private val sourceId: Long,
         private val getTracks: GetTracks = Injekt.get(),
@@ -428,11 +443,12 @@ data class TrackInfoDialogHomeScreen(
         private val groupMatchFinder: Lazy<exh.recs.links.GroupMatchFinder> = lazy { exh.recs.links.GroupMatchFinder() },
         private val groupJoinAction: Lazy<exh.recs.links.GroupJoinAction> = lazy { exh.recs.links.GroupJoinAction() },
         private val application: Application = Injekt.get(),
+        private val getMangaById: GetManga = Injekt.get(),
+        private val refreshTracks: Lazy<RefreshTracks> = lazy { Injekt.get() },
         // KMK <--
     ) : StateScreenModel<Model.State>(State()) {
         // KMK -->
         private val getFlatMetadataById: GetFlatMetadataById by injectLazy()
-        private val getMangaById: GetManga by injectLazy()
         private val getMergedReferencesById: GetMergedReferencesById by injectLazy()
         // KMK <--
 
@@ -494,6 +510,11 @@ data class TrackInfoDialogHomeScreen(
 
         /** Creates local tracking from reading facts; later taps remain explicit status edits. */
         fun openLocalTracking() {
+            if (state.value.isLocalTrackingActionInProgress) return
+            if (state.value.groupNotice?.pendingSetup != null) {
+                retryGroupSetup()
+                return
+            }
             screenModelScope.launch {
                 try {
                     val manga = getMangaById.await(mangaId) ?: return@launch
@@ -551,11 +572,13 @@ data class TrackInfoDialogHomeScreen(
 
         /** Adds the manga to [choice] and gives it the group's tracking; starts tracking when the group is not tracked yet. */
         fun addToGroup(choice: exh.recs.links.GroupChoice) {
-            val shown = state.value.groupPicker
+            val current = state.value
+            if (current.isLocalTrackingActionInProgress || current.groupNotice?.pendingSetup != null) return
+            val shown = current.groupPicker
             dismissGroupPicker()
             runLocalTrackingAction {
                 val manga = getMangaById.await(mangaId) ?: return@runLocalTrackingAction
-                val join = groupJoinAction.value.add(manga, choice.groupId)
+                val join = groupJoinAction.value.save(manga, choice.groupId)
                 if (join == GroupJoinResult.Unavailable) {
                     val fresh = groupMatchFinder.value.find(manga)
                     mutableState.update { it.copy(groupPicker = fresh) }
@@ -566,21 +589,97 @@ data class TrackInfoDialogHomeScreen(
                     if (shown != null) mutableState.update { it.copy(groupPicker = exh.recs.links.GroupMatches.markRejected(shown, choice.groupId)) }
                     return@runLocalTrackingAction
                 }
-                val added = join as GroupJoinResult.Added
-                mutableState.update { it.copy(groupNotice = GroupNotice(choice.label, added.entryId)) }
-                check(added.sharingComplete)
-                if (localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url) == null) {
-                    if (sourcePreferences.automaticLocalTrackingStatusInferenceEnabled().get()) {
-                        startLocalTracking.start(manga, startLocalTracking.inferStatus(manga))
-                    } else {
-                        openLocalStatusDialog()
+                val saved = join as GroupJoinResult.Saved
+                val notice = GroupNotice(choice.label, saved.entryId, pendingSetup = PendingGroupTracking(saved, null))
+                mutableState.update { it.copy(groupNotice = notice) }
+                finishGroupSetup(manga, notice)
+            }
+        }
+
+        fun retryGroupSetup(status: LocalTrackedWorkStatus? = null) {
+            val current = state.value
+            val notice = current.groupNotice ?: return
+            val pending = notice.pendingSetup ?: return
+            if (current.showGroupSetupStatusDialog != (status != null)) return
+            runLocalTrackingAction {
+                val retry = if (status == null) notice else notice.copy(pendingSetup = pending.copy(status = status))
+                mutableState.update { it.copy(groupNotice = retry, showGroupSetupStatusDialog = false) }
+                finishGroupSetup(getMangaById.await(mangaId), retry)
+            }
+        }
+
+        private suspend fun finishGroupSetup(manga: Manga?, notice: GroupNotice) {
+            val pending = requireNotNull(notice.pendingSetup)
+            val action = groupJoinAction.value
+            fun membershipChanged() {
+                mutableState.update { it.copy(groupNotice = notice.copy(pendingSetup = null, membershipChanged = true)) }
+            }
+
+            if (manga == null || manga.source != pending.saved.link.source || manga.url != pending.saved.link.url) {
+                membershipChanged()
+                return
+            }
+
+            var current = notice
+            try {
+                val isCurrent: suspend () -> Boolean = { action.isCurrentLocked(pending.saved) }
+                if (!current.sharingComplete) {
+                    when (val joined = action.resume(pending.saved)) {
+                        GroupJoinResult.Unavailable, GroupJoinResult.Rejected -> {
+                            membershipChanged()
+                            return
+                        }
+                        is GroupJoinResult.Added -> if (!joined.sharingComplete) return
+                        is GroupJoinResult.Saved -> error("Setup must use the saved membership")
                     }
+                    // Sharing can attach an existing work. Only check this before starting local setup,
+                    // since a partial setup can also leave a work attached.
+                    val alreadyTracked = GroupTrackingMembershipCoordinator.withMembershipLock {
+                        if (!isCurrent()) return@withMembershipLock null
+                        localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url) != null
+                    }
+                    when (alreadyTracked) {
+                        null -> {
+                            membershipChanged()
+                            return
+                        }
+                        true -> {
+                            mutableState.update { it.copy(groupNotice = current.copy(pendingSetup = null)) }
+                            return
+                        }
+                        false -> Unit
+                    }
+                    current = current.copy(sharingComplete = true)
+                    mutableState.update { it.copy(groupNotice = current) }
                 }
+
+                var result = startLocalTracking.completeBatchSetup(manga, pending.status, pending.localSetup, isCurrent)
+                if (result == StartLocalTracking.BatchSetupResult.NEEDS_STATUS &&
+                    sourcePreferences.automaticLocalTrackingStatusInferenceEnabled().get()
+                ) {
+                    val status = startLocalTracking.inferStatus(manga)
+                    current = current.copy(pendingSetup = pending.copy(status = status))
+                    mutableState.update { it.copy(groupNotice = current) }
+                    result = startLocalTracking.completeBatchSetup(manga, status, pending.localSetup, isCurrent)
+                }
+                when (result) {
+                    StartLocalTracking.BatchSetupResult.COMPLETE ->
+                        mutableState.update { it.copy(groupNotice = current.copy(pendingSetup = null)) }
+                    StartLocalTracking.BatchSetupResult.MEMBERSHIP_CHANGED -> membershipChanged()
+                    StartLocalTracking.BatchSetupResult.NEEDS_STATUS ->
+                        mutableState.update { it.copy(showGroupSetupStatusDialog = true) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                logcat(LogPriority.WARN) { "Group tracking setup incomplete" }
             }
         }
 
         fun undoGroupAdd() {
-            val notice = state.value.groupNotice ?: return
+            val current = state.value
+            val notice = current.groupNotice ?: return
+            if (current.showGroupSetupStatusDialog) return
             if (notice.undoResult != null && notice.undoResult != GroupUndoNotice.PENDING) return
             runLocalTrackingAction {
                 val outcome = groupJoinAction.value.undo(notice.entryId)
@@ -590,7 +689,10 @@ data class TrackInfoDialogHomeScreen(
                         it
                     } else {
                         it.copy(
-                            groupNotice = if (result == GroupUndoNotice.RESTORED) null else notice.copy(undoResult = result),
+                            groupNotice = if (result == GroupUndoNotice.RESTORED) null else notice.copy(
+                                undoResult = result,
+                                pendingSetup = null,
+                            ),
                         )
                     }
                 }
@@ -617,7 +719,9 @@ data class TrackInfoDialogHomeScreen(
         // KMK <--
 
         fun dismissLocalStatusDialog() {
-            mutableState.update { it.copy(showLocalStatusDialog = false, choosingOtherVersionsStatus = false) }
+            mutableState.update {
+                it.copy(showLocalStatusDialog = false, showGroupSetupStatusDialog = false, choosingOtherVersionsStatus = false)
+            }
         }
 
         fun openLocalDetailsDialog() {
@@ -1120,19 +1224,16 @@ data class TrackInfoDialogHomeScreen(
         // SY <--
 
         private suspend fun refreshTrackers() {
-            val refreshTracks = Injekt.get<RefreshTracks>()
-            val context = Injekt.get<Application>()
-
-            refreshTracks.await(mangaId)
+            refreshTracks.value.await(mangaId)
                 .filter { it.first != null }
                 .forEach { (track, e) ->
                     logcat(LogPriority.ERROR) { "Tracker refresh failed" }
                     withUIContext {
-                        context.toast(
-                            context.stringResource(
+                        application.toast(
+                            application.stringResource(
                                 MR.strings.track_error,
                                 track!!.name,
-                                with(context) { e.formattedMessage },
+                                with(application) { e.formattedMessage },
                             ),
                         )
                     }
@@ -1179,6 +1280,7 @@ data class TrackInfoDialogHomeScreen(
             val groupPicker: exh.recs.links.GroupMatches? = null,
             val groupPickerSource: String? = null,
             val groupNotice: GroupNotice? = null,
+            val showGroupSetupStatusDialog: Boolean = false,
             val choosingOtherVersionsStatus: Boolean = false,
             val openOtherVersions: LocalTrackedWorkStatus? = null,
             val showLocalDetailsDialog: Boolean = false,
