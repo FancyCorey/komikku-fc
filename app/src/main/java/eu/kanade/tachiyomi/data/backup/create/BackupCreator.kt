@@ -153,6 +153,7 @@ class BackupCreator(
                 // KMK --> v0.7.0: Phase 4
                 backupCrossSourceMangaLinks = backupCrossSourceMangaLinks(options),
                 // KMK <--
+                backupMangaSourceQualitySignals = backupMangaSourceQualitySignals(options),
                 // KMK --> v0.7.28: seen manga keys
                 backupSeenMangaKeys = backupSeenMangaKeys(options),
                 // KMK <--

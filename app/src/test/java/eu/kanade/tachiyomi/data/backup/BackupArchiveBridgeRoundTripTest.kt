@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.data.backup.create.creators.SourcesBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.TasteBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.writeBackupFile
 import eu.kanade.tachiyomi.data.backup.models.Backup
+import eu.kanade.tachiyomi.data.backup.models.BackupMangaSourceQualitySignal
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreOutcome
@@ -53,6 +54,7 @@ import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
 import tachiyomi.data.manga.MangaRepositoryImpl
 import tachiyomi.data.taste.AlternateSourceBridgeRepositoryImpl
+import tachiyomi.data.taste.MangaSourceQualitySignalRepositoryImpl
 import tachiyomi.data.taste.TasteRepositoryImpl
 import tachiyomi.domain.manga.interactor.GetFavorites
 import tachiyomi.domain.manga.interactor.GetManga
@@ -62,9 +64,11 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.GetMangaTaste
+import tachiyomi.domain.taste.interactor.GetMangaSourceQualitySignals
 import tachiyomi.domain.taste.model.AlternateSourceBridgePolicy
 import tachiyomi.domain.taste.model.AlternateSourceBridgeState
 import tachiyomi.domain.taste.model.AlternateSourceBridgeTargetResolution
+import tachiyomi.domain.taste.model.MangaSourceQualitySignal
 import tachiyomi.domain.taste.model.bridge
 import tachiyomi.domain.taste.model.bridgeMapping
 import tachiyomi.domain.taste.repository.AlternateSourceBridgeRepository
@@ -157,6 +161,7 @@ class BackupArchiveBridgeRoundTripTest {
         context: Context,
         auto: Boolean,
         writer: BackupFileWriter = BackupFileWriter(::writeBackupFile),
+        tasteCreator: TasteBackupCreator = mockk(relaxed = true),
     ): BackupCreator {
         val store = FakePreferenceStore().apply { getString("fixture_setting").set("fixture") }
         val favorites = mockk<GetFavorites>()
@@ -176,7 +181,7 @@ class BackupArchiveBridgeRoundTripTest {
             extensionStoresBackupCreator = mockk(relaxed = true),
             sourcesBackupCreator = mockk(relaxed = true),
             feedBackupCreator = mockk(relaxed = true),
-            tasteBackupCreator = mockk(relaxed = true),
+            tasteBackupCreator = tasteCreator,
             localTrackerBackupCreator = mockk(relaxed = true),
             savedSearchBackupCreator = mockk(relaxed = true),
             getMergedManga = mergedManga,
@@ -189,6 +194,7 @@ class BackupArchiveBridgeRoundTripTest {
         val taste: TasteRepositoryImpl,
         val manga: MangaRepositoryImpl,
         val bridge: AlternateSourceBridgeRepositoryImpl,
+        val qualitySignals: MangaSourceQualitySignalRepositoryImpl,
     )
 
     private fun freshRepositories(): Repositories {
@@ -210,6 +216,7 @@ class BackupArchiveBridgeRoundTripTest {
             taste = TasteRepositoryImpl(handler),
             manga = MangaRepositoryImpl(handler),
             bridge = AlternateSourceBridgeRepositoryImpl(handler),
+            qualitySignals = MangaSourceQualitySignalRepositoryImpl(handler),
         )
     }
 
@@ -217,6 +224,7 @@ class BackupArchiveBridgeRoundTripTest {
         tasteRepository: TasteRepository,
         bridgeRepository: AlternateSourceBridgeRepository,
         sourcePreferences: SourcePreferences,
+        qualitySignals: GetMangaSourceQualitySignals = mockk(relaxed = true),
     ) = TasteBackupCreator(
         tasteRepository = tasteRepository,
         alternateSourceBridgeRepository = bridgeRepository,
@@ -226,7 +234,7 @@ class BackupArchiveBridgeRoundTripTest {
         getDisabledSources = mockk(relaxed = true),
         getCrossSourceMangaLinks = GetCrossSourceMangaLinks(tasteRepository),
         getCrossSourceGroupPrimary = GetCrossSourceGroupPrimary(tasteRepository),
-        getMangaSourceQualitySignals = mockk(relaxed = true),
+        getMangaSourceQualitySignals = qualitySignals,
         sourcePreferences = sourcePreferences,
     )
 
@@ -360,6 +368,77 @@ class BackupArchiveBridgeRoundTripTest {
             source.driver.close()
             target.driver.close()
             archiveDirectory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `file export includes Best Version quality signals only with taste profile selected`() = runTest {
+        bindArchiveDecoderAndValidationDependencies()
+        val context = RuntimeEnvironment.getApplication() as Context
+        val directory = Files.createTempDirectory("backup-quality-signals").toFile()
+        val repositories = freshRepositories()
+        try {
+            repositories.qualitySignals.insert(
+                MangaSourceQualitySignal(
+                    id = 0,
+                    originSourceId = 101,
+                    originUrl = "/original",
+                    originTitle = "Original edition",
+                    selectedSourceId = 202,
+                    selectedUrl = "/preferred",
+                    selectedTitle = "Preferred edition",
+                    selectedSourceName = "Preferred source",
+                    comparedCandidatesJson = "[]",
+                    chapterNumber = 12.5,
+                    chapterName = "Chapter 12.5",
+                    sampleSize = 2,
+                    sampledPagesJson = "[]",
+                    selectedAt = 1234,
+                    qualitySignalVersion = 1,
+                ),
+            )
+            val creator = fileLifecycleCreator(
+                context,
+                auto = false,
+                tasteCreator = tasteBackupCreator(
+                    repositories.taste,
+                    repositories.bridge,
+                    SourcePreferences(FakePreferenceStore()),
+                    GetMangaSourceQualitySignals(repositories.qualitySignals),
+                ),
+            )
+            val decoder = BackupDecoder(context, ProtoBuf)
+            val options = backupOptions().copy(appSettings = true)
+            val withTaste = File(directory, "with-taste.tachibk").apply { createNewFile() }
+            val withoutTaste = File(directory, "without-taste.tachibk").apply { createNewFile() }
+
+            val included = decoder.decode(Uri.parse(creator.backup(Uri.fromFile(withTaste), options)))
+            val excludedUri = creator.backup(Uri.fromFile(withoutTaste), options.copy(tasteProfile = false))
+            val excluded = decoder.decode(Uri.parse(excludedUri))
+
+            assertEquals(
+                listOf(
+                    BackupMangaSourceQualitySignal(
+                        originSourceId = 101,
+                        originUrl = "/original",
+                        originTitle = "Original edition",
+                        selectedSourceId = 202,
+                        selectedUrl = "/preferred",
+                        selectedTitle = "Preferred edition",
+                        selectedSourceName = "Preferred source",
+                        chapterNumber = 12.5,
+                        chapterName = "Chapter 12.5",
+                        selectedAt = 1234,
+                        qualitySignalVersion = 1,
+                    ),
+                ),
+                included.backupMangaSourceQualitySignals,
+            )
+            assertTrue(excluded.backupMangaSourceQualitySignals.isEmpty())
+            assertEquals(listOf(BackupPreference("fixture_setting", StringPreferenceValue("fixture"))), excluded.backupPreferences)
+        } finally {
+            repositories.driver.close()
+            directory.deleteRecursively()
         }
     }
 
