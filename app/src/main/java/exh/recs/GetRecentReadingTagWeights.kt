@@ -7,10 +7,12 @@ import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.history.repository.RecentReadingRepository
-import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.GetMangaTaste
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
+import tachiyomi.domain.taste.model.CrossSourceIdentityPair
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
 import tachiyomi.domain.taste.model.TasteProfile
@@ -78,6 +80,9 @@ class GetRecentReadingTagWeights(
         val ratingsById = ratings.associateBy { it.mangaId }
         val ratingsByKey = ratings.associateBy { it.source to it.url }
 
+        val groupMembersById = mutableMapOf<String, List<CrossSourceMangaLink>>()
+        val decisionsByPair = mutableMapOf<CrossSourceIdentityPair, CrossSourceIdentityDecision?>()
+
         val entries = activity.mapNotNull { row ->
             val directRating = ratingsById[row.mangaId]
             if (directRating != null && directRating.rating < 0) return@mapNotNull null
@@ -92,7 +97,17 @@ class GetRecentReadingTagWeights(
             }
             val genres = manga.genre.orEmpty()
             if (genres.isEmpty()) return@mapNotNull null
-            ratedEntry(manga, strength, genres, directRating, ratingsByKey)
+            val origin = manga.source to manga.url
+            val link = getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url)
+            val confirmed = link?.let {
+                identityAuthorizationResolver.confirmedGroupMembers(
+                    originSource = manga.source,
+                    originUrl = manga.url,
+                    members = groupMembersById.getOrPut(it.groupId) { getCrossSourceMangaLinks.awaitByGroupId(it.groupId) },
+                    decisionsByPair = decisionsByPair,
+                )
+            }.orEmpty()
+            ratedEntry(origin, strength, genres, directRating, ratingsByKey, confirmed)
         }
         if (entries.isEmpty()) return emptyMap()
 
@@ -116,22 +131,14 @@ class GetRecentReadingTagWeights(
             .filterValues { it > 0.0 }
     }
 
-    private suspend fun ratedEntry(
-        manga: Manga,
+    private fun ratedEntry(
+        origin: Pair<Long, String>,
         strength: Double,
         genres: List<String>,
         directRating: MangaTaste?,
         ratingsByKey: Map<Pair<Long, String>, MangaTaste>,
+        confirmed: List<CrossSourceMangaLink>,
     ): Entry? {
-        val origin = manga.source to manga.url
-        val link = getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url)
-        val confirmed = link?.let {
-            identityAuthorizationResolver.confirmedGroupMembers(
-                originSource = manga.source,
-                originUrl = manga.url,
-                members = getCrossSourceMangaLinks.awaitByGroupId(it.groupId),
-            )
-        }.orEmpty()
         val memberKeys = confirmed.map { it.source to it.url }
         val memberRatings = memberKeys.mapNotNull(ratingsByKey::get)
         val own = directRating ?: ratingsByKey[origin]

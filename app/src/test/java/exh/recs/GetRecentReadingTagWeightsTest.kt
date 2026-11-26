@@ -3,6 +3,7 @@ package exh.recs
 import eu.kanade.domain.source.service.SourcePreferences
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.util.FakePreferenceStore
+import exh.util.FakeTasteRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -17,14 +18,21 @@ import tachiyomi.domain.history.model.RecentReadingActivity
 import tachiyomi.domain.history.repository.RecentReadingRepository
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.GetMangaTaste
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionValue
+import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
 import tachiyomi.domain.taste.model.TagPreference
 import tachiyomi.domain.taste.model.TasteProfile
 import tachiyomi.domain.taste.model.normalizeTag
+import tachiyomi.domain.taste.repository.TasteRepository
 
 // KMK --> v0.8.24 recent-reading profile
 class GetRecentReadingTagWeightsTest {
@@ -57,6 +65,7 @@ class GetRecentReadingTagWeightsTest {
         groupMembers: Map<String, List<CrossSourceMangaLink>> = emptyMap(),
         repositoryFailure: Throwable? = null,
         confirmedByOrigin: Map<Pair<Long, String>, List<CrossSourceMangaLink>> = emptyMap(),
+        identityRepository: TasteRepository? = null,
     ): Fixture {
         val repository = mockk<RecentReadingRepository>()
         if (repositoryFailure != null) {
@@ -68,13 +77,17 @@ class GetRecentReadingTagWeightsTest {
         mangas.forEach { coEvery { mangaRepository.getMangaById(it.id) } returns it }
         val getMangaTaste = mockk<GetMangaTaste>()
         coEvery { getMangaTaste.awaitAll() } returns tastes
-        val getLinks = mockk<GetCrossSourceMangaLinks>()
-        coEvery { getLinks.awaitBySourceUrl(any(), any()) } returns null
-        links.forEach { (m, link) -> coEvery { getLinks.awaitBySourceUrl(m.source, m.url) } returns link }
-        groupMembers.forEach { (groupId, members) -> coEvery { getLinks.awaitByGroupId(groupId) } returns members }
-        val resolver = mockk<CrossSourceIdentityAuthorizationResolver>()
-        coEvery { resolver.confirmedGroupMembers(any(), any(), any()) } answers {
-            confirmedByOrigin[firstArg<Long>() to secondArg<String>()] ?: thirdArg()
+        val getLinks = identityRepository?.let(::GetCrossSourceMangaLinks) ?: mockk<GetCrossSourceMangaLinks>().also {
+            coEvery { it.awaitBySourceUrl(any(), any()) } returns null
+            links.forEach { (m, link) -> coEvery { it.awaitBySourceUrl(m.source, m.url) } returns link }
+            groupMembers.forEach { (groupId, members) -> coEvery { it.awaitByGroupId(groupId) } returns members }
+        }
+        val resolver = identityRepository?.let {
+            CrossSourceIdentityAuthorizationResolver(GetCrossSourceIdentityDecisions(it))
+        } ?: mockk<CrossSourceIdentityAuthorizationResolver>().also {
+            coEvery { it.confirmedGroupMembers(any(), any(), any(), any()) } answers {
+                confirmedByOrigin[firstArg<Long>() to secondArg<String>()] ?: thirdArg()
+            }
         }
         val preferences = SourcePreferences(FakePreferenceStore())
         val interactor = GetRecentReadingTagWeights(
@@ -253,6 +266,83 @@ class GetRecentReadingTagWeightsTest {
         val weakWeight = RecentReadingPolicy.perGenreWeight(RecentReadingPolicy.strength(weakRow, 7, 3, now))
         assertEquals(RecentReadingPolicy.finalGroupWeight(strongWeight), grouped.getValue(key("Action")), 0.0)
         assertEquals(RecentReadingPolicy.finalGroupWeight(strongWeight + weakWeight), unlinked.getValue(key("Action")), 0.0)
+    }
+
+    @Test
+    fun `four read editions share member and pair reads while each origin keeps its own rejection`() = runTest {
+        val countedDao = CountingTasteRepository()
+        val mangas = (1L..4L).map { manga(it, source = it, genres = listOf(if (it == 1L) "Action" else "Drama")) }
+        countedDao.upsertCrossSourceMangaLinks(mangas.map { CrossSourceMangaLink(it.source, it.url, "G", "Title", 0L, 0L) })
+        fun pair(first: Long, second: Long) = CrossSourceIdentityDecisionPolicy.canonicalPair(
+            CrossSourceRecordKey(first, "/m$first"),
+            CrossSourceRecordKey(second, "/m$second"),
+        )
+        fun decision(first: Long, second: Long, value: CrossSourceIdentityDecisionValue) =
+            CrossSourceIdentityDecisionPolicy.userDecision(pair(first, second), value, previous = null, timestamp = now)
+
+        countedDao.upsertCrossSourceIdentityDecisions(
+            listOf(1L, 3L, 4L).map { decision(2L, it, CrossSourceIdentityDecisionValue.USER_CONFIRMED) },
+        )
+        val interactor = fixture(
+            activities = mangas.map { activity(it.id, read = if (it.id == 1L) 10 else 2, days = 1) },
+            mangas = mangas,
+            tastes = listOf(taste(4L, MangaRating.LOVE).copy(source = 4L)),
+            identityRepository = countedDao,
+        ).interactor
+
+        val expectedPairs = (1L..4L).flatMap { first -> ((first + 1)..4L).map { pair(first, it) } }
+        suspend fun assertEvaluation(expectedWeights: Map<String, Double>) {
+            countedDao.groupReads.clear()
+            countedDao.pairReads.clear()
+            assertEquals(expectedWeights, interactor.await(TasteProfile.EMPTY, emptyMap()))
+            assertEquals(1 to 6, countedDao.groupReads.size to countedDao.pairReads.size)
+            assertEquals(listOf("G"), countedDao.groupReads)
+            assertEquals(expectedPairs.associateWith { 1 }, countedDao.pairReads.groupingBy { it }.eachCount())
+        }
+
+        // The strongest read borrows Love through the hub and represents the whole group.
+        assertEvaluation(mapOf(key("Action") to 3.75))
+        countedDao.upsertCrossSourceIdentityDecisions(listOf(decision(1L, 4L, CrossSourceIdentityDecisionValue.USER_REJECTED)))
+
+        // The direct rejection wins over the hub for these two origins. The hub still reaches both.
+        assertEvaluation(mapOf(key("Action") to 1.5, key("Drama") to 0.75))
+    }
+
+    @Test
+    fun `large legacy groups reuse members and fall back to uncached pair lookups`() = runTest {
+        val countedDao = CountingTasteRepository()
+        val members = (1L..64L).map { CrossSourceMangaLink(it, "/m$it", "G", "Title", 0L, 0L) }
+        countedDao.upsertCrossSourceMangaLinks(members)
+        val f = fixture(
+            activities = listOf(activity(1L, read = 10, days = 1), activity(2L, read = 2, days = 1)),
+            mangas = listOf(manga(1L, 1L, listOf("Action")), manga(2L, 2L, listOf("Drama"))),
+            identityRepository = countedDao,
+        )
+
+        assertEquals(mapOf(key("Action") to 1.5, key("Drama") to 0.3), f.interactor.await(TasteProfile.EMPTY, emptyMap()))
+        assertEquals(listOf("G"), countedDao.groupReads)
+        assertEquals(126, countedDao.pairReads.size)
+        assertEquals(125, countedDao.pairReads.toSet().size)
+    }
+
+    private class CountingTasteRepository(
+        private val dao: FakeTasteRepository = FakeTasteRepository(),
+    ) : TasteRepository by dao {
+        val groupReads = mutableListOf<String>()
+        val pairReads = mutableListOf<CrossSourceIdentityPair>()
+
+        override suspend fun getCrossSourceMangaLinksByGroupId(groupId: String): List<CrossSourceMangaLink> {
+            groupReads += groupId
+            return dao.getCrossSourceMangaLinksByGroupId(groupId)
+        }
+
+        override suspend fun getCrossSourceIdentityDecision(pair: CrossSourceIdentityPair): CrossSourceIdentityDecision? {
+            pairReads += pair
+            return dao.getCrossSourceIdentityDecision(pair)
+        }
+
+        override suspend fun getAllCrossSourceMangaLinks(): List<CrossSourceMangaLink> = error("Unexpected full link read")
+        override suspend fun getAllCrossSourceIdentityDecisions(): List<CrossSourceIdentityDecision> = error("Unexpected full decision read")
     }
 
     @Test

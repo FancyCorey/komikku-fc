@@ -13,6 +13,8 @@ class CrossSourceIdentityAuthorizationResolver(
     private val getDecisions: GetCrossSourceIdentityDecisions = Injekt.get(),
 ) {
     companion object {
+        private const val MAX_CACHED_GROUP_MEMBERS = 32
+
         /** In-memory equivalent of the repository-backed lookup for a single origin. */
         internal fun confirmedGroupMembers(
             origin: CrossSourceRecordKey,
@@ -121,4 +123,20 @@ class CrossSourceIdentityAuthorizationResolver(
         members: List<CrossSourceMangaLink>,
     ): List<CrossSourceMangaLink> =
         resolveConfirmedGroupMembers(CrossSourceRecordKey(originSource, originUrl), members) { getDecisions.await(it) }
+
+    internal suspend fun confirmedGroupMembers(
+        originSource: Long,
+        originUrl: String,
+        members: List<CrossSourceMangaLink>,
+        decisionsByPair: MutableMap<CrossSourceIdentityPair, CrossSourceIdentityDecision?>,
+    ): List<CrossSourceMangaLink> {
+        // Malformed legacy groups can be large. Avoid retaining a quadratic set of pair lookups.
+        if (members.size > MAX_CACHED_GROUP_MEMBERS) return confirmedGroupMembers(originSource, originUrl, members)
+
+        return resolveConfirmedGroupMembers(CrossSourceRecordKey(originSource, originUrl), members) { pair ->
+            // A missing decision is also a completed lookup for this evaluation.
+            if (pair !in decisionsByPair) decisionsByPair[pair] = getDecisions.await(pair)
+            decisionsByPair[pair]
+        }
+    }
 }
