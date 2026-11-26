@@ -24,7 +24,7 @@ On a phone, choose an entry to open its page, then press Back to return to the l
 
 ## How the settings are organized
 
-Each page groups related controls under short headings. Settings search finds a setting by its name or summary and opens the page that contains it. Longer explanations appear beside the control when they are useful.
+Each page groups related controls under short headings. Settings search finds settings by name or summary and opens their pages. In v0.9.0, search for **linked manga** and choose **Manage linked manga versions** to open group management directly. See [Manage groups you already have](local-tracking.md#manage-groups-you-already-have).
 
 ## Your taste
 

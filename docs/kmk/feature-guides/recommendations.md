@@ -118,10 +118,10 @@ A manga's Recommendations and the library recommendation search look in at most 
 
 ## Focus on what you want now
 
-**Focus** narrows For You to a few tags for the moment without changing your saved taste. **In v0.8.25** it also starts with a **Minimum chapter count** row (Off, 5, 10, 20, 30 or 50); it is the same setting as under Your taste, and it is saved when you choose **Apply** or **Clear focus**. Open it and choose tags:
+**Focus** narrows For You to a few tags for the moment without changing your saved taste. The **Minimum chapter count** row (Off, 5, 10, 20, 30 or 50) uses the same setting as under **Your taste**. In v0.9.0, **Apply** saves a changed minimum and **Clear focus** keeps your saved minimum. Open Focus and choose tags.
 
 - Tap a tag once to include it, a second time to exclude it, and a third time to clear it.
-- **Match All** shows only manga that have every included tag. **Match Any** shows manga that have at least one of them.
+- When you include at least two tags, **Match All** and **Match Any** appear below the search field. **Match All** shows only manga that have every included tag. **Match Any** shows manga that have at least one of them.
 - An excluded tag removes every manga that has it, whichever match choice you use.
 
 <p align="center"><img src="../visual-guide/v0.8.24/focus-picker.png" width="260" alt="Focus picker with one included and one excluded tag"></p>
@@ -142,7 +142,9 @@ Tags are grouped so the list stays short enough to scan:
 
 Searching shows every matching tag unfolded. The same tag from different sources appears once: numbered copies such as Adventure (157) and Adventure 27 are one Adventure tag. A plural spelling such as Monsters joins Monster when your sources use both.
 
-While a focus is active, **Show broader results** temporarily shows everything again without clearing your choice. **Save as…** stores the selection as a saved Focus mode, which you can rename, reorder, or delete under **Recommendation Settings > Focus modes**.
+While a focus is active, **Show broader results** temporarily shows everything again without clearing your choice.
+
+With at least one tag included or excluded, use **Save as…** beside **Apply** to name and save the selection. It stays available when the tag search finds no matches. Rename, reorder, or delete saved modes under **Recommendation Settings > Focus modes**.
 
 ## Top Picks, selection, and sharing
 

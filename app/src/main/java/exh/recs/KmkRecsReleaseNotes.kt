@@ -57,6 +57,7 @@ object KmkRecsReleaseNotes {
         - **Reader presets:** Saving with an existing name now asks before replacing settings used by other series.
         - **Downloads:** The queue tells you how many chapters it added and explains when none qualify. Its headings follow Hide technical names in screenshots.
         - **Linked versions:** Manage group opens the group you were viewing, with its members expanded.
+        - **Taste profile sync.** Turn it on separately on each device. Turning it off keeps existing server copies. Use a file backup to transfer local tracking.
         - **Google Drive:** Data and storage explains when this build cannot sign in or Android cannot open a browser.
         - **MangaBaka:** Cancelling browser sign-in keeps your existing account connected.
         - **Calendar:** Changing language updates the first day of the week in the open calendar.
