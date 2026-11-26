@@ -15,10 +15,12 @@ import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkSourceProgre
 import eu.kanade.tachiyomi.data.backup.models.BackupMangaTaste
 import eu.kanade.tachiyomi.data.backup.restore.restorers.LocalTrackerBackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
+import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.TasteRestorer
 import exh.ocr.OcrIndexRepository
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.util.FakePreferenceStore
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -140,12 +142,13 @@ class BackupRestorerOrchestrationTest {
         localTrackerRepository: LocalTrackerRepository,
         tasteRepositories: TasteRepositories,
         ocrIndexRepository: OcrIndexRepository = mockk(relaxed = true),
+        preferenceRestorer: PreferenceRestorer = mockk(relaxed = true),
     ) = BackupRestorer(
         context = mockk<Context>(relaxed = true),
         notifier = mockk<BackupNotifier>(relaxed = true),
         isSync = false,
         categoriesRestorer = mockk(relaxed = true),
-        preferenceRestorer = mockk(relaxed = true),
+        preferenceRestorer = preferenceRestorer,
         extensionStoreRestorer = mockk(relaxed = true),
         mangaRestorer = mockk<MangaRestorer>(relaxed = true),
         savedSearchRestorer = mockk(relaxed = true),
@@ -158,6 +161,23 @@ class BackupRestorerOrchestrationTest {
     private fun roundTripThroughWire(backup: Backup): Backup {
         val bytes = ProtoBuf.encodeToByteArray(Backup.serializer(), backup)
         return ProtoBuf.decodeFromByteArray(Backup.serializer(), bytes)
+    }
+
+    @Test
+    fun `manual taste-only file ignores stale selections for absent library and settings`() = runTest {
+        val localTracker = mockk<LocalTrackerRepository>()
+        val repositories = freshTasteRepositories()
+        val preferences = mockk<PreferenceRestorer>()
+        val ocr = mockk<OcrIndexRepository>()
+        val rating = BackupMangaTaste(source = 20L, url = "/taste", title = "Taste", rating = MangaRating.LOVE.value, updatedAt = 123L)
+        val backup = roundTripThroughWire(Backup(backupManga = emptyList(), backupMangaTastes = listOf(rating)))
+
+        restorer(localTracker, repositories, ocr, preferences).restoreDecodedFileBackup(backup, RestoreOptions())
+
+        assertEquals(MangaRating.LOVE.value, repositories.taste.getAllMangaTastes().single().rating)
+        coVerify(exactly = 0) { preferences.restoreApp(any(), any()) }
+        coVerify(exactly = 0) { preferences.restoreSource(any()) }
+        coVerify(exactly = 0) { ocr.deleteOrphanedRows() }
     }
 
     @Test

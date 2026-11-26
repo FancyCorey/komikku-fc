@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.backup.restore
 
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.tachiyomi.data.backup.models.Backup
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -45,7 +46,36 @@ data class RestoreOptions(
             tasteProfile /* KMK <-- */ ||
             localTracker
 
+    internal fun restrictTo(available: RestoreOptions): RestoreOptions =
+        options.fold(this) { selection, option ->
+            if (option.getter(available)) selection else option.setter(selection, false)
+        }
+
     companion object {
+        internal fun availableIn(backup: Backup) = RestoreOptions(
+            libraryEntries = backup.backupManga.isNotEmpty(),
+            categories = backup.backupCategories.isNotEmpty(),
+            appSettings = backup.backupPreferences.isNotEmpty(),
+            extensionStores = backup.backupExtensionStores.isNotEmpty(),
+            sourceSettings = backup.backupSourcePreferences.any { it.prefs.isNotEmpty() },
+            savedSearchesFeeds = backup.backupSavedSearches.isNotEmpty() || backup.backupFeeds.isNotEmpty(),
+            tasteProfile = with(backup) {
+                backupMangaTastes.isNotEmpty() ||
+                    backupTagTastes.isNotEmpty() ||
+                    backupTagAliases.isNotEmpty() ||
+                    backupDisabledRecommendationSources.isNotEmpty() ||
+                    backupCrossSourceMangaLinks.isNotEmpty() ||
+                    backupMangaSourceQualitySignals.isNotEmpty() ||
+                    backupSeenMangaKeys.isNotEmpty() ||
+                    backupCrossSourceGroupPrimaries.isNotEmpty() ||
+                    backupCrossSourceIdentityDecisions.isNotEmpty() ||
+                    backupAlternateSourceBridges.isNotEmpty() ||
+                    backupAlternateSourceBridgeMappings.isNotEmpty() ||
+                    backupSavedFocusModes.isNotEmpty()
+            },
+            localTracker = backup.backupLocalTrackedWorks.isNotEmpty(),
+        )
+
         val options = persistentListOf(
             Entry(
                 label = MR.strings.label_library,

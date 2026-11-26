@@ -130,8 +130,15 @@ class BackupRestorer(
                 options.copy(tasteProfile = tasteProfile, localTracker = false),
             )
         } else {
-            restoreDecodedBackup(backup, options)
+            restoreDecodedFileBackup(backup, options)
         }
+    }
+
+    internal suspend fun restoreDecodedFileBackup(backup: Backup, options: RestoreOptions) {
+        // The worker opens the URI again, so apply the selection to the payload it actually read.
+        val selected = options.restrictTo(RestoreOptions.availableIn(backup))
+        check(selected.canRestore()) { "The backup has no selected data to restore" }
+        restoreDecodedBackup(backup, selected)
     }
 
     // KMK AG15-F4: the file-decoding boundary (BackupDecoder against a real content Uri) is not

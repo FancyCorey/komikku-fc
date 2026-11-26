@@ -22,6 +22,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.core.net.toUri
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
+import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
@@ -31,8 +32,13 @@ import eu.kanade.tachiyomi.data.backup.BackupFileValidator
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.util.system.DeviceUtil
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.LazyColumnWithAction
 import tachiyomi.presentation.core.components.SectionCard
@@ -60,13 +66,13 @@ class RestoreBackupScreen(
                 )
             },
         ) { contentPadding ->
+            val available = state.availableOptions
             LazyColumnWithAction(
                 contentPadding = contentPadding,
                 actionLabel = stringResource(MR.strings.action_restore),
-                actionEnabled = state.canRestore && state.options.canRestore(),
+                actionEnabled = available != null && state.options.canRestore(),
                 onClickAction = {
-                    model.startRestore()
-                    navigator.pop()
+                    if (model.startRestore()) navigator.pop()
                 },
             ) {
                 if (DeviceUtil.isMiui && DeviceUtil.isMiuiOptimizationDisabled()) {
@@ -75,15 +81,16 @@ class RestoreBackupScreen(
                     }
                 }
 
-                if (state.canRestore) {
+                if (available != null) {
                     item {
                         SectionCard {
                             RestoreOptions.options.forEach { option ->
                                 LabeledCheckbox(
                                     label = stringResource(option.label),
                                     checked = option.getter(state.options),
+                                    enabled = option.getter(available),
                                     onCheckedChange = {
-                                        model.toggle(option.setter, it)
+                                        model.toggle(option, it)
                                     },
                                 )
                             }
@@ -93,6 +100,8 @@ class RestoreBackupScreen(
 
                 if (state.error != null) {
                     errorMessageItem(state.error)
+                } else if (available == null) {
+                    item { SectionCard { Text(stringResource(MR.strings.loading)) } }
                 }
             }
         }
@@ -135,6 +144,8 @@ class RestoreBackupScreen(
                                 }
                             }
 
+                            EmptyRestore -> append(stringResource(KMR.strings.restore_backup_no_data))
+
                             is InvalidRestore -> {
                                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
                                     appendLine(stringResource(MR.strings.invalid_backup_file))
@@ -170,60 +181,54 @@ private class RestoreBackupScreenModel(
 ) : StateScreenModel<RestoreBackupScreenModel.State>(State()) {
 
     init {
-        validate(uri.toUri())
+        screenModelScope.launch { validate(uri.toUri()) }
     }
 
-    fun toggle(setter: (RestoreOptions, Boolean) -> RestoreOptions, enabled: Boolean) {
+    fun toggle(option: RestoreOptions.Entry, enabled: Boolean) {
         mutableState.update {
-            it.copy(
-                options = setter(it.options, enabled),
-            )
+            val available = it.availableOptions ?: return@update it
+            if (!option.getter(available)) return@update it
+            it.copy(options = option.setter(it.options, enabled))
         }
     }
 
-    fun startRestore() {
+    fun startRestore(): Boolean {
+        val selection = state.value
+        if (selection.availableOptions == null || !selection.options.canRestore()) return false
         BackupRestoreJob.start(
             context = context,
             uri = uri.toUri(),
-            options = state.value.options,
+            options = selection.options,
         )
+        return true
     }
 
-    private fun validate(uri: Uri) {
+    private suspend fun validate(uri: Uri) {
         val results = try {
-            BackupFileValidator(context).validate(uri)
-        } catch (e: Exception) {
-            setError(
-                error = InvalidRestore,
-                canRestore = false,
-            )
+            withContext(Dispatchers.IO) { BackupFileValidator(context).validate(uri) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            mutableState.update { it.copy(error = InvalidRestore) }
             return
         }
 
-        if (results.missingSources.isNotEmpty() || results.missingTrackers.isNotEmpty()) {
-            setError(
-                error = MissingRestoreComponents(results.missingSources, results.missingTrackers),
-                canRestore = true,
-            )
-            return
+        val available = results.availableOptions
+        val error = when {
+            !available.canRestore() -> EmptyRestore
+            results.missingSources.isNotEmpty() || results.missingTrackers.isNotEmpty() ->
+                MissingRestoreComponents(results.missingSources, results.missingTrackers)
+            else -> null
         }
-
-        setError(error = null, canRestore = true)
-    }
-
-    private fun setError(error: Any?, canRestore: Boolean) {
         mutableState.update {
-            it.copy(
-                error = error,
-                canRestore = canRestore,
-            )
+            it.copy(error = error, availableOptions = available, options = it.options.restrictTo(available))
         }
     }
 
     @Immutable
     data class State(
         val error: Any? = null,
-        val canRestore: Boolean = false,
+        val availableOptions: RestoreOptions? = null,
         val options: RestoreOptions = RestoreOptions(),
     )
 }
@@ -234,3 +239,5 @@ private data class MissingRestoreComponents(
 )
 
 private data object InvalidRestore
+
+private data object EmptyRestore

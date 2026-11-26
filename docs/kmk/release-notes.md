@@ -8,6 +8,7 @@ The latest published Komikku FC feature version is **v0.8.25**. **v0.9.0** is in
 
 ## In development for v0.9.0
 
+- **Restore backup.** Choose which parts of a file to restore. A taste-only backup offers just **Taste profile**. See [Restore and check the result](feature-guides/backups.md#restore-and-check-the-result).
 - **Taste profile cloud sync.** Taste profile is off by default and must be enabled on each device. When it’s off, the device stops sending and applying taste changes, and copies already on the server stay there. Use a file backup to transfer **Local tracking**. See [Backups](feature-guides/backups.md).
 - **For You.** Keep successful recommendation rows when you retry a failed source. In **Focus**, **Save as…** stays beside **Apply**, even when the tag search finds no matches. See [Focus on what you want now](feature-guides/recommendations.md#focus-on-what-you-want-now).
 - **Linked versions.** Search for **linked manga** in Recommendation Settings and choose **Manage linked manga versions** to open group management. **Manage group** opens the selected group. If a manga joined its group but tracking setup stopped, retry setup from its row. See [Manage groups you already have](feature-guides/local-tracking.md#manage-groups-you-already-have).

@@ -38,7 +38,7 @@ With **SyncYomi v1**, let the first device finish its initial sync before starti
 ## Restore and check the result
 
 1. Create a fresh backup of your current data before restoring over it.
-2. Choose a backup you trust, then select what to restore.
+2. Choose a backup you trust. In v0.9.0, the app checks which sections contain data. Leave checked the sections you want to restore. For a file containing only your taste profile, only **Taste profile** is available.
 3. Read the completion message. If it reports errors, open the error report to see which parts need attention, including settings that could not be applied.
 4. Check your library, ratings, linked and preferred versions, and local chapter progress before retrying anything.
 

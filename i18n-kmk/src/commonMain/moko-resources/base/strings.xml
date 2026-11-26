@@ -359,6 +359,7 @@
     <!-- KMK v0.8.12 --> <string name="taste_settings_tag_group_show_all">Show all (%1$d)</string>
     <string name="taste_backup_option">Taste profile</string>
     <string name="local_tracker_backup_option">Local tracking</string>
+    <string name="restore_backup_no_data">This backup has no data to restore.</string>
     <string name="taste_matched_tags">Matched: %1$s</string>
     <string name="taste_settings_rated_visibility">Rated Manga in For You</string>
     <string name="taste_visibility_hide_disliked">Hide disliked only</string>

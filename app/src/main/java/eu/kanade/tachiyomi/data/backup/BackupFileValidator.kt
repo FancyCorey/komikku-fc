@@ -2,7 +2,9 @@ package eu.kanade.tachiyomi.data.backup
 
 import android.content.Context
 import android.net.Uri
+import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -17,11 +19,13 @@ class BackupFileValidator(
     /**
      * Checks for critical backup file data.
      *
-     * @return List of missing sources or missing trackers.
+     * @return Available restore sections and lists of missing sources and trackers.
      */
     fun validate(uri: Uri): Results {
         val backup = try {
             BackupDecoder(context).decode(uri)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             throw IllegalStateException(e)
         }
@@ -50,11 +54,12 @@ class BackupFileValidator(
             .map { it.name }
             .sorted()
 
-        return Results(missingSources, missingTrackers)
+        return Results(missingSources, missingTrackers, RestoreOptions.availableIn(backup))
     }
 
     data class Results(
         val missingSources: List<String>,
         val missingTrackers: List<String>,
+        val availableOptions: RestoreOptions,
     )
 }
