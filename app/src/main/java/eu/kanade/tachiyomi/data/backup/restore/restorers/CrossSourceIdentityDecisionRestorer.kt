@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.backup.restore.restorers
 
 import eu.kanade.tachiyomi.data.backup.models.BackupCrossSourceIdentityDecision
+import exh.recs.matching.GroupTrackingMembershipCoordinator
 import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.repository.TasteRepository
@@ -21,9 +22,11 @@ internal class CrossSourceIdentityDecisionRestorer(
                     errors += "Identity decision: malformed row skipped"
                     return@forEach
                 }
-                val existing = repository.getCrossSourceIdentityDecision(incoming.pair)
-                val merged = if (existing == null) incoming else CrossSourceIdentityDecisionPolicy.merge(existing, incoming)
-                repository.upsertCrossSourceIdentityDecisions(listOf(merged))
+                GroupTrackingMembershipCoordinator.withMembershipLock {
+                    val existing = repository.getCrossSourceIdentityDecision(incoming.pair)
+                    val merged = if (existing == null) incoming else CrossSourceIdentityDecisionPolicy.merge(existing, incoming)
+                    repository.upsertCrossSourceIdentityDecisions(listOf(merged))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

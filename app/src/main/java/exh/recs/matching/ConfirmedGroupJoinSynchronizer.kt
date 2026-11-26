@@ -97,6 +97,18 @@ class ConfirmedGroupJoinSynchronizer(
         isCurrentLocked: suspend () -> Boolean,
     ): JoinOutcome = synchronize(groupId, listOf(joined), actionId, true, progress, isCurrentLocked = isCurrentLocked)
 
+    internal suspend fun shareRatedMerge(
+        groupId: String,
+        joined: List<Pair<Long, String>>,
+        actionId: String,
+        expectedMembers: Set<CrossSourceMangaLink>,
+        isCurrentLocked: suspend () -> Boolean,
+    ): JoinOutcome = synchronize(groupId, joined, actionId, confirmGroup = true) {
+        isCurrentLocked() &&
+            getCrossSourceMangaLinks.awaitByGroupId(groupId).toSet() == expectedMembers &&
+            !identityController.hasRejectedPair(expectedMembers.map { it.recordKey() })
+    }
+
     // KMK -->
     internal suspend fun resumeUndo(
         groupId: String,
@@ -238,7 +250,7 @@ class ConfirmedGroupJoinSynchronizer(
                 checked(locked = true) {
                     step {
                         for (track in getTracks.await(anchor.id)) {
-                            if (progress == null) shareTrackerBinding.await(track) else shareTrackerBinding.shareForGroupSetup(track)
+                            if (isCurrentLocked == null) shareTrackerBinding.await(track) else shareTrackerBinding.shareForGroupSetup(track)
                         }
                     }
                 }
