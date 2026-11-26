@@ -1046,12 +1046,15 @@ class ReaderViewModel @JvmOverloads constructor(
         scheduleEntitlement = ReaderScheduleEntitlement.Closed
     }
 
-    /**
-     * Called when the user pressed the back button and is going to leave the reader. Used to
-     * trigger deletion of the downloaded chapters.
-     */
-    fun onActivityFinish() {
-        deletePendingChapters()
+    fun onActivityFinish(previewRequested: Boolean = false) {
+        // A failed preview launch can finish before its route commits. Conversely, a failed
+        // ordinary launch can leave a preview route active.
+        val preview = previewRequested ||
+            (activeRoute?.preview ?: (savedState.get<Boolean>(ReaderActivity.EXTRA_PREVIEW) == true))
+        viewModelScope.launchNonCancellable {
+            if (!preview) downloadManager.deletePendingChapters()
+            tempFileManager.deleteTempFiles()
+        }
     }
 
     /**
@@ -3509,7 +3512,7 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     /**
-     * Enqueues this [chapter] to be deleted when [deletePendingChapters] is called. The download
+     * Enqueues this [chapter] to be deleted when [onActivityFinish] is called. The download
      * manager handles persisting it across process deaths.
      */
     private fun enqueueDeleteReadChapters(route: ReaderRouteState, chapter: ReaderChapter) {
@@ -3525,17 +3528,6 @@ class ReaderViewModel @JvmOverloads constructor(
 
         viewModelScope.launchNonCancellable {
             downloadManager.enqueueChaptersToDelete(listOf(chapter.chapter.toDomainChapter()!!), manga)
-        }
-    }
-
-    /**
-     * Deletes all the pending chapters. This operation will run in a background thread and errors
-     * are ignored.
-     */
-    private fun deletePendingChapters() {
-        viewModelScope.launchNonCancellable {
-            downloadManager.deletePendingChapters()
-            tempFileManager.deleteTempFiles()
         }
     }
 

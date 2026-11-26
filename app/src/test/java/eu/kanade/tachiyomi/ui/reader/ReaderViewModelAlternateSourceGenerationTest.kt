@@ -57,6 +57,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
@@ -304,6 +305,82 @@ class ReaderViewModelAlternateSourceGenerationTest {
             coVerify(exactly = 1) { current.upsertHistory.await(any()) }
         } finally {
             closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun previewExitBeforeInitializationOrAfterStartupFailureKeepsPendingDeletions() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(
+                savedState = SavedStateHandle(mapOf(ReaderActivity.EXTRA_PREVIEW to true)),
+            )
+            val current = requireNotNull(fixture)
+            val pending = PendingDeletionFixture(current)
+
+            pending.finish()
+            coEvery { current.getChaptersByMangaId.await(MANGA_ID, any()) } throws IllegalStateException("controlled failure")
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).isFailure)
+            assertTrue(current.viewModel.needsInit())
+            pending.finish()
+
+            assertEquals(listOf(SECOND_CHAPTER_ID), pending.queued)
+            verify(exactly = 0) { current.downloadManager.deletePendingChapters() }
+            verify(exactly = 2) { current.tempFileManager.deleteTempFiles() }
+        } finally {
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun previewExitKeepsPendingDeletionsAcrossRouteChangesAndOrdinaryExitDrainsThem() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture()
+            val current = requireNotNull(fixture)
+            val pending = PendingDeletionFixture(current)
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+
+            coEvery { current.getChaptersByMangaId.await(MANGA_ID, any()) } throws IllegalStateException("controlled failure")
+            assertTrue(current.viewModel.openFromIntent(MANGA_ID, SECOND_CHAPTER_ID, null, preview = true).isFailure)
+            assertFalse(current.viewModel.incognitoMode)
+            pending.finish(previewRequested = true)
+
+            coEvery { current.getChaptersByMangaId.await(MANGA_ID, any()) } returns current.originChapters
+            assertTrue(current.viewModel.openFromIntent(MANGA_ID, SECOND_CHAPTER_ID, null, preview = true).getOrThrow())
+            pending.finish()
+            coEvery { current.getChaptersByMangaId.await(MANGA_ID, any()) } throws IllegalStateException("controlled failure")
+            assertTrue(current.viewModel.openFromIntent(MANGA_ID, FIRST_CHAPTER_ID, null).isFailure)
+            pending.finish()
+
+            assertEquals(listOf(SECOND_CHAPTER_ID), pending.queued)
+            verify(exactly = 0) { current.downloadManager.deletePendingChapters() }
+
+            coEvery { current.getChaptersByMangaId.await(MANGA_ID, any()) } returns current.originChapters
+            assertTrue(current.viewModel.openFromIntent(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            pending.finish()
+            assertTrue(pending.queued.isEmpty())
+            verify(exactly = 1) { current.downloadManager.deletePendingChapters() }
+            verify(exactly = 4) { current.tempFileManager.deleteTempFiles() }
+        } finally {
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    private inner class PendingDeletionFixture(private val fixture: Fixture) {
+        val queued = mutableListOf(SECOND_CHAPTER_ID)
+        private val tempCleaned = Channel<Unit>(Channel.UNLIMITED)
+
+        init {
+            every { fixture.downloadManager.deletePendingChapters() } answers { queued.clear() }
+            every { fixture.tempFileManager.deleteTempFiles() } answers { check(tempCleaned.trySend(Unit).isSuccess) }
+        }
+
+        suspend fun finish(previewRequested: Boolean = false) {
+            fixture.viewModel.onActivityFinish(previewRequested)
+            awaitReal(5_000) { tempCleaned.receive() }
         }
     }
 
@@ -1517,6 +1594,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
         downloadAhead: Int = 0,
         incognito: Boolean = false,
         chapterSorting: Long = Manga.CHAPTER_SORTING_SOURCE,
+        savedState: SavedStateHandle = SavedStateHandle(),
     ): Fixture {
         val application = ApplicationProvider.getApplicationContext<Application>()
         val preferenceStore = FakePreferenceStore()
@@ -1598,17 +1676,18 @@ class ReaderViewModelAlternateSourceGenerationTest {
         every { chapterCache.getPageListFromCache(any()) } throws IllegalStateException("synthetic page-list cache miss")
         val upsertHistory = mockk<UpsertHistory>(relaxed = true)
         val downloadManager = mockk<DownloadManager>(relaxed = true)
+        val tempFileManager = mockk<UniFileTempFileManager>(relaxed = true)
         val getNextChapters = mockk<GetNextChapters>(relaxed = true)
         val downloadPreferences = DownloadPreferences(preferenceStore)
         downloadPreferences.autoDownloadWhileReading().set(downloadAhead)
         val incognitoState = mockk<GetIncognitoState>().also { every { it.await(any()) } returns incognito }
 
         val viewModel = ReaderViewModel(
-            savedState = SavedStateHandle(),
+            savedState = savedState,
             sourceManager = sourceManager,
             downloadManager = downloadManager,
             downloadProvider = mockk<DownloadProvider>(relaxed = true),
-            tempFileManager = mockk<UniFileTempFileManager>(relaxed = true),
+            tempFileManager = tempFileManager,
             imageSaver = mockk<ImageSaver>(relaxed = true),
             readerPreferences = readerPreferences,
             basePreferences = BasePreferences(application, preferenceStore),
@@ -1662,6 +1741,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             readerPreferences,
             upsertHistory,
             downloadManager,
+            tempFileManager,
             getNextChapters,
         )
     }
@@ -1699,6 +1779,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
         val readerPreferences: ReaderPreferences,
         val upsertHistory: UpsertHistory,
         val downloadManager: DownloadManager,
+        val tempFileManager: UniFileTempFileManager,
         val getNextChapters: GetNextChapters,
     )
 

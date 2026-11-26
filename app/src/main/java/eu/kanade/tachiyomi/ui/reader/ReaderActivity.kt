@@ -1023,7 +1023,7 @@ class ReaderActivity : BaseActivity() {
                 return
             }
         }
-        viewModel.onActivityFinish()
+        viewModel.onActivityFinish(previewRequested = intent.getBooleanExtra(EXTRA_PREVIEW, false))
         super.finish()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(
