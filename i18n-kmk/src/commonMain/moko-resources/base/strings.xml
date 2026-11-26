@@ -1315,7 +1315,7 @@
     <!-- KMK --> <string name="rec_data_saving_never">Never</string>
     <!-- KMK --> <string name="rec_data_saving_never_description">Never trim; use the discovery effort setting as chosen.</string>
     <!-- KMK --> <string name="rec_recent_reading">Use recent reading</string>
-    <!-- KMK --> <string name="rec_recent_reading_summary">Favor tags from what you read recently. Your ratings still count, but recent reading counts more. Blocked and disliked tags are never boosted, and titles you rated Dislike or Not interested are ignored.</string>
+    <!-- KMK --> <string name="rec_recent_reading_summary">Boost recent tags (Love over Like). Skip blocked/disliked tags. For You always hides Dislike, Not interested and their confirmed versions.</string>
     <!-- KMK --> <string name="rec_recent_reading_window">Recent reading window</string>
     <!-- KMK --> <string name="rec_recent_reading_min_chapters">Minimum chapters counted</string>
     <!-- KMK --> <string name="rec_recent_reading_min_chapters_summary">When measuring how much of a manga you read, it counts as at least this many chapters long, so very short manga do not outweigh everything else.</string>
