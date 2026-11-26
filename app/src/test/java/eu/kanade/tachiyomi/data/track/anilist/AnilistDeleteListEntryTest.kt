@@ -18,10 +18,14 @@ class AnilistDeleteListEntryTest {
         for (cached in listOf(null, 0L)) {
             val deleted = mutableListOf<Long>()
             var lookups = 0
-            deleteAnilistListEntry(cached, {
-                lookups++
-                81L
-            }, { deleted.add(it) })
+            deleteAnilistListEntry(
+                cachedListId = cached,
+                findListId = {
+                    lookups++
+                    81L
+                },
+                delete = { deleted.add(it) },
+            )
             assertEquals(1, lookups)
             assertEquals(listOf(81L), deleted)
         }
