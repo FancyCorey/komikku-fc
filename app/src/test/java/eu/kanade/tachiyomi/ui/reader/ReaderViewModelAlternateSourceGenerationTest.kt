@@ -197,7 +197,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             selectMiddlePage()
             assertFalse(awaitReal(500) { queued.await(100, TimeUnit.MILLISECONDS) })
             verify(exactly = 0) { current.downloadManager.getQueuedDownloadOrNull(any()) }
-            coVerify(exactly = 0) { current.getNextChapters.await(any(), any()) }
+            coVerify(exactly = 0) { current.getNextChapters.await(mangaId = any(), fromChapterId = any()) }
 
             assertTrue(current.viewModel.openFromIntent(MANGA_ID, FIRST_CHAPTER_ID, null, preview = false).getOrThrow())
             assertTrue(current.viewModel.incognitoMode)

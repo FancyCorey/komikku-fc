@@ -182,7 +182,10 @@ class GetRecentReadingTagWeightsTest {
         assertTrue(weights.getValue(key("Action")) > weights.getValue(key("Fantasy")))
         val candidates = seeds.reversed().map { manga(it.id + 10, genres = it.genre.orEmpty()) }
         val ranked = PersonalRecommendationScorer.rankCandidates(
-            candidates, TasteProfile.EMPTY.copy(recentTagWeights = weights), emptyMap(), limit = 3,
+            candidates,
+            TasteProfile.EMPTY.copy(recentTagWeights = weights),
+            emptyMap(),
+            limit = 3,
         )
         assertEquals(listOf(11L, 12L, 13L), ranked.map { it.manga.id })
     }
