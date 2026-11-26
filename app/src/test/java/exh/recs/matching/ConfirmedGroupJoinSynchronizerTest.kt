@@ -2,13 +2,20 @@ package exh.recs.matching
 
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.ShareTrackerBindingWithLinkedVersions
+import exh.util.CrossSourceIdentityUndoJournal
+import exh.util.CrossSourceIdentityUndoService
 import exh.util.FakePreferenceStore
+import exh.util.FakeTasteRepository
+import exh.util.GroupUndoResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -16,8 +23,12 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.interactor.ReplaceCrossSourceIdentityDecisions
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.track.interactor.GetTracks
 import java.io.File
 
@@ -42,11 +53,11 @@ class ConfirmedGroupJoinSynchronizerTest {
     private var replays = 0
     private val order = mutableListOf<String>()
 
-    private fun synchronizer() = ConfirmedGroupJoinSynchronizer(
+    private fun synchronizer(identityController: CrossSourceIdentityDecisionController = identity) = ConfirmedGroupJoinSynchronizer(
         links,
         getManga,
         getTracks,
-        identity,
+        identityController,
         tracking,
         rating,
         share,
@@ -142,6 +153,69 @@ class ConfirmedGroupJoinSynchronizerTest {
         coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any()) }
         coVerify(exactly = 1) { rating.applyGroupRatingToJoinedMember(rows, added) }
         coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
+    }
+
+    @Test
+    fun `direct rejection and identity history Undo wait for a checked rating write`() = runTest {
+        stub()
+        val keys = rows.map { CrossSourceRecordKey(it.source, it.url) }
+        val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(keys[0], keys[1])
+        val connections = keys.drop(1).map { CrossSourceIdentityDecisionPolicy.canonicalPair(keys.first(), it) }
+        try {
+            for (restoreRejectionFromHistory in listOf(false, true)) {
+                val repository = FakeTasteRepository()
+                val replacement = ReplaceCrossSourceIdentityDecisions(repository)
+                var now = 100L
+                val controller = CrossSourceIdentityDecisionController(GetCrossSourceIdentityDecisions(repository), replacement) { now++ }
+                val clearId = if (restoreRejectionFromHistory) {
+                    controller.mutate(pair, CrossSourceIdentityMutation.REJECT)
+                    controller.mutate(pair, CrossSourceIdentityMutation.CLEAR)
+                    CrossSourceIdentityUndoJournal.snapshot().first().id
+                } else {
+                    null
+                }
+                val authorized = if (clearId == null) connections else connections.drop(1) +
+                    CrossSourceIdentityDecisionPolicy.canonicalPair(keys[1], keys[2])
+                controller.mutateAll(authorized, CrossSourceIdentityMutation.CONFIRM)
+                assertTrue(controller.selectionCovers(rows, keys.take(1)))
+
+                val atRatingWrite = CompletableDeferred<Unit>()
+                val resumeRating = CompletableDeferred<Unit>()
+                coEvery { rating.applyGroupRatingToJoinedMember(rows, existing) } coAnswers {
+                    atRatingWrite.complete(Unit)
+                    resumeRating.await()
+                    assertFalse(controller.hasRejectedPair(keys))
+                }
+                val sharing = async {
+                    synchronizer(controller).resumeUndo(
+                        "g",
+                        rows.map { it.source to it.url },
+                        ConfirmedGroupJoinSynchronizer.JoinProgress(),
+                    ) { true }
+                }
+                atRatingWrite.await()
+                val rejection = async(start = CoroutineStart.UNDISPATCHED) {
+                    if (clearId == null) {
+                        controller.mutate(pair, CrossSourceIdentityMutation.REJECT) == CrossSourceIdentityMutationResult.APPLIED
+                    } else {
+                        CrossSourceIdentityUndoService(replacement).undo(clearId) == GroupUndoResult.RESTORED
+                    }
+                }
+                try {
+                    assertFalse(rejection.isCompleted)
+                    assertFalse(controller.hasRejectedPair(keys))
+                } finally {
+                    resumeRating.complete(Unit)
+                }
+                assertTrue(rejection.await())
+                assertTrue(sharing.await().membershipChanged)
+                assertTrue(controller.hasRejectedPair(keys))
+            }
+        } finally {
+            CrossSourceIdentityUndoJournal.clear()
+        }
+        coVerify(exactly = 0) { getTracks.await(any<Long>()) }
+        assertEquals(0, replays)
     }
 
     @Test
@@ -271,7 +345,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         assertTrue(manager.contains("joinSynchronizer.value.join(groupId, joined, actionId)"))
         listOf("ADD_MEMBER", "MOVE_MEMBER", "MERGE").forEach { assertTrue(manager.contains("actionType = GroupJournalActionType.$it")) }
         assertTrue(Regex("\\.joined\\(").findAll(manager).count() >= 4, "add, create, move and merge each sync")
-        assertTrue(rated.contains("joinSynchronizer.value.join(groupId, members.map"))
+        assertTrue(rated.contains("joinSynchronizer.value.shareRatedMerge("))
     }
 
     @Test

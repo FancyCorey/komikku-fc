@@ -75,8 +75,10 @@ import exh.recs.BulkTasteActionType
 import exh.recs.RecommendsScreen
 import exh.recs.bulkTasteActionMessage
 import exh.recs.bulkTasteActionRatingType
+import exh.recs.links.GroupUndoNotice
 import exh.recs.links.LinkGroupManagementScreen
 import exh.recs.links.LinkedVersionListScreen
+import exh.recs.links.toGroupUndoNotice
 import exh.recs.matching.CrossExtensionMatchMode
 import exh.recs.matching.CrossExtensionMatchScreen
 import exh.recs.settings.EdgeQuickAccessPanelLayoutPolicy
@@ -356,27 +358,30 @@ internal fun RatedMangaCollectionContent(
     val groupUndoPendingMessage = stringResource(KMR.strings.group_undo_recovery_pending)
     val groupUndoRecoveryConflictMessage = stringResource(KMR.strings.group_undo_recovery_conflict)
     val retryGroupUndoLabel = stringResource(KMR.strings.group_undo_recovery_retry)
+    val groupUndoUnavailableMessage = stringResource(KMR.strings.group_undo_recovery_unavailable)
 
-    fun undoGroupAction(entryId: String) {
+    fun undoGroupAction(entryId: String, wasRecovery: Boolean = false) {
         screenModel.undoLastGroupAction(entryId) { outcome ->
-            if (outcome.result.membershipRestored && incompleteSharing?.undoEntryId == entryId) {
+            val notice = outcome.result.toGroupUndoNotice(wasRecovery)
+            if (notice.membershipRestored && incompleteSharing?.undoEntryId == entryId) {
                 incompleteSharing = null
             }
             scope.launch {
-                val undoResultMessage = when (outcome.result) {
-                    exh.util.GroupUndoResult.RESTORED -> groupUndoRestoredMessage
-                    exh.util.GroupUndoResult.CONFLICT -> groupUndoConflictMessage
-                    exh.util.GroupUndoResult.FAILED -> groupUndoFailedMessage
-                    exh.util.GroupUndoResult.MEMBERSHIP_RESTORED -> "$groupUndoRestoredMessage\n$groupUndoPendingMessage"
-                    exh.util.GroupUndoResult.RECOVERY_CONFLICT -> "$groupUndoRestoredMessage\n$groupUndoRecoveryConflictMessage"
+                val undoResultMessage = when (notice) {
+                    GroupUndoNotice.RESTORED -> groupUndoRestoredMessage
+                    GroupUndoNotice.CONFLICT -> groupUndoConflictMessage
+                    GroupUndoNotice.FAILED -> groupUndoFailedMessage
+                    GroupUndoNotice.PENDING -> "$groupUndoRestoredMessage\n$groupUndoPendingMessage"
+                    GroupUndoNotice.RECOVERY_CONFLICT -> "$groupUndoRestoredMessage\n$groupUndoRecoveryConflictMessage"
+                    GroupUndoNotice.RECOVERY_UNAVAILABLE -> "$groupUndoRestoredMessage\n$groupUndoUnavailableMessage"
                 }
-                val retry = outcome.result == exh.util.GroupUndoResult.MEMBERSHIP_RESTORED
+                val retry = notice == GroupUndoNotice.PENDING
                 val result = snackbarHostState.showSnackbar(
                     message = undoResultMessage,
                     actionLabel = retryGroupUndoLabel.takeIf { retry },
                     withDismissAction = retry,
                 )
-                if (result == SnackbarResult.ActionPerformed && retry) undoGroupAction(entryId)
+                if (result == SnackbarResult.ActionPerformed && retry) undoGroupAction(entryId, wasRecovery = true)
             }
         }
     }

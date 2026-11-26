@@ -1,6 +1,7 @@
 package exh.util
 
 import exh.recs.matching.CrossSourceIdentityMutation
+import exh.recs.matching.GroupTrackingMembershipCoordinator
 import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.taste.interactor.ReplaceCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
@@ -62,7 +63,11 @@ object CrossSourceIdentityUndoJournal {
 class CrossSourceIdentityUndoService(
     private val replaceDecisions: ReplaceCrossSourceIdentityDecisions = Injekt.get(),
 ) {
-    suspend fun undo(id: String): GroupUndoResult {
+    suspend fun undo(id: String): GroupUndoResult = GroupTrackingMembershipCoordinator.withMembershipLock {
+        undoLocked(id)
+    }
+
+    private suspend fun undoLocked(id: String): GroupUndoResult {
         val entry = CrossSourceIdentityUndoJournal.find(id) ?: return GroupUndoResult.FAILED
         return try {
             val inverse = entry.replacements.map { CrossSourceIdentityReplacement(it.replacement, it.expected) }

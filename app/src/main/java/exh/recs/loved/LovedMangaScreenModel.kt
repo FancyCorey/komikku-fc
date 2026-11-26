@@ -12,13 +12,18 @@ import eu.kanade.tachiyomi.util.export.SafExportCoordinator
 import eu.kanade.tachiyomi.util.system.toast
 import exh.recs.BulkTasteOutcome
 import exh.recs.KmkRecsReleaseNotes
+import exh.recs.matching.ConfirmedGroupJoinSynchronizer
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
 import exh.recs.matching.ConfirmedTrackedMangaTasteTargets
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
+import exh.recs.matching.GroupTrackingMembershipCoordinator
+import exh.recs.matching.recordKey
 import exh.recs.share.RecommendationBundleExporter
 import exh.util.EvaluationModeJournalRecorder
 import exh.util.EvaluationModeUndoJournal
+import exh.util.GroupJournalEntry
+import exh.util.GroupUndoJournal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -573,6 +578,18 @@ class LovedMangaScreenModel(
 
     // KMK --> v0.8.0: group actions
     // Membership-only writes refresh the same projection as a rating change.
+    private class MergeSharing(
+        val entry: GroupJournalEntry,
+        val groupId: String,
+        val joined: List<Pair<Long, String>>,
+        val members: Set<CrossSourceRecordKey>,
+    ) {
+        var cancelled = false
+    }
+
+    // The screen exposes one forward-sharing retry. All reads and writes use the membership lock.
+    private var pendingMergeSharing: MergeSharing? = null
+
     /**
      * Merges the current selection into one group. Requires >= 2 selected entries — returns a
      * [MergeResult.TooFewSelected] otherwise (the UI already gates the confirm dialog on this, but
@@ -589,7 +606,7 @@ class LovedMangaScreenModel(
         }
         screenModelScope.launch {
             val result = runCatching {
-                val (plan, undoEntry) = exh.recs.matching.GroupTrackingMembershipCoordinator.withMembershipLock {
+                val sharing = GroupTrackingMembershipCoordinator.withMembershipLock {
                     val selected = selectedEntries.map { entry ->
                         val key = RatedMangaKey.of(entry.taste)
                         RatedGroupMergePlanner.SelectedEntry(
@@ -615,24 +632,24 @@ class LovedMangaScreenModel(
                     // KMK v0.8.20: build the not-yet-committed group-undo entry BEFORE the write (so it
                     // captures the correct pre-merge state), but only record it into the journal after the
                     // write below actually succeeds -- see GroupUndoRecorder's class doc.
-                    val undoEntry = exh.util.GroupUndoRecorder.buildMergeEntry(sourcePreferences, plan, existingGroupMembers)
+                    val entry = checkNotNull(exh.util.GroupUndoRecorder.buildMergeEntry(sourcePreferences, plan, existingGroupMembers))
                     upsertCrossSourceMangaLinks.await(plan.writes)
-                    undoEntry?.let { exh.util.GroupUndoJournal.record(it) }
-                    plan to undoEntry
+                    GroupUndoJournal.record(entry)
+                    val joined = plan.writes.map { it.source to it.url }
+                    val untouched = existingGroupMembers[plan.targetGroupId].orEmpty().filter {
+                        exh.util.RatedLinkKey(it.source, it.url) !in entry.touchedKeys
+                    }
+                    val members = (untouched + plan.writes).mapTo(mutableSetOf()) { it.recordKey() }
+                    MergeSharing(entry, plan.targetGroupId, joined, members).also {
+                        pendingMergeSharing = it
+                    }
                 }
                 // KMK v0.8.25: the link is saved; now give the merged titles the group's tracking, rating and tracker entries
-                val sharingComplete = shareMergedGroup(plan.targetGroupId, plan.writes, undoEntry?.id)
-                Triple(plan, undoEntry?.id, sharingComplete)
+                shareMergedGroup(sharing)
             }
-            result.onSuccess { (plan, undoEntryId, sharingComplete) ->
+            result.onSuccess { sharing ->
                 refreshGroups()
-                onResult(
-                    if (sharingComplete) {
-                        MergeResult.Success(undoEntryId)
-                    } else {
-                        MergeResult.PartialSharing(undoEntryId, plan.targetGroupId)
-                    },
-                )
+                onResult(sharing)
                 clearSelection()
             }.onFailure { e ->
                 if (e is CancellationException) throw e
@@ -648,46 +665,62 @@ class LovedMangaScreenModel(
         data object Failed : MergeResult
     }
 
-    /** Retries sharing for current members without repeating the merge or creating another undo entry. */
+    /** Retries sharing for the original merge while its post-merge state is still current. */
     fun retryGroupSharing(groupId: String, undoEntryId: String?, onResult: (MergeResult) -> Unit = {}) {
         screenModelScope.launch {
-            val result = try {
-                val members = getCrossSourceMangaLinks.awaitByGroupId(groupId)
-                if (members.isEmpty()) {
-                    MergeResult.Failed
-                } else {
-                    val actionId = undoEntryId?.takeIf { id -> exh.util.GroupUndoJournal.snapshot().any { it.id == id } }
-                    if (shareMergedGroup(groupId, members, actionId)) {
-                        refreshGroups()
-                        MergeResult.Success(actionId)
-                    } else {
-                        MergeResult.PartialSharing(actionId, groupId)
-                    }
+            val sharing = GroupTrackingMembershipCoordinator.withMembershipLock {
+                pendingMergeSharing?.takeIf {
+                    it.groupId == groupId && it.entry.id == undoEntryId && isMergeSharingCurrentLocked(it)
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                MergeResult.PartialSharing(undoEntryId, groupId)
             }
+            val result = sharing?.let { shareMergedGroup(it) } ?: MergeResult.Failed
+            if (result is MergeResult.Success) refreshGroups()
             onResult(result)
         }
     }
 
-    private suspend fun shareMergedGroup(
-        groupId: String,
-        members: List<tachiyomi.domain.taste.model.CrossSourceMangaLink>,
-        actionId: String?,
-    ): Boolean = try {
-        joinSynchronizer.value.join(groupId, members.map { it.source to it.url }, actionId).sharingComplete
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        false
+    private fun isMergeSharingCurrentLocked(sharing: MergeSharing): Boolean =
+        !sharing.cancelled &&
+            !GroupUndoJournal.isSuperseded(sharing.entry.id) &&
+            GroupUndoJournal.recoveryFor(sharing.entry.id) == null &&
+            GroupUndoJournal.snapshot().any { it === sharing.entry }
+
+    private suspend fun shareMergedGroup(sharing: MergeSharing): MergeResult {
+        val outcome = try {
+            joinSynchronizer.value.shareRatedMerge(
+                sharing.groupId,
+                sharing.joined,
+                sharing.entry.id,
+                sharing.members,
+            ) { isMergeSharingCurrentLocked(sharing) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ConfirmedGroupJoinSynchronizer.JoinOutcome(false)
+        }
+        return GroupTrackingMembershipCoordinator.withMembershipLock {
+            if (!isMergeSharingCurrentLocked(sharing)) return@withMembershipLock MergeResult.Failed
+            when {
+                outcome.membershipChanged -> {
+                    sharing.cancelled = true
+                    if (pendingMergeSharing === sharing) pendingMergeSharing = null
+                    MergeResult.Failed
+                }
+                outcome.sharingComplete -> MergeResult.Success(sharing.entry.id)
+                else -> MergeResult.PartialSharing(sharing.entry.id, sharing.groupId)
+            }
+        }
     }
 
     /** Undoes the most recent reversible group action (merge / remove-from-group / ungroup), if any. */
     fun undoLastGroupAction(entryId: String, onResult: (exh.util.GroupUndoOutcome) -> Unit = {}) {
         screenModelScope.launch {
+            GroupTrackingMembershipCoordinator.withMembershipLock {
+                pendingMergeSharing?.takeIf { it.entry.id == entryId }?.let { sharing ->
+                    sharing.cancelled = true
+                    pendingMergeSharing = null
+                }
+            }
             val outcome = trackingLifecycle.value.undo(entryId, groupUndoService, groupConfirmations.value)
             refreshGroups()
             onResult(outcome)

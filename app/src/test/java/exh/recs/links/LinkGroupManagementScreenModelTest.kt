@@ -88,7 +88,7 @@ class LinkGroupManagementScreenModelTest {
             sourceManager = sourceManager,
             getCrossSourceGroupPrimary = primaryReader,
             restoreCrossSourceGroupState = restore,
-            groupUndoService = GroupUndoService(linkReader, primaryReader, restore),
+            groupUndoService = GroupUndoService(linkReader, primaryReader, restore, inTransaction = { it() }),
             groupConfirmations = lazy { confirmations },
             joinSynchronizer = lazy { synchronizer },
             trackingLifecycle = lazy { lifecycle },
@@ -114,6 +114,43 @@ class LinkGroupManagementScreenModelTest {
             }
             fixture.primaries += primaryUpserts
         }
+    }
+
+    @Test
+    fun `undo of an older move conflicts after the member moves away and back`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val moved = link("a", 1, "/member")
+        val fixture = model(
+            listOf(moved, link("b", 2, "/b"), link("c", 3, "/c")),
+            restore,
+        )
+        persistGroupChanges(restore, fixture)
+        advanceUntilIdle()
+
+        var move: LinkGroupMutationResult? = null
+        fixture.model.moveMember(1, "/member", "b") { move = it }
+        advanceUntilIdle()
+        val firstId = requireNotNull(move?.undoEntryId)
+        fixture.model.moveMember(1, "/member", "c") { move = it }
+        advanceUntilIdle()
+        assertTrue(move?.succeeded == true)
+        fixture.model.moveMember(1, "/member", "b") { move = it }
+        advanceUntilIdle()
+        val lastId = requireNotNull(move?.undoEntryId)
+        assertEquals("b", fixture.links.single { it.source == moved.source }.groupId)
+
+        var result: GroupUndoResult? = null
+        fixture.model.undo(firstId) { result = it.result }
+        advanceUntilIdle()
+        assertEquals(GroupUndoResult.CONFLICT, result)
+        assertEquals("b", fixture.links.single { it.source == moved.source }.groupId)
+        coVerify(exactly = 3) { restore.await(any(), any(), any(), any()) }
+        coVerify(exactly = 3) { fixture.tracker.separateSources(any(), any()) }
+
+        fixture.model.undo(lastId) { result = it.result }
+        advanceUntilIdle()
+        assertEquals(GroupUndoResult.RESTORED, result)
+        assertEquals("c", fixture.links.single { it.source == moved.source }.groupId)
     }
 
     // KMK v0.8.25 -->

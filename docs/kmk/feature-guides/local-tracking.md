@@ -103,7 +103,17 @@ If an action fails, check which titles are still in the group before retrying. I
 <p align="center"><img src="../visual-guide/v0.8.25/group-library-automatically.png" width="260" alt="Group your library listing two same-named titles as a new group, pre-checked, and other titles marked Maybe with a Change action, above a Group selected button"></p>
 <p align="center"><em>Group your library: exact matches are checked, close ones are left for you.</em></p>
 
-- **Groups with the same name** (**In v0.9.0**) appears when two or more of your groups use one name, with the number of such sets. A rated list only shows groups with a rated version, so a second group of the same name may never have appeared there. Each set keeps the group with the most rated versions and ticks the others; each group shows its number of versions, whether it is on your rated lists or tracked, and its other names. Untick a group, choose **Keep this** to keep another one, or **Open group** to check its titles first. The heading shows the shared title or alias. If two groups conflict, unticking one can make the other selectable. **Merge** moves all ticked groups into the kept group together. **Undo** restores group membership for the whole selection. A selected pair marked **Not the same manga** stops the merge. If the versions joined but rating or tracking was not fully shared, choose **Retry**. **Keep apart** hides a set; **Kept apart > Show > Review again** brings it back. The same name does not always mean the same manga, so check the other names before merging.
+### Review groups with the same name
+
+In v0.9.0, **Groups with the same name** shows how many sets of groups share a title or alias. A group with no rated manga can appear here even if you have never seen it in a rated list.
+
+1. Open a set and compare the version counts, other names, ratings, and tracking indicators. Use **Open group** to see its manga.
+2. Choose **Keep this** for the group you want to keep. The app initially picks the one with the most rated versions and checks the other eligible groups. Untick any you want to keep separate. If two groups contain versions you marked **Not the same manga**, uncheck one before merging.
+3. Tap **Merge** to move the checked groups into the one you chose. If the versions joined but sharing their ratings or tracking stopped, tap **Retry**.
+
+**Undo** restores the original groups and their primary versions. If you see **Grouping restored** with **Finish restoring groups**, tap it to finish updating the same-manga confirmations and shared ratings or progress. If you have since changed the groups or confirmations, the app keeps those edits. This recovery is available during the same app session.
+
+If the groups represent different manga, choose **Keep apart** to hide the suggestion. To bring it back, open **Kept apart > Show > Review again**.
 
 ### Stop sharing with one version
 

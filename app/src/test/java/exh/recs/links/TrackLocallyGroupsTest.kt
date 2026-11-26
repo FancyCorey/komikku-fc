@@ -210,7 +210,7 @@ class TrackLocallyGroupsTest {
         coEvery { synchronizer.join(any(), any(), any()) } returns ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
         val primaries = mockk<GetCrossSourceGroupPrimary>()
         coEvery { primaries.awaitByGroupId(any()) } returns null
-        val undo = GroupUndoService(reader, primaries, restore)
+        val undo = GroupUndoService(reader, primaries, restore, inTransaction = { it() })
         val lifecycle = exh.recs.matching.GroupTrackingLifecycle(reader, primaries, lazy { synchronizer }, lazy { tracker }) { 42L }
         val confirmations = mockk<GroupJoinConfirmations>(relaxed = true)
         coEvery { confirmations.rejectedAmong(any(), any()) } returns emptyList()

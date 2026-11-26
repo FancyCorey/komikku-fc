@@ -1,11 +1,19 @@
 package exh.recs.loved
 
+import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
+import cafe.adriel.voyager.core.model.ScreenModelStore
 import cafe.adriel.voyager.core.model.StateScreenModel
 import eu.kanade.domain.source.service.SourcePreferences
+import exh.recs.links.LinkGroupManagementScreenModel
+import exh.recs.links.LinkGroupMutationResult
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
+import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.CrossSourceIdentityDecisionController
 import exh.recs.matching.CrossSourceIdentityMutation
 import exh.recs.matching.GroupJoinConfirmations
+import exh.recs.matching.GroupTrackingLifecycle
+import exh.recs.matching.GroupTrackingMembershipCoordinator
+import exh.recs.matching.recordKey
 import exh.util.CrossSourceIdentityUndoJournal
 import exh.util.FakePreferenceStore
 import exh.util.FakeTasteRepository
@@ -15,6 +23,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -29,6 +38,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.interactor.DeleteCrossSourceGroupCompletely
 import tachiyomi.domain.taste.interactor.DeleteCrossSourceMangaLink
 import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
@@ -39,10 +50,13 @@ import tachiyomi.domain.taste.interactor.ReplaceCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
 import tachiyomi.domain.taste.interactor.UpsertCrossSourceMangaLinks
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
+import java.util.UUID
 
+@OptIn(InternalVoyagerApi::class)
 class LovedMangaGroupIdentityLifecycleTest {
     private val repository = FakeTasteRepository()
     private val store = FakePreferenceStore()
@@ -59,6 +73,7 @@ class LovedMangaGroupIdentityLifecycleTest {
     private val entries = listOf(1L to "/a", 2L to "/b").map { (source, url) ->
         LovedMangaEntry(MangaTaste(source, source, url, url, MangaRating.LIKE.value, 1L, 1L), null)
     }
+    private val modelHolders = mutableListOf<String>()
 
     @BeforeEach
     fun setUp() {
@@ -69,9 +84,13 @@ class LovedMangaGroupIdentityLifecycleTest {
 
     @AfterEach
     fun tearDown() {
-        GroupUndoJournal.clear()
-        CrossSourceIdentityUndoJournal.clear()
-        Dispatchers.resetMain()
+        try {
+            modelHolders.forEach(ScreenModelStore::onDisposeNavigator)
+            GroupUndoJournal.clear()
+            CrossSourceIdentityUndoJournal.clear()
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     private fun model(synchronizerOverride: ConfirmedGroupJoinSynchronizer? = null): LovedMangaScreenModel {
@@ -87,34 +106,44 @@ class LovedMangaGroupIdentityLifecycleTest {
             shareTrackerBinding = mockk(relaxed = true),
             sourcePreferences = preferences,
             confirmations = lazy { confirmations },
+            guardedProgressReplay = { _, current -> GroupTrackingMembershipCoordinator.withMembershipLock { current() } },
         )
-        return LovedMangaScreenModel(
-            getMangaTaste = tastes,
-            getManga = mockk(relaxed = true),
-            getCrossSourceMangaLinks = links,
-            getCrossSourceIdentityDecisions = decisions,
-            sourceManager = mockk(relaxed = true),
-            getCrossSourceGroupPrimary = GetCrossSourceGroupPrimary(repository),
-            setCrossSourceGroupPrimary = mockk(relaxed = true),
-            setMangaTaste = mockk(relaxed = true),
-            setMangaTasteBatch = mockk(relaxed = true),
-            clearMangaTaste = mockk(relaxed = true),
-            upsertCrossSourceMangaLinks = UpsertCrossSourceMangaLinks(repository),
-            deleteCrossSourceMangaLink = DeleteCrossSourceMangaLink(repository),
-            sourcePreferences = preferences,
-            mangaRepository = mockk(relaxed = true),
-            deleteCrossSourceGroupCompletely = DeleteCrossSourceGroupCompletely(repository),
-            groupUndoService = GroupUndoService(links, GetCrossSourceGroupPrimary(repository), RestoreCrossSourceGroupState(repository)),
-            identityController = controller,
-            confirmedTrackedMangaTasteTargets = mockk(relaxed = true),
-            confirmedMangaGroupTargets = mockk(relaxed = true),
-            confirmedGroupLocalTrackingPropagator = mockk(relaxed = true),
-            joinSynchronizer = lazy { synchronizer },
-            groupConfirmations = lazy { confirmations },
-            trackingLifecycle = lazy {
-                exh.recs.matching.GroupTrackingLifecycle(links, GetCrossSourceGroupPrimary(repository), lazy { synchronizer }, lazy { tracker }) { 42L }
-            },
-        )
+        val holder = "rated-group-${UUID.randomUUID()}"
+        modelHolders += holder
+        return ScreenModelStore.getOrPut(holder, null) {
+            LovedMangaScreenModel(
+                getMangaTaste = tastes,
+                getManga = mockk(relaxed = true),
+                getCrossSourceMangaLinks = links,
+                getCrossSourceIdentityDecisions = decisions,
+                sourceManager = mockk(relaxed = true),
+                getCrossSourceGroupPrimary = GetCrossSourceGroupPrimary(repository),
+                setCrossSourceGroupPrimary = mockk(relaxed = true),
+                setMangaTaste = mockk(relaxed = true),
+                setMangaTasteBatch = mockk(relaxed = true),
+                clearMangaTaste = mockk(relaxed = true),
+                upsertCrossSourceMangaLinks = UpsertCrossSourceMangaLinks(repository),
+                deleteCrossSourceMangaLink = DeleteCrossSourceMangaLink(repository),
+                sourcePreferences = preferences,
+                mangaRepository = mockk(relaxed = true),
+                deleteCrossSourceGroupCompletely = DeleteCrossSourceGroupCompletely(repository),
+                groupUndoService = GroupUndoService(
+                    links,
+                    GetCrossSourceGroupPrimary(repository),
+                    RestoreCrossSourceGroupState(repository),
+                    inTransaction = { it() },
+                ),
+                identityController = controller,
+                confirmedTrackedMangaTasteTargets = mockk(relaxed = true),
+                confirmedMangaGroupTargets = mockk(relaxed = true),
+                confirmedGroupLocalTrackingPropagator = mockk(relaxed = true),
+                joinSynchronizer = lazy { synchronizer },
+                groupConfirmations = lazy { confirmations },
+                trackingLifecycle = lazy {
+                    exh.recs.matching.GroupTrackingLifecycle(links, GetCrossSourceGroupPrimary(repository), lazy { synchronizer }, lazy { tracker }) { 42L }
+                },
+            )
+        }
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -204,7 +233,7 @@ class LovedMangaGroupIdentityLifecycleTest {
     @Test
     fun `incomplete merge sharing returns group and undo identity and retry does not repeat merge`() = runTest {
         val synchronizer = mockk<ConfirmedGroupJoinSynchronizer>()
-        coEvery { synchronizer.join(any(), any(), any()) } returns
+        coEvery { synchronizer.shareRatedMerge(any(), any(), any(), any(), any()) } returns
             ConfirmedGroupJoinSynchronizer.JoinOutcome(false)
         val model = model(synchronizer)
         select(model)
@@ -221,7 +250,7 @@ class LovedMangaGroupIdentityLifecycleTest {
         model.retryGroupSharing(partial.groupId, partial.undoEntryId) { result = it }
         advanceUntilIdle()
         assertEquals(partial, result, "a failed retry must still report incomplete sharing")
-        coEvery { synchronizer.join(any(), any(), any()) } returns
+        coEvery { synchronizer.shareRatedMerge(any(), any(), any(), any(), any()) } returns
             ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
         model.retryGroupSharing(partial.groupId, partial.undoEntryId) { result = it }
         advanceUntilIdle()
@@ -229,14 +258,20 @@ class LovedMangaGroupIdentityLifecycleTest {
         assertEquals(savedLinks, links.awaitAll())
         assertEquals(savedJournal, GroupUndoJournal.snapshot())
         coVerify(exactly = 3) {
-            synchronizer.join(partial.groupId, savedLinks.map { it.source to it.url }, partial.undoEntryId)
+            synchronizer.shareRatedMerge(
+                partial.groupId,
+                savedLinks.map { it.source to it.url },
+                requireNotNull(partial.undoEntryId),
+                savedLinks.mapTo(mutableSetOf()) { it.recordKey() },
+                any(),
+            )
         }
     }
 
     @Test
     fun `sharing exception after saved merge reports partial and an undone group cannot be retried`() = runTest {
         val synchronizer = mockk<ConfirmedGroupJoinSynchronizer>()
-        coEvery { synchronizer.join(any(), any(), any()) } throws IllegalStateException("sharing unavailable")
+        coEvery { synchronizer.shareRatedMerge(any(), any(), any(), any(), any()) } throws IllegalStateException("sharing unavailable")
         val model = model(synchronizer)
         select(model)
         var result: LovedMangaScreenModel.MergeResult? = null
@@ -251,7 +286,164 @@ class LovedMangaGroupIdentityLifecycleTest {
         advanceUntilIdle()
         assertEquals(LovedMangaScreenModel.MergeResult.Failed, result)
         assertTrue(links.awaitAll().isEmpty())
-        coVerify(exactly = 1) { synchronizer.join(any(), any(), any()) }
+        coVerify(exactly = 1) { synchronizer.shareRatedMerge(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `paused forward sharing retry cannot copy after Undo restores membership`() = runTest {
+        val getManga = mockk<GetManga>()
+        val rating = mockk<exh.recs.matching.ConfirmedGroupTasteRatingActions>(relaxed = true)
+        val tracking = mockk<exh.recs.matching.ConfirmedGroupLocalTrackingPropagator>()
+        val paused = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        var retrying = false
+        coEvery { getManga.await(any<String>(), any<Long>()) } coAnswers {
+            if (retrying) {
+                paused.complete(Unit)
+                resume.await()
+            }
+            val source = secondArg<Long>()
+            Manga.create().copy(id = source, source = source, url = firstArg())
+        }
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("initial sharing failed")
+        val synchronizer = ConfirmedGroupJoinSynchronizer(
+            getCrossSourceMangaLinks = links,
+            getManga = getManga,
+            getTracks = mockk(relaxed = true),
+            identityController = controller,
+            localTrackingPropagator = tracking,
+            ratingActions = rating,
+            shareTrackerBinding = mockk(relaxed = true),
+            sourcePreferences = preferences,
+            chapterCount = { 1 },
+            confirmations = lazy { confirmations },
+            guardedProgressReplay = { _, current -> GroupTrackingMembershipCoordinator.withMembershipLock { current() } },
+        )
+        val model = model(synchronizer)
+        select(model)
+        var mergeResult: LovedMangaScreenModel.MergeResult? = null
+        model.mergeSelectedIntoGroup { mergeResult = it }
+        advanceUntilIdle()
+        val merge = mergeResult as LovedMangaScreenModel.MergeResult.PartialSharing
+
+        retrying = true
+        model.retryGroupSharing(merge.groupId, merge.undoEntryId) { mergeResult = it }
+        advanceUntilIdle()
+        assertTrue(paused.isCompleted)
+        try {
+            // Action History and the group screens can undo without going through the Rated Manga model.
+            val primaries = GetCrossSourceGroupPrimary(repository)
+            val undo = GroupTrackingLifecycle(links, primaries, lazy { synchronizer }, lazy { tracker }) { 42L }
+                .undo(
+                    requireNotNull(merge.undoEntryId),
+                    GroupUndoService(links, primaries, RestoreCrossSourceGroupState(repository), inTransaction = { it() }),
+                    confirmations,
+                )
+            assertEquals(exh.util.GroupUndoResult.RESTORED, undo.result)
+            assertTrue(links.awaitByGroupId(merge.groupId).isEmpty())
+        } finally {
+            resume.complete(Unit)
+        }
+        advanceUntilIdle()
+        assertEquals(LovedMangaScreenModel.MergeResult.Failed, mergeResult)
+        coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+        coVerify(exactly = 2) { rating.applyGroupRatingToJoinedMember(any(), any()) }
+    }
+
+    @Test
+    fun `a real move away and back supersedes a partial merge retry`() = runTest {
+        val tracking = mockk<ConfirmedGroupLocalTrackingPropagator>()
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("initial sharing failed")
+        val rated = model(mergeSharingSynchronizer(tracking))
+        select(rated)
+        var result: LovedMangaScreenModel.MergeResult? = null
+        rated.mergeSelectedIntoGroup { result = it }
+        advanceUntilIdle()
+        val partial = result as LovedMangaScreenModel.MergeResult.PartialSharing
+        val entryId = requireNotNull(partial.undoEntryId)
+        val originalMembers = links.awaitByGroupId(partial.groupId).map { it.recordKey() }.toSet()
+        repository.upsertCrossSourceMangaLinks(listOf(CrossSourceMangaLink(3L, "/peer", "other", "Peer", 1L, 1L)))
+        val primaries = GetCrossSourceGroupPrimary(repository)
+        val restore = RestoreCrossSourceGroupState(repository)
+        val moveSharing = mockk<ConfirmedGroupJoinSynchronizer>()
+        coEvery { moveSharing.join(any(), any(), any()) } returns ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+        val holder = "group-move-${UUID.randomUUID()}"
+        modelHolders += holder
+        val manager = ScreenModelStore.getOrPut(holder, null) {
+            LinkGroupManagementScreenModel(
+                getCrossSourceMangaLinks = links,
+                mangaRepository = mockk(relaxed = true),
+                sourceManager = mockk(relaxed = true),
+                getCrossSourceGroupPrimary = primaries,
+                restoreCrossSourceGroupState = restore,
+                groupUndoService = GroupUndoService(links, primaries, restore, inTransaction = { it() }),
+                joinSynchronizer = lazy { moveSharing },
+                groupConfirmations = lazy { confirmations },
+                trackingLifecycle = lazy { GroupTrackingLifecycle(links, primaries, lazy { moveSharing }, lazy { tracker }) { 42L } },
+            )
+        }
+        var moved: LinkGroupMutationResult? = null
+        manager.moveMember(1L, "/a", "other") { moved = it }
+        advanceUntilIdle()
+        assertTrue(requireNotNull(moved).succeeded)
+        assertEquals("other", links.awaitBySourceUrl(1L, "/a")?.groupId)
+        manager.moveMember(1L, "/a", partial.groupId) { moved = it }
+        advanceUntilIdle()
+        assertTrue(requireNotNull(moved).succeeded)
+        assertEquals(originalMembers, links.awaitByGroupId(partial.groupId).map { it.recordKey() }.toSet())
+        assertTrue(GroupUndoJournal.isSuperseded(entryId))
+        assertFalse(controller.hasRejectedPair(originalMembers))
+
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } returns true
+        rated.retryGroupSharing(partial.groupId, entryId) { result = it }
+        advanceUntilIdle()
+        assertEquals(LovedMangaScreenModel.MergeResult.Failed, result)
+        coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+    }
+
+    @Test
+    fun `metadata-only edits do not block a partial merge retry`() = runTest {
+        val tracking = mockk<ConfirmedGroupLocalTrackingPropagator>()
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("initial sharing failed")
+        val rated = model(mergeSharingSynchronizer(tracking))
+        select(rated)
+        var result: LovedMangaScreenModel.MergeResult? = null
+        rated.mergeSelectedIntoGroup { result = it }
+        advanceUntilIdle()
+        val partial = result as LovedMangaScreenModel.MergeResult.PartialSharing
+        val entryId = requireNotNull(partial.undoEntryId)
+
+        val original = requireNotNull(links.awaitBySourceUrl(1L, "/a"))
+        val edited = original.copy(title = "Updated title", updatedAt = original.updatedAt + 1)
+        UpsertCrossSourceMangaLinks(repository).await(listOf(edited))
+        assertFalse(GroupUndoJournal.isSuperseded(entryId))
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } returns true
+        rated.retryGroupSharing(partial.groupId, entryId) { result = it }
+        advanceUntilIdle()
+        assertEquals(LovedMangaScreenModel.MergeResult.Success(entryId), result)
+        assertEquals(edited, links.awaitBySourceUrl(1L, "/a"))
+        coVerify(exactly = 2) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+    }
+
+    private fun mergeSharingSynchronizer(tracking: ConfirmedGroupLocalTrackingPropagator): ConfirmedGroupJoinSynchronizer {
+        val getManga = mockk<GetManga>()
+        coEvery { getManga.await(any<String>(), any<Long>()) } coAnswers {
+            val source = secondArg<Long>()
+            Manga.create().copy(id = source, source = source, url = firstArg())
+        }
+        return ConfirmedGroupJoinSynchronizer(
+            getCrossSourceMangaLinks = links,
+            getManga = getManga,
+            getTracks = mockk(relaxed = true),
+            identityController = controller,
+            localTrackingPropagator = tracking,
+            ratingActions = mockk(relaxed = true),
+            shareTrackerBinding = mockk(relaxed = true),
+            sourcePreferences = preferences,
+            chapterCount = { 1 },
+            confirmations = lazy { confirmations },
+            guardedProgressReplay = { _, current -> GroupTrackingMembershipCoordinator.withMembershipLock { current() } },
+        )
     }
 
     @Test
@@ -293,7 +485,7 @@ class LovedMangaGroupIdentityLifecycleTest {
     @Test
     fun `undo removal rejoins restored members and reports sharing failure truthfully`() = runTest {
         val synchronizer = mockk<ConfirmedGroupJoinSynchronizer>()
-        coEvery { synchronizer.join(any(), any(), any()) } returns ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+        coEvery { synchronizer.shareRatedMerge(any(), any(), any(), any(), any()) } returns ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
         val model = model(synchronizer)
         select(model)
         model.mergeSelectedIntoGroup()

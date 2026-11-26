@@ -56,7 +56,6 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
-import exh.util.GroupUndoResult
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -81,7 +80,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         var dialog by remember { mutableStateOf<GroupDialog?>(null) }
         var undoId by rememberSaveable { mutableStateOf<String?>(null) }
         var operationFailed by rememberSaveable { mutableStateOf(false) }
-        var undoResult by rememberSaveable { mutableStateOf<GroupUndoResult?>(null) }
+        var undoResult by rememberSaveable { mutableStateOf<GroupUndoNotice?>(null) }
         // KMK v0.8.25: the link is saved but sharing did not finish; this group can be retried
         var sharingIncompleteGroup by rememberSaveable { mutableStateOf<String?>(null) }
         // KMK v0.8.25: "Not the same manga" decisions that stopped an action, and the action to repeat if the user says they are
@@ -113,16 +112,18 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                     Column(Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
                         val runUndo = {
                             undoId?.takeIf { model.pendingEdits.value == 0 }?.let { id ->
+                                val wasRecovery = undoResult == GroupUndoNotice.PENDING
                                 model.undo(id) { outcome ->
-                                    undoId = id.takeIf { outcome.result == GroupUndoResult.MEMBERSHIP_RESTORED }
+                                    val notice = outcome.result.toGroupUndoNotice(wasRecovery)
+                                    undoId = id.takeIf { notice == GroupUndoNotice.PENDING }
                                     sharingIncompleteGroup = null
                                     operationFailed = false
-                                    undoResult = outcome.result
+                                    undoResult = notice
                                 }
                             }
                             Unit
                         }
-                        val recovery = undoResult?.takeIf { it.membershipRestored && it != GroupUndoResult.RESTORED }
+                        val recovery = undoResult?.takeIf { it.membershipRestored && it != GroupUndoNotice.RESTORED }
                         if (recovery != null) {
                             GroupUndoRecoveryNotice(recovery, onRetry = runUndo, enabled = pendingEdits == 0)
                         } else if (undoId != null) {
@@ -130,14 +131,14 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                         }
                         undoResult?.takeIf { recovery == null }?.let { result ->
                             val message = when (result) {
-                                GroupUndoResult.RESTORED -> KMR.strings.rated_manga_group_undo_restored
-                                GroupUndoResult.CONFLICT -> KMR.strings.rated_manga_group_undo_conflict
+                                GroupUndoNotice.RESTORED -> KMR.strings.rated_manga_group_undo_restored
+                                GroupUndoNotice.CONFLICT -> KMR.strings.rated_manga_group_undo_conflict
                                 else -> KMR.strings.rated_manga_group_undo_failed
                             }
                             Text(
                                 stringResource(message),
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                color = if (result == GroupUndoResult.RESTORED) {
+                                color = if (result == GroupUndoNotice.RESTORED) {
                                     MaterialTheme.colorScheme.onSurface
                                 } else {
                                     MaterialTheme.colorScheme.error

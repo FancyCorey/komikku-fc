@@ -63,6 +63,50 @@ class GroupUndoJournalTest {
     }
 
     @Test
+    fun `later membership changes supersede old entries but metadata refresh does not`() {
+        val key = RatedLinkKey(1L, "/member")
+        val a = GroupLinkSnapshot(key.source, key.url, "a", "Original", 1, 1)
+        val b = a.copy(groupId = "b")
+        fun move(id: String, before: GroupLinkSnapshot, after: GroupLinkSnapshot) = entry(id, setOf(key)).copy(
+            actionType = GroupJournalActionType.MOVE_MEMBER,
+            previousLinks = mapOf(key to before),
+            expectedPostLinks = mapOf(key to after),
+        )
+        GroupUndoJournal.record(move("original", a, b))
+        GroupUndoJournal.record(move("metadata", b, b.copy(title = "Refreshed", updatedAt = 2)))
+        assertFalse(GroupUndoJournal.isSuperseded("original"))
+        GroupUndoJournal.record(move("later", b, b.copy(groupId = "c")))
+        GroupUndoJournal.removeById("later")
+        assertTrue(GroupUndoJournal.isSuperseded("original"))
+        assertTrue(GroupUndoJournal.snapshot().any { it.id == "original" })
+
+        repeat(GroupUndoJournal.MAX_ENTRIES) { GroupUndoJournal.record(entry("new-$it")) }
+        assertFalse(GroupUndoJournal.isSuperseded("original"))
+        assertEquals(GroupUndoJournal.MAX_ENTRIES, GroupUndoJournal.snapshot().size)
+    }
+
+    @Test
+    fun `changing a primary away and back invalidates its older undo`() {
+        val first = GroupPrimarySnapshot("group", 1L, "/a", 1L)
+        val second = first.copy(source = 2L, url = "/b")
+        fun primary(id: String, before: GroupPrimarySnapshot, after: GroupPrimarySnapshot) = entry(id, emptySet()).copy(
+            actionType = GroupJournalActionType.SET_PRIMARY,
+            touchedGroupIds = setOf("group"),
+            previousPrimaries = mapOf("group" to before),
+            expectedPostPrimaries = mapOf("group" to after),
+        )
+        GroupUndoJournal.record(primary("original", first, second))
+        GroupUndoJournal.record(primary("metadata", second, second.copy(updatedAt = 4)))
+        assertFalse(GroupUndoJournal.isSuperseded("original"))
+        GroupUndoJournal.record(primary("away", second, first))
+        GroupUndoJournal.record(primary("back", first, second))
+        assertTrue(GroupUndoJournal.isSuperseded("original"))
+        assertFalse(GroupUndoJournal.isSuperseded("back"))
+        GroupUndoJournal.clear()
+        assertFalse(GroupUndoJournal.isSuperseded("original"))
+    }
+
+    @Test
     fun `removeById removes exactly one entry`() {
         GroupUndoJournal.record(entry("e1"))
         GroupUndoJournal.record(entry("e2"))

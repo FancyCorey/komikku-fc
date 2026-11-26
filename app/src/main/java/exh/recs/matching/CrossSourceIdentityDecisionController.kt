@@ -49,6 +49,13 @@ class CrossSourceIdentityDecisionController(
     suspend fun mutateAll(
         pairs: List<CrossSourceIdentityPair>,
         mutation: CrossSourceIdentityMutation,
+    ): CrossSourceIdentityMutationResult = GroupTrackingMembershipCoordinator.withMembershipLock {
+        mutateAllLocked(pairs, mutation)
+    }
+
+    private suspend fun mutateAllLocked(
+        pairs: List<CrossSourceIdentityPair>,
+        mutation: CrossSourceIdentityMutation,
     ): CrossSourceIdentityMutationResult {
         return try {
             val canonicalPairs = pairs.map { CrossSourceIdentityDecisionPolicy.canonicalPair(it.left, it.right) }.distinct()

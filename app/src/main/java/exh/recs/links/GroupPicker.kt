@@ -213,8 +213,8 @@ internal fun GroupChoiceRow(choice: GroupChoice, selected: Boolean, showRated: B
 
 /** The line in the Trackers sheet after a manga was added to a group, with Undo. */
 @Composable
-internal fun GroupAddedNotice(groupLabel: String, undoResult: exh.util.GroupUndoResult?, enabled: Boolean, onUndo: () -> Unit) {
-    if (undoResult?.membershipRestored == true && undoResult != exh.util.GroupUndoResult.RESTORED) {
+internal fun GroupAddedNotice(groupLabel: String, undoResult: GroupUndoNotice?, enabled: Boolean, onUndo: () -> Unit) {
+    if (undoResult?.membershipRestored == true && undoResult != GroupUndoNotice.RESTORED) {
         Column(Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
             GroupUndoRecoveryNotice(undoResult, onRetry = onUndo, enabled = enabled)
         }
@@ -222,8 +222,8 @@ internal fun GroupAddedNotice(groupLabel: String, undoResult: exh.util.GroupUndo
     }
     val message = when (undoResult) {
         null -> stringResource(KMR.strings.group_picker_added, groupLabel)
-        exh.util.GroupUndoResult.CONFLICT -> stringResource(KMR.strings.rated_manga_group_undo_conflict)
-        exh.util.GroupUndoResult.FAILED -> stringResource(KMR.strings.rated_manga_group_undo_failed)
+        GroupUndoNotice.CONFLICT -> stringResource(KMR.strings.rated_manga_group_undo_conflict)
+        GroupUndoNotice.FAILED -> stringResource(KMR.strings.rated_manga_group_undo_failed)
         else -> stringResource(KMR.strings.rated_manga_group_undo_restored)
     }
     Row(
@@ -241,11 +241,16 @@ internal fun GroupAddedNotice(groupLabel: String, undoResult: exh.util.GroupUndo
 
 @Composable
 internal fun GroupUndoRecoveryNotice(
-    result: exh.util.GroupUndoResult,
+    result: GroupUndoNotice,
     onRetry: () -> Unit,
     enabled: Boolean = true,
 ) {
-    val pending = result == exh.util.GroupUndoResult.MEMBERSHIP_RESTORED
+    val detail = when (result) {
+        GroupUndoNotice.PENDING -> KMR.strings.group_undo_recovery_pending
+        GroupUndoNotice.RECOVERY_CONFLICT -> KMR.strings.group_undo_recovery_conflict
+        GroupUndoNotice.RECOVERY_UNAVAILABLE -> KMR.strings.group_undo_recovery_unavailable
+        else -> return
+    }
     Column {
         Column(
             Modifier.semantics(mergeDescendants = true) {
@@ -257,11 +262,11 @@ internal fun GroupUndoRecoveryNotice(
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
-                stringResource(if (pending) KMR.strings.group_undo_recovery_pending else KMR.strings.group_undo_recovery_conflict),
+                stringResource(detail),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        if (pending) {
+        if (result == GroupUndoNotice.PENDING) {
             TextButton(onClick = onRetry, enabled = enabled) {
                 Text(stringResource(KMR.strings.group_undo_recovery_retry))
             }
