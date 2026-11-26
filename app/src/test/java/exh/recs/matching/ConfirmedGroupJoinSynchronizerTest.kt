@@ -174,8 +174,12 @@ class ConfirmedGroupJoinSynchronizerTest {
                 } else {
                     null
                 }
-                val authorized = if (clearId == null) connections else connections.drop(1) +
-                    CrossSourceIdentityDecisionPolicy.canonicalPair(keys[1], keys[2])
+                val authorized = if (clearId == null) {
+                    connections
+                } else {
+                    connections.drop(1) +
+                        CrossSourceIdentityDecisionPolicy.canonicalPair(keys[1], keys[2])
+                }
                 controller.mutateAll(authorized, CrossSourceIdentityMutation.CONFIRM)
                 assertTrue(controller.selectionCovers(rows, keys.take(1)))
 

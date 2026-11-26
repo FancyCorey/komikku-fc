@@ -308,8 +308,10 @@ class TasteRepositoryImpl(
     ) {
         writeGroupState(
             linkKeys = { watched ->
-                (linkUpserts.asSequence().map { CrossSourceRecordKey(it.source, it.url) } +
-                    linkDeletes.asSequence().map { (source, url) -> CrossSourceRecordKey(source, url) })
+                (
+                    linkUpserts.asSequence().map { CrossSourceRecordKey(it.source, it.url) } +
+                        linkDeletes.asSequence().map { (source, url) -> CrossSourceRecordKey(source, url) }
+                    )
                     .filter { it in watched }
                     .toSet()
             },

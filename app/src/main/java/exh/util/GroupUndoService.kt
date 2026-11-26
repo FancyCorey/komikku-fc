@@ -87,8 +87,11 @@ class GroupUndoService(
             val restored = withContext(NonCancellable) {
                 val committed = inTransaction(restore)
                 if (committed) {
-                    if (recovery == null) GroupUndoJournal.removeById(entry.id)
-                    else GroupUndoJournal.markMembershipRestored(entryId, recovery)
+                    if (recovery == null) {
+                        GroupUndoJournal.removeById(entry.id)
+                    } else {
+                        GroupUndoJournal.markMembershipRestored(entryId, recovery)
+                    }
                 }
                 committed
             }

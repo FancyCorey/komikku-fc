@@ -586,10 +586,13 @@ data class TrackInfoDialogHomeScreen(
                 val outcome = groupJoinAction.value.undo(notice.entryId)
                 val result = outcome.result.toGroupUndoNotice(notice.undoResult == GroupUndoNotice.PENDING)
                 mutableState.update {
-                    if (it.groupNotice?.entryId != notice.entryId) it
-                    else it.copy(
-                        groupNotice = if (result == GroupUndoNotice.RESTORED) null else notice.copy(undoResult = result),
-                    )
+                    if (it.groupNotice?.entryId != notice.entryId) {
+                        it
+                    } else {
+                        it.copy(
+                            groupNotice = if (result == GroupUndoNotice.RESTORED) null else notice.copy(undoResult = result),
+                        )
+                    }
                 }
             }
         }

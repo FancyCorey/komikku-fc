@@ -184,29 +184,34 @@ class SameNameGroupsScreen : Screen() {
                         }
                         outcome?.let { result ->
                             item(key = "outcome") {
-                                OutcomeRow(result, working, onUndo = undo@{ id ->
-                                    if (working) return@undo
-                                    working = true
-                                    model.undo(id) { undo ->
-                                        working = false
-                                        val notice = undo.result.toGroupUndoNotice(result.undoNotice == GroupUndoNotice.PENDING)
-                                        outcome = when {
-                                            notice == GroupUndoNotice.RESTORED -> null
-                                            notice.membershipRestored -> result.copy(
-                                                undoId = id.takeIf { notice == GroupUndoNotice.PENDING },
-                                                undoNotice = notice,
-                                                incomplete = false,
-                                            )
-                                            else -> result.copy(undoNotice = notice)
+                                OutcomeRow(
+                                    result,
+                                    working,
+                                    onUndo = undo@{ id ->
+                                        if (working) return@undo
+                                        working = true
+                                        model.undo(id) { undo ->
+                                            working = false
+                                            val notice = undo.result.toGroupUndoNotice(result.undoNotice == GroupUndoNotice.PENDING)
+                                            outcome = when {
+                                                notice == GroupUndoNotice.RESTORED -> null
+                                                notice.membershipRestored -> result.copy(
+                                                    undoId = id.takeIf { notice == GroupUndoNotice.PENDING },
+                                                    undoNotice = notice,
+                                                    incomplete = false,
+                                                )
+                                                else -> result.copy(undoNotice = notice)
+                                            }
                                         }
-                                    }
-                                }, onRetry = {
-                                    working = true
-                                    model.syncGroup(result.destinationId) { retry ->
-                                        working = false
-                                        outcome = result.copy(incomplete = retry.sharing != LinkGroupSharing.COMPLETE)
-                                    }
-                                })
+                                    },
+                                    onRetry = {
+                                        working = true
+                                        model.syncGroup(result.destinationId) { retry ->
+                                            working = false
+                                            outcome = result.copy(incomplete = retry.sharing != LinkGroupSharing.COMPLETE)
+                                        }
+                                    },
+                                )
                             }
                         }
                         if (plan.sets.isEmpty()) {
@@ -323,8 +328,11 @@ class SameNameGroupsScreen : Screen() {
                 if (error.membershipRestored) {
                     GroupUndoRecoveryNotice(error, onRetry = { result.undoId?.let(onUndo) }, enabled = !working)
                 } else {
-                    val message = if (error == GroupUndoNotice.CONFLICT) KMR.strings.rated_manga_group_undo_conflict
-                    else KMR.strings.rated_manga_group_undo_failed
+                    val message = if (error == GroupUndoNotice.CONFLICT) {
+                        KMR.strings.rated_manga_group_undo_conflict
+                    } else {
+                        KMR.strings.rated_manga_group_undo_failed
+                    }
                     Text(stringResource(message), color = MaterialTheme.colorScheme.error)
                 }
             }

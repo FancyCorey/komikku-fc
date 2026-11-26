@@ -3,7 +3,13 @@ package exh.recs.links
 import exh.util.GroupUndoResult
 
 internal enum class GroupUndoNotice {
-    RESTORED, CONFLICT, FAILED, PENDING, RECOVERY_CONFLICT, RECOVERY_UNAVAILABLE;
+    RESTORED,
+    CONFLICT,
+    FAILED,
+    PENDING,
+    RECOVERY_CONFLICT,
+    RECOVERY_UNAVAILABLE,
+    ;
 
     val membershipRestored: Boolean
         get() = this == RESTORED || this == PENDING || this == RECOVERY_CONFLICT || this == RECOVERY_UNAVAILABLE
