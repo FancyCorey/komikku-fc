@@ -6,6 +6,7 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.util.CrashLogUtil
+import exh.util.FakePreferenceStore
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +16,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.addSingleton
@@ -28,7 +28,7 @@ class CrashLogUtilTest {
     @Test
     fun debugInfoDefersExtensionLookupUntilTheFirstExtensionReport() {
         val context = ApplicationProvider.getApplicationContext<Application>()
-        val preferences = BasePreferences(context, InMemoryPreferenceStore())
+        val preferences = BasePreferences(context, FakePreferenceStore())
         preferences.installationId().set("diagnostics-test")
         var resolutions = 0
         val originalScope = Injekt
@@ -59,7 +59,7 @@ class CrashLogUtilTest {
     fun extensionReportUsesAnExplicitManager() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val extensionManager = extensionManagerWithObsoleteExtension()
-        val preferences = BasePreferences(context, InMemoryPreferenceStore())
+        val preferences = BasePreferences(context, FakePreferenceStore())
 
         assertEquals(expectedReport, CrashLogUtil(context, extensionManager, preferences).getExtensionsInfo())
         assertEquals(
