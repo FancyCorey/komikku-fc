@@ -4,12 +4,16 @@ import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.model.ScreenModelStore
 import cafe.adriel.voyager.core.model.StateScreenModel
 import eu.kanade.domain.source.service.SourcePreferences
+import exh.recs.links.LinkGroupManagementScreenModel
+import exh.recs.links.LinkGroupMutationResult
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
+import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.CrossSourceIdentityDecisionController
 import exh.recs.matching.CrossSourceIdentityMutation
 import exh.recs.matching.GroupJoinConfirmations
 import exh.recs.matching.GroupTrackingLifecycle
 import exh.recs.matching.GroupTrackingMembershipCoordinator
+import exh.recs.matching.recordKey
 import exh.util.CrossSourceIdentityUndoJournal
 import exh.util.FakePreferenceStore
 import exh.util.FakeTasteRepository
@@ -46,6 +50,7 @@ import tachiyomi.domain.taste.interactor.ReplaceCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
 import tachiyomi.domain.taste.interactor.UpsertCrossSourceMangaLinks
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
@@ -257,7 +262,7 @@ class LovedMangaGroupIdentityLifecycleTest {
                 partial.groupId,
                 savedLinks.map { it.source to it.url },
                 requireNotNull(partial.undoEntryId),
-                savedLinks.toSet(),
+                savedLinks.mapTo(mutableSetOf()) { it.recordKey() },
                 any(),
             )
         }
@@ -343,6 +348,102 @@ class LovedMangaGroupIdentityLifecycleTest {
         assertEquals(LovedMangaScreenModel.MergeResult.Failed, mergeResult)
         coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any()) }
         coVerify(exactly = 2) { rating.applyGroupRatingToJoinedMember(any(), any()) }
+    }
+
+    @Test
+    fun `a real move away and back supersedes a partial merge retry`() = runTest {
+        val tracking = mockk<ConfirmedGroupLocalTrackingPropagator>()
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("initial sharing failed")
+        val rated = model(mergeSharingSynchronizer(tracking))
+        select(rated)
+        var result: LovedMangaScreenModel.MergeResult? = null
+        rated.mergeSelectedIntoGroup { result = it }
+        advanceUntilIdle()
+        val partial = result as LovedMangaScreenModel.MergeResult.PartialSharing
+        val entryId = requireNotNull(partial.undoEntryId)
+        val originalMembers = links.awaitByGroupId(partial.groupId).map { it.recordKey() }.toSet()
+        repository.upsertCrossSourceMangaLinks(listOf(CrossSourceMangaLink(3L, "/peer", "other", "Peer", 1L, 1L)))
+        val primaries = GetCrossSourceGroupPrimary(repository)
+        val restore = RestoreCrossSourceGroupState(repository)
+        val moveSharing = mockk<ConfirmedGroupJoinSynchronizer>()
+        coEvery { moveSharing.join(any(), any(), any()) } returns ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+        val holder = "group-move-${UUID.randomUUID()}"
+        modelHolders += holder
+        val manager = ScreenModelStore.getOrPut(holder, null) {
+            LinkGroupManagementScreenModel(
+                getCrossSourceMangaLinks = links,
+                mangaRepository = mockk(relaxed = true),
+                sourceManager = mockk(relaxed = true),
+                getCrossSourceGroupPrimary = primaries,
+                restoreCrossSourceGroupState = restore,
+                groupUndoService = GroupUndoService(links, primaries, restore, inTransaction = { it() }),
+                joinSynchronizer = lazy { moveSharing },
+                groupConfirmations = lazy { confirmations },
+                trackingLifecycle = lazy { GroupTrackingLifecycle(links, primaries, lazy { moveSharing }, lazy { tracker }) { 42L } },
+            )
+        }
+        var moved: LinkGroupMutationResult? = null
+        manager.moveMember(1L, "/a", "other") { moved = it }
+        advanceUntilIdle()
+        assertTrue(requireNotNull(moved).succeeded)
+        assertEquals("other", links.awaitBySourceUrl(1L, "/a")?.groupId)
+        manager.moveMember(1L, "/a", partial.groupId) { moved = it }
+        advanceUntilIdle()
+        assertTrue(requireNotNull(moved).succeeded)
+        assertEquals(originalMembers, links.awaitByGroupId(partial.groupId).map { it.recordKey() }.toSet())
+        assertTrue(GroupUndoJournal.isSuperseded(entryId))
+        assertFalse(controller.hasRejectedPair(originalMembers))
+
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } returns true
+        rated.retryGroupSharing(partial.groupId, entryId) { result = it }
+        advanceUntilIdle()
+        assertEquals(LovedMangaScreenModel.MergeResult.Failed, result)
+        coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+    }
+
+    @Test
+    fun `metadata-only edits do not block a partial merge retry`() = runTest {
+        val tracking = mockk<ConfirmedGroupLocalTrackingPropagator>()
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("initial sharing failed")
+        val rated = model(mergeSharingSynchronizer(tracking))
+        select(rated)
+        var result: LovedMangaScreenModel.MergeResult? = null
+        rated.mergeSelectedIntoGroup { result = it }
+        advanceUntilIdle()
+        val partial = result as LovedMangaScreenModel.MergeResult.PartialSharing
+        val entryId = requireNotNull(partial.undoEntryId)
+
+        val original = requireNotNull(links.awaitBySourceUrl(1L, "/a"))
+        val edited = original.copy(title = "Updated title", updatedAt = original.updatedAt + 1)
+        UpsertCrossSourceMangaLinks(repository).await(listOf(edited))
+        assertFalse(GroupUndoJournal.isSuperseded(entryId))
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } returns true
+        rated.retryGroupSharing(partial.groupId, entryId) { result = it }
+        advanceUntilIdle()
+        assertEquals(LovedMangaScreenModel.MergeResult.Success(entryId), result)
+        assertEquals(edited, links.awaitBySourceUrl(1L, "/a"))
+        coVerify(exactly = 2) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+    }
+
+    private fun mergeSharingSynchronizer(tracking: ConfirmedGroupLocalTrackingPropagator): ConfirmedGroupJoinSynchronizer {
+        val getManga = mockk<GetManga>()
+        coEvery { getManga.await(any<String>(), any<Long>()) } coAnswers {
+            val source = secondArg<Long>()
+            Manga.create().copy(id = source, source = source, url = firstArg())
+        }
+        return ConfirmedGroupJoinSynchronizer(
+            getCrossSourceMangaLinks = links,
+            getManga = getManga,
+            getTracks = mockk(relaxed = true),
+            identityController = controller,
+            localTrackingPropagator = tracking,
+            ratingActions = mockk(relaxed = true),
+            shareTrackerBinding = mockk(relaxed = true),
+            sourcePreferences = preferences,
+            chapterCount = { 1 },
+            confirmations = lazy { confirmations },
+            guardedProgressReplay = { _, current -> GroupTrackingMembershipCoordinator.withMembershipLock { current() } },
+        )
     }
 
     @Test

@@ -101,12 +101,12 @@ class ConfirmedGroupJoinSynchronizer(
         groupId: String,
         joined: List<Pair<Long, String>>,
         actionId: String,
-        expectedMembers: Set<CrossSourceMangaLink>,
+        expectedMembers: Set<CrossSourceRecordKey>,
         isCurrentLocked: suspend () -> Boolean,
     ): JoinOutcome = synchronize(groupId, joined, actionId, confirmGroup = true) {
         isCurrentLocked() &&
-            getCrossSourceMangaLinks.awaitByGroupId(groupId).toSet() == expectedMembers &&
-            !identityController.hasRejectedPair(expectedMembers.map { it.recordKey() })
+            getCrossSourceMangaLinks.awaitByGroupId(groupId).mapTo(mutableSetOf()) { it.recordKey() } == expectedMembers &&
+            !identityController.hasRejectedPair(expectedMembers)
     }
 
     // KMK -->

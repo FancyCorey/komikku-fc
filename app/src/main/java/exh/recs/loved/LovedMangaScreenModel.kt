@@ -18,6 +18,7 @@ import exh.recs.matching.ConfirmedMangaGroupTargets
 import exh.recs.matching.ConfirmedTrackedMangaTasteTargets
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.recs.matching.GroupTrackingMembershipCoordinator
+import exh.recs.matching.recordKey
 import exh.recs.share.RecommendationBundleExporter
 import exh.util.EvaluationModeJournalRecorder
 import exh.util.EvaluationModeUndoJournal
@@ -50,7 +51,6 @@ import tachiyomi.domain.taste.interactor.SetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.SetMangaTaste
 import tachiyomi.domain.taste.interactor.SetMangaTasteBatch
 import tachiyomi.domain.taste.interactor.UpsertCrossSourceMangaLinks
-import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
@@ -582,7 +582,7 @@ class LovedMangaScreenModel(
         val entry: GroupJournalEntry,
         val groupId: String,
         val joined: List<Pair<Long, String>>,
-        val members: Set<CrossSourceMangaLink>,
+        val members: Set<CrossSourceRecordKey>,
     ) {
         var cancelled = false
     }
@@ -639,7 +639,8 @@ class LovedMangaScreenModel(
                     val untouched = existingGroupMembers[plan.targetGroupId].orEmpty().filter {
                         exh.util.RatedLinkKey(it.source, it.url) !in entry.touchedKeys
                     }
-                    MergeSharing(entry, plan.targetGroupId, joined, (untouched + plan.writes).toSet()).also {
+                    val members = (untouched + plan.writes).mapTo(mutableSetOf()) { it.recordKey() }
+                    MergeSharing(entry, plan.targetGroupId, joined, members).also {
                         pendingMergeSharing = it
                     }
                 }
@@ -680,6 +681,7 @@ class LovedMangaScreenModel(
 
     private fun isMergeSharingCurrentLocked(sharing: MergeSharing): Boolean =
         !sharing.cancelled &&
+            !GroupUndoJournal.isSuperseded(sharing.entry.id) &&
             GroupUndoJournal.recoveryFor(sharing.entry.id) == null &&
             GroupUndoJournal.snapshot().any { it === sharing.entry }
 
