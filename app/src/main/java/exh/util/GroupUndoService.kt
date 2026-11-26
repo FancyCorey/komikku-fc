@@ -85,7 +85,7 @@ class GroupUndoService(
 
             // Publish the new phase after the outer transaction commits, even if the screen goes away.
             val restored = withContext(NonCancellable) {
-                val committed = if (separate == null) restore() else inTransaction(restore)
+                val committed = inTransaction(restore)
                 if (committed) {
                     if (recovery == null) GroupUndoJournal.removeById(entry.id)
                     else GroupUndoJournal.markMembershipRestored(entryId, recovery)

@@ -1,5 +1,9 @@
 package tachiyomi.data.tracker
 
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlCursor
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.db.SqlPreparedStatement
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress
@@ -51,6 +55,8 @@ import tachiyomi.domain.taste.model.AlternateSourceBridgeMapping
 import tachiyomi.domain.taste.model.AlternateSourceBridgeMappingKey
 import tachiyomi.domain.taste.model.AlternateSourceBridgeMappingRelation
 import tachiyomi.domain.taste.model.AlternateSourceBridgeMappingState
+import tachiyomi.domain.taste.model.CrossSourceGroupChanges
+import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.repository.AlternateSourceBridgeRepository
@@ -69,7 +75,7 @@ class LocalTrackerRepositoryTest {
         driver: JdbcSqliteDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY),
     ): LocalTrackerRepositoryImpl = LocalTrackerRepositoryImpl(databaseHandler(driver))
 
-    private fun databaseHandler(driver: JdbcSqliteDriver): AndroidDatabaseHandler {
+    private fun databaseHandler(driver: SqlDriver): AndroidDatabaseHandler {
         Database.Schema.create(driver)
         val database = Database(
             driver = driver,
@@ -495,6 +501,174 @@ class LocalTrackerRepositoryTest {
     }
 
     @Test
+    fun `primary-only undo checks the current row inside the restore transaction`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            val handler = databaseHandler(driver)
+            val taste = TasteRepositoryImpl(handler)
+            val links = GetCrossSourceMangaLinks(taste)
+            val primaries = GetCrossSourceGroupPrimary(taste)
+            val previous = GroupPrimarySnapshot("group", 1L, "/previous", 1L)
+            val expected = GroupPrimarySnapshot("group", 2L, "/expected", 2L)
+            val later = GroupPrimarySnapshot("group", 3L, "/later", 3L)
+            val entry = GroupJournalEntry(
+                id = GroupJournalEntry.newId(),
+                timestamp = 2L,
+                actionType = GroupJournalActionType.SET_PRIMARY,
+                touchedKeys = emptySet(),
+                previousLinks = emptyMap(),
+                expectedPostLinks = emptyMap(),
+                touchedGroupIds = setOf("group"),
+                previousPrimaries = mapOf("group" to previous),
+                expectedPostPrimaries = mapOf("group" to expected),
+            )
+            val fresh = entry.copy(id = GroupJournalEntry.newId())
+            var transactions = 0
+            val service = GroupUndoService(links, primaries, RestoreCrossSourceGroupState(taste)) { block ->
+                if (transactions++ == 0) {
+                    // Model a competing write just before Undo takes the transaction, without relying on the process watch.
+                    handler.await {
+                        manga_cross_source_group_primaryQueries.upsert(later.groupId, later.source, later.url, later.updatedAt)
+                    }
+                }
+                handler.await(inTransaction = true) { block() }
+            }
+            val lifecycle = GroupTrackingLifecycle(links, primaries, repository = lazy { error("Primary Undo does not split tracking") })
+            val confirmations = mockk<GroupJoinConfirmations>(relaxed = true)
+            taste.upsertCrossSourceGroupPrimary(expected.toPrimary())
+            GroupUndoJournal.record(entry)
+            try {
+                assertEquals(GroupUndoResult.CONFLICT, lifecycle.undo(entry.id, service, confirmations).result)
+                assertEquals(later.toPrimary(), primaries.awaitByGroupId("group"))
+                assertEquals(listOf(entry), GroupUndoJournal.snapshot())
+
+                GroupUndoJournal.removeById(entry.id)
+                taste.upsertCrossSourceGroupPrimary(expected.toPrimary())
+                GroupUndoJournal.record(fresh)
+                assertEquals(GroupUndoResult.RESTORED, lifecycle.undo(fresh.id, service, confirmations).result)
+                assertEquals(previous.toPrimary(), primaries.awaitByGroupId("group"))
+                assertTrue(GroupUndoJournal.isEmpty())
+                assertEquals(2, transactions)
+            } finally {
+                GroupUndoJournal.removeById(entry.id)
+                GroupUndoJournal.removeById(fresh.id)
+            }
+        }
+    }
+
+    @Test
+    fun `group observation only reads watched rows and never enumerates a bulk clear`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            val queries = mutableListOf<String>()
+            val countingDriver = object : SqlDriver by driver {
+                override fun <R> executeQuery(
+                    identifier: Int?,
+                    sql: String,
+                    mapper: (SqlCursor) -> QueryResult<R>,
+                    parameters: Int,
+                    binders: (SqlPreparedStatement.() -> Unit)?,
+                ): QueryResult<R> {
+                    queries += sql
+                    return driver.executeQuery(identifier, sql, mapper, parameters, binders)
+                }
+            }
+            val taste = TasteRepositoryImpl(databaseHandler(countingDriver))
+            val links = (0L..79L).map { CrossSourceMangaLink(it, "/$it", "g$it", "Title", 1L, 1L) }
+            val primaries = links.map { CrossSourceGroupPrimary(it.groupId, it.source, it.url, 1L) }
+            suspend fun restore(from: Int = 0) {
+                taste.restoreCrossSourceGroupState(links.drop(from), emptyList(), primaries.drop(from), emptyList())
+            }
+            fun assertObservationReads(links: Int, primaries: Int) {
+                assertEquals(links, queries.count { it.contains("FROM manga_cross_source_link") }, queries.toString())
+                assertEquals(primaries, queries.count { it.contains("FROM manga_cross_source_group_primary") }, queries.toString())
+                assertTrue(queries.all { "WHERE" in it }, queries.toString())
+                queries.clear()
+            }
+
+            queries.clear()
+            restore()
+            assertObservationReads(0, 0)
+            taste.deleteAllCrossSourceMangaLinks()
+            taste.deleteAllCrossSourceGroupPrimaries()
+            assertObservationReads(0, 0)
+            restore()
+            CrossSourceGroupChanges.watch("count-untouched-link", setOf(CrossSourceRecordKey(0L, "/0")), emptySet())
+            CrossSourceGroupChanges.watch("count-untouched-primary", emptySet(), setOf("g0"))
+            CrossSourceGroupChanges.watch("count-touched-link", setOf(CrossSourceRecordKey(1L, "/1")), emptySet())
+            CrossSourceGroupChanges.watch("count-touched-primary", emptySet(), setOf("g1"))
+            try {
+                restore(from = 2)
+                assertObservationReads(0, 0)
+                val refreshed = links[1].copy(title = "Refreshed", updatedAt = 2L)
+                taste.restoreCrossSourceGroupState(
+                    listOf(refreshed) + links.drop(2),
+                    emptyList(),
+                    listOf(primaries[1].copy(updatedAt = 2L)) + primaries.drop(2),
+                    emptyList(),
+                )
+                assertObservationReads(2, 2)
+                assertFalse(CrossSourceGroupChanges.hasChanged("count-touched-link"))
+                assertFalse(CrossSourceGroupChanges.hasChanged("count-touched-primary"))
+                assertFalse(CrossSourceGroupChanges.hasChanged("count-untouched-link"))
+                assertFalse(CrossSourceGroupChanges.hasChanged("count-untouched-primary"))
+
+                taste.restoreCrossSourceGroupState(
+                    listOf(refreshed.copy(groupId = "new")),
+                    emptyList(),
+                    listOf(primaries[1].copy(source = 9L, url = "/9")),
+                    emptyList(),
+                )
+                assertObservationReads(2, 2)
+                assertTrue(CrossSourceGroupChanges.hasChanged("count-touched-link"))
+                assertTrue(CrossSourceGroupChanges.hasChanged("count-touched-primary"))
+                assertFalse(CrossSourceGroupChanges.hasChanged("count-untouched-link"))
+                assertFalse(CrossSourceGroupChanges.hasChanged("count-untouched-primary"))
+
+                taste.deleteAllCrossSourceMangaLinks()
+                taste.deleteAllCrossSourceGroupPrimaries()
+                assertObservationReads(2, 2)
+                assertTrue(CrossSourceGroupChanges.hasChanged("count-untouched-link"))
+                assertTrue(CrossSourceGroupChanges.hasChanged("count-untouched-primary"))
+            } finally {
+                listOf("count-touched-link", "count-touched-primary", "count-untouched-link", "count-untouched-primary")
+                    .forEach(CrossSourceGroupChanges::forget)
+            }
+        }
+    }
+
+    @Test
+    fun `nested commits notify the watches present for each write without backdating replacements`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            val handler = databaseHandler(driver)
+            val taste = TasteRepositoryImpl(handler)
+            val original = CrossSourceMangaLink(1L, "/member", "a", "Title", 1L, 1L)
+            val key = CrossSourceRecordKey(original.source, original.url)
+            val earlier = "ordering-earlier"
+            val replacement = "ordering-replacement"
+            val later = "ordering-later"
+            taste.upsertCrossSourceMangaLinks(listOf(original))
+            CrossSourceGroupChanges.watch(earlier, setOf(key), emptySet())
+            CrossSourceGroupChanges.watch(replacement, setOf(key), emptySet())
+            try {
+                handler.await(inTransaction = true) {
+                    taste.upsertCrossSourceMangaLinks(listOf(original.copy(groupId = "b")))
+                    assertFalse(CrossSourceGroupChanges.hasChanged(earlier))
+                    CrossSourceGroupChanges.watch(replacement, setOf(key), emptySet())
+                    CrossSourceGroupChanges.watch(later, setOf(key), emptySet())
+                }
+                assertTrue(CrossSourceGroupChanges.hasChanged(earlier))
+                assertFalse(CrossSourceGroupChanges.hasChanged(replacement))
+                assertFalse(CrossSourceGroupChanges.hasChanged(later))
+
+                taste.upsertCrossSourceMangaLinks(listOf(original))
+                assertTrue(CrossSourceGroupChanges.hasChanged(replacement))
+                assertTrue(CrossSourceGroupChanges.hasChanged(later))
+            } finally {
+                listOf(earlier, replacement, later).forEach(CrossSourceGroupChanges::forget)
+            }
+        }
+    }
+
+    @Test
     fun `unjournaled moves supersede undo only after a semantic change commits`() = runTest {
         JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
             val handler = databaseHandler(driver)
@@ -534,7 +708,9 @@ class LocalTrackerRepositoryTest {
                 taste.restoreCrossSourceGroupState(listOf(refreshed.copy(groupId = "c")), emptyList(), emptyList(), emptyList())
                 taste.restoreCrossSourceGroupState(listOf(refreshed), emptyList(), emptyList(), emptyList())
                 assertTrue(GroupUndoJournal.isSuperseded(entry.id))
-                val service = GroupUndoService(links, primaries, RestoreCrossSourceGroupState(taste))
+                val service = GroupUndoService(links, primaries, RestoreCrossSourceGroupState(taste)) { block ->
+                    handler.await(inTransaction = true) { block() }
+                }
                 assertEquals(GroupUndoResult.CONFLICT, service.restore(entry.id).result)
                 assertEquals(refreshed, links.awaitBySourceUrl(1L, "/member"))
             } finally {
