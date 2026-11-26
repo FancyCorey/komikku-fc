@@ -6,7 +6,7 @@ Local tracking remembers your reading status and chapter progress in Komikku FC.
 
 1. Open a manga and select **Trackers**.
 2. Find its **Local tracking** entry. If it has no entry yet, rating the manga can start one when **Start tracking when you rate a manga** is enabled.
-3. Select the reading status, chapter number, score, or date to change it.
+3. Select the reading status, chapter number, score, or date to change it. In v0.9.0, chapter numbers and scores accept either a period or your decimal separator. An invalid entry stays in the field for correction. Clear the field to remove the saved value.
 
 <p align="center"><img src="../visual-guide/v0.8.24/tracker-sheet.png" width="360" alt="Tracking sheet with the Local tracking entry"></p>
 <p align="center"><em>The Local tracking entry in the tracking sheet. Select the title to see confirmed versions.</em></p>
