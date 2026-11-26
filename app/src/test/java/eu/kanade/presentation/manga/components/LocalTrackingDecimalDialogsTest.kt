@@ -1,12 +1,9 @@
 package eu.kanade.presentation.manga.components
 
 import android.app.Application
-import android.content.res.Configuration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -28,11 +25,10 @@ import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = Application::class, sdk = [30], qualifiers = "w360dp-h640dp-xxhdpi")
+@Config(application = Application::class, sdk = [30], qualifiers = "de-rDE-w360dp-h640dp-xxhdpi")
 class LocalTrackingDecimalDialogsTest {
 
     @get:Rule
@@ -69,12 +65,17 @@ class LocalTrackingDecimalDialogsTest {
         var saveLabel = ""
         setCommaDecimalContent({ saveLabel = it }) {
             LocalTrackChapterDialog(
-                currentChapter = 5.0,
+                currentChapter = 5.5,
                 onSave = { saved.add(it) },
                 onDismissRequest = {},
             )
         }
 
+        compose.onNodeWithText(saveLabel).performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(5.5), saved)
+            saved.clear()
+        }
         exerciseDecimalInput(
             saveLabel = saveLabel,
             saved = saved,
@@ -85,12 +86,9 @@ class LocalTrackingDecimalDialogsTest {
 
     private fun setCommaDecimalContent(onSaveLabel: (String) -> Unit, content: @Composable () -> Unit) {
         compose.setContent {
-            val configuration = Configuration(LocalConfiguration.current).apply { setLocale(Locale.GERMANY) }
-            CompositionLocalProvider(LocalConfiguration provides configuration) {
-                val saveLabel = stringResource(MR.strings.action_save)
-                SideEffect { onSaveLabel(saveLabel) }
-                MaterialTheme { content() }
-            }
+            val saveLabel = stringResource(MR.strings.action_save)
+            SideEffect { onSaveLabel(saveLabel) }
+            MaterialTheme { content() }
         }
         compose.waitForIdle()
     }

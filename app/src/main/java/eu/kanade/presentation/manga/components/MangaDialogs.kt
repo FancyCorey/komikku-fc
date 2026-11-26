@@ -470,13 +470,15 @@ fun LocalTrackChapterDialog(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 WheelNumberPicker(
-                    items = (0..LOCAL_CHAPTER_PICKER_MAX).toImmutableList(),
+                    items = remember { (0..LOCAL_CHAPTER_PICKER_MAX).toImmutableList() },
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                     startIndex = selectedChapter,
                     onSelectionChanged = { index ->
-                        selectedChapter = index
-                        chapterText = index.toString()
-                        validationMessage = null
+                        if (selectedChapter != index) {
+                            selectedChapter = index
+                            chapterText = index.toString()
+                            validationMessage = null
+                        }
                     },
                 )
                 OutlinedTextField(
