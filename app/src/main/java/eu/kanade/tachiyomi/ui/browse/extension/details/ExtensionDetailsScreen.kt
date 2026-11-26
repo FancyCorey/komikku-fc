@@ -74,7 +74,7 @@ data class ExtensionDetailsScreen(
             val operationId = pendingOperationId
             pendingOperationId = null
             if (operationId == null || !screenModel.exportCoordinator.ownsReservation(operationId)) {
-                if (uri != null) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
+                if (uri != null) context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired)
                 return@rememberLauncherForActivityResult
             }
             val extension = screenModel.extensionSnapshot
@@ -90,7 +90,7 @@ data class ExtensionDetailsScreen(
                 // Defensive: the reservation was somehow lost between confirm-click and picker
                 // return. The picker still created a real document -- it must not be silently
                 // discarded.
-                context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
+                context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired)
             }
         }
 
@@ -156,7 +156,7 @@ data class ExtensionDetailsScreen(
                                             screenModel.extensionSnapshot = null
                                         },
                                     ) { exportLauncher.launch(filename) }
-                                    if (!launched) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed))
+                                    if (!launched) context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed)
                                 }
                             }
                         },

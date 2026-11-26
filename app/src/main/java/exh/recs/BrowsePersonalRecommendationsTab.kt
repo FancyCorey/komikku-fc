@@ -540,7 +540,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
         val operationId = exportPendingOperationId
         exportPendingOperationId = null
         if (operationId == null || !screenModel.exportCoordinator.ownsReservation(operationId)) {
-            if (uri != null) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
+            if (uri != null) context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired)
             return@rememberLauncherForActivityResult
         }
         val snapState = screenModel.exportInputSnapshot
@@ -554,7 +554,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
             return@rememberLauncherForActivityResult
         }
         if (!screenModel.exportRecommendationBundle(context, operationId, uri, snapState, targetSource, isTopPicks)) {
-            context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
+            context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired)
         }
     }
     // KMK <--
@@ -721,7 +721,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                 screenModel.pendingExportIsTopPicks = false
                             },
                         ) { exportLauncher.launch("kmk_top_picks.json") }
-                        if (!launched) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed))
+                        if (!launched) context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed)
                     }
                 },
             ),
@@ -807,7 +807,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                         screenModel.pendingExportIsTopPicks = false
                                     },
                                 ) { exportLauncher.launch(filename) }
-                                if (!launched) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed))
+                                if (!launched) context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed)
                             }
                         },
                         // KMK <--

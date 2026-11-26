@@ -281,7 +281,7 @@ internal fun RatedMangaCollectionContent(
         val operationId = exportPendingOperationId
         exportPendingOperationId = null
         if (operationId == null || !screenModel.exportCoordinator.ownsReservation(operationId)) {
-            if (uri != null) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
+            if (uri != null) context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired)
             return@rememberLauncherForActivityResult
         }
         val snapState = screenModel.exportSnapshot
@@ -291,7 +291,7 @@ internal fun RatedMangaCollectionContent(
             return@rememberLauncherForActivityResult
         }
         if (!screenModel.exportRatedManga(context, operationId, uri, snapState)) {
-            context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
+            context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired)
         }
     }
 
@@ -522,7 +522,7 @@ internal fun RatedMangaCollectionContent(
                                                             },
                                                         ) { exportLauncher.launch(exportFilename) }
                                                         if (!launched) {
-                                                            context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed))
+                                                            context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed)
                                                         }
                                                     }
                                                 } else {

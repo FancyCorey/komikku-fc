@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.util.system
 
 import android.content.Context
 import android.widget.Toast
+import androidx.annotation.StringRes
 import dev.icerock.moko.resources.StringResource
 import tachiyomi.core.common.i18n.stringResource
 
@@ -17,6 +18,15 @@ fun Context.toast(
     block: (Toast) -> Unit = {},
 ): Toast {
     return toast(stringResource(resource), duration, block)
+}
+
+/** Displays an Android string resource using this context's current configuration. */
+fun Context.toast(
+    @StringRes resource: Int,
+    duration: Int = Toast.LENGTH_SHORT,
+    block: (Toast) -> Unit = {},
+): Toast {
+    return toast(getString(resource), duration, block)
 }
 
 /**

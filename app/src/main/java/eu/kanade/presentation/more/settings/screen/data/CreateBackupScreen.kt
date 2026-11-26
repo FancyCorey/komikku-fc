@@ -72,7 +72,7 @@ class CreateBackupScreen : Screen() {
                 cancel = BackupCleanupRecoveryStore::cancelReservation,
                 start = { request, document -> model.createBackup(context, request, document) },
                 preserve = {
-                    context.toast(context.getString(R.string.kmk_backup_picker_unverified))
+                    context.toast(R.string.kmk_backup_picker_unverified)
                 },
             )
         }
@@ -109,7 +109,7 @@ class CreateBackupScreen : Screen() {
                                     pendingPicker = null
                                 },
                             ) { chooseBackupDir.launch(filename) }
-                            if (!launched) context.toast(context.getString(R.string.kmk_export_picker_launch_failed))
+                            if (!launched) context.toast(R.string.kmk_export_picker_launch_failed)
                         }
                     } else {
                         context.toast(MR.strings.backup_in_progress)

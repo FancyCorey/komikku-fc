@@ -75,7 +75,7 @@ fun extensionsTab(
         val operationId = bulkExportPendingOperationId
         bulkExportPendingOperationId = null
         if (operationId == null || !extensionsScreenModel.bulkExportCoordinator.ownsReservation(operationId)) {
-            if (uri != null) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
+            if (uri != null) context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired)
             return@rememberLauncherForActivityResult
         }
         val selected = extensionsScreenModel.selectedExtensionsForExport
@@ -87,7 +87,7 @@ fun extensionsTab(
             return@rememberLauncherForActivityResult
         }
         if (!extensionsScreenModel.exportSelectedExtensions(context, operationId, uri, selected)) {
-            context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
+            context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired)
         }
     }
     // KMK <--
@@ -239,7 +239,7 @@ fun extensionsTab(
                                             extensionsScreenModel.selectedExtensionsForExport = emptyList()
                                         },
                                     ) { bulkExportLauncher.launch(filename) }
-                                    if (!launched) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed))
+                                    if (!launched) context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed)
                                 }
                             },
                         ) {

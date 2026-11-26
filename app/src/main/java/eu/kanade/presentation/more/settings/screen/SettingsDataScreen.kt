@@ -473,7 +473,7 @@ object SettingsDataScreen : SearchableSettings {
             val operationId = exportPendingOperationId
             exportPendingOperationId = null
             if (operationId == null || !screenModel.exportCoordinator.ownsReservation(operationId)) {
-                if (uri != null) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
+                if (uri != null) context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired)
                 return@rememberLauncherForActivityResult
             }
             val snapshot = screenModel.exportSnapshot
@@ -490,7 +490,7 @@ object SettingsDataScreen : SearchableSettings {
                     options = snapshot?.second ?: exportOptions,
                 )
             ) {
-                context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired))
+                context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_expired)
             }
         }
 
@@ -512,7 +512,7 @@ object SettingsDataScreen : SearchableSettings {
                                 screenModel.exportSnapshot = null
                             },
                         ) { saveFileLauncher.launch("komikku_library.csv") }
-                        if (!launched) context.toast(context.getString(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed))
+                        if (!launched) context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed)
                     }
                 },
                 onDismissRequest = { showDialog = false },
