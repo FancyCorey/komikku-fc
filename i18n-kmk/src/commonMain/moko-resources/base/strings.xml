@@ -1962,6 +1962,7 @@
     <string name="local_tracking_share_progress_with_version">Keep reading progress in sync</string>
     <string name="track_registration_in_progress">Adding…</string>
     <string name="tracking_added_sync_failed">Tracking was added, but a follow-up sync failed. Check its status before adding it again.</string>
+    <string name="tracking_remote_remove_unconfirmed">Could not confirm removal from %1$s. Check your list there.</string>
     <string name="tracking_remote_added_local_save_failed">The tracker accepted this title, but Komikku could not save the link locally. Check the tracker before trying again.</string>
     <string name="local_tracking_reconcile_title">Reconcile tracking data</string>
     <string name="local_tracking_reconcile_notice">Review each tracker before importing locally or exporting remotely. No title match writes data automatically.</string>

@@ -1999,10 +1999,12 @@ private data class TrackerRemoveScreen(
 
         fun deleteMangaFromService() {
             screenModelScope.launchNonCancellable {
-                try {
-                    (tracker as DeletableTracker).delete(track)
-                } catch (e: Exception) {
+                deleteRemoteTrackerEntry(tracker as DeletableTracker, track) {
                     logcat(LogPriority.ERROR) { "Remote tracker deletion failed" }
+                    withUIContext {
+                        val app = Injekt.get<Application>()
+                        app.toast(app.stringResource(KMR.strings.tracking_remote_remove_unconfirmed, tracker.name))
+                    }
                 }
             }
         }
@@ -2010,5 +2012,19 @@ private data class TrackerRemoveScreen(
         fun unregisterTracking(serviceId: Long) {
             screenModelScope.launchNonCancellable { deleteTrack.await(mangaId, serviceId) }
         }
+    }
+}
+
+internal suspend fun deleteRemoteTrackerEntry(
+    tracker: DeletableTracker,
+    track: Track,
+    onFailure: suspend () -> Unit,
+) {
+    try {
+        tracker.delete(track)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        onFailure()
     }
 }

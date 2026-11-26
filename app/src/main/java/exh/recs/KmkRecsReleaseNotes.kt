@@ -69,7 +69,7 @@ object KmkRecsReleaseNotes {
 
         ##### Fix
 
-        - **AniList:** Removing an older tracking link from your AniList now uses the list entry found for that manga.
+        - **AniList:** Removing an older tracking link from your AniList now uses the list entry found for that manga. If a tracker cannot confirm removal, the app tells you to check your list there.
         - **Reading schedule:** Undo in Action History restores whether the schedule was enabled, its mode, and its time windows together.
         - **OCR Search Downloads:** Indexing reports unreadable chapters separately from failed pages. Search results check that the saved page is still available on your device before opening it.
         - **Rated lists:** Empty and error messages have room beside the settings shortcut.
