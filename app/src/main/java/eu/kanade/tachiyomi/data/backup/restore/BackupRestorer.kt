@@ -45,7 +45,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
@@ -327,6 +329,7 @@ class BackupRestorer(
     private suspend fun recordPreferenceRestore(section: StringResource, failed: Int) {
         val label = context.stringResource(section)
         if (failed > 0) {
+            logcat(LogPriority.WARN) { "Preference restore failed" }
             val message = "$label: ${context.stringResource(MR.strings.unknown_error)}"
             repeat(failed) { recordError(message) }
         }

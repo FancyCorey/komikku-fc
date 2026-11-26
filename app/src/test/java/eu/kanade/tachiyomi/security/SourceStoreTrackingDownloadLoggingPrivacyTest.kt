@@ -13,6 +13,7 @@ class SourceStoreTrackingDownloadLoggingPrivacyTest {
                 "src/main/java/mihon/core/migration/migrations/TrustExtensionRepositoryMigration.kt",
             "DelayedTrackingStore.kt" to
                 "src/main/java/eu/kanade/domain/track/store/DelayedTrackingStore.kt",
+            "BackupRestorer.kt" to "src/main/java/eu/kanade/tachiyomi/data/backup/restore/BackupRestorer.kt",
             "PreferenceRestorer.kt" to
                 "src/main/java/eu/kanade/tachiyomi/data/backup/restore/restorers/PreferenceRestorer.kt",
             "ExtensionStoreService.kt" to "../data/src/main/java/mihon/data/extension/service/ExtensionStoreService.kt",
