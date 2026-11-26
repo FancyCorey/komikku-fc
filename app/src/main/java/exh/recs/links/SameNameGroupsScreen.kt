@@ -185,32 +185,37 @@ class SameNameGroupsScreen : Screen() {
                         }
                         outcome?.let { result ->
                             item(key = "outcome") {
-                                OutcomeRow(result, working, onUndo = undo@{ id ->
-                                    if (working) return@undo
-                                    working = true
-                                    model.undo(id) { undo ->
-                                        working = false
-                                        outcome = when (undo.result) {
-                                            GroupUndoResult.RESTORED -> null
-                                            GroupUndoResult.MEMBERSHIP_RESTORED -> result.copy(
-                                                undoError = undo.result,
-                                                incomplete = false,
-                                            )
-                                            GroupUndoResult.RECOVERY_CONFLICT -> result.copy(
-                                                undoId = null,
-                                                undoError = undo.result,
-                                                incomplete = false,
-                                            )
-                                            else -> result.copy(undoError = undo.result)
+                                OutcomeRow(
+                                    result,
+                                    working,
+                                    onUndo = undo@{ id ->
+                                        if (working) return@undo
+                                        working = true
+                                        model.undo(id) { undo ->
+                                            working = false
+                                            outcome = when (undo.result) {
+                                                GroupUndoResult.RESTORED -> null
+                                                GroupUndoResult.MEMBERSHIP_RESTORED -> result.copy(
+                                                    undoError = undo.result,
+                                                    incomplete = false,
+                                                )
+                                                GroupUndoResult.RECOVERY_CONFLICT -> result.copy(
+                                                    undoId = null,
+                                                    undoError = undo.result,
+                                                    incomplete = false,
+                                                )
+                                                else -> result.copy(undoError = undo.result)
+                                            }
                                         }
-                                    }
-                                }, onRetry = {
-                                    working = true
-                                    model.syncGroup(result.destinationId) { retry ->
-                                        working = false
-                                        outcome = result.copy(incomplete = retry.sharing != LinkGroupSharing.COMPLETE)
-                                    }
-                                })
+                                    },
+                                    onRetry = {
+                                        working = true
+                                        model.syncGroup(result.destinationId) { retry ->
+                                            working = false
+                                            outcome = result.copy(incomplete = retry.sharing != LinkGroupSharing.COMPLETE)
+                                        }
+                                    },
+                                )
                             }
                         }
                         if (plan.sets.isEmpty()) {
@@ -327,8 +332,11 @@ class SameNameGroupsScreen : Screen() {
                 if (error.membershipRestored) {
                     GroupUndoRecoveryNotice(error, onRetry = { result.undoId?.let(onUndo) }, enabled = !working)
                 } else {
-                    val message = if (error == GroupUndoResult.CONFLICT) KMR.strings.rated_manga_group_undo_conflict
-                    else KMR.strings.rated_manga_group_undo_failed
+                    val message = if (error == GroupUndoResult.CONFLICT) {
+                        KMR.strings.rated_manga_group_undo_conflict
+                    } else {
+                        KMR.strings.rated_manga_group_undo_failed
+                    }
                     Text(stringResource(message), color = MaterialTheme.colorScheme.error)
                 }
             }

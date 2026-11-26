@@ -82,8 +82,11 @@ class GroupTrackingLifecycle(
                 .toSet() + entry.previousLinks.values.filterNotNull().filter { it.groupId == id }
         }
         val expectedPrimaries = (groups + entry.touchedGroupIds).associateWith { id ->
-            if (id in entry.touchedGroupIds) entry.previousPrimaries[id]
-            else primaries.awaitByGroupId(id)?.let(GroupPrimarySnapshot::from)
+            if (id in entry.touchedGroupIds) {
+                entry.previousPrimaries[id]
+            } else {
+                primaries.awaitByGroupId(id)?.let(GroupPrimarySnapshot::from)
+            }
         }
         return GroupUndoRecovery(expectedMembers, expectedPrimaries)
     }

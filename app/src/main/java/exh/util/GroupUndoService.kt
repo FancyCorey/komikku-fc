@@ -4,12 +4,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
 import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlin.coroutines.coroutineContext
 
 // KMK v0.8.20 -->
 /**
@@ -71,8 +71,11 @@ class GroupUndoService(
             // Publish the new phase even if the screen goes away while the database commits.
             withContext(NonCancellable) {
                 restoreCrossSourceGroupState.await(linkUpserts, linkDeletes, primaryUpserts, primaryDeletes)
-                if (recovery == null) GroupUndoJournal.removeById(entry.id)
-                else GroupUndoJournal.markMembershipRestored(entryId, recovery)
+                if (recovery == null) {
+                    GroupUndoJournal.removeById(entry.id)
+                } else {
+                    GroupUndoJournal.markMembershipRestored(entryId, recovery)
+                }
             }
             GroupUndoOutcome(GroupUndoResult.RESTORED, entry.actionType)
         } catch (e: CancellationException) {

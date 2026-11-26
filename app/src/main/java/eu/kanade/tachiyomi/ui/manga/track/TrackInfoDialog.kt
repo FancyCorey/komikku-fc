@@ -582,10 +582,13 @@ data class TrackInfoDialogHomeScreen(
             runLocalTrackingAction {
                 val outcome = groupJoinAction.value.undo(notice.entryId)
                 mutableState.update {
-                    if (it.groupNotice?.entryId != notice.entryId) it
-                    else it.copy(
-                        groupNotice = if (outcome.result == exh.util.GroupUndoResult.RESTORED) null else notice.copy(undoResult = outcome.result),
-                    )
+                    if (it.groupNotice?.entryId != notice.entryId) {
+                        it
+                    } else {
+                        it.copy(
+                            groupNotice = if (outcome.result == exh.util.GroupUndoResult.RESTORED) null else notice.copy(undoResult = outcome.result),
+                        )
+                    }
                 }
             }
         }

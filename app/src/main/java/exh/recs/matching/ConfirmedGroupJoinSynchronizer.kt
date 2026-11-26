@@ -248,35 +248,37 @@ class ConfirmedGroupJoinSynchronizer(
             } && ok
 
             // Download missing chapter lists without holding the membership lock.
-            if (loadChapters) checkpoint(JoinStep.CHAPTERS) {
-                val needChapters = checked {
-                    allManga.filter { (it.source to it.url) in joinedKeys && chapterCount(it) == 0 }
-                }
-                if (needChapters.isNotEmpty()) {
-                    backgroundScope.launch {
-                        try {
-                            needChapters.forEach { manga ->
-                                try {
-                                    checked { fetchChapters(manga) }
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: MembershipChanged) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    logcat(LogPriority.WARN, e) { "KMK group: could not load the chapters of a new group member" }
+            if (loadChapters) {
+                checkpoint(JoinStep.CHAPTERS) {
+                    val needChapters = checked {
+                        allManga.filter { (it.source to it.url) in joinedKeys && chapterCount(it) == 0 }
+                    }
+                    if (needChapters.isNotEmpty()) {
+                        backgroundScope.launch {
+                            try {
+                                needChapters.forEach { manga ->
+                                    try {
+                                        checked { fetchChapters(manga) }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: MembershipChanged) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        logcat(LogPriority.WARN, e) { "KMK group: could not load the chapters of a new group member" }
+                                    }
                                 }
+                                replay(allManga)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: MembershipChanged) {
+                                // The saved join no longer owns this replay.
+                            } catch (e: Exception) {
+                                logcat(LogPriority.WARN, e) { "KMK group: could not apply progress after loading chapters" }
                             }
-                            replay(allManga)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: MembershipChanged) {
-                            // The saved join no longer owns this replay.
-                        } catch (e: Exception) {
-                            logcat(LogPriority.WARN, e) { "KMK group: could not apply progress after loading chapters" }
                         }
                     }
+                    true
                 }
-                true
             }
             checked { Unit }
         } catch (_: MembershipChanged) {

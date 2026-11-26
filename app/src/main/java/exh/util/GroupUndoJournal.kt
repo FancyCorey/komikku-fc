@@ -86,7 +86,12 @@ internal class GroupUndoRecovery(
 }
 
 enum class GroupUndoResult {
-    RESTORED, CONFLICT, FAILED, MEMBERSHIP_RESTORED, RECOVERY_CONFLICT;
+    RESTORED,
+    CONFLICT,
+    FAILED,
+    MEMBERSHIP_RESTORED,
+    RECOVERY_CONFLICT,
+    ;
 
     val membershipRestored: Boolean
         get() = this == RESTORED || this == MEMBERSHIP_RESTORED || this == RECOVERY_CONFLICT
