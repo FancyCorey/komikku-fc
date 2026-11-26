@@ -233,7 +233,7 @@
     <string name="sponsor_original_developer">Sponsor the original developer</string>
     <!-- KMK v0.8.25 For You: arrange the sources on the page -->
     <string name="rec_arrange_sources">Arrange sources</string>
-    <string name="rec_arrange_sources_hint">Drag sources to change their order. Done refreshes For You if the order changed.</string>
+    <string name="rec_arrange_sources_hint">Drag to reorder or turn sources on or off. Done and Back refresh For You after a change.</string>
     <string name="rec_arrange_sources_done">Done</string>
     <!-- KMK v0.8.25 Source evaluation: two pages and what each check is for -->
     <string name="source_evaluation_page_check">Check sources</string>
