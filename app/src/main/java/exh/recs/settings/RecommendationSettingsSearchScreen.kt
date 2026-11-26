@@ -202,7 +202,8 @@ private fun RecommendationSettingsSearchResult(
                         // rather than a duplicate-looking one.
                         val subtitle = when {
                             !entry.available -> stringResource(KMR.strings.rec_settings_search_unavailable, entry.category)
-                            entry.anchor != null -> stringResource(KMR.strings.rec_settings_search_control_subtitle, entry.category, entry.summary)
+                            entry.anchor != null || entry.showCategoryWithSummary ->
+                                stringResource(KMR.strings.rec_settings_search_control_subtitle, entry.category, entry.summary)
                             entry.summary.isNotBlank() && entry.summary != entry.title && entry.summary != entry.category -> entry.summary
                             else -> null
                         }
@@ -247,6 +248,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
     val evaluation = stringResource(KMR.strings.rec_hub_find_sources)
     val discovery = stringResource(KMR.strings.rec_hub_find_sources)
     val diagnostics = stringResource(KMR.strings.rec_settings_search_category_more)
+    val linkedVersions = stringResource(RecommendationDiagnosticsSection.LINKED_VERSIONS.titleRes)
 
     return listOf(
         // KMK v0.8.9: category-level fallback entries -- unchanged.
@@ -618,14 +620,15 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "automatic_rated_group_primary"),
             anchor = "automatic_rated_group_primary",
         ),
-        RecommendationSettingsSearchIndex.Entry(
-            key = "identity_review",
+        RecommendationSettingsSearchIndex.manageLinkGroups(
+            title = stringResource(KMR.strings.link_group_management_title),
+            summary = androidStringResource(R.string.kmk_linked_versions_groups_summary),
+            category = linkedVersions,
+        ),
+        RecommendationSettingsSearchIndex.identityReview(
             title = stringResource(KMR.strings.identity_review_title),
             summary = stringResource(KMR.strings.identity_review_summary),
-            category = diagnostics,
-            synonyms = listOf("same manga decisions", "confirmed versions", "rejected versions"),
-            destination = exh.recs.matching.CrossSourceIdentityReviewScreen(),
-            anchor = null,
+            category = linkedVersions,
         ),
         RecommendationSettingsSearchIndex.Entry(
             key = "best_version_sample_size",

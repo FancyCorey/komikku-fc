@@ -1,6 +1,9 @@
 package exh.recs.settings
 
 import cafe.adriel.voyager.core.screen.Screen
+import exh.recs.links.LinkGroupManagementScreen
+import exh.recs.matching.CrossSourceIdentityReviewScreen
+import java.text.Normalizer
 import java.util.Locale
 
 // KMK v0.8.9 -->
@@ -57,9 +60,30 @@ object RecommendationSettingsSearchIndex {
         // unique per entry, so entries only dedupe when explicitly given the same dedupeKey --
         // legitimately different controls sharing a word (e.g. "source") are never collapsed.
         val dedupeKey: String? = null,
+        val showCategoryWithSummary: Boolean = false,
     ) {
         val effectiveDedupeKey: String get() = dedupeKey ?: key
     }
+
+    internal fun manageLinkGroups(title: String, summary: String, category: String): Entry = Entry(
+        key = "manage_link_groups",
+        title = title,
+        summary = summary,
+        category = category,
+        synonyms = listOf("group", "group manga", "ungroup", "manga groups", "link manga", "unlink manga", "same-name groups", "merge groups"),
+        destination = LinkGroupManagementScreen(),
+        showCategoryWithSummary = true,
+    )
+
+    internal fun identityReview(title: String, summary: String, category: String): Entry = Entry(
+        key = "identity_review",
+        title = title,
+        summary = summary,
+        category = category,
+        synonyms = listOf("same manga decisions", "confirmed versions", "rejected versions"),
+        destination = CrossSourceIdentityReviewScreen(),
+        showCategoryWithSummary = true,
+    )
 
     /**
      * Case-insensitive, punctuation/whitespace-normalized search over [entries]. Read-only — never
@@ -96,11 +120,12 @@ object RecommendationSettingsSearchIndex {
         }
     }
 
-    /** Lowercase, replace punctuation with spaces, and collapse whitespace so "Source-Priority", "source priority", and "SOURCE  PRIORITY" all match identically. */
-    fun normalize(s: String): String = s
-        .lowercase(Locale.ROOT)
-        .replace(Regex("[^a-z0-9 ]"), " ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
+    private val searchToken = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}]*")
+
+    /** Keep letters, numbers and their combining marks. Punctuation and whitespace separate words. */
+    fun normalize(s: String): String {
+        val normalized = Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFC)
+        return searchToken.findAll(normalized).joinToString(" ") { it.value }
+    }
 }
 // KMK <--

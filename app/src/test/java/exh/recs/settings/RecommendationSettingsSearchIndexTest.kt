@@ -2,17 +2,18 @@ package exh.recs.settings
 
 import androidx.compose.runtime.Composable
 import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.core.screen.ScreenKey
-import cafe.adriel.voyager.core.screen.uniqueScreenKey
+import exh.recs.links.LinkGroupManagementScreen
+import exh.recs.matching.CrossSourceIdentityReviewScreen
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.File
 
 // KMK v0.8.9 -->
 class RecommendationSettingsSearchIndexTest {
 
     private class FakeScreen(val id: String) : Screen {
-        override val key: ScreenKey = uniqueScreenKey
+        override val key = id
 
         @Composable
         override fun Content() {}
@@ -57,6 +58,73 @@ class RecommendationSettingsSearchIndexTest {
     fun `search normalizes punctuation and whitespace in the query too`() {
         val entries = listOf(entry("a", "Source Priority"))
         assertEquals(1, RecommendationSettingsSearchIndex.search(entries, "  source-priority!! ").size)
+    }
+
+    @Test
+    fun `search matches non-Latin letters numbers and attached marks`() {
+        val entries = listOf(
+            entry("ja", "リンク済みの漫画"),
+            entry("hi", "मंगा १२"),
+            entry("fr", "Réglages"),
+        )
+        fun keys(query: String) = RecommendationSettingsSearchIndex.search(entries, query).map { it.key }
+
+        assertEquals(listOf("ja"), keys("漫画"))
+        assertEquals(listOf("hi"), keys("मंगा-१२"))
+        assertEquals(listOf("fr"), keys("RE\u0301GLAGES"))
+        assertTrue(keys("。、! \u0301 「」").isEmpty())
+    }
+
+    @Test
+    fun `linked manga group and same name queries open the real group management destination`() {
+        val group = RecommendationSettingsSearchIndex.manageLinkGroups(
+            title = "Manage linked manga versions",
+            summary = "View saved groups and manage their members.",
+            category = "Linked versions and ratings",
+        )
+        val review = RecommendationSettingsSearchIndex.identityReview(
+            title = "Review same-manga matches",
+            summary = "Review which versions from different sources are treated as the same manga.",
+            category = "Linked versions and ratings",
+        )
+        val preview = entry(
+            "group_preview_budget",
+            "Results shown first per source",
+            synonyms = listOf("group recommendations", "group preview budget", "group preview"),
+        )
+        val entries = listOf(preview, review, group)
+        for (query in listOf("linked manga", "group", "ungroup", "same-name", "merge groups", "unlink manga")) {
+            val result = RecommendationSettingsSearchIndex.search(entries, query)
+            assertEquals(group, result.firstOrNull(), query)
+            assertEquals(1, result.count { it.key == group.key }, query)
+        }
+        assertTrue(group.destination is LinkGroupManagementScreen)
+        assertTrue(group.showCategoryWithSummary)
+        assertEquals(null, group.anchor)
+
+        val identityResults = RecommendationSettingsSearchIndex.search(entries, "same-manga matches")
+        assertEquals(listOf(review), identityResults)
+        assertTrue(review.destination is CrossSourceIdentityReviewScreen)
+        assertTrue(review.showCategoryWithSummary)
+        assertEquals(null, review.anchor)
+        assertEquals(listOf(preview), RecommendationSettingsSearchIndex.search(entries, "group preview"))
+    }
+
+    @Test
+    fun `native search uses the linked versions category and real action strings for direct results`() {
+        val source = File("src/main/java/exh/recs/settings/RecommendationSettingsSearchScreen.kt").readText()
+        assertTrue(source.contains("stringResource(RecommendationDiagnosticsSection.LINKED_VERSIONS.titleRes)"))
+        val managementEntry = source.substringAfter("RecommendationSettingsSearchIndex.manageLinkGroups(")
+            .substringBefore("RecommendationSettingsSearchIndex.identityReview(")
+        assertTrue(managementEntry.contains("title = stringResource(KMR.strings.link_group_management_title)"))
+        assertTrue(managementEntry.contains("summary = androidStringResource(R.string.kmk_linked_versions_groups_summary)"))
+        assertTrue(managementEntry.contains("category = linkedVersions"))
+        val reviewEntry = source.substringAfter("RecommendationSettingsSearchIndex.identityReview(")
+            .substringBefore("RecommendationSettingsSearchIndex.Entry(")
+        assertTrue(reviewEntry.contains("title = stringResource(KMR.strings.identity_review_title)"))
+        assertTrue(reviewEntry.contains("summary = stringResource(KMR.strings.identity_review_summary)"))
+        assertTrue(reviewEntry.contains("category = linkedVersions"))
+        assertTrue(source.contains("navigator.push(entry.destination)"))
     }
 
     // --- title, summary, category, synonym matching ---
