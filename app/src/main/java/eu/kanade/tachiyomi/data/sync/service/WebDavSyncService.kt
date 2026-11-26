@@ -14,6 +14,7 @@ import exh.log.xLogW
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
+import okhttp3.Call
 import okhttp3.ConnectionPool
 import okhttp3.Credentials
 import okhttp3.Headers
@@ -34,6 +35,7 @@ class WebDavSyncService(
     syncPreferences: SyncPreferences,
     private val notifier: SyncNotifier,
     private val protoBuf: ProtoBuf = Injekt.get(),
+    private val client: Call.Factory = defaultClient(),
 ) : SyncService(context, json, syncPreferences) {
 
     private class WebDavException(message: String?) : Exception(message)
@@ -49,13 +51,15 @@ class WebDavSyncService(
         return if (folder.isNotEmpty()) "$cleanBase/$folder/$fileName" else "$cleanBase/$fileName"
     }
 
-    private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+    private companion object {
+        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
             .build()
+
+        val strongEtag = Regex("\"[!#-~\u0080-\u00ff]*\"")
     }
 
     private fun validateSettings(): Boolean {
@@ -104,11 +108,22 @@ class WebDavSyncService(
         if (!validateSettings()) return null
         try {
             ensureFolderExists()
-            return transfer(syncData, tasteProfile, pullSyncData()) { upload, etag ->
-                pushSyncData(upload, etag.orEmpty())
+            val remote = pullSyncData()
+            val etag = if (remote == null) {
+                null
+            } else {
+                remote.revision?.takeIf { strongEtag.matches(it) }
+                    ?: throw WebDavException("WebDAV did not provide a strong ETag for the existing backup.")
+            }
+            return transfer(syncData, tasteProfile, remote) { upload, _ ->
+                pushSyncData(upload, etag)
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: WebDavException) {
+            xLogE("WebDAV sync request failed")
+            notifier.showSyncError(e.message ?: context.getString(eu.kanade.tachiyomi.R.string.sync_error))
+            return null
         } catch (e: Exception) {
             xLogE("WebDAV sync failed")
             notifier.showSyncError(context.getString(eu.kanade.tachiyomi.R.string.sync_error))
@@ -127,13 +142,17 @@ class WebDavSyncService(
             decode = { SyncBackupPolicy.decodeRemote(protoBuf, it) },
         )
 
-    private suspend fun pushSyncData(syncData: SyncData, etag: String) {
+    private suspend fun pushSyncData(syncData: SyncData, etag: String?) {
         val backup = checkNotNull(syncData.backup)
         val bytes = protoBuf.encodeToByteArray(Backup.serializer(), backup)
         if (bytes.isEmpty()) throw IllegalStateException(context.stringResource(MR.strings.empty_backup_error))
         val body = bytes.toRequestBody("application/octet-stream".toMediaType())
         val headers = Headers.Builder().add("Authorization", credentials)
-        if (etag.isNotEmpty()) headers.add("If-Match", etag)
+        if (etag == null) {
+            headers.add("If-None-Match", "*")
+        } else {
+            headers.add("If-Match", etag)
+        }
         client.newCall(PUT(buildWebDavFileUrl(), headers.build(), body)).await().use { response ->
             when {
                 response.isSuccessful -> {
@@ -142,7 +161,7 @@ class WebDavSyncService(
                 }
                 response.code == HttpStatus.SC_PRECONDITION_FAILED -> {
                     xLogW("WebDAV sync file changed before upload")
-                    throw WebDavException("Sync conflict detected")
+                    throw WebDavException("The WebDAV backup changed. Sync again to read the current backup.")
                 }
                 else -> throw WebDavException("Failed to upload WebDAV sync data (HTTP ${response.code})")
             }

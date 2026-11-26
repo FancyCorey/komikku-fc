@@ -18,6 +18,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
 import logcat.logcat
+import okhttp3.Call
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -35,11 +36,12 @@ class SyncYomiSyncService(
     private val notifier: SyncNotifier,
 
     private val protoBuf: ProtoBuf = Injekt.get(),
+    private val client: Call.Factory = defaultClient,
 ) : SyncService(context, json, syncPreferences) {
 
     // KMK -->
     companion object {
-        private val client by lazy { OkHttpClient() }
+        private val defaultClient by lazy { OkHttpClient() }
     }
     // KMK <--
 
@@ -66,8 +68,15 @@ class SyncYomiSyncService(
         reportSyncEvent(SyncEventStatus.SYNC_STARTED)
 
         try {
-            val result = transfer(syncData, tasteProfile, pullSyncData()) { upload, etag ->
-                if (!pushSyncData(upload, etag.orEmpty())) throw SyncYomiException("Failed to push sync data")
+            val remote = pullSyncData()
+            if (remote == null) {
+                // SyncYomi v1 only enforces If-Match against an existing ETag on PUT.
+                notifier.showSyncError("SyncYomi needs an existing backup before this device can sync safely.")
+                reportSyncEvent(SyncEventStatus.SYNC_FAILED)
+                return null
+            }
+            val result = transfer(syncData, tasteProfile, remote) { upload, etag ->
+                if (!pushSyncData(upload, checkNotNull(etag))) throw SyncYomiException("Failed to push sync data")
             }
             reportSyncEvent(SyncEventStatus.SYNC_SUCCESS)
             return result
@@ -77,8 +86,13 @@ class SyncYomiSyncService(
                 throw e
             }
             logcat(LogPriority.ERROR) { "SyncYomi sync failed" }
-            notifier.showSyncError(context.getString(eu.kanade.tachiyomi.R.string.sync_error))
-            reportSyncEvent(SyncEventStatus.SYNC_ERROR, null)
+            if (e is SyncYomiException) {
+                notifier.showSyncError(e.message)
+                reportSyncEvent(SyncEventStatus.SYNC_FAILED)
+            } else {
+                notifier.showSyncError(context.getString(eu.kanade.tachiyomi.R.string.sync_error))
+                reportSyncEvent(SyncEventStatus.SYNC_ERROR, null)
+            }
             return null
         }
     }
@@ -94,7 +108,7 @@ class SyncYomiSyncService(
                 client.newCall(GET("$host/api/sync/content", headers.build())).await()
             },
             decode = { SyncBackupPolicy.decodeRemote(protoBuf, it) },
-        )?.also { if (it.revision.isNullOrEmpty()) throw SyncYomiException("Missing ETag") }
+        )?.also { if (it.revision.isNullOrBlank()) throw SyncYomiException("Missing ETag") }
     }
 
     /**
@@ -108,9 +122,7 @@ class SyncYomiSyncService(
         val uploadUrl = "$host/api/sync/content"
 
         val headersBuilder = Headers.Builder().add("X-API-Token", apiKey)
-        if (eTag.isNotEmpty()) {
-            headersBuilder.add("If-Match", eTag)
-        }
+        headersBuilder.add("If-Match", eTag)
         val headers = headersBuilder.build()
 
         val byteArray = protoBuf.encodeToByteArray(Backup.serializer(), backup)
@@ -138,7 +150,7 @@ class SyncYomiSyncService(
                 } else if (response.code == HttpStatus.SC_PRECONDITION_FAILED) {
                     // other clients updated remote data, will try next time
                     logcat(LogPriority.DEBUG) { "SyncYomi sync failed with 412" }
-                    return false
+                    throw SyncYomiException("The SyncYomi backup changed. Sync again to read the current backup.")
                 } else {
                     response.body.string()
                     notifier.showSyncError(context.getString(eu.kanade.tachiyomi.R.string.sync_error))
