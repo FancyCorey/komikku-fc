@@ -1513,6 +1513,9 @@
     <!-- KMK v0.8.20 --> <string name="rated_manga_group_undo_restored">Grouping restored</string>
     <!-- KMK v0.8.20 --> <string name="rated_manga_group_undo_conflict">Could not undo -- the grouping changed since this action</string>
     <!-- KMK v0.8.20 --> <string name="rated_manga_group_undo_failed">Could not undo this action</string>
+    <!-- KMK v0.9.0 --> <string name="group_undo_recovery_pending">Some same-manga confirmations or shared ratings and progress still need updating.</string>
+    <!-- KMK v0.9.0 --> <string name="group_undo_recovery_retry">Finish restoring groups</string>
+    <!-- KMK v0.9.0 --> <string name="group_undo_recovery_conflict">Follow-up stopped. Later group or confirmation edits were kept.</string>
     <!-- KMK -->
     <!-- KMK --> <string name="rated_manga_confirm_cancel">Cancel</string>
     <!-- KMK --> <string name="rated_manga_confirm_confirm">Confirm</string>

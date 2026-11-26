@@ -131,9 +131,36 @@ class ActionHistoryScreen : Screen() {
                     GroupUndoResult.RESTORED -> context.contextStringResource(KMR.strings.rated_manga_group_undo_restored)
                     GroupUndoResult.CONFLICT -> context.contextStringResource(KMR.strings.rated_manga_group_undo_conflict)
                     GroupUndoResult.FAILED -> context.contextStringResource(KMR.strings.rated_manga_group_undo_failed)
+                    GroupUndoResult.MEMBERSHIP_RESTORED -> return
+                    GroupUndoResult.RECOVERY_CONFLICT -> context.contextStringResource(KMR.strings.rated_manga_group_undo_restored) +
+                        "\n" + context.contextStringResource(KMR.strings.group_undo_recovery_conflict)
                 }
             }
             scope.launch { snackbarHostState.showSnackbar(message) }
+        }
+
+        var undoInFlight by remember { mutableStateOf(false) }
+
+        fun executeUndo(row: ActionHistoryEntryDescriptor) {
+            if (undoInFlight) return
+            undoInFlight = true
+            scope.launch {
+                try {
+                    when (val result = commandController.executeUndo(row)) {
+                        is ActionHistoryCommandResult.UndoCompleted -> {
+                            rows = result.rows
+                            showUndoOutcome(result.outcome)
+                        }
+                        is ActionHistoryCommandResult.Failed -> {
+                            rows = result.rows
+                            snackbarHostState.showSnackbar(context.contextStringResource(KMR.strings.eval_undo_followup_failed))
+                        }
+                        else -> rows = result.rows
+                    }
+                } finally {
+                    undoInFlight = false
+                }
+            }
         }
 
         // KMK Confirmed Blocker Remediation Corrective Completion Plan V2 2026-07-29: distinct from
@@ -244,33 +271,21 @@ class ActionHistoryScreen : Screen() {
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                if (row.isGroupUndoRecovery) {
+                                    exh.recs.links.GroupUndoRecoveryNotice(
+                                        GroupUndoResult.MEMBERSHIP_RESTORED,
+                                        onRetry = { executeUndo(row) },
+                                        enabled = !undoInFlight,
+                                    )
+                                }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 val undo = row.undo
                                 val followUp = row.followUp
                                 when {
+                                    row.isGroupUndoRecovery -> Unit
                                     undo != null -> {
-                                        TextButton(
-                                            onClick = {
-                                                scope.launch {
-                                                    when (val result = commandController.executeUndo(row)) {
-                                                        is ActionHistoryCommandResult.UndoCompleted -> {
-                                                            rows = result.rows
-                                                            showUndoOutcome(result.outcome)
-                                                        }
-                                                        is ActionHistoryCommandResult.Failed -> {
-                                                            rows = result.rows
-                                                            snackbarHostState.showSnackbar(
-                                                                context.contextStringResource(KMR.strings.eval_undo_followup_failed),
-                                                            )
-                                                        }
-                                                        else -> {
-                                                            rows = result.rows
-                                                        }
-                                                    }
-                                                }
-                                            },
-                                        ) {
+                                        TextButton(onClick = { executeUndo(row) }, enabled = !undoInFlight) {
                                             Text(stringResource(KMR.strings.eval_undo_action))
                                         }
                                     }

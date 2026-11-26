@@ -9,7 +9,7 @@ import exh.util.GroupJournalActionType
 import exh.util.GroupJournalEntry
 import exh.util.GroupLinkSnapshot
 import exh.util.GroupUndoJournal
-import exh.util.GroupUndoResult
+import exh.util.GroupUndoOutcome
 import exh.util.GroupUndoService
 import exh.util.RatedLinkKey
 import kotlinx.coroutines.CancellationException
@@ -273,6 +273,14 @@ class GroupJoinAction(
     private val undoService: Lazy<GroupUndoService> = lazy { GroupUndoService() },
     private val confirmations: Lazy<GroupJoinConfirmations> = lazy { GroupJoinConfirmations() },
     private val now: () -> Long = System::currentTimeMillis,
+    private val undoLifecycle: Lazy<exh.recs.matching.GroupTrackingLifecycle> = lazy {
+        exh.recs.matching.GroupTrackingLifecycle(
+            links = getCrossSourceMangaLinks,
+            synchronizer = synchronizer,
+            repository = lazy { localTrackerRepository },
+            clock = now,
+        )
+    },
 ) {
     suspend fun add(manga: Manga, groupId: String): GroupJoinResult {
         val saved = save(manga, groupId)
@@ -340,22 +348,7 @@ class GroupJoinAction(
             members.map { CrossSourceRecordKey(it.source, it.url) },
         ).isNotEmpty()
 
-    suspend fun undo(entryId: String, manga: Manga): Boolean {
-        val outcome = undoService.value.undo(entryId)
-        if (outcome.result != GroupUndoResult.RESTORED) return false
-        try {
-            confirmations.value.reverseForAction(entryId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-        }
-        try {
-            localTrackerRepository.separateSources(setOf(manga.source to manga.url), now())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-        }
-        return true
-    }
+    suspend fun undo(entryId: String): GroupUndoOutcome =
+        undoLifecycle.value.undo(entryId, undoService.value, confirmations.value)
 }
 // KMK <--

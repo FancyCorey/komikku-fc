@@ -75,7 +75,22 @@ data class GroupJournalEntry(
     }
 }
 
-enum class GroupUndoResult { RESTORED, CONFLICT, FAILED }
+/** Exact rows expected after the membership transaction. Progress is kept only in this journal. */
+internal class GroupUndoRecovery(
+    val members: Map<String, Set<GroupLinkSnapshot>>,
+    val primaries: Map<String, GroupPrimarySnapshot?>,
+) {
+    internal var confirmationsReversed = false
+    internal var confirmationsRestored = false
+    internal val sharing = mutableMapOf<String, exh.recs.matching.ConfirmedGroupJoinSynchronizer.JoinProgress>()
+}
+
+enum class GroupUndoResult {
+    RESTORED, CONFLICT, FAILED, MEMBERSHIP_RESTORED, RECOVERY_CONFLICT;
+
+    val membershipRestored: Boolean
+        get() = this == RESTORED || this == MEMBERSHIP_RESTORED || this == RECOVERY_CONFLICT
+}
 
 data class GroupUndoOutcome(val result: GroupUndoResult, val actionType: GroupJournalActionType? = null)
 
@@ -90,14 +105,14 @@ object GroupUndoJournal {
 
     private val lock = Any()
     private val entries = ArrayDeque<GroupJournalEntry>()
+    private val recoveries = mutableMapOf<String, GroupUndoRecovery>()
 
     fun record(entry: GroupJournalEntry) {
-        synchronized(lock) {
+        val evicted = synchronized(lock) {
             entries.addLast(entry)
-            while (entries.size > MAX_ENTRIES) {
-                entries.removeFirst()
-            }
+            if (entries.size > MAX_ENTRIES) entries.removeFirst().id.also { recoveries.remove(it) } else null
         }
+        evicted?.let { exh.recs.matching.GroupJoinConfirmations.forgetClears(it) }
         ActionHistoryDiagnosticTrace.recordCommitted(
             rowKey = entry.id,
             family = "group",
@@ -112,12 +127,30 @@ object GroupUndoJournal {
     /** Most recent first. */
     fun snapshot(): List<GroupJournalEntry> = synchronized(lock) { entries.toList().asReversed() }
 
+    internal fun recoveryFor(id: String): GroupUndoRecovery? = synchronized(lock) { recoveries[id] }
+
+    internal fun markMembershipRestored(id: String, recovery: GroupUndoRecovery) {
+        synchronized(lock) {
+            if (entries.any { it.id == id }) recoveries[id] = recovery
+        }
+    }
+
     fun removeById(id: String) {
-        synchronized(lock) { entries.removeAll { it.id == id } }
+        synchronized(lock) {
+            entries.removeAll { it.id == id }
+            recoveries.remove(id)
+        }
+        exh.recs.matching.GroupJoinConfirmations.forgetClears(id)
     }
 
     fun clear() {
-        synchronized(lock) { entries.clear() }
+        val ids = synchronized(lock) {
+            val ids = entries.map { it.id }
+            entries.clear()
+            recoveries.clear()
+            ids
+        }
+        ids.forEach { exh.recs.matching.GroupJoinConfirmations.forgetClears(it) }
     }
 
     fun isEmpty(): Boolean = synchronized(lock) { entries.isEmpty() }

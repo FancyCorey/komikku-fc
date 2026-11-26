@@ -171,7 +171,11 @@ internal class TrackerSearchRequestGate {
 }
 
 // KMK v0.9.0
-internal data class GroupNotice(val groupLabel: String, val entryId: String)
+internal data class GroupNotice(
+    val groupLabel: String,
+    val entryId: String,
+    val undoResult: exh.util.GroupUndoResult? = null,
+)
 
 data class TrackInfoDialogHomeScreen(
     private val mangaId: Long,
@@ -209,7 +213,14 @@ data class TrackInfoDialogHomeScreen(
             // SY <--
             else {
                 // KMK v0.9.0
-                state.groupNotice?.let { notice -> exh.recs.links.GroupAddedNotice(notice.groupLabel, onUndo = screenModel::undoGroupAdd) }
+                state.groupNotice?.let { notice ->
+                    exh.recs.links.GroupAddedNotice(
+                        notice.groupLabel,
+                        notice.undoResult,
+                        enabled = !state.isLocalTrackingActionInProgress,
+                        onUndo = screenModel::undoGroupAdd,
+                    )
+                }
                 TrackInfoDialogHome(
                     entries = TrackerEntry.build(state.trackItems, state.localWork),
                     dateFormat = dateFormat,
@@ -568,10 +579,14 @@ data class TrackInfoDialogHomeScreen(
 
         fun undoGroupAdd() {
             val notice = state.value.groupNotice ?: return
-            mutableState.update { it.copy(groupNotice = null) }
             runLocalTrackingAction {
-                val manga = getMangaById.await(mangaId) ?: return@runLocalTrackingAction
-                groupJoinAction.value.undo(notice.entryId, manga)
+                val outcome = groupJoinAction.value.undo(notice.entryId)
+                mutableState.update {
+                    if (it.groupNotice?.entryId != notice.entryId) it
+                    else it.copy(
+                        groupNotice = if (outcome.result == exh.util.GroupUndoResult.RESTORED) null else notice.copy(undoResult = outcome.result),
+                    )
+                }
             }
         }
 

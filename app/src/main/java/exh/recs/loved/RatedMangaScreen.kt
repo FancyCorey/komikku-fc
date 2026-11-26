@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -352,6 +353,34 @@ internal fun RatedMangaCollectionContent(
     val groupUndoConflictMessage = stringResource(KMR.strings.rated_manga_group_undo_conflict)
     val groupUndoFailedMessage = stringResource(KMR.strings.rated_manga_group_undo_failed)
     val groupActionFailedMessage = stringResource(KMR.strings.link_group_management_operation_failed)
+    val groupUndoPendingMessage = stringResource(KMR.strings.group_undo_recovery_pending)
+    val groupUndoRecoveryConflictMessage = stringResource(KMR.strings.group_undo_recovery_conflict)
+    val retryGroupUndoLabel = stringResource(KMR.strings.group_undo_recovery_retry)
+
+    fun undoGroupAction(entryId: String) {
+        screenModel.undoLastGroupAction(entryId) { outcome ->
+            if (outcome.result.membershipRestored && incompleteSharing?.undoEntryId == entryId) {
+                incompleteSharing = null
+            }
+            scope.launch {
+                val undoResultMessage = when (outcome.result) {
+                    exh.util.GroupUndoResult.RESTORED -> groupUndoRestoredMessage
+                    exh.util.GroupUndoResult.CONFLICT -> groupUndoConflictMessage
+                    exh.util.GroupUndoResult.FAILED -> groupUndoFailedMessage
+                    exh.util.GroupUndoResult.MEMBERSHIP_RESTORED -> "$groupUndoRestoredMessage\n$groupUndoPendingMessage"
+                    exh.util.GroupUndoResult.RECOVERY_CONFLICT -> "$groupUndoRestoredMessage\n$groupUndoRecoveryConflictMessage"
+                }
+                val retry = outcome.result == exh.util.GroupUndoResult.MEMBERSHIP_RESTORED
+                val result = snackbarHostState.showSnackbar(
+                    message = undoResultMessage,
+                    actionLabel = retryGroupUndoLabel.takeIf { retry },
+                    withDismissAction = retry,
+                )
+                if (result == SnackbarResult.ActionPerformed && retry) undoGroupAction(entryId)
+            }
+        }
+    }
+
     fun showGroupActionResult(message: String, entryId: String?) {
         scope.launch {
             val result = snackbarHostState.showSnackbar(
@@ -360,19 +389,7 @@ internal fun RatedMangaCollectionContent(
                 withDismissAction = true,
             )
             if (result == SnackbarResult.ActionPerformed && entryId != null) {
-                screenModel.undoLastGroupAction(entryId) { outcome ->
-                    if (outcome.result == exh.util.GroupUndoResult.RESTORED && incompleteSharing?.undoEntryId == entryId) {
-                        incompleteSharing = null
-                    }
-                    scope.launch {
-                        val undoResultMessage = when (outcome.result) {
-                            exh.util.GroupUndoResult.RESTORED -> groupUndoRestoredMessage
-                            exh.util.GroupUndoResult.CONFLICT -> groupUndoConflictMessage
-                            exh.util.GroupUndoResult.FAILED -> groupUndoFailedMessage
-                        }
-                        snackbarHostState.showSnackbar(undoResultMessage)
-                    }
-                }
+                undoGroupAction(entryId)
             }
         }
     }
@@ -560,7 +577,11 @@ internal fun RatedMangaCollectionContent(
             // KMK v0.8.7: Undo for reversible bulk actions (plan section 3.4), reusing this repo's
             // existing Snackbar-with-action-label undo convention (see LibraryTab.kt's merge-undo
             // Snackbar for the precedent this mirrors) rather than inventing a new mechanism.
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    Snackbar(data, actionOnNewLine = data.visuals.actionLabel == retryGroupUndoLabel)
+                }
+            },
         ) { contentPadding ->
             when (val s = state) {
                 is LovedMangaScreenModel.State.Loading -> Box(

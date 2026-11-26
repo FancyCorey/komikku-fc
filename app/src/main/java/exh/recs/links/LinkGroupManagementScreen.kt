@@ -111,19 +111,24 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
             LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
                 item {
                     Column(Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
-                        undoId?.let { id ->
-                            TextButton(onClick = {
-                                if (model.pendingEdits.value == 0) {
-                                    model.undo(id) { outcome ->
-                                        undoId = null
-                                        sharingIncompleteGroup = null
-                                        operationFailed = false
-                                        undoResult = outcome.result
-                                    }
+                        val runUndo = {
+                            undoId?.takeIf { model.pendingEdits.value == 0 }?.let { id ->
+                                model.undo(id) { outcome ->
+                                    undoId = id.takeIf { outcome.result == GroupUndoResult.MEMBERSHIP_RESTORED }
+                                    sharingIncompleteGroup = null
+                                    operationFailed = false
+                                    undoResult = outcome.result
                                 }
-                            }) { Text(stringResource(KMR.strings.link_group_management_undo)) }
+                            }
+                            Unit
                         }
-                        undoResult?.let { result ->
+                        val recovery = undoResult?.takeIf { it.membershipRestored && it != GroupUndoResult.RESTORED }
+                        if (recovery != null) {
+                            GroupUndoRecoveryNotice(recovery, onRetry = runUndo, enabled = pendingEdits == 0)
+                        } else if (undoId != null) {
+                            TextButton(onClick = runUndo) { Text(stringResource(KMR.strings.link_group_management_undo)) }
+                        }
+                        undoResult?.takeIf { recovery == null }?.let { result ->
                             val message = when (result) {
                                 GroupUndoResult.RESTORED -> KMR.strings.rated_manga_group_undo_restored
                                 GroupUndoResult.CONFLICT -> KMR.strings.rated_manga_group_undo_conflict

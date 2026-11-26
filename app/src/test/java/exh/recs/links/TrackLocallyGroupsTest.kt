@@ -2,9 +2,7 @@ package exh.recs.links
 
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
 import exh.recs.matching.GroupJoinConfirmations
-import exh.util.GroupJournalActionType
 import exh.util.GroupUndoJournal
-import exh.util.GroupUndoOutcome
 import exh.util.GroupUndoResult
 import exh.util.GroupUndoService
 import io.mockk.coEvery
@@ -191,7 +189,6 @@ class TrackLocallyGroupsTest {
         val action: GroupJoinAction,
         val restore: RestoreCrossSourceGroupState,
         val synchronizer: ConfirmedGroupJoinSynchronizer,
-        val undo: GroupUndoService,
         val confirmations: GroupJoinConfirmations,
         val tracker: LocalTrackerRepository,
         val replaceMembers: (List<CrossSourceMangaLink>) -> Unit,
@@ -201,20 +198,33 @@ class TrackLocallyGroupsTest {
         var current = links
         val reader = mockk<GetCrossSourceMangaLinks>()
         coEvery { reader.awaitAll() } answers { current }
+        coEvery { reader.awaitBySourceUrl(any(), any()) } answers { current.singleOrNull { it.source == firstArg() && it.url == secondArg() } }
         coEvery { reader.awaitByGroupId(any()) } answers { current.filter { it.groupId == firstArg<String>() } }
         val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
         coEvery { restore.await(any(), any(), any(), any()) } answers {
-            current = current + firstArg<List<CrossSourceMangaLink>>()
+            val deletes = secondArg<List<Pair<Long, String>>>()
+            current = current.filterNot { (it.source to it.url) in deletes } + firstArg<List<CrossSourceMangaLink>>()
         }
         val tracker = mockk<LocalTrackerRepository>(relaxed = true)
         val synchronizer = mockk<ConfirmedGroupJoinSynchronizer>()
         coEvery { synchronizer.join(any(), any(), any()) } returns ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
-        val undo = mockk<GroupUndoService>()
-        coEvery { undo.undo(any()) } returns GroupUndoOutcome(GroupUndoResult.RESTORED, GroupJournalActionType.ADD_MEMBER)
+        val primaries = mockk<GetCrossSourceGroupPrimary>()
+        coEvery { primaries.awaitByGroupId(any()) } returns null
+        val undo = GroupUndoService(reader, primaries, restore)
+        val lifecycle = exh.recs.matching.GroupTrackingLifecycle(reader, primaries, lazy { synchronizer }, lazy { tracker }) { 42L }
         val confirmations = mockk<GroupJoinConfirmations>(relaxed = true)
         coEvery { confirmations.rejectedAmong(any(), any()) } returns emptyList()
-        val action = GroupJoinAction(reader, restore, tracker, lazy { synchronizer }, lazy { undo }, lazy { confirmations }) { 42L }
-        return JoinFixture(action, restore, synchronizer, undo, confirmations, tracker) { current = it }
+        val action = GroupJoinAction(
+            reader,
+            restore,
+            tracker,
+            lazy { synchronizer },
+            lazy { undo },
+            lazy { confirmations },
+            now = { 42L },
+            undoLifecycle = lazy { lifecycle },
+        )
+        return JoinFixture(action, restore, synchronizer, confirmations, tracker) { current = it }
     }
 
     @Test
@@ -300,9 +310,10 @@ class TrackLocallyGroupsTest {
     fun `undo takes back the link and what joining confirmed, and separates the tracking`() = runTest {
         val f = join(listOf(link("g1", 1L, "/a", "Hero")))
 
-        assertTrue(f.action.undo("entry", manga(9L, "/x", "Hero")))
+        val saved = f.action.save(manga(9L, "/x", "Hero"), "g1") as GroupJoinResult.Saved
+        assertEquals(GroupUndoResult.RESTORED, f.action.undo(saved.entryId).result)
 
-        coVerify { f.confirmations.reverseForAction("entry") }
+        coVerify { f.confirmations.reverseForAction(saved.entryId, requireComplete = true) }
         coVerify { f.tracker.separateSources(setOf(9L to "/x"), 42L) }
     }
 }

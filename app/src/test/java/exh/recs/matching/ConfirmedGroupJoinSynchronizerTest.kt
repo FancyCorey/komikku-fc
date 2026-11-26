@@ -105,6 +105,62 @@ class ConfirmedGroupJoinSynchronizerTest {
         assertEquals(0, replays)
     }
 
+    @Test
+    fun `undo sharing retries the unfinished step without confirming identities or fetching chapters`() = runTest {
+        stub()
+        coEvery { identity.hasRejectedPair(any()) } returns false
+        coEvery { identity.selectionCovers(rows, any()) } returns true
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("storage")
+        val model = synchronizer()
+        val progress = ConfirmedGroupJoinSynchronizer.JoinProgress()
+        val members = rows.map { it.source to it.url }
+
+        assertFalse(model.resumeUndo("g", members, progress) { true }.sharingComplete)
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } returns true
+        assertTrue(model.resumeUndo("g", members, progress) { true }.sharingComplete)
+
+        coVerify(exactly = 2) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+        coVerify(exactly = 1) { rating.applyGroupRatingToJoinedMember(rows, added) }
+        coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
+        assertEquals(listOf("replay"), order)
+    }
+
+    @Test
+    fun `undo sharing retry stops if a user has since rejected an identity`() = runTest {
+        stub()
+        coEvery { identity.hasRejectedPair(any()) } returns false
+        coEvery { identity.selectionCovers(rows, any()) } returns true
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("storage")
+        val model = synchronizer()
+        val progress = ConfirmedGroupJoinSynchronizer.JoinProgress()
+        val members = rows.map { it.source to it.url }
+
+        assertFalse(model.resumeUndo("g", members, progress) { true }.sharingComplete)
+        coEvery { identity.hasRejectedPair(any()) } returns true
+        assertTrue(model.resumeUndo("g", members, progress) { true }.membershipChanged)
+
+        coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+        coVerify(exactly = 1) { rating.applyGroupRatingToJoinedMember(rows, added) }
+        coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
+    }
+
+    @Test
+    fun `undo does not require sharing for a restored legacy group without confirmation`() = runTest {
+        stub()
+        coEvery { identity.hasRejectedPair(any()) } returns false
+        coEvery { identity.selectionCovers(rows, any()) } returns false
+
+        val result = synchronizer().resumeUndo(
+            "g",
+            rows.map { it.source to it.url },
+            ConfirmedGroupJoinSynchronizer.JoinProgress(),
+        ) { true }
+
+        assertTrue(result.sharingComplete)
+        coVerify(exactly = 0) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+        coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
+    }
+
     private fun stub() {
         coEvery { links.awaitByGroupId("g") } returns rows
         listOf(existing, added, addedToo).forEach { coEvery { getManga.await(it.url, it.source) } returns it }

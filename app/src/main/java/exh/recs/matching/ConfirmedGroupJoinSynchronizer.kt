@@ -81,6 +81,7 @@ class ConfirmedGroupJoinSynchronizer(
 
     internal class JoinProgress {
         private val completed = mutableSetOf<JoinStep>()
+        internal var undoSharingStarted = false
 
         suspend fun run(step: JoinStep, action: suspend () -> Boolean): Boolean {
             if (step in completed) return true
@@ -94,7 +95,35 @@ class ConfirmedGroupJoinSynchronizer(
         actionId: String,
         progress: JoinProgress,
         isCurrentLocked: suspend () -> Boolean,
-    ): JoinOutcome = synchronize(groupId, listOf(joined), actionId, true, progress, isCurrentLocked)
+    ): JoinOutcome = synchronize(groupId, listOf(joined), actionId, true, progress, isCurrentLocked = isCurrentLocked)
+
+    // KMK -->
+    internal suspend fun resumeUndo(
+        groupId: String,
+        members: List<Pair<Long, String>>,
+        progress: JoinProgress,
+        isCurrentLocked: suspend () -> Boolean,
+    ): JoinOutcome {
+        suspend fun authorized(): Boolean {
+            val links = getCrossSourceMangaLinks.awaitByGroupId(groupId)
+            val keys = links.map { it.recordKey() }
+            return !identityController.hasRejectedPair(keys) && identityController.selectionCovers(links, keys.take(1))
+        }
+        val blocked = GroupTrackingMembershipCoordinator.withMembershipLock {
+            when {
+                !isCurrentLocked() -> JoinOutcome(false, membershipChanged = true)
+                !authorized() -> JoinOutcome(!progress.undoSharingStarted, membershipChanged = progress.undoSharingStarted)
+                else -> {
+                    progress.undoSharingStarted = true
+                    null
+                }
+            }
+        }
+        return blocked ?: synchronize(groupId, members, null, false, progress, loadChapters = false) {
+            isCurrentLocked() && authorized()
+        }
+    }
+    // KMK <--
 
     private class MembershipChanged : Exception()
 
@@ -116,6 +145,7 @@ class ConfirmedGroupJoinSynchronizer(
         actionId: String?,
         confirmGroup: Boolean,
         progress: JoinProgress? = null,
+        loadChapters: Boolean = true,
         isCurrentLocked: (suspend () -> Boolean)? = null,
     ): JoinOutcome {
         if (joined.isEmpty()) return JoinOutcome(true)
@@ -170,7 +200,7 @@ class ConfirmedGroupJoinSynchronizer(
                 if (!keys.containsAll(receivers) || identityController.hasRejectedPair(keys) ||
                     !identityController.selectionCovers(members, receivers.take(1))
                 ) {
-                    return JoinOutcome(false)
+                    return JoinOutcome(false, membershipChanged = isCurrentLocked != null)
                 }
             }
             val anchorLink = members.firstOrNull { (it.source to it.url) !in joinedKeys }
@@ -218,7 +248,7 @@ class ConfirmedGroupJoinSynchronizer(
             } && ok
 
             // Download missing chapter lists without holding the membership lock.
-            checkpoint(JoinStep.CHAPTERS) {
+            if (loadChapters) checkpoint(JoinStep.CHAPTERS) {
                 val needChapters = checked {
                     allManga.filter { (it.source to it.url) in joinedKeys && chapterCount(it) == 0 }
                 }

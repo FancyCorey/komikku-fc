@@ -3,9 +3,12 @@ package exh.recs.matching
 import exh.util.CrossSourceIdentityUndoJournal
 import exh.util.FakePreferenceStore
 import exh.util.FakeTasteRepository
+import io.mockk.coEvery
+import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
@@ -91,6 +94,37 @@ class GroupJoinConfirmationsTest {
 
         assertTrue(confirmed(a, b), "put back as it was before the removal")
         assertTrue(rejected(a, c), "a rejection made after the removal is kept")
+    }
+
+    @Test
+    fun `retry restores only the original tombstone after a failed confirmation write`() = runTest {
+        val flakyReplace = mockk<ReplaceCrossSourceIdentityDecisions>()
+        var fail = false
+        coEvery { flakyReplace.await(any()) } coAnswers {
+            if (fail) error("identity write failed")
+            replace.await(firstArg())
+        }
+        val recoveringController = CrossSourceIdentityDecisionController(get, flakyReplace) { now++ }
+        val recovering = GroupJoinConfirmations(FakePreferenceStore(), get, recoveringController)
+        val joined = controller.confirmUnlessRejected(listOf(pair(a, b), pair(a, c)))
+        recovering.recordWritten(joined.written, "join")
+        recovering.reverseBetween(a, listOf(b, c), actionId = "retry-remove")
+
+        fail = true
+        assertThrows(IllegalStateException::class.java) {
+            kotlinx.coroutines.runBlocking { recovering.restoreClearedBy("retry-remove") }
+        }
+        assertTrue(!confirmed(a, b))
+
+        // A later manual confirm followed by Clear creates a different tombstone.
+        controller.mutate(pair(a, c), CrossSourceIdentityMutation.CONFIRM)
+        controller.mutate(pair(a, c), CrossSourceIdentityMutation.CLEAR)
+        val laterClear = get.await(pair(a, c))
+        fail = false
+        recovering.restoreClearedBy("retry-remove")
+
+        assertTrue(confirmed(a, b))
+        assertEquals(laterClear, get.await(pair(a, c)))
     }
 
     @Test

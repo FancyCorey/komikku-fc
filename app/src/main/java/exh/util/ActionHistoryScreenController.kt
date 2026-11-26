@@ -226,6 +226,11 @@ private fun traceResolutionForUndo(
             DiagnosticTraceOutcome.CONFLICT,
             1 to 0,
         )
+        GroupUndoResult.MEMBERSHIP_RESTORED, GroupUndoResult.RECOVERY_CONFLICT -> Triple(
+            DiagnosticTracePhase.FAILED,
+            DiagnosticTraceOutcome.PARTIAL,
+            1 to 1,
+        )
         GroupUndoResult.FAILED -> Triple(
             DiagnosticTracePhase.FAILED,
             DiagnosticTraceOutcome.FAILED,
