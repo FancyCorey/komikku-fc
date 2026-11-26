@@ -32,7 +32,7 @@ class DownloadEnqueueResultTest {
     @Test
     fun `partial feedback uses the count admitted across source batches`() {
         val context = mockk<Context> {
-            every { getString(R.string.kmk_enqueue_partial, 2, 3) } returns "Queued 2 of 3 chapters."
+            every { resources.getQuantityString(R.plurals.kmk_enqueue_partial, 3, 2, 3) } returns "Queued 2 of 3 chapters."
         }
         val admission = DownloadEnqueueResult(requested = 2, queued = 2) +
             DownloadEnqueueResult(requested = 1, unavailable = 1)

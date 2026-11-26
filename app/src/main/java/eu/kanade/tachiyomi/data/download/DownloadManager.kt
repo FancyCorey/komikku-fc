@@ -52,7 +52,7 @@ internal data class DownloadEnqueueResult(
         requested == 0 -> context.getString(emptySelectionMessage)
         queued == 0 && unavailable > 0 -> context.getString(R.string.kmk_enqueue_source_empty)
         queued == 0 -> context.getString(R.string.kmk_enqueue_duplicate_empty)
-        queued < requested -> context.getString(R.string.kmk_enqueue_partial, queued, requested)
+        queued < requested -> context.resources.getQuantityString(R.plurals.kmk_enqueue_partial, requested, queued, requested)
         else -> context.resources.getQuantityString(R.plurals.kmk_enqueue_success, queued, queued)
     }
 }
