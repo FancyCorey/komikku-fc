@@ -43,6 +43,7 @@ data class ActionHistoryEntryDescriptor(
     val contextMangaId: Long? = null,
     /** Internal lookup key for the developer-only trace; never rendered or exported. */
     val diagnosticKey: String? = null,
+    val isGroupUndoRecovery: Boolean = false,
 )
 
 /** Unifies every journal family's own undo-result shape into one small type for Snackbar text. */
@@ -172,7 +173,15 @@ private enum class JournalFamily : ActionHistorySource {
                     summary = { ctx -> groupJournalEntrySummary(ctx, entry) },
                     evaluationModeSummary = { ctx -> groupJournalEntrySummary(ctx, entry) },
                     diagnosticKey = entry.id,
-                    undo = { ActionHistoryUndoResult.Simple(GroupUndoService().undo(entry.id).result) },
+                    isGroupUndoRecovery = GroupUndoJournal.recoveryFor(entry.id) != null,
+                    undo = {
+                        val outcome = exh.recs.matching.GroupTrackingLifecycle().undo(
+                            entry.id,
+                            GroupUndoService(),
+                            exh.recs.matching.GroupJoinConfirmations(),
+                        )
+                        ActionHistoryUndoResult.Simple(outcome.result)
+                    },
                 )
             }
 

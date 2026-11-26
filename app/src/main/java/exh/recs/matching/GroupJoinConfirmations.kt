@@ -74,8 +74,11 @@ class GroupJoinConfirmations(
             val written = decisions.filter(CrossSourceIdentityDecisionPolicy::isAuthoritativeConfirmation).map {
                 Record(it.pair.left.source, it.pair.left.url, it.pair.right.source, it.pair.right.url, it.updatedAt, actionId)
             }
-            val pairs = written.map { it.pair }.toSet()
-            save(records().filterNot { it.pair in pairs } + written)
+            val current = records()
+            val existingByPair = current.associateBy { it.pair }
+            val applicable = written.filter { record -> (existingByPair[record.pair]?.updatedAt ?: Long.MIN_VALUE) <= record.updatedAt }
+            val pairs = applicable.mapTo(mutableSetOf()) { it.pair }
+            save(current.filterNot { it.pair in pairs } + applicable)
         }
     }
 
@@ -93,8 +96,8 @@ class GroupJoinConfirmations(
         }
 
     /** Undo of a join: takes back what that action confirmed. */
-    suspend fun reverseForAction(actionId: String): List<CrossSourceIdentityPair> =
-        reverse { it.actionId == actionId }
+    suspend fun reverseForAction(actionId: String, requireComplete: Boolean = false): List<CrossSourceIdentityPair> =
+        reverse(requireComplete = requireComplete) { it.actionId == actionId }
 
     /**
      * A title left a group (Remove, Move, Ungroup all): takes back the confirmations grouping made between it and its former group.
@@ -106,28 +109,33 @@ class GroupJoinConfirmations(
         actionId: String?,
     ): List<CrossSourceIdentityPair> {
         val peers = formerPeers.toSet() - member
-        val cleared = reverse { record ->
+        return reverse(onCleared = { cleared ->
+            if (actionId != null) synchronized(lock) { clearedByAction.getOrPut(actionId) { mutableListOf() } += cleared }
+        }) { record ->
             val pair = record.pair
             (pair.left == member && pair.right in peers) || (pair.right == member && pair.left in peers)
         }
-        if (actionId != null && cleared.isNotEmpty()) synchronized(lock) { clearedByAction.getOrPut(actionId) { mutableListOf() } += cleared }
-        return cleared
     }
 
     /** Undo of a removal: confirms again what that removal took back, unless the user decided something since. */
     suspend fun restoreClearedBy(actionId: String) {
-        val cleared = synchronized(lock) { clearedByAction.remove(actionId) }.orEmpty()
+        val cleared = synchronized(lock) { clearedByAction[actionId]?.toList() }.orEmpty()
         if (cleared.isEmpty()) return
-        val outcome = controller.confirmUnlessRejected(
-            cleared.filter { pair ->
-                val current = getDecisions.await(pair)
-                current == null || current.deletedAt != null
-            },
-        )
-        recordWritten(outcome.written, actionId)
+        controller.restoreGroupingClears(cleared) { written ->
+            synchronized(lock) {
+                if (actionId in clearedByAction) restoredByAction.getOrPut(actionId) { mutableListOf() } += written
+            }
+        }
+        val restored = synchronized(lock) { restoredByAction[actionId]?.toList() }.orEmpty()
+        recordWritten(restored.filter { getDecisions.await(it.pair) == it }, actionId)
+        forgetClears(actionId)
     }
 
-    private suspend fun reverse(matches: (Record) -> Boolean): List<CrossSourceIdentityPair> {
+    private suspend fun reverse(
+        requireComplete: Boolean = false,
+        onCleared: (List<CrossSourceIdentityDecision>) -> Unit = {},
+        matches: (Record) -> Boolean,
+    ): List<CrossSourceIdentityPair> {
         val candidates = synchronized(lock) { records().filter(matches) }
         if (candidates.isEmpty()) return emptyList()
         val stillOurs = candidates.mapNotNull { record ->
@@ -139,13 +147,14 @@ class GroupJoinConfirmations(
             emptyList()
         } else {
             val result = try {
-                controller.clearExpected(stillOurs)
+                controller.clearExpected(stillOurs, onCleared)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logcat(LogPriority.WARN, e) { "KMK group: could not take back a grouping confirmation" }
                 CrossSourceIdentityMutationResult.FAILED
             }
+            if (requireComplete) check(result == CrossSourceIdentityMutationResult.APPLIED)
             if (result == CrossSourceIdentityMutationResult.APPLIED) stillOurs.map { it.pair } else emptyList()
         }
         // A record whose confirmation the user changed since is no longer grouping's; a failed clear keeps its record to retry later.
@@ -157,6 +166,13 @@ class GroupJoinConfirmations(
     }
 
     companion object {
+        internal fun forgetClears(actionId: String) {
+            synchronized(lock) {
+                clearedByAction.remove(actionId)
+                restoredByAction.remove(actionId)
+            }
+        }
+
         const val LEGACY_PREFERENCE_KEY = "kmk_group_join_confirmations"
         val PREFERENCE_KEY = Preference.appStateKey(LEGACY_PREFERENCE_KEY)
 
@@ -165,7 +181,8 @@ class GroupJoinConfirmations(
         private val lock = Any()
 
         // Undo lives only as long as the in-memory group undo journal, so what a removal cleared is kept the same way.
-        private val clearedByAction = HashMap<String, MutableList<CrossSourceIdentityPair>>()
+        private val clearedByAction = HashMap<String, MutableList<CrossSourceIdentityDecision>>()
+        private val restoredByAction = HashMap<String, MutableList<CrossSourceIdentityDecision>>()
     }
 }
 // KMK <--

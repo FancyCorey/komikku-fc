@@ -1,6 +1,10 @@
 package exh.util
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
@@ -36,16 +40,16 @@ fun groupUndoPrimaryConflicts(expected: GroupPrimarySnapshot?, current: tachiyom
  *    ([RestoreCrossSourceGroupState]) -- rows that existed before are re-upserted verbatim, rows that
  *    did not exist before (this action created them) are deleted, and the same for primaries. Either
  *    the whole transaction commits or none of it does.
- * 4. The entry is removed from the journal only after the restore transaction succeeds.
+ * 4. After commit, finish the entry or publish its pending recovery phase.
  */
 class GroupUndoService(
     private val getCrossSourceMangaLinks: GetCrossSourceMangaLinks = Injekt.get(),
     private val getCrossSourceGroupPrimary: GetCrossSourceGroupPrimary = Injekt.get(),
     private val restoreCrossSourceGroupState: RestoreCrossSourceGroupState = Injekt.get(),
 ) {
-    suspend fun undo(entryId: String): GroupUndoOutcome {
+    internal suspend fun restore(entryId: String, recovery: GroupUndoRecovery? = null): GroupUndoOutcome {
         val entry = GroupUndoJournal.snapshot().find { it.id == entryId } ?: return GroupUndoOutcome(GroupUndoResult.FAILED)
-        if (!entry.reversible) return GroupUndoOutcome(GroupUndoResult.CONFLICT, entry.actionType)
+        if (!entry.reversible || GroupUndoJournal.recoveryFor(entryId) != null) return GroupUndoOutcome(GroupUndoResult.CONFLICT, entry.actionType)
         return try {
             val hasConflict = entry.touchedKeys.any { key ->
                 val current = getCrossSourceMangaLinks.awaitBySourceUrl(key.source, key.url)
@@ -63,8 +67,13 @@ class GroupUndoService(
             val primaryUpserts = entry.previousPrimaries.values.filterNotNull().map { it.toPrimary() }
             val primaryDeletes = entry.touchedGroupIds.filter { entry.previousPrimaries[it] == null }
 
-            restoreCrossSourceGroupState.await(linkUpserts, linkDeletes, primaryUpserts, primaryDeletes)
-            GroupUndoJournal.removeById(entry.id)
+            coroutineContext.ensureActive()
+            // Publish the new phase even if the screen goes away while the database commits.
+            withContext(NonCancellable) {
+                restoreCrossSourceGroupState.await(linkUpserts, linkDeletes, primaryUpserts, primaryDeletes)
+                if (recovery == null) GroupUndoJournal.removeById(entry.id)
+                else GroupUndoJournal.markMembershipRestored(entryId, recovery)
+            }
             GroupUndoOutcome(GroupUndoResult.RESTORED, entry.actionType)
         } catch (e: CancellationException) {
             throw e

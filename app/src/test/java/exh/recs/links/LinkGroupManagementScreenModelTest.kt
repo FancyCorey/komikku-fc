@@ -77,11 +77,15 @@ class LinkGroupManagementScreenModelTest {
         coEvery { tracker.separateSources(any(), any()) } returns Unit
         val synchronizer = mockk<exh.recs.matching.ConfirmedGroupJoinSynchronizer>()
         coEvery { synchronizer.join(any(), any(), any()) } returns exh.recs.matching.ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+        coEvery { synchronizer.resumeUndo(any(), any(), any(), any()) } returns exh.recs.matching.ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
         val lifecycle = exh.recs.matching.GroupTrackingLifecycle(linkReader, primaryReader, lazy { synchronizer }, lazy { tracker }) { 42L }
+        val sourceManager = object : SourceManager by mockk<SourceManager>() {
+            override fun get(sourceKey: Long): eu.kanade.tachiyomi.source.Source? = null
+        }
         val screen = LinkGroupManagementScreenModel(
             getCrossSourceMangaLinks = linkReader,
             mangaRepository = manga,
-            sourceManager = mockk<SourceManager>(relaxed = true),
+            sourceManager = sourceManager,
             getCrossSourceGroupPrimary = primaryReader,
             restoreCrossSourceGroupState = restore,
             groupUndoService = GroupUndoService(linkReader, primaryReader, restore),
@@ -184,20 +188,112 @@ class LinkGroupManagementScreenModelTest {
     fun `undo puts identity back the way the grouping found it`() = runTest {
         val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
         val fixture = model(listOf(link("existing", 1L, "kept")), restore)
+        persistGroupChanges(restore, fixture)
         advanceUntilIdle()
         var result: LinkGroupMutationResult? = null
         fixture.model.addMangaToGroup("existing", listOf(manga(2L, "a"))) { result = it }
         advanceUntilIdle()
-        // the undo sees the rows it wrote
-        fixture.links += link("existing", 2L, "a")
         var undone: exh.util.GroupUndoOutcome? = null
 
         fixture.model.undo(result!!.undoEntryId!!) { undone = it }
         advanceUntilIdle()
 
         assertEquals(GroupUndoResult.RESTORED, undone?.result)
-        coVerify { fixture.confirmations.reverseForAction(result!!.undoEntryId!!) }
+        coVerify { fixture.confirmations.reverseForAction(result!!.undoEntryId!!, requireComplete = true) }
         coVerify { fixture.confirmations.restoreClearedBy(result!!.undoEntryId!!) }
+    }
+
+    @Test
+    fun `confirmation failure after merge keeps retry and does not restore membership twice`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val source = link("from", 1L, "/from")
+        val destination = link("into", 2L, "/into")
+        val fixture = model(listOf(source, destination), restore)
+        persistGroupChanges(restore, fixture)
+        advanceUntilIdle()
+        var mutation: LinkGroupMutationResult? = null
+        fixture.model.mergeGroups("from", "into") { mutation = it }
+        advanceUntilIdle()
+        val id = requireNotNull(mutation?.undoEntryId)
+        var attempts = 0
+        coEvery { fixture.confirmations.reverseForAction(id, requireComplete = true) } coAnswers {
+            if (attempts++ == 0) error("confirmation read failed")
+            emptyList()
+        }
+        var outcome: GroupUndoResult? = null
+
+        fixture.model.undo(id) { outcome = it.result }
+        advanceUntilIdle()
+        assertEquals(GroupUndoResult.MEMBERSHIP_RESTORED, outcome)
+        assertEquals(setOf(source, destination), fixture.links.toSet())
+        assertEquals(id, GroupUndoJournal.snapshot().single().id)
+        coVerify(exactly = 0) { fixture.confirmations.restoreClearedBy(id) }
+
+        fixture.model.undo(id) { outcome = it.result }
+        advanceUntilIdle()
+        assertEquals(GroupUndoResult.RESTORED, outcome)
+        assertTrue(GroupUndoJournal.isEmpty())
+        coVerify(exactly = 2) { restore.await(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { fixture.tracker.separateSources(any(), any()) }
+        coVerify(exactly = 1) { fixture.confirmations.restoreClearedBy(id) }
+    }
+
+    @Test
+    fun `cancellation after membership restore leaves follow-up available`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val source = link("from", 1L, "/from")
+        val destination = link("into", 2L, "/into")
+        val fixture = model(listOf(source, destination), restore)
+        persistGroupChanges(restore, fixture)
+        advanceUntilIdle()
+        var mutation: LinkGroupMutationResult? = null
+        fixture.model.mergeGroups("from", "into") { mutation = it }
+        advanceUntilIdle()
+        val id = requireNotNull(mutation?.undoEntryId)
+        coEvery { fixture.confirmations.reverseForAction(id, requireComplete = true) } throws kotlinx.coroutines.CancellationException()
+        var outcome: GroupUndoResult? = null
+
+        fixture.model.undo(id) { outcome = it.result }
+        advanceUntilIdle()
+        assertEquals(null, outcome)
+        assertEquals(setOf(source, destination), fixture.links.toSet())
+        assertTrue(GroupUndoJournal.recoveryFor(id) != null)
+
+        coEvery { fixture.confirmations.reverseForAction(id, requireComplete = true) } returns emptyList()
+        fixture.model.undo(id) { outcome = it.result }
+        advanceUntilIdle()
+        assertEquals(GroupUndoResult.RESTORED, outcome)
+        coVerify(exactly = 2) { restore.await(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `retry after a restored group gets a new peer stops without writing`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val source = link("from", 1L, "/from")
+        val destination = link("into", 2L, "/into")
+        val fixture = model(listOf(source, destination), restore)
+        persistGroupChanges(restore, fixture)
+        advanceUntilIdle()
+        var mutation: LinkGroupMutationResult? = null
+        fixture.model.mergeGroups("from", "into") { mutation = it }
+        advanceUntilIdle()
+        val id = requireNotNull(mutation?.undoEntryId)
+        coEvery { fixture.confirmations.restoreClearedBy(id) } throws IllegalStateException("confirmation write failed")
+        var outcome: GroupUndoResult? = null
+        fixture.model.undo(id) { outcome = it.result }
+        advanceUntilIdle()
+        assertEquals(GroupUndoResult.MEMBERSHIP_RESTORED, outcome)
+        val newPeer = link("from", 3L, "/new")
+        fixture.links += newPeer
+
+        fixture.model.undo(id) { outcome = it.result }
+        advanceUntilIdle()
+        assertEquals(GroupUndoResult.RECOVERY_CONFLICT, outcome)
+        assertEquals(setOf(source, destination, newPeer), fixture.links.toSet())
+        assertTrue(GroupUndoJournal.isEmpty())
+        coVerify(exactly = 2) { restore.await(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { fixture.confirmations.restoreClearedBy(id) }
+        coVerify(exactly = 0) { fixture.synchronizer.resumeUndo(any(), any(), any(), any()) }
     }
 
     @Test

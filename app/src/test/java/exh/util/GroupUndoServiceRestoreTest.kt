@@ -22,7 +22,7 @@ import tachiyomi.domain.taste.model.CrossSourceMangaLink
 
 // KMK v0.8.20 -->
 /**
- * Interactor-level coverage for [GroupUndoService.undo] (merge/remove-from-group/ungroup restore) and
+ * Interactor-level coverage for [GroupUndoService.restore] (merge/remove-from-group/ungroup restore) and
  * [GroupUndoRecorder]'s snapshot-building contract, using [FakePreferenceStore]/[FakeTasteRepository]
  * instead of a database -- same pattern as [EvaluationModeUndoServiceRestoreTest].
  */
@@ -70,7 +70,7 @@ class GroupUndoServiceRestoreTest {
         GroupUndoJournal.record(undoEntry!!)
         assertEquals(1, GroupUndoJournal.snapshot().size)
 
-        val outcome = service.undo(undoEntry.id)
+        val outcome = service.restore(undoEntry.id)
         assertEquals(GroupUndoResult.RESTORED, outcome.result)
         assertNull(getCrossSourceMangaLinks.awaitBySourceUrl(1L, "/a"))
         assertNull(getCrossSourceMangaLinks.awaitBySourceUrl(1L, "/b"))
@@ -87,7 +87,7 @@ class GroupUndoServiceRestoreTest {
         assertNotNull(undoEntry)
         GroupUndoJournal.record(undoEntry!!)
 
-        val outcome = service.undo(undoEntry.id)
+        val outcome = service.restore(undoEntry.id)
         assertEquals(GroupUndoResult.RESTORED, outcome.result)
         assertEquals("g1", getCrossSourceMangaLinks.awaitBySourceUrl(1L, "/a")?.groupId)
     }
@@ -108,7 +108,7 @@ class GroupUndoServiceRestoreTest {
         assertNotNull(undoEntry)
         GroupUndoJournal.record(undoEntry!!)
 
-        val outcome = service.undo(undoEntry.id)
+        val outcome = service.restore(undoEntry.id)
         assertEquals(GroupUndoResult.RESTORED, outcome.result)
         assertEquals(2, getCrossSourceMangaLinks.awaitByGroupId("g1").size)
         assertEquals("/a", getCrossSourceGroupPrimary.awaitByGroupId("g1")?.url)
@@ -126,7 +126,7 @@ class GroupUndoServiceRestoreTest {
         // Someone (or another undo) re-grouped this manga into a different group after journaling.
         upsertCrossSourceMangaLinks.await(listOf(link(1L, "/a", "g2")))
 
-        val outcome = service.undo(undoEntry.id)
+        val outcome = service.restore(undoEntry.id)
         assertEquals(GroupUndoResult.CONFLICT, outcome.result)
         assertEquals("g2", getCrossSourceMangaLinks.awaitBySourceUrl(1L, "/a")?.groupId)
         // Conflicting entry stays in the journal, not silently dropped.
@@ -143,7 +143,7 @@ class GroupUndoServiceRestoreTest {
         GroupUndoJournal.record(undoEntry)
 
         repo.transactionFailure = RuntimeException("simulated transaction failure")
-        val outcome = service.undo(undoEntry.id)
+        val outcome = service.restore(undoEntry.id)
 
         assertEquals(GroupUndoResult.FAILED, outcome.result)
         assertNull(getCrossSourceMangaLinks.awaitBySourceUrl(1L, "/a")) // nothing was partially restored
@@ -161,7 +161,7 @@ class GroupUndoServiceRestoreTest {
 
         repo.transactionFailure = CancellationException("cancelled")
         assertThrows(CancellationException::class.java) {
-            kotlinx.coroutines.runBlocking { service.undo(undoEntry.id) }
+            kotlinx.coroutines.runBlocking { service.restore(undoEntry.id) }
         }
     }
 

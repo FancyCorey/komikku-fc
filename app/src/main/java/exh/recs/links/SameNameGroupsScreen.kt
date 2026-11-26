@@ -185,11 +185,24 @@ class SameNameGroupsScreen : Screen() {
                         }
                         outcome?.let { result ->
                             item(key = "outcome") {
-                                OutcomeRow(result, working, onUndo = { id ->
+                                OutcomeRow(result, working, onUndo = undo@{ id ->
+                                    if (working) return@undo
                                     working = true
                                     model.undo(id) { undo ->
                                         working = false
-                                        outcome = if (undo.result == GroupUndoResult.RESTORED) null else result.copy(undoError = undo.result)
+                                        outcome = when (undo.result) {
+                                            GroupUndoResult.RESTORED -> null
+                                            GroupUndoResult.MEMBERSHIP_RESTORED -> result.copy(
+                                                undoError = undo.result,
+                                                incomplete = false,
+                                            )
+                                            GroupUndoResult.RECOVERY_CONFLICT -> result.copy(
+                                                undoId = null,
+                                                undoError = undo.result,
+                                                incomplete = false,
+                                            )
+                                            else -> result.copy(undoError = undo.result)
+                                        }
                                     }
                                 }, onRetry = {
                                     working = true
@@ -292,7 +305,7 @@ class SameNameGroupsScreen : Screen() {
     @Composable
     private fun OutcomeRow(result: Outcome, working: Boolean, onUndo: (String) -> Unit, onRetry: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
-            if (result.merged > 0) {
+            if (result.merged > 0 && result.undoError?.membershipRestored != true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         pluralStringResource(KMR.plurals.same_name_groups_merged, result.merged, result.merged, result.keptLabel),
@@ -311,8 +324,13 @@ class SameNameGroupsScreen : Screen() {
                 Text(stringResource(KMR.strings.link_group_management_operation_failed), color = MaterialTheme.colorScheme.error)
             }
             result.undoError?.let { error ->
-                val message = if (error == GroupUndoResult.CONFLICT) KMR.strings.rated_manga_group_undo_conflict else KMR.strings.rated_manga_group_undo_failed
-                Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+                if (error.membershipRestored) {
+                    GroupUndoRecoveryNotice(error, onRetry = { result.undoId?.let(onUndo) }, enabled = !working)
+                } else {
+                    val message = if (error == GroupUndoResult.CONFLICT) KMR.strings.rated_manga_group_undo_conflict
+                    else KMR.strings.rated_manga_group_undo_failed
+                    Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+                }
             }
             if (result.incomplete) {
                 Text(stringResource(KMR.strings.link_group_sharing_incomplete), color = MaterialTheme.colorScheme.error)

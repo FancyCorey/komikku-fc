@@ -303,18 +303,34 @@ class LovedMangaGroupIdentityLifecycleTest {
         var removal: exh.recs.links.LinkGroupMutationResult? = null
         model.removeSelectedFromGroup { removal = it }
         advanceUntilIdle()
-        var rejoinedAfterRestore = false
-        coEvery { synchronizer.join(group, setOf(1L to "/a", 2L to "/b").toList(), any()) } coAnswers {
-            assertEquals(setOf(1L to "/a", 2L to "/b"), links.awaitByGroupId(group).map { it.source to it.url }.toSet())
-            exh.recs.matching.GroupTrackingMembershipCoordinator.withMembershipLock { rejoinedAfterRestore = true }
-            ConfirmedGroupJoinSynchronizer.JoinOutcome(false)
+        val id = requireNotNull(removal?.undoEntryId)
+        val expected = setOf(1L to "/a", 2L to "/b")
+        var progress: ConfirmedGroupJoinSynchronizer.JoinProgress? = null
+        coEvery { synchronizer.resumeUndo(group, match { it.toSet() == expected }, any(), any()) } coAnswers {
+            assertEquals(expected, links.awaitByGroupId(group).map { it.source to it.url }.toSet())
+            val validate = arg<suspend () -> Boolean>(3)
+            assertTrue(exh.recs.matching.GroupTrackingMembershipCoordinator.withMembershipLock { validate() })
+            val checkpoint = arg<ConfirmedGroupJoinSynchronizer.JoinProgress>(2)
+            if (progress == null) {
+                progress = checkpoint
+                ConfirmedGroupJoinSynchronizer.JoinOutcome(false)
+            } else {
+                assertTrue(progress === checkpoint)
+                ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+            }
         }
         var outcome: exh.util.GroupUndoOutcome? = null
-        model.undoLastGroupAction(requireNotNull(requireNotNull(removal).undoEntryId)) { outcome = it }
+        model.undoLastGroupAction(id) { outcome = it }
         advanceUntilIdle()
         assertEquals(2, links.awaitAll().size)
-        assertTrue(rejoinedAfterRestore)
-        assertEquals(exh.util.GroupUndoResult.FAILED, outcome?.result)
+        assertEquals(exh.util.GroupUndoResult.MEMBERSHIP_RESTORED, outcome?.result)
+        assertTrue(GroupUndoJournal.snapshot().any { it.id == id })
+
+        model.undoLastGroupAction(id) { outcome = it }
+        advanceUntilIdle()
+        assertEquals(exh.util.GroupUndoResult.RESTORED, outcome?.result)
+        assertTrue(GroupUndoJournal.snapshot().none { it.id == id })
+        coVerify(exactly = 2) { synchronizer.resumeUndo(group, any(), any(), any()) }
         coVerify(exactly = 0) { tracker.upsertWork(any()) }
         coVerify(exactly = 0) { tracker.upsertSourceProgress(any()) }
         coVerify(exactly = 0) { tracker.deleteSourceProgress(any(), any(), any()) }

@@ -3,6 +3,9 @@ package exh.recs.matching
 import exh.util.CrossSourceIdentityUndoJournal
 import exh.util.CrossSourceIdentityUndoRecorder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.ReplaceCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
@@ -14,6 +17,7 @@ import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlin.coroutines.coroutineContext
 
 enum class CrossSourceIdentityMutation { CONFIRM, REJECT, CLEAR }
 
@@ -132,13 +136,16 @@ class CrossSourceIdentityDecisionController(
     }
 
     /** Clears only the exact decisions whose grouping ownership the caller checked. */
-    suspend fun clearExpected(decisions: List<CrossSourceIdentityDecision>): CrossSourceIdentityMutationResult {
+    suspend fun clearExpected(
+        decisions: List<CrossSourceIdentityDecision>,
+        onCleared: (List<CrossSourceIdentityDecision>) -> Unit = {},
+    ): CrossSourceIdentityMutationResult {
         if (decisions.isEmpty()) return CrossSourceIdentityMutationResult.UNCHANGED
         return try {
             val replacements = decisions.map { previous ->
                 CrossSourceIdentityReplacement(previous, CrossSourceIdentityDecisionPolicy.clearedDecision(previous, clock()))
             }
-            if (!replaceDecisions.await(replacements)) return CrossSourceIdentityMutationResult.CONFLICT
+            if (!replaceForGroupUndo(replacements, onCleared)) return CrossSourceIdentityMutationResult.CONFLICT
             CrossSourceIdentityUndoJournal.record(CrossSourceIdentityUndoRecorder.build(replacements, CrossSourceIdentityMutation.CLEAR))
             CrossSourceIdentityMutationResult.APPLIED
         } catch (e: CancellationException) {
@@ -147,6 +154,35 @@ class CrossSourceIdentityDecisionController(
             CrossSourceIdentityMutationResult.FAILED
         }
     }
+
+    // KMK -->
+    /** Re-confirm only exact tombstones written by the group removal. */
+    internal suspend fun restoreGroupingClears(
+        expected: List<CrossSourceIdentityDecision>,
+        onRestored: (List<CrossSourceIdentityDecision>) -> Unit,
+    ) {
+        val replacements = expected.mapNotNull { cleared ->
+            if (getDecisions.await(cleared.pair) != cleared) return@mapNotNull null
+            replacementFor(cleared.pair, cleared, CrossSourceIdentityMutation.CONFIRM)
+                ?.let { CrossSourceIdentityReplacement(cleared, it) }
+        }
+        if (replacements.isEmpty()) return
+        check(replaceForGroupUndo(replacements, onRestored))
+        CrossSourceIdentityUndoJournal.record(CrossSourceIdentityUndoRecorder.build(replacements, CrossSourceIdentityMutation.CONFIRM))
+    }
+
+    private suspend fun replaceForGroupUndo(
+        replacements: List<CrossSourceIdentityReplacement>,
+        onCommitted: (List<CrossSourceIdentityDecision>) -> Unit,
+    ): Boolean {
+        coroutineContext.ensureActive()
+        return withContext(NonCancellable) {
+            if (!replaceDecisions.await(replacements)) return@withContext false
+            onCommitted(replacements.mapNotNull { it.replacement })
+            true
+        }
+    }
+    // KMK <--
 
     private fun replacementFor(
         pair: CrossSourceIdentityPair,

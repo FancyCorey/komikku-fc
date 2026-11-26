@@ -25,7 +25,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
 import tachiyomi.domain.manga.model.asMangaCover
@@ -210,17 +213,59 @@ internal fun GroupChoiceRow(choice: GroupChoice, selected: Boolean, showRated: B
 
 /** The line in the Trackers sheet after a manga was added to a group, with Undo. */
 @Composable
-internal fun GroupAddedNotice(groupLabel: String, onUndo: () -> Unit) {
+internal fun GroupAddedNotice(groupLabel: String, undoResult: exh.util.GroupUndoResult?, enabled: Boolean, onUndo: () -> Unit) {
+    if (undoResult?.membershipRestored == true && undoResult != exh.util.GroupUndoResult.RESTORED) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
+            GroupUndoRecoveryNotice(undoResult, onRetry = onUndo, enabled = enabled)
+        }
+        return
+    }
+    val message = when (undoResult) {
+        null -> stringResource(KMR.strings.group_picker_added, groupLabel)
+        exh.util.GroupUndoResult.CONFLICT -> stringResource(KMR.strings.rated_manga_group_undo_conflict)
+        exh.util.GroupUndoResult.FAILED -> stringResource(KMR.strings.rated_manga_group_undo_failed)
+        else -> stringResource(KMR.strings.rated_manga_group_undo_restored)
+    }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(KMR.strings.group_picker_added, groupLabel),
+            text = message,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onUndo) { Text(stringResource(MR.strings.action_undo)) }
+        if (undoResult == null) TextButton(onClick = onUndo, enabled = enabled) { Text(stringResource(MR.strings.action_undo)) }
+    }
+}
+
+@Composable
+internal fun GroupUndoRecoveryNotice(
+    result: exh.util.GroupUndoResult,
+    onRetry: () -> Unit,
+    enabled: Boolean = true,
+) {
+    val pending = result == exh.util.GroupUndoResult.MEMBERSHIP_RESTORED
+    Column {
+        Column(
+            Modifier.semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+            },
+        ) {
+            Text(
+                stringResource(KMR.strings.rated_manga_group_undo_restored),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                stringResource(if (pending) KMR.strings.group_undo_recovery_pending else KMR.strings.group_undo_recovery_conflict),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        if (pending) {
+            TextButton(onClick = onRetry, enabled = enabled) {
+                Text(stringResource(KMR.strings.group_undo_recovery_retry))
+            }
+        }
     }
 }
 // KMK <--
