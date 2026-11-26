@@ -122,7 +122,12 @@ class LovedMangaGroupIdentityLifecycleTest {
                 sourcePreferences = preferences,
                 mangaRepository = mockk(relaxed = true),
                 deleteCrossSourceGroupCompletely = DeleteCrossSourceGroupCompletely(repository),
-                groupUndoService = GroupUndoService(links, GetCrossSourceGroupPrimary(repository), RestoreCrossSourceGroupState(repository)),
+                groupUndoService = GroupUndoService(
+                    links,
+                    GetCrossSourceGroupPrimary(repository),
+                    RestoreCrossSourceGroupState(repository),
+                    inTransaction = { it() },
+                ),
                 identityController = controller,
                 confirmedTrackedMangaTasteTargets = mockk(relaxed = true),
                 confirmedMangaGroupTargets = mockk(relaxed = true),
@@ -326,7 +331,7 @@ class LovedMangaGroupIdentityLifecycleTest {
             val undo = GroupTrackingLifecycle(links, primaries, lazy { synchronizer }, lazy { tracker }) { 42L }
                 .undo(
                     requireNotNull(merge.undoEntryId),
-                    GroupUndoService(links, primaries, RestoreCrossSourceGroupState(repository)),
+                    GroupUndoService(links, primaries, RestoreCrossSourceGroupState(repository), inTransaction = { it() }),
                     confirmations,
                 )
             assertEquals(exh.util.GroupUndoResult.RESTORED, undo.result)

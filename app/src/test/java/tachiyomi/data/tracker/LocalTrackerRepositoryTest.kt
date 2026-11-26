@@ -5,9 +5,20 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress
 import eu.kanade.domain.track.interactor.SyncLocalTrackingFromExternal
 import eu.kanade.domain.track.service.TrackPreferences
+import exh.recs.matching.GroupJoinConfirmations
+import exh.recs.matching.GroupTrackingLifecycle
 import exh.util.FakePreferenceStore
+import exh.util.GroupJournalActionType
+import exh.util.GroupJournalEntry
+import exh.util.GroupLinkSnapshot
+import exh.util.GroupPrimarySnapshot
+import exh.util.GroupUndoJournal
+import exh.util.GroupUndoResult
+import exh.util.GroupUndoService
+import exh.util.RatedLinkKey
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -24,19 +35,23 @@ import tachiyomi.data.Mangas
 import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
+import tachiyomi.data.taste.TasteRepositoryImpl
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
 import tachiyomi.domain.taste.model.AlternateSourceBridge
 import tachiyomi.domain.taste.model.AlternateSourceBridgeKey
 import tachiyomi.domain.taste.model.AlternateSourceBridgeMapping
 import tachiyomi.domain.taste.model.AlternateSourceBridgeMappingKey
 import tachiyomi.domain.taste.model.AlternateSourceBridgeMappingRelation
 import tachiyomi.domain.taste.model.AlternateSourceBridgeMappingState
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.repository.AlternateSourceBridgeRepository
 import tachiyomi.domain.track.model.Track
@@ -46,12 +61,15 @@ import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceProgress
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 
 class LocalTrackerRepositoryTest {
 
     private fun repository(
         driver: JdbcSqliteDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY),
-    ): LocalTrackerRepositoryImpl {
+    ): LocalTrackerRepositoryImpl = LocalTrackerRepositoryImpl(databaseHandler(driver))
+
+    private fun databaseHandler(driver: JdbcSqliteDriver): AndroidDatabaseHandler {
         Database.Schema.create(driver)
         val database = Database(
             driver = driver,
@@ -63,7 +81,7 @@ class LocalTrackerRepositoryTest {
             ),
             chaptersAdapter = Chapters.Adapter(memoAdapter = MemoColumnAdapter),
         )
-        return LocalTrackerRepositoryImpl(AndroidDatabaseHandler(database, driver))
+        return AndroidDatabaseHandler(database, driver)
     }
 
     private fun work(id: String = "work-1") = LocalTrackedWork(
@@ -360,6 +378,169 @@ class LocalTrackerRepositoryTest {
         assertEquals(listOf(original), repository.getAllWorksAsFlow().first())
         assertEquals(listOf(source()), repository.getSources(original.id))
         assertNull(repository.getWorkIdBySourceUrl(99, "/untracked"))
+    }
+
+    @Test
+    fun `group undo rolls back a tracker split if membership restore fails or is cancelled`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            driver.execute(null, "PRAGMA foreign_keys = ON", 0)
+            val handler = databaseHandler(driver)
+            val tracker = LocalTrackerRepositoryImpl(handler)
+            val taste = TasteRepositoryImpl(handler)
+            val links = GetCrossSourceMangaLinks(taste)
+            val primaries = GetCrossSourceGroupPrimary(taste)
+            val originalWork = work()
+            val mover = source(url = "/move")
+            val keeper = source(url = "/keep")
+            val progress = LocalTrackedWorkSourceProgress(
+                workId = originalWork.id,
+                source = mover.source,
+                url = mover.url,
+                chapterNumber = 12.0,
+                chapterUrl = "/chapter12",
+                chapterLabel = "Chapter 12",
+                progressAt = 2_000,
+                updatedAt = 2_000,
+            )
+            val lists = listOf(LocalTrackedWorkList("Favorites", 1_234))
+            tracker.upsertWork(originalWork)
+            listOf(mover, keeper).forEach { tracker.upsertSource(it) }
+            tracker.upsertSourceProgress(progress)
+            tracker.replaceListEntries(originalWork.id, lists)
+            val joined = CrossSourceMangaLink(mover.source, mover.url, "joined", mover.title, 1_000, 2_000)
+            val old = joined.copy(groupId = "original", updatedAt = 1_000)
+            val peer = joined.copy(url = keeper.url)
+            taste.upsertCrossSourceMangaLinks(listOf(joined, peer))
+            val key = RatedLinkKey(mover.source, mover.url)
+            val primary = GroupPrimarySnapshot("original", mover.source, mover.url, 1_000)
+            val entry = GroupJournalEntry(
+                id = GroupJournalEntry.newId(),
+                timestamp = 2_000,
+                actionType = GroupJournalActionType.MERGE,
+                touchedKeys = setOf(key),
+                previousLinks = mapOf(key to GroupLinkSnapshot.from(old)),
+                expectedPostLinks = mapOf(key to GroupLinkSnapshot.from(joined)),
+                touchedGroupIds = setOf("original"),
+                previousPrimaries = mapOf("original" to primary),
+                expectedPostPrimaries = mapOf("original" to null),
+            )
+
+            var restoreFailure: Throwable? = null
+            val service = GroupUndoService(links, primaries, RestoreCrossSourceGroupState(taste)) { block ->
+                try {
+                    handler.await(inTransaction = true) { block() }
+                } catch (e: Exception) {
+                    restoreFailure = e
+                    throw e
+                }
+            }
+            val lifecycle = GroupTrackingLifecycle(links, primaries, repository = lazy { tracker }, clock = { 3_000 })
+            val cancellingTracker = object : LocalTrackerRepository by tracker {
+                override suspend fun separateSources(sources: Set<Pair<Long, String>>, now: Long) {
+                    tracker.separateSources(sources, now)
+                    check(tracker.getWorkIdBySourceUrl(mover.source, mover.url) != originalWork.id)
+                    throw CancellationException("cancelled after the split")
+                }
+            }
+            val cancelled = GroupTrackingLifecycle(links, primaries, repository = lazy { cancellingTracker }, clock = { 3_000 })
+            val confirmations = mockk<GroupJoinConfirmations>(relaxed = true)
+            suspend fun assertOriginalState() {
+                assertEquals(setOf(joined, peer), links.awaitAll().toSet())
+                assertNull(primaries.awaitByGroupId("original"))
+                assertEquals(listOf(originalWork), tracker.getAllWorksAsFlow().first())
+                assertEquals(setOf(mover, keeper), tracker.getSources(originalWork.id).toSet())
+                assertEquals(progress, tracker.getSourceProgress(originalWork.id, mover.source, mover.url))
+                assertEquals(lists, tracker.getListEntries(originalWork.id))
+                assertEquals(listOf(entry), GroupUndoJournal.snapshot())
+                assertNull(GroupUndoJournal.recoveryFor(entry.id))
+            }
+
+            GroupUndoJournal.record(entry)
+            try {
+                // This trigger fires only if the tracking split is already visible inside the same transaction.
+                driver.execute(
+                    null,
+                    """
+                    CREATE TRIGGER fail_group_undo BEFORE UPDATE OF group_id ON manga_cross_source_link
+                    WHEN NEW.group_id = 'original' AND EXISTS (
+                        SELECT 1 FROM local_tracked_work_source
+                        WHERE source = NEW.source AND url = NEW.url AND work_id != 'work-1'
+                    )
+                    BEGIN SELECT RAISE(ABORT, 'injected restore after split'); END
+                    """.trimIndent(),
+                    0,
+                )
+                assertEquals(GroupUndoResult.FAILED, lifecycle.undo(entry.id, service, confirmations).result)
+                assertTrue(generateSequence(restoreFailure) { it.cause }.any { it.message.orEmpty().contains("injected restore after split") })
+                assertOriginalState()
+
+                driver.execute(null, "DROP TRIGGER fail_group_undo", 0)
+                val failure = runCatching { cancelled.undo(entry.id, service, confirmations) }.exceptionOrNull()
+                assertTrue(failure is CancellationException)
+                assertOriginalState()
+
+                assertEquals(GroupUndoResult.RESTORED, lifecycle.undo(entry.id, service, confirmations).result)
+                assertEquals(setOf(old, peer), links.awaitAll().toSet())
+                assertEquals(primary.toPrimary(), primaries.awaitByGroupId("original"))
+                val separatedId = requireNotNull(tracker.getWorkIdBySourceUrl(mover.source, mover.url))
+                assertFalse(separatedId == originalWork.id)
+                assertEquals(originalWork.id, tracker.getWorkIdBySourceUrl(keeper.source, keeper.url))
+                assertEquals(progress.copy(workId = separatedId), tracker.getSourceProgress(separatedId, mover.source, mover.url))
+                assertEquals(lists, tracker.getListEntries(separatedId))
+                assertTrue(GroupUndoJournal.isEmpty())
+            } finally {
+                GroupUndoJournal.removeById(entry.id)
+            }
+        }
+    }
+
+    @Test
+    fun `unjournaled moves supersede undo only after a semantic change commits`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            val handler = databaseHandler(driver)
+            val taste = TasteRepositoryImpl(handler)
+            val links = GetCrossSourceMangaLinks(taste)
+            val primaries = GetCrossSourceGroupPrimary(taste)
+            val original = CrossSourceMangaLink(1L, "/member", "a", "Title", 1L, 1L)
+            val destination = original.copy(groupId = "b", updatedAt = 2L)
+            val key = RatedLinkKey(original.source, original.url)
+            val entry = GroupJournalEntry(
+                id = GroupJournalEntry.newId(),
+                timestamp = 2L,
+                actionType = GroupJournalActionType.MOVE_MEMBER,
+                touchedKeys = setOf(key),
+                previousLinks = mapOf(key to GroupLinkSnapshot.from(original)),
+                expectedPostLinks = mapOf(key to GroupLinkSnapshot.from(destination)),
+                touchedGroupIds = emptySet(),
+                previousPrimaries = emptyMap(),
+                expectedPostPrimaries = emptyMap(),
+            )
+            taste.upsertCrossSourceMangaLinks(listOf(destination))
+            GroupUndoJournal.record(entry)
+            try {
+                val refreshed = destination.copy(title = "Refreshed", updatedAt = 3L)
+                taste.upsertCrossSourceMangaLinks(listOf(refreshed))
+                assertFalse(GroupUndoJournal.isSuperseded(entry.id))
+                val failure = runCatching {
+                    handler.await(inTransaction = true) {
+                        taste.restoreCrossSourceGroupState(listOf(refreshed.copy(groupId = "c")), emptyList(), emptyList(), emptyList())
+                        error("rollback after move")
+                    }
+                }.exceptionOrNull()
+                assertEquals("rollback after move", failure?.message)
+                assertFalse(GroupUndoJournal.isSuperseded(entry.id))
+                assertEquals(refreshed, links.awaitBySourceUrl(1L, "/member"))
+
+                taste.restoreCrossSourceGroupState(listOf(refreshed.copy(groupId = "c")), emptyList(), emptyList(), emptyList())
+                taste.restoreCrossSourceGroupState(listOf(refreshed), emptyList(), emptyList(), emptyList())
+                assertTrue(GroupUndoJournal.isSuperseded(entry.id))
+                val service = GroupUndoService(links, primaries, RestoreCrossSourceGroupState(taste))
+                assertEquals(GroupUndoResult.CONFLICT, service.restore(entry.id).result)
+                assertEquals(refreshed, links.awaitBySourceUrl(1L, "/member"))
+            } finally {
+                GroupUndoJournal.removeById(entry.id)
+            }
+        }
     }
 
     @Test
