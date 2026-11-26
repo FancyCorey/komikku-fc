@@ -1,12 +1,14 @@
 package eu.kanade.presentation.more.settings.screen.data
 
 import android.content.Context
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -25,6 +27,7 @@ import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.LazyColumnWithAction
 import tachiyomi.presentation.core.components.SectionCard
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -49,12 +52,23 @@ class SyncSettingsSelector : Screen() {
         ) { contentPadding ->
             LazyColumnWithAction(
                 contentPadding = contentPadding,
-                actionLabel = stringResource(MR.strings.action_save),
+                actionLabel = stringResource(MR.strings.action_close),
                 actionEnabled = true,
                 onClickAction = {
                     navigator.pop()
                 },
             ) {
+                item {
+                    Text(
+                        text = stringResource(KMR.strings.sync_settings_apply_immediately),
+                        modifier = Modifier.padding(
+                            horizontal = MaterialTheme.padding.extraLarge,
+                            vertical = MaterialTheme.padding.small,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
                 item {
                     SectionCard(MR.strings.label_library) {
                         Options(cloudLibraryOptions, state, model)
@@ -97,7 +111,7 @@ class SyncSettingsSelector : Screen() {
     }
 }
 
-private class SyncSettingsSelectorModel(
+internal class SyncSettingsSelectorModel(
     val syncPreferences: SyncPreferences = Injekt.get(),
 ) : StateScreenModel<SyncSettingsSelectorModel.State>(
     State(syncOptionsToBackupOptions(syncPreferences.getSyncSettings())),
