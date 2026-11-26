@@ -279,21 +279,21 @@ class TasteRepositoryImpl(
         restoreCrossSourceGroupState(emptyList(), listOf(source to url), emptyList(), emptyList())
 
     override suspend fun deleteCrossSourceMangaLinksByGroupId(groupId: String) {
-        writeGroupState(linkKeys = { manga_cross_source_linkQueries.getByGroupId(groupId).executeAsList().map { it.key() } }) {
+        writeGroupState(linkKeys = { it }) {
             manga_cross_source_linkQueries.deleteByGroupId(groupId)
         }
     }
 
     override suspend fun deleteAllCrossSourceMangaLinks() {
-        writeGroupState(linkKeys = { manga_cross_source_linkQueries.getAll().executeAsList().map { it.key() } }) {
+        writeGroupState(linkKeys = { it }) {
             manga_cross_source_linkQueries.deleteAll()
         }
     }
 
     override suspend fun deleteCrossSourceGroupCompletely(groupId: String) {
         writeGroupState(
-            linkKeys = { manga_cross_source_linkQueries.getByGroupId(groupId).executeAsList().map { it.key() } },
-            primaryKeys = { listOf(groupId) },
+            linkKeys = { it },
+            primaryKeys = { watched -> watched.intersect(setOf(groupId)) },
         ) {
             manga_cross_source_linkQueries.deleteByGroupId(groupId)
             manga_cross_source_group_primaryQueries.deleteByGroupId(groupId)
@@ -307,8 +307,17 @@ class TasteRepositoryImpl(
         primaryDeletes: List<String>,
     ) {
         writeGroupState(
-            linkKeys = { linkUpserts.map { CrossSourceRecordKey(it.source, it.url) } + linkDeletes.map { CrossSourceRecordKey(it.first, it.second) } },
-            primaryKeys = { primaryUpserts.map { it.groupId } + primaryDeletes },
+            linkKeys = { watched ->
+                (linkUpserts.asSequence().map { CrossSourceRecordKey(it.source, it.url) } +
+                    linkDeletes.asSequence().map { (source, url) -> CrossSourceRecordKey(source, url) })
+                    .filter { it in watched }
+                    .toSet()
+            },
+            primaryKeys = { watched ->
+                (primaryUpserts.asSequence().map { it.groupId } + primaryDeletes.asSequence())
+                    .filter { it in watched }
+                    .toSet()
+            },
         ) {
             for (link in linkUpserts) {
                 manga_cross_source_linkQueries.upsert(
@@ -337,24 +346,25 @@ class TasteRepositoryImpl(
         }
     }
 
-    private fun tachiyomi.data.Manga_cross_source_link.key() = CrossSourceRecordKey(source, url)
-
     /** Compare only semantic values and publish changes when the outermost transaction commits. */
     private suspend fun writeGroupState(
-        linkKeys: Database.() -> List<CrossSourceRecordKey> = { emptyList() },
-        primaryKeys: Database.() -> List<String> = { emptyList() },
+        linkKeys: (Set<CrossSourceRecordKey>) -> Set<CrossSourceRecordKey> = { emptySet() },
+        primaryKeys: (Set<String>) -> Set<String> = { emptySet() },
         write: Database.() -> Unit,
     ) {
         handler.await(inTransaction = true) {
             fun groupOf(key: CrossSourceRecordKey) = manga_cross_source_linkQueries.getBySourceUrl(key.source, key.url).executeAsOneOrNull()?.group_id
             fun primaryOf(id: String) = manga_cross_source_group_primaryQueries.getByGroupId(id).executeAsOneOrNull()?.let { it.source to it.url }
             transaction {
-                val beforeLinks = linkKeys().distinct().associateWith(::groupOf)
-                val beforePrimaries = primaryKeys().distinct().associateWith(::primaryOf)
-                write()
-                val changedLinks = beforeLinks.filter { (key, group) -> groupOf(key) != group }.keys
-                val changedPrimaries = beforePrimaries.filter { (id, primary) -> primaryOf(id) != primary }.keys
-                afterCommit { CrossSourceGroupChanges.committed(changedLinks, changedPrimaries) }
+                val publish = CrossSourceGroupChanges.observeWrite { watched ->
+                    val beforeLinks = watched.links.takeIf { it.isNotEmpty() }?.let(linkKeys).orEmpty().associateWith(::groupOf)
+                    val beforePrimaries = watched.primaries.takeIf { it.isNotEmpty() }?.let(primaryKeys).orEmpty().associateWith(::primaryOf)
+                    write()
+                    val changedLinks = beforeLinks.filter { (key, group) -> groupOf(key) != group }.keys
+                    val changedPrimaries = beforePrimaries.filter { (id, primary) -> primaryOf(id) != primary }.keys
+                    CrossSourceGroupChanges.Keys(changedLinks, changedPrimaries)
+                }
+                if (publish != null) afterCommit(publish)
             }
         }
     }
@@ -382,7 +392,7 @@ class TasteRepositoryImpl(
         restoreCrossSourceGroupState(emptyList(), emptyList(), emptyList(), listOf(groupId))
 
     override suspend fun deleteAllCrossSourceGroupPrimaries() {
-        writeGroupState(primaryKeys = { manga_cross_source_group_primaryQueries.getAll().executeAsList().map { it.group_id } }) {
+        writeGroupState(primaryKeys = { it }) {
             manga_cross_source_group_primaryQueries.deleteAll()
         }
     }
