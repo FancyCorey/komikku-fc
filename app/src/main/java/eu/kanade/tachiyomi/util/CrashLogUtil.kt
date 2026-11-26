@@ -20,9 +20,11 @@ import java.time.ZoneId
 
 class CrashLogUtil(
     private val context: Context,
-    private val extensionManager: ExtensionManager = Injekt.get(),
+    extensionManager: ExtensionManager? = null,
     private val preferences: BasePreferences = Injekt.get(),
 ) {
+
+    private val resolvedExtensionManager by lazy { extensionManager ?: Injekt.get<ExtensionManager>() }
 
     suspend fun dumpLogs(exception: Throwable? = null) = withNonCancellableContext {
         try {
@@ -59,7 +61,8 @@ class CrashLogUtil(
         """.trimIndent()
     }
 
-    private fun getExtensionsInfo(): String? {
+    internal fun getExtensionsInfo(): String? {
+        val extensionManager = resolvedExtensionManager
         val availableExtensions = extensionManager.availableExtensionsFlow.value.associateBy { it.pkgName }
 
         val extensionInfoList = extensionManager.installedExtensionsFlow.value
