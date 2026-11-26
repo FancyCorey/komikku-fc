@@ -72,7 +72,7 @@ class HttpSyncWritePreconditionTest {
                     val create = request.header("If-None-Match")
                     val update = request.header("If-Match")
                     writes += create to update
-                    if (create == "*" && etag != null || update != null && update != etag) {
+                    if ((create == "*" && etag != null) || (update != null && update != etag)) {
                         response(request, 412)
                     } else {
                         stored = Buffer().also { checkNotNull(request.body).writeTo(it) }.readByteArray()
