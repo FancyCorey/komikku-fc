@@ -76,17 +76,20 @@ class SameNameGroupFactsLoader(
         val facts = basicFacts(groups).map { group ->
             group.copy(ratedVersions = group.members.count { (it.source to it.url) in rated })
         }
-        // tracking is read only for groups that share a name with another group: one read per version
         val inSets = SameNameGroupPlanner.sharedNames(facts).values.flatten().toHashSet()
+        if (inSets.isEmpty()) return Facts(facts, rejected)
+
+        val memberKeys = facts.asSequence()
+            .filter { it.groupId in inSets }
+            .flatMap { it.members.asSequence() }
+            .map { it.source to it.url }
+            .toSet()
+        val trackedKeys = localTrackerRepository.getTrackedSourceKeys(memberKeys)
         val withTracking = facts.map { group ->
-            if (group.groupId !in inSets) {
-                group
+            if (group.groupId in inSets && group.members.any { (it.source to it.url) in trackedKeys }) {
+                group.copy(tracked = true)
             } else {
-                group.copy(
-                    tracked = group.members.any { key ->
-                        localTrackerRepository.getWorkIdBySourceUrl(key.source, key.url) != null
-                    },
-                )
+                group
             }
         }
         return Facts(withTracking, rejected)

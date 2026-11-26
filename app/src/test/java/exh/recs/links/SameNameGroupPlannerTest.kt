@@ -2,6 +2,7 @@ package exh.recs.links
 
 import exh.recs.links.SameNameGroupPlanner.GroupFacts
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -12,6 +13,7 @@ import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 
 class SameNameGroupPlannerTest {
 
@@ -53,6 +55,29 @@ class SameNameGroupPlannerTest {
         coEvery { ratings.awaitAll() } throws failure
         val loader = SameNameGroupFactsLoader(ratings, mockk(), mockk(relaxed = true))
         assertEquals(failure, runCatching { loader.load(emptyList()) }.exceptionOrNull())
+    }
+
+    @Test
+    fun `tracking badges ask once for exact pairs in same-name sets only`() = runTest {
+        fun links(id: String, title: String, vararg keys: Pair<Long, String>) = LinkGroup(
+            id,
+            keys.map { (source, url) -> CrossSourceMangaLink(source, url, id, title, 1, 1) },
+        )
+        val tracked = links("a", "Shared", 1L to "/missing", 2L to "/same-url")
+        val untracked = links("b", "Shared", 3L to "/same-url")
+        val unrelated = links("c", "Unique", 4L to "/other")
+        val tracker = mockk<LocalTrackerRepository>()
+        val requested = setOf(1L to "/missing", 2L to "/same-url", 3L to "/same-url")
+        coEvery { tracker.getTrackedSourceKeys(requested) } returns setOf(2L to "/same-url")
+        val loader = SameNameGroupFactsLoader(mockk(relaxed = true), tracker, mockk(relaxed = true))
+
+        assertEquals(emptyList<GroupFacts>(), loader.load(emptyList()).groups)
+        assertFalse(loader.load(listOf(unrelated)).groups.single().tracked)
+        val result = loader.load(listOf(tracked, untracked, unrelated))
+
+        assertEquals(mapOf("a" to true, "b" to false, "c" to false), result.groups.associate { it.groupId to it.tracked })
+        coVerify(exactly = 1) { tracker.getTrackedSourceKeys(any()) }
+        coVerify(exactly = 0) { tracker.getWorkIdBySourceUrl(any(), any()) }
     }
 
     @Test

@@ -11,6 +11,9 @@ import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import java.util.UUID
 
+// Keep the source and URL bind parameters below SQLite's 999-variable limit.
+private const val TRACKED_SOURCE_URL_BATCH_SIZE = 500
+
 class LocalTrackerRepositoryImpl(
     private val handler: DatabaseHandler,
 ) : LocalTrackerRepository {
@@ -300,6 +303,22 @@ class LocalTrackerRepositoryImpl(
 
     override suspend fun getWorkIdBySourceUrl(source: Long, url: String): String? = handler.awaitOneOrNull {
         local_trackerQueries.getWorkIdBySourceUrl(source, url)
+    }
+
+    override suspend fun getTrackedSourceKeys(keys: Set<Pair<Long, String>>): Set<Pair<Long, String>> {
+        if (keys.isEmpty()) return emptySet()
+        val urlsBySource = keys.groupBy({ it.first }, { it.second })
+        return handler.await {
+            buildSet {
+                for ((source, urls) in urlsBySource) {
+                    for (batch in urls.chunked(TRACKED_SOURCE_URL_BATCH_SIZE)) {
+                        local_trackerQueries.getTrackedUrlsBySource(source, batch).executeAsList().forEach { url ->
+                            add(source to url)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     override fun observeWorkIdBySourceUrl(source: Long, url: String): Flow<String?> =

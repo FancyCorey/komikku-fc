@@ -116,6 +116,40 @@ class LocalTrackerRepositoryTest {
     )
 
     @Test
+    fun `badge lookup bounds SQL batches and returns only requested source url pairs`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            val queries = mutableListOf<Pair<String, Int>>()
+            val countingDriver = object : SqlDriver by driver {
+                override fun <R> executeQuery(
+                    identifier: Int?,
+                    sql: String,
+                    mapper: (SqlCursor) -> QueryResult<R>,
+                    parameters: Int,
+                    binders: (SqlPreparedStatement.() -> Unit)?,
+                ): QueryResult<R> {
+                    queries += sql to parameters
+                    return driver.executeQuery(identifier, sql, mapper, parameters, binders)
+                }
+            }
+            val repository = repository(countingDriver)
+            repository.upsertWork(work())
+            repository.upsertSource(source(url = "/target-0"))
+            repository.upsertSource(source(url = "/target-500"))
+            repository.upsertSource(source(url = "/unrequested"))
+            repository.upsertSource(source(url = "/target-1").copy(source = 2))
+            queries.clear()
+
+            assertTrue(repository.getTrackedSourceKeys(emptySet()).isEmpty())
+            assertTrue(queries.isEmpty())
+
+            val keys = (0..500).mapTo(mutableSetOf()) { 1L to "/target-$it" } + (2L to "/target-0")
+            assertEquals(setOf(1L to "/target-0", 1L to "/target-500"), repository.getTrackedSourceKeys(keys))
+            assertEquals(listOf(501, 2, 2), queries.map { it.second })
+            assertTrue(queries.all { (sql, _) -> sql.contains("SELECT url FROM local_tracked_work_source") })
+        }
+    }
+
+    @Test
     fun `work and source link survive without a manga row`() = runTest {
         val repository = repository()
         repository.upsertWork(work())

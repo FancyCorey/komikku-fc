@@ -215,6 +215,10 @@ getWorkIdBySourceUrl:
 SELECT work_id FROM local_tracked_work_source
 WHERE source = :source AND url = :url;
 
+getTrackedUrlsBySource:
+SELECT url FROM local_tracked_work_source
+WHERE source = :source AND url IN :urls;
+
 recordProgress:
 UPDATE local_tracked_work
 SET

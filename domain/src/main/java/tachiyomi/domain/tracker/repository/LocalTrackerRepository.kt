@@ -37,6 +37,10 @@ interface LocalTrackerRepository {
 
     suspend fun getWorkIdBySourceUrl(source: Long, url: String): String?
 
+    /** Returns the requested (source, URL) pairs that have a local-tracker binding. */
+    suspend fun getTrackedSourceKeys(keys: Set<Pair<Long, String>>): Set<Pair<Long, String>> =
+        keys.filterTo(mutableSetOf()) { (source, url) -> getWorkIdBySourceUrl(source, url) != null }
+
     fun observeWorkIdBySourceUrl(source: Long, url: String): Flow<String?>
 
     suspend fun recordProgress(
