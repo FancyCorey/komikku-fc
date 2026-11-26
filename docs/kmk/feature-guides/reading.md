@@ -275,6 +275,8 @@ The prompt appears after leaving the reader, not over the final page. Declining 
 
 **In v0.8.25:** the reading schedule dialog in the reader has an **Enable reading schedule** switch, so you can turn the schedule on without leaving the manga. When it is off, the dialog says the schedule will not apply until enabled. Back returns to the reader. Adding the first time window while the schedule is off switches it on, and you can switch it off again before saving. Settings > Reader keeps its own switch.
 
+In v0.9.0, after saving a schedule edit, open **Settings > Advanced > Action history** and choose **Undo**. This restores the previous time windows, mode and enable switch together. If you changed the schedule again, the app keeps your newer settings.
+
 <p align="center"><img src="../visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="260" alt="Reading schedule dialog with the Enable reading schedule switch and the note about what it does"></p>
 <p align="center"><em>The reading schedule dialog with its enable switch.</em></p>
 
