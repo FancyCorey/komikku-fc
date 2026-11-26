@@ -29,9 +29,11 @@ For a backup of linked reading progress, include **Taste profile** and **Local t
 
 ## Choose what to sync
 
-In **Settings → Data and storage → Sync → Choose what to sync**, **Taste profile** is off until you enable it on this device. Turn it on to sync ratings, tag choices, linked and preferred versions, source-quality signals, and saved alternate-source pairs and chapter matches. Turning it off stops sending changes from this device and stops applying incoming taste data here. Copies already on the server are kept.
+In **Settings → Data and storage → Sync → Choose what to sync**, **Taste profile** is off until you enable it on this device. Turn it on to sync ratings, tag choices, linked and preferred versions, source-quality signals, and saved alternate-source pairs and chapter matches. Turning it off stops sending changes from this device and stops applying incoming taste data here. When sync rewrites a backup it has read, it keeps the taste data already on the server.
 
 Use a file backup to transfer **Local tracking**, saved For You focus modes, and seen manga keys. The **Tracking** sync option still covers the tracker entries saved with your library.
+
+With **SyncYomi v1**, let the first device finish its initial sync before starting sync on a second device. Komikku checks again just before creating the first backup, but the server can still accept a competing first upload between that check and the upload.
 
 ## Restore and check the result
 

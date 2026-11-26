@@ -138,42 +138,103 @@ class HttpSyncWritePreconditionTest {
     }
 
     @Test
-    fun `SyncYomi v1 sends no PUT for a missing backup and uses the exact opaque revision for updates`() = runTest {
-        val preferences = SyncPreferences(FakePreferenceStore())
-        preferences.clientHost().set("https://sync.invalid")
+    fun `SyncYomi v1 initializes a new account after two absent reads`() = runTest {
+        val preferences = syncYomiPreferences()
+        val requests = mutableListOf<Request>()
+        val service = syncYomi(preferences) { request ->
+            requests += request
+            when (request.method) {
+                "GET" -> response(request, 404)
+                // v1 accepts the header, but its first-write handler ignores it.
+                "PUT" -> response(request, 200, etag = "uuid=first")
+                else -> error("Unexpected method")
+            }
+        }
+
+        assertNotNull(service.doSync(local, tasteProfile = false))
+        assertEquals(listOf("GET", "GET", "PUT"), requests.map { it.method })
+        assertNull(requests[1].header("If-None-Match"))
+        assertNull(requests[2].header("If-Match"))
+        assertEquals("*", requests[2].header("If-None-Match"))
+        assertEquals("uuid=first", preferences.lastSyncEtag().get())
+    }
+
+    @Test
+    fun `SyncYomi v1 stops bootstrap when a peer appears on recheck and merges on retry`() = runTest {
+        val preferences = syncYomiPreferences()
+        preferences.lastSyncEtag().set("uuid=previous")
         val remote = Backup(
             backupManga = emptyList(),
-            backupPreferences = listOf(BackupPreference("remote-only", StringPreferenceValue("server value"))),
+            backupMangaTastes = listOf(BackupMangaTaste(source = 19, url = "/peer", rating = 2)),
+            backupLocalTrackedWorks = listOf(BackupLocalTrackedWork(id = "peer")),
         )
-        val writes = mutableListOf<Pair<String?, String?>>()
-        var existing = false
-        var rejected = false
-        val client = fakeClient { request ->
+        val requests = mutableListOf<Request>()
+        var stored = encode(remote)
+        val service = syncYomi(preferences) { request ->
+            requests += request
             when (request.method) {
-                "POST" -> response(request, 204)
-                "GET" -> if (existing) {
-                    response(request, 200, encode(remote), "uuid=server-revision")
-                } else {
-                    response(request, 404)
-                }
+                "GET" -> if (requests.size == 1) response(request, 404) else response(request, 200, stored, "uuid=peer")
                 "PUT" -> {
-                    writes += request.header("If-None-Match") to request.header("If-Match")
-                    if (rejected) response(request, 412) else response(request, 200, etag = "uuid=updated")
+                    stored = Buffer().also { checkNotNull(request.body).writeTo(it) }.readByteArray()
+                    response(request, 200, etag = "uuid=merged")
                 }
                 else -> error("Unexpected method")
             }
         }
-        val service = SyncYomiSyncService(mockk(relaxed = true), Json, preferences, mockk(relaxed = true), ProtoBuf, client)
 
         assertNull(service.doSync(local, tasteProfile = false))
-        assertTrue(writes.isEmpty())
-        existing = true
+        assertEquals(listOf("GET", "GET"), requests.map { it.method })
+        assertEquals("uuid=previous", requests[0].header("If-None-Match"))
+        assertNull(requests[1].header("If-None-Match"))
+        assertEquals("uuid=previous", preferences.lastSyncEtag().get())
+        assertEquals(remote, decode(stored))
+
+        assertNotNull(service.doSync(local, tasteProfile = false))
+        assertEquals(listOf("GET", "GET", "GET", "PUT"), requests.map { it.method })
+        assertEquals("uuid=peer", requests.last().header("If-Match"))
+        assertNull(requests.last().header("If-None-Match"))
+        assertEquals(remote.backupMangaTastes, decode(stored).backupMangaTastes)
+        assertEquals(remote.backupLocalTrackedWorks, decode(stored).backupLocalTrackedWorks)
+    }
+
+    @Test
+    fun `SyncYomi v1 uses the exact opaque revision and stops on an existing backup 412`() = runTest {
+        val preferences = syncYomiPreferences()
+        val remote = Backup(
+            backupManga = emptyList(),
+            backupPreferences = listOf(BackupPreference("remote-only", StringPreferenceValue("server value"))),
+        )
+        val requests = mutableListOf<Request>()
+        var rejected = false
+        val service = syncYomi(preferences) { request ->
+            requests += request
+            when (request.method) {
+                "GET" -> response(request, 200, encode(remote), "uuid=server-revision")
+                "PUT" -> if (rejected) response(request, 412) else response(request, 200, etag = "uuid=updated")
+                else -> error("Unexpected method")
+            }
+        }
+
         assertNotNull(service.doSync(local, tasteProfile = false))
         assertEquals("uuid=updated", preferences.lastSyncEtag().get())
         rejected = true
         assertNull(service.doSync(local, tasteProfile = false))
         assertEquals("uuid=updated", preferences.lastSyncEtag().get())
-        assertEquals(List(2) { null to "uuid=server-revision" }, writes)
+        assertEquals(listOf("GET", "PUT", "GET", "PUT"), requests.map { it.method })
+        val writes = requests.filter { it.method == "PUT" }
+        assertEquals(List(2) { "uuid=server-revision" }, writes.map { it.header("If-Match") })
+        assertTrue(writes.all { it.header("If-None-Match") == null })
+    }
+
+    private fun syncYomiPreferences() = SyncPreferences(FakePreferenceStore()).apply {
+        clientHost().set("https://sync.invalid")
+    }
+
+    private fun syncYomi(preferences: SyncPreferences, handle: (Request) -> Response): SyncYomiSyncService {
+        val client = fakeClient { request ->
+            if (request.method == "POST") response(request, 204) else handle(request)
+        }
+        return SyncYomiSyncService(mockk(relaxed = true), Json, preferences, mockk(relaxed = true), ProtoBuf, client)
     }
 
     private val local = SyncData(

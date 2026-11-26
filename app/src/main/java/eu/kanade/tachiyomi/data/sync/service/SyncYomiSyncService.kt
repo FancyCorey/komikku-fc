@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.sync.service
 
 import android.content.Context
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.sync.SyncBackupPolicy
 import eu.kanade.tachiyomi.data.sync.SyncNotifier
@@ -68,15 +69,13 @@ class SyncYomiSyncService(
         reportSyncEvent(SyncEventStatus.SYNC_STARTED)
 
         try {
-            val remote = pullSyncData()
-            if (remote == null) {
-                // SyncYomi v1 only enforces If-Match against an existing ETag on PUT.
-                notifier.showSyncError("SyncYomi needs an existing backup before this device can sync safely.")
-                reportSyncEvent(SyncEventStatus.SYNC_FAILED)
-                return null
-            }
+            val contentUrl = "${syncPreferences.clientHost().get()}/api/sync/content"
+            val auth = Headers.Builder().add("X-API-Token", syncPreferences.clientAPIKey().get()).build()
+            val remote = pullSyncData(contentUrl, auth)
             val result = transfer(syncData, tasteProfile, remote) { upload, etag ->
-                if (!pushSyncData(upload, checkNotNull(etag))) throw SyncYomiException("Failed to push sync data")
+                if (!pushSyncData(upload, etag, contentUrl, auth, tasteProfile)) {
+                    throw SyncYomiException(context.getString(R.string.sync_error))
+                }
             }
             reportSyncEvent(SyncEventStatus.SYNC_SUCCESS)
             return result
@@ -90,40 +89,42 @@ class SyncYomiSyncService(
                 notifier.showSyncError(e.message)
                 reportSyncEvent(SyncEventStatus.SYNC_FAILED)
             } else {
-                notifier.showSyncError(context.getString(eu.kanade.tachiyomi.R.string.sync_error))
+                notifier.showSyncError(context.getString(R.string.sync_error))
                 reportSyncEvent(SyncEventStatus.SYNC_ERROR, null)
             }
             return null
         }
     }
 
-    private suspend fun pullSyncData(): SyncRemoteSnapshot? {
-        val host = syncPreferences.clientHost().get()
-        val apiKey = syncPreferences.clientAPIKey().get()
-        return readHttpSyncSnapshot(
+    private suspend fun pullSyncData(contentUrl: String, auth: Headers): SyncRemoteSnapshot? =
+        readHttpSyncSnapshot(
             lastEtag = syncPreferences.lastSyncEtag().get(),
             fetch = { etag ->
-                val headers = Headers.Builder().add("X-API-Token", apiKey)
+                val headers = auth.newBuilder()
                 etag?.let { headers.add("If-None-Match", it) }
-                client.newCall(GET("$host/api/sync/content", headers.build())).await()
+                client.newCall(GET(contentUrl, headers.build())).await()
             },
             decode = { SyncBackupPolicy.decodeRemote(protoBuf, it) },
         )?.also { if (it.revision.isNullOrBlank()) throw SyncYomiException("Missing ETag") }
-    }
 
     /**
      * Return true if update success
      */
-    private suspend fun pushSyncData(syncData: SyncData, eTag: String): Boolean {
-        val backup = syncData.backup ?: return true
-
-        val host = syncPreferences.clientHost().get()
-        val apiKey = syncPreferences.clientAPIKey().get()
-        val uploadUrl = "$host/api/sync/content"
-
-        val headersBuilder = Headers.Builder().add("X-API-Token", apiKey)
-        headersBuilder.add("If-Match", eTag)
-        val headers = headersBuilder.build()
+    private suspend fun pushSyncData(
+        syncData: SyncData,
+        eTag: String?,
+        contentUrl: String,
+        auth: Headers,
+        tasteProfile: Boolean,
+    ): Boolean {
+        val backup = checkNotNull(syncData.backup)
+        val headers = auth.newBuilder().apply {
+            if (eTag == null) {
+                add("If-None-Match", "*")
+            } else {
+                add("If-Match", eTag)
+            }
+        }.build()
 
         val byteArray = protoBuf.encodeToByteArray(Backup.serializer(), backup)
         if (byteArray.isEmpty()) {
@@ -131,12 +132,19 @@ class SyncYomiSyncService(
         }
         val body = byteArray.toRequestBody("application/octet-stream".toMediaType())
 
-        val uploadRequest = PUT(
-            url = uploadUrl,
-            headers = headers,
-            body = body,
-        )
+        val uploadRequest = PUT(contentUrl, headers, body)
 
+        if (eTag == null) {
+            // SyncYomi v1 ignores If-None-Match on PUT. This GET narrows the first-upload race.
+            client.newCall(GET(contentUrl, auth)).await().use { response ->
+                when {
+                    response.code == HttpStatus.SC_NOT_FOUND -> Unit
+                    response.isSuccessful -> throw SyncYomiException(context.getString(R.string.sync_remote_backup_changed))
+                    else -> throw SyncYomiException(context.getString(R.string.sync_error))
+                }
+            }
+        }
+        check(!tasteProfile || syncPreferences.tasteProfileSyncEnabled().get()) { "Taste profile sync was turned off" }
         client.newCall(uploadRequest).await()
             // KMK -->
             .use { response ->
@@ -150,10 +158,10 @@ class SyncYomiSyncService(
                 } else if (response.code == HttpStatus.SC_PRECONDITION_FAILED) {
                     // other clients updated remote data, will try next time
                     logcat(LogPriority.DEBUG) { "SyncYomi sync failed with 412" }
-                    throw SyncYomiException("The SyncYomi backup changed. Sync again to read the current backup.")
+                    throw SyncYomiException(context.getString(R.string.sync_remote_backup_changed))
                 } else {
                     response.body.string()
-                    notifier.showSyncError(context.getString(eu.kanade.tachiyomi.R.string.sync_error))
+                    notifier.showSyncError(context.getString(R.string.sync_error))
                     logcat(LogPriority.ERROR) { "SyncYomi upload failed: HTTP ${response.code}" }
                     return false
                 }
