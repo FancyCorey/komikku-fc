@@ -42,6 +42,9 @@ import eu.kanade.presentation.components.KmkEmptyStateArtwork
 import eu.kanade.presentation.components.KmkEmptyStateIllustration
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import exh.recs.links.GroupUndoNotice
+import exh.recs.links.GroupUndoRecoveryNotice
+import exh.recs.links.toGroupUndoNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import tachiyomi.domain.manga.interactor.GetManga
@@ -92,7 +95,7 @@ class ActionHistoryScreen : Screen() {
             evaluationModeEnabled = evaluationModeEnabled,
         )
 
-        fun showUndoOutcome(outcome: ActionHistoryUndoResult) {
+        fun showUndoOutcome(outcome: ActionHistoryUndoResult, wasGroupRecovery: Boolean) {
             val message = when (outcome) {
                 is ActionHistoryUndoResult.Taste -> when {
                     outcome.outcome.requestedCount == 0 -> return
@@ -127,13 +130,15 @@ class ActionHistoryScreen : Screen() {
                         }
                     }
                 }
-                is ActionHistoryUndoResult.Simple -> when (outcome.result) {
-                    GroupUndoResult.RESTORED -> context.contextStringResource(KMR.strings.rated_manga_group_undo_restored)
-                    GroupUndoResult.CONFLICT -> context.contextStringResource(KMR.strings.rated_manga_group_undo_conflict)
-                    GroupUndoResult.FAILED -> context.contextStringResource(KMR.strings.rated_manga_group_undo_failed)
-                    GroupUndoResult.MEMBERSHIP_RESTORED -> return
-                    GroupUndoResult.RECOVERY_CONFLICT -> context.contextStringResource(KMR.strings.rated_manga_group_undo_restored) +
+                is ActionHistoryUndoResult.Simple -> when (outcome.result.toGroupUndoNotice(wasGroupRecovery)) {
+                    GroupUndoNotice.RESTORED -> context.contextStringResource(KMR.strings.rated_manga_group_undo_restored)
+                    GroupUndoNotice.CONFLICT -> context.contextStringResource(KMR.strings.rated_manga_group_undo_conflict)
+                    GroupUndoNotice.FAILED -> context.contextStringResource(KMR.strings.rated_manga_group_undo_failed)
+                    GroupUndoNotice.PENDING -> return
+                    GroupUndoNotice.RECOVERY_CONFLICT -> context.contextStringResource(KMR.strings.rated_manga_group_undo_restored) +
                         "\n" + context.contextStringResource(KMR.strings.group_undo_recovery_conflict)
+                    GroupUndoNotice.RECOVERY_UNAVAILABLE -> context.contextStringResource(KMR.strings.rated_manga_group_undo_restored) +
+                        "\n" + context.contextStringResource(KMR.strings.group_undo_recovery_unavailable)
                 }
             }
             scope.launch { snackbarHostState.showSnackbar(message) }
@@ -149,7 +154,7 @@ class ActionHistoryScreen : Screen() {
                     when (val result = commandController.executeUndo(row)) {
                         is ActionHistoryCommandResult.UndoCompleted -> {
                             rows = result.rows
-                            showUndoOutcome(result.outcome)
+                            showUndoOutcome(result.outcome, wasGroupRecovery = row.isGroupUndoRecovery)
                         }
                         is ActionHistoryCommandResult.Failed -> {
                             rows = result.rows
@@ -272,8 +277,8 @@ class ActionHistoryScreen : Screen() {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 if (row.isGroupUndoRecovery) {
-                                    exh.recs.links.GroupUndoRecoveryNotice(
-                                        GroupUndoResult.MEMBERSHIP_RESTORED,
+                                    GroupUndoRecoveryNotice(
+                                        GroupUndoNotice.PENDING,
                                         onRetry = { executeUndo(row) },
                                         enabled = !undoInFlight,
                                     )
