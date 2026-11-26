@@ -16,12 +16,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -77,7 +78,7 @@ class FocusDialogScrollComposeTest {
                                 exclude = newExclude
                             },
                             beforeTags = {
-                                item {
+                                item(key = "focus-controls") {
                                     ForYouMinChapterRow(10) {}
                                     OutlinedTextField(query, { query = it }, label = { Text("Search focus groups") })
                                     FocusMatchOptions(include.size, matchAll, onChange = { matchAll = it })
@@ -87,7 +88,9 @@ class FocusDialogScrollComposeTest {
                                 }
                             },
                             afterTags = {
-                                item { Text(if (visible.isEmpty()) "No matching tags" else "End of tags") }
+                                item(key = "focus-footer") {
+                                    Text(if (visible.isEmpty()) "No matching tags" else "End of tags")
+                                }
                             },
                         )
                     },
@@ -102,36 +105,61 @@ class FocusDialogScrollComposeTest {
                 )
             }
         }
-        val list = compose.onNode(hasScrollAction())
+        // Jump to the lazy item once. A text scan restarts at the top and pages through the resized controls.
+        val list = compose.onNode(hasScrollToKeyAction())
         val save = compose.onNodeWithText("Save as…")
         save.assertIsDisplayed().assertIsNotEnabled()
-        list.performScrollToNode(hasText("Long saved focus mode number 12"))
+        list.performScrollToKey("saved-12")
         compose.onNodeWithText("Long saved focus mode number 12").assertIsDisplayed()
-        list.performScrollToNode(hasText("Long Strip"))
-        compose.onNodeWithText("Long Strip").performClick()
+        list.performScrollToKey("dim-FORMAT")
+        compose
+            .onNodeWithText("Long Strip")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         save.assertIsDisplayed().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(setOf("long strip"), saved?.include) }
+        list.performScrollToKey("focus-controls")
+        compose.onNodeWithText("Search focus groups").assertExists()
         compose.onNodeWithText("Match Any").assertDoesNotExist()
 
-        list.performScrollToNode(hasText("Manga", substring = false))
-        compose.onNodeWithText("Manga").performClick()
-        list.performScrollToNode(hasText("More tags (96)"))
-        compose.onNodeWithText("More tags (96)").performClick()
-        list.performScrollToNode(hasText("End of tags"))
+        list.performScrollToKey("dim-FORMAT")
+        compose
+            .onNodeWithText("Manga", substring = false)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        list.performScrollToKey("cat-OTHER")
+        compose.onNodeWithText("More tags (96)").assertIsDisplayed().performClick()
+        list.performScrollToKey("focus-footer")
+        compose.onNodeWithText("End of tags").assertIsDisplayed()
         save.assertIsDisplayed().assertIsEnabled()
         compose.onAllNodes(hasText("Save as…")).assertCountEquals(1)
 
-        list.performScrollToNode(hasText("Match Any"))
-        compose.onNodeWithText("Match Any").performClick().assertIsSelected()
-        list.performScrollToNode(hasText("Search focus groups"))
-        compose.onNodeWithText("Search focus groups").performTextInput("no tag matches this")
-        list.performScrollToNode(hasText("No matching tags"))
+        list.performScrollToKey("focus-controls")
+        compose
+            .onNodeWithText("Match Any")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+            .assertIsSelected()
+        compose
+            .onNodeWithText("Search focus groups")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performTextInput("no tag matches this")
+        list.performScrollToKey("focus-footer")
+        compose.onNodeWithText("No matching tags").assertIsDisplayed()
         save.assertIsDisplayed().assertIsEnabled().performClick()
         compose.runOnIdle {
             assertEquals(RecommendationFocusPolicy.FocusCriteria(setOf("long strip", "manga"), emptySet(), false), saved)
         }
-        list.performScrollToNode(hasText("Match Any"))
-        compose.onNodeWithText("Match Any").assertIsDisplayed().assertIsSelected()
+        list.performScrollToKey("focus-controls")
+        compose
+            .onNodeWithText("Match Any")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsSelected()
         compose.onNodeWithText("Clear focus").assertIsDisplayed().performClick()
         compose.onNodeWithText("Apply").assertIsDisplayed().performClick()
         compose.runOnIdle {
