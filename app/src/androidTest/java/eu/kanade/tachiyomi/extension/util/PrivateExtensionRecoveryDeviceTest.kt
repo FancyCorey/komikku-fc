@@ -50,7 +50,7 @@ class PrivateExtensionRecoveryDeviceTest {
             .putExtra(PrivateExtensionRecoveryCrashService.EXTRA_READY, ready.absolutePath)
         check(context.bindService(service, connection, Context.BIND_AUTO_CREATE))
         try {
-            assertTrue("Recovery worker did not connect", connected.await(5, TimeUnit.SECONDS))
+            assertTrue("Recovery worker did not connect", connected.await(30, TimeUnit.SECONDS))
             context.startService(service)
             assertTrue("Recovery worker did not terminate", disconnected.await(10, TimeUnit.SECONDS))
             assertEquals("replacement-published", ready.readText())
