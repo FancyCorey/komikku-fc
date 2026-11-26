@@ -71,6 +71,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -172,39 +173,61 @@ class ReaderViewModelAlternateSourceGenerationTest {
                 chapterSorting = Manga.CHAPTER_SORTING_NUMBER,
             )
             val current = requireNotNull(fixture)
+            val first = current.originChapters[0]
             val next = current.originChapters[1]
             val later = next.copy(id = next.id + 100, url = "/chapter/3", name = "Chapter 3", chapterNumber = 3.0)
-            val queued = CountDownLatch(1)
             coEvery { current.getNextChapters.await(MANGA_ID, next.id) } returns listOf(later)
             every {
                 current.downloadManager.isChapterDownloaded(next.name, next.scanlator, next.url, current.originManga.ogTitle, ORIGIN_SOURCE_ID)
             } returns true
-            every { current.downloadManager.downloadChapters(current.originManga, listOf(later)) } answers {
-                queued.countDown()
-            }
-            fun selectMiddlePage() {
+            every {
+                current.downloadManager.isChapterDownloaded(
+                    first.name,
+                    first.scanlator,
+                    first.url,
+                    current.originManga.ogTitle,
+                    ORIGIN_SOURCE_ID,
+                    skipCache = true,
+                )
+            } returns true
+            every {
+                current.downloadManager.buildPageList(
+                    current.originSource,
+                    current.originManga,
+                    match { it.id == first.id && it.mangaId == MANGA_ID },
+                )
+            } answers { List(4) { index -> Page(index, url = "page://$index") } }
+
+            suspend fun selectMiddlePage(): ReaderPage {
                 val chapters = requireNotNull(current.viewModel.state.value.viewerChapters)
                 val chapter = chapters.currChapter
                 assertEquals(FIRST_CHAPTER_ID, chapter.chapter.id)
                 assertEquals(next.id, chapters.nextChapter?.chapter?.id)
-                chapter.pageLoader = mockk<DownloadPageLoader>(relaxed = true)
-                val pages = List(4) { index -> ReaderPage(index).also { it.chapter = chapter } }
-                chapter.state = ReaderChapter.State.Loaded(pages)
-                current.viewModel.onPageSelected(pages[1], "2/4", false)
+                assertTrue(chapter.pageLoader is DownloadPageLoader)
+                val selectedPage = requireNotNull(chapter.pages)[1]
+                val existingJobs = scopeJobs(current)
+                current.viewModel.onPageSelected(selectedPage, "2/4", false)
+                awaitNewWorkCompletion(current, existingJobs)
+                return selectedPage
             }
 
             assertTrue(current.viewModel.openFromIntent(MANGA_ID, FIRST_CHAPTER_ID, null, preview = true).getOrThrow())
-            selectMiddlePage()
-            assertFalse(awaitReal(500) { queued.await(100, TimeUnit.MILLISECONDS) })
+            val previewPage = selectMiddlePage()
+            verify(exactly = 0) { current.downloadManager.downloadChapters(any(), any(), any()) }
             verify(exactly = 0) { current.downloadManager.getQueuedDownloadOrNull(any()) }
             coVerify(exactly = 0) { current.getNextChapters.await(mangaId = any(), fromChapterId = any()) }
 
             assertTrue(current.viewModel.openFromIntent(MANGA_ID, FIRST_CHAPTER_ID, null, preview = false).getOrThrow())
             assertTrue(current.viewModel.incognitoMode)
+            assertNotSame(previewPage.chapter, current.viewModel.state.value.viewerChapters?.currChapter)
+            current.viewModel.onPageSelected(previewPage, "stale preview", false)
+            assertEquals("2/4", current.viewModel.state.value.currentPageText)
             selectMiddlePage()
-            assertTrue(awaitReal(3_000) { queued.await(2, TimeUnit.SECONDS) })
-            coVerify(exactly = 1) { current.getNextChapters.await(MANGA_ID, next.id) }
-            verify(exactly = 1) { current.downloadManager.downloadChapters(current.originManga, listOf(later)) }
+            coVerify(exactly = 1) { current.getNextChapters.await(mangaId = MANGA_ID, fromChapterId = next.id) }
+            verify(exactly = 1) {
+                current.downloadManager.downloadChapters(current.originManga, listOf(later), autoStart = true)
+            }
+            verify(exactly = 1) { current.downloadManager.downloadChapters(any(), any(), any()) }
         } finally {
             closeRetainedFixture(fixture)
         }
