@@ -5,7 +5,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import tachiyomi.data.Database
 import tachiyomi.data.DatabaseHandler
+import tachiyomi.domain.taste.model.CrossSourceGroupChanges
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
@@ -270,51 +272,44 @@ class TasteRepositoryImpl(
     override fun getAllCrossSourceMangaLinksAsFlow(): Flow<List<CrossSourceMangaLink>> =
         handler.subscribeToList { manga_cross_source_linkQueries.getAll(crossSourceMangaLinkMapper) }
 
-    override suspend fun upsertCrossSourceMangaLinks(links: List<CrossSourceMangaLink>) {
-        handler.await(inTransaction = true) {
-            for (link in links) {
-                manga_cross_source_linkQueries.upsert(
-                    source = link.source,
-                    url = link.url,
-                    groupId = link.groupId,
-                    title = link.title,
-                    createdAt = link.createdAt,
-                    updatedAt = link.updatedAt,
-                )
-            }
+    override suspend fun upsertCrossSourceMangaLinks(links: List<CrossSourceMangaLink>) =
+        restoreCrossSourceGroupState(links, emptyList(), emptyList(), emptyList())
+
+    override suspend fun deleteCrossSourceMangaLink(source: Long, url: String) =
+        restoreCrossSourceGroupState(emptyList(), listOf(source to url), emptyList(), emptyList())
+
+    override suspend fun deleteCrossSourceMangaLinksByGroupId(groupId: String) {
+        writeGroupState(linkKeys = { manga_cross_source_linkQueries.getByGroupId(groupId).executeAsList().map { it.key() } }) {
+            manga_cross_source_linkQueries.deleteByGroupId(groupId)
         }
     }
 
-    override suspend fun deleteCrossSourceMangaLink(source: Long, url: String) {
-        handler.await { manga_cross_source_linkQueries.deleteBySourceUrl(source, url) }
-    }
-
-    override suspend fun deleteCrossSourceMangaLinksByGroupId(groupId: String) {
-        handler.await { manga_cross_source_linkQueries.deleteByGroupId(groupId) }
-    }
-
     override suspend fun deleteAllCrossSourceMangaLinks() {
-        handler.await { manga_cross_source_linkQueries.deleteAll() }
+        writeGroupState(linkKeys = { manga_cross_source_linkQueries.getAll().executeAsList().map { it.key() } }) {
+            manga_cross_source_linkQueries.deleteAll()
+        }
     }
 
-    // KMK v0.8.20: atomic ungroup -- links and primary deleted together so no dangling primary can
-    // remain if the process dies between the two deletes.
     override suspend fun deleteCrossSourceGroupCompletely(groupId: String) {
-        handler.await(inTransaction = true) {
+        writeGroupState(
+            linkKeys = { manga_cross_source_linkQueries.getByGroupId(groupId).executeAsList().map { it.key() } },
+            primaryKeys = { listOf(groupId) },
+        ) {
             manga_cross_source_linkQueries.deleteByGroupId(groupId)
             manga_cross_source_group_primaryQueries.deleteByGroupId(groupId)
         }
     }
 
-    // KMK v0.8.20: typed, transactional restore for the group-action Undo Journal -- see
-    // TasteRepository.restoreCrossSourceGroupState's doc comment.
     override suspend fun restoreCrossSourceGroupState(
         linkUpserts: List<CrossSourceMangaLink>,
         linkDeletes: List<Pair<Long, String>>,
         primaryUpserts: List<CrossSourceGroupPrimary>,
         primaryDeletes: List<String>,
     ) {
-        handler.await(inTransaction = true) {
+        writeGroupState(
+            linkKeys = { linkUpserts.map { CrossSourceRecordKey(it.source, it.url) } + linkDeletes.map { CrossSourceRecordKey(it.first, it.second) } },
+            primaryKeys = { primaryUpserts.map { it.groupId } + primaryDeletes },
+        ) {
             for (link in linkUpserts) {
                 manga_cross_source_linkQueries.upsert(
                     source = link.source,
@@ -342,6 +337,28 @@ class TasteRepositoryImpl(
         }
     }
 
+    private fun tachiyomi.data.Manga_cross_source_link.key() = CrossSourceRecordKey(source, url)
+
+    /** Compare only semantic values and publish changes when the outermost transaction commits. */
+    private suspend fun writeGroupState(
+        linkKeys: Database.() -> List<CrossSourceRecordKey> = { emptyList() },
+        primaryKeys: Database.() -> List<String> = { emptyList() },
+        write: Database.() -> Unit,
+    ) {
+        handler.await(inTransaction = true) {
+            fun groupOf(key: CrossSourceRecordKey) = manga_cross_source_linkQueries.getBySourceUrl(key.source, key.url).executeAsOneOrNull()?.group_id
+            fun primaryOf(id: String) = manga_cross_source_group_primaryQueries.getByGroupId(id).executeAsOneOrNull()?.let { it.source to it.url }
+            transaction {
+                val beforeLinks = linkKeys().distinct().associateWith(::groupOf)
+                val beforePrimaries = primaryKeys().distinct().associateWith(::primaryOf)
+                write()
+                val changedLinks = beforeLinks.filter { (key, group) -> groupOf(key) != group }.keys
+                val changedPrimaries = beforePrimaries.filter { (id, primary) -> primaryOf(id) != primary }.keys
+                afterCommit { CrossSourceGroupChanges.committed(changedLinks, changedPrimaries) }
+            }
+        }
+    }
+
     // endregion KMK <--
 
     // KMK --> v0.8.0: manga_cross_source_group_primary region
@@ -358,23 +375,16 @@ class TasteRepositoryImpl(
         }
     }
 
-    override suspend fun upsertCrossSourceGroupPrimary(primary: CrossSourceGroupPrimary) {
-        handler.await(inTransaction = true) {
-            manga_cross_source_group_primaryQueries.upsert(
-                groupId = primary.groupId,
-                source = primary.source,
-                url = primary.url,
-                updatedAt = primary.updatedAt,
-            )
-        }
-    }
+    override suspend fun upsertCrossSourceGroupPrimary(primary: CrossSourceGroupPrimary) =
+        restoreCrossSourceGroupState(emptyList(), emptyList(), listOf(primary), emptyList())
 
-    override suspend fun deleteCrossSourceGroupPrimary(groupId: String) {
-        handler.await { manga_cross_source_group_primaryQueries.deleteByGroupId(groupId) }
-    }
+    override suspend fun deleteCrossSourceGroupPrimary(groupId: String) =
+        restoreCrossSourceGroupState(emptyList(), emptyList(), emptyList(), listOf(groupId))
 
     override suspend fun deleteAllCrossSourceGroupPrimaries() {
-        handler.await { manga_cross_source_group_primaryQueries.deleteAll() }
+        writeGroupState(primaryKeys = { manga_cross_source_group_primaryQueries.getAll().executeAsList().map { it.group_id } }) {
+            manga_cross_source_group_primaryQueries.deleteAll()
+        }
     }
 
     // endregion KMK <--

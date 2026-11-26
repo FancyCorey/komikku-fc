@@ -104,7 +104,12 @@ class LovedMangaGroupIdentityLifecycleTest {
             sourcePreferences = preferences,
             mangaRepository = mockk(relaxed = true),
             deleteCrossSourceGroupCompletely = DeleteCrossSourceGroupCompletely(repository),
-            groupUndoService = GroupUndoService(links, GetCrossSourceGroupPrimary(repository), RestoreCrossSourceGroupState(repository)),
+            groupUndoService = GroupUndoService(
+                links,
+                GetCrossSourceGroupPrimary(repository),
+                RestoreCrossSourceGroupState(repository),
+                inTransaction = { it() },
+            ),
             identityController = controller,
             confirmedTrackedMangaTasteTargets = mockk(relaxed = true),
             confirmedMangaGroupTargets = mockk(relaxed = true),

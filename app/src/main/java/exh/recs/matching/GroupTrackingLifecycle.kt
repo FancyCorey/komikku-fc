@@ -10,8 +10,6 @@ import exh.util.GroupUndoRecovery
 import exh.util.GroupUndoResult
 import exh.util.GroupUndoService
 import exh.util.RatedLinkKey
-import exh.util.groupUndoLinkConflicts
-import exh.util.groupUndoPrimaryConflicts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,18 +45,14 @@ class GroupTrackingLifecycle(
         try {
             if (recovery == null) {
                 val outcome = GroupTrackingMembershipCoordinator.withMembershipLock {
-                    val current = entry.touchedKeys.associateWith { links.awaitBySourceUrl(it.source, it.url) }
-                    val conflict = current.any { (key, link) -> groupUndoLinkConflicts(entry.expectedPostLinks[key], link) } ||
-                        entry.touchedGroupIds.any { groupUndoPrimaryConflicts(entry.expectedPostPrimaries[it], primaries.awaitByGroupId(it)) }
-                    if (conflict) return@withMembershipLock GroupUndoOutcome(GroupUndoResult.CONFLICT, entry.actionType)
-                    if (entry.actionType != GroupJournalActionType.SET_PRIMARY) {
+                    if (entry.actionType == GroupJournalActionType.SET_PRIMARY) {
+                        service.restore(entryId)
+                    } else if (GroupUndoJournal.isSuperseded(entryId)) {
+                        GroupUndoOutcome(GroupUndoResult.CONFLICT, entry.actionType)
+                    } else {
                         recovery = recoveryFor(entry)
-                        separate(
-                            current.filter { (key, link) -> link != null && link.groupId != entry.previousLinks[key]?.groupId }
-                                .keys.map { it.source to it.url }.toSet(),
-                        )
+                        service.restore(entryId, recovery, separate = ::separate)
                     }
-                    service.restore(entryId, recovery)
                 }
                 if (outcome.result != GroupUndoResult.RESTORED) return@withLock outcome
                 membershipRestored = true
@@ -95,6 +89,7 @@ class GroupTrackingLifecycle(
     ): GroupUndoOutcome {
         suspend fun isCurrentLocked(): Boolean =
             GroupUndoJournal.recoveryFor(entry.id) === pending &&
+                !GroupUndoJournal.isSuperseded(entry.id) &&
                 entry.previousLinks.all { (key, expected) ->
                     links.awaitBySourceUrl(key.source, key.url)?.let(GroupLinkSnapshot::from) == expected
                 } &&

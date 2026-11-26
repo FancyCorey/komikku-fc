@@ -1,7 +1,9 @@
 package exh.util
 
+import tachiyomi.domain.taste.model.CrossSourceGroupChanges
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import java.util.UUID
 
 // KMK v0.8.20 -->
@@ -108,9 +110,26 @@ object GroupUndoJournal {
     private val recoveries = mutableMapOf<String, GroupUndoRecovery>()
 
     fun record(entry: GroupJournalEntry) {
+        val changedLinks = entry.touchedKeys
+            .filter { entry.previousLinks[it]?.groupId != entry.expectedPostLinks[it]?.groupId }
+            .mapTo(mutableSetOf()) { CrossSourceRecordKey(it.source, it.url) }
+        val changedPrimaries = entry.touchedGroupIds.filter {
+            val before = entry.previousPrimaries[it]
+            val after = entry.expectedPostPrimaries[it]
+            before?.source != after?.source || before?.url != after?.url
+        }.toSet()
         val evicted = synchronized(lock) {
+            CrossSourceGroupChanges.committed(changedLinks, changedPrimaries)
+            watch(entry)
             entries.addLast(entry)
-            if (entries.size > MAX_ENTRIES) entries.removeFirst().id.also { recoveries.remove(it) } else null
+            if (entries.size > MAX_ENTRIES) {
+                entries.removeFirst().id.also {
+                    recoveries.remove(it)
+                    CrossSourceGroupChanges.forget(it)
+                }
+            } else {
+                null
+            }
         }
         evicted?.let { exh.recs.matching.GroupJoinConfirmations.forgetClears(it) }
         ActionHistoryDiagnosticTrace.recordCommitted(
@@ -124,6 +143,16 @@ object GroupUndoJournal {
         )
     }
 
+    private fun watch(entry: GroupJournalEntry) {
+        CrossSourceGroupChanges.watch(
+            entry.id,
+            entry.touchedKeys.mapTo(mutableSetOf()) { CrossSourceRecordKey(it.source, it.url) },
+            entry.touchedGroupIds,
+        )
+    }
+
+    internal fun isSuperseded(id: String): Boolean = CrossSourceGroupChanges.hasChanged(id)
+
     /** Most recent first. */
     fun snapshot(): List<GroupJournalEntry> = synchronized(lock) { entries.toList().asReversed() }
 
@@ -131,7 +160,11 @@ object GroupUndoJournal {
 
     internal fun markMembershipRestored(id: String, recovery: GroupUndoRecovery) {
         synchronized(lock) {
-            if (entries.any { it.id == id }) recoveries[id] = recovery
+            entries.find { it.id == id }?.let { entry ->
+                // The committed Undo itself changed the watched rows. Start watching its restored state.
+                watch(entry)
+                recoveries[id] = recovery
+            }
         }
     }
 
@@ -139,6 +172,7 @@ object GroupUndoJournal {
         synchronized(lock) {
             entries.removeAll { it.id == id }
             recoveries.remove(id)
+            CrossSourceGroupChanges.forget(id)
         }
         exh.recs.matching.GroupJoinConfirmations.forgetClears(id)
     }
@@ -148,6 +182,7 @@ object GroupUndoJournal {
             val ids = entries.map { it.id }
             entries.clear()
             recoveries.clear()
+            ids.forEach(CrossSourceGroupChanges::forget)
             ids
         }
         ids.forEach { exh.recs.matching.GroupJoinConfirmations.forgetClears(it) }
