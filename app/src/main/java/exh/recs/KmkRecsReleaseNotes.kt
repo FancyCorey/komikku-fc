@@ -69,6 +69,7 @@ object KmkRecsReleaseNotes {
 
         ##### Fix
 
+        - **Local tracking numbers:** Paste a score or chapter number using a period or your decimal separator. Invalid entries stay visible so you can correct them before saving.
         - **AniList:** Removing an older tracking link from your AniList now uses the list entry found for that manga. If a tracker cannot confirm removal, the app tells you to check your list there.
         - **Reading schedule:** Undo in Action History restores whether the schedule was enabled, its mode, and its time windows together.
         - **OCR Search Downloads:** Indexing reports unreadable chapters separately from failed pages. Search results check that the saved page is still available on your device before opening it.

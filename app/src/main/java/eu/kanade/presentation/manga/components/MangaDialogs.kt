@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,7 @@ import tachiyomi.presentation.core.components.WheelTextPicker
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import java.text.DecimalFormatSymbols
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -355,9 +357,10 @@ fun LocalTrackDetailsDialog(
     var dateField by remember { mutableStateOf<LocalDateField?>(null) }
     var validationMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val scoreError = stringResource(KMR.strings.local_tracking_score_error)
+    val decimalSeparator = localTrackingDecimalSeparator()
     fun save() {
-        val score = scoreText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
-        if ((score == null && scoreText.isNotBlank()) || (score != null && (score < 1.0 || score > 100.0))) {
+        val score = parseLocalTrackingDecimal(scoreText, decimalSeparator)
+        if ((score == null && scoreText.isNotBlank()) || (score != null && score !in 1.0..100.0)) {
             validationMessage = scoreError
             return
         }
@@ -413,7 +416,7 @@ fun LocalTrackDetailsDialog(
                 Column {
                     OutlinedTextField(
                         value = scoreText,
-                        onValueChange = { scoreText = it.filter { char -> char.isDigit() || char == '.' } },
+                        onValueChange = { scoreText = it },
                         label = { Text(stringResource(MR.strings.score)) },
                         isError = validationMessage != null,
                         supportingText = validationMessage?.let { message -> { Text(message) } },
@@ -455,6 +458,7 @@ fun LocalTrackChapterDialog(
     }
     var validationMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val invalidChapterMessage = stringResource(KMR.strings.local_tracking_chapter_error)
+    val decimalSeparator = localTrackingDecimalSeparator()
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -478,7 +482,7 @@ fun LocalTrackChapterDialog(
                 OutlinedTextField(
                     value = chapterText,
                     onValueChange = { value ->
-                        chapterText = value.filter { it.isDigit() || it == '.' }
+                        chapterText = value
                         validationMessage = null
                     },
                     label = { Text(stringResource(MR.strings.chapters)) },
@@ -496,8 +500,8 @@ fun LocalTrackChapterDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val value = chapterText.trim().takeIf(String::isNotEmpty)?.toDoubleOrNull()
-                    if ((chapterText.isNotBlank() && value == null) || value?.let { !it.isFinite() || it < 0.0 } == true) {
+                    val value = parseLocalTrackingDecimal(chapterText, decimalSeparator)
+                    if ((chapterText.isNotBlank() && value == null) || (value != null && value < 0.0)) {
                         validationMessage = invalidChapterMessage
                     } else {
                         onSave(value)
@@ -508,6 +512,20 @@ fun LocalTrackChapterDialog(
             }
         },
     )
+}
+
+@Composable
+private fun localTrackingDecimalSeparator(): Char {
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(locale) { DecimalFormatSymbols.getInstance(locale).decimalSeparator }
+}
+
+private val localTrackingDecimalPattern = Regex("""(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)""")
+
+private fun parseLocalTrackingDecimal(text: String, decimalSeparator: Char): Double? {
+    val normalized = text.trim().replace(decimalSeparator, '.')
+    if (!localTrackingDecimalPattern.matches(normalized)) return null
+    return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
 }
 
 private const val LOCAL_CHAPTER_PICKER_MAX = 10_000

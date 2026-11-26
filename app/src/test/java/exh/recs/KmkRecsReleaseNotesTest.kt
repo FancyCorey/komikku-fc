@@ -63,6 +63,7 @@ class KmkRecsReleaseNotesTest {
             "**Extension stores:**",
             "**Track locally:**",
             "**Reader presets:**",
+            "**Local tracking numbers:** Paste a score or chapter number",
             "**AniList:** Removing an older tracking link",
             "If a tracker cannot confirm removal",
             "**Reading schedule:** Undo in Action History restores whether the schedule was enabled, its mode, and its time windows together.",
