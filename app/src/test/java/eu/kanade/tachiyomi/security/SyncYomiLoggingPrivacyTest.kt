@@ -12,6 +12,10 @@ class SyncYomiLoggingPrivacyTest {
             "src/main/java/eu/kanade/tachiyomi/data/sync/service/SyncYomiSyncService.kt",
         ).readText()
 
+        val snapshotSource = File(
+            "src/main/java/eu/kanade/tachiyomi/data/sync/service/HttpSyncSnapshot.kt",
+        ).readText()
+
         val forbiddenFragments = listOf(
             "ETag(${ '$' }etag)",
             "SyncError: ${ '$' }responseBody",
@@ -19,19 +23,23 @@ class SyncYomiLoggingPrivacyTest {
             "Failed to upload sync data: ${ '$' }responseBody",
             "Error syncing: ${ '$' }{e.message}",
             "Failed to report sync event: ${ '$' }{e.message}",
+            "remote data unavailable; using local data",
         )
         forbiddenFragments.forEach { fragment ->
-            assertFalse(source.contains(fragment), "Sensitive SyncYomi log fragment remains: $fragment")
+            assertFalse(source.contains(fragment) || snapshotSource.contains(fragment), "Sensitive SyncYomi log fragment remains: $fragment")
         }
 
         listOf(
-            "SyncYomi remote data available for merge",
-            "SyncYomi remote data unavailable; using local data",
-            "SyncYomi download failed: HTTP ",
+            "SyncYomi sync failed",
+            "SyncYomi sync failed with 412",
+            "readHttpSyncSnapshot(",
             "SyncYomi upload failed: HTTP ",
             "SyncYomi event reporting failed",
         ).forEach { marker ->
             assertTrue(source.contains(marker), "Expected generic SyncYomi marker is missing: $marker")
         }
+
+        assertHttpSyncDiagnosticLiteralsAreGeneric(source)
+        assertHttpSyncDiagnosticLiteralsAreGeneric(snapshotSource)
     }
 }

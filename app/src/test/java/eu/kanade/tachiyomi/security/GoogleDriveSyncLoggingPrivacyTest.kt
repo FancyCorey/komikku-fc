@@ -32,15 +32,19 @@ class GoogleDriveSyncLoggingPrivacyTest {
         }
 
         listOf(
-            "Compared local and remote sync device state",
+            "Google Drive sync failed",
             "Google Drive sync file located",
-            "Google Drive app-data sync file count=",
+            "Google Drive app-data sync file count=\${files.size}",
             "Google Drive sync download failed",
             "Google Drive access-token refresh failed",
         ).forEach { marker ->
             assertTrue(source.contains(marker), "Expected generic Google Drive marker is missing: $marker")
         }
 
+        assertTrue(
+            source.contains("throw Exception(\"Failed to download Google Drive sync data\")"),
+            "Unreadable existing Drive data must abort the transfer with a generic failure",
+        )
         assertFalse(
             activitySource.contains("providerError ?: stringResource"),
             "Provider callback error must not be shown directly to the user",
