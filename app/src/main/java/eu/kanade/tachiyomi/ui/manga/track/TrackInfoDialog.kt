@@ -689,10 +689,14 @@ data class TrackInfoDialogHomeScreen(
                         it
                     } else {
                         it.copy(
-                            groupNotice = if (result == GroupUndoNotice.RESTORED) null else notice.copy(
-                                undoResult = result,
-                                pendingSetup = null,
-                            ),
+                            groupNotice = if (result == GroupUndoNotice.RESTORED) {
+                                null
+                            } else {
+                                notice.copy(
+                                    undoResult = result,
+                                    pendingSetup = null,
+                                )
+                            },
                         )
                     }
                 }
