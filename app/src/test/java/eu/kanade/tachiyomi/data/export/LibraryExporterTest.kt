@@ -7,6 +7,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -21,10 +22,10 @@ import java.io.ByteArrayOutputStream
 // ExportOutcome the caller must inspect instead.
 class LibraryExporterTest {
 
-    private fun manga(title: String) = mockk<Manga> {
+    private fun manga(title: String, artistName: String? = null) = mockk<Manga> {
         every { this@mockk.title } returns title
-        every { author } returns null
-        every { artist } returns null
+        every { author } returns "Unselected author"
+        every { artist } returns artistName
     }
 
     private fun options() = LibraryExporter.ExportOptions(includeTitle = true, includeAuthor = false, includeArtist = false)
@@ -41,7 +42,7 @@ class LibraryExporterTest {
     }
 
     @Test
-    fun `a successful open and write reports Success`() = runTest {
+    fun `a successful export writes escaped UTF-8 fields in selected column order`() = runTest {
         val context = mockk<Context>()
         val resolver = mockk<ContentResolver>()
         val uri = mockk<Uri>()
@@ -49,10 +50,17 @@ class LibraryExporterTest {
         every { context.contentResolver } returns resolver
         every { resolver.openOutputStream(uri) } returns out
 
-        val result = LibraryExporter.exportToCsv(context, uri, listOf(manga("Test")), options())
+        val favorites = listOf(
+            manga("星, \"夜\"", artistName = "Zoë\r\n李"),
+            manga("次の巻"),
+        )
+        val options = LibraryExporter.ExportOptions(includeTitle = true, includeAuthor = false, includeArtist = true)
+
+        val result = LibraryExporter.exportToCsv(context, uri, favorites, options)
 
         assertSame(LibraryExporter.ExportOutcome.Success, result)
-        assertTrue(out.toByteArray().isNotEmpty(), "the CSV bytes must actually have been written")
+        val expected = "\"星, \"\"夜\"\"\",\"Zoë\r\n李\"\r\n次の巻,"
+        assertArrayEquals(expected.toByteArray(Charsets.UTF_8), out.toByteArray())
     }
 
     @Test
