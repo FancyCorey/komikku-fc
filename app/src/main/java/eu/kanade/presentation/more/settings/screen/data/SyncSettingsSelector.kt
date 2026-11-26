@@ -1,6 +1,8 @@
 package eu.kanade.presentation.more.settings.screen.data
 
 import android.content.Context
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
@@ -15,9 +17,9 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
-import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.update
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.LazyColumnWithAction
@@ -26,6 +28,8 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+
+private val cloudLibraryOptions = BackupOptions.libraryOptions.filterNot { it.label == KMR.strings.local_tracker_backup_option }
 
 class SyncSettingsSelector : Screen() {
     @Composable
@@ -53,7 +57,15 @@ class SyncSettingsSelector : Screen() {
             ) {
                 item {
                     SectionCard(MR.strings.label_library) {
-                        Options(BackupOptions.libraryOptions, state, model)
+                        Options(cloudLibraryOptions, state, model)
+                        Text(
+                            text = stringResource(KMR.strings.sync_taste_profile_explanation),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            text = stringResource(KMR.strings.sync_local_tracking_file_backup),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 }
 
@@ -68,7 +80,7 @@ class SyncSettingsSelector : Screen() {
 
     @Composable
     private fun Options(
-        options: ImmutableList<BackupOptions.Entry>,
+        options: List<BackupOptions.Entry>,
         state: SyncSettingsSelectorModel.State,
         model: SyncSettingsSelectorModel,
     ) {
@@ -92,7 +104,7 @@ private class SyncSettingsSelectorModel(
 ) {
     fun toggle(setter: (BackupOptions, Boolean) -> BackupOptions, enabled: Boolean) {
         mutableState.update {
-            val updatedOptions = setter(it.options, enabled)
+            val updatedOptions = setter(syncOptionsToBackupOptions(syncPreferences.getSyncSettings()), enabled)
             syncPreferences.setSyncSettings(backupOptionsToSyncOptions(updatedOptions))
             it.copy(options = updatedOptions)
         }
@@ -123,6 +135,8 @@ private class SyncSettingsSelectorModel(
                 readEntries = syncSettings.readEntries,
                 savedSearchesFeeds = syncSettings.savedSearchesFeeds,
                 // SY <--
+                tasteProfile = syncSettings.tasteProfile,
+                localTracker = false,
             )
         }
 
@@ -143,6 +157,7 @@ private class SyncSettingsSelectorModel(
                 readEntries = backupOptions.readEntries,
                 savedSearchesFeeds = backupOptions.savedSearchesFeeds,
                 // SY <--
+                tasteProfile = backupOptions.tasteProfile,
             )
         }
     }

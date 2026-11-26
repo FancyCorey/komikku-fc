@@ -27,6 +27,12 @@ You can select **Taste profile** by itself to save just that data. Scheduled bac
 
 For a backup of linked reading progress, include **Taste profile** and **Local tracking**, along with the library and chapter data you want to keep. These are separate choices: saving ratings does not automatically save local tracking. A backup does not undo changes on a tracker website or other outside service.
 
+## Choose what to sync
+
+In **Settings → Data and storage → Sync → Choose what to sync**, **Taste profile** is off until you enable it on this device. Turn it on to sync ratings, tag choices, linked and preferred versions, source-quality signals, and saved alternate-source pairs and chapter matches. Turning it off stops sending changes from this device and stops applying incoming taste data here. Copies already on the server are kept.
+
+Use a file backup to transfer **Local tracking**, saved For You focus modes, and seen manga keys. The **Tracking** sync option still covers the tracker entries saved with your library.
+
 ## Restore and check the result
 
 1. Create a fresh backup of your current data before restoring over it.

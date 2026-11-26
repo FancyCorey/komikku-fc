@@ -98,6 +98,8 @@ class SyncManager(
             readEntries = syncOptions.readEntries,
             savedSearchesFeeds = syncOptions.savedSearchesFeeds,
             // SY <--
+            tasteProfile = syncOptions.tasteProfile,
+            localTracker = false,
         )
 
         logcat(LogPriority.DEBUG) { "Begin create backup" }
@@ -169,73 +171,28 @@ class SyncManager(
             }
         }
 
-        val remoteBackup = syncService?.doSync(syncData)
-
-        if (remoteBackup == null) {
-            logcat(LogPriority.DEBUG) { "Skip restore due to network issues" }
-            // should we call showSyncError?
-            return
+        val result = syncService?.doSync(syncData, syncOptions.tasteProfile) ?: return
+        val restoreOrdinary = result.restoreOrdinary &&
+            (syncPreferences.lastSyncTimestamp().get() != 0L || databaseManga.isEmpty())
+        val tasteProfile = syncOptions.tasteProfile && syncPreferences.tasteProfileSyncEnabled().get()
+        val (filteredFavorites, nonFavorites) = if (restoreOrdinary) {
+            filterFavoritesAndNonFavorites(result.backup)
+        } else {
+            emptyList<BackupManga>() to emptyList()
         }
+        if (nonFavorites.isNotEmpty()) updateNonFavorites(nonFavorites)
 
-        if (remoteBackup === syncData.backup) {
-            // nothing changed
-            logcat(LogPriority.DEBUG) { "Skip restore due to remote was overwrite from local" }
+        val restoreLibrary = filteredFavorites.isNotEmpty()
+        val remote = SyncBackupPolicy.forRestore(result.backup, tasteProfile, restoreLibrary)
+        val tasteChanged = tasteProfile && SyncBackupPolicy.tasteChanged(backup, remote)
+
+        if (!restoreLibrary && !tasteChanged) {
             syncPreferences.lastSyncTimestamp().set(Date().time)
             notifier.showSyncSuccess("Sync completed successfully")
             return
         }
 
-        // Stop the sync early if the remote backup is null or empty
-        if (
-            remoteBackup.backupManga.isEmpty() &&
-            remoteBackup.backupAlternateSourceBridges.isEmpty() &&
-            remoteBackup.backupAlternateSourceBridgeMappings.isEmpty()
-        ) {
-            notifier.showSyncError("No data found on remote server.")
-            return
-        }
-
-        // Check if it's first sync based on lastSyncTimestamp
-        if (syncPreferences.lastSyncTimestamp().get() == 0L && databaseManga.isNotEmpty()) {
-            // It's first sync no need to restore data. (just update remote data)
-            syncPreferences.lastSyncTimestamp().set(Date().time)
-            notifier.showSyncSuccess("Updated remote data successfully")
-            return
-        }
-
-        val (filteredFavorites, nonFavorites) = filterFavoritesAndNonFavorites(remoteBackup)
-        updateNonFavorites(nonFavorites)
-
-        val newSyncData = backup.copy(
-            backupManga = filteredFavorites,
-            backupCategories = remoteBackup.backupCategories,
-            backupSources = remoteBackup.backupSources,
-            backupPreferences = remoteBackup.backupPreferences,
-            backupSourcePreferences = remoteBackup.backupSourcePreferences,
-            backupExtensionStores = remoteBackup.backupExtensionStores,
-
-            // SY -->
-            backupSavedSearches = remoteBackup.backupSavedSearches,
-            // SY <--
-
-            // KMK -->
-            backupFeeds = remoteBackup.backupFeeds,
-            backupAlternateSourceBridges = remoteBackup.backupAlternateSourceBridges,
-            backupAlternateSourceBridgeMappings = remoteBackup.backupAlternateSourceBridgeMappings,
-            // KMK <--
-        )
-
-        // It's local sync no need to restore data. (just update remote data)
-        val bridgeStateChanged =
-            remoteBackup.backupAlternateSourceBridges != backup.backupAlternateSourceBridges ||
-                remoteBackup.backupAlternateSourceBridgeMappings != backup.backupAlternateSourceBridgeMappings
-        if (filteredFavorites.isEmpty() && !bridgeStateChanged) {
-            // update the sync timestamp
-            syncPreferences.lastSyncTimestamp().set(Date().time)
-            notifier.showSyncSuccess("Sync completed successfully")
-            return
-        }
-
+        val newSyncData = remote.copy(backupManga = filteredFavorites)
         val backupUri = writeSyncDataToCache(context, newSyncData)
         logcat(LogPriority.DEBUG) { "Sync backup cache prepared" }
         if (backupUri != null) {
@@ -244,10 +201,14 @@ class SyncManager(
                 backupUri,
                 sync = true,
                 options = RestoreOptions(
-                    appSettings = true,
-                    sourceSettings = true,
-                    libraryEntries = true,
-                    extensionStores = true,
+                    appSettings = syncOptions.appSettings,
+                    sourceSettings = restoreLibrary && syncOptions.sourceSettings,
+                    libraryEntries = restoreLibrary,
+                    categories = restoreLibrary,
+                    extensionStores = restoreLibrary,
+                    savedSearchesFeeds = restoreLibrary,
+                    tasteProfile = tasteProfile,
+                    localTracker = false,
                 ),
             )
 

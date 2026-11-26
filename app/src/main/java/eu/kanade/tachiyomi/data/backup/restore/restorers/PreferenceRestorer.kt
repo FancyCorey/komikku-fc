@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.backup.restore.restorers
 
 import android.content.Context
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
@@ -67,6 +68,7 @@ class PreferenceRestorer(
         val prefs = preferenceStore.getAll()
         var failed = 0
         toRestore.forEach { (key, value) ->
+            if (key == SyncPreferences.TASTE_PROFILE_SYNC_KEY) return@forEach
             // Old backups included this device-local journal as an ordinary preference.
             if (exh.recs.matching.GroupJoinConfirmations.isOwnershipPreference(key)) return@forEach
             try {

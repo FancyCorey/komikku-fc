@@ -23,6 +23,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupTagTaste
 import eu.kanade.tachiyomi.data.backup.restore.restorers.AlternateSourceBridgeBackupPolicy
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CrossSourceGroupPrimaryRestorePolicy
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CrossSourceIdentityBackupPolicy
+import eu.kanade.tachiyomi.data.sync.SyncBackupPolicy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
@@ -34,129 +35,143 @@ data class SyncData(
     val backup: Backup? = null,
 )
 
+data class SyncResult(val backup: Backup, val restoreOrdinary: Boolean)
+
+internal data class SyncRemoteSnapshot(
+    val backup: Backup,
+    val mergeOrdinary: Boolean,
+    val revision: String?,
+)
+
 abstract class SyncService(
     val context: Context,
     val json: Json,
     val syncPreferences: SyncPreferences,
 ) {
-    abstract suspend fun doSync(syncData: SyncData): Backup?
+    abstract suspend fun doSync(syncData: SyncData, tasteProfile: Boolean): SyncResult?
 
-    /**
-     * Merges the local and remote sync data into a single JSON string.
-     *
-     * @param localSyncData The SData containing the local sync data.
-     * @param remoteSyncData The SData containing the remote sync data.
-     * @return The JSON string containing the merged sync data.
-     */
-    protected fun mergeSyncData(localSyncData: SyncData, remoteSyncData: SyncData): SyncData {
+    internal suspend fun transfer(
+        syncData: SyncData,
+        tasteProfile: Boolean,
+        remote: SyncRemoteSnapshot?,
+        push: suspend (SyncData, String?) -> Unit,
+    ): SyncResult {
+        val local = SyncBackupPolicy.outgoing(checkNotNull(syncData.backup), tasteProfile)
+        val previous = remote?.backup
+        val mergeOrdinary = remote?.mergeOrdinary == true
+        val ordinary = if (mergeOrdinary) mergeOrdinaryData(local, checkNotNull(previous)) else local
+        val taste = if (tasteProfile && previous != null) mergeTasteData(local, previous) else local
+        val upload = SyncBackupPolicy.withRemoteSections(ordinary, previous, taste, tasteProfile)
+        // A run started with consent may have spent time waiting for the remote read.
+        check(!tasteProfile || syncPreferences.tasteProfileSyncEnabled().get()) { "Taste profile sync was turned off" }
+        push(syncData.copy(backup = upload), remote?.revision)
+        return SyncResult(upload, mergeOrdinary)
+    }
+
+    private fun mergeOrdinaryData(local: Backup, remote: Backup): Backup {
         val mergedCategoriesList =
-            mergeCategoriesLists(localSyncData.backup?.backupCategories, remoteSyncData.backup?.backupCategories)
+            mergeCategoriesLists(local.backupCategories, remote.backupCategories)
 
         val mergedMangaList = mergeMangaLists(
-            localSyncData.backup?.backupManga,
-            remoteSyncData.backup?.backupManga,
-            localSyncData.backup?.backupCategories ?: emptyList(),
-            remoteSyncData.backup?.backupCategories ?: emptyList(),
+            local.backupManga,
+            remote.backupManga,
+            local.backupCategories,
+            remote.backupCategories,
             mergedCategoriesList,
         )
 
         val mergedSourcesList =
-            mergeSourcesLists(localSyncData.backup?.backupSources, remoteSyncData.backup?.backupSources)
+            mergeSourcesLists(local.backupSources, remote.backupSources)
         val mergedPreferencesList =
-            mergePreferencesLists(localSyncData.backup?.backupPreferences, remoteSyncData.backup?.backupPreferences)
+            mergePreferencesLists(local.backupPreferences, remote.backupPreferences)
         val mergedSourcePreferencesList = mergeSourcePreferencesLists(
-            localSyncData.backup?.backupSourcePreferences,
-            remoteSyncData.backup?.backupSourcePreferences,
+            local.backupSourcePreferences,
+            remote.backupSourcePreferences,
         )
 
         // SY -->
         val mergedSavedSearchesList = mergeSavedSearchesLists(
-            localSyncData.backup?.backupSavedSearches,
-            remoteSyncData.backup?.backupSavedSearches,
+            local.backupSavedSearches,
+            remote.backupSavedSearches,
         )
         // SY <--
 
         // KMK -->
         val mergedFeedsList = mergeFeedsLists(
-            localSyncData.backup?.backupFeeds,
-            remoteSyncData.backup?.backupFeeds,
+            local.backupFeeds,
+            remote.backupFeeds,
         )
-        val mergedMangaTastes = mergeMangaTasteLists(
-            localSyncData.backup?.backupMangaTastes,
-            remoteSyncData.backup?.backupMangaTastes,
-        )
-        val mergedTagTastes = mergeTagTasteLists(
-            localSyncData.backup?.backupTagTastes,
-            remoteSyncData.backup?.backupTagTastes,
-        )
-        val mergedTagAliases = (
-            localSyncData.backup?.backupTagAliases.orEmpty() +
-                remoteSyncData.backup?.backupTagAliases.orEmpty()
-            ).distinctBy { it.alias.lowercase().trim() }
-        val mergedDisabledRecSources = (
-            localSyncData.backup?.backupDisabledRecommendationSources.orEmpty() +
-                remoteSyncData.backup?.backupDisabledRecommendationSources.orEmpty()
-            ).distinctBy { it.sourceId }
-        // KMK --> v0.7.0: Phase 4 – merge cross-source link groups; prefer newer updatedAt per (source, url)
-        val mergedCrossSourceLinks = mergeCrossSourceMangaLinks(
-            localSyncData.backup?.backupCrossSourceMangaLinks,
-            remoteSyncData.backup?.backupCrossSourceMangaLinks,
-        )
-        // KMK <--
-        // KMK --> v0.8.1-fix1: merge user-selected primary versions; prefer newer updatedAt per groupId
-        val mergedCrossSourceGroupPrimaries = mergeCrossSourceGroupPrimaries(
-            localSyncData.backup?.backupCrossSourceGroupPrimaries,
-            remoteSyncData.backup?.backupCrossSourceGroupPrimaries,
-        )
-        // KMK <--
-        val mergedCrossSourceIdentityDecisions = mergeCrossSourceIdentityDecisionsPure(
-            localSyncData.backup?.backupCrossSourceIdentityDecisions,
-            remoteSyncData.backup?.backupCrossSourceIdentityDecisions,
-            System.currentTimeMillis(),
-        )
-        val mergedAlternateSourceBridges = mergeAlternateSourceBridgesPure(
-            localSyncData.backup?.backupAlternateSourceBridges,
-            remoteSyncData.backup?.backupAlternateSourceBridges,
-            localSyncData.backup?.backupAlternateSourceBridgeMappings,
-            remoteSyncData.backup?.backupAlternateSourceBridgeMappings,
-            System.currentTimeMillis(),
-        )
-        // KMK <--
-
-        // Create the merged Backup object
-        val mergedBackup = Backup(
+        return Backup(
             backupManga = mergedMangaList,
             backupCategories = mergedCategoriesList,
             backupSources = mergedSourcesList,
             backupPreferences = mergedPreferencesList,
             backupSourcePreferences = mergedSourcePreferencesList,
-
-            // SY -->
+            backupExtensionStores = (remote.backupExtensionStores + local.backupExtensionStores).distinctBy { it.indexUrl },
             backupSavedSearches = mergedSavedSearchesList,
-            // SY <--
-
-            // KMK -->
             backupFeeds = mergedFeedsList,
+        )
+    }
+
+    private fun mergeTasteData(local: Backup, remote: Backup): Backup {
+        val mergedMangaTastes = mergeMangaTasteLists(
+            local.backupMangaTastes,
+            remote.backupMangaTastes,
+        )
+        val mergedTagTastes = mergeTagTasteLists(
+            local.backupTagTastes,
+            remote.backupTagTastes,
+        )
+        val mergedTagAliases = (
+            local.backupTagAliases +
+                remote.backupTagAliases
+            ).distinctBy { it.alias.lowercase().trim() }
+        val mergedDisabledRecSources = (
+            local.backupDisabledRecommendationSources +
+                remote.backupDisabledRecommendationSources
+            ).distinctBy { it.sourceId }
+        // KMK --> v0.7.0: Phase 4 – merge cross-source link groups; prefer newer updatedAt per (source, url)
+        val mergedCrossSourceLinks = mergeCrossSourceMangaLinks(
+            local.backupCrossSourceMangaLinks,
+            remote.backupCrossSourceMangaLinks,
+        )
+        // KMK <--
+        // KMK --> v0.8.1-fix1: merge user-selected primary versions; prefer newer updatedAt per groupId
+        val mergedCrossSourceGroupPrimaries = mergeCrossSourceGroupPrimaries(
+            local.backupCrossSourceGroupPrimaries,
+            remote.backupCrossSourceGroupPrimaries,
+        )
+        // KMK <--
+        val mergedCrossSourceIdentityDecisions = mergeCrossSourceIdentityDecisionsPure(
+            local.backupCrossSourceIdentityDecisions,
+            remote.backupCrossSourceIdentityDecisions,
+            System.currentTimeMillis(),
+        )
+        val mergedAlternateSourceBridges = mergeAlternateSourceBridgesPure(
+            local.backupAlternateSourceBridges,
+            remote.backupAlternateSourceBridges,
+            local.backupAlternateSourceBridgeMappings,
+            remote.backupAlternateSourceBridgeMappings,
+            System.currentTimeMillis(),
+        )
+        // KMK <--
+
+
+        val quality = (local.backupMangaSourceQualitySignals + remote.backupMangaSourceQualitySignals)
+            .groupBy { Triple(it.originSourceId, it.originUrl, it.selectedSourceId) }
+            .values.map { rows -> rows.maxBy { it.selectedAt } }
+        return Backup(
+            backupManga = emptyList(),
             backupMangaTastes = mergedMangaTastes,
             backupTagTastes = mergedTagTastes,
             backupTagAliases = mergedTagAliases,
             backupDisabledRecommendationSources = mergedDisabledRecSources,
-            // KMK --> v0.7.0: Phase 4
             backupCrossSourceMangaLinks = mergedCrossSourceLinks,
-            // KMK <--
-            // KMK --> v0.8.1-fix1
+            backupMangaSourceQualitySignals = quality,
             backupCrossSourceGroupPrimaries = mergedCrossSourceGroupPrimaries,
-            // KMK <--
             backupCrossSourceIdentityDecisions = mergedCrossSourceIdentityDecisions,
             backupAlternateSourceBridges = mergedAlternateSourceBridges.bridges,
             backupAlternateSourceBridgeMappings = mergedAlternateSourceBridges.mappings,
-            // KMK <--
-        )
-
-        // Create the merged SData object
-        return SyncData(
-            deviceId = syncPreferences.uniqueDeviceID(),
-            backup = mergedBackup,
         )
     }
 

@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.backup.restore
 import android.content.Context
 import android.net.Uri
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.backup.BackupDecoder
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
 import eu.kanade.tachiyomi.data.backup.models.Backup
@@ -37,6 +38,7 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.TasteRestorer
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import exh.ocr.OcrIndexRepository
+import eu.kanade.tachiyomi.data.sync.SyncBackupPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -121,7 +123,15 @@ class BackupRestorer(
 
     private suspend fun restoreFromFile(uri: Uri, options: RestoreOptions) {
         val backup = BackupDecoder(context).decode(uri)
-        restoreDecodedBackup(backup, options)
+        if (isSync) {
+            val tasteProfile = options.tasteProfile && Injekt.get<SyncPreferences>().tasteProfileSyncEnabled().get()
+            restoreDecodedBackup(
+                SyncBackupPolicy.forRestore(backup, tasteProfile),
+                options.copy(tasteProfile = tasteProfile, localTracker = false),
+            )
+        } else {
+            restoreDecodedBackup(backup, options)
+        }
     }
 
     // KMK AG15-F4: the file-decoding boundary (BackupDecoder against a real content Uri) is not

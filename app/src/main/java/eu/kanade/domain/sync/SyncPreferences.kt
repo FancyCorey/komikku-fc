@@ -53,6 +53,8 @@ class SyncPreferences(
         return syncService().get() != SyncManager.SyncService.NONE.value
     }
 
+    fun tasteProfileSyncEnabled() = preferenceStore.getBoolean(TASTE_PROFILE_SYNC_KEY, false)
+
     fun getSyncSettings(): SyncSettings {
         return SyncSettings(
             libraryEntries = preferenceStore.getBoolean("sync_library_entries", true).get(),
@@ -70,10 +72,12 @@ class SyncPreferences(
             readEntries = preferenceStore.getBoolean("sync_readEntries", true).get(),
             savedSearchesFeeds = preferenceStore.getBoolean("sync_savedSearchesFeeds", true).get(),
             // SY <--
+            tasteProfile = tasteProfileSyncEnabled().get(),
         )
     }
 
     fun setSyncSettings(syncSettings: SyncSettings) {
+        tasteProfileSyncEnabled().set(syncSettings.tasteProfile)
         preferenceStore.getBoolean("sync_library_entries", true).set(syncSettings.libraryEntries)
         preferenceStore.getBoolean("sync_categories", true).set(syncSettings.categories)
         preferenceStore.getBoolean("sync_chapters", true).set(syncSettings.chapters)
@@ -112,6 +116,10 @@ class SyncPreferences(
     }
 
     // KMK -->
+    companion object {
+        internal val TASTE_PROFILE_SYNC_KEY = Preference.appStateKey("sync_taste_profile")
+    }
+
     fun showSyncingProgressBanner() = preferenceStore.getBoolean(
         Preference.appStateKey("pref_show_syncing_progress_banner_key"),
         true,

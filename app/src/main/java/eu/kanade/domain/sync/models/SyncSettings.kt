@@ -16,4 +16,5 @@ data class SyncSettings(
     val readEntries: Boolean = true,
     val savedSearchesFeeds: Boolean = true,
     // SY <--
+    val tasteProfile: Boolean = false,
 )
