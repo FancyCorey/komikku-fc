@@ -13,6 +13,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.FilterOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -226,7 +227,15 @@ object ExtensionApkExporter {
             val out = context.contentResolver.openOutputStream(destUri)
                 ?: return@withContext Result.failure(IllegalStateException("Could not open destination"))
             out.use { stream ->
-                ZipOutputStream(stream).use { zip ->
+                // The outer use closes the provider stream once, even if ZIP finalization fails.
+                val zipDestination = object : FilterOutputStream(stream) {
+                    override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                        stream.write(bytes, offset, length)
+                    }
+
+                    override fun close() = Unit
+                }
+                ZipOutputStream(zipDestination).use { zip ->
                     zip.putNextEntry(ZipEntry("manifest.json"))
                     zip.write(json.encodeToString(manifest).toByteArray())
                     zip.closeEntry()

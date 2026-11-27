@@ -19,12 +19,16 @@ import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FilterOutputStream
+import java.io.IOException
 import java.nio.file.Files
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
 // KMK Confirmed Blocker Remediation Corrective Completion Plan V2 2026-07-29 -->
@@ -250,8 +254,15 @@ class ExtensionApkExporterTest {
         val context = fakeContext()
         val destFile = File(tempDir, "bundle.zip")
         val destUri = mockk<Uri>()
+        var closes = 0
+        val providerStream = object : FilterOutputStream(destFile.outputStream()) {
+            override fun close() {
+                if (++closes != 1) throw IOException("Provider stream was closed twice")
+                super.close()
+            }
+        }
         every { context.contentResolver } returns mockk<ContentResolver>().also {
-            every { it.openOutputStream(destUri) } returns destFile.outputStream()
+            every { it.openOutputStream(destUri) } returns providerStream
         }
 
         val result = ExtensionApkExporter.exportMultiple(
@@ -267,12 +278,39 @@ class ExtensionApkExporterTest {
         assertEquals(2, summary.exportedCount)
         assertTrue(summary.skippedPkgNames.isEmpty())
 
-        val entryNames = ZipInputStream(destFile.inputStream()).use { zip ->
-            generateSequence { zip.nextEntry }.map { it.name }.toList()
+        assertEquals(1, closes)
+        ZipFile(destFile).use { zip ->
+            assertEquals(setOf("manifest.json", "${a.pkgName}.apk", "${b.pkgName}.apk"), zip.entries().asSequence().map { it.name }.toSet())
+            assertEquals("bytes-a", zip.getInputStream(zip.getEntry("${a.pkgName}.apk")).bufferedReader().use { it.readText() })
+            assertEquals("bytes-b", zip.getInputStream(zip.getEntry("${b.pkgName}.apk")).bufferedReader().use { it.readText() })
         }
-        assertTrue("manifest.json" in entryNames)
-        assertTrue("${a.pkgName}.apk" in entryNames)
-        assertTrue("${b.pkgName}.apk" in entryNames)
+    }
+
+    @Test
+    fun `exportMultiple reports a provider close failure even when a complete zip is readable`() = runTest {
+        val extension = installedExtensionWithFile("eu.kanade.tachiyomi.extension.en.provider")
+        val context = fakeContext()
+        val destFile = File(tempDir, "provider-close-failure.zip")
+        val destUri = mockk<Uri>()
+        val failure = IOException("Provider could not confirm close")
+        var closes = 0
+        val providerStream = object : FilterOutputStream(destFile.outputStream()) {
+            override fun close() {
+                super.close()
+                if (++closes == 1) throw failure
+            }
+        }
+        every { context.contentResolver } returns mockk<ContentResolver>().also {
+            every { it.openOutputStream(destUri) } returns providerStream
+        }
+
+        val result = ExtensionApkExporter.exportMultiple(context, listOf(extension), destUri, "1.0", "1.0")
+
+        assertSame(failure, result.exceptionOrNull())
+        assertEquals(1, closes)
+        ZipFile(destFile).use { zip ->
+            assertEquals(setOf("manifest.json", "${extension.pkgName}.apk"), zip.entries().asSequence().map { it.name }.toSet())
+        }
     }
 
     @Test

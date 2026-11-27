@@ -122,10 +122,11 @@ fun SafArtifactCleanupDialog(
     // @Composable and cannot call stringResource(...) itself.
     val removedText = stringResource(removedRes)
     val removeFailedText = stringResource(removeFailedRes)
+    val successful = offer.outcome == SafArtifactOutcome.SUCCESS
     AlertDialog(
         onDismissRequest = onDismissed,
-        title = { Text(stringResource(incompleteTitleRes)) },
-        text = { Text(stringResource(incompleteBodyRes)) },
+        title = { Text(stringResource(if (successful) successTitleRes else incompleteTitleRes)) },
+        text = { Text(stringResource(if (successful) successBodyRes else incompleteBodyRes)) },
         confirmButton = {
             TextButton(
                 onClick = {
