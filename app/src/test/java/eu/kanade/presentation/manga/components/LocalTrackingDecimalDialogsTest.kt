@@ -39,7 +39,7 @@ class LocalTrackingDecimalDialogsTest {
         val saved = mutableListOf<Double?>()
         var saveLabel = ""
         setCommaDecimalContent({ saveLabel = it }) {
-            LocalTrackDetailsDialog(
+            LocalTrackDetailsEditor(
                 work = work,
                 dateFormat = DateTimeFormatter.ISO_LOCAL_DATE,
                 onSave = { score, start, finish ->
@@ -48,6 +48,7 @@ class LocalTrackingDecimalDialogsTest {
                     saved.add(score)
                 },
                 onDismissRequest = {},
+                renderDialog = inlineLocalTrackingEditorDialog,
             )
         }
 
@@ -64,10 +65,11 @@ class LocalTrackingDecimalDialogsTest {
         val saved = mutableListOf<Double?>()
         var saveLabel = ""
         setCommaDecimalContent({ saveLabel = it }) {
-            LocalTrackChapterDialog(
+            LocalTrackChapterEditor(
                 currentChapter = 5.5,
                 onSave = { saved.add(it) },
                 onDismissRequest = {},
+                renderDialog = inlineLocalTrackingEditorDialog,
             )
         }
 

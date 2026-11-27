@@ -83,11 +83,16 @@ class LocalTrackingInteractionContractTest {
 
     @Test
     fun localDateSelectorOwnsTheDetailsDialogBranch() {
-        val selector = dialogs.substringAfter("fun LocalTrackDetailsDialog(")
-            .substringBefore("private enum class LocalDateField")
-        assertTrue("if (dateField != null)" in selector)
-        assertTrue("} else {" in selector)
-        assertTrue(selector.indexOf("if (dateField != null)") < selector.indexOf("AlertDialog("))
+        val wrapper = dialogs.substringAfter("fun LocalTrackDetailsDialog(")
+            .substringBefore("internal fun LocalTrackDetailsEditor(")
+        assertTrue("LocalTrackDetailsEditor(work, dateFormat, onSave, onDismissRequest, localTrackingDialogWindow)" in wrapper)
+        val editor = dialogs.substringAfter("internal fun LocalTrackDetailsEditor(")
+            .substringBefore("fun LocalTrackChapterDialog(")
+        val dateBranch = editor.indexOf("if (dateField != null)")
+        val picker = editor.indexOf("TrackDateSelector(")
+        val editorWindow = editor.indexOf("renderDialog(")
+        assertTrue(dateBranch >= 0 && picker > dateBranch && editorWindow > picker)
+        assertTrue(editor.substring(0, editorWindow).trimEnd().endsWith("} else {"))
     }
 
     @Test

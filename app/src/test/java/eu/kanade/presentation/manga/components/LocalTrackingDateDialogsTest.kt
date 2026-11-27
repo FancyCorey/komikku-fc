@@ -95,8 +95,10 @@ class LocalTrackingDateDialogsTest {
     }
 
     private fun confirmDate(display: String) {
+        compose.onNodeWithText(saveLabel).assertDoesNotExist()
         compose.onNodeWithText(okLabel).assertIsEnabled().performClick()
         compose.onNodeWithText(display).assertIsDisplayed()
+        compose.onNodeWithText(saveLabel).assertIsDisplayed()
     }
 
     private fun editDetails(
@@ -136,11 +138,12 @@ class LocalTrackingDateDialogsTest {
                     okLabel = ok
                 }
                 MaterialTheme {
-                    LocalTrackDetailsDialog(
+                    LocalTrackDetailsEditor(
                         work = work,
                         dateFormat = DateTimeFormatter.ISO_LOCAL_DATE,
                         onSave = { score, startMillis, finishMillis -> saved.add(SavedDetails(score, startMillis, finishMillis)) },
                         onDismissRequest = {},
+                        renderDialog = inlineLocalTrackingEditorDialog,
                     )
                 }
             }

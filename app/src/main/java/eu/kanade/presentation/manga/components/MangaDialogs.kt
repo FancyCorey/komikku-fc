@@ -359,13 +359,43 @@ fun LocalTrackStatusDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+internal typealias LocalTrackingEditorDialog = @Composable (
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    dismissButton: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+) -> Unit
+
+private val localTrackingDialogWindow: LocalTrackingEditorDialog =
+    { onDismissRequest, title, text, dismissButton, confirmButton ->
+        AlertDialog(
+            onDismissRequest = onDismissRequest,
+            title = title,
+            text = text,
+            dismissButton = dismissButton,
+            confirmButton = confirmButton,
+        )
+    }
+
 @Composable
 fun LocalTrackDetailsDialog(
     work: LocalTrackedWork,
     dateFormat: DateTimeFormatter,
     onSave: (Double?, Long?, Long?) -> Unit,
     onDismissRequest: () -> Unit,
+) {
+    LocalTrackDetailsEditor(work, dateFormat, onSave, onDismissRequest, localTrackingDialogWindow)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LocalTrackDetailsEditor(
+    work: LocalTrackedWork,
+    dateFormat: DateTimeFormatter,
+    onSave: (Double?, Long?, Long?) -> Unit,
+    onDismissRequest: () -> Unit,
+    renderDialog: LocalTrackingEditorDialog,
 ) {
     var scoreText by rememberSaveable { mutableStateOf(work.score?.toString().orEmpty()) }
     var startDate by rememberSaveable { mutableStateOf(work.startDate) }
@@ -433,10 +463,10 @@ fun LocalTrackDetailsDialog(
             confirmOnlySelectableDate = true,
         )
     } else {
-        AlertDialog(
-            onDismissRequest = onDismissRequest,
-            title = { Text(text = stringResource(KMR.strings.local_tracking_details_dialog_title)) },
-            text = {
+        renderDialog(
+            onDismissRequest,
+            { Text(text = stringResource(KMR.strings.local_tracking_details_dialog_title)) },
+            {
                 Column {
                     OutlinedTextField(
                         value = scoreText,
@@ -462,8 +492,8 @@ fun LocalTrackDetailsDialog(
                     }
                 }
             },
-            dismissButton = { TextButton(onClick = onDismissRequest) { Text(stringResource(MR.strings.action_cancel)) } },
-            confirmButton = { TextButton(onClick = ::save) { Text(stringResource(MR.strings.action_save)) } },
+            { TextButton(onClick = onDismissRequest) { Text(stringResource(MR.strings.action_cancel)) } },
+            { TextButton(onClick = ::save) { Text(stringResource(MR.strings.action_save)) } },
         )
     }
 }
@@ -473,6 +503,16 @@ fun LocalTrackChapterDialog(
     currentChapter: Double?,
     onSave: (Double?) -> Unit,
     onDismissRequest: () -> Unit,
+) {
+    LocalTrackChapterEditor(currentChapter, onSave, onDismissRequest, localTrackingDialogWindow)
+}
+
+@Composable
+internal fun LocalTrackChapterEditor(
+    currentChapter: Double?,
+    onSave: (Double?) -> Unit,
+    onDismissRequest: () -> Unit,
+    renderDialog: LocalTrackingEditorDialog,
 ) {
     var chapterText by rememberSaveable(currentChapter) {
         mutableStateOf(formatLocalChapterNumber(currentChapter ?: 0.0))
@@ -484,10 +524,10 @@ fun LocalTrackChapterDialog(
     val invalidChapterMessage = stringResource(KMR.strings.local_tracking_chapter_error)
     val decimalSeparator = localTrackingDecimalSeparator()
 
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
-        title = { Text(stringResource(KMR.strings.local_tracking_chapter_dialog_title)) },
-        text = {
+    renderDialog(
+        onDismissRequest,
+        { Text(stringResource(KMR.strings.local_tracking_chapter_dialog_title)) },
+        {
             Column {
                 Text(
                     text = stringResource(KMR.strings.local_tracking_chapter_picker_hint),
@@ -518,12 +558,12 @@ fun LocalTrackChapterDialog(
                 )
             }
         },
-        dismissButton = {
+        {
             TextButton(onClick = onDismissRequest) {
                 Text(stringResource(MR.strings.action_cancel))
             }
         },
-        confirmButton = {
+        {
             TextButton(
                 onClick = {
                     val value = parseLocalTrackingDecimal(chapterText, decimalSeparator)
