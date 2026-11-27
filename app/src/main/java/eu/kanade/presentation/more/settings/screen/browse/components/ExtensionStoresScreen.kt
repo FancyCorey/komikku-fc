@@ -72,6 +72,7 @@ fun ExtensionStoresScreen(
             CategoryFloatingActionButton(
                 lazyListState = lazyListState,
                 onCreate = onClickCreate,
+                accessibilityLabel = stringResource(MR.strings.extensionStoresScreen_addStore_title),
             )
         },
     ) { paddingValues ->
