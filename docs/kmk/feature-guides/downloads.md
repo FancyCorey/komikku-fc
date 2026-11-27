@@ -35,6 +35,10 @@ Pages are saved in the app's own storage while a chapter downloads, and the fini
 
 During the final copy, the app creates a temporary file or folder named `kmk-<UUID>_tmp` beside the chapter’s destination. If Android stops the app before it finishes, that item can remain and take up space. A retry uses a new temporary name.
 
+## Sources that share a download folder
+
+When two sources use the same folder name, Komikku FC saves new downloads separately for each source. Older shared folders stay in place. While sources reload or Android cannot provide the download folder, the app keeps its last known list of downloads. If the app can't match an older file to the right source and chapter, the chapter can be missing from **Downloaded** even though the file is still on disk.
+
 ## Removing chapters after reading
 
 **Settings > Downloads > After reading automatically delete** chooses which chapter is removed when you finish one. **Last read chapter** removes the chapter you just finished, and **Second to last read chapter** the one before it; neither removes every read chapter. Bookmarked chapters are kept when **Allow deleting bookmarked chapters** is off.

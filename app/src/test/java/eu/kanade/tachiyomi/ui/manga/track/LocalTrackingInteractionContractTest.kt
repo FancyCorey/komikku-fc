@@ -43,11 +43,9 @@ class LocalTrackingInteractionContractTest {
     }
 
     @Test
-    fun localTitleAndStatusUseSeparateActions() {
-        val local = home.substringAfter("private fun LocalTrackerInfoItem(")
-            .substringBefore("@Composable\nprivate fun TrackDetailsPanel")
-        assertTrue(".clickable(onClick = onTitleClick)" in local)
-        assertTrue("onStatusClick" in local)
+    fun localTitleAndStatusAreWiredToTheirScreenModelActions() {
+        assertTrue("onLocalTitleClick = screenModel::openLocalVersions" in screenModel)
+        assertTrue("onLocalClick = screenModel::openLocalTracking" in screenModel)
     }
 
     @Test

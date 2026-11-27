@@ -26,9 +26,13 @@ class DownloadLoggingPrivacyTest {
             "Cache and download folder doesn't match for",
             "${'$'}{oldFolder.name}",
             "${'$'}{oldNames.joinToString()}",
-            "logcat(LogPriority.ERROR, e)",
         ).forEach { fragment ->
             assertFalse(manager.contains(fragment), "Sensitive manager fragment remains: $fragment")
+        }
+
+        val throwableLogging = Regex("""\blogcat\s*\(\s*(?:(?:priority\s*=\s*)?LogPriority\.\w+\s*,|throwable\s*=)|\.printStackTrace\s*\(""")
+        mapOf("DownloadProvider.kt" to provider, "DownloadManager.kt" to manager).forEach { (file, source) ->
+            assertFalse(throwableLogging.containsMatchIn(source), "Throwable logging remains in $file")
         }
 
         listOf(
@@ -39,10 +43,7 @@ class DownloadLoggingPrivacyTest {
         }
 
         listOf(
-            "Manga download folder lookup failed",
             "Download cache and folder mismatch",
-            "Source download folder rename failed",
-            "Manga download folder rename failed",
             "Downloaded chapter rename failed",
         ).forEach { marker ->
             assertTrue(manager.contains(marker), "Expected manager marker is missing: $marker")

@@ -35,13 +35,16 @@ class SourceStoreTrackingDownloadLoggingPrivacyTest {
             "${'$'}{this::class.simpleName}: Failed to load paging source",
             "${'$'}{this::class.simpleName}: Failed to load paging source (extension linkage failure)",
             "logcat { name +",
-            "logcat(LogPriority.ERROR, e)",
-            "logcat(LogPriority.ERROR, it)",
             "${'$'}{store.indexUrl}",
         ).forEach { fragment ->
             contents.forEach { (file, source) ->
                 assertFalse(source.contains(fragment), "Sensitive diagnostic fragment remains in $file: $fragment")
             }
+        }
+
+        val throwableLogging = Regex("""\blogcat\s*\(\s*(?:(?:priority\s*=\s*)?LogPriority\.\w+\s*,|throwable\s*=)|\.printStackTrace\s*\(""")
+        contents.forEach { (file, source) ->
+            assertFalse(throwableLogging.containsMatchIn(source), "Throwable logging remains in $file")
         }
 
         listOf(
@@ -55,10 +58,22 @@ class SourceStoreTrackingDownloadLoggingPrivacyTest {
             "Source paging linkage failure",
             "Recommendation results loaded count=",
             "Recommendation results failed",
-            "Download job failed",
-            "Downloaded image split failed",
         ).forEach { marker ->
             assertTrue(contents.values.any { it.contains(marker) }, "Expected generic marker is missing: $marker")
         }
+
+        val downloader = contents.getValue("Downloader.kt")
+        listOf(
+            "Unable to restore the download queue",
+            "Download job failed",
+            "Downloaded image split failed",
+            "Unable to prioritize the download",
+        ).forEach { marker ->
+            assertTrue(downloader.contains(marker), "Expected downloader marker is missing: $marker")
+        }
+        val sanitizedChapterFailure = Regex(
+            """val reason = DownloadFailureMessage\.of\(context, error\)\s+logcat\(LogPriority\.ERROR\)\s*\{\s*"Chapter download failed: \${'$'}reason"\s*\}""",
+        )
+        assertTrue(sanitizedChapterFailure.containsMatchIn(downloader), "Chapter logging must use the generic download reason")
     }
 }

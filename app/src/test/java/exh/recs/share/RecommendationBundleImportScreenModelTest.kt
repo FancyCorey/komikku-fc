@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.source.Source
+import exh.recs.TestInjektSupport
 import exh.util.FakePreferenceStore
 import exh.util.NonUndoableEventJournal
 import exh.util.NonUndoableEventType
@@ -18,6 +19,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +32,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import mihon.domain.extension.model.ExtensionStore
+import mihon.domain.extension.model.NO_SIGNING_KEY
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -58,6 +61,7 @@ class RecommendationBundleImportScreenModelTest {
 
     @BeforeEach
     fun setUp() {
+        TestInjektSupport.ensureCustomMangaInfoBound()
         Dispatchers.setMain(UnconfinedTestDispatcher())
     }
 
@@ -114,6 +118,7 @@ class RecommendationBundleImportScreenModelTest {
     ): ExtensionManager {
         val extensionManager = mockk<ExtensionManager>(relaxed = true)
         every { extensionManager.installedExtensionsFlow } returns MutableStateFlow(installed)
+        every { extensionManager.untrustedExtensionsFlow } returns MutableStateFlow(emptyList())
         every { extensionManager.availableExtensionsFlow } returns MutableStateFlow(available)
         return extensionManager
     }
@@ -377,20 +382,22 @@ class RecommendationBundleImportScreenModelTest {
     @Test
     fun `a failed installer releases its busy state and preserves deselected items on retry`() = runTest {
         val sourceId = 555L
-        val ext = availableExtension(pkgName = "test.example")
-        val manager = fakeExtensionManager(installed = listOf(installedExtensionWithSource(sourceId)))
+        val ext = availableExtension()
+        val manager = fakeExtensionManager(
+            installed = listOf(installedExtensionWithSource(sourceId, ext.pkgName, ext.signatureHash)),
+        )
         every { manager.installExtension(ext) } returnsMany listOf(flowOf(InstallStep.Error), flowOf(InstallStep.Installed))
         val model = buildModel(fakeContext(json.encodeToString(readyToAddBundle(sourceId)).encodeToByteArray()), manager)
         model.deselectAll()
         model.installMissingExtension(ext)
         advanceUntilIdle()
         val failed = model.state.value as RecommendationBundleImportScreenModel.State.Preview
-        assertEquals(ext.pkgName, failed.failedInstallPkgName)
-        assertNull(failed.installingPkgName)
+        assertEquals(ext.bundleInstallKey, failed.failedInstallExtensionKey)
+        assertNull(failed.installingExtensionKey)
         model.installMissingExtension(ext)
         advanceUntilIdle()
         val retried = model.state.value as RecommendationBundleImportScreenModel.State.Preview
-        assertNull(retried.failedInstallPkgName)
+        assertNull(retried.failedInstallExtensionKey)
         assertTrue(retried.selectedIndices.isEmpty())
     }
 
@@ -412,25 +419,47 @@ class RecommendationBundleImportScreenModelTest {
     }
 
     @Test
+    fun `unknown signer keys distinguish supplied stores and deduplicate the same store`() {
+        val known = availableExtension()
+        val unknown = known.copy(signatureHash = "")
+        val legacy = unknown.copy(signatureHash = NO_SIGNING_KEY)
+        val otherStore = known.store.copy(indexUrl = "https://other.example.invalid/index.json")
+
+        assertEquals(unknown.bundleInstallKey, legacy.bundleInstallKey)
+        assertTrue(legacy.bundleInstallKey != legacy.copy(store = otherStore).bundleInstallKey)
+        assertEquals(known.bundleInstallKey, known.copy(store = otherStore).bundleInstallKey)
+        assertTrue(known.bundleInstallKey != unknown.bundleInstallKey)
+    }
+
+    @Test
     fun `installMissingExtension records an install receipt and re-resolves items on success`() = runTest {
         val sourceId = 555L
         val ext = availableExtension(pkgName = "eu.kanade.tachiyomi.extension.en.a")
         val sourcePreferences = SourcePreferences(FakePreferenceStore())
         sourcePreferences.evaluationMode().set(true)
         val extensionManager = fakeExtensionManager(available = listOf(ext))
-        every { extensionManager.installExtension(ext) } returns flowOf(InstallStep.Installed)
+        val installed = MutableStateFlow<List<Extension.Installed>>(emptyList())
+        every { extensionManager.installedExtensionsFlow } returns installed
+        every { extensionManager.installExtension(ext) } answers {
+            installed.value = listOf(installedExtensionWithSource(sourceId, ext.pkgName, ext.signatureHash))
+            flowOf(InstallStep.Installed)
+        }
 
+        val getManga = mockk<GetManga>()
+        coEvery { getManga.await("/manga/test-slug", sourceId) } returns null
         val bytes = json.encodeToString(readyToAddBundle(sourceId)).encodeToByteArray()
         val model = buildModel(
             context = fakeContext(bytes),
             extensionManager = extensionManager,
             sourcePreferences = sourcePreferences,
+            getManga = getManga,
         )
         // sourceId 555 isn't installed, and no extension metadata is on the bundle item, so this
         // starts as MissingSource -- installMissingExtension() doesn't depend on that item state at
         // all, it only needs a Preview state to exist and the given Extension.Available to install.
 
         model.installMissingExtension(ext)
+        advanceUntilIdle()
 
         val events = NonUndoableEventJournal.snapshot()
         assertEquals(1, events.size)
@@ -441,7 +470,126 @@ class RecommendationBundleImportScreenModelTest {
         assertEquals(events.first().id, receipts.first().id, "the event and receipt must share the same id for follow-up correlation")
 
         val finalState = model.state.value as RecommendationBundleImportScreenModel.State.Preview
-        assertNull(finalState.installingPkgName, "installingPkgName must be cleared once the install completes")
+        assertNull(finalState.installingExtensionKey, "The installing candidate must be cleared once the install completes")
+        assertEquals(RecommendationImportItemState.SourceInstalledNeedsResolve(sourceId), finalState.items.single().itemState)
+    }
+
+    @Test
+    fun `OS success survives missing registration and refresh completes without a second install`() = runTest {
+        val sourceId = 555L
+        val ext = availableExtension()
+        val manager = fakeExtensionManager(available = listOf(ext))
+        val installed = MutableStateFlow<List<Extension.Installed>>(emptyList())
+        every { manager.installedExtensionsFlow } returns installed
+        every { manager.installExtension(ext) } returns MutableStateFlow(InstallStep.Installed)
+        val getManga = mockk<GetManga>()
+        coEvery { getManga.await("/manga/test-slug", sourceId) } returns null
+        val bundle = readyToAddBundle(sourceId).let {
+            it.copy(items = listOf(it.items.single().copy(extensionPkgName = ext.pkgName)))
+        }
+        val model = buildModel(fakeContext(json.encodeToString(bundle).encodeToByteArray()), manager, getManga = getManga)
+
+        model.installMissingExtension(ext)
+        advanceUntilIdle()
+
+        val waiting = model.state.value as RecommendationBundleImportScreenModel.State.Preview
+        assertNull(waiting.installingExtensionKey)
+        assertNull(waiting.failedInstallExtensionKey)
+        assertEquals(ext, waiting.pendingRegistrations[ext.bundleInstallKey]?.extension)
+        assertTrue(waiting.items.single().itemState is RecommendationImportItemState.MissingSource)
+        val event = NonUndoableEventJournal.snapshot().single()
+        assertEquals(NonUndoableEventType.EXTENSION_INSTALLED, event.eventType)
+        assertTrue(PackageOperationJournal.snapshot().isEmpty())
+
+        model.installMissingExtension(ext)
+        model.refreshInstalledSource(ext.bundleInstallKey)
+        advanceUntilIdle()
+        assertEquals(waiting, model.state.value)
+        assertTrue(PackageOperationJournal.snapshot().isEmpty())
+
+        installed.value = listOf(installedExtensionWithSource(sourceId, ext.pkgName, ext.signatureHash))
+        model.refreshInstalledSource(ext.bundleInstallKey)
+        advanceUntilIdle()
+
+        val ready = model.state.value as RecommendationBundleImportScreenModel.State.Preview
+        assertTrue(ready.pendingRegistrations.isEmpty())
+        assertEquals(RecommendationImportItemState.SourceInstalledNeedsResolve(sourceId), ready.items.single().itemState)
+        assertEquals(event.id, PackageOperationJournal.snapshot().single().id)
+        assertEquals(1, NonUndoableEventJournal.snapshot().size)
+        verify(exactly = 1) { manager.installExtension(ext) }
+    }
+
+    @Test
+    fun `store-only install records success without creating a package receipt`() = runTest {
+        val sourceId = 555L
+        val ext = availableExtension(signatureHash = NO_SIGNING_KEY)
+        val manager = fakeExtensionManager(available = listOf(ext))
+        val installed = MutableStateFlow<List<Extension.Installed>>(emptyList())
+        every { manager.installedExtensionsFlow } returns installed
+        every { manager.installExtension(ext) } answers {
+            installed.value = listOf(installedExtensionWithSource(sourceId, ext.pkgName, "actual-signer"))
+            flowOf(InstallStep.Installed)
+        }
+        val getManga = mockk<GetManga>()
+        coEvery { getManga.await("/manga/test-slug", sourceId) } returns null
+        val model = buildModel(
+            fakeContext(json.encodeToString(readyToAddBundle(sourceId)).encodeToByteArray()),
+            manager,
+            getManga = getManga,
+        )
+
+        model.installMissingExtension(ext)
+        advanceUntilIdle()
+
+        assertEquals(NonUndoableEventType.EXTENSION_INSTALLED, NonUndoableEventJournal.snapshot().single().eventType)
+        assertTrue(PackageOperationJournal.snapshot().isEmpty())
+        val ready = model.state.value as RecommendationBundleImportScreenModel.State.Preview
+        assertTrue(ready.pendingRegistrations.isEmpty())
+        assertEquals(RecommendationImportItemState.SourceInstalledNeedsResolve(sourceId), ready.items.single().itemState)
+    }
+
+    @Test
+    fun `repeated refresh keeps an installed candidate missing its source without reinstalling`() = runTest {
+        val sourceId = 555L
+        val ext = availableExtension()
+        val sibling = ext.copy(signatureHash = "other-signer")
+        val unrelated = availableExtension(pkgName = "org.example.unrelated")
+        val manager = fakeExtensionManager(available = listOf(ext, sibling, unrelated))
+        val installed = MutableStateFlow<List<Extension.Installed>>(emptyList())
+        every { manager.installedExtensionsFlow } returns installed
+        every { manager.installExtension(ext) } answers {
+            installed.value = listOf(installedExtensionWithSource(sourceId + 1, ext.pkgName, ext.signatureHash))
+            flowOf(InstallStep.Installed)
+        }
+        every { manager.installExtension(unrelated) } returns flowOf(InstallStep.Idle)
+        val seed = readyToAddBundle(sourceId)
+        val item = seed.items.single().copy(extensionPkgName = ext.pkgName, extensionSignatureHash = ext.signatureHash, sourceName = null)
+        val otherItem = item.copy(extensionPkgName = unrelated.pkgName, extensionSignatureHash = null, sourceId = 900L, url = "/other")
+        val bundle = seed.copy(items = listOf(item, otherItem))
+        val model = buildModel(fakeContext(json.encodeToString(bundle).encodeToByteArray()), manager)
+
+        model.installMissingExtension(ext)
+        advanceUntilIdle()
+        repeat(2) {
+            model.refreshInstalledSource(ext.bundleInstallKey)
+            advanceUntilIdle()
+            val waiting = model.state.value as RecommendationBundleImportScreenModel.State.Preview
+            assertEquals(ext, waiting.pendingRegistrations[ext.bundleInstallKey]?.extension)
+            assertTrue(waiting.items.first().itemState is RecommendationImportItemState.MissingSource)
+            assertNull(waiting.installingExtensionKey)
+            assertNull(waiting.failedInstallExtensionKey)
+        }
+
+        model.installMissingExtension(ext)
+        model.installMissingExtension(sibling)
+        model.installMissingExtension(unrelated)
+        advanceUntilIdle()
+
+        verify(exactly = 1) { manager.installExtension(ext) }
+        verify(exactly = 0) { manager.installExtension(sibling) }
+        verify(exactly = 1) { manager.installExtension(unrelated) }
+        assertEquals(1, NonUndoableEventJournal.snapshot().size)
+        assertEquals(1, PackageOperationJournal.snapshot().size)
     }
 
     // KMK security-hardening pass 2026-07-31: resolveItems()/resolveItem() previously wrapped each

@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.source
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.LoadResult
@@ -18,22 +19,31 @@ import io.mockk.mockkConstructor
 import io.mockk.mockkObject
 import io.mockk.unmockkConstructor
 import io.mockk.unmockkObject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.repository.StubSourceRepository
+import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.source.local.LocalSource
 import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.io.LocalSourceFileSystem
@@ -79,12 +89,22 @@ class AndroidSourceManagerReadinessTest {
     ) {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val preferences = SourcePreferences(FakePreferenceStore())
+        val folderPreferences = FakePreferenceStore()
+        val downloadProvider = DownloadProvider(
+            context,
+            mockk<StorageManager> { every { getDownloadsDirectory() } returns null },
+            LibraryPreferences(folderPreferences),
+            DownloadPreferences(folderPreferences),
+            mockk(),
+            folderPreferences,
+        )
         val previousInjekt = Injekt
         mockkObject(ExtensionLoader)
         mockkConstructor(ExtensionInstallReceiver::class)
         try {
             Injekt = InjektScope(DefaultRegistrar()).apply {
                 addSingleton(preferences)
+                addSingleton(downloadProvider)
                 addSingleton(ExhPreferences(FakePreferenceStore()))
                 addSingleton<LocalSourceFileSystem>(mockk())
                 addSingleton<LocalCoverManager>(mockk())
@@ -96,8 +116,12 @@ class AndroidSourceManagerReadinessTest {
             // Freeze the lazy projection before its first collector to model delayed dispatch deterministically.
             extensions.scope.cancel()
 
+            val allowStoredSources = CompletableDeferred<Unit>()
             val repository = mockk<StubSourceRepository> {
-                every { subscribeAll() } returns emptyFlow()
+                every { subscribeAll() } returns flow {
+                    allowStoredSources.await()
+                    emit(emptyList())
+                }
                 coEvery { getStubSource(any()) } returns null
                 coEvery { upsertStubSource(any(), any(), any()) } returns Unit
             }
@@ -105,8 +129,20 @@ class AndroidSourceManagerReadinessTest {
             try {
                 runBlocking {
                     withTimeout(5_000) {
-                        sources.isInitialized.first { it }
-                        verify(sources)
+                        val merged = sources.sources.first { registry ->
+                            registry.any { it.id == MERGED_SOURCE_ID }
+                        }.single { it.id == MERGED_SOURCE_ID }
+                        assertFalse(sources.isInitialized.value)
+                        assertNull(downloadProvider.cacheSourceDirName(merged))
+
+                        val readySubscriber = async(start = CoroutineStart.UNDISPATCHED) {
+                            sources.isInitialized.first { it }
+                            assertNotNull(downloadProvider.cacheSourceDirName(merged))
+                            verify(sources)
+                        }
+                        // A real empty query emits a snapshot. The readiness waiter is already subscribed.
+                        allowStoredSources.complete(Unit)
+                        readySubscriber.await()
                     }
                 }
             } finally {

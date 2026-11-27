@@ -23,6 +23,8 @@ In the v0.9.0 development build, rotating the screen while choosing an export de
 
 Someone importing the file sees a review screen. Opening it alone does not add its manga to their library. In the v0.9.0 development build, installing a missing source keeps the choices you already made. After a partial import, only the titles that still need adding stay selected for retry. If a title was added but its categories could not be saved, you can assign them in the library.
 
+If the review offers several extensions for a missing source, compare the store and any version or signing key shown before choosing **Install**. With name hiding on, options with identical labels are numbered. If the extension is installed but the source is still unavailable, tap **Refresh** on that row to check again without reinstalling. If the review asks you to trust the extension, do so in **Browse > Extensions** only if you trust it, then return to the bundle and tap **Refresh**.
+
 <p align="center"><img src="../visual-guide/recommendation-bundle-export.png" width="260" alt="Exporting a recommendation bundle"></p>
 <p align="center"><em>Exporting Top Picks as a recommendation bundle.</em></p>
 

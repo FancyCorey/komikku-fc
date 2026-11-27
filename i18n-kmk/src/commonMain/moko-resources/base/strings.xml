@@ -894,6 +894,11 @@
     <!-- KMK --> <string name="rec_bundle_import_complete_body">Added: %1$d · Already in library: %2$d · Failed: %3$d</string>
     <!-- KMK --> <string name="rec_bundle_missing_source_prompt">%1$s is not installed. Install it to import manga from this source?</string>
     <!-- KMK --> <string name="rec_bundle_install_extension">Install</string>
+    <string name="rec_bundle_candidate_signing_key">Signing key %1$s</string>
+    <string name="rec_bundle_candidate_option">Option %1$d</string>
+    <string name="rec_bundle_candidate_version">Version %1$s</string>
+    <string name="rec_bundle_source_awaiting_registration">Installed. The source is still unavailable. Refresh to check again.</string>
+    <string name="rec_bundle_source_needs_trust">Installed. Trust this extension in Browse → Extensions, then reopen this bundle or refresh here.</string>
     <!-- KMK --> <string name="rec_bundle_export_top_picks">Export Top Picks</string>
     <!-- KMK --> <string name="rec_bundle_export_source_row">Export this source</string>
     <!-- KMK --> <string name="rec_bundle_export_loved_manga">Export Loved Manga</string>
@@ -1964,7 +1969,6 @@
     <string name="local_tracking_no_confirmed_versions">No confirmed versions.</string>
     <string name="local_tracking_view_versions">View tracked versions</string>
     <string name="local_tracking_source_title">%1$s · %2$s</string>
-    <string name="local_tracking_shared_work_title">%1$s · Shared across %2$d versions</string>
     <string name="local_tracking_work_title">Work title: %1$s</string>
     <string name="local_tracking_share_progress_with_version">Keep reading progress in sync</string>
     <string name="track_registration_in_progress">Adding…</string>

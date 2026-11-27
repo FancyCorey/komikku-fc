@@ -582,4 +582,8 @@
         <item quantity="one">Kept apart (%d)</item>
         <item quantity="other">Kept apart (%d)</item>
     </plurals>
+    <plurals name="local_tracking_shared_work_title">
+        <item quantity="one">%1$s · Shared across %2$d version</item>
+        <item quantity="other">%1$s · Shared across %2$d versions</item>
+    </plurals>
 </resources>

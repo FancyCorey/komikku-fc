@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.data.sync.service.SyncData
 import eu.kanade.tachiyomi.data.sync.service.SyncRemoteSnapshot
 import eu.kanade.tachiyomi.data.sync.service.SyncResult
 import eu.kanade.tachiyomi.data.sync.service.SyncService
+import exh.recs.TestInjektSupport
 import exh.util.FakePreferenceStore
 import io.mockk.coEvery
 import io.mockk.every
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import tachiyomi.data.AndroidDatabaseHandler
 import tachiyomi.data.Chapters
@@ -39,6 +41,14 @@ import tachiyomi.domain.manga.interactor.GetMangaByUrlAndSourceId
 import tachiyomi.domain.manga.model.MangaUpdate
 
 class MangaFavoriteTimestampRestoreTest {
+
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun setUpMangaDependencies() {
+            TestInjektSupport.ensureCustomMangaInfoBound()
+        }
+    }
 
     @Test
     fun `file restore keeps current and legacy favorites eligible for sync across repeat restore and metadata writes`() = runTest {
@@ -171,7 +181,7 @@ class MangaFavoriteTimestampRestoreTest {
             getMangaByUrlAndSourceId = GetMangaByUrlAndSourceId(repository),
             getChaptersByMangaId = GetChaptersByMangaId(ChapterRepositoryImpl(handler)),
             updateManga = mockk(relaxed = true),
-            getTracks = mockk { coEvery { await(any()) } returns emptyList() },
+            getTracks = mockk { coEvery { await(any<Long>()) } returns emptyList() },
             insertTrack = mockk(relaxed = true),
             fetchInterval = mockk<FetchInterval> { every { getWindow(any()) } returns (0L to 0L) },
             setCustomMangaInfo = mockk(),

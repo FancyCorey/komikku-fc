@@ -139,6 +139,7 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.material.AlertDialogContent
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.source.local.LocalSource
 import uy.kohesive.injekt.Injekt
@@ -205,8 +206,9 @@ data class TrackInfoDialogHomeScreen(
         val localTitle = state.localTitle
         val localRowTitle = when {
             localTitle == null -> null
-            localTitle.sharedVersions > 1 -> stringResource(
-                KMR.strings.local_tracking_shared_work_title,
+            localTitle.sharedVersions > 1 -> pluralStringResource(
+                KMR.plurals.local_tracking_shared_work_title,
+                localTitle.sharedVersions,
                 localTitle.title,
                 localTitle.sharedVersions,
             )

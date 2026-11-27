@@ -147,8 +147,8 @@ class Downloader(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e) { "Unable to restore the download queue" }
+        } catch (_: Exception) {
+            logcat(LogPriority.ERROR) { "Unable to restore the download queue" }
         } finally {
             synchronized(queueLock) { finishQueueRestore() }
         }
@@ -577,11 +577,11 @@ class Downloader(
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             rethrowIfFatal(error)
-            // If the page list threw, it will resume here
-            logcat(LogPriority.ERROR, error)
+            val reason = DownloadFailureMessage.of(context, error)
+            logcat(LogPriority.ERROR) { "Chapter download failed: $reason" }
             download.status = Download.State.ERROR
             notifier.onError(
-                DownloadFailureMessage.of(context, error),
+                reason,
                 download.chapter.name,
                 download.manga.title,
                 download.manga.id,
@@ -892,8 +892,8 @@ class Downloader(
                     }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: Exception) {
-                    logcat(LogPriority.ERROR, e) { "Unable to prioritize the download" }
+                } catch (_: Exception) {
+                    logcat(LogPriority.ERROR) { "Unable to prioritize the download" }
                 }
             }
         }

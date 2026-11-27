@@ -9,6 +9,10 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.lang.Hash.md5
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import logcat.LogPriority
 import nl.adaptivity.xmlutil.serialization.XML
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -59,8 +63,11 @@ class DownloadProvider(
     }
     private val xml: XML by injectLazy()
 
-    @Volatile
-    private var sourcesRecorded = false
+    internal class SourceFolderRegistration
+
+    private val mutableSourceFolderRegistration = MutableStateFlow<SourceFolderRegistration?>(null)
+    internal val sourceFolderRegistration = mutableSourceFolderRegistration.asStateFlow()
+    private val sourcesRecorded get() = sourceFolderRegistration.value != null
 
     private val downloadsDir: UniFile?
         get() = storageManager.getDownloadsDirectory()
@@ -141,9 +148,15 @@ class DownloadProvider(
         return Result.success(mangaDir)
     }
 
+    @Synchronized
     internal fun beginSourceRegistration() {
-        sourcesRecorded = false
+        mutableSourceFolderRegistration.value = null
         verifiedLegacy.cancelProbes()
+    }
+
+    @Synchronized
+    internal fun <T> withCurrentSourceFolders(registration: SourceFolderRegistration, publish: () -> T): T? {
+        return if (sourceFolderRegistration.value === registration) publish() else null
     }
 
     internal suspend fun recordSourceFolders(live: Collection<Source>, stored: List<StubSource>?): Boolean {
@@ -172,7 +185,11 @@ class DownloadProvider(
             }
             if (missing.isNotEmpty() && ownership.recordTitles(missing) == null) return false
         }
-        sourcesRecorded = true
+        val registrationContext = currentCoroutineContext()
+        synchronized(this) {
+            registrationContext.ensureActive()
+            mutableSourceFolderRegistration.value = SourceFolderRegistration()
+        }
         return true
     }
 

@@ -1,9 +1,9 @@
 package exh.recs.share
 
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +28,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -36,6 +39,10 @@ import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.extension.model.Extension
+import exh.util.EvaluationModeFormatter
+import exh.util.rememberEvaluationModeEnabled
+import mihon.domain.extension.model.label
+import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
@@ -120,7 +127,7 @@ class RecommendationBundleImportScreen(
                     PreviewContent(
                         state = s,
                         screenModel = screenModel,
-                        context = context,
+                        hideTechnicalNames = rememberEvaluationModeEnabled(),
                         contentPadding = contentPadding,
                     )
                 }
@@ -129,23 +136,30 @@ class RecommendationBundleImportScreen(
     }
 
     @Composable
-    private fun PreviewContent(
+    internal fun PreviewContent(
         state: RecommendationBundleImportScreenModel.State.Preview,
         screenModel: RecommendationBundleImportScreenModel,
-        context: Context,
-        contentPadding: androidx.compose.foundation.layout.PaddingValues,
+        hideTechnicalNames: Boolean,
+        contentPadding: PaddingValues,
     ) {
-        val missingExtensions = state.items
-            .mapNotNull { (_, itemState) ->
-                (itemState as? RecommendationImportItemState.MissingSource)?.availableExt
+        val missingExtensions = state.items.mapNotNull { (_, itemState) ->
+            (itemState as? RecommendationImportItemState.MissingSource)?.availableExt
+        }
+        val ambiguousCandidates = state.items.flatMap { (_, itemState) ->
+            (itemState as? RecommendationImportItemState.AmbiguousSource)?.candidates.orEmpty()
+        }
+        val ambiguousKeys = ambiguousCandidates.mapTo(mutableSetOf()) { it.bundleInstallKey }
+        val pendingExtensions = state.pendingRegistrations.values.map { it.extension }
+        val candidates = (missingExtensions + ambiguousCandidates + pendingExtensions).distinctBy { it.bundleInstallKey }
+        val labels = candidates.associate { ext ->
+            ext.bundleInstallKey to if (hideTechnicalNames) {
+                EvaluationModeFormatter.sourceLabel(ext.pkgName) to EvaluationModeFormatter.repoLabel(ext.store.name)
+            } else {
+                ext.name to ext.store.label
             }
-            .distinctBy { it.pkgName }
-
-        val ambiguousCandidates = state.items
-            .flatMap { (_, itemState) ->
-                (itemState as? RecommendationImportItemState.AmbiguousSource)?.candidates ?: emptyList()
-            }
-            .distinctBy { it.pkgName }
+        }
+        val candidatesByLabel = candidates.groupBy { labels.getValue(it.bundleInstallKey) }
+            .mapValues { (_, rows) -> rows.sortedBy { it.bundleInstallKey } }
 
         Column(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
             LazyColumn(modifier = Modifier.weight(1f)) {
@@ -154,29 +168,64 @@ class RecommendationBundleImportScreen(
                     BundleInfoCard(state.bundle)
                 }
 
-                // Missing extension install cards
-                missingExtensions.forEach { ext ->
-                    item(key = "install_${ext.pkgName}") {
+                candidates.forEach { ext ->
+                    val key = ext.bundleInstallKey
+                    item(key = "install_$key") {
+                        val label = labels.getValue(key)
+                        val (name, repo) = label
+                        val sameLabel = candidatesByLabel.getValue(label)
+                        val versionLabels = if (hideTechnicalNames || sameLabel.size == 1) {
+                            emptyMap()
+                        } else {
+                            sameLabel.associate { candidate ->
+                                candidate.bundleInstallKey to candidate.displayVersion(sameLabel)
+                            }
+                        }
+                        val versionLabel = versionLabels[key]
+                        val showVersion = versionLabel != null && versionLabels.values.distinct().size > 1
+                        val version = if (showVersion) {
+                            stringResource(KMR.strings.rec_bundle_candidate_version, checkNotNull(versionLabel))
+                        } else {
+                            null
+                        }
+                        val sameVersionLabel = if (showVersion) {
+                            sameLabel.filter { versionLabels[it.bundleInstallKey] == versionLabel }
+                        } else {
+                            sameLabel
+                        }
+                        val signer = ext.bundleInstallSigner
+                        val discriminator = when {
+                            sameVersionLabel.size == 1 -> null
+                            hideTechnicalNames || signer == null || sameVersionLabel.count { it.bundleInstallSigner == signer } > 1 -> {
+                                val option = sameVersionLabel.indexOfFirst { it.bundleInstallKey == key } + 1
+                                stringResource(KMR.strings.rec_bundle_candidate_option, option)
+                            }
+                            else -> {
+                                val otherSigners = sameVersionLabel.mapNotNull { it.bundleInstallSigner }.filter { it != signer }
+                                val fingerprint = uniqueSignerPrefix(signer, otherSigners).chunked(4).joinToString(" ")
+                                stringResource(KMR.strings.rec_bundle_candidate_signing_key, fingerprint)
+                            }
+                        }
+                        val pending = state.pendingRegistrations[key]
                         InstallExtensionCard(
-                            ext = ext,
-                            isInstalling = state.installingPkgName == ext.pkgName,
-                            enabled = state.installingPkgName == null && !state.isAdding,
-                            failed = state.failedInstallPkgName == ext.pkgName,
-                            onInstall = { screenModel.installMissingExtension(ext) },
-                        )
-                    }
-                }
-
-                // Ambiguous extension install cards (one per candidate)
-                ambiguousCandidates.forEach { ext ->
-                    item(key = "install_ambiguous_${ext.pkgName}") {
-                        InstallExtensionCard(
-                            ext = ext,
-                            isInstalling = state.installingPkgName == ext.pkgName,
-                            enabled = state.installingPkgName == null && !state.isAdding,
-                            failed = state.failedInstallPkgName == ext.pkgName,
-                            onInstall = { screenModel.installMissingExtension(ext) },
-                            labelRes = KMR.strings.rec_bundle_ambiguous_source_prompt,
+                            name = name,
+                            repo = repo,
+                            details = listOfNotNull(version, discriminator),
+                            isBusy = state.installingExtensionKey == key,
+                            enabled = state.installingExtensionKey == null && !state.isAdding &&
+                                (pending != null || !state.hasPendingPackage(ext.pkgName)),
+                            failed = state.failedInstallExtensionKey == key,
+                            pending = pending,
+                            onAction = if (pending != null) {
+                                { screenModel.refreshInstalledSource(key) }
+                            } else {
+                                { screenModel.installMissingExtension(ext) }
+                            },
+                            labelRes = if (key in ambiguousKeys) {
+                                KMR.strings.rec_bundle_ambiguous_source_prompt
+                            } else {
+                                KMR.strings.rec_bundle_missing_source_prompt
+                            },
                         )
                     }
                 }
@@ -229,7 +278,7 @@ class RecommendationBundleImportScreen(
                     }
                     Button(
                         onClick = screenModel::addSelected,
-                        enabled = state.selectedIndices.isNotEmpty() && state.installingPkgName == null,
+                        enabled = state.selectedIndices.isNotEmpty() && state.installingExtensionKey == null,
                         modifier = Modifier.weight(2f),
                     ) {
                         Text(
@@ -306,12 +355,15 @@ class RecommendationBundleImportScreen(
 
     @Composable
     private fun InstallExtensionCard(
-        ext: Extension.Available,
-        isInstalling: Boolean,
+        name: String,
+        repo: String,
+        details: List<String>,
+        isBusy: Boolean,
         enabled: Boolean,
         failed: Boolean,
-        onInstall: () -> Unit,
-        labelRes: StringResource = KMR.strings.rec_bundle_missing_source_prompt,
+        pending: RecommendationBundleImportScreenModel.PendingRegistration?,
+        onAction: () -> Unit,
+        labelRes: StringResource,
     ) {
         Card(
             modifier = Modifier
@@ -326,21 +378,39 @@ class RecommendationBundleImportScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(labelRes, ext.name),
+                        text = if (pending == null) stringResource(labelRes, name) else name,
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                }
-                if (isInstalling) {
-                    CircularProgressIndicator()
-                } else {
-                    OutlinedButton(onClick = onInstall, enabled = enabled) {
+                    Text(text = repo, style = MaterialTheme.typography.bodySmall)
+                    details.forEach {
+                        Text(text = it, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (pending != null) {
                         Text(
-                            if (failed) {
-                                stringResource(tachiyomi.i18n.MR.strings.action_retry)
-                            } else {
-                                stringResource(KMR.strings.rec_bundle_install_extension)
-                            },
+                            text = stringResource(
+                                if (pending.needsTrust) {
+                                    KMR.strings.rec_bundle_source_needs_trust
+                                } else {
+                                    KMR.strings.rec_bundle_source_awaiting_registration
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
                         )
+                    }
+                }
+                val action = when {
+                    isBusy && pending == null -> stringResource(MR.strings.ext_installing)
+                    pending != null -> stringResource(MR.strings.action_webview_refresh)
+                    failed -> stringResource(MR.strings.action_retry)
+                    else -> stringResource(KMR.strings.rec_bundle_install_extension)
+                }
+                val actionDescription = (listOf(action, name, repo) + details).joinToString(", ")
+                val actionModifier = Modifier.semantics { contentDescription = actionDescription }
+                if (isBusy) {
+                    CircularProgressIndicator(modifier = actionModifier)
+                } else {
+                    OutlinedButton(onClick = onAction, enabled = enabled, modifier = actionModifier) {
+                        Text(text = action, modifier = Modifier.clearAndSetSemantics {})
                     }
                 }
             }
@@ -404,6 +474,23 @@ class RecommendationBundleImportScreen(
             label = { Text(text = label, style = MaterialTheme.typography.labelSmall) },
         )
     }
+}
+
+private fun Extension.Available.displayVersion(candidates: List<Extension.Available>): String {
+    val name = versionName.ifBlank { versionCode.toString() }
+    return if (candidates.any { it.versionName.ifBlank { it.versionCode.toString() } == name && it.versionCode != versionCode }) {
+        "$name ($versionCode)"
+    } else {
+        name
+    }
+}
+
+private fun uniqueSignerPrefix(signer: String, otherSigners: List<String>): String {
+    val length = (8 until signer.length step 4).firstOrNull { length ->
+        val prefix = signer.take(length)
+        otherSigners.none { it.startsWith(prefix) }
+    } ?: signer.length
+    return signer.take(length)
 }
 
 // KMK <--

@@ -126,6 +126,7 @@ class KmkNumericPluralReconciliationTest {
             "rated_manga_selected_count",
             "reading_timer_preset_minutes",
             "rec_bulk_action_undo_partial_failure",
+            "rec_bundle_candidate_option",
             "rec_bundle_import_add_selected",
             "rec_bundle_import_complete_body",
             "rec_bundle_load_error_unsupported_version",
