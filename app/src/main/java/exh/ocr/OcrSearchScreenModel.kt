@@ -46,7 +46,8 @@ class OcrSearchScreenModel(
         val results: List<OcrSearchResult> = emptyList(),
         val isSearching: Boolean = false,
         internal val searchGeneration: Long = 0,
-        val indexStats: OcrIndexStats = OcrIndexStats(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
+        val indexStats: OcrIndexStats? = null,
+        val isLoadingIndexStats: Boolean = true,
         val indexProgress: OcrIndexProgress? = null,
         val isIndexRunning: Boolean = false,
         val showClearConfirm: Boolean = false,
@@ -128,11 +129,12 @@ class OcrSearchScreenModel(
             try {
                 val stats = repository.getStats(engineVersion)
                 currentCoroutineContext().ensureActive()
-                mutableState.update { it.copy(indexStats = stats) }
+                mutableState.update { it.copy(indexStats = stats, isLoadingIndexStats = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // non-fatal
+                currentCoroutineContext().ensureActive()
+                mutableState.update { it.copy(isLoadingIndexStats = false) }
             }
         }
     }

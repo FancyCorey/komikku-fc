@@ -202,6 +202,7 @@ class UpdatesScreenModel(
                     update.ogMangaTitle,
                     // SY <--
                     update.sourceId,
+                    update.mangaId,
                 )
                 val downloadState = when {
                     activeDownload != null -> activeDownload.status

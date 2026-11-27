@@ -149,19 +149,17 @@ class OcrDownloadPageProvider(
                 if (maxPages > 0 && pages.size >= maxPages) break
                 val remaining = if (maxPages > 0) maxPages - pages.size else 0
                 try {
-                    // The cache also lets us report a known download that disappeared.
-                    if (source !is LocalSource && !downloadManager.isChapterDownloaded(
-                            chapter.name,
-                            chapter.scanlator,
-                            chapter.url,
-                            manga.ogTitle,
-                            manga.source,
-                        )
-                    ) {
-                        continue
-                    }
+                    val indexed = source !is LocalSource && downloadManager.isChapterDownloaded(
+                        chapter.name,
+                        chapter.scanlator,
+                        chapter.url,
+                        manga.ogTitle,
+                        manga.source,
+                        manga.id,
+                    )
+                    if (!indexed && source !is LocalSource && !downloadProvider.hasSharedDownloadFolders(source)) continue
                     val chapterPages = pagesForChapter(manga, chapter, source, remaining)
-                    if (chapterPages == null && source !is LocalSource) throw FileNotFoundException()
+                    if (chapterPages == null && indexed) throw FileNotFoundException()
                     pages.addAll(chapterPages.orEmpty())
                 } catch (e: CancellationException) {
                     throw e
@@ -184,17 +182,17 @@ class OcrDownloadPageProvider(
         val coroutine = currentCoroutineContext()
         coroutine.ensureActive()
         if (chapter.mangaId != manga.id || source is MergedSource) return null
-        val download = downloadProvider.findChapterDir(
+        val download = downloadProvider.findOwnedChapterDir(
             chapter.name,
             chapter.scanlator,
             chapter.url,
-            manga.ogTitle,
+            manga,
             source,
         )
         val pages = when {
             download?.isFile == true -> archivePages(manga, chapter, download, maxPages)
             download != null -> {
-                downloadManager.buildPageList(source, manga, chapter).asSequence()
+                downloadManager.buildPagesFromDownload(download).asSequence()
                     .take(if (maxPages > 0) maxPages else Int.MAX_VALUE)
                     .map { page ->
                         coroutine.ensureActive()

@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -98,7 +99,7 @@ class OcrDownloadPageProviderTest {
     }
 
     @Test
-    fun `enumeration applies one page cap across downloaded chapters`() = mockkStatic(UniFile::class) {
+    fun `enumeration applies one page cap across indexed and verified shared chapters`() = mockkStatic(UniFile::class) {
         runTest {
             val pageUri = mockk<Uri>()
             val excludedPageUri = mockk<Uri>()
@@ -111,6 +112,7 @@ class OcrDownloadPageProviderTest {
             val getChapters = mockk<GetChaptersByMangaId>()
             val source = mockk<Source>()
             val chapterDir = mockk<UniFile>()
+            val secondDir = mockk<UniFile>()
             val manga = Manga.create().copy(id = 1, source = 10, ogTitle = "Manga")
             val first = Chapter.create().copy(id = 11, mangaId = manga.id, name = "Chapter 1", url = "/1")
             val second = Chapter.create().copy(id = 12, mangaId = manga.id, name = "Chapter 2", url = "/2")
@@ -120,14 +122,18 @@ class OcrDownloadPageProviderTest {
                 LibraryManga(manga, emptyList(), 2, 0, 0, 0, 0, 0, 0, 0),
             )
             coEvery { getChapters.await(manga.id, applyFilter = false) } returns listOf(first, second)
-            every { downloadManager.isChapterDownloaded(any(), any(), any(), any(), any()) } returns true
-            every { downloadProvider.findChapterDir(any(), any(), any(), any(), source) } returns chapterDir
+            every { downloadManager.isChapterDownloaded(any(), any(), first.url, any(), any(), any()) } returns true
+            every { downloadManager.isChapterDownloaded(any(), any(), second.url, any(), any(), any()) } returns false
+            every { downloadProvider.hasSharedDownloadFolders(source) } returns true
+            coEvery { downloadProvider.findOwnedChapterDir(any(), any(), first.url, manga, source) } returns chapterDir
+            coEvery { downloadProvider.findOwnedChapterDir(any(), any(), second.url, manga, source) } returns secondDir
             every { chapterDir.isFile } returns false
-            every { downloadManager.buildPageList(source, manga, first) } returns listOf(
+            every { secondDir.isFile } returns false
+            every { downloadManager.buildPagesFromDownload(chapterDir) } returns listOf(
                 Page(0, uri = pageUri),
                 Page(1, uri = pageUri),
             )
-            every { downloadManager.buildPageList(source, manga, second) } returns listOf(
+            every { downloadManager.buildPagesFromDownload(secondDir) } returns listOf(
                 Page(0, uri = pageUri),
                 Page(1, uri = excludedPageUri),
             )
@@ -165,26 +171,27 @@ class OcrDownloadPageProviderTest {
         coEvery { library.await() } returns listOf(LibraryManga(manga, emptyList(), 3, 0, 0, 0, 0, 0, 0, 0))
         every { sources.getOrStub(manga.source) } returns source
         coEvery { chapters.await(manga.id) } returns listOf(missing, broken, online)
-        every { downloads.isChapterDownloaded(any(), any(), "/missing", any(), any()) } returns true
-        every { downloads.isChapterDownloaded(any(), any(), "/broken", any(), any()) } returns true
-        every { downloads.isChapterDownloaded(any(), any(), "/online", any(), any()) } returns false
-        every { provider.findChapterDir(any(), any(), "/missing", any(), source) } returns null
-        every { provider.findChapterDir(any(), any(), "/broken", any(), source) } returns directory
+        every { downloads.isChapterDownloaded(any(), any(), "/missing", any(), any(), any()) } returns true
+        every { downloads.isChapterDownloaded(any(), any(), "/broken", any(), any(), any()) } returns true
+        every { downloads.isChapterDownloaded(any(), any(), "/online", any(), any(), any()) } returns false
+        every { provider.hasSharedDownloadFolders(source) } returns false
+        coEvery { provider.findOwnedChapterDir(any(), any(), "/missing", any(), source) } returns null
+        coEvery { provider.findOwnedChapterDir(any(), any(), "/broken", any(), source) } returns directory
         every { directory.isFile } returns false
-        every { downloads.buildPageList(source, manga, broken) } throws IOException()
+        every { downloads.buildPagesFromDownload(any()) } throws IOException()
 
         val result = ocr.enumeratePages(OcrScope.SingleManga(manga.id))
 
         assertEquals(2, result.unreadableChapters)
         assertEquals(emptyList<OcrPageRef>(), result.pages)
-        verify(exactly = 0) { provider.findChapterDir(any(), any(), "/online", any(), source) }
+        coVerify(exactly = 0) { provider.findOwnedChapterDir(any(), any(), "/online", any(), source) }
 
-        every { downloads.buildPageList(source, manga, broken) } throws CancellationException()
+        every { downloads.buildPagesFromDownload(any()) } throws CancellationException()
         try {
             ocr.enumeratePages(OcrScope.SingleManga(manga.id))
             fail<Unit>("Enumeration swallowed cancellation")
         } catch (_: CancellationException) {
-            verify(exactly = 1) { downloads.isChapterDownloaded(any(), any(), "/online", any(), any()) }
+            verify(exactly = 1) { downloads.isChapterDownloaded(any(), any(), "/online", any(), any(), any()) }
         }
     }
 }

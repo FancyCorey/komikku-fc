@@ -978,7 +978,7 @@ class LibraryScreenModel(
     private fun chaptersNotPresent(manga: Manga, chapters: List<Chapter>): List<Chapter> =
         chapters.fastFilterNot { chapter ->
             downloadManager.getQueuedDownloadOrNull(chapter.id) != null ||
-                downloadManager.isChapterDownloaded(chapter.name, chapter.scanlator, chapter.url, manga.ogTitle, manga.source)
+                downloadManager.isChapterDownloaded(chapter.name, chapter.scanlator, chapter.url, manga.ogTitle, manga.source, manga.id)
         }
 
     // KMK v0.9.0 -->
@@ -994,7 +994,7 @@ class LibraryScreenModel(
             if (!eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy.hasSeveralBranches(all)) return candidates
             val present = all.filterTo(HashSet()) { chapter ->
                 downloadManager.getQueuedDownloadOrNull(chapter.id) != null ||
-                    downloadManager.isChapterDownloaded(chapter.name, chapter.scanlator, chapter.url, manga.ogTitle, manga.source)
+                    downloadManager.isChapterDownloaded(chapter.name, chapter.scanlator, chapter.url, manga.ogTitle, manga.source, manga.id)
             }.mapTo(HashSet()) { it.id }
             val readAt = Injekt.get<tachiyomi.domain.history.interactor.GetHistory>().await(manga.id)
                 .associate { it.chapterId to (it.readAt?.time ?: 0L) }

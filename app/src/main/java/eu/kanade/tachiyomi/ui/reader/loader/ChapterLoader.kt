@@ -124,7 +124,11 @@ class ChapterLoader(
     /**
      * Returns the page loader to use for this [chapter].
      */
-    private fun getPageLoader(chapter: ReaderChapter): PageLoader {
+    private suspend fun legacyDownloadAvailable(name: String, scanlator: String?, url: String, manga: Manga, source: Source): Boolean =
+        downloadProvider.hasSharedDownloadFolders(source) &&
+            downloadProvider.findOwnedChapterDir(name, scanlator, url, manga, source) != null
+
+    private suspend fun getPageLoader(chapter: ReaderChapter): PageLoader {
         val dbChapter = chapter.chapter
         val isDownloaded = downloadManager.isChapterDownloaded(
             chapterName = dbChapter.name,
@@ -134,8 +138,9 @@ class ChapterLoader(
             mangaTitle = manga.ogTitle,
             // SY <--
             sourceId = manga.source,
+            mangaId = manga.id,
             skipCache = true,
-        )
+        ) || legacyDownloadAvailable(dbChapter.name, dbChapter.scanlator, dbChapter.url, manga, source)
         return when {
             // SY -->
             source is MergedSource -> {
@@ -151,8 +156,9 @@ class ChapterLoader(
                     chapterUrl = chapter.chapter.url,
                     mangaTitle = manga.ogTitle,
                     sourceId = manga.source,
+                    mangaId = manga.id,
                     skipCache = true,
-                )
+                ) || legacyDownloadAvailable(dbChapter.name, dbChapter.scanlator, dbChapter.url, manga, source)
                 when {
                     isMergedMangaDownloaded -> DownloadPageLoader(
                         chapter = chapter,

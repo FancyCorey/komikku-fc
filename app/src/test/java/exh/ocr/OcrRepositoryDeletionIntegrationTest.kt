@@ -267,6 +267,49 @@ class OcrRepositoryDeletionIntegrationTest {
         }
     }
 
+    @Test
+    fun `exact and token matches retain distinct full database IDs at the same reader position`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            Database.Schema.create(driver)
+            val database = Database(
+                driver = driver,
+                historyAdapter = History.Adapter(last_readAdapter = DateColumnAdapter),
+                mangasAdapter = Mangas.Adapter(
+                    genreAdapter = StringListColumnAdapter,
+                    update_strategyAdapter = UpdateStrategyColumnAdapter,
+                    memoAdapter = MemoColumnAdapter,
+                ),
+                chaptersAdapter = Chapters.Adapter(memoAdapter = MemoColumnAdapter),
+            )
+            insertManga(driver, 1)
+            insertChapter(driver, 10, 1)
+            // Same chapter, page and low 32 ID bits. The unique index permits distinct page identities.
+            driver.execute(
+                null,
+                """
+                INSERT INTO ocr_indexed_page(
+                    id, manga_id, source_id, manga_url, manga_title, chapter_id, chapter_url,
+                    chapter_name, page_index, page_identity, engine_key, engine_version,
+                    raw_text, normalized_text, indexed_at, recognized_word_count
+                ) VALUES
+                    (42, 1, 1, '/manga/1', 'Manga', 10, '/chapter/10',
+                     'Chapter', 0, 'page-a', 'mlkit', '1', 'moon harbor', 'moon harbor', 0, 2),
+                    (4294967338, 1, 1, '/manga/1', 'Manga', 10, '/chapter/10',
+                     'Chapter', 0, 'page-b', 'mlkit', '1', 'harbor moon', 'harbor moon', 0, 2)
+                """.trimIndent(),
+                0,
+            )
+
+            val repository = OcrIndexRepository(AndroidDatabaseHandler(database, driver))
+            val exact = repository.searchSmart("moon", "1")
+            val ranked = repository.searchSmart("moon harbor", "1")
+            assertEquals(setOf(42L, 4_294_967_338L), exact.map { it.indexedPageId }.toSet())
+            assertEquals(listOf(42L, 4_294_967_338L), ranked.map { it.indexedPageId })
+            assertEquals(listOf(OcrMatchType.EXACT, OcrMatchType.ALL_TOKENS), ranked.map { it.matchType })
+            assertTrue(ranked.all { it.chapterId == 10L && it.pageIndex == 0 })
+        }
+    }
+
     private fun insertManga(driver: JdbcSqliteDriver, mangaId: Long) {
         driver.execute(
             null,

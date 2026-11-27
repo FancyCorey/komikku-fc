@@ -39,6 +39,7 @@ import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import java.time.Instant
 
 class MigrateMangaFinalUpdateTest {
@@ -200,12 +201,35 @@ class MigrateMangaFinalUpdateTest {
         }
     }
 
+    @Test
+    fun `TRACK cannot attach a Local folder and another title to the same work`() = runTest {
+        for ((currentSource, targetSource) in listOf(0L to 42L, 41L to 0L, 0L to 0L)) {
+            withManga("") { repository, current, target ->
+                val from = current.copy(source = currentSource)
+                val to = target.copy(source = targetSource)
+                val tracker = mockk<LocalTrackerRepository> {
+                    coEvery { getWorkIdBySourceUrl(from.source, from.url) } returns "existing"
+                }
+                val outcome = assertInstanceOf(
+                    MigrationOutcome.PartialFailure::class.java,
+                    useCase(repository, to, localTracker = tracker)
+                        .invoke(from, to, replace = false, presetFlags = setOf(MigrationFlag.TRACK)),
+                )
+                assertEquals(MigrationFlag.TRACK, outcome.failedAt)
+                assertEquals("Local folder tracking cannot be shared with a different title", outcome.cause.message)
+                coVerify(exactly = 0) { tracker.migrateSourceRelationship(any(), any(), any()) }
+                assertTrue(repository.edits.isEmpty())
+            }
+        }
+    }
+
     private fun useCase(
         repository: MangaRepository,
         target: Manga,
         chaptersUpdated: Boolean = true,
         categoriesUpdated: Boolean = true,
         history: UpsertHistory = mockk(relaxUnitFun = true),
+        localTracker: LocalTrackerRepository = mockk(),
     ): MigrateMangaUseCase = MigrateMangaUseCase(
         sourcePreferences = mockk(),
         trackerManager = mockk(),
@@ -230,7 +254,7 @@ class MigrateMangaFinalUpdateTest {
         },
         getHistory = mockk { coEvery { await(any()) } returns emptyList() },
         upsertHistory = history,
-        localTrackerRepository = mockk(),
+        localTrackerRepository = localTracker,
     )
 
     private suspend fun withManga(

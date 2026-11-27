@@ -4,16 +4,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Clear
@@ -24,7 +31,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -40,11 +46,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -52,11 +62,14 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
+import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
@@ -71,10 +84,14 @@ class OcrSearchScreen : Screen() {
     @Composable
     override fun Content() {
         val context = LocalContext.current
+        val focusManager = LocalFocusManager.current
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { OcrSearchScreenModel(context) }
         val resultScope = rememberCoroutineScope()
         var checkingResult by remember { mutableStateOf(false) }
+        var showIndexMaintenance by rememberSaveable { mutableStateOf(false) }
+        var pendingClearChapterId by remember { mutableStateOf<Long?>(null) }
+        var pendingClearMangaId by remember { mutableStateOf<Long?>(null) }
         val state by screenModel.state.collectAsState()
 
         Scaffold(
@@ -82,326 +99,215 @@ class OcrSearchScreen : Screen() {
                 AppBar(
                     title = stringResource(KMR.strings.ocr_search_downloads_title),
                     navigateUp = navigator::pop,
+                    actions = {
+                        AppBarActions(
+                            persistentListOf(
+                                AppBar.OverflowAction(
+                                    title = stringResource(KMR.strings.ocr_manage_index),
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        showIndexMaintenance = true
+                                    },
+                                ),
+                            ),
+                        )
+                    },
                 )
             },
         ) { contentPadding ->
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(contentPadding)
-                    .padding(horizontal = MaterialTheme.padding.medium),
+                    .consumeWindowInsets(contentPadding)
+                    .imePadding(),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                Spacer(Modifier.height(MaterialTheme.padding.small))
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 720.dp)
+                        .fillMaxSize()
+                        .padding(horizontal = MaterialTheme.padding.medium),
+                ) {
+                    Spacer(Modifier.height(MaterialTheme.padding.small))
 
-                // Search field
-                OutlinedTextField(
-                    value = state.query,
-                    onValueChange = screenModel::onQueryChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(KMR.strings.ocr_search_hint)) },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (state.query.isNotEmpty()) {
-                            IconButton(onClick = { screenModel.onQueryChange("") }) {
-                                Icon(Icons.Outlined.Clear, contentDescription = null)
+                    // Search field
+                    OutlinedTextField(
+                        value = state.query,
+                        onValueChange = screenModel::onQueryChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(KMR.strings.ocr_search_hint)) },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (state.query.isNotEmpty()) {
+                                IconButton(onClick = { screenModel.onQueryChange("") }) {
+                                    Icon(
+                                        Icons.Outlined.Clear,
+                                        contentDescription = stringResource(MR.strings.action_clear_search),
+                                    )
+                                }
                             }
-                        }
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { }),
-                )
-
-                Spacer(Modifier.height(MaterialTheme.padding.small))
-
-                // Disclaimer
-                Text(
-                    text = stringResource(KMR.strings.ocr_latin_only_disclaimer),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontStyle = FontStyle.Italic,
-                )
-
-                Spacer(Modifier.height(MaterialTheme.padding.small))
-
-                // Index stats
-                val stats = state.indexStats
-                if (stats.processedPages > 0 || stats.oldEngineRows > 0) {
-                    Text(
-                        text = pluralStringResource(
-                            KMR.plurals.ocr_index_status_v2,
-                            count = stats.totalChapters.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
-                            stats.recognizedPages,
-                            stats.processedPages,
-                            stats.totalManga,
-                            stats.totalChapters,
-                            formatBytes(stats.estimatedBytes),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                     )
-                    if (stats.oldEngineRows > 0) {
-                        TextButton(
-                            onClick = screenModel::clearOldEngineRows,
-                            modifier = Modifier.padding(top = 0.dp),
+
+                    Spacer(Modifier.height(MaterialTheme.padding.small))
+
+                    // Keep page validation visible regardless of the result list's scroll position.
+                    if (checkingResult) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = MaterialTheme.padding.small)
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Text(
-                                text = pluralStringResource(
-                                    KMR.plurals.ocr_index_status_old_rows,
-                                    count = stats.oldEngineRows.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
-                                    stats.oldEngineRows,
-                                ),
+                                text = stringResource(KMR.strings.ocr_checking_result),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
                             )
                         }
                     }
-                }
-
-                // Max pages picker
-                MaxPagesRow(
-                    currentLimit = state.maxPages,
-                    onSelect = screenModel::setMaxPages,
-                )
-
-                Spacer(Modifier.height(MaterialTheme.padding.small))
-
-                // Progress
-                if (state.isIndexRunning) {
-                    val progress = state.indexProgress
-                    if (progress != null && progress.totalPages > 0) {
-                        Text(
-                            text = pluralStringResource(
-                                KMR.plurals.ocr_indexing_progress_v2,
-                                count = progress.totalPages,
-                                progress.completedPages,
-                                progress.totalPages,
-                                progress.recognizedPages,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        LinearProgressIndicator(
-                            progress = { progress.completedPages.toFloat() / progress.totalPages },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(KMR.strings.ocr_indexing_starting),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                    Spacer(Modifier.height(MaterialTheme.padding.extraSmall))
-                }
-
-                state.indexProgress?.takeUnless { it.isRunning }?.let { progress ->
-                    if (progress.isFailed) {
-                        val error = OcrErrorKey.fromStorageKey(progress.lastError) ?: OcrErrorKey.Internal
-                        Text(
-                            text = stringResource(ocrErrorMessageRes(error)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (progress.isCancelled) {
-                        Text(
-                            text = stringResource(KMR.strings.ocr_error_cancelled),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    if (progress.failedPages > 0) {
-                        Text(
-                            text = pluralStringResource(
-                                KMR.plurals.ocr_failed_pages_run,
-                                count = progress.failedPages,
-                                progress.failedPages,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    if (progress.unreadableChapters > 0) {
-                        Text(
-                            text = pluralStringResource(
-                                KMR.plurals.ocr_unreadable_chapters,
-                                count = progress.unreadableChapters,
-                                progress.unreadableChapters,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-
-                // Action buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                ) {
-                    if (state.isIndexRunning) {
-                        OutlinedButton(
-                            onClick = screenModel::cancelIndexing,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(stringResource(KMR.strings.ocr_cancel_indexing))
-                        }
-                    } else {
-                        Button(
-                            onClick = screenModel::requestIndexAll,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(stringResource(KMR.strings.ocr_index_all_downloaded))
-                        }
-                        OutlinedButton(
-                            onClick = screenModel::requestForceReindex,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(stringResource(KMR.strings.ocr_force_reindex_all))
-                        }
-                    }
-                }
-
-                if (!state.isIndexRunning) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                    ) {
-                        OutlinedButton(
-                            onClick = screenModel::requestClearIndex,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(stringResource(KMR.strings.ocr_clear_index))
-                        }
-                        // KMK v0.7.46 Phase 3: compact way to clear empty/failed rows without a full wipe
-                        if (stats.emptyPages > 0 || stats.failedPages > 0) {
-                            OutlinedButton(
-                                onClick = screenModel::clearEmptyAndFailed,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(stringResource(KMR.strings.ocr_clear_empty_and_failed))
-                            }
-                        }
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = MaterialTheme.padding.small))
-
-                // Results or empty state
-                if (checkingResult) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Text(
-                        text = stringResource(KMR.strings.ocr_checking_result),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                if (state.isSearching) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                } else if (state.query.isNotBlank() && state.results.isEmpty() &&
-                    state.errorAction != OcrSearchScreenModel.ErrorAction.RETRY_SEARCH
-                ) {
-                    Text(
-                        text = stringResource(KMR.strings.ocr_empty_state_no_results_partial, state.query),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(vertical = MaterialTheme.padding.medium),
-                    )
-                } else if (state.query.isBlank() && stats.recognizedPages == 0L && stats.processedPages > 0L) {
-                    Text(
-                        text = stringResource(KMR.strings.ocr_empty_state_no_recognized),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(vertical = MaterialTheme.padding.medium),
-                    )
-                } else if (state.query.isBlank() && stats.processedPages == 0L) {
-                    Text(
-                        text = stringResource(KMR.strings.ocr_empty_state_no_index),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(vertical = MaterialTheme.padding.medium),
-                    )
-                } else {
-                    // KMK v0.7.46 Phase 3: per-row clear-chapter/clear-manga confirm state
-                    var pendingClearChapterId by remember { mutableStateOf<Long?>(null) }
-                    var pendingClearMangaId by remember { mutableStateOf<Long?>(null) }
 
                     LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(bottom = MaterialTheme.padding.small),
                         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                     ) {
-                        items(state.results) { result ->
-                            OcrResultCard(
-                                result = result,
-                                canOpen = !checkingResult,
-                                onClick = {
-                                    if (!checkingResult) {
-                                        checkingResult = true
-                                        resultScope.launch {
-                                            try {
-                                                screenModel.openResult(result) { target ->
-                                                    val intent = ReaderActivity.newIntent(
-                                                        context,
-                                                        result.mangaId,
-                                                        result.chapterId,
-                                                        result.pageIndex,
-                                                    )
-                                                    target.writeTo(intent)
-                                                    context.startActivity(intent)
-                                                }
-                                            } finally {
-                                                checkingResult = false
-                                            }
-                                        }
+                        when (state.searchContent()) {
+                            OcrSearchContent.SETUP -> item {
+                                val setupAction = stringResource(KMR.strings.ocr_setup_action)
+                                Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                                    OcrIndexRunSummary(state.indexProgress)
+                                    Text(stringResource(KMR.strings.ocr_empty_state_no_index, setupAction))
+                                    MaxPagesRow(state.maxPages, screenModel::setMaxPages)
+                                    Button(
+                                        onClick = {
+                                            focusManager.clearFocus()
+                                            screenModel.requestIndexAll()
+                                        },
+                                    ) {
+                                        Text(setupAction)
                                     }
-                                },
-                                onClearChapter = { pendingClearChapterId = result.chapterId },
-                                onClearManga = { pendingClearMangaId = result.mangaId },
-                            )
+                                }
+                            }
+
+                            OcrSearchContent.SEARCHING -> item {
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator()
+                                }
+                            }
+
+                            OcrSearchContent.NO_RECOGNIZED_TEXT -> item {
+                                Text(stringResource(KMR.strings.ocr_empty_state_no_recognized))
+                            }
+
+                            OcrSearchContent.NO_MATCHES -> item {
+                                Text(stringResource(KMR.strings.ocr_empty_state_no_results, state.query))
+                            }
+
+                            OcrSearchContent.RESULTS -> {
+                                items(state.results, key = { it.indexedPageId }) { result ->
+                                    OcrResultCard(
+                                        result = result,
+                                        canOpen = !checkingResult,
+                                        onClick = {
+                                            if (!checkingResult) {
+                                                checkingResult = true
+                                                resultScope.launch {
+                                                    try {
+                                                        screenModel.openResult(result) { target ->
+                                                            val intent = ReaderActivity.newIntent(
+                                                                context,
+                                                                result.mangaId,
+                                                                result.chapterId,
+                                                                result.pageIndex,
+                                                            )
+                                                            target.writeTo(intent)
+                                                            context.startActivity(intent)
+                                                        }
+                                                    } finally {
+                                                        checkingResult = false
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onClearChapter = { pendingClearChapterId = result.chapterId },
+                                        onClearManga = { pendingClearMangaId = result.mangaId },
+                                    )
+                                }
+                            }
+
+                            OcrSearchContent.IDLE -> Unit
                         }
                     }
 
-                    pendingClearChapterId?.let { chapterId ->
-                        AlertDialog(
-                            onDismissRequest = { pendingClearChapterId = null },
-                            title = { Text(stringResource(KMR.strings.ocr_clear_chapter_confirm_title)) },
-                            text = { Text(stringResource(KMR.strings.ocr_clear_chapter_confirm_message)) },
-                            confirmButton = {
-                                Button(
-                                    onClick = {
-                                        screenModel.deleteOcrForChapter(chapterId)
-                                        pendingClearChapterId = null
-                                    },
-                                ) {
-                                    Text(stringResource(KMR.strings.ocr_clear_index_confirm))
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { pendingClearChapterId = null }) {
-                                    Text(stringResource(tachiyomi.i18n.MR.strings.action_cancel))
-                                }
-                            },
-                        )
-                    }
-
-                    pendingClearMangaId?.let { mangaId ->
-                        AlertDialog(
-                            onDismissRequest = { pendingClearMangaId = null },
-                            title = { Text(stringResource(KMR.strings.ocr_clear_manga_confirm_title)) },
-                            text = { Text(stringResource(KMR.strings.ocr_clear_manga_confirm_message)) },
-                            confirmButton = {
-                                Button(
-                                    onClick = {
-                                        screenModel.deleteOcrForManga(mangaId)
-                                        pendingClearMangaId = null
-                                    },
-                                ) {
-                                    Text(stringResource(KMR.strings.ocr_clear_index_confirm))
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { pendingClearMangaId = null }) {
-                                    Text(stringResource(tachiyomi.i18n.MR.strings.action_cancel))
-                                }
-                            },
+                    if (state.isIndexRunning) {
+                        OcrIndexRunningStatus(
+                            progress = state.indexProgress,
+                            onCancel = screenModel::cancelIndexing,
                         )
                     }
                 }
             }
+        }
+
+        if (showIndexMaintenance) {
+            OcrIndexMaintenanceDialog(
+                state = state,
+                screenModel = screenModel,
+                onDismiss = { showIndexMaintenance = false },
+            )
+        }
+
+        pendingClearChapterId?.let { chapterId ->
+            AlertDialog(
+                onDismissRequest = { pendingClearChapterId = null },
+                title = { Text(stringResource(KMR.strings.ocr_clear_chapter_confirm_title)) },
+                text = { Text(stringResource(KMR.strings.ocr_clear_chapter_confirm_message)) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            screenModel.deleteOcrForChapter(chapterId)
+                            pendingClearChapterId = null
+                        },
+                    ) {
+                        Text(stringResource(KMR.strings.ocr_clear_index_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingClearChapterId = null }) {
+                        Text(stringResource(tachiyomi.i18n.MR.strings.action_cancel))
+                    }
+                },
+            )
+        }
+
+        pendingClearMangaId?.let { mangaId ->
+            AlertDialog(
+                onDismissRequest = { pendingClearMangaId = null },
+                title = { Text(stringResource(KMR.strings.ocr_clear_manga_confirm_title)) },
+                text = { Text(stringResource(KMR.strings.ocr_clear_manga_confirm_message)) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            screenModel.deleteOcrForManga(mangaId)
+                            pendingClearMangaId = null
+                        },
+                    ) {
+                        Text(stringResource(KMR.strings.ocr_clear_index_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingClearMangaId = null }) {
+                        Text(stringResource(tachiyomi.i18n.MR.strings.action_cancel))
+                    }
+                },
+            )
         }
 
         // Index all confirm
@@ -490,6 +396,187 @@ class OcrSearchScreen : Screen() {
     }
 }
 
+internal enum class OcrSearchContent {
+    SETUP,
+    SEARCHING,
+    NO_RECOGNIZED_TEXT,
+    NO_MATCHES,
+    RESULTS,
+    IDLE,
+}
+
+internal fun OcrSearchScreenModel.State.searchContent(): OcrSearchContent = when {
+    results.isNotEmpty() -> OcrSearchContent.RESULTS
+    indexStats?.processedPages == 0L -> if (isIndexRunning) OcrSearchContent.IDLE else OcrSearchContent.SETUP
+    errorAction == OcrSearchScreenModel.ErrorAction.RETRY_SEARCH -> OcrSearchContent.IDLE
+    isSearching || (isLoadingIndexStats && query.isNotBlank()) -> OcrSearchContent.SEARCHING
+    indexStats?.recognizedPages == 0L && !isIndexRunning -> OcrSearchContent.NO_RECOGNIZED_TEXT
+    query.isNotBlank() -> OcrSearchContent.NO_MATCHES
+    else -> OcrSearchContent.IDLE
+}
+
+@Composable
+private fun OcrIndexRunningStatus(progress: OcrIndexProgress?, onCancel: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (progress != null && progress.totalPages > 0) {
+                Text(
+                    text = pluralStringResource(
+                        KMR.plurals.ocr_indexing_progress_v2,
+                        count = progress.totalPages,
+                        progress.completedPages,
+                        progress.totalPages,
+                        progress.recognizedPages,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                LinearProgressIndicator(
+                    progress = { progress.completedPages.toFloat() / progress.totalPages },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                Text(
+                    text = stringResource(KMR.strings.ocr_indexing_starting),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+        TextButton(onClick = onCancel) {
+            Text(stringResource(KMR.strings.ocr_cancel_indexing))
+        }
+    }
+}
+
+@Composable
+private fun OcrIndexMaintenanceDialog(
+    state: OcrSearchScreenModel.State,
+    screenModel: OcrSearchScreenModel,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(KMR.strings.ocr_manage_index)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            ) {
+                Text(stringResource(KMR.strings.ocr_latin_only_disclaimer))
+                val stats = state.indexStats
+                if (stats != null && (stats.processedPages > 0 || stats.oldEngineRows > 0)) {
+                    Text(
+                        pluralStringResource(
+                            KMR.plurals.ocr_index_status_v2,
+                            count = stats.totalChapters.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
+                            stats.recognizedPages,
+                            stats.processedPages,
+                            stats.totalManga,
+                            stats.totalChapters,
+                            formatBytes(stats.estimatedBytes),
+                        ),
+                    )
+                }
+
+                if (state.isIndexRunning) {
+                    OcrIndexRunningStatus(state.indexProgress, screenModel::cancelIndexing)
+                } else {
+                    OcrIndexRunSummary(state.indexProgress)
+                    MaxPagesRow(state.maxPages, screenModel::setMaxPages)
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            screenModel.requestIndexAll()
+                        },
+                    ) {
+                        Text(stringResource(KMR.strings.ocr_index_all_downloaded))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            screenModel.requestForceReindex()
+                        },
+                    ) {
+                        Text(stringResource(KMR.strings.ocr_force_reindex_all))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            screenModel.requestClearIndex()
+                        },
+                    ) {
+                        Text(stringResource(KMR.strings.ocr_clear_index))
+                    }
+                    if (stats != null && (stats.emptyPages > 0 || stats.failedPages > 0)) {
+                        TextButton(onClick = screenModel::clearEmptyAndFailed) {
+                            Text(stringResource(KMR.strings.ocr_clear_empty_and_failed))
+                        }
+                    }
+                    if (stats != null && stats.oldEngineRows > 0) {
+                        TextButton(onClick = screenModel::clearOldEngineRows) {
+                            Text(
+                                pluralStringResource(
+                                    KMR.plurals.ocr_index_status_old_rows,
+                                    count = stats.oldEngineRows.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
+                                    stats.oldEngineRows,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(MR.strings.action_close))
+            }
+        },
+    )
+}
+
+@Composable
+private fun OcrIndexRunSummary(progress: OcrIndexProgress?) {
+    if (progress == null || progress.isRunning) return
+    if (progress.isFailed) {
+        val error = OcrErrorKey.fromStorageKey(progress.lastError) ?: OcrErrorKey.Internal
+        Text(
+            text = stringResource(ocrErrorMessageRes(error)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    if (progress.isCancelled) {
+        Text(
+            text = stringResource(KMR.strings.ocr_error_cancelled),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    if (progress.failedPages > 0) {
+        Text(
+            text = pluralStringResource(
+                KMR.plurals.ocr_failed_pages_run,
+                count = progress.failedPages,
+                progress.failedPages,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    if (progress.unreadableChapters > 0) {
+        Text(
+            text = pluralStringResource(
+                KMR.plurals.ocr_unreadable_chapters,
+                count = progress.unreadableChapters,
+                progress.unreadableChapters,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
 @Composable
 private fun MaxPagesRow(currentLimit: Int, onSelect: (Int) -> Unit) {
     val options = listOf(0, 50, 100, 250, 500)
@@ -567,7 +654,7 @@ private fun OcrResultCard(
                 // KMK v0.7.46 Phase 3: compact overflow menu for per-chapter/per-manga OCR clearing
                 var menuExpanded by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.height(24.dp)) {
+                    IconButton(onClick = { menuExpanded = true }) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
                             contentDescription = stringResource(KMR.strings.ocr_result_actions),

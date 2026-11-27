@@ -28,8 +28,9 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,7 +54,6 @@ import okhttp3.Response
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.extension
 import tachiyomi.core.common.util.lang.launchIO
-import tachiyomi.core.common.util.lang.launchNow
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
@@ -91,12 +91,9 @@ class Downloader(
     // SY -->
     private val sourcePreferences: SourcePreferences = Injekt.get(),
     // SY <--
+    private val store: DownloadStore = DownloadStore(context, sourceManager),
+    private val requestDownloadJob: (Context) -> Unit = DownloadJob::start,
 ) {
-
-    /**
-     * Store for persisting downloads across restarts.
-     */
-    private val store = DownloadStore(context)
 
     /**
      * Queue where active downloads are kept.
@@ -104,6 +101,12 @@ class Downloader(
     private val _queueState = MutableStateFlow<List<Download>>(emptyList())
     val queueState = _queueState.asStateFlow()
     private val queueLock = Any()
+    private var restoringQueue = true
+    private var startAfterRestore = false
+    private var startGeneration = 0L
+    // Cold startup may have a worker already dispatched by WorkManager.
+    private var workerStartsAllowed = true
+    private var pendingPromotion: Job? = null
 
     /**
      * Notifier for the downloader state and progress.
@@ -125,21 +128,68 @@ class Downloader(
     @Volatile
     var isPaused: Boolean = false
 
-    init {
-        launchNow {
-            val chapters = async { store.restore() }
-            addAllToQueue(chapters.await())
-            discardRemovedWork(DownloadWorkDirs.chapterIds(context))
+    internal val queueRestoreJob = scope.launch {
+        var restoredSuccessfully = false
+        try {
+            sourceManager.isInitialized.first { it }
+            val saved = synchronized(queueLock) { store.snapshot() }
+            val restored = store.restore(saved)
+            synchronized(queueLock) {
+                // User mutations update the saved order even while some rows are unresolved.
+                val candidates = (restored + _queueState.value).associateBy { it.chapter.id }
+                val queue = store.snapshot().mapNotNull { entry ->
+                    candidates[entry.chapterId]?.takeIf { it.manga.id == entry.mangaId }
+                }
+                queue.forEach { it.status = Download.State.QUEUE }
+                store.replaceAll(queue)
+                _queueState.value = queue
+                restoredSuccessfully = true
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Unable to restore the download queue" }
+        } finally {
+            synchronized(queueLock) { finishQueueRestore() }
+        }
+        if (restoredSuccessfully) discardRemovedWork(DownloadWorkDirs.chapterIds(context))
+    }
+
+    private fun finishQueueRestore() {
+        if (!restoringQueue) return
+        restoringQueue = false
+        val shouldStart = startAfterRestore && _queueState.value.isNotEmpty()
+        startAfterRestore = false
+        if (shouldStart) dispatchStart()
+    }
+
+    internal fun requestStart() = synchronized(queueLock) {
+        if (!isRunning) {
+            if (restoringQueue) startAfterRestore = true else dispatchStart()
         }
     }
 
-    /**
-     * Starts the downloader. It doesn't do anything if it's already running or there isn't anything
-     * to download.
-     *
-     * @return true if the downloader is started, false otherwise.
-     */
-    fun start(): Boolean {
+    private fun dispatchStart() {
+        workerStartsAllowed = true
+        requestDownloadJob(context)
+    }
+
+    /** Only UI or enqueue requests schedule work. A stale worker cannot reopen admission. */
+    internal suspend fun startFromWorker(isStopped: () -> Boolean, isNetworkUsable: () -> Boolean): Boolean {
+        val generation = synchronized(queueLock) {
+            if (!workerStartsAllowed || isStopped()) return false
+            startGeneration
+        }
+        queueRestoreJob.join()
+        val workerContext = currentCoroutineContext()
+        return synchronized(queueLock) {
+            workerContext.ensureActive()
+            if (!workerStartsAllowed || generation != startGeneration || isStopped()) return false
+            isNetworkUsable() && start()
+        }
+    }
+
+    private fun start(): Boolean {
         if (isRunning || queueState.value.isEmpty()) {
             return false
         }
@@ -172,7 +222,10 @@ class Downloader(
      * Stops the downloader.
      */
     fun stop(reason: String? = null) {
-        cancelDownloaderJob()
+        synchronized(queueLock) {
+            cancelPendingStart()
+            cancelDownloaderJob()
+        }
         queueState.value
             .filter { it.status == Download.State.DOWNLOADING }
             .forEach { it.status = Download.State.ERROR }
@@ -196,7 +249,19 @@ class Downloader(
     /**
      * Pauses the downloader
      */
-    fun pause() {
+    fun pause() = synchronized(queueLock) {
+        cancelPendingStart()
+        pauseActiveDownloads()
+    }
+
+    private fun cancelPendingStart() {
+        startAfterRestore = false
+        startGeneration++
+        workerStartsAllowed = false
+        pendingPromotion?.cancel()
+    }
+
+    private fun pauseActiveDownloads() {
         cancelDownloaderJob()
         queueState.value
             .filter { it.status == Download.State.DOWNLOADING }
@@ -208,8 +273,6 @@ class Downloader(
      * Removes everything from the queue.
      */
     fun clearQueue() {
-        cancelDownloaderJob()
-
         val removed = internalClearQueue()
         discardRemovedWork(removed.map { it.chapter.id })
         notifier.dismissProgress()
@@ -315,7 +378,7 @@ class Downloader(
             .distinctBy { it.id }
             // Filter out those already downloaded.
             .filter {
-                provider.findChapterDir(it.name, it.scanlator, it.url, /* SY --> */ manga.ogTitle /* SY <-- */, source) == null
+                !provider.hasAvailableChapter(it.name, it.scanlator, it.url, manga.ogTitle, source, manga.id, manga.url)
             }
             // Add chapters to queue from the start.
             .sortedByDescending { it.sourceOrder }
@@ -323,10 +386,9 @@ class Downloader(
             .map { Download(source, manga, it) }
             .toList()
 
-        val (added, wasEmpty) = addAllToQueue(chaptersToQueue)
+        val (added, generationToStart) = addAllToQueue(chaptersToQueue, autoStart)
 
-        // Start downloader if needed
-        if (added > 0 && autoStart && wasEmpty) {
+        if (generationToStart != null) {
             val queuedDownloads = queueState.value.count { it.source !is UnmeteredSource }
             val maxDownloadsFromSource = queueState.value
                 .groupBy { it.source }
@@ -346,7 +408,9 @@ class Downloader(
                     NotificationHandler.openUrl(context, LibraryUpdateNotifier.HELP_WARNING_URL),
                 )
             }
-            DownloadJob.start(context)
+            synchronized(queueLock) {
+                if (generationToStart == startGeneration) dispatchStart()
+            }
         }
         return DownloadEnqueueResult(requested = chapters.size, queued = added)
     }
@@ -361,7 +425,20 @@ class Downloader(
         if (download.source.id == MERGED_SOURCE_ID) return
         // KMK <--
 
-        val mangaDir = provider.getMangaDir(/* SY --> */ download.manga.ogTitle /* SY <-- */, download.source).getOrElse { e ->
+        // An older queue entry can survive a restart before its shared chapter has been verified in this process.
+        if (provider.hasSharedDownloadFolders(download.source) && provider.findOwnedChapterDir(
+                download.chapter.name,
+                download.chapter.scanlator,
+                download.chapter.url,
+                download.manga,
+                download.source,
+            ) != null
+        ) {
+            download.status = Download.State.DOWNLOADED
+            return
+        }
+
+        val mangaDir = provider.getMangaDir(download.manga, download.source).getOrElse { e ->
             download.status = Download.State.ERROR
             notifier.onError(
                 // KMK v0.9.0: the folder message is the app's own text
@@ -374,6 +451,16 @@ class Downloader(
                 download.manga.title,
                 download.manga.id,
             )
+            return
+        }
+
+        // An unassigned legacy title is deliberately absent from the synchronous enqueue check.
+        // Allocation has now settled ownership, so avoid downloading an existing owned chapter again.
+        val existing = provider.getValidChapterDirNames(download.chapter.name, download.chapter.scanlator, download.chapter.url)
+            .firstOrNull { mangaDir.findFile(it) != null }
+        if (existing != null) {
+            cache.addChapter(existing.removeSuffix(".cbz"), mangaDir, download.manga)
+            download.status = Download.State.DOWNLOADED
             return
         }
 
@@ -716,10 +803,11 @@ class Downloader(
         return queueState.value.none { it.status.value <= Download.State.DOWNLOADING.value }
     }
 
-    private fun addAllToQueue(downloads: List<Download>): Pair<Int, Boolean> =
+    private fun addAllToQueue(downloads: List<Download>, autoStart: Boolean): Pair<Int, Long?> =
         synchronized(queueLock) {
             val previous = _queueState.value
-            val additions = newQueueEntries(previous, downloads)
+            val savedIds = if (restoringQueue) store.snapshot().mapTo(HashSet()) { it.chapterId } else emptySet()
+            val additions = newQueueEntries(previous, downloads.filterNot { it.chapter.id in savedIds })
             additions.forEach { download ->
                 download.status = Download.State.QUEUE
             }
@@ -727,7 +815,9 @@ class Downloader(
                 store.addAll(additions)
                 _queueState.value = previous + additions
             }
-            additions.size to previous.isEmpty()
+            val shouldStart = additions.isNotEmpty() && autoStart && previous.isEmpty()
+            if (restoringQueue && shouldStart) startAfterRestore = true
+            additions.size to startGeneration.takeIf { shouldStart && !restoringQueue }
         }
 
     private fun removeFromQueue(download: Download) {
@@ -740,20 +830,26 @@ class Downloader(
         }
     }
 
-    private inline fun removeFromQueueIf(predicate: (Download) -> Boolean) {
+    private inline fun removeFromQueueIf(predicate: (chapterId: Long, mangaId: Long) -> Boolean) {
         val removed = synchronized(queueLock) {
+            pendingPromotion?.cancel()
             val queue = _queueState.value
-            val downloads = queue.filter { predicate(it) }
-            store.removeAll(downloads)
+            val downloads = queue.filter { predicate(it.chapter.id, it.manga.id) }
+            val chapterIds = if (restoringQueue) {
+                store.snapshot().filter { predicate(it.chapterId, it.mangaId) }.map { it.chapterId }
+            } else {
+                downloads.map { it.chapter.id }
+            }
+            store.removeAll(chapterIds)
             downloads.forEach { download ->
                 if (download.status == Download.State.DOWNLOADING || download.status == Download.State.QUEUE) {
                     download.status = Download.State.NOT_DOWNLOADED
                 }
             }
             _queueState.value = queue - downloads.toSet()
-            downloads
+            chapterIds
         }
-        discardRemovedWork(removed.map { it.chapter.id })
+        discardRemovedWork(removed)
     }
 
     private fun discardRemovedWork(chapterIds: List<Long>) {
@@ -767,55 +863,84 @@ class Downloader(
     }
 
     fun removeFromQueue(chapters: List<Chapter>) {
-        val chapterIds = chapters.map { it.id }
-        removeFromQueueIf { it.chapter.id in chapterIds }
+        val chapterIds = chapters.mapTo(HashSet()) { it.id }
+        removeFromQueueIf { chapterId, _ -> chapterId in chapterIds }
     }
 
     fun removeFromQueue(manga: Manga) {
-        removeFromQueueIf { it.manga.id == manga.id }
+        removeFromQueueIf { _, mangaId -> mangaId == manga.id }
+    }
+
+    internal fun startDownloadNow(chapterId: Long) {
+        synchronized(queueLock) {
+            pendingPromotion?.cancel()
+            val queued = _queueState.value.firstOrNull { it.chapter.id == chapterId }
+            if (queued != null) {
+                prioritizeDownloads(listOf(queued))
+                return
+            }
+            pendingPromotion = scope.launch {
+                try {
+                    sourceManager.isInitialized.first { it }
+                    val download = store.resolve(chapterId) ?: return@launch
+                    val lookupContext = currentCoroutineContext()
+                    synchronized(queueLock) {
+                        lookupContext.ensureActive()
+                        val current = _queueState.value.firstOrNull { it.chapter.id == chapterId }
+                        promoteDownloads(listOf(current ?: download))
+                        requestStart()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Unable to prioritize the download" }
+                }
+            }
+        }
+    }
+
+    internal fun prioritizeDownloads(downloads: List<Download>) {
+        if (downloads.isEmpty()) return
+        synchronized(queueLock) {
+            pendingPromotion?.cancel()
+            promoteDownloads(downloads)
+            requestStart()
+        }
+    }
+
+    private fun promoteDownloads(downloads: List<Download>) {
+        val front = downloads.distinctBy { it.chapter.id }
+        val frontIds = front.mapTo(HashSet()) { it.chapter.id }
+        if (isRunning) pauseActiveDownloads()
+        front.forEach { it.status = Download.State.QUEUE }
+        store.prepend(front)
+        _queueState.value = front + _queueState.value.filterNot { it.chapter.id in frontIds }
     }
 
     private fun internalClearQueue(): List<Download> =
         synchronized(queueLock) {
+            cancelPendingStart()
+            cancelDownloaderJob()
             val previous = _queueState.value
             previous.forEach { download ->
                 if (download.status == Download.State.DOWNLOADING || download.status == Download.State.QUEUE) {
                     download.status = Download.State.NOT_DOWNLOADED
                 }
             }
-            store.clear()
+            store.replaceAll(emptyList())
             _queueState.value = emptyList()
             previous
         }
 
     fun updateQueue(downloads: List<Download>) {
-        val wasRunning = isRunning
-
-        if (downloads.isEmpty()) {
-            clearQueue()
-            stop()
-            return
-        }
-
-        pause()
-        val previous = synchronized(queueLock) {
-            val queue = _queueState.value
-            queue.filterNot { it in downloads }.forEach { download ->
-                if (download.status == Download.State.DOWNLOADING || download.status == Download.State.QUEUE) {
-                    download.status = Download.State.NOT_DOWNLOADED
-                }
-            }
-            store.clear()
-            downloads.forEach { download -> download.status = Download.State.QUEUE }
-            store.addAll(downloads)
-            _queueState.value = downloads
-            queue
-        }
-        val retained = downloads.map { it.chapter.id }.toSet()
-        discardRemovedWork(previous.map { it.chapter.id }.filterNot(retained::contains))
-
-        if (wasRunning) {
-            start()
+        synchronized(queueLock) {
+            val visible = _queueState.value.associateBy { it.chapter.id }
+            val ordered = downloads.mapNotNull { visible[it.chapter.id] }
+            if (ordered.isEmpty()) return
+            val wasRunning = isRunning
+            // A reorder is an ordering preference. Unmentioned entries may still be resolving.
+            promoteDownloads(ordered)
+            if (wasRunning) start()
         }
     }
 

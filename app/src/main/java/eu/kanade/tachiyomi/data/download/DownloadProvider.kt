@@ -1,23 +1,35 @@
 package eu.kanade.tachiyomi.data.download
 
 import android.content.Context
+import app.cash.sqldelight.db.SqlDriver
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.lang.Hash.md5
 import eu.kanade.tachiyomi.util.storage.DiskUtil
+import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
+import nl.adaptivity.xmlutil.serialization.XML
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.storage.displayablePath
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.data.Database
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.source.model.StubSource
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import uy.kohesive.injekt.injectLazy
 import java.io.IOException
 
 /**
@@ -33,7 +45,22 @@ class DownloadProvider(
     // SY -->
     private val downloadPreferences: DownloadPreferences = Injekt.get(),
     // SY <--
+    private val mangaRepository: MangaRepository = Injekt.get(),
+    ownershipPreferences: PreferenceStore = Injekt.get(),
+    mangaDatabase: () -> Database = { Injekt.get() },
+    mangaSqlDriver: () -> SqlDriver = { Injekt.get() },
 ) {
+
+    private val ownership = DownloadFolderOwnership(ownershipPreferences)
+    private val verifiedLegacy = VerifiedLegacyDownloads(ownershipPreferences)
+    internal val verifiedLegacyChanges = verifiedLegacy.changes
+    private val sharedTitleClaims by lazy {
+        SharedDownloadTitleClaims(mangaDatabase(), mangaSqlDriver(), verifiedLegacy::notifyChange)
+    }
+    private val xml: XML by injectLazy()
+
+    @Volatile
+    private var sourcesRecorded = false
 
     private val downloadsDir: UniFile?
         get() = storageManager.getDownloadsDirectory()
@@ -45,10 +72,10 @@ class DownloadProvider(
     /**
      * Returns the download directory for a manga. For internal use only.
      *
-     * @param mangaTitle the title of the manga to query.
+     * @param manga the manga to query.
      * @param source the source of the manga.
      */
-    internal fun getMangaDir(mangaTitle: String, source: Source): Result<UniFile> {
+    internal suspend fun getMangaDir(manga: Manga, source: Source): Result<UniFile> {
         val downloadsDir = downloadsDir
         if (downloadsDir == null) {
             logcat(LogPriority.ERROR) { "Failed to create download directory" }
@@ -57,18 +84,54 @@ class DownloadProvider(
             )
         }
 
-        val sourceDirName = getSourceDirName(source)
+        if (source.isLocal()) {
+            return runCatching {
+                requireNotNull(storageManager.getLocalSourceDirectory()?.createDirectory(getMangaDirName(manga.ogTitle)))
+            }
+        }
+        if (!sourcesRecorded || source.id != manga.source) return unavailableFolder()
+        val remembered = ownership.snapshot() ?: return unavailableFolder()
+        val queuedName = getMangaDirName(manga.ogTitle)
+        val queuedOwners = remembered.titleOwners(manga.source, queuedName)
+        val addressed = if (queuedOwners.isNotEmpty() && queuedOwners.all { it.url == manga.url }) {
+            manga
+        } else {
+            // A queued snapshot with no owned folder follows the current row, never somebody else's old path.
+            try {
+                mangaRepository.getMangaById(manga.id).takeIf { it.source == manga.source && it.url == manga.url }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return unavailableFolder()
+        }
+        val currentName = getMangaDirName(addressed.ogTitle)
+        val claims = claimTitle(addressed, currentName) ?: return unavailableFolder()
+        val sourceNames = if (claims.sharedSourceNames(source.id).isNotEmpty()) {
+            listOf(ownerSourceFolder(source.id))
+        } else {
+            claims.sourceNames(source.id, getSourceDirName(source))
+        }
+        val titleNames = claims.titleNames(addressed.source, addressed.id, currentName, addressed.url)
+        val sourceDirName = sourceNames.firstOrNull() ?: return unavailableFolder()
+        val mangaDirName = titleNames.firstOrNull() ?: return unavailableFolder()
+        for (sourceKey in sourceNames) {
+            val parent = downloadsDir.findFile(sourceKey) ?: continue
+            for (titleKey in titleNames) {
+                val existing = parent.findFile(titleKey)
+                if (existing?.isDirectory == true) return Result.success(existing)
+            }
+        }
         val sourceDir = downloadsDir.createDirectory(sourceDirName)
-        if (sourceDir == null) {
+        if (sourceDir == null || !sourceDir.isDirectory || sourceDir.name != sourceDirName) {
             logcat(LogPriority.ERROR) { "Source download directory creation failed" }
             return Result.failure(
                 IOException(context.stringResource(MR.strings.storage_failed_to_create_directory, downloadsDir.displayablePath + "/$sourceDirName")),
             )
         }
 
-        val mangaDirName = getMangaDirName(mangaTitle)
         val mangaDir = sourceDir.createDirectory(mangaDirName)
-        if (mangaDir == null) {
+        if (mangaDir == null || !mangaDir.isDirectory || mangaDir.name != mangaDirName) {
             logcat(LogPriority.ERROR) { "Manga download directory creation failed" }
             return Result.failure(
                 IOException(context.stringResource(MR.strings.storage_failed_to_create_directory, sourceDir.displayablePath + "/$mangaDirName")),
@@ -77,6 +140,184 @@ class DownloadProvider(
 
         return Result.success(mangaDir)
     }
+
+    internal fun beginSourceRegistration() {
+        sourcesRecorded = false
+        verifiedLegacy.cancelProbes()
+    }
+
+    internal suspend fun recordSourceFolders(live: Collection<Source>, stored: List<StubSource>?): Boolean {
+        val byId = live.associateBy { it.id }
+        val observed = live.filterNot { it.isLocal() }.map { DownloadFolderOwnership.SourceFolder(it.id, getSourceDirName(it)) }
+        val inferred = stored.orEmpty().filter { stub ->
+            !stub.isLocal() && byId[stub.id]?.let { it.name != stub.name || it.lang != stub.lang } != false
+        }.map { DownloadFolderOwnership.SourceFolder(it.id, getSourceDirName(it)) }
+        if (stored == null || !ownership.recordSources(observed, inferred)) return false
+        // Discover only on-disk, previously unassigned folders. Shared folders need chapter metadata instead.
+        val claims = ownership.snapshot() ?: return false
+        val root = downloadsDir
+        if (root != null) {
+            val missing = (observed + inferred).map { it.source }.distinct().flatMap { sourceId ->
+                val keys = claims.sources.filter { it.source == sourceId && claims.sourceClaimants(it.name) == setOf(sourceId) }
+                    .map { it.name }.toSet()
+                val titles = keys.flatMap { key ->
+                    root.findFile(key)?.listFiles().orEmpty().filter { it.isDirectory }
+                        .mapNotNull { it.name }.filterNot { claims.isTitleClaimed(sourceId, it) }
+                }.associateBy { it.lowercase() }
+                if (titles.isEmpty()) return@flatMap emptyList()
+                mangaRows(sourceId).orEmpty().mapNotNull { manga ->
+                    val title = titles[getMangaDirName(manga.ogTitle).lowercase()] ?: return@mapNotNull null
+                    DownloadFolderOwnership.TitleFolder(sourceId, DownloadFolderOwnership.MangaOwner(manga.id, manga.url), title)
+                }
+            }
+            if (missing.isNotEmpty() && ownership.recordTitles(missing) == null) return false
+        }
+        sourcesRecorded = true
+        return true
+    }
+
+    /** Save the departing path before the title row stops identifying it, even if a queue write is still pending. */
+    internal suspend fun retainMangaFolder(manga: Manga, source: Source, newTitle: String): Boolean {
+        val oldName = getMangaDirName(manga.ogTitle)
+        if (manga.isLocal() || oldName == getMangaDirName(newTitle)) return true
+        if (!verifiedLegacy.invalidateTitles(manga.source, oldName, getMangaDirName(newTitle))) return false
+        val claims = ownership.snapshot() ?: return false
+        if (claims.isTitleClaimed(manga.source, oldName)) return true
+        val folders = sourceFolders(source) + sharedSourceFolders(source)
+        if (sourcesRecorded && downloadsDir != null && folders.none { it.findFile(oldName)?.isDirectory == true }) return true
+        return claimTitle(manga, oldName) != null
+    }
+
+    private suspend fun claimTitle(manga: Manga, name: String): DownloadFolderOwnership.Claims? {
+        val known = ownership.snapshot() ?: return null
+        if (known.isTitleClaimed(manga.source, name)) return known
+        val peers = mangaRows(manga.source) ?: return null
+        val owners = peers.asSequence()
+            .filter { getMangaDirName(it.ogTitle).equals(name, ignoreCase = true) }
+            .map { DownloadFolderOwnership.MangaOwner(it.id, it.url) }.toSet() +
+            DownloadFolderOwnership.MangaOwner(manga.id, manga.url)
+        return ownership.recordTitle(manga.source, name, owners)
+    }
+
+    private suspend fun mangaRows(sourceId: Long): List<Manga>? = try {
+        mangaRepository.getMangaBySourceId(sourceId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    internal fun hasSharedDownloadFolders(source: Source): Boolean =
+        sourcesRecorded && !source.isLocal() && ownership.snapshot()?.sharedSourceNames(source.id)?.isNotEmpty() == true
+
+    internal fun cacheSourceDirName(source: Source): String? {
+        if (!sourcesRecorded || source.isLocal()) return null
+        val claims = ownership.snapshot() ?: return null
+        val current = getSourceDirName(source)
+        return if (claims.sharedSourceNames(source.id).isNotEmpty()) {
+            ownerSourceFolder(source.id)
+        } else {
+            current.takeIf { claims.sourceClaimants(it).all { owner -> owner == source.id } }
+        }
+    }
+
+    internal fun canCountCachedTitle(sourceId: Long, sourceName: String?, title: String): Boolean {
+        if (!sourcesRecorded || sourceName == null) return false
+        val claims = ownership.snapshot() ?: return false
+        val validSource = if (claims.sharedSourceNames(sourceId).isNotEmpty()) {
+            sourceName == ownerSourceFolder(sourceId)
+        } else {
+            claims.sourceClaimants(sourceName) == setOf(sourceId)
+        }
+        return validSource && claims.titleOwners(sourceId, title).map { it.url }.distinct().size == 1
+    }
+
+    // Display-name sanitization strips leading dots, so extension display names cannot occupy this namespace.
+    private fun ownerSourceFolder(sourceId: Long): String = ".kmk-source-$sourceId"
+
+    private fun unavailableFolder(): Result<UniFile> =
+        Result.failure(IOException(context.stringResource(MR.strings.storage_failed_to_create_download_directory)))
+
+    internal fun needsOwnedFolderLookup(mangaId: Long, mangaTitle: String, source: Source, mangaUrl: String? = null): Boolean {
+        if (source.isLocal()) return false
+        if (!sourcesRecorded) return true
+        val claims = ownership.snapshot() ?: return true
+        val sourceName = getSourceDirName(source)
+        val title = getMangaDirName(mangaTitle)
+        return hasSharedDownloadFolders(source) || claims.sourceNames(source.id, sourceName) != listOf(sourceName) ||
+            claims.titleNames(source.id, mangaId, title, mangaUrl) != listOf(title)
+    }
+
+    internal fun ownedDownloadCount(manga: Manga, source: Source): Int =
+        mangaFolders(manga.id, manga.ogTitle, source, manga.url).flatMap { it.listFiles().orEmpty().asSequence() }
+            .filter { it.name?.endsWith(Downloader.TMP_DIR_SUFFIX) == false && (it.isDirectory || it.name?.endsWith(".cbz") == true) }
+            .mapNotNull { it.name }.distinct().count()
+
+    internal fun hasAvailableChapter(
+        name: String,
+        scanlator: String?,
+        chapterUrl: String,
+        mangaTitle: String,
+        source: Source,
+        mangaId: Long,
+        mangaUrl: String? = null,
+    ): Boolean =
+        findChapterDir(name, scanlator, chapterUrl, mangaTitle, source, mangaId, mangaUrl) != null ||
+            (
+                hasSharedDownloadFolders(source) && verifiedLegacy.available(
+                    VerifiedLegacyDownloads.Key(source.id, mangaId, chapterUrl),
+                    name,
+                    scanlator,
+                    mangaUrl,
+                    ::downloadsDir,
+                    ::ownsVerifiedLegacyLocation,
+                )
+                )
+
+    internal fun verifiedLegacyCount(sourceManager: SourceManager, manga: Manga? = null): Int =
+        verifiedLegacy.count(manga?.source, manga?.id, manga?.url, ::downloadsDir, ::ownsVerifiedLegacyLocation) { key, chapter ->
+            findChapterDir(
+                chapter.name,
+                chapter.scanlator,
+                key.chapterUrl,
+                chapter.mangaTitle,
+                sourceManager.getOrStub(key.source),
+                key.manga,
+                chapter.mangaUrl,
+            ) != null
+        }
+
+    private fun ownsVerifiedLegacyLocation(
+        key: VerifiedLegacyDownloads.Key,
+        chapter: VerifiedLegacyDownloads.Chapter,
+        location: VerifiedLegacyDownloads.Location,
+    ): Boolean = try {
+        sharedTitleIsOwned(key.source, chapter.mangaUrl, location)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun sharedTitleIsOwned(sourceId: Long, mangaUrl: String, location: VerifiedLegacyDownloads.Location): Boolean {
+        if (!sourcesRecorded) return false
+        val claims = ownership.snapshot() ?: return false
+        val sourceIds = claims.sourceClaimants(location.sourceFolder)
+        if (sourceIds.size < 2 || sourceIds != location.sourceClaimants || sourceId !in sourceIds) return false
+        val currentRows = sharedTitleClaims.urlsBySource(
+            sourceIds,
+            location.titleFolder,
+            libraryPreferences.disallowNonAsciiFilenames().get(),
+        )
+        val possible = sourceIds.flatMap { id ->
+            val rememberedUrls = claims.titleOwners(id, location.titleFolder).map { it.url }
+            (currentRows.getValue(id) + rememberedUrls).map { url -> id to url }
+        }.toSet()
+        return possible == setOf(sourceId to mangaUrl)
+    }
+
+    internal fun hasMangaFolderClaim(source: Source, mangaFolderName: String): Boolean =
+        !source.isLocal() && (ownership.snapshot()?.isTitleClaimed(source.id, mangaFolderName) ?: true)
 
     /**
      * Returns the download directory for a source if it exists.
@@ -89,40 +330,174 @@ class DownloadProvider(
             storageManager.getLocalSourceDirectory()
         } else {
             // KMK <--
-            downloadsDir?.findFile(getSourceDirName(source))
+            sourceFolders(source).firstOrNull()
         }
     }
 
     /**
      * Returns the download directory for a manga if it exists.
      *
-     * @param mangaTitle the title of the manga to query.
+     * @param manga the manga to query.
      * @param source the source of the manga.
      */
-    fun findMangaDir(mangaTitle: String, source: Source): UniFile? {
-        val sourceDir = findSourceDir(source)
-        return sourceDir?.findFile(getMangaDirName(mangaTitle))
+    fun findMangaDir(manga: Manga, source: Source): UniFile? = findMangaDirs(manga, source).firstOrNull()
+
+    internal fun findMangaDirs(manga: Manga, source: Source): Sequence<UniFile> =
+        if (manga.source == source.id) mangaFolders(manga.id, manga.ogTitle, source, manga.url) else emptySequence()
+
+    private fun sourceFolders(source: Source): Sequence<UniFile> {
+        if (source.isLocal()) return listOfNotNull(storageManager.getLocalSourceDirectory()).asSequence()
+        if (!sourcesRecorded) return emptySequence()
+        val claims = ownership.snapshot() ?: return emptySequence()
+        val root = downloadsDir ?: return emptySequence()
+        val names = claims.sourceNames(source.id, getSourceDirName(source))
+        val readNames = if (claims.sharedSourceNames(source.id).isEmpty()) names else listOf(ownerSourceFolder(source.id)) + names
+        return readNames.asSequence().mapNotNull { root.findFile(it) }.filter { it.isDirectory }
     }
 
-    /**
-     * Returns the download directory for a chapter if it exists.
-     *
-     * @param chapterName the name of the chapter to query.
-     * @param chapterScanlator scanlator of the chapter to query
-     * @param mangaTitle the title of the manga to query.
-     * @param source the source of the chapter.
-     */
+    private fun sharedSourceFolders(source: Source): Sequence<UniFile> {
+        if (!hasSharedDownloadFolders(source)) return emptySequence()
+        val root = downloadsDir ?: return emptySequence()
+        return ownership.snapshot()?.sharedSourceNames(source.id).orEmpty().asSequence()
+            .mapNotNull { root.findFile(it) }.filter { it.isDirectory }
+    }
+
+    private fun mangaFolders(
+        mangaId: Long,
+        mangaTitle: String,
+        source: Source,
+        mangaUrl: String?,
+        probeUnassigned: Boolean = false,
+    ): Sequence<UniFile> {
+        val name = getMangaDirName(mangaTitle)
+        val names = if (source.isLocal()) {
+            listOf(name)
+        } else {
+            ownership.snapshot()?.titleNames(source.id, mangaId, name, mangaUrl, probeUnassigned).orEmpty()
+        }
+        return sourceFolders(source).flatMap { parent ->
+            names.asSequence().mapNotNull { parent.findFile(it) }.filter { it.isDirectory }
+        }
+    }
+
     fun findChapterDir(
         chapterName: String,
         chapterScanlator: String?,
         chapterUrl: String,
         mangaTitle: String,
         source: Source,
+        mangaId: Long,
+        mangaUrl: String? = null,
+    ): UniFile? = chapterFiles(chapterName, chapterScanlator, chapterUrl, mangaTitle, source, mangaId, mangaUrl).firstOrNull()
+
+    private fun chapterFiles(
+        chapterName: String,
+        chapterScanlator: String?,
+        chapterUrl: String,
+        mangaTitle: String,
+        source: Source,
+        mangaId: Long,
+        mangaUrl: String?,
+        probeUnassigned: Boolean = false,
+    ): Sequence<UniFile> {
+        val names = getValidChapterDirNames(chapterName, chapterScanlator, chapterUrl)
+        return mangaFolders(mangaId, mangaTitle, source, mangaUrl, probeUnassigned).flatMap { mangaDir ->
+            names.asSequence().mapNotNull { mangaDir.findFile(it) }
+        }
+    }
+
+    internal suspend fun findOwnedChapterDir(
+        chapterName: String,
+        chapterScanlator: String?,
+        chapterUrl: String,
+        manga: Manga,
+        source: Source,
+        allowSharedLegacy: Boolean = true,
     ): UniFile? {
-        val mangaDir = findMangaDir(mangaTitle, source)
-        return getValidChapterDirNames(chapterName, chapterScanlator, chapterUrl).asSequence()
-            .mapNotNull { mangaDir?.findFile(it) }
-            .firstOrNull()
+        if (source.id != manga.source) return null
+        val files = chapterFiles(chapterName, chapterScanlator, chapterUrl, manga.ogTitle, source, manga.id, manga.url, probeUnassigned = true)
+        for (file in files) {
+            if (source.isLocal()) return file
+            val name = file.parentFile?.name ?: continue
+            val claims = claimTitle(manga, name) ?: return null
+            if (claims.titleOwners(source.id, name).all { it.url == manga.url }) return file
+        }
+        if (!allowSharedLegacy || source !is HttpSource || !hasSharedDownloadFolders(source)) return null
+        val key = VerifiedLegacyDownloads.Key(source.id, manga.id, chapterUrl)
+        val generation = verifiedLegacy.generation()
+        val match = try {
+            findSharedLegacyChapter(chapterName, chapterScanlator, chapterUrl, manga, source)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A failed query or storage probe did not disprove the saved hint.
+            return null
+        }
+        if (match == null) {
+            verifiedLegacy.forget(key, generation)
+            return null
+        }
+        val (file, location) = match
+        verifiedLegacy.remember(
+            key,
+            VerifiedLegacyDownloads.Chapter(manga.url, manga.ogTitle, chapterName, chapterScanlator),
+            location,
+            file,
+            generation,
+        )
+        return file
+    }
+
+    /** Shared legacy paths are readable only for the chapter whose stored full URL proves its origin. */
+    private fun findSharedLegacyChapter(
+        name: String,
+        scanlator: String?,
+        url: String,
+        manga: Manga,
+        source: HttpSource,
+    ): Pair<UniFile, VerifiedLegacyDownloads.Location>? {
+        if (url.isBlank() || !hasSharedDownloadFolders(source)) return null
+        val claims = ownership.snapshot() ?: return null
+        val expectedUrl = try {
+            source.getChapterUrl(
+                SChapter.create().apply {
+                    this.url = url
+                    this.name = name
+                },
+            ).trim()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        if (expectedUrl.toHttpUrlOrNull() == null) return null
+        val currentTitle = getMangaDirName(manga.ogTitle)
+        val titles = claims.titleNames(source.id, manga.id, currentTitle, manga.url, probeUnassigned = true)
+        val chapterNames = getValidChapterDirNames(name, scanlator, url)
+        for (parent in sharedSourceFolders(source)) {
+            val parentName = parent.name ?: continue
+            val sourceIds = claims.sourceClaimants(parentName)
+            if (sourceIds.size < 2 || source.id !in sourceIds) continue
+            for (title in titles) {
+                val directory = parent.findFile(title)?.takeIf { it.isDirectory } ?: continue
+                val matching = chapterNames.mapNotNull { directory.findFile(it) }
+                if (matching.isEmpty()) continue
+                val titleName = directory.name ?: continue
+                for (file in matching) {
+                    val fileName = file.name ?: continue
+                    val location = VerifiedLegacyDownloads.Location(parentName, titleName, fileName, sourceIds)
+                    if (!sharedTitleIsOwned(source.id, manga.url, location)) continue
+                    val metadata = readSharedDownloadComicInfo(file, xml) ?: continue
+                    if (metadata.web?.value?.trim()?.split(Regex("\\s+"))?.lastOrNull() == expectedUrl &&
+                        metadata.series?.value?.let(::getMangaDirName).equals(title, ignoreCase = true) &&
+                        sharedTitleIsOwned(source.id, manga.url, location)
+                    ) {
+                        return file to location
+                    }
+                }
+            }
+        }
+        return null
     }
 
     /**
@@ -137,7 +512,7 @@ class DownloadProvider(
         manga: Manga,
         source: Source,
     ): Pair<UniFile?, List<Pair<Chapter, UniFile>>> {
-        val mangaDir = findMangaDir(/* SY --> */ manga.ogTitle /* SY <-- */, source) ?: return null to emptyList()
+        val mangaDir = findMangaDir(manga, source) ?: return null to emptyList()
         return mangaDir to chapters.mapNotNull { chapter ->
             // KMK -->
             if (source.isLocal()) {
@@ -153,9 +528,8 @@ class DownloadProvider(
                 }
             } else {
                 // KMK <--
-                getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url).asSequence()
-                    .mapNotNull { mangaDir.findFile(it) }
-                    .firstOrNull()
+                if (chapter.mangaId != manga.id) return@mapNotNull null
+                findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga.ogTitle, source, manga.id, manga.url)
                     ?.let { chapter to it }
             }
         }
@@ -174,7 +548,7 @@ class DownloadProvider(
         manga: Manga,
         source: Source,
     ): List<UniFile> {
-        val mangaDir = findMangaDir(/* SY --> */ manga.ogTitle /* SY <-- */, source) ?: return emptyList()
+        val mangaDir = findMangaDir(manga, source) ?: return emptyList()
         return mangaDir.listFiles().orEmpty().asList().filter {
             chapters.find { chp ->
                 getValidChapterDirNames(chp.name, chp.scanlator, chp.url).any { dir ->

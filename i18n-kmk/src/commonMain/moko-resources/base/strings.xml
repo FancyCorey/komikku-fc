@@ -1139,7 +1139,7 @@
     <!-- KMK --> <string name="ocr_index_current_manga">Index current manga</string>
     <!-- KMK --> <string name="ocr_index_all_downloaded">Index all downloaded manga</string>
     <!-- KMK --> <string name="ocr_index_all_confirm_title">Index all downloaded manga?</string>
-    <!-- KMK --> <string name="ocr_index_all_confirm_message">This will OCR every downloaded chapter page. It may take a long time and use significant CPU/battery. Best on Latin/English text. Recognized text is stored in the local database and is searchable — it is not sent to any server.</string>
+    <!-- KMK --> <string name="ocr_index_all_confirm_message">This will scan downloaded chapter pages up to the selected limit. It may take a long time and use significant CPU/battery. Best on Latin/English text. Recognized text is stored in the local database and is searchable — it is not sent to any server.</string>
     <!-- KMK --> <string name="ocr_index_all_confirm">Start indexing</string>
     <!-- KMK --> <string name="ocr_cancel_indexing">Cancel indexing</string>
     <!-- KMK --> <string name="ocr_clear_index">Clear OCR index</string>
@@ -1155,7 +1155,9 @@
     <!-- KMK --> <string name="ocr_pages_failed">%1$d page(s) failed</string>
     <!-- KMK --> <string name="ocr_notification_indexing">OCR indexing running</string>
     <!-- KMK --> <string name="ocr_notification_complete">OCR indexing complete — %1$d pages indexed</string>
-    <!-- KMK --> <string name="ocr_empty_state_no_index">No OCR index yet. Press \"Index\" to scan downloaded chapters.</string>
+    <!-- KMK --> <string name="ocr_empty_state_no_index">To search text in your downloads, choose \"%1$s\" to scan their pages.</string>
+    <!-- KMK --> <string name="ocr_setup_action">Make downloads searchable</string>
+    <!-- KMK --> <string name="ocr_manage_index">Manage OCR index</string>
     <!-- KMK --> <string name="ocr_empty_state_no_results">No indexed text matched "%1$s".</string>
     <!-- KMK --> <string name="ocr_empty_state_no_downloads">No downloaded chapters found.</string>
     <!-- KMK --> <string name="ocr_result_page">Page %1$d</string>
@@ -1171,7 +1173,7 @@
     <!-- KMK --> <string name="ocr_empty_state_no_results_partial">No matches for "%1$s". Try fewer words or re-index empty pages.</string>
     <!-- KMK --> <string name="ocr_force_reindex_all">Force re-index all</string>
     <!-- KMK --> <string name="ocr_force_reindex_confirm_title">Force re-index all pages?</string>
-    <!-- KMK --> <string name="ocr_force_reindex_confirm_message">Every page will be re-OCRd, even pages already indexed with text. This may take a long time.</string>
+    <!-- KMK --> <string name="ocr_force_reindex_confirm_message">Downloaded pages will be scanned again up to the selected limit, including pages that already have searchable text. This may take a long time.</string>
     <!-- KMK --> <string name="ocr_force_reindex_confirm">Re-index all</string>
     <!-- KMK --> <string name="ocr_clear_old_rows">Clear old OCR rows</string>
     <!-- KMK v0.7.46: typed OCR error messages, replacing raw exception text -->
@@ -1959,6 +1961,11 @@
     <string name="local_tracking_group_rating_loading">Loading group rating…</string>
     <string name="local_tracking_group_rating_failed">Couldn't load or update the group rating. Try again.</string>
     <string name="local_tracking_confirmed_versions">Confirmed versions</string>
+    <string name="local_tracking_no_confirmed_versions">No confirmed versions.</string>
+    <string name="local_tracking_view_versions">View tracked versions</string>
+    <string name="local_tracking_source_title">%1$s · %2$s</string>
+    <string name="local_tracking_shared_work_title">%1$s · Shared across %2$d versions</string>
+    <string name="local_tracking_work_title">Work title: %1$s</string>
     <string name="local_tracking_share_progress_with_version">Keep reading progress in sync</string>
     <string name="track_registration_in_progress">Adding…</string>
     <string name="tracking_added_sync_failed">Tracking was added, but a follow-up sync failed. Check its status before adding it again.</string>

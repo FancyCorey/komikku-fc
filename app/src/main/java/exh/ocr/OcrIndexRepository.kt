@@ -265,6 +265,7 @@ private data class OcrRawRow(
 
 private fun OcrRawRow.toSearchResult(score: OcrMatchScore, query: String): OcrSearchResult =
     OcrSearchResult(
+        indexedPageId = id,
         mangaId = mangaId,
         mangaTitle = mangaTitle,
         sourceId = sourceId,

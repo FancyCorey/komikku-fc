@@ -249,10 +249,8 @@ class LinkGroupManagementScreenModel(
                 primaryDeletes = primaryDeletes,
                 linksBefore = links,
                 primariesBefore = primaries,
-            ).also { entry ->
-                // it left its old group, so what grouping confirmed between it and that group is taken back
-                if (entry != null) takeBack(member.key(), oldGroupRemaining.map { it.key() }, entry.id)
-            }.joined(destinationGroupId, listOf(source to url))
+                formerPeersByMember = mapOf(member.key() to oldGroupRemaining.map { it.key() }),
+            ).joined(destinationGroupId, listOf(source to url))
         }
     }
 
@@ -293,7 +291,8 @@ class LinkGroupManagementScreenModel(
                 primaryDeletes = primaryDeletes,
                 linksBefore = links,
                 primariesBefore = primaries,
-            ).also { entry -> if (entry != null) takeBack(member.key(), remaining.map { it.key() }, entry.id) }.saved()
+                formerPeersByMember = mapOf(member.key() to remaining.map { it.key() }),
+            ).saved()
         }
     }
 
@@ -341,6 +340,7 @@ class LinkGroupManagementScreenModel(
             if (members.isEmpty()) return@mutate failed()
             val primaries = getCrossSourceGroupPrimary.awaitAll()
             val hasPrimary = primaries.any { it.groupId == groupId }
+            val memberKeys = members.map { it.key() }
             commit(
                 actionType = GroupJournalActionType.UNGROUP,
                 linkUpserts = emptyList(),
@@ -349,9 +349,8 @@ class LinkGroupManagementScreenModel(
                 primaryDeletes = if (hasPrimary) listOf(groupId) else emptyList(),
                 linksBefore = links,
                 primariesBefore = primaries,
-            ).also { entry ->
-                if (entry != null) members.forEach { member -> takeBack(member.key(), members.map { it.key() }, entry.id) }
-            }.saved()
+                formerPeersByMember = memberKeys.associateWith { memberKeys },
+            ).saved()
         }
     }
 
@@ -472,7 +471,7 @@ class LinkGroupManagementScreenModel(
         return LinkGroupConflict(this, title(left), title(right))
     }
 
-    private suspend fun takeBack(member: CrossSourceRecordKey, formerPeers: List<CrossSourceRecordKey>, actionId: String) =
+    private suspend fun takeBackWhileMembershipLocked(member: CrossSourceRecordKey, formerPeers: List<CrossSourceRecordKey>, actionId: String) =
         guarded { groupConfirmations.value.reverseBetween(member, formerPeers, actionId) }
 
     private suspend fun guarded(block: suspend () -> Unit) {
@@ -524,6 +523,7 @@ class LinkGroupManagementScreenModel(
         primaryDeletes: List<String>,
         linksBefore: List<CrossSourceMangaLink>,
         primariesBefore: List<CrossSourceGroupPrimary>,
+        formerPeersByMember: Map<CrossSourceRecordKey, List<CrossSourceRecordKey>> = emptyMap(),
     ): GroupJournalEntry? {
         val touchedKeys = (
             linkUpserts.map { RatedLinkKey(it.source, it.url) } +
@@ -562,6 +562,11 @@ class LinkGroupManagementScreenModel(
             }
             restoreCrossSourceGroupState.await(linkUpserts, linkDeletes, primaryUpserts, primaryDeletes)
             GroupUndoJournal.record(entry)
+            // Backup capture uses the same lock. Finish revoking group-owned confirmations
+            // before exposing a detached membership, without rolling back a saved group on failure.
+            formerPeersByMember.forEach { (member, peers) ->
+                takeBackWhileMembershipLocked(member, peers, entry.id)
+            }
         }
         return entry
     }

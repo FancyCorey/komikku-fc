@@ -57,6 +57,8 @@ class OcrSearchScreenModelTest {
             val state = awaitState(model) { !it.isSearching && it.results.isNotEmpty() }
 
             assertEquals("Fixture source", state.results.single().sourceName)
+            assertEquals(result.indexedPageId, state.results.single().indexedPageId)
+            assertEquals(OcrSearchContent.RESULTS, state.searchContent())
             assertEquals(20L, state.results.single().chapterId)
             assertEquals("dragon", state.query)
         } finally {
@@ -429,6 +431,7 @@ class OcrSearchScreenModelTest {
     }
 
     private fun result(chapterId: Long, sourceId: Long = 7L) = OcrSearchResult(
+        indexedPageId = chapterId,
         mangaId = 1L,
         mangaTitle = "Dragon",
         sourceId = sourceId,

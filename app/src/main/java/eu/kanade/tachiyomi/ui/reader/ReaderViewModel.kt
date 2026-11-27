@@ -1219,13 +1219,18 @@ class ReaderViewModel @JvmOverloads constructor(
         } else {
             getChaptersByMangaId.await(manga.id, applyFilter = false)
         }
-        val chapters = if (manga.source == MERGED_SOURCE_ID) {
-            getMergedChaptersByMangaId.await(manga.id, applyFilter = true)
+        suspend fun loadFilteredChapters(): List<Chapter> =
+            if (manga.source == MERGED_SOURCE_ID) {
+                getMergedChaptersByMangaId.await(manga.id, applyFilter = true)
+            } else {
+                getChaptersByMangaId.await(manga.id, applyFilter = true)
+            }
+        if (ocrTarget != null && ocrTarget.chapterId != requestedChapterId) throw OcrPageUnavailableException()
+        val ocrValidator = ocrTarget?.let { OcrResultPageValidator(Injekt.get<Application>()) }
+        val chapters = if (ocrTarget != null && ocrValidator != null) {
+            ocrValidator.filteredReaderChapters(manga.id, ocrTarget, ::loadFilteredChapters)
         } else {
-            getChaptersByMangaId.await(manga.id, applyFilter = true)
-        }
-        if (ocrTarget != null && chapters.none { it.id == requestedChapterId }) {
-            throw OcrPageUnavailableException()
+            loadFilteredChapters()
         }
         val selectedIndex = ReaderInitialChapterPolicy.resolveIndex(chapters.map { it.id }, requestedChapterId)
         val selectedChapter = chapters.getOrNull(selectedIndex ?: -1)
@@ -1242,6 +1247,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 chapterUrl = chapter.url,
                 mangaTitle = chapterManga.ogTitle,
                 sourceId = chapterManga.source,
+                mangaId = chapterManga.id,
             )
         }
 
@@ -1312,7 +1318,7 @@ class ReaderViewModel @JvmOverloads constructor(
                     { chapter ->
                         if (chapter.chapter.id == target.chapterId) {
                             val domainChapter = chapter.chapter.toDomainChapter() ?: throw OcrPageUnavailableException()
-                            OcrResultPageValidator(Injekt.get<Application>()).pageLoader(manga, domainChapter, target)
+                            checkNotNull(ocrValidator).pageLoader(manga, domainChapter, target)
                         } else {
                             null
                         }
@@ -2577,6 +2583,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 manga.ogTitle,
                 // SY <--
                 manga.source,
+                manga.id,
                 skipCache = true,
             )
             if (isDownloaded) {
@@ -2690,6 +2697,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 // KMK -->
                 nextChapterManga.ogTitle,
                 nextChapterManga.source,
+                nextChapterManga.id,
                 // KMK <--
             )
             if (!isNextChapterDownloaded) return@launchIO

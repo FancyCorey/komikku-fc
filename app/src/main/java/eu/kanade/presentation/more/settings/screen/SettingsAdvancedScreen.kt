@@ -649,6 +649,8 @@ object SettingsAdvancedScreen : SearchableSettings {
                                         folderName == mangaFolder.name
                                     }?.first
                                 if (manga == null) {
+                                    val name = mangaFolder.name ?: return@mangaFolder
+                                    if (downloadManager.hasMangaDownloadFolderClaim(source, name)) return@mangaFolder
                                     // download is orphaned delete it
                                     foldersCleared += 1 + (
                                         mangaFolder.listFiles()

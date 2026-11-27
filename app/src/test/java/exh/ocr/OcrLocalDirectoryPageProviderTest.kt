@@ -52,7 +52,7 @@ class OcrLocalDirectoryPageProviderTest {
         every { sourceManager.getOrStub(manga.source) } returns source
         coEvery { library.await() } returns listOf(LibraryManga(manga, emptyList(), 1, 0, 0, 0, 0, 0, 0, 0))
         coEvery { chapters.await(manga.id, applyFilter = false) } returns listOf(chapter)
-        every { provider.findChapterDir(any(), any(), any(), any(), source) } returns null
+        coEvery { provider.findOwnedChapterDir(any(), any(), any(), any(), source) } returns null
         every { source.getFormat(match { it.url == sourceChapterUrl }) } returns Format.Directory(directory)
         every { directory.listFiles() } returns arrayOf(page10, page2)
 

@@ -58,17 +58,19 @@ class DownloadJob(private val context: Context, workerParams: WorkerParameters) 
     }
 
     override suspend fun doWork(): Result {
-        var networkCheck = checkNetworkState(
-            applicationContext.activeNetworkState(),
-            downloadPreferences.downloadOnlyOverWifi().get(),
-        )
-        var active = networkCheck && downloadManager.downloaderStart()
+        var active = downloadManager.downloaderStart({ isStopped }) {
+            checkNetworkState(
+                applicationContext.activeNetworkState(),
+                downloadPreferences.downloadOnlyOverWifi().get(),
+            )
+        }
 
         if (!active) {
             return Result.failure()
         }
 
         setForegroundSafely()
+        var networkCheck = true
 
         coroutineScope {
             combineTransform(

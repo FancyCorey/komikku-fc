@@ -1,0 +1,591 @@
+package eu.kanade.tachiyomi.data.download
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.res.Resources
+import android.net.Uri
+import android.text.TextUtils
+import android.util.DisplayMetrics
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.hippo.unifile.UniFile
+import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.chapter.model.applyFilters
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import exh.ocr.OcrDownloadPageProvider
+import exh.ocr.OcrErrorKey
+import exh.ocr.OcrIndexRepository
+import exh.ocr.OcrMatchType
+import exh.ocr.OcrPageFingerprint
+import exh.ocr.OcrReaderTarget
+import exh.ocr.OcrResultPageValidator
+import exh.ocr.OcrSearchResult
+import exh.ocr.OcrSearchScreenModel
+import exh.util.FakePreferenceStore
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.mockkStatic
+import io.mockk.unmockkObject
+import io.mockk.unmockkStatic
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import nl.adaptivity.xmlutil.serialization.XML
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import tachiyomi.core.common.util.system.ImageUtil
+import tachiyomi.data.AndroidDatabaseHandler
+import tachiyomi.data.Chapters
+import tachiyomi.data.Database
+import tachiyomi.data.DateColumnAdapter
+import tachiyomi.data.History
+import tachiyomi.data.Mangas
+import tachiyomi.data.MemoColumnAdapter
+import tachiyomi.data.StringListColumnAdapter
+import tachiyomi.data.UpdateStrategyColumnAdapter
+import tachiyomi.data.manga.MangaRepositoryImpl
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.repository.ChapterRepository
+import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.manga.interactor.NetworkToLocalManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.source.model.StubSource
+import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.storage.service.StorageManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.InjektScope
+import uy.kohesive.injekt.api.addSingleton
+import uy.kohesive.injekt.registry.default.DefaultRegistrar
+import java.io.File
+import java.io.FileNotFoundException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+class SharedSourceDownloadTest {
+    @TempDir
+    lateinit var downloads: File
+    private lateinit var previousInjekt: InjektScope
+    private val uris = ConcurrentHashMap<File, Uri>()
+    private val files = ConcurrentHashMap<Uri, File>()
+    private val alpha = FixtureSource(ALPHA)
+    private val beta = FixtureSource(BETA)
+    private val titleDatabases = mutableListOf<TitleDatabase>()
+    private val xml = XML { defaultToGenericParser = true }
+
+    @BeforeEach
+    fun setup() {
+        previousInjekt = Injekt
+        Injekt = InjektScope(DefaultRegistrar()).apply {
+            addSingleton<Json>(Json)
+            addSingleton(xml)
+            addSingleton(DownloadPreferences(FakePreferenceStore()))
+            addSingleton(BasePreferences(mockk<Context>(relaxed = true), FakePreferenceStore()))
+        }
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        mockkStatic(TextUtils::class, Uri::class, UniFile::class, Resources::class)
+        every { Uri.fromFile(any()) } answers {
+            val file = firstArg<File>()
+            uris.computeIfAbsent(file) {
+                mockk<Uri>().also { uri ->
+                    every { uri.toString() } returns file.toURI().toString()
+                    files[uri] = file
+                }
+            }
+        }
+        every { UniFile.fromUri(any(), any()) } answers { files[secondArg<Uri>()]?.let(UniFile::fromFile) }
+        every { Resources.getSystem() } returns mockk {
+            every { displayMetrics } returns mockk<DisplayMetrics>()
+        }
+        // The host exercises selection and stream opening, without loading Android's image decoder.
+        mockkObject(ImageUtil)
+        every { ImageUtil.isImage(any(), any()) } answers { firstArg<String?>()?.endsWith(".png") == true }
+        every { TextUtils.isEmpty(any()) } answers { firstArg<CharSequence?>().isNullOrEmpty() }
+    }
+
+    @AfterEach
+    fun teardown() {
+        titleDatabases.forEach { it.driver.close() }
+        unmockkObject(ImageUtil)
+        unmockkStatic(TextUtils::class, Uri::class, UniFile::class, Resources::class)
+        Dispatchers.resetMain()
+        Injekt = previousInjekt
+    }
+
+    @Test
+    fun `real pair IDs write and reopen isolated downloads while only proven legacy bytes open`() = runBlocking<Unit> {
+        val a = row(10, alpha, "/kmk-fixture/f2/origin", "Fixture Pair A")
+        val b = row(20, beta, "/kmk-fixture/f2/target", "Fixture Pair B")
+        val aLegacy = chapter(a, 1)
+        val bLegacy = chapter(b, 1)
+        val wrongA = chapter(a, 2)
+        val wrongB = chapter(b, 2)
+        val aNew = chapter(a, 3)
+        val bNew = chapter(b, 4)
+        val first = Fixture(listOf(alpha, beta), listOf(a, b))
+        val shared = first.provider.getSourceDirName(alpha)
+        assertEquals(shared, first.provider.getSourceDirName(beta))
+        val legacyRoot = downloads.resolve(shared)
+        writeCbz(legacyRoot.resolve(a.ogTitle), aLegacy, "alpha legacy", sourceUrl(aLegacy), a.ogTitle)
+        writeCbz(legacyRoot.resolve(b.ogTitle), bLegacy, "beta legacy", sourceUrl(bLegacy), b.ogTitle)
+        val misplaced = writeCbz(legacyRoot.resolve(a.ogTitle), wrongA, "misplaced beta", sourceUrl(wrongB), b.ogTitle)
+        val bare = writeCbz(legacyRoot.resolve(b.ogTitle), chapter(b, 3), "unattributed", null, null)
+        first.register()
+
+        val aDir = first.provider.getMangaDir(a, alpha).getOrThrow()
+        val bDir = first.provider.getMangaDir(b, beta).getOrThrow()
+        val aParent = requireNotNull(aDir.parentFile?.name)
+        val bParent = requireNotNull(bDir.parentFile?.name)
+        assertNotEquals(aParent, bParent)
+        assertNotEquals(shared, aParent)
+        assertNotEquals(shared, bParent)
+        writeCbz(File(requireNotNull(aDir.filePath)), aNew, "alpha new", sourceUrl(aNew), a.ogTitle)
+        writeCbz(File(requireNotNull(bDir.filePath)), bNew, "beta new", sourceUrl(bNew), b.ogTitle)
+
+        assertEquals("alpha legacy", first.open(a, alpha, aLegacy))
+        assertEquals("beta legacy", first.open(b, beta, bLegacy))
+        assertNull(first.open(a, alpha, wrongA))
+
+        val reopened = Fixture(listOf(beta, alpha), listOf(a, b), first.reopenedPreferences())
+        reopened.register()
+        assertEquals(aParent, reopened.provider.cacheSourceDirName(alpha))
+        assertEquals(bParent, reopened.provider.cacheSourceDirName(beta))
+        assertEquals(aParent, reopened.provider.getMangaDir(a, alpha).getOrThrow().parentFile?.name)
+        assertEquals(bParent, reopened.provider.getMangaDir(b, beta).getOrThrow().parentFile?.name)
+        // No read, reader or OCR call has run on the reopened provider.
+        val downloadedOnly = a.copy(chapterFlags = Manga.CHAPTER_SHOW_DOWNLOADED)
+        val candidates = listOf(aLegacy, wrongA, aNew)
+        assertEquals(
+            setOf(aLegacy.id, aNew.id),
+            candidates.applyFilters(downloadedOnly, reopened.readManager, emptyMap()).map { it.id }.toSet(),
+        )
+        assertTrue(reopened.cache.isChapterDownloaded(aLegacy.name, null, aLegacy.url, a.ogTitle, a.source, a.id, false))
+        assertFalse(reopened.cache.isChapterDownloaded(wrongA.name, null, wrongA.url, a.ogTitle, a.source, a.id, false))
+        assertEquals(2, reopened.cache.getDownloadCount(a))
+        assertEquals(2, reopened.cache.getDownloadCount(b))
+        val queue = reopened.downloader()
+        queue.queueRestoreJob.join()
+        assertEquals(1, queue.queueChapters(a, candidates, autoStart = false).queued)
+        assertEquals(listOf(wrongA.id), queue.queueState.value.map { it.chapter.id })
+        coVerify(exactly = 0) { reopened.repository.getMangaBySourceId(any()) }
+
+        assertEquals("alpha new", reopened.open(a, alpha, aNew))
+        assertEquals("beta new", reopened.open(b, beta, bNew))
+        assertEquals("alpha legacy", reopened.open(a, alpha, aLegacy))
+        assertEquals("beta legacy", reopened.open(b, beta, bLegacy))
+        assertNull(reopened.open(a, alpha, wrongA))
+        assertNull(reopened.open(b, beta, wrongB))
+        assertNull(reopened.open(b, beta, chapter(b, 3)))
+        assertNull(reopened.open(a, beta, aLegacy))
+        assertNull(reopened.ocr.pagesForChapter(a, wrongA, alpha))
+        assertNull(reopened.ocr.pagesForChapter(a, bLegacy, alpha))
+
+        assertTrue(reopened.cache.isChapterDownloaded(aNew.name, null, aNew.url, a.ogTitle, a.source, a.id, false))
+        assertTrue(reopened.cache.isChapterDownloaded(bNew.name, null, bNew.url, b.ogTitle, b.source, b.id, false))
+        assertTrue(reopened.cache.isChapterDownloaded(aLegacy.name, null, aLegacy.url, a.ogTitle, a.source, a.id, false))
+        assertFalse(reopened.provider.canCountCachedTitle(alpha.id, shared, a.ogTitle))
+        assertTrue(reopened.provider.canCountCachedTitle(alpha.id, aParent, a.ogTitle))
+        assertEquals(2, reopened.cache.getDownloadCount(a))
+        assertEquals(2, reopened.cache.getDownloadCount(b))
+        assertTrue(reopened.provider.hasAvailableChapter(aLegacy.name, null, aLegacy.url, a.ogTitle, alpha, a.id, a.url))
+        assertFalse(reopened.provider.hasAvailableChapter(wrongA.name, null, wrongA.url, a.ogTitle, alpha, a.id, a.url))
+        assertNull(reopened.provider.findChapterDir(aLegacy.name, null, aLegacy.url, a.ogTitle, alpha, a.id, a.url))
+        writeCbz(File(requireNotNull(aDir.filePath)), aLegacy, "alpha private copy", sourceUrl(aLegacy), a.ogTitle)
+        assertEquals(2, reopened.cache.getDownloadCount(a))
+        val foreignChapter = bLegacy.copy(name = aNew.name, url = aNew.url)
+        assertEquals(listOf(aNew), reopened.provider.findChapterDirs(listOf(aNew, foreignChapter, wrongA), a, alpha).second.map { it.first })
+
+        val before = misplaced.readBytes()
+        reopened.manager.deleteManga(a, alpha, removeQueued = false).join()
+        assertNull(reopened.open(a, alpha, aNew))
+        assertEquals("beta new", reopened.open(b, beta, bNew))
+        assertEquals("alpha legacy", reopened.open(a, alpha, aLegacy))
+        assertEquals("beta legacy", reopened.open(b, beta, bLegacy))
+        assertTrue(before.contentEquals(misplaced.readBytes()))
+        assertTrue(bare.isFile)
+    }
+
+    @Test
+    fun `two unknown URL claimants cannot count enqueue-dedupe or delete the same existing bytes`() = runBlocking<Unit> {
+        val a = row(10, alpha, "/first", "Title: X")
+        val b = row(20, alpha, "/second", "Title? X")
+        val aCh = chapter(a, 1)
+        val bCh = chapter(b, 1)
+        val fixture = Fixture(listOf(alpha), listOf(a, b))
+        val sourceFolder = fixture.provider.getSourceDirName(alpha)
+        val titleFolder = fixture.provider.getMangaDirName(a.ogTitle)
+        val legacy = writeCbz(downloads.resolve(sourceFolder).resolve(titleFolder), aCh, "ambiguous", sourceUrl(aCh), a.ogTitle)
+        fixture.register()
+        val bytes = legacy.readBytes()
+        for ((manga, chapter) in listOf(a to aCh, b to bCh)) {
+            assertEquals(0, fixture.cache.getDownloadCount(manga))
+            assertFalse(fixture.cache.isChapterDownloaded(chapter.name, null, chapter.url, manga.ogTitle, manga.source, manga.id, false))
+            assertNull(fixture.provider.findChapterDir(chapter.name, null, chapter.url, manga.ogTitle, alpha, manga.id))
+            assertNull(fixture.provider.findMangaDir(manga, alpha))
+            assertTrue(fixture.provider.findChapterDirs(listOf(chapter), manga, alpha).second.isEmpty())
+            fixture.manager.deleteManga(manga, alpha, removeQueued = false).join()
+            assertTrue(bytes.contentEquals(legacy.readBytes()))
+            assertTrue(fixture.provider.getMangaDir(manga, alpha).isFailure)
+        }
+        assertNull(fixture.open(a, alpha, aCh))
+        assertNull(fixture.open(b, alpha, bCh))
+    }
+
+    @Test
+    fun `exclusive and Local layouts are unchanged`() = runBlocking<Unit> {
+        val a = row(10, alpha, "/ordinary", "Ordinary")
+        val fixture = Fixture(listOf(alpha), listOf(a))
+        val parent = fixture.provider.getSourceDirName(alpha)
+        val chapter = chapter(a, 1)
+        writeCbz(downloads.resolve(parent).resolve(a.ogTitle), chapter, "ordinary", null, null)
+        fixture.register()
+        val owned = fixture.provider.getMangaDir(a, alpha).getOrThrow()
+        assertEquals(parent, owned.parentFile?.name)
+        repeat(3) { assertEquals("ordinary", fixture.open(a, alpha, chapter)) }
+        coVerify(exactly = 1) { fixture.repository.getMangaBySourceId(alpha.id) }
+        val local = StubSource(0, "", "")
+        val localFolder = fixture.local.resolve("A local title").apply { mkdirs() }
+        val localManga = row(20, local, "/local", localFolder.name)
+        assertEquals(localFolder.path, fixture.provider.findMangaDir(localManga, local)?.filePath)
+    }
+
+    @Test
+    fun `a search insert with the same folder title invalidates a verified chapter before reader opens`() = runBlocking<Unit> {
+        val a = row(10, alpha, "/alpha", "Same: title").copy(chapterFlags = Manga.CHAPTER_SHOW_DOWNLOADED)
+        val b = row(20, beta, "/beta", "same? title")
+        val good = chapter(a, 1)
+        val titles = TitleDatabase().also(titleDatabases::add)
+        val first = Fixture(listOf(alpha, beta), listOf(a), titles = titles)
+        val folder = first.provider.getMangaDirName(a.ogTitle)
+        assertTrue(folder.equals(first.provider.getMangaDirName(b.ogTitle), ignoreCase = true))
+        val parent = downloads.resolve(first.provider.getSourceDirName(alpha)).resolve(folder)
+        val page = writeLegacyDirectory(parent, good, sourceUrl(good), a.ogTitle)
+        first.register()
+
+        assertEquals(2, first.reader(a, alpha, good).getPages().size)
+        assertEquals(1, first.cache.getDownloadCount(a))
+        val savedHints = first.reopenedPreferences()
+
+        // An ordinary search inserts a non-favorite Beta row without recording a folder claim.
+        val inserted = titles.search(b)
+        assertFalse(inserted.favorite)
+        assertFalse(first.provider.hasMangaFolderClaim(beta, folder))
+        assertEquals(0, first.cache.getDownloadCount(a))
+
+        // A fresh provider sees both the old on-disk hint and the current database before a reader opens.
+        val cold = Fixture(listOf(alpha, beta), listOf(a), savedHints, titles)
+        cold.register()
+        assertTrue(listOf(good).applyFilters(a, cold.readManager, emptyMap()).isEmpty())
+        assertFalse(cold.cache.isChapterDownloaded(good.name, null, good.url, a.ogTitle, a.source, a.id, false))
+        assertEquals(0, cold.cache.getDownloadCount(a))
+        val downloader = cold.downloader()
+        withTimeout(5_000) { downloader.queueRestoreJob.join() }
+        assertEquals(1, downloader.queueChapters(a, listOf(good), autoStart = false).queued)
+        assertEquals(listOf(good.id), downloader.queueState.value.map { it.chapter.id })
+
+        val opened = runCatching { cold.reader(a, alpha, good).getPages() }
+        assertTrue(opened.exceptionOrNull() is FileNotFoundException)
+        assertEquals("second page", page.readText())
+    }
+
+    @Test
+    fun `downloaded-only OCR opens the exact verified page after a fresh reader process and refuses ambiguous bytes`() = runBlocking<Unit> {
+        val a = row(10, alpha, "/kmk-fixture/f2/origin", "Fixture Pair A")
+            .copy(chapterFlags = Manga.CHAPTER_SHOW_DOWNLOADED)
+        val b = row(20, beta, "/kmk-fixture/f2/target", "Fixture Pair B")
+        val good = chapter(a, 1)
+        val ambiguous = chapter(a, 2)
+        val search = Fixture(listOf(alpha, beta), listOf(a, b))
+        val parent = downloads.resolve(search.provider.getSourceDirName(alpha)).resolve(a.ogTitle)
+        val secondPage = writeLegacyDirectory(parent, good, sourceUrl(good), a.ogTitle)
+        val wrongPage = writeLegacyDirectory(parent, ambiguous, sourceUrl(chapter(b, 2)), b.ogTitle)
+        search.register()
+        val goodHit = ocrHit(a, good, secondPage)
+        val wrongHit = ocrHit(a, ambiguous, wrongPage)
+        val validator = search.validator(a, listOf(good, ambiguous))
+        val index = mockk<OcrIndexRepository>(relaxed = true) {
+            coEvery { searchSmart("fixture", any()) } returns listOf(goodHit, wrongHit)
+        }
+        val screen = OcrSearchScreenModel(
+            search.context,
+            index,
+            search.sourceManager,
+            validateResultPage = validator::validate,
+            persistedWorkInfoProvider = { null },
+        )
+        try {
+            screen.onQueryChange("fixture")
+            val hits = withTimeout(5_000) { screen.state.first { it.results.size == 2 }.results }
+            var target: OcrReaderTarget? = null
+            screen.openResult(hits.first { it.chapterId == good.id }) { target = it }
+            val selected = requireNotNull(target)
+            assertEquals(good.id, selected.chapterId)
+            assertEquals(1, selected.pageIndex)
+            assertEquals(1, search.cache.getDownloadCount(a))
+
+            // A changed metadata stamp rejects the cold hint while the selected page is unchanged.
+            val metadata = requireNotNull(secondPage.parentFile).resolve("ComicInfo.xml")
+            metadata.appendText(" ")
+            val reader = Fixture(listOf(alpha, beta), listOf(a, b), search.reopenedPreferences())
+            reader.register()
+            val repo = mockk<ChapterRepository> {
+                coEvery { getChapterByMangaId(a.id, true) } answers {
+                    listOf(good, ambiguous).applyFilters(a, reader.readManager, emptyMap())
+                }
+            }
+            val getChapters = GetChaptersByMangaId(repo)
+            assertTrue(getChapters.await(a.id, applyFilter = true).isEmpty())
+            val readerValidator = reader.validator(a, listOf(good, ambiguous))
+            val selectedChapters = readerValidator.filteredReaderChapters(a.id, selected) { getChapters.await(a.id, applyFilter = true) }
+            assertEquals(listOf(good.id), selectedChapters.map { it.id })
+            val shown = readerValidator.pageLoader(a, selectedChapters.single(), selected).getPages()[selected.pageIndex]
+            assertEquals(1, shown.index)
+            assertEquals("second page", shown.stream!!.invoke().bufferedReader().use { it.readText() })
+
+            // Repeated status checks reuse the proof, without another catalogue or archive probe.
+            io.mockk.clearMocks(reader.repository, answers = false, recordedCalls = true, childMocks = false)
+            repeat(3) {
+                assertTrue(reader.cache.isChapterDownloaded(good.name, null, good.url, a.ogTitle, a.source, a.id, false))
+                assertFalse(reader.cache.isChapterDownloaded(ambiguous.name, null, ambiguous.url, a.ogTitle, a.source, a.id, false))
+            }
+            coVerify(exactly = 0) { reader.repository.getMangaBySourceId(any()) }
+
+            val downloader = reader.downloader()
+            downloader.queueRestoreJob.join()
+            assertEquals(1, downloader.queueChapters(a, listOf(good, ambiguous), autoStart = false).queued)
+            assertEquals(listOf(ambiguous.id), downloader.queueState.value.map { it.chapter.id })
+
+            target = null
+            screen.openResult(hits.first { it.chapterId == ambiguous.id }) { target = it }
+            assertNull(target)
+            assertEquals(OcrErrorKey.ResultUnavailable, screen.state.value.errorKey)
+            val wrongTarget = OcrReaderTarget(a.source, ambiguous.id, 1, requireNotNull(wrongHit.pageFingerprint))
+            val failure = runCatching {
+                readerValidator.filteredReaderChapters(a.id, wrongTarget) { getChapters.await(a.id, applyFilter = true) }
+            }
+            assertTrue(failure.exceptionOrNull() is exh.ocr.OcrPageUnavailableException)
+
+            // Repointing the proof's file invalidates cached status even before another real open.
+            metadata.appendText(" ")
+            assertFalse(reader.cache.isChapterDownloaded(good.name, null, good.url, a.ogTitle, a.source, a.id, false))
+            assertEquals(0, reader.cache.getDownloadCount(a))
+        } finally {
+            screen.onDispose()
+        }
+    }
+
+    private fun writeLegacyDirectory(parent: File, chapter: Chapter, web: String, series: String): File {
+        val folder = parent.resolve(chapter.name).apply { mkdirs() }
+        folder.resolve("ComicInfo.xml").writeText("<ComicInfo><Series>$series</Series><Web>$web</Web></ComicInfo>")
+        folder.resolve("001.png").writeText("first page")
+        return folder.resolve("002.png").apply { writeText("second page") }
+    }
+
+    private fun ocrHit(manga: Manga, chapter: Chapter, page: File): OcrSearchResult = OcrSearchResult(
+        chapter.id * 10 + 2, manga.id, manga.ogTitle, manga.source, null, chapter.id, chapter.name, 1, "fixture",
+        OcrMatchType.EXACT, listOf("fixture"), emptyList(), 1.0,
+        OcrPageFingerprint(Uri.fromFile(page).toString(), page.lastModified(), page.length()),
+    )
+
+    private class TitleDatabase {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        val database = Database(
+            driver = driver,
+            historyAdapter = History.Adapter(last_readAdapter = DateColumnAdapter),
+            mangasAdapter = Mangas.Adapter(
+                genreAdapter = StringListColumnAdapter,
+                update_strategyAdapter = UpdateStrategyColumnAdapter,
+                memoAdapter = MemoColumnAdapter,
+            ),
+            chaptersAdapter = Chapters.Adapter(memoAdapter = MemoColumnAdapter),
+        )
+        val search = NetworkToLocalManga(MangaRepositoryImpl(AndroidDatabaseHandler(database, driver)))
+
+        init {
+            Database.Schema.create(driver)
+        }
+    }
+
+    private inner class Fixture(
+        sources: List<Source>,
+        private val rows: List<Manga>,
+        private val prefs: FakePreferenceStore = FakePreferenceStore(),
+        private val titles: TitleDatabase = TitleDatabase().also(titleDatabases::add),
+    ) {
+        val context = mockk<Context> {
+            every { getSharedPreferences(any(), any()) } returns mockk<SharedPreferences>(relaxed = true) {
+                every { all } returns emptyMap()
+                every { edit() } returns mockk(relaxed = true)
+            }
+            every { resources } returns mockk(relaxed = true)
+            every { contentResolver } returns mockk {
+                every { openInputStream(any()) } answers { files[firstArg<Uri>()]?.inputStream() }
+            }
+            every { cacheDir } returns downloads.resolve("index").apply { mkdirs() }
+            every { filesDir } returns downloads.resolve("work").apply { mkdirs() }
+        }
+        val local = downloads.resolve("local").apply { mkdirs() }
+        val repository = mockk<MangaRepository> {
+            coEvery { getMangaBySourceId(any()) } coAnswers { rows.filter { it.source == firstArg<Long>() } }
+            coEvery { getMangaById(any()) } coAnswers { rows.single { it.id == firstArg<Long>() } }
+        }
+        val sourceManager = mockk<SourceManager>().also { manager ->
+            every { manager.getOrStub(any()) } answers { sources.single { it.id == firstArg<Long>() } }
+            every { manager.get(any()) } answers { sources.singleOrNull { it.id == firstArg<Long>() } }
+            every { manager.getVisibleOnlineSources() } returns sources.filterIsInstance<HttpSource>()
+            every { manager.getStubSources() } returns emptyList()
+            every { manager.isInitialized } returns MutableStateFlow(true)
+        }
+        private val storage = mockk<StorageManager> {
+            every { getDownloadsDirectory() } returns UniFile.fromFile(downloads)
+            every { getLocalSourceDirectory() } returns UniFile.fromFile(local)
+            every { changes } returns MutableSharedFlow()
+        }
+        private val downloadPrefs = DownloadPreferences(prefs)
+        val provider = DownloadProvider(
+            context,
+            storage,
+            LibraryPreferences(prefs),
+            downloadPrefs,
+            repository,
+            prefs,
+            mangaDatabase = { titles.database },
+            mangaSqlDriver = { titles.driver },
+        )
+        val cache = DownloadCache(
+            context,
+            provider,
+            sourceManager,
+            mockk<ExtensionManager> { every { isInitialized } returns MutableStateFlow(true) },
+            storage,
+        )
+        val manager = DownloadManager(
+            context,
+            provider,
+            mockk(relaxed = true),
+            mockk(),
+            sourceManager,
+            downloadPrefs,
+            SourcePreferences(prefs),
+            mockk(),
+        )
+        val readManager = DownloadManager(
+            context,
+            provider,
+            cache,
+            mockk(),
+            sourceManager,
+            downloadPrefs,
+            SourcePreferences(prefs),
+            mockk(),
+        )
+        val ocr = OcrDownloadPageProvider(context, readManager, provider, sourceManager, mockk(), mockk())
+
+        fun downloader(): Downloader {
+            Injekt.addSingleton<SourceManager>(sourceManager)
+            Injekt.addSingleton<MangaRepository>(repository)
+            Injekt.addSingleton<ChapterRepository>(mockk())
+            return Downloader(
+                context, provider, cache, sourceManager, mockk(), downloadPrefs, xml, mockk(), mockk(),
+                SourcePreferences(prefs),
+            )
+        }
+
+        fun validator(manga: Manga, chapters: List<Chapter>): OcrResultPageValidator = OcrResultPageValidator(
+            context,
+            { id -> manga.takeIf { it.id == id } },
+            { id -> chapters.firstOrNull { it.id == id } },
+        ) { row, chapter, cap -> ocr.pagesForChapter(row, chapter, maxPages = cap) }
+        private val live = sources
+
+        suspend fun register() {
+            titles.search(rows, updateInfo = false)
+            provider.beginSourceRegistration()
+            assertTrue(provider.recordSourceFolders(live, live.map(StubSource::from)))
+        }
+
+        fun reopenedPreferences(): FakePreferenceStore = FakePreferenceStore().apply {
+            for ((key, value) in prefs.getAll()) {
+                if (value is Set<*>) assertTrue(getStringSet(key).commit(value.filterIsInstance<String>().toSet()))
+            }
+        }
+
+        fun reader(manga: Manga, source: Source, chapter: Chapter) =
+            DownloadPageLoader(ReaderChapter(chapter), manga, source, readManager, provider)
+
+        suspend fun open(manga: Manga, source: Source, chapter: Chapter): String? {
+            val file = provider.findOwnedChapterDir(chapter.name, null, chapter.url, manga, source) ?: return null
+            return ZipFile(requireNotNull(file.filePath)).use { zip ->
+                zip.getInputStream(zip.getEntry("001.png")).bufferedReader().use { it.readText() }
+            }
+        }
+    }
+
+    private class FixtureSource(override val id: Long) : HttpSource() {
+        override val baseUrl = BASE_URL
+        override val name = "Fixture Source"
+        override val lang = "en"
+        override val supportsLatest = true
+        override fun getChapterUrl(chapter: SChapter): String = baseUrl + chapter.url
+    }
+
+    private fun row(id: Long, source: Source, url: String, title: String): Manga =
+        Manga.create().copy(id = id, source = source.id, url = url, ogTitle = title)
+
+    private fun chapter(manga: Manga, number: Int): Chapter = Chapter.create().copy(
+        id = manga.id * 100 + number,
+        mangaId = manga.id,
+        url = "${manga.url}/chapter-$number",
+        name = "Chapter $number",
+    )
+
+    private fun sourceUrl(chapter: Chapter): String = BASE_URL + chapter.url
+
+    private fun writeCbz(parent: File, chapter: Chapter, page: String, web: String?, series: String?): File {
+        check(parent.mkdirs() || parent.isDirectory)
+        val file = parent.resolve("${chapter.name}.cbz")
+        ZipOutputStream(file.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("001.png"))
+            zip.write(page.encodeToByteArray())
+            zip.closeEntry()
+            if (web != null && series != null) {
+                zip.putNextEntry(ZipEntry("ComicInfo.xml"))
+                zip.write("<ComicInfo><Series>$series</Series><Web>$web</Web></ComicInfo>".encodeToByteArray())
+                zip.closeEntry()
+            }
+        }
+        return file
+    }
+
+    private companion object {
+        const val ALPHA = 910000000000000001L
+        const val BETA = 910000000000000002L
+        const val BASE_URL = "http://127.0.0.1:38291"
+    }
+}

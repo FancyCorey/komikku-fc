@@ -93,7 +93,7 @@ class GroupMatchFinder(
     private val confirmations: Lazy<GroupJoinConfirmations> = lazy { GroupJoinConfirmations() },
     private val getMangaTaste: Lazy<tachiyomi.domain.taste.interactor.GetMangaTaste> = lazy { Injekt.get() },
 ) {
-    suspend fun find(manga: Manga): GroupMatches? = session()?.find(manga)
+    suspend fun find(manga: Manga): GroupMatches? = if (manga.source == 0L) null else session()?.find(manga)
 
     /**
      * Loads the groups once so several manga can be matched without reading every group again (the Track locally list). A
@@ -176,6 +176,7 @@ class GroupMatchFinder(
             links.firstOrNull { it.source == manga.source && it.url == manga.url }?.let { link -> choices.firstOrNull { it.groupId == link.groupId } }
 
         suspend fun find(manga: Manga): GroupMatches? {
+            if (manga.source == 0L) return null
             if ((manga.source to manga.url) in linked) return null
             val own = setOf(manga.title, manga.ogTitle).map(LibraryGroupSuggestionPlanner::normalize).filter { it.isNotEmpty() }.toSet()
             val exactIds = choices.filter { choice -> normalized[choice.groupId].orEmpty().any { it in own } }.map { it.groupId }.toSet()
@@ -294,6 +295,7 @@ class GroupJoinAction(
         GroupTrackingMembershipCoordinator.withMembershipLock { saveLocked(manga, groupId) }
 
     private suspend fun saveLocked(manga: Manga, groupId: String): GroupJoinResult {
+        if (manga.source == 0L) return GroupJoinResult.Unavailable
         val links = getCrossSourceMangaLinks.awaitAll()
         if (links.any { it.source == manga.source && it.url == manga.url }) return GroupJoinResult.Unavailable
         val members = links.filter { it.groupId == groupId }

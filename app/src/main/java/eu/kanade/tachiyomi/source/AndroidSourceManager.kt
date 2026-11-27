@@ -5,7 +5,7 @@ package eu.kanade.tachiyomi.source
 import android.content.Context
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.BuildConfig
-import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.all.EHentai
@@ -27,6 +27,7 @@ import exh.source.ExhPreferences
 import exh.source.ExplicitSourceClassifier
 import exh.source.MERGED_SOURCE_ID
 import exh.source.handleSourceLibrary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -59,7 +61,7 @@ class AndroidSourceManager(
     private val _isInitialized = MutableStateFlow(false)
     override val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
 
-    private val downloadManager: DownloadManager by injectLazy()
+    private val downloadProvider: DownloadProvider by injectLazy()
 
     private val scope = CoroutineScope(Job() + Dispatchers.IO)
 
@@ -127,17 +129,36 @@ class AndroidSourceManager(
                         put(MERGED_SOURCE_ID, MergedSource())
                         // SY <--
                     }
+                    val incoming = mutableMapOf<Long, Source>()
                     extensions.forEach { extension ->
                         extension.sources.mapNotNull { it.toInternalSource(/* KMK --> */isHentaiEnabled/* KMK <-- */) }.forEach {
                             // ID 0 is reserved for the built-in Local source. An installed
                             // extension must never replace that route in the source registry.
                             if (it.id != LocalSource.ID) {
                                 mutableMap[it.id] = it
-                                registerStubSource(StubSource.from(it))
+                                incoming[it.id] = it
                             }
                         }
                     }
+                    downloadProvider.beginSourceRegistration()
                     sourcesMapFlow.value = mutableMap
+                    try {
+                        val stored = sourceRepository.subscribeAll().first()
+                        if (downloadProvider.recordSourceFolders(mutableMap.values, stored)) {
+                            val previous = stored.associateBy { it.id }
+                            for (source in incoming.values) {
+                                val stub = previous[source.id]
+                                if (stub?.name != source.name || stub.lang != source.lang) {
+                                    sourceRepository.upsertStubSource(source.id, source.lang, source.name)
+                                }
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Source identities are already published. Folder access remains gated if registration failed.
+                        xLogD("Download folder registration did not finish")
+                    }
                     _isInitialized.value = true
                 }
         }
@@ -281,11 +302,7 @@ class AndroidSourceManager(
     private fun registerStubSource(source: StubSource) {
         scope.launch {
             val dbSource = sourceRepository.getStubSource(source.id)
-            if (dbSource == source) return@launch
-            sourceRepository.upsertStubSource(source.id, source.lang, source.name)
-            if (dbSource != null) {
-                downloadManager.renameSource(dbSource, source)
-            }
+            if (dbSource == null) sourceRepository.upsertStubSource(source.id, source.lang, source.name)
         }
     }
 

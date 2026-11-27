@@ -146,6 +146,7 @@ fun TrackDateSelector(
     onConfirm: (Long) -> Unit,
     onRemove: (() -> Unit)?,
     onDismissRequest: () -> Unit,
+    confirmOnlySelectableDate: Boolean = false,
 ) {
     val pickerState = rememberDatePickerState(
         initialSelectedDateMillis = initialSelectedDateMillis,
@@ -178,7 +179,11 @@ fun TrackDateSelector(
                     TextButton(onClick = onDismissRequest) {
                         Text(text = stringResource(MR.strings.action_cancel))
                     }
-                    TextButton(onClick = { onConfirm(pickerState.selectedDateMillis!!) }) {
+                    val selectedDate = pickerState.selectedDateMillis
+                    TextButton(
+                        onClick = { onConfirm(pickerState.selectedDateMillis!!) },
+                        enabled = !confirmOnlySelectableDate || selectedDate?.let(selectableDates::isSelectableDate) == true,
+                    ) {
                         Text(text = stringResource(MR.strings.action_ok))
                     }
                 }

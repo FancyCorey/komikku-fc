@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.runBlocking
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.extension
@@ -71,12 +70,8 @@ class DownloadManager(
     private val downloadPreferences: DownloadPreferences = Injekt.get(),
     // Gates DOWNLOAD_DELETED recording below
     private val sourcePreferences: SourcePreferences = Injekt.get(),
+    private val downloader: Downloader = Downloader(context, provider, cache),
 ) {
-
-    /**
-     * Downloader whose only task is to download chapters.
-     */
-    private val downloader = Downloader(context, provider, cache)
 
     val isRunning: Boolean
         get() = downloader.isRunning
@@ -90,7 +85,8 @@ class DownloadManager(
         get() = downloader.queueState
 
     // For use by DownloadService only
-    fun downloaderStart() = downloader.start()
+    internal suspend fun downloaderStart(isStopped: () -> Boolean, isNetworkUsable: () -> Boolean) =
+        downloader.startFromWorker(isStopped, isNetworkUsable)
     fun downloaderStop(reason: String? = null) = downloader.stop(reason)
 
     val isDownloaderRunning
@@ -99,15 +95,7 @@ class DownloadManager(
     /**
      * Tells the downloader to begin downloads.
      */
-    fun startDownloads() {
-        if (downloader.isRunning) return
-
-        if (DownloadJob.isRunning(context)) {
-            downloader.start()
-        } else {
-            DownloadJob.start(context)
-        }
-    }
+    fun startDownloads() = downloader.requestStart()
 
     /**
      * Tells the downloader to pause downloads.
@@ -135,17 +123,7 @@ class DownloadManager(
         return queueState.value.find { it.chapter.id == chapterId }
     }
 
-    fun startDownloadNow(chapterId: Long) {
-        val existingDownload = getQueuedDownloadOrNull(chapterId)
-        // If not in queue try to start a new download
-        val toAdd = existingDownload ?: runBlocking { Download.fromChapterId(chapterId) } ?: return
-        queueState.value.toMutableList().apply {
-            existingDownload?.let { remove(it) }
-            add(0, toAdd)
-            reorderQueue(this)
-        }
-        startDownloads()
-    }
+    fun startDownloadNow(chapterId: Long) = downloader.startDownloadNow(chapterId)
 
     /**
      * Reorders the download queue.
@@ -175,33 +153,10 @@ class DownloadManager(
      *
      * @param downloads the list of downloads to enqueue.
      */
-    fun addDownloadsToStartOfQueue(downloads: List<Download>) {
-        if (downloads.isEmpty()) return
-        queueState.value.toMutableList().apply {
-            addAll(0, downloads)
-            reorderQueue(this)
-        }
-        if (!DownloadJob.isRunning(context)) startDownloads()
-    }
+    fun addDownloadsToStartOfQueue(downloads: List<Download>) = downloader.prioritizeDownloads(downloads)
 
-    /**
-     * Builds the page list of a downloaded chapter.
-     *
-     * @param source the source of the chapter.
-     * @param manga the manga of the chapter.
-     * @param chapter the downloaded chapter.
-     * @return the list of pages from the chapter.
-     */
-    fun buildPageList(source: Source, manga: Manga, chapter: Chapter): List<Page> {
-        val chapterDir = provider.findChapterDir(
-            chapter.name,
-            chapter.scanlator,
-            chapter.url,
-            // SY -->
-            manga.ogTitle,
-            // SY <--
-            source,
-        )
+    /** Builds pages from the directory already resolved by the download provider. */
+    internal fun buildPagesFromDownload(chapterDir: UniFile?): List<Page> {
         val files = chapterDir?.listFiles().orEmpty()
             .filter { it.isFile && ImageUtil.isImage(it.name) { it.openInputStream() } }
 
@@ -230,9 +185,10 @@ class DownloadManager(
         chapterUrl: String,
         mangaTitle: String,
         sourceId: Long,
+        mangaId: Long,
         skipCache: Boolean = false,
     ): Boolean {
-        return cache.isChapterDownloaded(chapterName, chapterScanlator, chapterUrl, mangaTitle, sourceId, skipCache)
+        return cache.isChapterDownloaded(chapterName, chapterScanlator, chapterUrl, mangaTitle, sourceId, mangaId, skipCache)
     }
 
     /**
@@ -318,7 +274,7 @@ class DownloadManager(
 
             // Delete manga directory if empty
             if (mangaDir?.listFiles()?.isEmpty() == true) {
-                deleteManga(manga, source, removeQueued = false)
+                mangaDir.delete()
             }
         }
     }
@@ -338,7 +294,7 @@ class DownloadManager(
             if (removeQueued) {
                 downloader.removeFromQueue(manga)
             }
-            provider.findMangaDir(/* SY --> */ manga.ogTitle /* SY <-- */, source)?.delete()
+            provider.findMangaDirs(manga, source).toList().forEach { it.delete() }
             cache.removeManga(manga)
 
             // KMK -->
@@ -366,7 +322,7 @@ class DownloadManager(
             if (queueState.value.isEmpty()) {
                 downloader.stop()
             } else if (queueState.value.isNotEmpty()) {
-                downloader.start()
+                downloader.requestStart()
             }
         }
     }
@@ -396,10 +352,7 @@ class DownloadManager(
         var cleaned = 0
 
         if (removeNonFavorite && !manga.favorite) {
-            val mangaFolder = provider.getMangaDir(/* SY --> */ manga.ogTitle /* SY <-- */, source).getOrElse {
-                logcat(LogPriority.ERROR) { "Manga download folder lookup failed" }
-                return 0
-            }
+            val mangaFolder = provider.findMangaDir(manga, source) ?: return 0
             cleaned += 1 + mangaFolder.listFiles().orEmpty().size
             mangaFolder.delete()
             cache.removeManga(manga)
@@ -420,10 +373,7 @@ class DownloadManager(
         }
 
         if (cache.getDownloadCount(manga) == 0) {
-            val mangaFolder = provider.getMangaDir(/* SY --> */ manga.ogTitle /* SY <-- */, source).getOrElse {
-                logcat(LogPriority.ERROR) { "Manga download folder lookup failed" }
-                return cleaned
-            }
+            val mangaFolder = provider.findMangaDir(manga, source) ?: return cleaned
             if (!mangaFolder.listFiles().isNullOrEmpty()) {
                 mangaFolder.delete()
                 cache.removeManga(manga)
@@ -456,63 +406,10 @@ class DownloadManager(
         }
     }
 
-    /**
-     * Renames source download folder
-     *
-     * @param oldSource the old source.
-     * @param newSource the new source.
-     */
-    fun renameSource(oldSource: Source, newSource: Source) {
-        val oldFolder = provider.findSourceDir(oldSource) ?: return
-        val newName = provider.getSourceDirName(newSource)
+    internal suspend fun retainMangaDownloadFolder(manga: Manga, newTitle: String): Boolean =
+        provider.retainMangaFolder(manga, sourceManager.getOrStub(manga.source), newTitle)
 
-        if (oldFolder.name == newName) return
-
-        val capitalizationChanged = oldFolder.name.equals(newName, ignoreCase = true)
-        if (capitalizationChanged) {
-            val tempName = newName + Downloader.TMP_DIR_SUFFIX
-            if (!oldFolder.renameTo(tempName)) {
-                logcat(LogPriority.ERROR) { "Source download folder rename failed" }
-                return
-            }
-        }
-
-        if (!oldFolder.renameTo(newName)) {
-            logcat(LogPriority.ERROR) { "Source download folder rename failed" }
-        }
-    }
-
-    /**
-     * Renames manga download folder
-     *
-     * @param manga the manga
-     * @param newTitle the new manga title.
-     */
-    suspend fun renameManga(manga: Manga, newTitle: String) {
-        val source = sourceManager.getOrStub(manga.source)
-        val oldFolder = provider.findMangaDir(/* KMK --> */ manga.ogTitle /* KMK --> */, source) ?: return
-        val newName = provider.getMangaDirName(newTitle)
-
-        if (oldFolder.name == newName) return
-
-        // just to be safe, don't allow downloads for this manga while renaming it
-        downloader.removeFromQueue(manga)
-
-        val capitalizationChanged = oldFolder.name.equals(newName, ignoreCase = true)
-        if (capitalizationChanged) {
-            val tempName = newName + Downloader.TMP_DIR_SUFFIX
-            if (!oldFolder.renameTo(tempName)) {
-                logcat(LogPriority.ERROR) { "Manga download folder rename failed" }
-                return
-            }
-        }
-
-        if (oldFolder.renameTo(newName)) {
-            cache.renameManga(manga, oldFolder, newTitle)
-        } else {
-            logcat(LogPriority.ERROR) { "Manga download folder rename failed" }
-        }
-    }
+    fun hasMangaDownloadFolderClaim(source: Source, name: String): Boolean = provider.hasMangaFolderClaim(source, name)
 
     /**
      * Renames an already downloaded chapter
@@ -523,16 +420,9 @@ class DownloadManager(
      * @param newChapter the target chapter with the new name.
      */
     suspend fun renameChapter(source: Source, manga: Manga, oldChapter: Chapter, newChapter: Chapter) {
-        val oldNames = provider.getValidChapterDirNames(oldChapter.name, oldChapter.scanlator, oldChapter.url)
-        val mangaDir = provider.getMangaDir(/* SY --> */ manga.ogTitle /* SY <-- */, source).getOrElse {
-            logcat(LogPriority.ERROR) { "Manga download folder lookup failed during source sync" }
-            return
-        }
-
-        // Assume there's only 1 version of the chapter name formats present
-        val oldDownload = oldNames.asSequence()
-            .mapNotNull { mangaDir.findFile(it) }
-            .firstOrNull() ?: return
+        val oldDownload = provider.findOwnedChapterDir(oldChapter.name, oldChapter.scanlator, oldChapter.url, manga, source, allowSharedLegacy = false)
+            ?: return
+        val mangaDir = oldDownload.parentFile ?: return
 
         var newName = provider.getChapterDirName(newChapter.name, newChapter.scanlator, newChapter.url)
         if (oldDownload.isFile && oldDownload.extension == "cbz") {

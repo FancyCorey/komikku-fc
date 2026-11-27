@@ -1069,7 +1069,7 @@ class MangaScreenModel(
         try {
             if (currentManga == null || currentSource == null || currentSource is StubSource) return
 
-            val mangaDir = downloadProvider.findMangaDir(/* SY --> */ currentManga.ogTitle /* SY <-- */, currentSource) ?: return
+            val mangaDir = downloadProvider.findMangaDir(currentManga, currentSource) ?: return
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(mangaDir.uri, DocumentsContract.Document.MIME_TYPE_DIR)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -1235,6 +1235,7 @@ class MangaScreenModel(
                     manga.ogTitle,
                     // SY <--
                     manga.source,
+                    manga.id,
                 )
             }
             val downloadState = when {

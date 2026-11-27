@@ -194,7 +194,11 @@ class MigrateMangaUseCase(
                 // while a different existing owner is a real conflict and must not be merged.
                 // Keep the old source relationship and its progress so local history is never lost.
                 val localWorkId = localTrackerRepository.getWorkIdBySourceUrl(current.source, current.url)
-                if (localWorkId != null) {
+                if (localWorkId != null && (current.source == 0L || target.source == 0L)) {
+                    check(current.source == target.source && current.url == target.url) {
+                        "Local folder tracking cannot be shared with a different title"
+                    }
+                } else if (localWorkId != null) {
                     val targetLocalWorkId = localTrackerRepository.getWorkIdBySourceUrl(target.source, target.url)
                     if (targetLocalWorkId != null && targetLocalWorkId != localWorkId) {
                         error("Local tracker target source is already owned by another work")

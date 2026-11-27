@@ -43,22 +43,34 @@ class GroupTrackingLifecycle(
         var recovery = GroupUndoJournal.recoveryFor(entryId)
         var membershipRestored = recovery != null
         try {
-            if (recovery == null) {
-                val outcome = GroupTrackingMembershipCoordinator.withMembershipLock {
+            val terminal = GroupTrackingMembershipCoordinator.withMembershipLock {
+                if (recovery == null) {
                     if (entry.actionType == GroupJournalActionType.SET_PRIMARY) {
-                        service.restore(entryId)
-                    } else if (GroupUndoJournal.isSuperseded(entryId)) {
-                        GroupUndoOutcome(GroupUndoResult.CONFLICT, entry.actionType)
-                    } else {
-                        recovery = recoveryFor(entry)
-                        service.restore(entryId, recovery, separate = ::separate)
+                        return@withMembershipLock service.restore(entryId)
                     }
+                    if (GroupUndoJournal.isSuperseded(entryId)) {
+                        return@withMembershipLock GroupUndoOutcome(GroupUndoResult.CONFLICT, entry.actionType)
+                    }
+                    val next = recoveryFor(entry)
+                    val outcome = service.restore(entryId, next, separate = ::separate)
+                    if (outcome.result != GroupUndoResult.RESTORED) return@withMembershipLock outcome
+                    recovery = next
+                    membershipRestored = true
                 }
-                if (outcome.result != GroupUndoResult.RESTORED) return@withLock outcome
-                membershipRestored = true
+                // Backup capture must see the restored links and their local identity decisions together.
+                val pending = checkNotNull(recovery)
+                if (!isCurrentLocked(entry, pending)) return@withMembershipLock stop(entry)
+                if (!pending.confirmationsReversed) {
+                    confirmations.reverseForAction(entry.id, requireComplete = true)
+                    pending.confirmationsReversed = true
+                }
+                if (!pending.confirmationsRestored) {
+                    confirmations.restoreClearedBy(entry.id)
+                    pending.confirmationsRestored = true
+                }
+                null
             }
-            val pending = recovery ?: return@withLock GroupUndoOutcome(GroupUndoResult.RESTORED, entry.actionType)
-            finish(entry, pending, confirmations)
+            terminal ?: finishSharing(entry, checkNotNull(recovery))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -85,52 +97,34 @@ class GroupTrackingLifecycle(
         return GroupUndoRecovery(expectedMembers, expectedPrimaries)
     }
 
-    private suspend fun finish(
-        entry: GroupJournalEntry,
-        pending: GroupUndoRecovery,
-        confirmations: GroupJoinConfirmations,
-    ): GroupUndoOutcome {
-        suspend fun isCurrentLocked(): Boolean =
-            GroupUndoJournal.recoveryFor(entry.id) === pending &&
-                !GroupUndoJournal.isSuperseded(entry.id) &&
-                entry.previousLinks.all { (key, expected) ->
-                    links.awaitBySourceUrl(key.source, key.url)?.let(GroupLinkSnapshot::from) == expected
-                } &&
-                pending.members.all { (id, expected) ->
-                    links.awaitByGroupId(id).map(GroupLinkSnapshot::from).toSet() == expected
-                } &&
-                pending.primaries.all { (id, expected) ->
-                    primaries.awaitByGroupId(id)?.let(GroupPrimarySnapshot::from) == expected
-                }
-
-        fun stop(): GroupUndoOutcome {
-            GroupUndoJournal.removeById(entry.id)
-            return GroupUndoOutcome(GroupUndoResult.RECOVERY_CONFLICT, entry.actionType)
-        }
-
-        val current = GroupTrackingMembershipCoordinator.withMembershipLock {
-            if (!isCurrentLocked()) return@withMembershipLock false
-            if (!pending.confirmationsReversed) {
-                confirmations.reverseForAction(entry.id, requireComplete = true)
-                pending.confirmationsReversed = true
+    private suspend fun isCurrentLocked(entry: GroupJournalEntry, pending: GroupUndoRecovery): Boolean =
+        GroupUndoJournal.recoveryFor(entry.id) === pending &&
+            !GroupUndoJournal.isSuperseded(entry.id) &&
+            entry.previousLinks.all { (key, expected) ->
+                links.awaitBySourceUrl(key.source, key.url)?.let(GroupLinkSnapshot::from) == expected
+            } &&
+            pending.members.all { (id, expected) ->
+                links.awaitByGroupId(id).map(GroupLinkSnapshot::from).toSet() == expected
+            } &&
+            pending.primaries.all { (id, expected) ->
+                primaries.awaitByGroupId(id)?.let(GroupPrimarySnapshot::from) == expected
             }
-            if (!pending.confirmationsRestored) {
-                confirmations.restoreClearedBy(entry.id)
-                pending.confirmationsRestored = true
-            }
-            true
-        }
-        if (!current) return stop()
 
+    private fun stop(entry: GroupJournalEntry): GroupUndoOutcome {
+        GroupUndoJournal.removeById(entry.id)
+        return GroupUndoOutcome(GroupUndoResult.RECOVERY_CONFLICT, entry.actionType)
+    }
+
+    private suspend fun finishSharing(entry: GroupJournalEntry, pending: GroupUndoRecovery): GroupUndoOutcome {
         var complete = true
         for (groupId in entry.previousLinks.values.mapNotNull { it?.groupId }.distinct()) {
             val members = pending.members.getValue(groupId)
             if (members.size < 2) continue
             val progress = pending.sharing.getOrPut(groupId) { ConfirmedGroupJoinSynchronizer.JoinProgress() }
             val outcome = synchronizer.value.resumeUndo(groupId, members.map { it.source to it.url }, progress) {
-                isCurrentLocked()
+                isCurrentLocked(entry, pending)
             }
-            if (outcome.membershipChanged) return stop()
+            if (outcome.membershipChanged) return stop(entry)
             complete = complete && outcome.sharingComplete
         }
         if (!complete) return GroupUndoOutcome(GroupUndoResult.MEMBERSHIP_RESTORED, entry.actionType)

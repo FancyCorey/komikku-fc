@@ -3,6 +3,7 @@ package exh.ocr
 // KMK --> OCR v0.1.1 (updated from v0.1.0)
 
 data class OcrSearchResult(
+    val indexedPageId: Long,
     val mangaId: Long,
     val mangaTitle: String,
     val sourceId: Long,

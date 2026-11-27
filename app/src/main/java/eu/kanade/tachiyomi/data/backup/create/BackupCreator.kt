@@ -36,6 +36,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.backup.models.BackupTagAlias
 import eu.kanade.tachiyomi.data.backup.models.BackupTagTaste
+import exh.recs.matching.GroupTrackingMembershipCoordinator
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
 import okio.buffer
@@ -132,6 +133,7 @@ class BackupCreator(
             val backupManga =
                 backupMangas(getFavorites.await() + nonFavoriteManga /* SY --> */ + mergedManga /* SY <-- */, options)
 
+            val groupTracking = captureGroupTracking(options)
             val backup = Backup(
                 backupManga = backupManga,
                 backupCategories = backupCategories(options),
@@ -151,19 +153,19 @@ class BackupCreator(
                 backupTagAliases = backupTagAliases(options),
                 backupDisabledRecommendationSources = backupDisabledRecommendationSources(options),
                 // KMK --> v0.7.0: Phase 4
-                backupCrossSourceMangaLinks = backupCrossSourceMangaLinks(options),
+                backupCrossSourceMangaLinks = groupTracking.links,
                 // KMK <--
                 backupMangaSourceQualitySignals = backupMangaSourceQualitySignals(options),
                 // KMK --> v0.7.28: seen manga keys
                 backupSeenMangaKeys = backupSeenMangaKeys(options),
                 // KMK <--
                 // KMK --> v0.8.1-fix1: user-selected primary version per confirmed link group
-                backupCrossSourceGroupPrimaries = backupCrossSourceGroupPrimaries(options),
+                backupCrossSourceGroupPrimaries = groupTracking.primaries,
                 // KMK <--
-                backupCrossSourceIdentityDecisions = backupCrossSourceIdentityDecisions(options),
+                backupCrossSourceIdentityDecisions = groupTracking.decisions,
                 backupAlternateSourceBridges = backupAlternateSourceBridges(options),
                 backupAlternateSourceBridgeMappings = backupAlternateSourceBridgeMappings(options),
-                backupLocalTrackedWorks = backupLocalTrackedWorks(options),
+                backupLocalTrackedWorks = groupTracking.works,
                 backupSavedFocusModes = backupSavedFocusModes(options),
                 // KMK <--
             )
@@ -308,6 +310,30 @@ class BackupCreator(
         if (!options.tasteProfile) return emptyList()
         return tasteBackupCreator.backupAlternateSourceBridgeMappings()
     }
+
+    internal suspend fun captureGroupTracking(options: BackupOptions): GroupTrackingBackup {
+        if (!options.tasteProfile) {
+            return GroupTrackingBackup(works = backupLocalTrackedWorks(options))
+        }
+
+        // Group leave can split tracking and update group links in separate DB transactions
+        // under this lock. Capture both sides before letting another membership phase run.
+        return GroupTrackingMembershipCoordinator.withMembershipLock {
+            GroupTrackingBackup(
+                links = backupCrossSourceMangaLinks(options),
+                primaries = backupCrossSourceGroupPrimaries(options),
+                decisions = backupCrossSourceIdentityDecisions(options),
+                works = backupLocalTrackedWorks(options),
+            )
+        }
+    }
+
+    internal data class GroupTrackingBackup(
+        val links: List<BackupCrossSourceMangaLink> = emptyList(),
+        val primaries: List<BackupCrossSourceGroupPrimary> = emptyList(),
+        val decisions: List<BackupCrossSourceIdentityDecision> = emptyList(),
+        val works: List<BackupLocalTrackedWork> = emptyList(),
+    )
 
     suspend fun backupLocalTrackedWorks(options: BackupOptions): List<BackupLocalTrackedWork> {
         if (!options.localTracker) return emptyList()

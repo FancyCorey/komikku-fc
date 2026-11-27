@@ -41,7 +41,7 @@ object KmkRecsReleaseNotes {
 
         ##### New
 
-        - **Track locally finds your groups:** Track locally on a manga that is not in a group yet offers the groups it could join. The group with its name is already chosen, several groups with the name are listed without a choice made, close names come after, and a group holding a title you marked Not the same manga cannot be chosen. Add to group joins it and brings the group's local tracking, with Undo. When none of your groups has the name or a close one, the manga is tracked on its own straight away, and Track other versions still adds versions later.
+        - **Track locally finds your groups:** For a manga outside **Local** that is not in a group yet, **Track locally** offers the groups it could join. The group with its name is already chosen, several groups with the name are listed without a choice made, close names come after, and a group holding a title you marked Not the same manga cannot be chosen. Add to group joins it and brings the group's local tracking, with Undo. When none of your groups has the name or a close one, the manga is tracked on its own straight away, and Track other versions still adds versions later.
         - **Track locally for several manga:** Select manga in For You, the library or a rated list and choose Track locally in More. A list shows each manga with the group it will join, a menu to change it, and Track all.
         - **Download from one scanlator:** When a manga has chapters from several scanlators, its download menu has From one scanlator. Pick a scanlator, Unread or All, and optionally Use only this scanlator for this manga, which sets the scanlator filter. The dialog says what the button will do, and opens again after Use only so you can switch or show every scanlator again.
         - **One copy of each chapter:** Download next and Download unread, on the manga screen and in the library, take each chapter number once when a series has several scanlators: from the scanlator you read most recently, skipping numbers already read, downloaded or queued in any of them. Turn it off under Settings, Downloads, Download one copy of each chapter.
@@ -69,13 +69,20 @@ object KmkRecsReleaseNotes {
 
         ##### Fix
 
+        - **Local folders.** Open **Trackers** on a manga from **Local** and tap **Track locally** to keep that folder's reading status and chapter progress separate. Include **Local tracking** in a file backup to save it.
         - **Local tracking numbers:** Paste a score or chapter number using a period or your decimal separator. Invalid entries stay visible so you can correct them before saving.
+        - **Local tracking dates:** The tracker sheet and Details show the same dates. You can set the start and finish to the same day.
         - **AniList:** Removing an older tracking link from your AniList now uses the list entry found for that manga. If a tracker cannot confirm removal, the app tells you to check your list there.
         - **Reading schedule:** Undo in Action History restores whether the schedule was enabled, its mode, and its time windows together.
         - **OCR Search Downloads:** Indexing reports unreadable chapters separately from failed pages. Search results check that the saved page is still available on your device before opening it.
+        - **Local archives.** Fixed a buffering error that could mix up part of a page image. Editing Local manga details keeps the other ComicInfo fields and preserves encryption on the metadata archive.
+        - **Crash logs.** Sharing from Advanced settings or the crash screen asks before collecting diagnostic information.
+        - **Selected extension export.** The app reports how many extensions were saved and tells you if any were skipped. It warns if an export file may be incomplete.
         - **Rated lists:** Empty and error messages have room beside the settings shortcut.
         - **Update message:** The dialog names the version you installed and links to What's new.
         - **Saved groups:** If Track other versions finds your selection spans saved groups, deselect versions or choose Merge into group in Manage linked manga versions. Rated lists keep separate same-name groups apart. Restoring an older membership keeps a newer group choice for that version.
+        - **Local tracking backups:** Each tracker’s sources and chapter progress are saved together, even if you change a group during backup.
+        - **Best Version:** Copy and Migrate show what can change for a manga already in your library. Empty notes on the original manga leave the destination’s notes in place.
         - **Suggestions on a manga page:** Fixed missing related titles for sources that have an enhanced version in Komikku.
         - **Extension updates from the right store:** From Komikku: an update is matched to an installed extension by package name and signing key, so another store can supply a matching update. An update signed by a different key is refused with a message, update rows name the store the update comes from, and a repo that now points to a store signed by another key is reported instead of silently replacing it.
         - **Global search:** From Komikku and Mihon: sources no longer stay loading forever, search no longer leaks threads, and two searches finishing at once no longer lose a result.

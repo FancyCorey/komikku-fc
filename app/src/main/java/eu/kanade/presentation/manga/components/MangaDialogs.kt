@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +46,9 @@ import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.track.model.LocalTrackingActionPolicy
 import eu.kanade.presentation.track.TrackDateSelector
 import eu.kanade.presentation.track.formatLocalChapterNumber
+import eu.kanade.presentation.track.localTrackingDateAfterSelection
+import eu.kanade.presentation.track.toLocalTrackingDate
+import eu.kanade.presentation.track.toTrackingPickerMillis
 import kotlinx.collections.immutable.toImmutableList
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.domain.manga.interactor.FetchInterval
@@ -61,6 +65,8 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import java.text.DecimalFormatSymbols
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -78,7 +84,8 @@ data class LocalTrackingVersion(
 
 @Composable
 fun LocalTrackingVersionsDialog(
-    versions: List<LocalTrackingVersion>,
+    versions: List<LocalTrackingVersion>?,
+    workTitle: String?,
     onVersionClick: (Long) -> Unit,
     onProgressSharingChange: (LocalTrackingVersion, Boolean) -> Unit,
     onDismissRequest: () -> Unit,
@@ -93,12 +100,19 @@ fun LocalTrackingVersionsDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                versions.forEach { version ->
-                    LocalTrackingVersionCard(
-                        version = version,
-                        onClick = { version.mangaId?.let(onVersionClick) },
-                        onProgressSharingChange = { enabled -> onProgressSharingChange(version, enabled) },
-                    )
+                if (workTitle != null) {
+                    Text(stringResource(KMR.strings.local_tracking_work_title, workTitle))
+                }
+                when {
+                    versions == null -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                    versions.isEmpty() -> Text(stringResource(KMR.strings.local_tracking_no_confirmed_versions))
+                    else -> versions.forEach { version ->
+                        LocalTrackingVersionCard(
+                            version = version,
+                            onClick = { version.mangaId?.let(onVersionClick) },
+                            onProgressSharingChange = { enabled -> onProgressSharingChange(version, enabled) },
+                        )
+                    }
                 }
             }
         },
@@ -172,11 +186,13 @@ private fun LocalTrackingVersionCard(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            LabeledCheckbox(
-                label = stringResource(KMR.strings.local_tracking_share_progress_with_version),
-                checked = version.sharesReadingProgress,
-                onCheckedChange = onProgressSharingChange,
-            )
+            if (version.source != 0L) {
+                LabeledCheckbox(
+                    label = stringResource(KMR.strings.local_tracking_share_progress_with_version),
+                    checked = version.sharesReadingProgress,
+                    onCheckedChange = onProgressSharingChange,
+                )
+            }
         }
     }
 }
@@ -356,6 +372,7 @@ fun LocalTrackDetailsDialog(
     var finishDate by rememberSaveable { mutableStateOf(work.finishDate) }
     var dateField by remember { mutableStateOf<LocalDateField?>(null) }
     var validationMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    val dateZone = ZoneId.systemDefault()
     val scoreError = stringResource(KMR.strings.local_tracking_score_error)
     val decimalSeparator = localTrackingDecimalSeparator()
     fun save() {
@@ -369,6 +386,13 @@ fun LocalTrackDetailsDialog(
     }
     if (dateField != null) {
         val field = dateField!!
+        val isStart = field == LocalDateField.START
+        val currentDate = if (isStart) startDate else finishDate
+        val otherDate = if (isStart) finishDate else startDate
+        val otherDay = otherDate?.toLocalTrackingDate(dateZone)
+        val today = LocalDate.now(dateZone)
+        fun storedSelection(pickerMillis: Long): Long =
+            localTrackingDateAfterSelection(currentDate, pickerMillis, otherDate, isStart, dateZone)
         TrackDateSelector(
             title = stringResource(
                 when (field) {
@@ -376,26 +400,25 @@ fun LocalTrackDetailsDialog(
                     LocalDateField.FINISH -> MR.strings.track_finished_reading_date
                 },
             ),
-            initialSelectedDateMillis = when (field) {
-                LocalDateField.START -> startDate
-                LocalDateField.FINISH -> finishDate
-            } ?: System.currentTimeMillis(),
+            initialSelectedDateMillis = (currentDate?.toLocalTrackingDate(dateZone) ?: otherDay ?: today).toTrackingPickerMillis(),
             selectableDates = object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long): Boolean {
                     val date = Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate()
-                    if (date > java.time.LocalDate.now(ZoneOffset.UTC)) return false
-                    return when (field) {
-                        LocalDateField.START -> finishDate == null || date <= Instant.ofEpochMilli(finishDate!!).atZone(ZoneOffset.UTC).toLocalDate()
-                        LocalDateField.FINISH -> startDate == null || date >= Instant.ofEpochMilli(startDate!!).atZone(ZoneOffset.UTC).toLocalDate()
-                    }
+                    if (date > today) return false
+                    if (otherDate == null || otherDay == null) return true
+                    val candidate = storedSelection(utcTimeMillis)
+                    if (candidate == currentDate) return true
+                    // Backup restore also requires the raw start value to be at or before the finish value.
+                    return if (isStart) date <= otherDay && candidate <= otherDate else date >= otherDay && candidate >= otherDate
                 }
 
-                override fun isSelectableYear(year: Int): Boolean = year <= java.time.LocalDate.now(ZoneOffset.UTC).year
+                override fun isSelectableYear(year: Int): Boolean = year <= today.year
             },
             onConfirm = { millis ->
+                val selectedDate = storedSelection(millis)
                 when (field) {
-                    LocalDateField.START -> startDate = millis
-                    LocalDateField.FINISH -> finishDate = millis
+                    LocalDateField.START -> startDate = selectedDate
+                    LocalDateField.FINISH -> finishDate = selectedDate
                 }
                 dateField = null
             },
@@ -407,6 +430,7 @@ fun LocalTrackDetailsDialog(
                 dateField = null
             },
             onDismissRequest = { dateField = null },
+            confirmOnlySelectableDate = true,
         )
     } else {
         AlertDialog(
@@ -424,8 +448,8 @@ fun LocalTrackDetailsDialog(
                     )
                     Text(
                         text = listOfNotNull(
-                            startDate?.let { dateFormat.format(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) },
-                            finishDate?.let { dateFormat.format(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) },
+                            startDate?.let { dateFormat.format(it.toLocalTrackingDate(dateZone)) },
+                            finishDate?.let { dateFormat.format(it.toLocalTrackingDate(dateZone)) },
                         ).joinToString(" • ").ifBlank { stringResource(KMR.strings.local_tracking_dates_pending) },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

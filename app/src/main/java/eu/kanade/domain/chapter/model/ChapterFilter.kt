@@ -41,6 +41,7 @@ fun List<Chapter>.applyFilters(
                     manga.ogTitle,
                     // SY <--
                     manga.source,
+                    manga.id,
                 )
                 downloaded || isLocalManga
             }

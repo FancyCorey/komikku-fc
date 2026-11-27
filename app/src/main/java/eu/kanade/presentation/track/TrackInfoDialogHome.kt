@@ -93,8 +93,10 @@ fun TrackInfoDialogHome(
     onLocalChapterClick: () -> Unit = {},
     onLocalReconcileClick: () -> Unit = {},
     onLocalOtherVersionsClick: () -> Unit = {},
+    showLocalOtherVersions: Boolean = true,
     onLocalSettingsClick: () -> Unit = {},
     localDateFormat: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE,
+    localTitle: String? = null,
 ) {
     Column(
         modifier = Modifier
@@ -109,13 +111,14 @@ fun TrackInfoDialogHome(
             when (entry) {
                 is TrackerEntry.Local -> LocalTrackerInfoItem(
                     work = entry.work,
+                    title = localTitle,
                     dateFormat = localDateFormat,
                     onClick = onLocalClick,
                     onTitleClick = onLocalTitleClick,
                     onDetailsClick = onLocalDetailsClick,
                     onChapterClick = onLocalChapterClick,
                     onReconcileClick = onLocalReconcileClick,
-                    onOtherVersionsClick = onLocalOtherVersionsClick,
+                    onOtherVersionsClick = onLocalOtherVersionsClick.takeIf { showLocalOtherVersions },
                     onSettingsClick = onLocalSettingsClick,
                 )
                 is TrackerEntry.External -> ExternalTrackerRow(
@@ -209,13 +212,14 @@ private fun ExternalTrackerRow(
 @Composable
 private fun LocalTrackerInfoItem(
     work: LocalTrackedWork?,
+    title: String?,
     dateFormat: DateTimeFormatter,
     onClick: () -> Unit,
     onTitleClick: () -> Unit,
     onDetailsClick: () -> Unit,
     onChapterClick: () -> Unit,
     onReconcileClick: () -> Unit,
-    onOtherVersionsClick: () -> Unit,
+    onOtherVersionsClick: (() -> Unit)?,
     onSettingsClick: () -> Unit,
 ) {
     if (work == null) {
@@ -249,7 +253,10 @@ private fun LocalTrackerInfoItem(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
-                    .clickable(onClick = onTitleClick)
+                    .clickable(
+                        onClickLabel = stringResource(KMR.strings.local_tracking_view_versions),
+                        onClick = onTitleClick,
+                    )
                     .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -261,7 +268,7 @@ private fun LocalTrackerInfoItem(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    text = work.title,
+                    text = title ?: work.title,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -275,9 +282,9 @@ private fun LocalTrackerInfoItem(
             onChaptersClick = onChapterClick,
             score = work.score?.toString(),
             onScoreClick = onDetailsClick,
-            startDate = work.startDate?.let { dateFormat.format(it.toLocalDate()) },
+            startDate = work.startDate?.let { dateFormat.format(it.toLocalTrackingDate()) },
             onStartDateClick = onDetailsClick,
-            endDate = work.finishDate?.let { dateFormat.format(it.toLocalDate()) },
+            endDate = work.finishDate?.let { dateFormat.format(it.toLocalTrackingDate()) },
             onEndDateClick = onDetailsClick,
             showScore = true,
             showDates = true,
@@ -288,11 +295,13 @@ private fun LocalTrackerInfoItem(
         ) {
             Text(stringResource(KMR.strings.local_tracking_reconcile))
         }
-        TextButton(
-            onClick = onOtherVersionsClick,
-            modifier = Modifier.align(Alignment.End),
-        ) {
-            Text(stringResource(KMR.strings.local_tracking_other_versions))
+        if (onOtherVersionsClick != null) {
+            TextButton(
+                onClick = onOtherVersionsClick,
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text(stringResource(KMR.strings.local_tracking_other_versions))
+            }
         }
     }
 }

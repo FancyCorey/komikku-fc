@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.ui.reader.loader
 import android.app.Application
 import android.net.Uri
 import com.hippo.unifile.UniFile
-import eu.kanade.tachiyomi.data.database.models.toDomainChapter
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
@@ -34,19 +33,17 @@ internal class DownloadPageLoader(
 
     override suspend fun getPages(): List<ReaderPage> {
         val dbChapter = chapter.chapter
-        val chapterPath = downloadProvider.findChapterDir(
+        val chapterPath = downloadProvider.findOwnedChapterDir(
             dbChapter.name,
             dbChapter.scanlator,
             dbChapter.url,
-            // SY -->
-            manga.ogTitle,
-            // SY <--
+            manga,
             source,
-        )
-        return if (chapterPath?.isFile == true) {
+        ) ?: throw java.io.FileNotFoundException()
+        return if (chapterPath.isFile) {
             getPagesFromArchive(chapterPath)
         } else {
-            getPagesFromDirectory()
+            getPagesFromDirectory(chapterPath)
         }
     }
 
@@ -64,8 +61,8 @@ internal class DownloadPageLoader(
         return loader.getPages()
     }
 
-    private fun getPagesFromDirectory(): List<ReaderPage> {
-        val pages = downloadManager.buildPageList(source, manga, chapter.chapter.toDomainChapter()!!)
+    private fun getPagesFromDirectory(chapterPath: UniFile): List<ReaderPage> {
+        val pages = downloadManager.buildPagesFromDownload(chapterPath)
         return pages.map { page ->
             ReaderPage(page.index, page.url, page.imageUrl) {
                 context.contentResolver.openInputStream(page.uri ?: Uri.EMPTY)!!

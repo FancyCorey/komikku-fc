@@ -95,9 +95,11 @@ import exh.recs.matching.CrossExtensionMatchScreen
 import exh.recs.matching.GroupTrackingMembershipCoordinator
 import exh.source.MERGED_SOURCE_ID
 import exh.source.getMainSource
+import exh.util.EvaluationModeFormatter
 import exh.util.TrackWriteField
 import exh.util.recordSuccessfulTrackWrite
 import exh.util.recordSuccessfulTrackerBinding
+import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -138,6 +140,7 @@ import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.material.AlertDialogContent
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.source.local.LocalSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
@@ -198,6 +201,22 @@ data class TrackInfoDialogHomeScreen(
 
         val dateFormat = remember { UiPreferences.dateFormat(Injekt.get<UiPreferences>().dateFormat().get()) }
         val state by screenModel.state.collectAsState()
+
+        val localTitle = state.localTitle
+        val localRowTitle = when {
+            localTitle == null -> null
+            localTitle.sharedVersions > 1 -> stringResource(
+                KMR.strings.local_tracking_shared_work_title,
+                localTitle.title,
+                localTitle.sharedVersions,
+            )
+            localTitle.sourceName != null -> stringResource(
+                KMR.strings.local_tracking_source_title,
+                localTitle.title,
+                if (rememberEvaluationModeEnabled()) EvaluationModeFormatter.sourceLabel(sourceId) else localTitle.sourceName,
+            )
+            else -> localTitle.title
+        }
 
         // SY -->
         Column(modifier = Modifier.animateContentSize()) {
@@ -302,6 +321,7 @@ data class TrackInfoDialogHomeScreen(
                     onLocalDetailsClick = screenModel::openLocalDetailsDialog,
                     onLocalChapterClick = screenModel::openLocalChapterDialog,
                     onLocalReconcileClick = screenModel::openLocalReconciliationDialog,
+                    showLocalOtherVersions = sourceId != LocalSource.ID,
                     onLocalOtherVersionsClick = {
                         state.localWork?.status?.let { status ->
                             (navigator.parent ?: navigator).push(
@@ -316,6 +336,7 @@ data class TrackInfoDialogHomeScreen(
                         navigator.push(SettingsScreen(SettingsScreen.Destination.Tracking))
                     },
                     localDateFormat = dateFormat,
+                    localTitle = localRowTitle,
                 )
             }
         }
@@ -377,6 +398,7 @@ data class TrackInfoDialogHomeScreen(
         if (state.showLocalVersionsDialog) {
             LocalTrackingVersionsDialog(
                 versions = state.localVersions,
+                workTitle = localTitle?.alternateWorkTitle,
                 onVersionClick = { versionId ->
                     screenModel.dismissLocalVersionsDialog()
                     // KMK v0.8.24: open the version as a normal page in the app's navigator. Pushed into this sheet's own
@@ -472,10 +494,13 @@ data class TrackInfoDialogHomeScreen(
                     localTrackerRepository.observeWorkIdBySourceUrl(manga.source, manga.url),
                     localTrackerRepository.getAllWorksAsFlow(),
                 ) { workId, works ->
-                    resolveLocalWork(manga, works, workId)
+                    val work = resolveLocalWork(manga, works, workId)
+                    work to work?.let { resolveLocalTitle(manga, it) }
                 }
                     .distinctUntilChanged()
-                    .collectLatest { work -> mutableState.update { it.copy(localWork = work) } }
+                    .collectLatest { (work, title) ->
+                        mutableState.update { it.copy(localWork = work, localTitle = title) }
+                    }
             }
             // KMK <--
         }
@@ -488,9 +513,10 @@ data class TrackInfoDialogHomeScreen(
         ): LocalTrackedWork? {
             val exactWork = (exactWorkId ?: localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url))
                 ?.let { id -> works?.firstOrNull { it.id == id } ?: localTrackerRepository.getWork(id) }
-            if (exactWork != null) return exactWork
+            if (exactWork != null || manga.source == LocalSource.ID) return exactWork
             if (!sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) return null
             val candidateIds = confirmedMangaGroupTargets.await(manga)
+                .filterNot { it.source == LocalSource.ID }
                 .mapNotNull { target -> localTrackerRepository.getWorkIdBySourceUrl(target.source, target.url) }
                 .distinct()
             return candidateIds
@@ -501,7 +527,22 @@ data class TrackInfoDialogHomeScreen(
         private suspend fun refreshLocalTrackedWork() {
             val manga = getMangaById.await(mangaId) ?: return
             val work = resolveLocalWork(manga)
-            mutableState.update { it.copy(localWork = work) }
+            val title = work?.let { resolveLocalTitle(manga, it) }
+            mutableState.update { it.copy(localWork = work, localTitle = title) }
+        }
+
+        private suspend fun resolveLocalTitle(manga: Manga, work: LocalTrackedWork): LocalTrackingTitle {
+            val sources = try {
+                localTrackerRepository.getSources(work.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN) { "Local tracking title scope load failed: ${e.message}" }
+                return LocalTrackingTitle(work.title)
+            }
+            return localTrackingTitle(work.title, manga.title, manga.source, manga.url, sources) {
+                sourceManager.getOrStub(manga.source).name
+            }
         }
 
         fun openLocalStatusDialog() {
@@ -734,12 +775,11 @@ data class TrackInfoDialogHomeScreen(
 
         fun openLocalVersions() {
             val work = state.value.localWork ?: return
-            mutableState.update { it.copy(showLocalVersionsDialog = true, localVersions = emptyList()) }
+            mutableState.update { it.copy(showLocalVersionsDialog = true, localVersions = null) }
             screenModelScope.launch {
                 try {
                     val versions = localTrackerRepository.getSources(work.id)
-                        .filter { it.confirmation == LocalTrackedWorkSourceConfirmation.USER_CONFIRMED }
-                        .distinctBy { it.source to it.url }
+                        .confirmedTrackingSources()
                         .map { source ->
                             val manga = getMangaById.await(source.url, source.source)
                             LocalTrackingVersion(
@@ -763,7 +803,7 @@ data class TrackInfoDialogHomeScreen(
                 } catch (e: Exception) {
                     logcat(LogPriority.WARN) { "Local tracking versions load failed: ${e.message}" }
                     if (state.value.localWork?.id == work.id && state.value.showLocalVersionsDialog) {
-                        mutableState.update { it.copy(localVersions = emptyList(), showLocalVersionsDialog = false) }
+                        mutableState.update { it.copy(localVersions = null, showLocalVersionsDialog = false) }
                     }
                 }
             }
@@ -785,7 +825,7 @@ data class TrackInfoDialogHomeScreen(
                 )
                 mutableState.update { current ->
                     current.copy(
-                        localVersions = current.localVersions.map { item ->
+                        localVersions = current.localVersions?.map { item ->
                             if (item.source == version.source && item.url == version.url) {
                                 item.copy(sharesReadingProgress = enabled)
                             } else {
@@ -1279,6 +1319,7 @@ data class TrackInfoDialogHomeScreen(
             // SY <--
             // KMK v0.8.21-fix2 -->
             val localWork: LocalTrackedWork? = null,
+            val localTitle: LocalTrackingTitle? = null,
             val showLocalStatusDialog: Boolean = false,
             // KMK v0.9.0: Track locally with your groups
             val groupPicker: exh.recs.links.GroupMatches? = null,
@@ -1290,7 +1331,7 @@ data class TrackInfoDialogHomeScreen(
             val showLocalDetailsDialog: Boolean = false,
             val showLocalChapterDialog: Boolean = false,
             val showLocalVersionsDialog: Boolean = false,
-            val localVersions: List<LocalTrackingVersion> = emptyList(),
+            val localVersions: List<LocalTrackingVersion>? = null,
             val showLocalReconciliationDialog: Boolean = false,
             val isLocalTrackingActionInProgress: Boolean = false,
             val pendingExternalWrites: Map<Long, Set<TrackWriteField>> = emptyMap(),

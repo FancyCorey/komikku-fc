@@ -6,8 +6,10 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.loader.PageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.interactor.GetManga
@@ -73,6 +75,23 @@ internal class OcrResultPageValidator(
         val manga = getManga(mangaId) ?: throw OcrPageUnavailableException()
         val chapter = getChapter(target.chapterId) ?: throw OcrPageUnavailableException()
         checkedPages(manga, chapter, target, maxPages = target.pageIndex + 1)
+    }
+
+    /**
+     * Refresh only the requested hit when a filter initially excludes it. A fresh process has no
+     * shared-download proof yet. Reapply the same filters after validation.
+     */
+    suspend fun filteredReaderChapters(
+        mangaId: Long,
+        target: OcrReaderTarget,
+        loadFiltered: suspend () -> List<Chapter>,
+    ): List<Chapter> {
+        val initial = loadFiltered()
+        if (initial.any { it.id == target.chapterId }) return initial
+        withContext(Dispatchers.IO) { validate(mangaId, target) }
+        return loadFiltered().also { chapters ->
+            if (chapters.none { it.id == target.chapterId }) throw OcrPageUnavailableException()
+        }
     }
 
     fun pageLoader(manga: Manga, chapter: Chapter, target: OcrReaderTarget): PageLoader =

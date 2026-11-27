@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import com.hippo.unifile.UniFile
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.chapter.interactor.SyncChaptersWithSource
 import eu.kanade.domain.manga.interactor.SetMangaViewerFlags
@@ -179,7 +180,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             val later = next.copy(id = next.id + 100, url = "/chapter/3", name = "Chapter 3", chapterNumber = 3.0)
             coEvery { current.getNextChapters.await(MANGA_ID, next.id) } returns listOf(later)
             every {
-                current.downloadManager.isChapterDownloaded(next.name, next.scanlator, next.url, current.originManga.ogTitle, ORIGIN_SOURCE_ID)
+                current.downloadManager.isChapterDownloaded(next.name, next.scanlator, next.url, current.originManga.ogTitle, ORIGIN_SOURCE_ID, current.originManga.id)
             } returns true
             every {
                 current.downloadManager.isChapterDownloaded(
@@ -188,15 +189,16 @@ class ReaderViewModelAlternateSourceGenerationTest {
                     first.url,
                     current.originManga.ogTitle,
                     ORIGIN_SOURCE_ID,
+                    current.originManga.id,
                     skipCache = true,
                 )
             } returns true
+            val directory = mockk<UniFile> { every { isFile } returns false }
+            coEvery {
+                current.downloadProvider.findOwnedChapterDir(first.name, first.scanlator, first.url, current.originManga, current.originSource)
+            } returns directory
             every {
-                current.downloadManager.buildPageList(
-                    current.originSource,
-                    current.originManga,
-                    match { it.id == first.id && it.mangaId == MANGA_ID },
-                )
+                current.downloadManager.buildPagesFromDownload(directory)
             } answers { List(4) { index -> Page(index, url = "page://$index") } }
 
             suspend fun selectMiddlePage(): ReaderPage {
@@ -1682,11 +1684,12 @@ class ReaderViewModelAlternateSourceGenerationTest {
         downloadPreferences.autoDownloadWhileReading().set(downloadAhead)
         val incognitoState = mockk<GetIncognitoState>().also { every { it.await(any()) } returns incognito }
 
+        val downloadProvider = mockk<DownloadProvider>(relaxed = true)
         val viewModel = ReaderViewModel(
             savedState = savedState,
             sourceManager = sourceManager,
             downloadManager = downloadManager,
-            downloadProvider = mockk<DownloadProvider>(relaxed = true),
+            downloadProvider = downloadProvider,
             tempFileManager = tempFileManager,
             imageSaver = mockk<ImageSaver>(relaxed = true),
             readerPreferences = readerPreferences,
@@ -1740,9 +1743,10 @@ class ReaderViewModelAlternateSourceGenerationTest {
             preferenceStore,
             readerPreferences,
             upsertHistory,
-            downloadManager,
-            tempFileManager,
-            getNextChapters,
+            downloadManager = downloadManager,
+            downloadProvider = downloadProvider,
+            tempFileManager = tempFileManager,
+            getNextChapters = getNextChapters,
         )
     }
 
@@ -1779,6 +1783,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
         val readerPreferences: ReaderPreferences,
         val upsertHistory: UpsertHistory,
         val downloadManager: DownloadManager,
+        val downloadProvider: DownloadProvider,
         val tempFileManager: UniFileTempFileManager,
         val getNextChapters: GetNextChapters,
     )

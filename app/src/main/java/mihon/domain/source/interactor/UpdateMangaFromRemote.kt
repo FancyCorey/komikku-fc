@@ -167,12 +167,10 @@ class UpdateMangaFromRemote(
         }
 
         // if the manga isn't a favorite (or 'update titles' preference is enabled), set its title from source and update in db
-        val title =
-            if (remoteTitle.isNotEmpty() && (!localManga.favorite || libraryPreferences.updateMangaTitles().get())) {
-                remoteTitle
-            } else {
-                null
-            }
+        val title = remoteTitle.takeIf {
+            it.isNotEmpty() && (!localManga.favorite || libraryPreferences.updateMangaTitles().get()) &&
+                (it == localManga.ogTitle || downloadManager.retainMangaDownloadFolder(localManga, it))
+        }
 
         val coverLastModified = when {
             // Never refresh covers if the url is empty to avoid "losing" existing covers
@@ -211,9 +209,6 @@ class UpdateMangaFromRemote(
                 memo = remoteManga.memo,
             ),
         )
-        if (success && title != null) {
-            downloadManager.renameManga(localManga, title)
-        }
         return success
     }
 }

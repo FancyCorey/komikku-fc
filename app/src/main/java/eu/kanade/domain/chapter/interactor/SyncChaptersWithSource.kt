@@ -126,6 +126,7 @@ class SyncChaptersWithSource(
                             manga.ogTitle,
                             // SY <--
                             manga.source,
+                            manga.id,
                         )
 
                     if (shouldRenameChapter) {
