@@ -24,6 +24,8 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.AlternateSourceBridgeBa
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CrossSourceGroupPrimaryRestorePolicy
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CrossSourceIdentityBackupPolicy
 import eu.kanade.tachiyomi.data.sync.SyncBackupPolicy
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
@@ -64,6 +66,7 @@ abstract class SyncService(
         val upload = SyncBackupPolicy.withRemoteSections(ordinary, previous, taste, tasteProfile)
         // A run started with consent may have spent time waiting for the remote read.
         check(!tasteProfile || syncPreferences.tasteProfileSyncEnabled().get()) { "Taste profile sync was turned off" }
+        currentCoroutineContext().ensureActive()
         push(syncData.copy(backup = upload), remote?.revision)
         return SyncResult(upload, mergeOrdinary)
     }
@@ -200,7 +203,7 @@ abstract class SyncService(
         }
 
         fun mangaCompositeKey(manga: BackupManga): String {
-            return "${manga.source}|${manga.url}|${manga.title.lowercase().trim()}|${manga.author?.lowercase()?.trim()}"
+            return "${manga.source}|${manga.url}"
         }
 
         // Create maps using composite keys
@@ -239,7 +242,7 @@ abstract class SyncService(
                 }
                 local != null && remote != null -> {
                     // Compare versions to decide which manga to keep
-                    if (local.version >= remote.version) {
+                    val merged = if (local.version >= remote.version) {
                         logcat(LogPriority.DEBUG, logTag) { "Keeping local manga version with merged chapters" }
                         local.chapters = mergeChapters(local.chapters, remote.chapters)
                         updateCategories(local, localCategoriesMapByOrder)
@@ -250,6 +253,27 @@ abstract class SyncService(
                         updateCategories(remote, remoteCategoriesMapByOrder)
                         remote
                     }
+                    // KMK -->
+                    // A library update bumps the version of an entry without touching its library state, so the
+                    // version alone can undo an add or a removal made later on the other device. Take the
+                    // library state from the side that changed it last.
+                    val (other, otherCategoriesMap) = if (merged === local) {
+                        remote to remoteCategoriesMapByOrder
+                    } else {
+                        local to localCategoriesMapByOrder
+                    }
+                    if ((other.favoriteModifiedAt ?: 0L) > (merged.favoriteModifiedAt ?: 0L)) {
+                        logcat(LogPriority.DEBUG, logTag) {
+                            "Taking the library state from the side that changed it last"
+                        }
+                        merged.favorite = other.favorite
+                        merged.favoriteModifiedAt = other.favoriteModifiedAt
+                        merged.dateAdded = other.dateAdded
+                        updateCategories(other, otherCategoriesMap)
+                        merged.categories = other.categories
+                    }
+                    merged
+                    // KMK <--
                 }
                 else -> null // No manga found for key
             }
@@ -290,7 +314,7 @@ abstract class SyncService(
         val logTag = "MergeChapters"
 
         fun chapterCompositeKey(chapter: BackupChapter): String {
-            return "${chapter.url}|${chapter.name}|${chapter.chapterNumber}"
+            return chapter.url
         }
 
         val localChapterMap = localChapters.associateBy { chapterCompositeKey(it) }

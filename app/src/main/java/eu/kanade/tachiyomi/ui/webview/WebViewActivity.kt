@@ -21,9 +21,10 @@ import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toShareIntent
+import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.service.SourceManager
@@ -60,8 +61,8 @@ class WebViewActivity : BaseActivity() {
             return
         }
 
-        val url = intent.extras?.getString(URL_KEY) ?: return
-        if (!isAllowedWebUrl(url)) {
+        val url = intent.getStringExtra(URL_KEY)
+        if (url == null || !isAllowedWebUrl(url)) {
             finish()
             return
         }
@@ -72,11 +73,8 @@ class WebViewActivity : BaseActivity() {
         // LinkageError a broken extension's lazy client-builder can throw. Route through
         // safeHeadersOrNull() instead.
         var headers = emptyMap<String, String>()
-        (sourceManager.get(intent.extras!!.getLong(SOURCE_KEY)) as? HttpSource)?.let { source ->
-            headers = source.safeHeadersOrNull()
-                ?.toMultimap()
-                ?.mapValues { it.value.getOrNull(0) ?: "" }
-                .orEmpty()
+        (sourceManager.get(intent.getLongExtra(SOURCE_KEY, 0L)) as? HttpSource)?.let { source ->
+            headers = source.safeHeadersOrNull()?.toWebViewHeaders().orEmpty()
         }
 
         setComposeContent {
@@ -85,6 +83,7 @@ class WebViewActivity : BaseActivity() {
                 initialTitle = intent.extras?.getString(TITLE_KEY),
                 url = url,
                 headers = headers,
+                defaultUserAgentProvider = network::defaultUserAgentProvider,
                 onUrlChange = { assistUrl = it },
                 onShare = this::shareWebpage,
                 onOpenInBrowser = this::openInBrowser,
@@ -139,7 +138,8 @@ class WebViewActivity : BaseActivity() {
     }
 
     private fun clearCookies(url: String) {
-        val cleared = network.cookieJar.remove(url.toHttpUrl())
+        val webUrl = url.toHttpUrlOrNull() ?: return
+        val cleared = network.cookieJar.remove(webUrl)
         logcat { "Cleared $cleared WebView cookies" }
     }
 

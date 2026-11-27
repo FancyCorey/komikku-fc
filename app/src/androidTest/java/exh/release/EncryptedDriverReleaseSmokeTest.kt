@@ -13,6 +13,7 @@ import com.eygraber.sqldelight.androidx.driver.FileProvider
 import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.data.Database
@@ -29,9 +30,10 @@ class EncryptedDriverReleaseSmokeTest {
         // This random, test-local key is unrelated to the app's encryption credentials.
         val key = UUID.randomUUID().toString().toByteArray()
         System.loadLibrary("sqlcipher")
-        assertEquals(77L, Database.Schema.version)
-        // Migration 75 is cleanup-only, with no DDL: the current schema is structurally compatible.
-        // This tests its actual migration on SQLCipher, not an old-APK or user-backup restoration.
+        val compiledVersion = Database.Schema.version
+        assertTrue("The generated schema must include migration 78", compiledVersion >= 79L)
+        // Use current DDL at version 75 to exercise the upgrade and orphan cleanup on SQLCipher
+        // with category/history fixtures. This does not reproduce a historical APK schema.
         val compatible75 = object : SqlSchema<QueryResult.Value<Unit>> by Database.Schema {
             override val version = 75L
         }
@@ -70,13 +72,14 @@ class EncryptedDriverReleaseSmokeTest {
                 },
             )
             open(Database.Schema, true).use { driver ->
-                assertEquals(77L, driver.scalar("PRAGMA user_version"))
+                assertEquals(compiledVersion, driver.scalar("PRAGMA user_version"))
                 assertEquals(0L, driver.scalar("SELECT count(*) FROM history WHERE _id = 900001"))
                 assertEquals(1L, driver.scalar("SELECT count(*) FROM categories WHERE _id = 900001"))
                 assertEquals(0L, driver.scalar("SELECT count(*) FROM pragma_foreign_key_check"))
                 driver.execute(null, "UPDATE categories SET name = 'retained' WHERE _id = 900001", 0)
             }
             open(Database.Schema, true).use { driver ->
+                assertEquals(compiledVersion, driver.scalar("PRAGMA user_version"))
                 assertEquals(
                     1L,
                     driver.scalar("SELECT count(*) FROM categories WHERE _id = 900001 AND name = 'retained'"),

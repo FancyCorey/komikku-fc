@@ -2,9 +2,15 @@ package eu.kanade.presentation.webview
 
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -20,6 +26,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -49,8 +56,13 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.util.system.getHtml
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
+import eu.kanade.tachiyomi.util.system.setUserAgent
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
+import logcat.LogPriority
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -68,14 +80,111 @@ internal fun isAllowedWebUrl(url: String): Boolean =
     }.getOrDefault(false)
 // KMK <--
 
-class WebViewWindow(webContent: WebContent, val navigator: WebViewNavigator) {
-    var state by mutableStateOf(WebViewState(webContent))
-    var popupMessage: Message? = null
-        private set
-    var webView: WebView? = null
+internal class WebViewWindow(
+    webContent: WebContent,
+    val navigator: WebViewNavigator,
+    initialUrl: String,
+    private var popupMessage: Message? = null,
+) {
+    val state = WebViewState(webContent)
+    var url by mutableStateOf(initialUrl)
+    private var webView: WebView? = null
+    private var mounted = false
+    private var retired = false
 
-    constructor(popupMessage: Message, navigator: WebViewNavigator) : this(WebContent.NavigatorOnly, navigator) {
-        this.popupMessage = popupMessage
+    fun owns(view: WebView): Boolean = webView === view
+
+    fun mount(create: () -> WebView): WebView {
+        check(!retired)
+        mounted = true
+        webView?.let { return it }
+        return create().also { view ->
+            webView = view
+            val message = popupMessage
+            popupMessage = null
+            if (message != null) {
+                val transport = message.obj as WebView.WebViewTransport
+                transport.webView = view
+                message.sendToTarget()
+            }
+        }
+    }
+
+    fun release(view: WebView, destroy: (WebView) -> Unit) {
+        if (!owns(view)) return
+        mounted = false
+        if (retired) {
+            destroyOwnedView(destroy)
+        } else {
+            // Switching windows must not load the original URL again on reattachment.
+            state.content = WebContent.NavigatorOnly
+        }
+    }
+
+    fun retire(destroy: (WebView) -> Unit) {
+        retired = true
+        popupMessage = null
+        if (!mounted) destroyOwnedView(destroy)
+    }
+
+    private fun destroyOwnedView(destroy: (WebView) -> Unit) {
+        val view = webView ?: return
+        webView = null
+        destroy(view)
+    }
+}
+
+/** The screen owns retained windows, while AndroidView owns the current mount. */
+internal class WebViewWindows(
+    root: WebViewWindow,
+    private val destroy: (WebView) -> Unit = { view ->
+        // AndroidView's release callback can run before the holder finishes detaching.
+        Handler(Looper.getMainLooper()).post { view.destroy() }
+    },
+) {
+    private val stack = mutableStateStackOf(root)
+    val current: WebViewWindow get() = checkNotNull(stack.lastItemOrNull)
+    val hasPopup: Boolean get() = stack.size > 1
+    var isActive by mutableStateOf(true)
+        private set
+
+    fun push(window: WebViewWindow) {
+        if (isActive) stack.push(window)
+    }
+
+    fun pop(onVisibleUrlChange: (String) -> Unit): Boolean {
+        if (!isActive || !hasPopup) return false
+        val popup = current
+        stack.pop()
+        popup.retire(destroy)
+        onVisibleUrlChange(current.url)
+        return true
+    }
+
+    fun updateUrl(view: WebView, url: String, onVisibleUrlChange: (String) -> Unit) {
+        if (!isActive) return
+        val window = stack.items.firstOrNull { it.owns(view) } ?: return
+        window.url = url
+        if (window === current) onVisibleUrlChange(url)
+    }
+
+    fun withVisibleUrl(action: (String) -> Unit) {
+        if (isActive) action(current.url)
+    }
+
+    fun release(window: WebViewWindow, view: WebView) = window.release(view, destroy)
+
+    fun onRendererGone(view: WebView, onExit: () -> Unit) {
+        if (isActive && stack.items.any { it.owns(view) }) {
+            close()
+            onExit()
+        }
+    }
+
+    fun close() {
+        if (!isActive) return
+        isActive = false
+        stack.items.forEach { it.retire(destroy) }
     }
 }
 
@@ -84,6 +193,7 @@ fun WebViewScreenContent(
     onNavigateUp: () -> Unit,
     initialTitle: String?,
     url: String,
+    defaultUserAgentProvider: () -> String,
     onShare: (String) -> Unit,
     onOpenInBrowser: (String) -> Unit,
     onClearCookies: (String) -> Unit,
@@ -97,39 +207,45 @@ fun WebViewScreenContent(
 
     val coroutineScope = rememberCoroutineScope()
 
-    val windowStack = remember {
-        mutableStateStackOf(
+    val windows = remember {
+        WebViewWindows(
             WebViewWindow(
-                WebContent.Url(url = url, additionalHttpHeaders = headers),
-                WebViewNavigator(coroutineScope),
+                webContent = WebContent.Url(url = url, additionalHttpHeaders = headers),
+                navigator = WebViewNavigator(coroutineScope),
+                initialUrl = url,
             ),
         )
     }
+    DisposableEffect(windows) {
+        onDispose { windows.close() }
+    }
+    if (!windows.isActive) return
 
-    val currentWindow = windowStack.lastItemOrNull!!
+    val currentWindow = windows.current
     val navigator = currentWindow.navigator
 
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
-
-    var currentUrl by remember { mutableStateOf(url) }
     var showCloudflareHelp by remember { mutableStateOf(false) }
+
+    val headerOrigin = remember(url) { url.toHttpUrlOrNull() }
 
     val webClient = remember {
         object : AccompanistWebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                url?.let {
-                    currentUrl = it
-                    onUrlChange(it)
-                }
+                url?.let { windows.updateUrl(view, it, onUrlChange) }
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                if (!windows.isActive) return
                 super.onPageFinished(view, url)
+                if (!windows.current.owns(view)) return
                 scope.launch {
                     val html = view.getHtml()
-                    showCloudflareHelp = "window._cf_chl_opt" in html || "Ray ID is" in html
+                    if (windows.isActive && windows.current.owns(view)) {
+                        showCloudflareHelp = "window._cf_chl_opt" in html || "Ray ID is" in html
+                    }
                 }
             }
 
@@ -139,29 +255,48 @@ fun WebViewScreenContent(
                 isReload: Boolean,
             ) {
                 super.doUpdateVisitedHistory(view, url, isReload)
-                url?.let {
-                    currentUrl = it
-                    onUrlChange(it)
-                }
+                url?.let { windows.updateUrl(view, it, onUrlChange) }
             }
 
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?,
             ): Boolean {
-                val url = request?.url?.toString() ?: return false
+                request ?: return false
+                val url = request.url.toString()
 
                 // Reject every non-HTTP(S) scheme, including intent://, file://, javascript:, and
                 // scheme-prefix lookalikes such as httpx://. The embedded view must never navigate
                 // to an arbitrary Android or local-resource handler.
                 if (!isAllowedWebUrl(url)) return true
 
-                if (url != view?.url) {
-                    view?.loadUrl(url, headers)
+                // Apply source headers only to a top-level GET at the original origin.
+                val target = url.toHttpUrlOrNull()
+                if (headers.isEmpty() || view == null || !request.isForMainFrame || request.method != "GET" ||
+                    target == null || headerOrigin == null || target.scheme != headerOrigin.scheme ||
+                    target.host != headerOrigin.host || target.port != headerOrigin.port
+                ) {
+                    return false
+                }
+
+                if (url != view.url) {
+                    view.loadUrl(url, headers)
                     return true
                 }
 
                 return false
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                windows.onRendererGone(view) {
+                    logcat(LogPriority.ERROR) {
+                        "WebView renderer gone: crashed=${detail.didCrash()}, " +
+                            "priority=${detail.rendererPriorityAtExit()}"
+                    }
+                    view.context.toast(MR.strings.information_webview_crashed, Toast.LENGTH_LONG)
+                    onNavigateUp()
+                }
+                return true
             }
         }
     }
@@ -175,33 +310,61 @@ fun WebViewScreenContent(
                 resultMsg: Message,
             ): Boolean {
                 // if it wasn't initiated by a user gesture, we should ignore it like a normal browser would
-                if (isUserGesture) {
-                    windowStack.push(WebViewWindow(resultMsg, WebViewNavigator(coroutineScope)))
+                if (isUserGesture && windows.isActive && windows.current.owns(view)) {
+                    windows.push(
+                        WebViewWindow(
+                            webContent = WebContent.NavigatorOnly,
+                            navigator = WebViewNavigator(coroutineScope),
+                            initialUrl = windows.current.url,
+                            popupMessage = resultMsg,
+                        ),
+                    )
                     return true
                 }
                 return false
             }
-        }
-    }
 
-    fun initializePopup(webView: WebView, message: Message): WebView {
-        val transport = message.obj as WebView.WebViewTransport
-        transport.webView = webView
-        message.sendToTarget()
-        return webView
-    }
+            override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
+                if (!windows.isActive) {
+                    result.confirm()
+                    return true
+                }
+                return super.onJsAlert(view, url, message, result)
+            }
 
-    val popState = remember<() -> Unit> {
-        {
-            if (windowStack.size == 1) {
-                onNavigateUp()
-            } else {
-                windowStack.pop()
+            override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
+                if (!windows.isActive) {
+                    result.cancel()
+                    return true
+                }
+                return super.onJsConfirm(view, url, message, result)
+            }
+
+            override fun onJsPrompt(
+                view: WebView,
+                url: String?,
+                message: String?,
+                defaultValue: String?,
+                result: JsPromptResult,
+            ): Boolean {
+                if (!windows.isActive) {
+                    result.cancel()
+                    return true
+                }
+                return super.onJsPrompt(view, url, message, defaultValue, result)
             }
         }
     }
 
-    BackHandler(windowStack.size > 1, popState)
+    val popState = remember<() -> Unit> {
+        {
+            if (!windows.pop(onUrlChange) && windows.isActive) {
+                onNavigateUp()
+            }
+        }
+    }
+
+    BackHandler(windows.hasPopup, popState)
 
     Scaffold(
         topBar = {
@@ -209,7 +372,7 @@ fun WebViewScreenContent(
                 Column {
                     AppBar(
                         title = currentWindow.state.pageTitle ?: initialTitle,
-                        subtitle = currentUrl,
+                        subtitle = currentWindow.url,
                         navigateUp = onNavigateUp,
                         navigationIcon = Icons.Outlined.Close,
                         actions = {
@@ -241,18 +404,18 @@ fun WebViewScreenContent(
                                     ),
                                     AppBar.OverflowAction(
                                         title = stringResource(MR.strings.action_share),
-                                        onClick = { onShare(currentUrl) },
+                                        onClick = { windows.withVisibleUrl(onShare) },
                                     ),
                                     AppBar.OverflowAction(
                                         title = stringResource(MR.strings.action_open_in_browser),
-                                        onClick = { onOpenInBrowser(currentUrl) },
+                                        onClick = { windows.withVisibleUrl(onOpenInBrowser) },
                                     ),
                                     AppBar.OverflowAction(
                                         title = stringResource(MR.strings.pref_clear_cookies),
-                                        onClick = { onClearCookies(currentUrl) },
+                                        onClick = { windows.withVisibleUrl(onClearCookies) },
                                     ),
                                 ).builder().apply {
-                                    if (windowStack.size > 1) {
+                                    if (windows.hasPopup) {
                                         add(
                                             0,
                                             AppBar.Action(
@@ -321,34 +484,16 @@ fun WebViewScreenContent(
                         WebView.setWebContentsDebuggingEnabled(true)
                     }
 
-                    headers["user-agent"]?.let {
-                        webView.settings.userAgentString = it
-                    }
+                    // KMK -->
+                    // Some callers provide headers directly, so match the user-agent name case-insensitively.
+                    val userAgent = headers.entries.firstOrNull { it.key.equals("user-agent", ignoreCase = true) }?.value
+                    webView.setUserAgent(userAgent ?: defaultUserAgentProvider())
+                    // KMK <--
                 },
-                onDispose = { webView ->
-                    val window = windowStack.items.find { it.webView == webView }
-                    if (window == null) {
-                        // If we couldn't find any window on the stack that owns this WebView, it means that we can
-                        // safely dispose of it because the window containing it has been closed.
-                        webView.destroy()
-                    } else {
-                        // The composable is being disposed but the WebView object is not.
-                        // When the WebView element is recomposed, we will want the WebView to resume from its state
-                        // before it was unmounted, we won't want it to reset back to its original target.
-                        window.state.content = WebContent.NavigatorOnly
-                    }
-                },
+                onDispose = { webView -> windows.release(currentWindow, webView) },
                 client = webClient,
                 chromeClient = webChromeClient,
-                factory = { context ->
-                    currentWindow.webView
-                        ?: WebView(context).also { webView ->
-                            currentWindow.webView = webView
-                            currentWindow.popupMessage?.let {
-                                initializePopup(webView, it)
-                            }
-                        }
-                },
+                factory = { context -> currentWindow.mount { WebView(context) } },
             )
         }
     }
