@@ -13,6 +13,14 @@ Local tracking remembers your reading status and chapter progress in Komikku FC.
 
 The chapter picker lets you scroll to a chapter. You can also enter a number, including zero or a decimal such as `4.1`.
 
+The tracking sheet and Local tracking details show the same start and finish dates. You can choose the same day for both, and saving only a score keeps your saved dates. Dates based on a recorded time can show a different day if you change your device's time zone. This can also affect a date you picked to match an automatically recorded one.
+
+## Track a Local source folder
+
+In v0.9.0, open a manga from **Local**, open **Trackers**, and tap **Track locally**. The folder keeps its own reading status and chapter progress.
+
+Include **Local tracking** when you create a file backup. Use Komikku FC v0.9.0 to restore this folder's tracking. Older versions such as v0.8.25 can't restore it.
+
 ## Keep another source caught up
 
 A linked version is the same manga from another source that you have confirmed belongs with this one. It is not an app version or software update.
@@ -91,7 +99,7 @@ On a rated list (Loved, Liked, Disliked, Not interested), open **More actions > 
 - If you marked two titles **Not the same manga**, grouping never overrules it. Adding, moving or merging them asks first: **Confirm same manga** if they are the same after all, **Keep apart** if not, and nothing is linked until you choose. **Share rating and progress** stops for that group until you resolve the mismatch; it does not share with only part of the group.
 - If the sharing action reports a failure, use **Retry**. If progress still has not caught up after a background fetch, open the version to check whether its chapter list is available.
 - **Remove**, **Move**, **Ungroup all** and **Undo** take back the "same manga" confirmation that grouping made. A confirmation you made yourself, or a decision you changed since, is kept.
-- Removing a version gives it a separate local tracker with its saved progress, rating, dates and lists. Moving it first separates it from the old group, then joins it to the new one. **Undo** brings the groups back together using their current progress, including reading done since removal. Already-read chapters and copied ratings remain. A linked external tracker entry also remains: if two versions still point to the same entry on that service, that service's progress is still shared.
+- When removing a version splits its local tracker from the group, both trackers keep their saved progress and can advance independently. The removed version keeps its rating, dates and lists, and chapters already marked read stay read. Moving a version first separates it from the old group, then joins it to the new one. **Undo** brings the groups back together using their current progress, including reading done since removal. Versions that still point to the same external tracker entry continue to share progress on that service.
 
 If an action fails, check which titles are still in the group before retrying. If the group looks right but progress has not caught up, choose **Share rating and progress**.
 

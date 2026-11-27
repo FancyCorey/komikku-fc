@@ -47,13 +47,13 @@ Choose installed extensions to export, then choose a destination in Android's do
 | Result | What happens next |
 | --- | --- |
 | Cancel before choosing a destination | No export file is created by this action. |
-| Export succeeds | Public builds keep the completed file. |
+| Export succeeds | Public builds keep the completed file. If some extensions were skipped, the result gives the saved and skipped counts. |
 | Incomplete file identified after failure or cancellation | If offered, choose **Keep** or **Remove** for that file only. |
 | File or result cannot be identified reliably | The app cannot safely offer Remove. Check the file yourself. |
 
 Export copies an already-installed extension file without modifying or re-signing it. A multiple-extension archive also includes extension names, versions, package identifiers, signatures, and repository information. It does not contain your library or tracker account data. Name hiding does not hide these details inside the export.
 
-Development builds can offer removal of a completed export for testing; this is never automatic deletion. Cleanup targets only the file created by this export. A failed removal leaves it in place. See [Sharing](sharing.md) for more about cleanup and cancellation.
+Development builds can offer **Keep** or **Remove** after a successful export. They identify the export as successful and wait for your choice. Cleanup targets only the file created by this export. A failed removal leaves it in place. See [Sharing](sharing.md) for more about cleanup and cancellation.
 
 ## Continue to Source evaluation
 

@@ -83,6 +83,8 @@ Both actions refresh the destination’s chapter list and add it to your library
 
 Both actions link the selected version to the original before transferring data. If the original has a group, the selected version joins it. Otherwise Best Version uses the selected version’s group if it has one, or starts a new group. If both versions are already in different groups, only the selected version moves. The destination group keeps its primary version. If the selected version was primary in the group it left, a remaining version takes its place. An empty group loses its primary.
 
+When **Track linked versions together** is on, opening or refreshing a linked manga can bring its versions into one local tracker. This can happen even when **Tracking** is off in the transfer options. [Local tracking](local-tracking.md#track-locally-with-your-groups)
+
 If a transfer fails, the link and earlier changes can stay in place. Check both versions and the result message before trying again. If you leave the screen, reopen Best Version from the original title to see the result while the app is still running.
 
 When **Rate linked versions together** is on, an unrated destination can receive the group’s rating, even outside local tracking. An existing rating stays in place. [Ratings](ratings.md#rate-a-whole-group-at-once)

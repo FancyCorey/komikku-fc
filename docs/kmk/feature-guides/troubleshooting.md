@@ -75,6 +75,8 @@ A recoverable source error may leave other results available, but not every cras
 
 For a repeatable problem, include the app version from **More > About > Version**, the steps taken, the expected result, and what happened. A screenshot or crash log can help, but a crash report may not be available for every closure.
 
+In v0.9.0, **Share crash logs** in Advanced settings and on the crash screen asks before collecting a report. Choose **Continue to share** to collect it. If collection succeeds, Android opens the share sheet. The report can include device, extension, source, and activity details, so check the receiving app before sharing. Choose **Cancel** to leave without collecting a report.
+
 Check screenshots and logs before sharing: logs can contain source names and technical details, and screenshots can expose manga titles or account information. Name hiding does not anonymize everything. See [Sharing](sharing.md) and the repository's [issue tracker](https://github.com/FancyCorey/komikku-fc/issues).
 
 For interrupted restores and supported Undo actions, see [Backups](backups.md) and [Links, Undo, and file safety](safety.md). Cancellation is not a promise that all completed work was reversed.

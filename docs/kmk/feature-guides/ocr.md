@@ -4,10 +4,7 @@
 
 ## Where you find it
 
-Open **More > OCR Search Downloads**. The search screen lets you process all downloaded manga, choose a page limit, search recognized text, and clear saved search text.
-
-<p align="center"><img src="../visual-guide/ocr-search-downloads.png" width="260" alt="OCR search for downloaded pages"></p>
-<p align="center"><em>Search text in downloaded pages.</em></p>
+Open **More > OCR Search Downloads**. The search field stays above the scrolling results. If you have yet to process any pages, **Make downloads searchable** stays available while you type. Open **Manage OCR index** from the screen's menu to change the page limit, scan again, or clear saved text.
 
 ## What OCR Search Downloads is for
 
@@ -39,10 +36,9 @@ Result cards can show recognized page text, manga and chapter titles, source nam
 ## Entry and indexing
 
 1. Open **More > OCR Search Downloads**.
-2. Choose a page limit. For a short first run, use 50.
-3. Choose **Index all downloaded manga**, or **Force re-index all** to replace previously recognized text too.
-4. Read the warning and confirm. Watch the progress on screen or in the notification.
-5. Use **Cancel indexing** if you want to stop. Already saved text remains searchable.
+2. For a first scan, set a page limit and choose **Make downloads searchable**. For a short run, choose 50.
+3. To scan again, open **Manage OCR index**, set the limit, and choose **Index all downloaded manga** or **Force re-index all**.
+4. Read the warning and confirm. Watch the progress on screen or in the notification. **Cancel indexing** is available while the scan runs, and already saved text remains searchable.
 
 Leaving the screen does not itself cancel the background run. Android can still stop work; do not assume every download was processed just because you left it running.
 
@@ -54,16 +50,16 @@ Only recognized text can supply a search match. An empty or failed result does n
 
 <img src="../diagrams/ocr/search-result.svg" width="420" alt="Search recognized words, select a result and open its saved page. If it is no longer available, check your downloads and process them again.">
 
-Selecting a result checks the saved page against the selected chapter on your device before opening the reader. If the page was moved, replaced, or removed, check the chapter files and process them again. A result saved without file details can also require reprocessing. You can clear old matches for that chapter from its result menu. The selected chapter opens from local storage. Moving to another chapter uses the reader's usual loading behavior. Reading can update your progress.
+When you select a result, the screen shows that it is checking the saved page before opening the reader. If the page was moved, replaced, or removed, check the chapter files and process them again. A result saved without file details can also require reprocessing. You can clear old matches for that chapter from its result menu. The selected chapter opens from local storage. Moving to another chapter uses the reader's usual loading behavior. Reading can update your progress.
 
 ## Privacy and cleanup
 
 The search index is the saved text, not the downloaded page images. You can clear:
 
 - One chapter or manga from an OCR result's menu.
-- Empty or failed entries.
-- Entries made by an older OCR version, when that option appears.
-- All recognized text with **Clear OCR index**.
+- Empty or failed entries in **Manage OCR index**.
+- Entries made by an older OCR version, when that option appears in **Manage OCR index**.
+- All recognized text with **Clear OCR index** in **Manage OCR index**.
 
 These actions do not delete your downloaded pages. You can recognize the text again later.
 
