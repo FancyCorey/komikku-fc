@@ -9,6 +9,11 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress
 import eu.kanade.domain.track.interactor.SyncLocalTrackingFromExternal
 import eu.kanade.domain.track.service.TrackPreferences
+import eu.kanade.tachiyomi.data.backup.create.creators.LocalTrackerBackupCreator
+import eu.kanade.tachiyomi.data.backup.models.Backup
+import eu.kanade.tachiyomi.data.backup.restore.restorers.LocalTrackerBackupRestorer
+import eu.kanade.tachiyomi.ui.manga.track.StartLocalTracking
+import exh.recs.TestInjektSupport
 import exh.recs.matching.GroupJoinConfirmations
 import exh.recs.matching.GroupTrackingLifecycle
 import exh.util.FakePreferenceStore
@@ -21,15 +26,23 @@ import exh.util.GroupUndoResult
 import exh.util.GroupUndoService
 import exh.util.RatedLinkKey
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.protobuf.ProtoBuf
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import tachiyomi.data.AndroidDatabaseHandler
 import tachiyomi.data.Chapters
 import tachiyomi.data.Database
@@ -68,6 +81,12 @@ import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceProgress
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
+import java.nio.file.Path
+import java.sql.DriverManager
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import kotlin.concurrent.thread
 
 class LocalTrackerRepositoryTest {
 
@@ -75,8 +94,8 @@ class LocalTrackerRepositoryTest {
         driver: SqlDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY),
     ): LocalTrackerRepositoryImpl = LocalTrackerRepositoryImpl(databaseHandler(driver))
 
-    private fun databaseHandler(driver: SqlDriver): AndroidDatabaseHandler {
-        Database.Schema.create(driver)
+    private fun databaseHandler(driver: SqlDriver, createSchema: Boolean = true): AndroidDatabaseHandler {
+        if (createSchema) Database.Schema.create(driver)
         val database = Database(
             driver = driver,
             historyAdapter = History.Adapter(last_readAdapter = DateColumnAdapter),
@@ -114,6 +133,374 @@ class LocalTrackerRepositoryTest {
         createdAt = 1_000,
         updatedAt = 1_000,
     )
+
+    private fun standaloneFolder(): Manga {
+        TestInjektSupport.ensureCustomMangaInfoBound()
+        return Manga.create().copy(
+            id = 1L,
+            source = 0L,
+            url = "Local Restore Check",
+            ogTitle = "Example",
+            favorite = true,
+        )
+    }
+
+    private fun standaloneTracking(repository: LocalTrackerRepository) = StartLocalTracking(
+        localTrackerRepository = repository,
+        sourcePreferences = mockk(),
+        confirmedMangaGroupTargets = mockk(),
+        confirmedGroupLocalTrackingPropagator = mockk(),
+        getHistory = mockk { coEvery { await(any()) } returns emptyList() },
+        getChaptersByMangaId = mockk { coEvery { await(any(), any()) } returns emptyList() },
+        getTracks = mockk(),
+        trackerManager = mockk(),
+        sourceManager = mockk(),
+        syncLocalTrackingFromExternal = mockk(),
+    )
+
+    @Test
+    fun `concurrent and repeated Local folder requests keep one mapped work without adopting old orphans`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            val repository = repository(driver)
+            val tracking = standaloneTracking(repository)
+            val manga = standaloneFolder()
+            val orphanA = work("failed-attempt-A").copy(score = 61.0)
+            val orphanB = work("failed-attempt-B")
+            repository.upsertWork(orphanA)
+            repository.upsertWork(orphanB)
+
+            val start = CompletableDeferred<Unit>()
+            val attempts = List(2) {
+                async(Dispatchers.Default) {
+                    start.await()
+                    tracking.create(manga, LocalTrackedWorkStatus.READING)
+                }
+            }
+            start.complete(Unit)
+            attempts.awaitAll()
+
+            val attached = checkNotNull(repository.getWorkIdBySourceUrl(0L, manga.url))
+            tracking.create(manga, LocalTrackedWorkStatus.ON_HOLD)
+            assertEquals(attached, repository.getWorkIdBySourceUrl(0L, manga.url))
+            assertEquals(LocalTrackedWorkStatus.ON_HOLD, repository.getWork(attached)?.status)
+            assertEquals(setOf(attached, orphanA.id, orphanB.id), repository.getBackupSnapshot().map { it.work.id }.toSet())
+            assertEquals(1, repository.getSources(attached).size)
+            for (orphan in listOf(orphanA, orphanB)) {
+                assertEquals(orphan, repository.getWork(orphan.id))
+                assertTrue(repository.getSources(orphan.id).isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun `failed Local mapping rolls back the first standalone work`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            val repository = repository(driver)
+            val tracking = standaloneTracking(repository)
+            val manga = standaloneFolder()
+            driver.execute(
+                null,
+                """
+                CREATE TRIGGER deny_fixture_mapping BEFORE INSERT ON local_tracked_work_source
+                WHEN NEW.source = 0
+                BEGIN
+                    SELECT RAISE(ABORT, 'fixture mapping denied');
+                END
+                """.trimIndent(),
+                0,
+            )
+            val failure = runCatching { tracking.create(manga, LocalTrackedWorkStatus.READING) }.exceptionOrNull()
+            assertTrue(failure?.message.orEmpty().contains("fixture mapping denied"))
+            assertTrue(repository.getBackupSnapshot().isEmpty())
+            assertNull(repository.getWorkIdBySourceUrl(0L, manga.url))
+        }
+    }
+
+    @Test
+    fun `Local direct and pending progress round trip source zero while unmapped works retain missing source`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            val repository = repository(driver)
+            val manga = standaloneFolder()
+            repository.saveStandaloneLocalTracking(work(), source(url = manga.url).copy(source = 0L))
+            val orphan = work("unmapped").copy(score = 80.0)
+            repository.upsertWork(orphan)
+            repository.replaceListEntries(orphan.id, listOf(LocalTrackedWorkList("Keep", 1_000L)))
+
+            val links = mockk<GetCrossSourceMangaLinks>()
+            val preferences = TrackPreferences(FakePreferenceStore()).also {
+                it.autoSyncLocalTrackingFromTrackers().set(true)
+                it.autoInheritLocalProgress().set(true)
+            }
+            val importer = SyncLocalTrackingFromExternal(
+                localTrackerRepository = repository,
+                mangaRepository = mockk { coEvery { getMangaById(manga.id) } returns manga },
+                getChaptersByMangaId = mockk { coEvery { await(any(), any()) } returns emptyList() },
+                trackPreferences = preferences,
+                sourcePreferences = mockk(),
+                getCrossSourceMangaLinks = links,
+                identityAuthorizationResolver = mockk(),
+            )
+            importer.sync(
+                Track(
+                    id = 1L,
+                    mangaId = manga.id,
+                    trackerId = 10L,
+                    remoteId = 20L,
+                    libraryId = null,
+                    title = manga.title,
+                    lastChapterRead = 1.0,
+                    totalChapters = 0L,
+                    status = 1L,
+                    score = 0.0,
+                    remoteUrl = "",
+                    startDate = 0L,
+                    finishDate = 0L,
+                    private = false,
+                ),
+            )
+            val pending = checkNotNull(repository.getWork("work-1"))
+            assertEquals(0L, pending.lastChapterSource)
+            assertNull(pending.lastChapterUrl)
+            assertEquals(1.0, pending.lastChapterNumber)
+            val progress = RecordLocalTrackedChapterProgress(
+                localTrackerRepository = repository,
+                trackPreferences = preferences,
+                getCrossSourceMangaLinks = links,
+                identityAuthorizationResolver = mockk(),
+                alternateSourceBridgeRepository = mockk(),
+                mangaRepository = mockk(),
+                chapterRepository = mockk(),
+            )
+            val chapter = Chapter.create().copy(mangaId = manga.id, chapterNumber = 1.0, url = "/1", name = "Chapter 1")
+            progress.await(manga, chapter, progressAt = checkNotNull(pending.lastProgressAt) + 1L)
+            coVerify(exactly = 0) { links.awaitBySourceUrl(any(), any()) }
+            assertEquals(chapter.url, repository.getWork("work-1")?.lastChapterUrl)
+            assertEquals(0L, repository.getSourceProgress("work-1", 0L, manga.url)?.source)
+
+            val legacyMapping = source(workId = "legacy-positive", url = "/legacy-title").copy(
+                source = 7L,
+                title = "Legacy version",
+                confidence = 88,
+                updatedAt = 2_000L,
+                inheritanceOptedOut = true,
+            )
+            val legacyProgress = LocalTrackedWorkSourceProgress(
+                workId = legacyMapping.workId,
+                source = legacyMapping.source,
+                url = legacyMapping.url,
+                chapterNumber = 4.5,
+                chapterUrl = "/legacy-chapter",
+                chapterLabel = "Legacy chapter 4.5",
+                progressAt = 3_000L,
+                updatedAt = 4_000L,
+            )
+            val legacyWork = work(legacyMapping.workId).copy(
+                lastChapterSource = legacyMapping.source,
+                lastChapterNumber = legacyProgress.chapterNumber,
+                lastChapterUrl = legacyProgress.chapterUrl,
+                lastChapterLabel = legacyProgress.chapterLabel,
+                lastProgressAt = legacyProgress.progressAt,
+                updatedAt = legacyProgress.updatedAt,
+            )
+            repository.upsertWork(legacyWork)
+            repository.upsertSource(legacyMapping)
+            repository.upsertSourceProgress(legacyProgress)
+            val created = LocalTrackerBackupCreator(repository)()
+            val backupRows = created.map { row ->
+                if (row.id == legacyWork.id) {
+                    // The default false bits are omitted from the protobuf payload.
+                    row.copy(
+                        hasLastChapterSource = false,
+                        sources = row.sources.map { it.copy(hasSource = false) },
+                        sourceProgress = row.sourceProgress.map { it.copy(hasSource = false) },
+                    )
+                } else {
+                    row
+                }
+            }
+            val backup = Backup(backupManga = emptyList(), backupLocalTrackedWorks = backupRows)
+            val wire = ProtoBuf.encodeToByteArray(Backup.serializer(), backup)
+            val rows = ProtoBuf.decodeFromByteArray(Backup.serializer(), wire).backupLocalTrackedWorks
+            assertTrue(rows.single { it.id == "work-1" }.hasLastChapterSource)
+            assertFalse(rows.single { it.id == orphan.id }.hasLastChapterSource)
+            val decodedLegacy = rows.single { it.id == legacyWork.id }
+            assertFalse(decodedLegacy.hasLastChapterSource)
+            assertFalse(decodedLegacy.sources.single().hasSource)
+            assertFalse(decodedLegacy.sourceProgress.single().hasSource)
+            assertEquals(legacyMapping.source, decodedLegacy.lastChapterSource)
+            assertEquals(legacyMapping.source, decodedLegacy.sources.single().source)
+            assertEquals(legacyProgress.source, decodedLegacy.sourceProgress.single().source)
+            JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { restoredDriver ->
+                val restored = repository(restoredDriver)
+                val restorer = LocalTrackerBackupRestorer(restored)
+                val local = rows.single { it.id == "work-1" }
+                val mixed = local.copy(sources = local.sources + local.sources.single().copy(source = 2L, url = "/online"))
+                val inherited = local.copy(
+                    sourceProgress = local.sourceProgress.map {
+                        it.copy(hasInheritedFrom = true, inheritedFromSource = 2L, inheritedFromUrl = "/online")
+                    },
+                )
+                assertTrue(local.sources.single().hasSource)
+                assertTrue(local.sourceProgress.single().hasSource)
+                val missingSource = local.copy(sources = local.sources.map { it.copy(hasSource = false) })
+                val missingProgressSource = local.copy(sourceProgress = local.sourceProgress.map { it.copy(hasSource = false) })
+                assertTrue(restorer.restore(listOf(mixed)).isNotEmpty())
+                assertTrue(restorer.restore(listOf(inherited)).isNotEmpty())
+                assertTrue(restorer.restore(listOf(missingSource)).isNotEmpty())
+                assertTrue(restorer.restore(listOf(missingProgressSource)).isNotEmpty())
+                assertTrue(restored.getBackupSnapshot().isEmpty())
+                assertEquals(emptyList<String>(), restorer.restore(rows))
+                assertEquals("work-1", restored.getWorkIdBySourceUrl(0L, manga.url))
+                assertEquals(0L, restored.getWork("work-1")?.lastChapterSource)
+                assertEquals(legacyWork, restored.getWork(legacyWork.id))
+                assertEquals(legacyWork.id, restored.getWorkIdBySourceUrl(legacyMapping.source, legacyMapping.url))
+                assertEquals(legacyMapping, restored.getSources(legacyWork.id).single())
+                assertEquals(
+                    legacyProgress,
+                    restored.getSourceProgress(legacyWork.id, legacyProgress.source, legacyProgress.url),
+                )
+                assertEquals(chapter.url, restored.getSourceProgress("work-1", 0L, manga.url)?.chapterUrl)
+                assertEquals(orphan, restored.getWork(orphan.id))
+                assertEquals(listOf("Keep"), restored.getLists(orphan.id))
+                assertTrue(restored.getSources(orphan.id).isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun `forward source zero migration preserves existing tracker graphs`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            driver.execute(null, "PRAGMA foreign_keys = ON", 0)
+            driver.execute(null, "CREATE TABLE mangas (_id INTEGER PRIMARY KEY)", 0)
+            // These original migrations establish the same local tracker tables present at 77.
+            Database.Schema.migrate(driver, 68L, 75L)
+            val repository = LocalTrackerRepositoryImpl(databaseHandler(driver, createSchema = false))
+            repository.upsertWork(work())
+            repository.upsertWork(work("unmapped").copy(score = 75.0))
+            repository.upsertSource(source().copy(inheritanceOptedOut = true))
+            repository.upsertSourceProgress(
+                LocalTrackedWorkSourceProgress(
+                    workId = "work-1",
+                    source = 1L,
+                    url = "/example",
+                    chapterNumber = 3.0,
+                    chapterUrl = "/3",
+                    chapterLabel = "Chapter 3",
+                    progressAt = 2_000L,
+                    inheritedFromSource = 2L,
+                    inheritedFromUrl = "/origin",
+                    updatedAt = 2_000L,
+                ),
+            )
+            repository.replaceListEntries("work-1", listOf(LocalTrackedWorkList("Keep", 1_000L)))
+            val before = repository.getBackupSnapshot()
+
+            Database.Schema.migrate(driver, 77L, 78L)
+
+            assertEquals(before, repository.getBackupSnapshot())
+            val local = work("local")
+            repository.saveStandaloneLocalTracking(local, source(local.id).copy(source = 0L))
+            assertEquals(local.id, repository.getWorkIdBySourceUrl(0L, "/example"))
+            assertEquals("work-1", repository.getWorkIdBySourceUrl(1L, "/example"))
+            assertTrue(runCatching { repository.upsertSource(source(local.id, "/mixed").copy(source = 2L)) }.isFailure)
+            assertTrue(runCatching { repository.upsertSource(source(url = "/mixed").copy(source = 0L)) }.isFailure)
+        }
+    }
+
+    @Test
+    fun `backup uses one SQLite snapshot across a concurrent source detach`(@TempDir directory: Path) = runTest {
+        val jdbcUrl = "jdbc:sqlite:${directory.resolve("local-tracker.db")}"
+        DriverManager.getConnection(jdbcUrl).use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery("PRAGMA journal_mode = WAL").use { result ->
+                    assertTrue(result.next())
+                    assertEquals("wal", result.getString(1))
+                }
+            }
+        }
+
+        JdbcSqliteDriver(jdbcUrl).use { reader ->
+            JdbcSqliteDriver(jdbcUrl).use { writer ->
+                val original = work()
+                val retained = source(url = "/retained")
+                val detached = source(url = "/detached").copy(source = 2L)
+                val lists = listOf(LocalTrackedWorkList("Before detach", 1_100L))
+                var didDetach = false
+                val readsInTransaction = mutableListOf<Boolean>()
+                val mappingsQuery = Regex("""FROM\s+local_tracked_work_source\b""")
+                lateinit var writerHandler: AndroidDatabaseHandler
+                lateinit var writerRepository: LocalTrackerRepositoryImpl
+                val observingDriver = object : SqlDriver by reader {
+                    override fun <R> executeQuery(
+                        identifier: Int?,
+                        sql: String,
+                        mapper: (SqlCursor) -> QueryResult<R>,
+                        parameters: Int,
+                        binders: (SqlPreparedStatement.() -> Unit)?,
+                    ): QueryResult<R> {
+                        val result = reader.executeQuery(identifier, sql, mapper, parameters, binders)
+                        if ("FROM local_tracked_work" in sql) readsInTransaction += reader.currentTransaction() != null
+                        if (!didDetach && mappingsQuery.containsMatchIn(sql)) {
+                            val detach = FutureTask {
+                                runBlocking {
+                                    writerHandler.await(inTransaction = true) {
+                                        writerRepository.separateSources(setOf(detached.source to detached.url), now = 2_000L)
+                                        writerRepository.replaceListEntries(original.id, listOf(LocalTrackedWorkList("After detach", 2_000L)))
+                                    }
+                                }
+                            }
+                            // Use a wall-clock deadline even if JDBC blocks underneath the writer.
+                            thread(isDaemon = true, name = "local-tracker-backup-test-writer") { detach.run() }
+                            try {
+                                detach.get(10, TimeUnit.SECONDS)
+                            } catch (e: TimeoutException) {
+                                throw AssertionError("Writer did not commit while the backup read was open", e)
+                            } finally {
+                                detach.cancel(true)
+                            }
+                            didDetach = true
+                        }
+                        return result
+                    }
+                }
+                val repository = repository(observingDriver)
+                writerHandler = databaseHandler(writer, createSchema = false)
+                writerRepository = LocalTrackerRepositoryImpl(writerHandler)
+                writerRepository.upsertWork(original)
+                for (version in listOf(retained, detached)) {
+                    writerRepository.upsertSource(version)
+                    writerRepository.upsertSourceProgress(
+                        LocalTrackedWorkSourceProgress(
+                            workId = original.id,
+                            source = version.source,
+                            url = version.url,
+                            chapterNumber = 2.5,
+                            chapterUrl = "${version.url}/chapter",
+                            chapterLabel = "Chapter 2.5",
+                            progressAt = 1_200L,
+                            updatedAt = 1_200L,
+                        ),
+                    )
+                }
+                writerRepository.replaceListEntries(original.id, lists)
+
+                val backup = LocalTrackerBackupCreator(repository)().single()
+
+                assertTrue(didDetach)
+                assertEquals(original.id, backup.id)
+                assertEquals(listOf(retained.url, detached.url), backup.sources.map { it.url })
+                assertEquals(listOf(retained.url, detached.url), backup.sourceProgress.map { it.url })
+                assertEquals(listOf(2.5, 2.5), backup.sourceProgress.map { it.chapterNumber })
+                assertEquals("Before detach", backup.lists.single().name)
+                assertEquals(1_100L, backup.lists.single().createdAt)
+                assertEquals(List(4) { true }, readsInTransaction)
+                val newOwner = writerRepository.getWorkIdBySourceUrl(detached.source, detached.url)
+                assertTrue(newOwner != null && newOwner != original.id)
+                assertNull(writerRepository.getSourceProgress(original.id, detached.source, detached.url))
+                assertEquals("After detach", writerRepository.getListEntries(original.id).single().name)
+            }
+        }
+    }
 
     @Test
     fun `badge lookup bounds SQL batches and returns only requested source url pairs`() = runTest {

@@ -32,6 +32,7 @@ data class BackupLocalTrackedWork(
     @ProtoNumber(23) val hasSources: Boolean = false,
     @ProtoNumber(24) val hasLists: Boolean = false,
     @ProtoNumber(25) val hasSourceProgress: Boolean = false,
+    @ProtoNumber(26) val hasLastChapterSource: Boolean = false,
 )
 
 @Serializable
@@ -44,6 +45,7 @@ data class BackupLocalTrackedWorkSource(
     @ProtoNumber(6) val createdAt: Long = 0,
     @ProtoNumber(7) val updatedAt: Long = 0,
     @ProtoNumber(8) val inheritanceOptedOut: Boolean = false,
+    @ProtoNumber(9) val hasSource: Boolean = false,
 )
 
 @Serializable
@@ -59,6 +61,7 @@ data class BackupLocalTrackedWorkSourceProgress(
     @ProtoNumber(9) val inheritedFromUrl: String = "",
     @ProtoNumber(10) val hasInheritedFrom: Boolean = false,
     @ProtoNumber(11) val updatedAt: Long = 0,
+    @ProtoNumber(12) val hasSource: Boolean = false,
 )
 
 @Serializable

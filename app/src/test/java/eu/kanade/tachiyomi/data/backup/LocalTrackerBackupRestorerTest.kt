@@ -1,6 +1,9 @@
 package eu.kanade.tachiyomi.data.backup
 
 import eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress
+import eu.kanade.presentation.track.localTrackingDateAfterSelection
+import eu.kanade.presentation.track.toLocalTrackingDate
+import eu.kanade.presentation.track.toTrackingPickerMillis
 import eu.kanade.tachiyomi.data.backup.create.creators.LocalTrackerBackupCreator
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWork
@@ -25,7 +28,12 @@ import tachiyomi.domain.tracker.model.LocalTrackedWorkList
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceProgress
+import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.domain.tracker.model.LocalTrackerBackupSnapshot
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 private fun graphSource(url: String) = LocalTrackedWorkSource(
     workId = "graph",
@@ -121,6 +129,59 @@ class LocalTrackerBackupRestorerTest {
         assertEquals("/origin", targetRepository.sourceProgresses.single().inheritedFromUrl)
         assertEquals(listOf("Reading"), targetRepository.lists["wire"])
         assertEquals(listOf(LocalTrackedWorkList("Reading", 3L)), targetRepository.listEntries["wire"])
+    }
+
+    @Test
+    fun sameDayPickerValuesSurviveBackupRoundTrip() = kotlinx.coroutines.test.runTest {
+        val day = LocalDate.parse("2024-11-26")
+        val pickerMillis = day.toTrackingPickerMillis()
+        val cases = listOf(
+            Triple("America/Jamaica", false, "2024-11-27T00:40:00Z"),
+            Triple("Asia/Tokyo", true, "2024-11-25T16:40:00Z"),
+        )
+        cases.forEach { (zoneId, isStart, automaticDate) ->
+            val zone = ZoneId.of(zoneId)
+            val automaticMillis = Instant.parse(automaticDate).toEpochMilli()
+            val selectedMillis = localTrackingDateAfterSelection(
+                currentMillis = null,
+                pickerMillis = pickerMillis,
+                otherMillis = automaticMillis,
+                isStart = isStart,
+                zone = zone,
+            )
+            val start = if (isStart) selectedMillis else automaticMillis
+            val finish = if (isStart) automaticMillis else selectedMillis
+            assertTrue(start <= finish)
+            val work = LocalTrackedWork(
+                id = "same-day",
+                title = "Same day",
+                normalizedTitle = "same day",
+                status = LocalTrackedWorkStatus.COMPLETED,
+                lastChapterSource = null,
+                lastChapterNumber = null,
+                lastChapterUrl = null,
+                lastChapterLabel = null,
+                lastProgressAt = null,
+                startDate = start,
+                finishDate = finish,
+                createdAt = 1L,
+                updatedAt = 2L,
+            )
+            val source = FakeLocalTrackerRepository(work)
+            val target = FakeLocalTrackerRepository(work.copy(id = "placeholder"))
+            val created = LocalTrackerBackupCreator(source)().single()
+            val serializer = BackupLocalTrackedWork.serializer()
+            val decoded = ProtoBuf.decodeFromByteArray(serializer, ProtoBuf.encodeToByteArray(serializer, created))
+
+            val errors = LocalTrackerBackupRestorer(target).restore(listOf(decoded))
+
+            assertEquals(emptyList<String>(), errors)
+            val restored = target.works.getValue(work.id)
+            assertEquals(start, restored.startDate)
+            assertEquals(finish, restored.finishDate)
+            assertEquals(day, restored.startDate?.toLocalTrackingDate(zone))
+            assertEquals(day, restored.finishDate?.toLocalTrackingDate(zone))
+        }
     }
 
     @Test
@@ -952,6 +1013,14 @@ class LocalTrackerBackupRestorerTest {
         private val sourceLookupFlow = MutableStateFlow<String?>(null)
 
         override fun getAllWorksAsFlow(): Flow<List<LocalTrackedWork>> = flow
+        override suspend fun getBackupSnapshot(): List<LocalTrackerBackupSnapshot> = works.values.map { work ->
+            LocalTrackerBackupSnapshot(
+                work = work,
+                sources = getSources(work.id),
+                sourceProgress = getSourceProgressForWork(work.id),
+                lists = getListEntries(work.id),
+            )
+        }
         override suspend fun getWork(id: String) = works[id]
         override suspend fun upsertWork(work: LocalTrackedWork) {
             failure?.let { throw it }

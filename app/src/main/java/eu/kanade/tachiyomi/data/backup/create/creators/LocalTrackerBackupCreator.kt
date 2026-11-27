@@ -4,7 +4,6 @@ import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWork
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkList
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkSource
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkSourceProgress
-import kotlinx.coroutines.flow.first
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -12,15 +11,15 @@ import uy.kohesive.injekt.api.get
 class LocalTrackerBackupCreator(
     private val repository: LocalTrackerRepository = Injekt.get(),
 ) {
-    suspend operator fun invoke(): List<BackupLocalTrackedWork> = repository.getAllWorksAsFlow()
-        .first()
-        .map { work ->
+    suspend operator fun invoke(): List<BackupLocalTrackedWork> = repository.getBackupSnapshot()
+        .map { (work, sources, sourceProgress, lists) ->
             BackupLocalTrackedWork(
                 id = work.id,
                 title = work.title,
                 normalizedTitle = work.normalizedTitle,
                 status = work.status.name,
                 lastChapterSource = work.lastChapterSource ?: 0L,
+                hasLastChapterSource = work.lastChapterSource != null,
                 lastChapterNumber = work.lastChapterNumber ?: 0.0,
                 hasLastChapterNumber = work.lastChapterNumber != null,
                 lastChapterUrl = work.lastChapterUrl.orEmpty(),
@@ -28,7 +27,7 @@ class LocalTrackerBackupCreator(
                 lastProgressAt = work.lastProgressAt ?: 0L,
                 createdAt = work.createdAt,
                 updatedAt = work.updatedAt,
-                sources = repository.getSources(work.id).map { source ->
+                sources = sources.map { source ->
                     BackupLocalTrackedWorkSource(
                         source = source.source,
                         url = source.url,
@@ -38,29 +37,29 @@ class LocalTrackerBackupCreator(
                         createdAt = source.createdAt,
                         updatedAt = source.updatedAt,
                         inheritanceOptedOut = source.inheritanceOptedOut,
+                        hasSource = true,
                     )
                 },
-                sourceProgress = repository.getSources(work.id).mapNotNull { source ->
-                    repository.getSourceProgress(work.id, source.source, source.url)?.let { progress ->
-                        BackupLocalTrackedWorkSourceProgress(
-                            source = progress.source,
-                            url = progress.url,
-                            chapterNumber = progress.chapterNumber ?: 0.0,
-                            hasChapterNumber = progress.chapterNumber != null,
-                            chapterUrl = progress.chapterUrl,
-                            chapterLabel = progress.chapterLabel,
-                            progressAt = progress.progressAt,
-                            inheritedFromSource = progress.inheritedFromSource ?: 0L,
-                            inheritedFromUrl = progress.inheritedFromUrl.orEmpty(),
-                            hasInheritedFrom = progress.inheritedFromSource != null,
-                            updatedAt = progress.updatedAt,
-                        )
-                    }
+                sourceProgress = sourceProgress.map { progress ->
+                    BackupLocalTrackedWorkSourceProgress(
+                        source = progress.source,
+                        url = progress.url,
+                        chapterNumber = progress.chapterNumber ?: 0.0,
+                        hasChapterNumber = progress.chapterNumber != null,
+                        chapterUrl = progress.chapterUrl,
+                        chapterLabel = progress.chapterLabel,
+                        progressAt = progress.progressAt,
+                        inheritedFromSource = progress.inheritedFromSource ?: 0L,
+                        inheritedFromUrl = progress.inheritedFromUrl.orEmpty(),
+                        hasInheritedFrom = progress.inheritedFromSource != null,
+                        updatedAt = progress.updatedAt,
+                        hasSource = true,
+                    )
                 },
                 hasSources = true,
                 hasLists = true,
                 hasSourceProgress = true,
-                lists = repository.getListEntries(work.id).map { entry ->
+                lists = lists.map { entry ->
                     BackupLocalTrackedWorkList(name = entry.name, createdAt = entry.createdAt)
                 },
                 score = work.score ?: 0.0,

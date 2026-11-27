@@ -1,0 +1,65 @@
+-- Preserve existing tracker graphs while allowing source 0 for standalone Local folders.
+ALTER TABLE local_tracked_work_source RENAME TO local_tracked_work_source_before_standalone;
+ALTER TABLE local_tracked_work_source_progress RENAME TO local_tracked_work_source_progress_before_standalone;
+DROP INDEX local_tracked_work_source_identity_index;
+
+CREATE TABLE local_tracked_work_source (
+    work_id TEXT NOT NULL,
+    source INTEGER NOT NULL CHECK(source >= 0),
+    url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 4096),
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 4096),
+    confidence INTEGER NOT NULL CHECK(confidence BETWEEN 0 AND 100),
+    confirmation TEXT NOT NULL CHECK(confirmation IN ('USER_CONFIRMED', 'SUGGESTED')),
+    inheritance_opted_out INTEGER NOT NULL DEFAULT 0 CHECK(inheritance_opted_out IN (0, 1)),
+    created_at INTEGER NOT NULL CHECK(created_at > 0),
+    updated_at INTEGER NOT NULL CHECK(updated_at >= created_at),
+    PRIMARY KEY(work_id, source, url),
+    FOREIGN KEY(work_id) REFERENCES local_tracked_work(id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX local_tracked_work_source_identity_index
+ON local_tracked_work_source(source, url);
+
+CREATE TABLE local_tracked_work_source_progress (
+    work_id TEXT NOT NULL,
+    source INTEGER NOT NULL CHECK(source >= 0),
+    url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 4096),
+    chapter_number REAL CHECK(chapter_number IS NULL OR chapter_number = chapter_number),
+    chapter_url TEXT NOT NULL CHECK(length(chapter_url) BETWEEN 1 AND 4096),
+    chapter_label TEXT NOT NULL CHECK(length(chapter_label) BETWEEN 1 AND 4096),
+    progress_at INTEGER NOT NULL CHECK(progress_at > 0),
+    inherited_from_source INTEGER CHECK(inherited_from_source IS NULL OR (source > 0 AND inherited_from_source > 0)),
+    inherited_from_url TEXT CHECK(inherited_from_url IS NULL OR length(inherited_from_url) BETWEEN 1 AND 4096),
+    updated_at INTEGER NOT NULL CHECK(updated_at > 0),
+    PRIMARY KEY(work_id, source, url),
+    FOREIGN KEY(work_id) REFERENCES local_tracked_work(id) ON DELETE CASCADE
+);
+
+INSERT INTO local_tracked_work_source(
+    work_id, source, url, title, confidence, confirmation, inheritance_opted_out, created_at, updated_at
+)
+SELECT work_id, source, url, title, confidence, confirmation, inheritance_opted_out, created_at, updated_at
+FROM local_tracked_work_source_before_standalone;
+
+INSERT INTO local_tracked_work_source_progress(
+    work_id, source, url, chapter_number, chapter_url, chapter_label, progress_at,
+    inherited_from_source, inherited_from_url, updated_at
+)
+SELECT work_id, source, url, chapter_number, chapter_url, chapter_label, progress_at,
+    inherited_from_source, inherited_from_url, updated_at
+FROM local_tracked_work_source_progress_before_standalone;
+
+DROP TABLE local_tracked_work_source_progress_before_standalone;
+DROP TABLE local_tracked_work_source_before_standalone;
+
+CREATE TRIGGER local_tracked_work_standalone_source
+BEFORE INSERT ON local_tracked_work_source
+WHEN EXISTS (
+    SELECT 1 FROM local_tracked_work_source
+    WHERE work_id = new.work_id
+    AND (source = 0 OR new.source = 0)
+    AND (source != new.source OR url != new.url)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'Local folder tracking requires an independent work');
+END;

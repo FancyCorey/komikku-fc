@@ -46,7 +46,7 @@ class RecordLocalTrackedChapterProgress(
                 // A confirmed sibling may own the local work before the source being read has been
                 // attached to it. Resolve that work before recording progress so reading the sibling
                 // does not silently become untracked.
-                if (exactWorkId == null && !trackPreferences.autoInheritLocalProgress().get()) {
+                if (exactWorkId == null && (manga.source == 0L || !trackPreferences.autoInheritLocalProgress().get())) {
                     return@withMembershipLock
                 }
                 val workId = exactWorkId ?: resolveConfirmedWorkId(manga) ?: return@withMembershipLock
@@ -136,13 +136,14 @@ class RecordLocalTrackedChapterProgress(
 
     /** Finds the existing local work for a confirmed sibling when the current source is new. */
     private suspend fun resolveConfirmedWorkId(manga: Manga): String? {
+        if (manga.source == 0L) return null
         val originLink = getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url) ?: return null
         val confirmedMembers = identityAuthorizationResolver.confirmedGroupMembers(
             originSource = manga.source,
             originUrl = manga.url,
             members = getCrossSourceMangaLinks.awaitByGroupId(originLink.groupId),
         )
-        val candidates = confirmedMembers.mapNotNull { member ->
+        val candidates = confirmedMembers.filterNot { it.source == 0L }.mapNotNull { member ->
             localTrackerRepository.getWorkIdBySourceUrl(member.source, member.url)
                 ?.let { workId -> localTrackerRepository.getWork(workId)?.let { workId to it } }
         }
@@ -387,7 +388,7 @@ class RecordLocalTrackedChapterProgress(
         bridges: List<AlternateSourceBridge>? = null,
         mappings: List<tachiyomi.domain.taste.model.AlternateSourceBridgeMapping>? = null,
     ) {
-        if (!trackPreferences.autoInheritLocalProgress().get()) return
+        if (origin.source == 0L || !trackPreferences.autoInheritLocalProgress().get()) return
         val originLink = getCrossSourceMangaLinks.awaitBySourceUrl(origin.source, origin.url)
         val confirmedMembers = originLink?.let { link ->
             identityAuthorizationResolver.confirmedGroupMembers(
@@ -403,7 +404,7 @@ class RecordLocalTrackedChapterProgress(
         // A shared local tracker is itself a confirmed link, even without a separate rating group.
         val targets = (confirmedMembers.map { it.source to it.url } + sharedSources.map { it.source to it.url })
             .distinct()
-            .filterNot { (source, url) -> source == origin.source && url == origin.url }
+            .filterNot { (source, url) -> source == 0L || (source == origin.source && url == origin.url) }
             // Explicit identity rejection overrides shared-work membership, without detaching sources or deleting history.
             .filterNot { (source, url) -> identityAuthorizationResolver.isRejected(origin.source, origin.url, source, url) }
         if (targets.isEmpty()) return

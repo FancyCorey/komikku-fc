@@ -5,9 +5,13 @@ import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkList
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceProgress
+import tachiyomi.domain.tracker.model.LocalTrackerBackupSnapshot
 
 interface LocalTrackerRepository {
     fun getAllWorksAsFlow(): Flow<List<LocalTrackedWork>>
+
+    /** Materializes the local tracker graph for backup within one database snapshot. */
+    suspend fun getBackupSnapshot(): List<LocalTrackerBackupSnapshot>
 
     suspend fun getWork(id: String): LocalTrackedWork?
 
@@ -61,6 +65,11 @@ interface LocalTrackerRepository {
     )
 
     suspend fun upsertSource(source: LocalTrackedWorkSource)
+
+    /** Saves one standalone Local folder and updates the same work on subsequent requests. */
+    suspend fun saveStandaloneLocalTracking(work: LocalTrackedWork, source: LocalTrackedWorkSource) {
+        error("Standalone Local tracking is not supported by this repository")
+    }
 
     /** Applies a migrated source relationship and dependent progress/work update as one unit. */
     suspend fun migrateSourceRelationship(

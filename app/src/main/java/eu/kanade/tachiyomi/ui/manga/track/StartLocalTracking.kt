@@ -25,6 +25,7 @@ import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
+import tachiyomi.source.local.LocalSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.UUID
@@ -58,11 +59,7 @@ class StartLocalTracking(
 ) {
     /** The status a new record starts with, from reading history and the source's status. */
     suspend fun inferStatus(manga: Manga): LocalTrackedWorkStatus {
-        val targets = if (sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
-            confirmedMangaGroupTargets.await(manga)
-        } else {
-            listOf(manga)
-        }
+        val targets = trackingTargets(manga)
         val chapterSets = targets.associateWith { getChaptersByMangaId.await(it.id) }
         val hasGenuineProgress = chapterSets.values.flatten().any { it.read || it.lastPageRead > 0L } ||
             targets.any { LocalTrackingHistoryProgressPolicy.resolve(getHistory.await(it.id)) != null }
@@ -84,11 +81,13 @@ class StartLocalTracking(
     /** Creates or joins the record for [manga] (and the versions tracked with it); returns those versions. */
     suspend fun create(manga: Manga, status: LocalTrackedWorkStatus): List<Manga> {
         val now = System.currentTimeMillis()
-        val targets = if (sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
-            confirmedMangaGroupTargets.await(manga)
-        } else {
-            listOf(manga)
+        if (manga.source == LocalSource.ID) {
+            val targets = listOf(manga)
+            val work = newWork(manga, UUID.randomUUID().toString(), status, seed(targets, now), now)
+            localTrackerRepository.saveStandaloneLocalTracking(work, sourceFor(manga, work.id, now, now))
+            return targets
         }
+        val targets = trackingTargets(manga)
         // Reuse an already tracked sibling before creating the current source's work.
         // Without this pre-attachment, iterating origin-first can create a second work
         // and leave the confirmed group split instead of sharing one local tracker row.
@@ -156,11 +155,7 @@ class StartLocalTracking(
         var ownsWork = false
         val saved = GroupTrackingMembershipCoordinator.withMembershipLock {
             if (!isCurrentLocked()) return@withMembershipLock BatchSetupResult.MEMBERSHIP_CHANGED
-            val targets = if (sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
-                confirmedMangaGroupTargets.await(manga)
-            } else {
-                listOf(manga)
-            }
+            val targets = trackingTargets(manga)
             val current = targets.associateWith { localTrackerRepository.getWorkIdBySourceUrl(it.source, it.url) }
             val existing = current.values.filterNotNull().distinct().mapNotNull { localTrackerRepository.getWork(it) }
             val created = existing.isEmpty()
@@ -202,6 +197,13 @@ class StartLocalTracking(
         } else {
             BatchSetupResult.MEMBERSHIP_CHANGED
         }
+    }
+
+    private suspend fun trackingTargets(manga: Manga): List<Manga> {
+        if (manga.source == LocalSource.ID || !sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
+            return listOf(manga)
+        }
+        return confirmedMangaGroupTargets.await(manga).filterNot { it.source == LocalSource.ID }
     }
 
     private suspend fun seed(targets: List<Manga>, now: Long): LocalTrackingHistoryProgressPolicy.Seed<Manga>? {

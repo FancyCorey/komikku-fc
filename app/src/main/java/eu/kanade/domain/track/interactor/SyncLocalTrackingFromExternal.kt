@@ -158,14 +158,14 @@ class SyncLocalTrackingFromExternal(
      */
     private suspend fun resolveWorkId(manga: Manga): String? {
         localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url)?.let { return it }
-        if (!sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) return null
+        if (manga.source == 0L || !sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) return null
         val originLink = getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url) ?: return null
         val confirmedMembers = identityAuthorizationResolver.confirmedGroupMembers(
             originSource = manga.source,
             originUrl = manga.url,
             members = getCrossSourceMangaLinks.awaitByGroupId(originLink.groupId),
         )
-        val candidates = confirmedMembers.mapNotNull { member ->
+        val candidates = confirmedMembers.filterNot { it.source == 0L }.mapNotNull { member ->
             localTrackerRepository.getWorkIdBySourceUrl(member.source, member.url)
                 ?.let { workId -> localTrackerRepository.getWork(workId)?.let { workId to it } }
         }

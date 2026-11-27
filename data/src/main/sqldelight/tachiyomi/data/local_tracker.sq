@@ -97,7 +97,7 @@ DELETE FROM local_tracked_work_source WHERE work_id = :workId;
 
 CREATE TABLE local_tracked_work_source (
     work_id TEXT NOT NULL,
-    source INTEGER NOT NULL CHECK(source > 0),
+    source INTEGER NOT NULL CHECK(source >= 0),
     url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 4096),
     title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 4096),
     confidence INTEGER NOT NULL CHECK(confidence BETWEEN 0 AND 100),
@@ -114,18 +114,37 @@ ON local_tracked_work_source(source, url);
 
 CREATE TABLE local_tracked_work_source_progress (
     work_id TEXT NOT NULL,
-    source INTEGER NOT NULL CHECK(source > 0),
+    source INTEGER NOT NULL CHECK(source >= 0),
     url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 4096),
     chapter_number REAL CHECK(chapter_number IS NULL OR chapter_number = chapter_number),
     chapter_url TEXT NOT NULL CHECK(length(chapter_url) BETWEEN 1 AND 4096),
     chapter_label TEXT NOT NULL CHECK(length(chapter_label) BETWEEN 1 AND 4096),
     progress_at INTEGER NOT NULL CHECK(progress_at > 0),
-    inherited_from_source INTEGER CHECK(inherited_from_source IS NULL OR inherited_from_source > 0),
+    inherited_from_source INTEGER CHECK(inherited_from_source IS NULL OR (source > 0 AND inherited_from_source > 0)),
     inherited_from_url TEXT CHECK(inherited_from_url IS NULL OR length(inherited_from_url) BETWEEN 1 AND 4096),
     updated_at INTEGER NOT NULL CHECK(updated_at > 0),
     PRIMARY KEY(work_id, source, url),
     FOREIGN KEY(work_id) REFERENCES local_tracked_work(id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER local_tracked_work_standalone_source
+BEFORE INSERT ON local_tracked_work_source
+WHEN EXISTS (
+    SELECT 1 FROM local_tracked_work_source
+    WHERE work_id = new.work_id
+    AND (source = 0 OR new.source = 0)
+    AND (source != new.source OR url != new.url)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'Local folder tracking requires an independent work');
+END;
+
+getAllAttachedSourceProgress:
+SELECT progress.*
+FROM local_tracked_work_source AS source
+JOIN local_tracked_work_source_progress AS progress
+ON progress.work_id = source.work_id AND progress.source = source.source AND progress.url = source.url
+ORDER BY source.work_id, source.updated_at DESC, source.source, source.url;
 
 getSourceProgress:
 SELECT * FROM local_tracked_work_source_progress
@@ -206,6 +225,10 @@ setInheritanceOptedOut:
 UPDATE local_tracked_work_source
 SET inheritance_opted_out = :optedOut, updated_at = :updatedAt
 WHERE work_id = :workId AND source = :source AND url = :url;
+
+getAllSources:
+SELECT * FROM local_tracked_work_source
+ORDER BY work_id, updated_at DESC, source ASC, url ASC;
 
 getSources:
 SELECT * FROM local_tracked_work_source
@@ -296,6 +319,10 @@ CREATE TABLE local_tracked_work_list (
 getLists:
 SELECT list_name FROM local_tracked_work_list
 WHERE work_id = :workId ORDER BY normalized_name ASC;
+
+getAllListEntries:
+SELECT work_id, list_name, created_at FROM local_tracked_work_list
+ORDER BY work_id, normalized_name ASC;
 
 getListEntries:
 SELECT list_name, created_at FROM local_tracked_work_list

@@ -1,6 +1,8 @@
 package tachiyomi.data.tracker
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkList
@@ -8,6 +10,7 @@ import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceProgress
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.domain.tracker.model.LocalTrackerBackupSnapshot
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import java.util.UUID
 
@@ -17,8 +20,28 @@ private const val TRACKED_SOURCE_URL_BATCH_SIZE = 500
 class LocalTrackerRepositoryImpl(
     private val handler: DatabaseHandler,
 ) : LocalTrackerRepository {
+    private val standaloneTrackingLock = Mutex()
+
     override fun getAllWorksAsFlow(): Flow<List<LocalTrackedWork>> = handler.subscribeToList {
         local_trackerQueries.getAllWorks(localTrackedWorkMapper)
+    }
+
+    override suspend fun getBackupSnapshot(): List<LocalTrackerBackupSnapshot> = handler.await(inTransaction = true) {
+        val queries = local_trackerQueries
+        val works = queries.getAllWorks(localTrackedWorkMapper).executeAsList()
+        val sourcesByWork = queries.getAllSources(localTrackedWorkSourceMapper).executeAsList().groupBy { it.workId }
+        val progressByWork = queries.getAllAttachedSourceProgress(localTrackedWorkSourceProgressMapper)
+            .executeAsList()
+            .groupBy { it.workId }
+        val listsByWork = queries.getAllListEntries().executeAsList().groupBy { it.work_id }
+        works.map { work ->
+            LocalTrackerBackupSnapshot(
+                work = work,
+                sources = sourcesByWork[work.id].orEmpty(),
+                sourceProgress = progressByWork[work.id].orEmpty(),
+                lists = listsByWork[work.id].orEmpty().map { LocalTrackedWorkList(it.list_name, it.created_at) },
+            )
+        }
     }
 
     override suspend fun getWork(id: String): LocalTrackedWork? = handler.awaitOneOrNull {
@@ -326,6 +349,30 @@ class LocalTrackerRepositoryImpl(
             local_trackerQueries.getWorkIdBySourceUrl(source, url)
         }
 
+    override suspend fun saveStandaloneLocalTracking(work: LocalTrackedWork, source: LocalTrackedWorkSource) {
+        require(source.source == 0L && source.workId == work.id)
+        standaloneTrackingLock.withLock {
+            handler.await(inTransaction = true) {
+                val existingId = local_trackerQueries.getWorkIdBySourceUrl(source.source, source.url).executeAsOneOrNull()
+                if (existingId == null) {
+                    check(getWork(work.id) == null) { "The new Local tracking ID is already in use" }
+                    upsertWork(work)
+                    upsertSource(source)
+                } else {
+                    val existing = checkNotNull(getWork(existingId))
+                    upsertWork(
+                        existing.copy(
+                            status = work.status,
+                            startDate = existing.startDate ?: work.startDate,
+                            finishDate = work.finishDate,
+                            updatedAt = maxOf(existing.updatedAt, work.updatedAt),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     override suspend fun recordProgress(
         workId: String,
         source: Long,
@@ -335,7 +382,7 @@ class LocalTrackerRepositoryImpl(
         progressAt: Long,
     ) {
         require(workId.isNotBlank())
-        require(source > 0L)
+        require(source >= 0L)
         require(chapterUrl.isNotBlank())
         require(chapterLabel.isNotBlank())
         require(progressAt > 0L)
@@ -359,7 +406,7 @@ class LocalTrackerRepositoryImpl(
         progressAt: Long,
     ) {
         require(workId.isNotBlank())
-        require(source > 0L)
+        require(source >= 0L)
         require(chapterNumber.isFinite() && chapterNumber >= 0.0)
         require(chapterLabel.isNotBlank())
         require(progressAt > 0L)
@@ -376,7 +423,7 @@ class LocalTrackerRepositoryImpl(
 
     override suspend fun upsertSource(source: LocalTrackedWorkSource) {
         require(source.workId.isNotBlank())
-        require(source.source > 0L && source.url.isNotBlank() && source.title.isNotBlank())
+        require(source.source >= 0L && source.url.isNotBlank() && source.title.isNotBlank())
         require(source.confidence in 0..100)
         require(source.createdAt > 0L && source.updatedAt >= source.createdAt)
         handler.await {
@@ -418,7 +465,8 @@ class LocalTrackerRepositoryImpl(
 
     override suspend fun upsertSourceProgress(progress: LocalTrackedWorkSourceProgress) {
         require(progress.workId.isNotBlank())
-        require(progress.source > 0L && progress.url.isNotBlank())
+        require(progress.source >= 0L && progress.url.isNotBlank())
+        progress.inheritedFromSource?.let { require(progress.source > 0L && it > 0L) }
         require(progress.chapterUrl.isNotBlank() && progress.chapterLabel.isNotBlank())
         require(progress.progressAt > 0L && progress.updatedAt > 0L)
         require((progress.inheritedFromSource == null) == (progress.inheritedFromUrl == null))
@@ -447,7 +495,8 @@ class LocalTrackerRepositoryImpl(
 
     override suspend fun recordSourceProgress(progress: LocalTrackedWorkSourceProgress) {
         require(progress.workId.isNotBlank())
-        require(progress.source > 0L && progress.url.isNotBlank())
+        require(progress.source >= 0L && progress.url.isNotBlank())
+        progress.inheritedFromSource?.let { require(progress.source > 0L && it > 0L) }
         require(progress.chapterUrl.isNotBlank() && progress.chapterLabel.isNotBlank())
         require(progress.progressAt > 0L && progress.updatedAt > 0L)
         require((progress.inheritedFromSource == null) == (progress.inheritedFromUrl == null))

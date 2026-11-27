@@ -93,7 +93,7 @@ class LocalTrackerBackupRestorer(
                         title = row.title,
                         normalizedTitle = row.normalizedTitle,
                         status = status!!,
-                        lastChapterSource = row.lastChapterSource.takeIf { it > 0L },
+                        lastChapterSource = row.lastChapterSource.takeIf { isPresentSourceId(it, row.hasLastChapterSource) },
                         lastChapterNumber = row.lastChapterNumber.takeIf { row.hasLastChapterNumber },
                         lastChapterUrl = row.lastChapterUrl.takeIf(String::isNotBlank),
                         lastChapterLabel = row.lastChapterLabel.takeIf(String::isNotBlank),
@@ -224,8 +224,9 @@ class LocalTrackerBackupRestorer(
             (!row.hasStartDate || !row.hasFinishDate || row.startDate <= row.finishDate) &&
             (row.lastChapterUrl.isBlank() || row.lastChapterUrl.length <= 4096) &&
             (row.lastChapterLabel.isBlank() || row.lastChapterLabel.length <= 4096) &&
+            (row.sources.none { it.source == 0L } || row.sources.all { it.source == 0L && it.url == row.sources.first().url }) &&
             row.sources.all { source ->
-                source.source > 0L && source.url.isNotBlank() && source.url.length <= 4096 &&
+                isPresentSourceId(source.source, source.hasSource) && source.url.isNotBlank() && source.url.length <= 4096 &&
                     source.title.isNotBlank() && source.title.length <= 4096 &&
                     source.confidence in 0..100 && source.createdAt > 0L &&
                     source.updatedAt >= source.createdAt
@@ -233,12 +234,19 @@ class LocalTrackerBackupRestorer(
             row.sourceProgress.all(::isValidSourceProgress)
 
     private fun isValidSourceProgress(progress: BackupLocalTrackedWorkSourceProgress): Boolean =
-        progress.source > 0L && progress.url.isNotBlank() && progress.url.length <= 4096 &&
+        isPresentSourceId(progress.source, progress.hasSource) && progress.url.isNotBlank() && progress.url.length <= 4096 &&
             progress.chapterUrl.isNotBlank() && progress.chapterUrl.length <= 4096 &&
             progress.chapterLabel.isNotBlank() && progress.chapterLabel.length <= 4096 &&
             progress.progressAt > 0L && progress.updatedAt > 0L &&
             (!progress.hasChapterNumber || progress.chapterNumber.isFinite()) &&
-            (!progress.hasInheritedFrom || (progress.inheritedFromSource > 0L && progress.inheritedFromUrl.isNotBlank()))
+            (
+                !progress.hasInheritedFrom ||
+                    (progress.source > 0L && progress.inheritedFromSource > 0L && progress.inheritedFromUrl.isNotBlank())
+                )
+
+    // Older backups supplied positive IDs without the presence bit. Omission must never attach a Local folder.
+    private fun isPresentSourceId(source: Long, hasSource: Boolean): Boolean =
+        source > 0L || (source == 0L && hasSource)
 
     private fun validScore(score: Double, scaleVersion: Int): Boolean = when (scaleVersion) {
         0 -> score in 0.0..10.0
