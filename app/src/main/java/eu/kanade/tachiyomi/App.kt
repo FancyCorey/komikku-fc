@@ -61,6 +61,7 @@ import eu.kanade.tachiyomi.di.PreferenceModule
 import eu.kanade.tachiyomi.di.SYPreferenceModule
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegate
+import eu.kanade.tachiyomi.ui.main.StartupChangelog
 import eu.kanade.tachiyomi.util.CrashLogUtil
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.GLUtil
@@ -69,6 +70,7 @@ import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.isPreviewBuildType
+import eu.kanade.tachiyomi.util.system.isReleaseBuildType
 import eu.kanade.tachiyomi.util.system.notify
 import eu.kanade.tachiyomi.util.system.telemetryIncluded
 import exh.log.CrashlyticsPrinter
@@ -76,6 +78,7 @@ import exh.log.EHLogLevel
 import exh.log.EnhancedFilePrinter
 import exh.log.XLogLogcatLogger
 import exh.log.xLogD
+import exh.recs.KmkRecsReleaseNotes
 import exh.recs.evaluation.SourceEvaluationStartupRecovery
 import exh.util.EvaluationModeFormatter
 import kotlinx.coroutines.CancellationException
@@ -112,6 +115,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     private val privacyPreferences: PrivacyPreferences by injectLazy()
 
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
+
+    internal lateinit var startupChangelog: StartupChangelog
+        private set
 
     @SuppressLint("LaunchActivityFromNotification")
     override fun onCreate() {
@@ -283,12 +289,22 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         // SY -->
         val preference = preferenceStore.getInt(Preference.appStateKey("eh_last_version_code"), 0)
         // SY <--
-        logcat { "Migration from ${preference.get()} to ${BuildConfig.VERSION_CODE}" }
+        val previousVersion = preference.get()
+        startupChangelog = StartupChangelog(
+            preferenceStore = preferenceStore,
+            previousAppVersion = previousVersion,
+            currentAppVersion = BuildConfig.VERSION_CODE,
+            currentPreviewVersion = BuildConfig.COMMIT_COUNT.toInt(),
+            currentKmkVersion = KmkRecsReleaseNotes.VERSION_CODE,
+        )
+        logcat { "Migration from $previousVersion to ${BuildConfig.VERSION_CODE}" }
         Migrator.initialize(
-            old = preference.get(),
+            old = previousVersion,
             new = BuildConfig.VERSION_CODE,
             migrations = migrations,
             onMigrationComplete = {
+                // Persist the pending notice before recording this version as migrated.
+                if (isReleaseBuildType) startupChangelog.recordReleaseMigrationSuccess()
                 logcat { "Updating last version to ${BuildConfig.VERSION_CODE}" }
                 preference.set(BuildConfig.VERSION_CODE)
             },

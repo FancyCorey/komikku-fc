@@ -70,7 +70,6 @@ import eu.kanade.presentation.components.UpdatingBannerBackgroundColor
 import eu.kanade.presentation.more.settings.screen.ConfigureExhDialog
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.presentation.more.settings.screen.SettingsReaderScreen
-import eu.kanade.presentation.more.settings.screen.about.AboutScreen.Companion.getReleaseNotes
 import eu.kanade.presentation.more.settings.screen.about.KmkRecsWhatsNewDialog
 import eu.kanade.presentation.more.settings.screen.about.KmkRecsWhatsNewPolicy
 import eu.kanade.presentation.more.settings.screen.about.WhatsNewDialog
@@ -78,6 +77,7 @@ import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
 import eu.kanade.presentation.more.settings.screen.data.RestoreBackupScreen
 import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.DefaultNavigatorScreenTransition
+import eu.kanade.tachiyomi.App
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
 import eu.kanade.tachiyomi.data.LibraryUpdateStatus
@@ -109,12 +109,12 @@ import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
 import eu.kanade.tachiyomi.util.system.isPreviewBuildType
 import eu.kanade.tachiyomi.util.system.isReleaseBuildType
+import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.updaterEnabled
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import exh.debug.DebugToggles
 import exh.eh.EHentaiUpdateWorker
 import exh.log.DebugModeOverlay
-import exh.recs.KmkRecsReleaseNotes
 import exh.recs.evaluation.SourceEvaluationScreen
 import exh.source.ExhPreferences
 import kotlinx.coroutines.CancellationException
@@ -130,12 +130,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.migration.Migrator
-import mihon.core.migration.Migrator.scope
 import mihon.domain.extension.ExtensionStoreUrlPolicy
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
-import tachiyomi.core.common.preference.Preference
-import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.backup.service.BackupPreferences
@@ -262,6 +259,15 @@ class MainActivity : BaseActivity() {
         // alike.
         LibraryTab.resetForNewActivityInstance()
 
+        val startupChangelog = (application as App).startupChangelog
+        val komikkuNotice = startupChangelog.pendingKomikkuChangelog(
+            isRelease = isReleaseBuildType,
+            isPreview = isPreviewBuildType,
+            didMigration = didMigration,
+        )
+        val komikkuPrompt = komikkuNotice?.let { notice ->
+            StartupChangelogPrompt { startupChangelog.acknowledgeKomikkuChangelog(notice) }
+        }
         setComposeContent {
             val context = LocalContext.current
 
@@ -468,91 +474,65 @@ class MainActivity : BaseActivity() {
             }
             // SY <--
 
-            // KMK -->
-            val previewLastVersion = Injekt.get<PreferenceStore>().getInt(
-                Preference.appStateKey("preview_last_version_code"),
-                0,
-            )
-            val previewCurrentVersion = BuildConfig.COMMIT_COUNT.toInt()
-            var isCheckingWhatsNew by remember { mutableStateOf(false) }
-            // KMK <--
+            val komikkuPromptState = komikkuPrompt?.state?.collectAsState()?.value
+            val showChangelog = komikkuPromptState != null && komikkuPromptState != StartupChangelogPrompt.State.CLOSED
+            var showKmkChangelog by remember { mutableStateOf(startupChangelog.hasUnseenKmkChangelog()) }
 
-            var showChangelog by remember {
-                mutableStateOf(
-                    // KMK -->
-                    (isReleaseBuildType && didMigration) ||
-                        (isPreviewBuildType && previewCurrentVersion > previewLastVersion.get()),
-                    // KMK <--
-                )
-            }
-
-            // KMK -->
-            val kmkRecsLastSeenVersion = Injekt.get<PreferenceStore>().getInt(
-                Preference.appStateKey("kmk_recs_last_seen_version_code"),
-                0,
-            )
-            var showKmkChangelog by remember {
-                mutableStateOf(
-                    KmkRecsWhatsNewPolicy.hasUnseenChangelog(
-                        currentVersionCode = KmkRecsReleaseNotes.VERSION_CODE,
-                        lastSeenVersionCode = kmkRecsLastSeenVersion.get(),
-                    ),
-                )
-            }
-            // KMK <--
-
-            if (showChangelog) {
-                // KMK -->
+            if (komikkuPrompt != null && showChangelog) {
                 WhatsNewDialog(
-                    onDismissRequest = { showChangelog = false },
+                    onDismissRequest = komikkuPrompt::dismiss,
                     onOpenWhatsNew = {
-                        showChangelog = false
-                        if (!isCheckingWhatsNew) {
-                            scope.launch {
-                                isCheckingWhatsNew = true
-
-                                getReleaseNotes(
-                                    context = context,
-                                    onAvailableUpdate = { result ->
-                                        val whatsNewScreen = WhatsNewScreen(
-                                            currentVersion = BuildConfig.VERSION_NAME,
-                                            versionName = result.release.version,
-                                            changelogInfo = result.release.info,
-                                            releaseLink = result.release.releaseLink,
-                                        )
-                                        navigator?.push(whatsNewScreen)
+                        lifecycleScope.launch {
+                            try {
+                                komikkuPrompt.open(
+                                    fetch = {
+                                        val result = AppUpdateChecker().getReleaseNotes()
+                                        (result as? GetApplicationRelease.Result.NewUpdate)
+                                            ?.release?.takeIf { it.info.isNotBlank() }
                                     },
-                                    onFinish = {
-                                        isCheckingWhatsNew = false
+                                    navigate = { release ->
+                                        val destination = navigator
+                                        if (destination == null) {
+                                            false
+                                        } else {
+                                            destination.push(
+                                                WhatsNewScreen(
+                                                    currentVersion = BuildConfig.VERSION_NAME,
+                                                    versionName = release.version,
+                                                    changelogInfo = release.info,
+                                                    releaseLink = release.releaseLink,
+                                                ),
+                                            )
+                                            true
+                                        }
                                     },
+                                    onUnavailable = { context.toast(KMR.strings.error_load_internal) },
                                 )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                if (komikkuPrompt.state.value == StartupChangelogPrompt.State.PENDING) {
+                                    context.toast(KMR.strings.error_load_internal)
+                                }
+                                logcat(LogPriority.ERROR, e)
                             }
                         }
                     },
                 )
-                // KMK <--
-                // KMK --> v0.8.1-fix2: the normal Komikku changelog dialog takes priority within
-                // this launch — while showChangelog is true, shouldShowKmkDialog() always returns
-                // false, so the KMK dialog stays pending (not shown, not marked seen) rather than
-                // stacking both dialogs. Once showChangelog flips to false (dismissed/opened above),
-                // this branch is re-evaluated on the next recomposition and the KMK dialog shows
-                // then, if it still has unseen content. See KmkRecsWhatsNewPolicy's KDoc.
+                // The KMK notice stays pending while the Komikku prompt is visible or loading.
             } else if (KmkRecsWhatsNewPolicy.shouldShowKmkDialog(showChangelog, showKmkChangelog)) {
                 KmkRecsWhatsNewDialog(
                     onDismissRequest = {
                         showKmkChangelog = false
-                        kmkRecsLastSeenVersion.set(KmkRecsWhatsNewPolicy.seenVersionCodeOnAcknowledge(KmkRecsReleaseNotes.VERSION_CODE))
+                        startupChangelog.acknowledgeKmkChangelog()
                     },
                     onOpenWhatsNew = {
                         showKmkChangelog = false
-                        kmkRecsLastSeenVersion.set(KmkRecsWhatsNewPolicy.seenVersionCodeOnAcknowledge(KmkRecsReleaseNotes.VERSION_CODE))
+                        startupChangelog.acknowledgeKmkChangelog()
                         navigator?.push(KmkRecsWhatsNewScreen())
                     },
                 )
             }
-            // KMK <--
-            // KMK -->
-            previewLastVersion.set(previewCurrentVersion)
             // KMK <--
 
             // SY -->
