@@ -88,6 +88,9 @@ class ExtensionManager(
     private val installedExtensionMapFlow = MutableStateFlow(emptyMap<String, Extension.Installed>())
     val installedExtensionsFlow = installedExtensionMapFlow.mapExtensions(scope)
 
+    // Source readiness must start from the loaded map, before the lazy projection can refresh.
+    internal val installedExtensionsForSourceRegistration = installedExtensionMapFlow.map { it.values }
+
     private val availableExtensionMapFlow = MutableStateFlow(emptyMap<String, Extension.Available>())
 
     // SY -->
