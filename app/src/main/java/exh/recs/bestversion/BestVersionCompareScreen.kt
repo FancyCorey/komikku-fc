@@ -1,6 +1,7 @@
 package exh.recs.bestversion
 
 // KMK --> v0.7.8
+import android.icu.text.ListFormatter
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,6 +72,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,10 +102,12 @@ import exh.recs.matching.MangaIdentityKey
 import exh.recs.matching.SameMangaCandidateResult
 import exh.recs.recommendationErrorMessageRes
 import exh.recs.settings.RecommendationDiagnosticsSettingsScreen
+import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChapterByUrlAndMangaId
@@ -493,23 +497,27 @@ class BestVersionCompareScreen(
                     }
                 }
 
-                // KMK --> v0.7.9: guard dialog — only render when selected key resolves to a real candidate
-                val selectedBestKey = state.selectedBestKey
-                val migrationTarget = selectedBestKey?.let { key ->
-                    state.selectedCandidates.find { it.source == key.source && it.url == key.url }
+                val confirmation = state.activeMigrationConfirmation
+                if (state.selectedBestKey != null && confirmation == null && state.step == BestVersionStep.ComparePreview) {
+                    LaunchedEffect(state.migrationConfirmation) {
+                        screenModel.dismissStaleMigrationConfirmation(state.migrationConfirmation)
+                    }
                 }
-                if (selectedBestKey != null && migrationTarget == null && state.step == BestVersionStep.ComparePreview) {
-                    LaunchedEffect(selectedBestKey) { screenModel.dismissMigrationDialog() }
-                }
-                if (migrationTarget != null && state.step == BestVersionStep.ComparePreview) {
+                if (confirmation != null && state.step == BestVersionStep.ComparePreview) {
+                    val hideSourceName = rememberEvaluationModeEnabled()
                     MigrationConfirmDialog(
-                        targetTitle = migrationTarget.title,
+                        confirmation = confirmation,
+                        sourceLabel = if (confirmation.alreadyInLibrary) {
+                            val sourceId = confirmation.target.source
+                            BestVersionSourceLabelPolicy.resolve(hideSourceName, sourceId) { screenModel.sourceName(sourceId) }
+                        } else {
+                            null
+                        },
                         onDismiss = screenModel::dismissMigrationDialog,
-                        onMigrate = { screenModel.confirmMigration(replace = true) },
-                        onCopy = { screenModel.confirmMigration(replace = false) },
+                        onMigrate = { screenModel.confirmMigration(replace = true, confirmation = confirmation) },
+                        onCopy = { screenModel.confirmMigration(replace = false, confirmation = confirmation) },
                     )
                 }
-                // KMK <--
             }
         }
 
@@ -1335,40 +1343,94 @@ private fun ComparePreviewContent(
 }
 
 @Composable
-private fun MigrationConfirmDialog(
-    targetTitle: String,
+internal fun MigrationConfirmDialog(
+    confirmation: BestVersionMigrationConfirmation,
+    sourceLabel: String?,
     onDismiss: () -> Unit,
     onMigrate: () -> Unit,
     onCopy: () -> Unit,
 ) {
-    var replace by rememberSaveable(targetTitle) { mutableStateOf<Boolean?>(null) }
+    val target = confirmation.target
+    var replace by rememberSaveable(target.id, target.source, target.url) { mutableStateOf<Boolean?>(null) }
+    val migrateExplanation = if (confirmation.alreadyInLibrary) {
+        val flags = confirmation.flagsFor(replace = true)
+        buildList {
+            add(androidStringResource(R.string.kmk_best_version_cannot_undo))
+            if (MigrationFlag.REMOVE_DOWNLOAD in flags) {
+                add(androidStringResource(R.string.kmk_best_version_remove_original_downloads))
+            }
+            if (MigrationFlag.TRACK in flags) {
+                add(androidStringResource(R.string.kmk_best_version_external_tracker_warning))
+            }
+        }.joinToString(" ")
+    } else {
+        stringResource(KMR.strings.best_version_migrate_not_undoable)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(androidStringResource(R.string.kmk_best_version_change_title)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(targetTitle)
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(confirmation.target.title, style = MaterialTheme.typography.titleSmall)
+                sourceLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                confirmation.targetChanges?.let { changes ->
+                    val summary = if (changes.isEmpty()) {
+                        androidStringResource(R.string.kmk_best_version_existing_target_refresh)
+                    } else {
+                        val labels = changes.mapNotNull { flag ->
+                            val label = when (flag) {
+                                MigrationFlag.CHAPTER -> R.string.kmk_best_version_impact_chapters
+                                MigrationFlag.CATEGORY -> R.string.kmk_best_version_impact_categories
+                                MigrationFlag.TRACK -> R.string.kmk_best_version_impact_tracking
+                                MigrationFlag.CUSTOM_COVER -> R.string.kmk_best_version_impact_cover
+                                MigrationFlag.NOTES -> R.string.kmk_best_version_impact_notes
+                                MigrationFlag.EXTRA -> R.string.kmk_best_version_impact_settings
+                                MigrationFlag.REMOVE_DOWNLOAD -> null
+                            }
+                            label?.let { androidStringResource(it) }
+                        }
+                        val locale = LocalConfiguration.current.locales[0]
+                        val list = ListFormatter.getInstance(locale).format(labels)
+                        androidStringResource(R.string.kmk_best_version_existing_target_changes, list)
+                    }
+                    Text(summary, style = MaterialTheme.typography.bodyMedium)
+                }
                 Column(Modifier.selectableGroup()) {
+                    // Keep each explanation in its action row so selecting an action never reveals off-screen text.
                     for (isMigration in listOf(false, true)) {
                         Row(
                             modifier = Modifier.fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .selectable(replace == isMigration, role = Role.RadioButton, onClick = { replace = isMigration }),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .selectable(replace == isMigration, role = Role.RadioButton, onClick = { replace = isMigration })
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             RadioButton(selected = replace == isMigration, onClick = null)
-                            Text(
-                                stringResource(
-                                    if (isMigration) KMR.strings.best_version_migrate_action else KMR.strings.best_version_copy_action,
-                                ),
-                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (isMigration) KMR.strings.best_version_migrate_action else KMR.strings.best_version_copy_action,
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                Text(
+                                    text = if (isMigration) {
+                                        migrateExplanation
+                                    } else {
+                                        androidStringResource(R.string.kmk_best_version_copy_description)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
                         }
                     }
-                }
-                when (replace) {
-                    true -> Text(stringResource(KMR.strings.best_version_migrate_not_undoable))
-                    false -> Text(androidStringResource(R.string.kmk_best_version_copy_description))
-                    null -> Unit
                 }
             }
         },

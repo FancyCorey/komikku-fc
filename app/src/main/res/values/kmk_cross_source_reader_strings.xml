@@ -13,4 +13,15 @@
     <string name="kmk_best_version_interrupted">The operation was interrupted.</string>
     <string name="kmk_best_version_current_included">Current version, included in comparison</string>
     <string name="kmk_best_version_retry_failed_previews">Retry failed previews</string>
+    <string name="kmk_best_version_existing_target_refresh">Already in your library. This version’s chapter list will refresh.</string>
+    <string name="kmk_best_version_existing_target_changes">Already in your library. May change on this version: %1$s.</string>
+    <string name="kmk_best_version_impact_chapters">chapter progress, bookmarks and reading history</string>
+    <string name="kmk_best_version_impact_categories">categories</string>
+    <string name="kmk_best_version_impact_tracking">tracking</string>
+    <string name="kmk_best_version_impact_cover">custom cover</string>
+    <string name="kmk_best_version_impact_notes">notes</string>
+    <string name="kmk_best_version_impact_settings">chapter and reader settings</string>
+    <string name="kmk_best_version_cannot_undo">This cannot be automatically undone.</string>
+    <string name="kmk_best_version_remove_original_downloads">This can delete downloads from the original version.</string>
+    <string name="kmk_best_version_external_tracker_warning">This can update a connected tracker, which this device cannot roll back.</string>
 </resources>

@@ -8,6 +8,8 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.rethrowIfFatal
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.domain.category.interactor.GetCategories
@@ -167,7 +169,7 @@ class MigrateMangaUseCase(
                 }
 
                 val chapterUpdates = updatedMangaChapters.map { it.toChapterUpdate() }
-                updateChapter.awaitAll(chapterUpdates)
+                check(updateChapter.awaitAll(chapterUpdates)) { "Chapter update failed" }
                 // SY -->
                 upsertHistory.awaitAll(historyUpdates)
                 // SY <--
@@ -178,7 +180,7 @@ class MigrateMangaUseCase(
             if (MigrationFlag.CATEGORY in flags) {
                 currentStep = MigrationFlag.CATEGORY
                 val categoryIds = getCategories.await(current.id).map { it.id }
-                setMangaCategories.await(target.id, categoryIds)
+                check(setMangaCategories.await(target.id, categoryIds)) { "Category update failed" }
                 completedFlags += MigrationFlag.CATEGORY
             }
 
@@ -325,13 +327,8 @@ class MigrateMangaUseCase(
                 dateAdded = 0,
             )
                 .takeIf { replace }
-            // KMK Confirmed Blocker Remediation follow-up Phase 1: NOTES is only meaningfully
-            // applied when there is something to copy -- mirrors MigrateMangaDialog's own
-            // `MigrationFlag.NOTES -> current.notes.isNotBlank()` applicability check, tracked here
-            // (not changing the write itself) so a requested-but-blank NOTES flag is truthfully
-            // reported as skipped rather than silently absent from completedFlags.
-            val notesApplicable = current.notes.isNotBlank()
-            if (MigrationFlag.NOTES in flags && !notesApplicable) {
+            val notesToTransfer = current.notes.takeIf { MigrationFlag.NOTES in flags && it.isNotBlank() }
+            if (MigrationFlag.NOTES in flags && notesToTransfer == null) {
                 skippedFlags += MigrationFlag.NOTES
             }
             val targetMangaUpdate = MangaUpdate(
@@ -346,7 +343,7 @@ class MigrateMangaUseCase(
                     .takeIf { MigrationFlag.EXTRA in flags },
                 // KMK <--
                 dateAdded = if (replace) current.dateAdded else Instant.now().toEpochMilli(),
-                notes = if (MigrationFlag.NOTES in flags) current.notes else null,
+                notes = notesToTransfer,
             )
 
             currentStep = null
@@ -355,8 +352,10 @@ class MigrateMangaUseCase(
             // flag-gated block of their own) -- a failure here must be distinguishable from a
             // failure in one of the earlier per-flag steps, see MigrationOutcome.PartialFailure.
             finalUpdateStarted = true
-            updateManga.awaitAll(listOfNotNull(currentMangaUpdate, targetMangaUpdate))
-            if (MigrationFlag.NOTES in flags && notesApplicable) completedFlags += MigrationFlag.NOTES
+            val updated = updateManga.awaitAll(listOfNotNull(currentMangaUpdate, targetMangaUpdate))
+            currentCoroutineContext().ensureActive()
+            check(updated) { "Final manga update failed" }
+            if (notesToTransfer != null) completedFlags += MigrationFlag.NOTES
             if (MigrationFlag.EXTRA in flags) completedFlags += MigrationFlag.EXTRA
             return MigrationOutcome.Success(
                 requestedFlags = flags,

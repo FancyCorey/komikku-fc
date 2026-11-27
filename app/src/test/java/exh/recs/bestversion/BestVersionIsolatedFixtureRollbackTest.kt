@@ -168,9 +168,9 @@ class BestVersionIsolatedFixtureRollbackTest {
                 originManga = origin,
                 candidates = persistentMapOf(mockk<Source>(relaxed = true) to SameMangaCandidateResult.Success(listOf(target))),
                 selectedKeys = setOf(key),
-                selectedBestKey = key,
             ),
         )
+        model.selectBestVersion(key)
 
         assertEquals(BestVersionStep.ConfirmCandidates, model.state.value.step)
         model.confirmMigration(replace = false)

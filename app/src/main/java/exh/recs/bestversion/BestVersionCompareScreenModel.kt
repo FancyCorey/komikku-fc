@@ -5,6 +5,7 @@ import android.app.Application
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.chapter.model.toSChapter
+import eu.kanade.domain.manga.model.hasCustomCover
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
@@ -34,6 +35,7 @@ import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -224,6 +226,7 @@ class BestVersionCompareScreenModel(
         exh.recs.matching.ConfirmedGroupTasteRatingManager(),
     private val migrationOperations: BestVersionMigrationOperations = BestVersionMigrationOperations.shared,
     private val restoreMigration: Boolean = true,
+    private val hasCustomCover: (Manga) -> Boolean = { it.hasCustomCover() },
 ) : StateScreenModel<BestVersionCompareScreenModel.State>(State()) {
 
     // KMK V3 Phase B: kept as a plain val (not a computed property) so every existing SourceRuntime.run
@@ -308,6 +311,7 @@ class BestVersionCompareScreenModel(
         val sampleSize: Int = 5,
         val avoidFirstPages: Boolean = true,
         val selectedBestKey: MangaIdentityKey? = null,
+        val migrationConfirmation: BestVersionMigrationConfirmation? = null,
         val isMigrating: Boolean = false,
         val migrationComplete: Boolean = false,
         // KMK v0.8.16: local manga id of the migration/copy target, resolved once confirmMigration()
@@ -347,6 +351,13 @@ class BestVersionCompareScreenModel(
                 .filterIsInstance<SameMangaCandidateResult.Success>()
                 .flatMap { it.results }
                 .filter { MangaIdentityKey(it.source, it.url) in selectedKeys }
+
+        internal val activeMigrationConfirmation: BestVersionMigrationConfirmation?
+            get() {
+                val key = selectedBestKey ?: return null
+                val target = selectedCandidates.find { it.source == key.source && it.url == key.url } ?: return null
+                return migrationConfirmation?.takeIf { it.matches(target) }
+            }
 
         // KMK v0.8.18: the full comparison set shown in chapter selection/preview/compare -- origin
         // always first (fixed baseline, not subject to toggleSelection()), followed by every selected
@@ -1326,7 +1337,17 @@ class BestVersionCompareScreenModel(
             keepCurrentVersion()
             return
         }
-        mutableState.update { it.copy(selectedBestKey = key) }
+        val origin = originManga ?: return
+        // The search gateway resolves candidates to persisted manga rows before selection.
+        val target = state.value.selectedCandidates.find { it.source == key.source && it.url == key.url } ?: return
+        val flags = (migrationPresetFlags ?: sourcePreferences.migrationFlags().get()).toPersistentSet()
+        val confirmation = BestVersionMigrationConfirmation(
+            target = target,
+            flags = flags,
+            originHasNotes = origin.notes.isNotBlank(),
+            originHasCustomCover = target.id > 0L && target.favorite && MigrationFlag.CUSTOM_COVER in flags && hasCustomCover(origin),
+        )
+        mutableState.update { it.copy(selectedBestKey = key, migrationConfirmation = confirmation) }
     }
 
     // KMK v0.8.18: selecting the origin as best finalizes immediately -- there is nothing to migrate
@@ -1340,6 +1361,7 @@ class BestVersionCompareScreenModel(
             it.copy(
                 step = BestVersionStep.Done,
                 selectedBestKey = null,
+                migrationConfirmation = null,
                 migrationComplete = true,
                 keptCurrentVersion = true,
                 completedTargetMangaId = origin.id,
@@ -1349,11 +1371,23 @@ class BestVersionCompareScreenModel(
 
     // KMK --> v0.7.9: dedicated dismiss — clears fake sentinel, preserves all preview state
     fun dismissMigrationDialog() {
-        mutableState.update { it.copy(selectedBestKey = null, isMigrating = false) }
+        mutableState.update { it.copy(selectedBestKey = null, migrationConfirmation = null, isMigrating = false) }
     }
     // KMK <--
 
-    fun confirmMigration(replace: Boolean) {
+    internal fun dismissStaleMigrationConfirmation(expected: BestVersionMigrationConfirmation?) {
+        val current = state.value
+        if (!current.isMigrating && current.selectedBestKey != null &&
+            current.migrationConfirmation === expected && current.activeMigrationConfirmation == null
+        ) {
+            dismissMigrationDialog()
+        }
+    }
+
+    fun confirmMigration(
+        replace: Boolean,
+        confirmation: BestVersionMigrationConfirmation? = state.value.migrationConfirmation,
+    ) {
         if (state.value.isMigrating || migrationJob?.isActive == true) return
         // KMK --> v0.7.9: defensive guard — clear selected key if origin or target cannot be resolved
         val origin = originManga ?: run {
@@ -1361,21 +1395,23 @@ class BestVersionCompareScreenModel(
                 it.copy(
                     step = BestVersionStep.Error(BestVersionErrorReason.OriginMissing),
                     selectedBestKey = null,
+                    migrationConfirmation = null,
                 )
             }
             return
         }
-        val key = state.value.selectedBestKey ?: return
-        val target = state.value.selectedCandidates.find { it.source == key.source && it.url == key.url }
-        if (target == null) {
-            dismissMigrationDialog()
+        val current = state.value
+        if (confirmation !== current.migrationConfirmation) return
+        if (confirmation == null || confirmation !== current.activeMigrationConfirmation) {
+            dismissStaleMigrationConfirmation(confirmation)
             return
         }
         // KMK <--
+
         val validateTarget = isCurrentMigrationTarget
-        val flags = migrationPresetFlags
+        val flags = confirmation.flagsFor(replace)
         val operation = migrationOperations.start(originMangaId, replace) { publish ->
-            performMigration(origin, target, replace, flags, validateTarget, publish)
+            performMigration(origin, confirmation.target, replace, flags, validateTarget, publish)
         }
         observeMigration(operation)
     }
@@ -1402,6 +1438,7 @@ class BestVersionCompareScreenModel(
                 is BestVersionMigrationResult.Success -> current.copy(
                     step = BestVersionStep.Done,
                     selectedBestKey = null,
+                    migrationConfirmation = null,
                     isMigrating = false,
                     migrationComplete = true,
                     completedTargetMangaId = result.targetId,
@@ -1410,6 +1447,7 @@ class BestVersionCompareScreenModel(
                 is BestVersionMigrationResult.Failure -> current.copy(
                     step = BestVersionStep.Error(result.reason),
                     selectedBestKey = null,
+                    migrationConfirmation = null,
                     isMigrating = false,
                     migrationFailure = result,
                 )
@@ -1425,7 +1463,7 @@ class BestVersionCompareScreenModel(
         origin: Manga,
         target: Manga,
         replace: Boolean,
-        flags: Set<MigrationFlag>?,
+        flags: Set<MigrationFlag>,
         validateTarget: suspend (Manga) -> Boolean,
         publish: (BestVersionMigrationResult) -> Unit,
     ) {

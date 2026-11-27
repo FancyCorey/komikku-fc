@@ -22,6 +22,7 @@ import exh.util.NonUndoableEventJournal
 import exh.util.NonUndoableEventType
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.collections.immutable.persistentMapOf
@@ -39,6 +40,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
+import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.migration.usecases.MigrationOutcome
 import org.junit.jupiter.api.AfterEach
@@ -108,6 +110,15 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
     private fun manga(source: Long, url: String, id: Long = source) =
         Manga.create().copy(id = id, source = source, url = url, ogTitle = "Manga $url", favorite = false)
 
+    private fun libraryTarget(savedNotes: String = ""): Manga = mockk(relaxed = true) {
+        every { id } returns 99L
+        every { source } returns 2L
+        every { url } returns "/target"
+        every { title } returns "Target"
+        every { favorite } returns true
+        every { notes } returns savedNotes
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun BestVersionCompareScreenModel.forceState(newState: BestVersionCompareScreenModel.State) {
         val field = StateScreenModel::class.java.getDeclaredField("mutableState")
@@ -131,9 +142,9 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
                 originManga = origin,
                 candidates = persistentMapOf(mockk<Source>(relaxed = true) to SameMangaCandidateResult.Success(listOf(target))),
                 selectedKeys = setOf(key),
-                selectedBestKey = key,
             ),
         )
+        selectBestVersion(key)
     }
 
     private fun buildModel(
@@ -151,6 +162,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         identityDecisionController: CrossSourceIdentityDecisionController = identityController(),
         confirmedGroupTasteRatingActions: ConfirmedGroupTasteRatingActions = NoOpConfirmedGroupTasteRatingActions,
         defaultOriginMissing: Boolean = true,
+        hasCustomCover: (Manga) -> Boolean = { false },
     ): BestVersionCompareScreenModel {
         if (defaultOriginMissing) {
             coEvery { getManga.await(originMangaId) } returns null
@@ -173,6 +185,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
             identityController = identityDecisionController,
             confirmedGroupTasteRatingActions = confirmedGroupTasteRatingActions,
             migrationOperations = BestVersionMigrationOperations(kotlinx.coroutines.CoroutineScope(Dispatchers.Main.immediate)),
+            hasCustomCover = hasCustomCover,
         )
     }
 
@@ -331,6 +344,126 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         assertEquals(99L, model.state.value.completedTargetMangaId)
         assertTrue(model.state.value.migrationComplete)
         assertTrue(!model.state.value.isMigrating)
+    }
+
+    @Test
+    fun `existing target shows applicable effects and submits the flags captured when opened`() = runTest {
+        val origin = manga(source = 1L, url = "/origin").copy(notes = "Source note")
+        val target = libraryTarget(savedNotes = "Keep track of this")
+        val flags = setOf(MigrationFlag.CHAPTER, MigrationFlag.NOTES, MigrationFlag.CUSTOM_COVER, MigrationFlag.REMOVE_DOWNLOAD)
+        val sourcePreferences = SourcePreferences(FakePreferenceStore())
+        sourcePreferences.migrationFlags().set(flags)
+        val useCase = mockk<MigrateMangaUseCase>()
+        val copyFlags = flags - MigrationFlag.REMOVE_DOWNLOAD
+        coEvery {
+            useCase(current = eq(origin), target = eq(target), replace = false, presetFlags = eq(copyFlags), throttleFunc = any())
+        } returns MigrationOutcome.Success(copyFlags, copyFlags, emptySet())
+        val model = buildModel(migrateMangaUseCase = useCase, sourcePreferences = sourcePreferences)
+        model.seedReadyToMigrate(origin, target)
+        val confirmation = requireNotNull(model.state.value.migrationConfirmation)
+
+        assertEquals(listOf(MigrationFlag.CHAPTER, MigrationFlag.NOTES), confirmation.targetChanges)
+        assertEquals(flags, confirmation.flagsFor(replace = true))
+        assertEquals(copyFlags, confirmation.flagsFor(replace = false))
+
+        sourcePreferences.migrationFlags().set(setOf(MigrationFlag.TRACK))
+        model.confirmMigration(replace = false, confirmation = confirmation)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            useCase(current = eq(origin), target = eq(target), replace = false, presetFlags = eq(copyFlags), throttleFunc = any())
+        }
+        assertEquals(BestVersionStep.Done, model.state.value.step)
+    }
+
+    @Test
+    fun `replaced row with the same source and url needs a fresh confirmation`() = runTest {
+        val origin = manga(source = 1L, url = "/origin")
+        val oldTarget = manga(source = 2L, url = "/target", id = 99L)
+        val newTarget = oldTarget.copy(id = 100L, ogTitle = "Replacement target")
+        val key = MangaIdentityKey(oldTarget.source, oldTarget.url)
+        val flags = setOf(MigrationFlag.CHAPTER)
+        val sourcePreferences = SourcePreferences(FakePreferenceStore())
+        sourcePreferences.migrationFlags().set(flags)
+        val useCase = mockk<MigrateMangaUseCase>()
+        coEvery {
+            useCase(current = eq(origin), target = eq(newTarget), replace = false, presetFlags = eq(flags), throttleFunc = any())
+        } returns MigrationOutcome.Success(flags, flags, emptySet())
+        val model = buildModel(migrateMangaUseCase = useCase, sourcePreferences = sourcePreferences)
+        model.seedReadyToMigrate(origin, oldTarget)
+        val oldConfirmation = requireNotNull(model.state.value.activeMigrationConfirmation)
+        model.forceState(
+            model.state.value.copy(
+                candidates = persistentMapOf(mockk<Source>(relaxed = true) to SameMangaCandidateResult.Success(listOf(newTarget))),
+            ),
+        )
+
+        assertEquals(null, model.state.value.activeMigrationConfirmation)
+        model.confirmMigration(replace = false, confirmation = oldConfirmation)
+        assertEquals(null, model.state.value.selectedBestKey)
+        assertEquals(null, model.state.value.migrationConfirmation)
+        coVerify(exactly = 0) { useCase(any(), any(), any(), any(), any()) }
+
+        model.selectBestVersion(key)
+        val newConfirmation = requireNotNull(model.state.value.activeMigrationConfirmation)
+        assertEquals(newTarget, newConfirmation.target)
+        model.dismissStaleMigrationConfirmation(oldConfirmation)
+        model.confirmMigration(replace = false, confirmation = oldConfirmation)
+        assertEquals(newConfirmation, model.state.value.activeMigrationConfirmation)
+        coVerify(exactly = 0) { useCase(any(), any(), any(), any(), any()) }
+
+        model.confirmMigration(replace = false, confirmation = newConfirmation)
+        advanceUntilIdle()
+        coVerify(exactly = 1) {
+            useCase(current = eq(origin), target = eq(newTarget), replace = false, presetFlags = eq(flags), throttleFunc = any())
+        }
+        assertEquals(newTarget.id, model.state.value.completedTargetMangaId)
+    }
+
+    @Test
+    fun `blank source notes are omitted even if Notes is enabled and the target has a saved note`() = runTest {
+        val sourcePreferences = SourcePreferences(FakePreferenceStore())
+        val flags = setOf(MigrationFlag.NOTES)
+        sourcePreferences.migrationFlags().set(flags)
+        val model = buildModel(sourcePreferences = sourcePreferences)
+        for (notes in listOf("", " \t\n")) {
+            model.seedReadyToMigrate(
+                origin = manga(source = 1L, url = "/origin").copy(notes = notes),
+                target = libraryTarget(savedNotes = "Keep track of this"),
+            )
+            val confirmation = requireNotNull(model.state.value.migrationConfirmation)
+
+            assertEquals(emptyList<MigrationFlag>(), confirmation.targetChanges)
+            // Keep the selected flag in the snapshot. The write path reports it as skipped.
+            assertEquals(flags, confirmation.flagsFor(replace = false))
+            assertEquals(flags, confirmation.flagsFor(replace = true))
+        }
+    }
+
+    @Test
+    fun `existing target with all options off has a neutral library summary`() = runTest {
+        val sourcePreferences = SourcePreferences(FakePreferenceStore())
+        sourcePreferences.migrationFlags().set(emptySet())
+        val model = buildModel(sourcePreferences = sourcePreferences)
+        model.seedReadyToMigrate(
+            origin = manga(source = 1L, url = "/origin"),
+            target = libraryTarget(),
+        )
+        val confirmation = requireNotNull(model.state.value.migrationConfirmation)
+
+        assertEquals(emptyList<MigrationFlag>(), confirmation.targetChanges)
+        assertEquals(emptySet<MigrationFlag>(), confirmation.flagsFor(replace = true))
+    }
+
+    @Test
+    fun `target outside library has no existing-library summary`() = runTest {
+        val model = buildModel()
+        model.seedReadyToMigrate(
+            origin = manga(source = 1L, url = "/origin"),
+            target = manga(source = 2L, url = "/target"),
+        )
+
+        assertEquals(null, requireNotNull(model.state.value.migrationConfirmation).targetChanges)
     }
 
     @Test

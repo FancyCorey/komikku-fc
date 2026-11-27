@@ -31,7 +31,7 @@ import mihon.domain.migration.models.MigrationFlag
  */
 sealed interface MigrationOutcome {
     /**
-     * The final `updateManga.awaitAll(...)` call returned normally -- every requested flag's step
+     * The final `updateManga.awaitAll(...)` call succeeded -- every requested flag's step
      * ran (or was truthfully skipped as not applicable). [completedFlags] and [skippedFlags]
      * together always equal [requestedFlags].
      */

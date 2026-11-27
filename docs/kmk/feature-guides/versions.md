@@ -71,13 +71,17 @@ Each linked version tracks its own preview. If one preview fails, the other comp
 
 <img src="../diagrams/versions/migration-result.svg" width="460" alt="Confirm Migrate or Copy, save the confirmed relationship, then apply migration steps. Check a failed or partial result before retrying; it does not undo the saved link.">
 
-Confirming a Best Version adds it to the confirmed group. It also receives the group's rating when it is locally tracked and **Rate linked versions together** is on, without replacing a rating you set yourself; see [Ratings](ratings.md#rate-a-whole-group-at-once).
+### Before you confirm
 
-**Keep current version** finishes the comparison without starting migration. Selecting another version opens a confirmation: **Migrate** replaces your current entry, **Copy** keeps the current entry and its downloaded chapters. Choose an action, then confirm it, or select **Cancel** to return to the comparison. Read the warning before proceeding: migration cannot be automatically undone and can affect downloaded chapters or connected tracker accounts.
+**Keep current version** finishes the comparison without starting a transfer. When you select another version, **Copy** keeps the original library entry and its downloads. **Migrate** removes the original entry from the library when it succeeds. It can remove the original's downloads if that option is enabled, and it cannot be automatically undone. Either action can affect connected trackers depending on your settings. Choose **Cancel** to return to the comparison.
 
-When you confirm **Migrate** or **Copy**, the confirmed relationship is saved before migration starts. A later migration failure does not undo that link. You can leave once you confirm. Open Best Version again from the original title to see the result while the app is still running. If some changes were already applied before a failure, check both versions before trying again.
+If the destination is already in your library, the confirmation identifies it and lists the data that can change with your current transfer options. For example, transferring chapters can replace the read status, bookmarks, and last page of matching chapters. Transferring categories replaces the destination's category assignments. With **Notes** enabled, a note with text can replace the saved note on the destination. An empty or whitespace-only source note leaves the saved note in place. Even with all transfer options off, the destination's chapter list refreshes. After a successful transfer, Copy sets its library date to today and Migrate uses the original entry's library date. This affects sorting by date added.
 
-If a step fails, check the result before trying again. Some changes may already have finished; failure does not mean everything was put back as it was.
+### After you confirm
+
+Best Version saves the link before transferring data. If a transfer fails, the link and earlier changes can stay in place. Check both versions and the result message before trying again. If you leave the screen, reopen Best Version from the original title to see the result while the app is still running.
+
+The destination can also receive the group's rating when it is locally tracked and **Rate linked versions together** is on. It keeps any rating you set yourself. [Ratings](ratings.md#rate-a-whole-group-at-once)
 
 ## Data, privacy, and recovery
 
