@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.safeHeadersOrNull
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toShareIntent
+import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.util.system.logcat
@@ -30,10 +31,7 @@ class WebViewScreenModel(
         // time and throw LinkageError -- the old catch(Exception) here never caught it. Route through
         // the shared SourceRuntime boundary (safeHeadersOrNull) instead.
         sourceId?.let { sourceManager.get(it) as? HttpSource }?.let { source ->
-            headers = source.safeHeadersOrNull()
-                ?.toMultimap()
-                ?.mapValues { it.value.getOrNull(0) ?: "" }
-                .orEmpty()
+            headers = source.safeHeadersOrNull()?.toWebViewHeaders().orEmpty()
         }
     }
 
@@ -55,4 +53,6 @@ class WebViewScreenModel(
             logcat { "Cleared $cleared WebView cookies" }
         }
     }
+
+    fun defaultUserAgentProvider() = network.defaultUserAgentProvider()
 }

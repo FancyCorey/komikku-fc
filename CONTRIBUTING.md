@@ -16,6 +16,8 @@ You do not need to ask for permission nor an assignment.
 
 For a large change, discuss the expected behavior, compatibility, and checks in an issue before starting.
 
+Upstream Komikku records known problems in [ISSUES.md](ISSUES.md). Check whether a problem also occurs in Komikku FC before working on it.
+
 ### Prerequisites
 
 Code contributions use Android and Kotlin. Familiarity with the following will help you get started:

@@ -173,8 +173,8 @@ internal object ExtensionLoader {
         val pkgManager = context.packageManager
         val excludedPrivateFiles = try {
             PrivateExtensionRecovery.recover(getPrivateExtensionDir(context))
-        } catch (failure: Exception) {
-            logcat(LogPriority.ERROR, failure) { "Private extension recovery failed" }
+        } catch (_: Exception) {
+            logcat(LogPriority.ERROR) { "Private extension recovery failed" }
             null
         }
 

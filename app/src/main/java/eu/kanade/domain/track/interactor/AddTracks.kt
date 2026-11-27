@@ -9,8 +9,8 @@ import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.TrackerRegistrationResult
 import eu.kanade.tachiyomi.source.Source
-import eu.kanade.tachiyomi.util.lang.convertEpochMillisZone
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withIOContext
@@ -24,7 +24,6 @@ import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.time.ZoneOffset
 
 class AddTracks(
     private val insertTrack: InsertTrack,
@@ -76,11 +75,8 @@ class AddTracks(
                         // waits for these before it closes).
                         val startDate = if (track.startDate <= 0) {
                             Injekt.get<GetHistory>().await(mangaId)
-                                .sortedBy { it.readAt }
-                                .firstOrNull()
-                                ?.readAt
-                                ?.time
-                                ?.convertEpochMillisZone(ZoneOffset.systemDefault(), ZoneOffset.UTC)
+                                .mapNotNull { it.readAt?.time?.takeIf { time -> time > 0L } }
+                                .minOrNull()
                         } else {
                             null
                         }
@@ -160,6 +156,8 @@ class AddTracks(
                                 }
                             // KMK <--
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         logcat(
                             LogPriority.WARN,

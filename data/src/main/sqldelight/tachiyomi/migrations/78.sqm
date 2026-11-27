@@ -1,0 +1,25 @@
+-- KMK -->
+-- An UPDATE OF trigger fires whenever the column is in the SET list, and the shared mangas update names favorite
+-- on every call, so any update, a library refresh included, moved favorite_modified_at. Sync relies on it to tell
+-- which device changed an entry's library state last, so only move it when favorite actually changes.
+DROP TRIGGER IF EXISTS update_last_favorited_at_mangas;
+CREATE TRIGGER update_last_favorited_at_mangas
+AFTER UPDATE OF favorite ON mangas
+WHEN old.favorite <> new.favorite
+BEGIN
+  UPDATE mangas
+  SET favorite_modified_at = strftime('%s', 'now')
+  WHERE _id = new._id;
+END;
+-- KMK <--
+
+-- Bring upgraded databases in line with the indexes already present in fresh schemas.
+CREATE INDEX IF NOT EXISTS manga_source_quality_signal_origin_index
+    ON manga_source_quality_signal(origin_source_id, origin_url);
+
+CREATE INDEX IF NOT EXISTS manga_source_quality_signal_selected_index
+    ON manga_source_quality_signal(selected_source_id, selected_url);
+
+CREATE INDEX IF NOT EXISTS source_recommendation_fit_evaluation_key_index ON source_recommendation_fit(evaluation_key);
+
+CREATE INDEX IF NOT EXISTS source_recommendation_fit_pkg_index ON source_recommendation_fit(extension_pkg_name);

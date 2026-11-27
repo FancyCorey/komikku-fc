@@ -3,11 +3,13 @@ package eu.kanade.tachiyomi.data.sync
 import android.content.Context
 import android.net.Uri
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.domain.sync.models.SyncSettings
 import eu.kanade.tachiyomi.data.backup.create.BackupCreator
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
+import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
@@ -15,10 +17,13 @@ import eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
 import eu.kanade.tachiyomi.data.sync.service.SyncData
 import eu.kanade.tachiyomi.data.sync.service.SyncYomiSyncService
 import eu.kanade.tachiyomi.data.sync.service.WebDavSyncService
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
 import logcat.logcat
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Chapters
 import tachiyomi.data.DatabaseHandler
@@ -180,44 +185,72 @@ class SyncManager(
         } else {
             emptyList<BackupManga>() to emptyList()
         }
-        if (nonFavorites.isNotEmpty()) updateNonFavorites(nonFavorites)
+        currentCoroutineContext().ensureActive()
+        if (syncOptions.libraryEntries && nonFavorites.isNotEmpty()) updateNonFavorites(nonFavorites)
 
-        val restoreLibrary = filteredFavorites.isNotEmpty()
-        val remote = SyncBackupPolicy.forRestore(result.backup, tasteProfile, restoreLibrary)
+        val restoreOrdinarySections = filteredFavorites.isNotEmpty()
+        val remote = SyncBackupPolicy.forRestore(result.backup, tasteProfile, restoreOrdinarySections)
         val tasteChanged = tasteProfile && SyncBackupPolicy.tasteChanged(backup, remote)
+        val options = RestoreOptions(
+            appSettings = syncOptions.appSettings && (restoreOrdinarySections || tasteChanged),
+            sourceSettings = restoreOrdinarySections && syncOptions.sourceSettings,
+            libraryEntries = restoreOrdinarySections && syncOptions.libraryEntries,
+            categories = restoreOrdinarySections && syncOptions.categories,
+            extensionStores = restoreOrdinarySections && syncOptions.extensionStores,
+            savedSearchesFeeds = restoreOrdinarySections && syncOptions.savedSearchesFeeds,
+            tasteProfile = tasteProfile && (restoreOrdinarySections || tasteChanged),
+            localTracker = false,
+        )
 
-        if (!restoreLibrary && !tasteChanged) {
+        if (!options.canRestore()) {
             syncPreferences.lastSyncTimestamp().set(Date().time)
             notifier.showSyncSuccess("Sync completed successfully")
             return
         }
 
-        val newSyncData = remote.copy(backupManga = filteredFavorites)
+        val newSyncData = remote.copy(
+            backupManga = if (options.libraryEntries) {
+                filteredFavorites.onEach { it.dropPartsNotSynced(syncOptions) }
+            } else {
+                emptyList()
+            },
+            backupPreferences = remote.backupPreferences.withoutPrivate(syncOptions),
+            backupSourcePreferences = remote.backupSourcePreferences.map {
+                it.copy(prefs = it.prefs.withoutPrivate(syncOptions))
+            },
+        )
         val backupUri = writeSyncDataToCache(context, newSyncData)
+            ?: throw IOException("Failed to prepare sync data for restore")
         logcat(LogPriority.DEBUG) { "Sync backup cache prepared" }
-        if (backupUri != null) {
-            BackupRestoreJob.start(
-                context,
-                backupUri,
-                sync = true,
-                options = RestoreOptions(
-                    appSettings = syncOptions.appSettings,
-                    sourceSettings = restoreLibrary && syncOptions.sourceSettings,
-                    libraryEntries = restoreLibrary,
-                    categories = restoreLibrary,
-                    extensionStores = restoreLibrary,
-                    savedSearchesFeeds = restoreLibrary,
-                    tasteProfile = tasteProfile,
-                    localTracker = false,
-                ),
-            )
+        currentCoroutineContext().ensureActive()
+        BackupRestoreJob.start(context, backupUri, sync = true, options = options)
+        syncPreferences.lastSyncTimestamp().set(Date().time)
+    }
 
-            // update the sync timestamp
-            syncPreferences.lastSyncTimestamp().set(Date().time)
-        } else {
-            logcat(LogPriority.ERROR) { "Failed to write sync data to file" }
+    // KMK -->
+    private fun List<BackupPreference>.withoutPrivate(syncOptions: SyncSettings): List<BackupPreference> {
+        return if (syncOptions.privateSettings) this else filterNot { Preference.isPrivate(it.key) }
+    }
+
+    /**
+     * Drops the parts of a remote entry that this device doesn't sync, so restoring it
+     * doesn't overwrite them with the remote device's copy.
+     */
+    private fun BackupManga.dropPartsNotSynced(syncOptions: SyncSettings) {
+        if (!syncOptions.chapters) chapters = emptyList()
+        if (!syncOptions.tracking) tracking = emptyList()
+        if (!syncOptions.history) history = emptyList()
+        if (!syncOptions.customInfo) {
+            customTitle = null
+            customArtist = null
+            customAuthor = null
+            customDescription = null
+            customGenre = null
+            customStatus = 0
+            customThumbnailUrl = null
         }
     }
+    // KMK <--
 
     private fun writeSyncDataToCache(context: Context, backup: Backup): Uri? {
         val cacheFile = File(context.cacheDir, "tachiyomi_sync_data.proto.gz")
@@ -266,6 +299,13 @@ class SyncManager(
             return true
         }
 
+        // KMK -->
+        // The merge can take the library state from the other side without changing the version
+        if (localManga.favorite != remoteManga.favorite) {
+            return true
+        }
+        // KMK <--
+
         if (localCategories.toSet() != remoteManga.categories.toSet()) {
             return true
         }
@@ -308,13 +348,13 @@ class SyncManager(
         val elapsedTimeMillis = measureTimeMillis {
             val databaseManga = getAllMangaFromDB()
             val localMangaMap = databaseManga.associateBy {
-                Triple(it.source, it.url, it.title)
+                Pair(it.source, it.url)
             }
 
             logcat(LogPriority.DEBUG, logTag) { "Starting to filter favorites and non-favorites from backup data." }
 
             backup.backupManga.forEach { remoteManga ->
-                val compositeKey = Triple(remoteManga.source, remoteManga.url, remoteManga.title)
+                val compositeKey = Pair(remoteManga.source, remoteManga.url)
                 val localManga = localMangaMap[compositeKey]
                 when {
                     // Checks if the manga is in favorites and needs updating or adding
@@ -348,14 +388,20 @@ class SyncManager(
     private suspend fun updateNonFavorites(nonFavorites: List<BackupManga>) {
         val localMangaList = getAllMangaFromDB()
 
-        val localMangaMap = localMangaList.associateBy { Triple(it.source, it.url, it.title) }
+        val localMangaMap = localMangaList.associateBy { Pair(it.source, it.url) }
 
         nonFavorites.forEach { nonFavorite ->
-            val key = Triple(nonFavorite.source, nonFavorite.url, nonFavorite.title)
+            val key = Pair(nonFavorite.source, nonFavorite.url)
             localMangaMap[key]?.let { localManga ->
                 if (localManga.favorite != nonFavorite.favorite) {
                     val updatedManga = localManga.copy(favorite = nonFavorite.favorite)
                     mangaRestorer.updateManga(updatedManga)
+                    // KMK -->
+                    // Keep the synced time of the library change rather than the one the trigger stamps
+                    nonFavorite.favoriteModifiedAt?.let {
+                        handler.await { mangasQueries.setFavoriteModifiedAt(it, localManga.id) }
+                    }
+                    // KMK <--
                 }
             }
         }
