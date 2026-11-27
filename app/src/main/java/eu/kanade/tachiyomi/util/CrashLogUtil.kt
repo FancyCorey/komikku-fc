@@ -7,16 +7,22 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.WebViewUtil
-import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
-import tachiyomi.core.common.util.lang.withNonCancellableContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.io.File
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.util.UUID
 
 class CrashLogUtil(
     private val context: Context,
@@ -26,18 +32,32 @@ class CrashLogUtil(
 
     private val resolvedExtensionManager by lazy { extensionManager ?: Injekt.get<ExtensionManager>() }
 
-    suspend fun dumpLogs(exception: Throwable? = null) = withNonCancellableContext {
+    suspend fun dumpLogs(exception: Throwable? = null) {
         try {
-            val file = context.createFileInCacheDir("komikku_crash_logs.txt")
+            val file = File(context.cacheDir, "komikku_crash_logs-${UUID.randomUUID()}.txt")
+            collectAndShareCrashLog(
+                file = file,
+                collect = { output ->
+                    output.writeText(getDebugInfo() + "\n\n")
+                    getExtensionsInfo()?.let { output.appendText("$it\n\n") }
+                    exception?.let { output.appendText("$it\n\n") }
 
-            file.appendText(getDebugInfo() + "\n\n")
-            getExtensionsInfo()?.let { file.appendText("$it\n\n") }
-            exception?.let { file.appendText("$it\n\n") }
-
-            Runtime.getRuntime().exec("logcat *:E -d -v year -v zone -f ${file.absolutePath}").waitFor()
-
-            val uri = file.getUriCompat(context)
-            context.startActivity(uri.toShareIntent(context, "text/plain"))
+                    val process = Runtime.getRuntime()
+                        .exec(arrayOf("logcat", "*:E", "-d", "-v", "year", "-v", "zone", "-f", output.absolutePath))
+                    try {
+                        runInterruptible { process.waitFor() }
+                    } finally {
+                        process.destroy()
+                        runCatching { process.inputStream.close() }
+                        runCatching { process.errorStream.close() }
+                        runCatching { process.outputStream.close() }
+                    }
+                },
+                share = { output ->
+                    val uri = output.getUriCompat(context)
+                    context.startActivity(uri.toShareIntent(context, "text/plain"))
+                },
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -85,6 +105,27 @@ class CrashLogUtil(
                 .joinToString("\n")
         } else {
             null
+        }
+    }
+}
+
+internal suspend fun collectAndShareCrashLog(
+    file: File,
+    collect: suspend (File) -> Int,
+    share: (File) -> Unit,
+) {
+    var handedOff = false
+    try {
+        val exitCode = withIOContext { collect(file) }
+        check(exitCode == 0) { "Logcat exited with status $exitCode" }
+        withUIContext {
+            ensureActive()
+            share(file)
+            handedOff = true
+        }
+    } finally {
+        if (!handedOff) {
+            withContext(NonCancellable + Dispatchers.IO) { runCatching { file.delete() } }
         }
     }
 }

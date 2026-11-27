@@ -38,6 +38,7 @@ import eu.kanade.domain.extension.interactor.TrustExtension
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.source.service.SourcePreferences.DataSaver
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.crash.rememberCrashLogShareAction
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseScreen
 import eu.kanade.presentation.more.settings.screen.debug.DebugInfoScreen
@@ -65,7 +66,6 @@ import eu.kanade.tachiyomi.network.PREF_DOH_QUAD9
 import eu.kanade.tachiyomi.network.PREF_DOH_SHECAN
 import eu.kanade.tachiyomi.source.AndroidSourceManager
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
-import eu.kanade.tachiyomi.util.CrashLogUtil
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.system.GLUtil
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
@@ -126,7 +126,6 @@ object SettingsAdvancedScreen : SearchableSettings {
 
     @Composable
     override fun getPreferences(): List<Preference> {
-        val scope = rememberCoroutineScope()
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
 
@@ -139,15 +138,7 @@ object SettingsAdvancedScreen : SearchableSettings {
         // SY <--
 
         return listOf(
-            Preference.PreferenceItem.TextPreference(
-                title = stringResource(MR.strings.pref_dump_crash_logs),
-                subtitle = stringResource(MR.strings.pref_dump_crash_logs_summary),
-                onClick = {
-                    scope.launch {
-                        CrashLogUtil(context).dumpLogs()
-                    }
-                },
-            ),
+            crashLogSharePreference(),
             /* SY --> Preference.PreferenceItem.SwitchPreference(
                 preference = networkPreferences.verboseLogging(),
                 title = stringResource(MR.strings.pref_verbose_logging),
@@ -208,6 +199,15 @@ object SettingsAdvancedScreen : SearchableSettings {
             // SY <--
         )
     }
+
+    @Composable
+    internal fun crashLogSharePreference(
+        exportCrashLogs: (suspend (Throwable?) -> Unit)? = null,
+    ): Preference.PreferenceItem.TextPreference = Preference.PreferenceItem.TextPreference(
+        title = stringResource(MR.strings.pref_dump_crash_logs),
+        subtitle = stringResource(MR.strings.pref_dump_crash_logs_summary),
+        onClick = rememberCrashLogShareAction(exportCrashLogs = exportCrashLogs),
+    )
 
     @Composable
     private fun getBackgroundActivityGroup(): Preference.PreferenceGroup {
