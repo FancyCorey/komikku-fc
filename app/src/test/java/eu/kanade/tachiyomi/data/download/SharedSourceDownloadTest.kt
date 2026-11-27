@@ -57,6 +57,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -87,11 +88,18 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.addSingleton
 import uy.kohesive.injekt.registry.default.DefaultRegistrar
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -121,6 +129,7 @@ class SharedSourceDownloadTest {
             val file = firstArg<File>()
             uris.computeIfAbsent(file) {
                 mockk<Uri>().also { uri ->
+                    every { uri.scheme } returns "file"
                     every { uri.toString() } returns file.toURI().toString()
                     files[uri] = file
                 }
@@ -443,6 +452,86 @@ class SharedSourceDownloadTest {
         assertEquals("beta legacy", reopened.open(b, beta, bLegacy))
         assertTrue(before.contentEquals(misplaced.readBytes()))
         assertTrue(bare.isFile)
+    }
+
+    @Test
+    fun `shared legacy STORED descriptors open only when ComicInfo proves ownership`() = runBlocking<Unit> {
+        val a = row(10, alpha, "/kmk-fixture/f2/origin", "Fixture Pair A")
+        val b = row(20, beta, "/kmk-fixture/f2/target", "Fixture Pair B")
+        val valid = chapter(b, 1)
+        val wrongUrl = chapter(b, 2)
+        val duplicate = chapter(b, 3)
+        val fixture = Fixture(listOf(alpha, beta), listOf(a, b))
+        fixture.register()
+        val shared = fixture.provider.getSourceDirName(beta)
+        assertEquals(shared, fixture.provider.getSourceDirName(alpha))
+        val title = downloads.resolve(shared).resolve(b.ogTitle).apply { mkdirs() }
+        val retained = writeStoredDescriptorCbz(title, valid, sourceUrl(valid), b.ogTitle)
+        writeStoredDescriptorCbz(title, wrongUrl, sourceUrl(chapter(a, 2)), b.ogTitle)
+        writeStoredDescriptorCbz(title, duplicate, sourceUrl(duplicate), b.ogTitle, duplicateMetadata = true)
+        val originalBytes = retained.readBytes()
+        val streamingFailure = assertThrows(ZipException::class.java) {
+            ZipInputStream(retained.inputStream()).use { it.nextEntry }
+        }
+        assertEquals("only DEFLATED entries can have EXT descriptor", streamingFailure.message)
+
+        assertEquals("beta page", fixture.open(b, beta, valid))
+        assertNull(fixture.open(b, beta, wrongUrl))
+        assertNull(fixture.open(b, beta, duplicate))
+        assertNull(fixture.open(b, alpha, valid))
+        assertTrue(originalBytes.contentEquals(retained.readBytes()))
+
+        val reopened = Fixture(listOf(beta, alpha), listOf(a, b), fixture.reopenedPreferences())
+        reopened.register()
+        val downloadedOnly = b.copy(chapterFlags = Manga.CHAPTER_SHOW_DOWNLOADED)
+        val visible = listOf(valid, wrongUrl, duplicate).applyFilters(downloadedOnly, reopened.readManager, emptyMap())
+        assertEquals(listOf(valid.id), visible.map { it.id })
+        assertEquals(1, reopened.cache.getDownloadCount(b))
+    }
+
+    @Test
+    fun `Android unknown-size STORED header uses the central directory before reading any payload`() {
+        val manga = row(20, beta, "/kmk-fixture/f2/target", "Fixture Pair B")
+        val validChapter = chapter(manga, 1)
+        val valid = writeStoredDescriptorCbz(downloads, validChapter, sourceUrl(validChapter), manga.ogTitle)
+        val duplicate = writeStoredDescriptorCbz(
+            downloads,
+            chapter(manga, 2),
+            sourceUrl(validChapter),
+            manga.ogTitle,
+            duplicateMetadata = true,
+        )
+        val context = mockk<Context>()
+        fun scan(file: File): String? {
+            // API 30 returns this entry from getNextEntry without using the JVM exception path.
+            val entry = ZipEntry("ComicInfo.xml").apply { method = ZipEntry.STORED }
+            assertEquals(-1L, entry.size)
+            var headerReads = 0
+            var closed = false
+            val stream = object : ZipInputStream(ByteArrayInputStream(byteArrayOf())) {
+                override fun getNextEntry(): ZipEntry {
+                    headerReads++
+                    return entry
+                }
+
+                override fun read(bytes: ByteArray, offset: Int, length: Int): Int =
+                    error("The unknown-size STORED payload must not be streamed")
+
+                override fun close() {
+                    closed = true
+                    super.close()
+                }
+            }
+            val result = readZipComicInfo(context, requireNotNull(UniFile.fromFile(file)), {}, stream)
+            assertEquals(1, headerReads)
+            assertTrue(closed)
+            return result?.decodeToString()
+        }
+        assertEquals(
+            "<ComicInfo><Series>${manga.ogTitle}</Series><Web>${sourceUrl(validChapter)}</Web></ComicInfo>",
+            scan(valid),
+        )
+        assertNull(scan(duplicate))
     }
 
     @Test
@@ -832,6 +921,81 @@ class SharedSourceDownloadTest {
         }
         return file
     }
+
+    private fun writeStoredDescriptorCbz(
+        parent: File,
+        chapter: Chapter,
+        web: String,
+        series: String,
+        duplicateMetadata: Boolean = false,
+    ): File {
+        val metadata = "<ComicInfo><Series>$series</Series><Web>$web</Web></ComicInfo>"
+        val entries = buildList {
+            add("ComicInfo.xml" to metadata)
+            add("001.png" to "beta page")
+            if (duplicateMetadata) add("ComicInfo.xml" to metadata)
+        }
+        val archive = ByteArrayOutputStream()
+        val central = ByteArrayOutputStream()
+        for ((name, text) in entries) {
+            val filename = name.encodeToByteArray()
+            val data = text.encodeToByteArray()
+            val crc = CRC32().apply { update(data) }.value.toInt()
+            val offset = archive.size()
+            // ZIP method 0 (STORED), flag 3 (CRC and sizes follow the payload).
+            archive.write(
+                zipHeader(30) {
+                    putInt(0x04034b50)
+                    putShort(20)
+                    putShort(8)
+                    position(26)
+                    putShort(filename.size.toShort())
+                },
+            )
+            archive.write(filename)
+            archive.write(data)
+            archive.write(
+                zipHeader(16) {
+                    putInt(0x08074b50)
+                    putInt(crc)
+                    putInt(data.size)
+                    putInt(data.size)
+                },
+            )
+            central.write(
+                zipHeader(46) {
+                    putInt(0x02014b50)
+                    putShort(20)
+                    putShort(20)
+                    putShort(8)
+                    position(16)
+                    putInt(crc)
+                    putInt(data.size)
+                    putInt(data.size)
+                    putShort(filename.size.toShort())
+                    position(42)
+                    putInt(offset)
+                },
+            )
+            central.write(filename)
+        }
+        val centralOffset = archive.size()
+        central.writeTo(archive)
+        archive.write(
+            zipHeader(22) {
+                putInt(0x06054b50)
+                position(8)
+                putShort(entries.size.toShort())
+                putShort(entries.size.toShort())
+                putInt(central.size())
+                putInt(centralOffset)
+            },
+        )
+        return parent.resolve("${chapter.name}.cbz").apply { writeBytes(archive.toByteArray()) }
+    }
+
+    private fun zipHeader(size: Int, fill: ByteBuffer.() -> Unit): ByteArray =
+        ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN).apply(fill).array()
 
     private companion object {
         const val ALPHA = 910000000000000001L

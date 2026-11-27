@@ -466,7 +466,7 @@ class DownloadProvider(
     }
 
     /** Shared legacy paths are readable only for the chapter whose stored full URL proves its origin. */
-    private fun findSharedLegacyChapter(
+    private suspend fun findSharedLegacyChapter(
         name: String,
         scanlator: String?,
         url: String,
@@ -504,7 +504,7 @@ class DownloadProvider(
                     val fileName = file.name ?: continue
                     val location = VerifiedLegacyDownloads.Location(parentName, titleName, fileName, sourceIds)
                     if (!sharedTitleIsOwned(source.id, manga.url, location)) continue
-                    val metadata = readSharedDownloadComicInfo(file, xml) ?: continue
+                    val metadata = readSharedDownloadComicInfo(context, file, xml) ?: continue
                     if (metadata.web?.value?.trim()?.split(Regex("\\s+"))?.lastOrNull() == expectedUrl &&
                         metadata.series?.value?.let(::getMangaDirName).equals(title, ignoreCase = true) &&
                         sharedTitleIsOwned(source.id, manga.url, location)
