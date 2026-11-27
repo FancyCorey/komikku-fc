@@ -5,7 +5,7 @@ import mihon.buildlogic.getCommitCount
 import mihon.buildlogic.getGitSha
 import java.time.Instant
 
-private val defaultAndroidVersionName = "1.14.1"
+private val defaultAndroidVersionName = "1.14.2"
 private val defaultAndroidVersionCode = 99
 
 plugins {

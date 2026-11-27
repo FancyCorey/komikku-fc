@@ -70,7 +70,7 @@ class KmkReleaseNativeToolchainSourceTest {
             ),
         )
         val appBuild = File("../app/build.gradle.kts").readText()
-        assertTrue(appBuild.contains("private val defaultAndroidVersionName = \"1.14.1\""))
+        assertTrue(appBuild.contains("private val defaultAndroidVersionName = \"1.14.2\""))
         // The release code must be allowed to increase; the workflow above enforces predecessor continuity.
         val defaultVersionCode = appBuild.lineSequence()
             .single { it.startsWith("private val defaultAndroidVersionCode = ") }
