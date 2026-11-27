@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.download
 import android.content.Context
 import app.cash.sqldelight.db.SqlDriver
 import com.hippo.unifile.UniFile
+import eu.kanade.domain.manga.model.downloadedFilter
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -11,13 +12,18 @@ import eu.kanade.tachiyomi.util.storage.DiskUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import logcat.LogPriority
 import nl.adaptivity.xmlutil.serialization.XML
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.storage.displayablePath
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Database
@@ -317,17 +323,27 @@ class DownloadProvider(
     }
 
     private fun sharedTitleIsOwned(sourceId: Long, mangaUrl: String, location: VerifiedLegacyDownloads.Location): Boolean {
+        return sharedTitleIsOwned(sourceId, mangaUrl, location.sourceFolder, location.titleFolder, location.sourceClaimants)
+    }
+
+    private fun sharedTitleIsOwned(
+        sourceId: Long,
+        mangaUrl: String,
+        sourceFolder: String,
+        titleFolder: String,
+        sourceClaimants: Set<Long>,
+    ): Boolean {
         if (!sourcesRecorded) return false
         val claims = ownership.snapshot() ?: return false
-        val sourceIds = claims.sourceClaimants(location.sourceFolder)
-        if (sourceIds.size < 2 || sourceIds != location.sourceClaimants || sourceId !in sourceIds) return false
+        val sourceIds = claims.sourceClaimants(sourceFolder)
+        if (sourceIds.size < 2 || sourceIds != sourceClaimants || sourceId !in sourceIds) return false
         val currentRows = sharedTitleClaims.urlsBySource(
             sourceIds,
-            location.titleFolder,
+            titleFolder,
             libraryPreferences.disallowNonAsciiFilenames().get(),
         )
         val possible = sourceIds.flatMap { id ->
-            val rememberedUrls = claims.titleOwners(id, location.titleFolder).map { it.url }
+            val rememberedUrls = claims.titleOwners(id, titleFolder).map { it.url }
             (currentRows.getValue(id) + rememberedUrls).map { url -> id to url }
         }.toSet()
         return possible == setOf(sourceId to mangaUrl)
@@ -465,6 +481,134 @@ class DownloadProvider(
         return file
     }
 
+    private data class SharedLegacyChapter(val name: String, val scanlator: String?, val url: String)
+
+    private data class SharedLegacyManga(val id: Long, val source: Long, val url: String, val title: String) {
+        constructor(manga: Manga) : this(manga.id, manga.source, manga.url, manga.ogTitle)
+    }
+
+    private data class SharedLegacyDiscovery(
+        val manga: SharedLegacyManga,
+        val chapters: Set<SharedLegacyChapter>,
+        val source: HttpSource,
+    )
+
+    internal data class DetailDownloads(
+        val manga: Manga,
+        val chapters: List<Chapter>,
+        val childOwners: Map<Long, Manga> = emptyMap(),
+    )
+
+    private data class SharedLegacyTitle(
+        val directory: UniFile,
+        val sourceFolder: String,
+        val titleFolder: String,
+        val sourceIds: Set<Long>,
+    ) {
+        fun location(fileName: String) = VerifiedLegacyDownloads.Location(sourceFolder, titleFolder, fileName, sourceIds)
+    }
+
+    /** Collect from the open detail's database state, independently of cache and download events. */
+    internal suspend fun observeSharedLegacyDownloads(
+        details: Flow<DetailDownloads>,
+        sourceManager: SourceManager,
+    ) {
+        details.combine(sourceFolderRegistration) { (manga, chapters, childOwners), registration ->
+            if (registration == null || manga.downloadedFilter == TriState.DISABLED || chapters.isEmpty()) {
+                return@combine null
+            }
+            val requests = chapters.groupBy { it.mangaId }.mapNotNull { (ownerId, ownedChapters) ->
+                val owner = childOwners[ownerId] ?: manga.takeIf { it.id == ownerId } ?: return@mapNotNull null
+                val source = sourceManager.getOrStub(owner.source) as? HttpSource ?: return@mapNotNull null
+                if (!hasSharedDownloadFolders(source)) return@mapNotNull null
+                SharedLegacyDiscovery(
+                    SharedLegacyManga(owner),
+                    ownedChapters.mapTo(mutableSetOf()) { SharedLegacyChapter(it.name, it.scanlator, it.url) },
+                    source,
+                )
+            }.toSet()
+            requests to registration
+        }
+            .distinctUntilChanged()
+            .collectLatest { ready ->
+                val (requests, registration) = ready ?: return@collectLatest
+                for (request in requests) {
+                    try {
+                        discoverSharedLegacyDownloads(request, registration)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Inconclusive storage/ownership reads must not mark a chapter as absent.
+                    }
+                }
+            }
+    }
+
+    private suspend fun discoverSharedLegacyDownloads(
+        request: SharedLegacyDiscovery,
+        registration: SourceFolderRegistration,
+    ) {
+        val source = request.source
+        if (!hasSharedDownloadFolders(source)) return
+        val manga = request.manga
+        val batch = withCurrentSourceFolders(registration) { verifiedLegacy.discoveryBatch(manga.source, manga.id) }
+            ?: return
+        val coroutine = currentCoroutineContext()
+        val chaptersByFile = buildMap<String, MutableSet<SharedLegacyChapter>> {
+            for (chapter in request.chapters) {
+                coroutine.ensureActive()
+                for (name in getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url)) {
+                    getOrPut(name) { mutableSetOf() }.add(chapter)
+                }
+            }
+        }
+        for (title in sharedLegacyTitles(manga, source)) {
+            coroutine.ensureActive()
+            for (file in title.directory.listFiles().orEmpty()) {
+                coroutine.ensureActive()
+                val fileName = file.name ?: continue
+                val chapters = chaptersByFile[fileName] ?: continue
+                val pending = chapters.filterNot { chapter ->
+                    val key = VerifiedLegacyDownloads.Key(manga.source, manga.id, chapter.url)
+                    batch.contains(key) || verifiedLegacy.available(
+                        key,
+                        chapter.name,
+                        chapter.scanlator,
+                        manga.url,
+                        ::downloadsDir,
+                        ::ownsVerifiedLegacyLocation,
+                    )
+                }
+                if (pending.isEmpty()) continue
+                val byWeb = chapters.mapNotNull { chapter ->
+                    expectedSharedLegacyUrl(source, chapter)?.let { it to chapter }
+                }.groupBy({ it.first }, { it.second })
+                val location = title.location(fileName)
+                val web = try {
+                    verifySharedLegacyFile(file, manga, location) {
+                        val chapter = byWeb[it]?.singleOrNull()
+                        chapter != null && chapter in pending
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Keep probing the other files if this one is temporarily inaccessible.
+                    null
+                } ?: continue
+                val chapter = byWeb.getValue(web).single()
+                coroutine.ensureActive()
+                batch.stage(
+                    VerifiedLegacyDownloads.Key(manga.source, manga.id, chapter.url),
+                    VerifiedLegacyDownloads.Chapter(manga.url, manga.title, chapter.name, chapter.scanlator),
+                    location,
+                    file,
+                )
+            }
+        }
+        coroutine.ensureActive()
+        batch.publish()
+    }
+
     /** Shared legacy paths are readable only for the chapter whose stored full URL proves its origin. */
     private suspend fun findSharedLegacyChapter(
         name: String,
@@ -473,48 +617,69 @@ class DownloadProvider(
         manga: Manga,
         source: HttpSource,
     ): Pair<UniFile, VerifiedLegacyDownloads.Location>? {
-        if (url.isBlank() || !hasSharedDownloadFolders(source)) return null
-        val claims = ownership.snapshot() ?: return null
-        val expectedUrl = try {
+        val expectedUrl = expectedSharedLegacyUrl(source, SharedLegacyChapter(name, scanlator, url)) ?: return null
+        val identity = SharedLegacyManga(manga)
+        val chapterNames = getValidChapterDirNames(name, scanlator, url)
+        for (title in sharedLegacyTitles(identity, source)) {
+            for (chapterName in chapterNames) {
+                val file = title.directory.findFile(chapterName) ?: continue
+                val fileName = file.name ?: continue
+                val location = title.location(fileName)
+                if (verifySharedLegacyFile(file, identity, location) { it == expectedUrl } != null) {
+                    return file to location
+                }
+            }
+        }
+        return null
+    }
+
+    private fun expectedSharedLegacyUrl(source: HttpSource, chapter: SharedLegacyChapter): String? {
+        if (chapter.url.isBlank()) return null
+        return try {
             source.getChapterUrl(
                 SChapter.create().apply {
-                    this.url = url
-                    this.name = name
+                    url = chapter.url
+                    name = chapter.name
                 },
-            ).trim()
+            ).trim().takeIf { it.toHttpUrlOrNull() != null }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            return null
+            null
         }
-        if (expectedUrl.toHttpUrlOrNull() == null) return null
-        val currentTitle = getMangaDirName(manga.ogTitle)
+    }
+
+    private fun sharedLegacyTitles(manga: SharedLegacyManga, source: HttpSource): Sequence<SharedLegacyTitle> = sequence {
+        val claims = ownership.snapshot() ?: return@sequence
+        val currentTitle = getMangaDirName(manga.title)
         val titles = claims.titleNames(source.id, manga.id, currentTitle, manga.url, probeUnassigned = true)
-        val chapterNames = getValidChapterDirNames(name, scanlator, url)
         for (parent in sharedSourceFolders(source)) {
             val parentName = parent.name ?: continue
             val sourceIds = claims.sourceClaimants(parentName)
             if (sourceIds.size < 2 || source.id !in sourceIds) continue
             for (title in titles) {
                 val directory = parent.findFile(title)?.takeIf { it.isDirectory } ?: continue
-                val matching = chapterNames.mapNotNull { directory.findFile(it) }
-                if (matching.isEmpty()) continue
                 val titleName = directory.name ?: continue
-                for (file in matching) {
-                    val fileName = file.name ?: continue
-                    val location = VerifiedLegacyDownloads.Location(parentName, titleName, fileName, sourceIds)
-                    if (!sharedTitleIsOwned(source.id, manga.url, location)) continue
-                    val metadata = readSharedDownloadComicInfo(context, file, xml) ?: continue
-                    if (metadata.web?.value?.trim()?.split(Regex("\\s+"))?.lastOrNull() == expectedUrl &&
-                        metadata.series?.value?.let(::getMangaDirName).equals(title, ignoreCase = true) &&
-                        sharedTitleIsOwned(source.id, manga.url, location)
-                    ) {
-                        return file to location
-                    }
+                if (sharedTitleIsOwned(source.id, manga.url, parentName, titleName, sourceIds)) {
+                    yield(SharedLegacyTitle(directory, parentName, titleName, sourceIds))
                 }
             }
         }
-        return null
+    }
+
+    private suspend fun verifySharedLegacyFile(
+        file: UniFile,
+        manga: SharedLegacyManga,
+        location: VerifiedLegacyDownloads.Location,
+        expectedWeb: (String) -> Boolean,
+    ): String? {
+        val metadata = readSharedDownloadComicInfo(context, file, xml) ?: return null
+        val web = metadata.web?.value?.trim()?.split(Regex("\\s+"))?.lastOrNull() ?: return null
+        return web.takeIf {
+            expectedWeb(web) &&
+                metadata.series?.value?.let(::getMangaDirName).equals(location.titleFolder, ignoreCase = true) &&
+                sharedTitleIsOwned(manga.source, manga.url, location)
+        }
     }
 
     /**

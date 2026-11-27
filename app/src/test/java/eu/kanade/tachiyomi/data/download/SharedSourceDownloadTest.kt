@@ -27,6 +27,7 @@ import exh.ocr.OcrReaderTarget
 import exh.ocr.OcrResultPageValidator
 import exh.ocr.OcrSearchResult
 import exh.ocr.OcrSearchScreenModel
+import exh.source.MERGED_SOURCE_ID
 import exh.util.FakePreferenceStore
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -41,7 +42,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -62,6 +65,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.data.AndroidDatabaseHandler
 import tachiyomi.data.Chapters
@@ -487,6 +491,80 @@ class SharedSourceDownloadTest {
         val visible = listOf(valid, wrongUrl, duplicate).applyFilters(downloadedOnly, reopened.readManager, emptyMap())
         assertEquals(listOf(valid.id), visible.map { it.id })
         assertEquals(1, reopened.cache.getDownloadCount(b))
+    }
+
+    @Test
+    fun `detail observation batches shared proof on persisted include toggle and merged exclude`() = runTest {
+        val betaManga = row(20, beta, "/target", "Fixture Pair B")
+        val ambiguous = row(30, beta, "/ambiguous", "Same: title")
+        val otherClaim = row(40, alpha, "/other", "same? title")
+        val valid = chapter(betaManga, 1)
+        val wrongUrl = chapter(betaManga, 2)
+        val secondValid = chapter(betaManga, 3)
+        val blocked = chapter(ambiguous, 1)
+        val persistedFilters = listOf(Manga.CHAPTER_SHOW_DOWNLOADED, Manga.SHOW_ALL, Manga.CHAPTER_SHOW_NOT_DOWNLOADED)
+
+        for (flag in persistedFilters) {
+            val prefs = FakePreferenceStore()
+            val fixture = Fixture(listOf(alpha, beta), listOf(betaManga, ambiguous, otherClaim), prefs, cacheScope = backgroundScope)
+            val shared = downloads.resolve(fixture.provider.getSourceDirName(beta))
+            val betaFolder = shared.resolve(fixture.provider.getMangaDirName(betaManga.ogTitle)).apply { mkdirs() }
+            val disputedFolder = shared.resolve(fixture.provider.getMangaDirName(ambiguous.ogTitle)).apply { mkdirs() }
+            assertTrue(disputedFolder.name.equals(fixture.provider.getMangaDirName(otherClaim.ogTitle), ignoreCase = true))
+            writeStoredDescriptorCbz(betaFolder, valid, sourceUrl(valid), betaManga.ogTitle)
+            writeStoredDescriptorCbz(betaFolder, wrongUrl, sourceUrl(blocked), betaManga.ogTitle)
+            writeStoredDescriptorCbz(betaFolder, secondValid, sourceUrl(secondValid), betaManga.ogTitle)
+            writeStoredDescriptorCbz(disputedFolder, blocked, sourceUrl(blocked), ambiguous.ogTitle)
+
+            val mergedExclude = flag == Manga.CHAPTER_SHOW_NOT_DOWNLOADED
+            val parent = if (mergedExclude) betaManga.copy(id = 90, source = MERGED_SOURCE_ID) else betaManga
+            val chapters = listOf(valid, wrongUrl, secondValid)
+            val childOwners = if (mergedExclude) mapOf(betaManga.id to betaManga) else emptyMap()
+            val details = MutableStateFlow(DownloadProvider.DetailDownloads(parent.copy(chapterFlags = flag), chapters, childOwners))
+            val visible = MutableStateFlow<Set<Long>>(emptySet())
+            val proofSizes = mutableListOf<Int>()
+            val proofWrites = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                prefs.getStringSet(Preference.appStateKey("verified_legacy_downloads_v1"), emptySet())
+                    .changes().collect { proofSizes += it.size }
+            }
+            val rows = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                fixture.cache.changes.combine(details) { _, (manga, currentChapters, owners) ->
+                    val owner = owners[betaManga.id] ?: manga
+                    currentChapters.applyFilters(owner.copy(chapterFlags = manga.chapterFlags), fixture.readManager, emptyMap())
+                        .map { it.id }.toSet()
+                }.collect { visible.value = it }
+            }
+            val discovery = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                fixture.provider.observeSharedLegacyDownloads(details, fixture.sourceManager)
+            }
+            runCurrent()
+            assertEquals(listOf(0), proofSizes)
+            if (mergedExclude) assertEquals(chapters.map { it.id }.toSet(), visible.value)
+            fixture.register()
+            runCurrent()
+            if (flag == Manga.SHOW_ALL) {
+                assertEquals(listOf(0), proofSizes)
+                details.value = details.value.copy(manga = parent.copy(chapterFlags = Manga.CHAPTER_SHOW_DOWNLOADED))
+                runCurrent()
+            }
+
+            // Discovery refreshed the rows without invoking OCR or Reader.
+            assertEquals(if (mergedExclude) setOf(wrongUrl.id) else setOf(valid.id, secondValid.id), visible.value)
+            assertEquals(2, fixture.cache.getDownloadCount(betaManga))
+            assertEquals(listOf(0, 2), proofSizes)
+            details.value = DownloadProvider.DetailDownloads(
+                ambiguous.copy(chapterFlags = Manga.CHAPTER_SHOW_DOWNLOADED),
+                listOf(blocked),
+            )
+            runCurrent()
+            assertTrue(visible.value.isEmpty())
+            assertEquals(0, fixture.cache.getDownloadCount(ambiguous))
+            assertEquals(0, fixture.cache.getDownloadCount(otherClaim))
+            assertEquals(listOf(0, 2), proofSizes)
+            discovery.cancel()
+            rows.cancel()
+            proofWrites.cancel()
+        }
     }
 
     @Test

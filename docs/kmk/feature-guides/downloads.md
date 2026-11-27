@@ -37,7 +37,9 @@ During the final copy, the app creates a temporary file or folder named `kmk-<UU
 
 ## Sources that share a download folder
 
-When two sources use the same folder name, Komikku FC saves new downloads separately for each source. Older shared folders stay in place. While sources reload or Android cannot provide the download folder, the app keeps its last known list of downloads. If the app can't match an older file to the right source and chapter, the chapter can be missing from **Downloaded** even though the file is still on disk.
+When two sources use the same folder name, Komikku FC saves new downloads separately for each source. Older shared folders stay in place. While sources reload or Android cannot provide the download folder, the app keeps its last known list of downloads.
+
+On a manga's chapter list, turning on the **Downloaded** filter also checks its older shared folders. Matching chapters appear as the check finishes. If two sources could own the same file, the chapter stays hidden from this view and the file stays on disk.
 
 ## Removing chapters after reading
 

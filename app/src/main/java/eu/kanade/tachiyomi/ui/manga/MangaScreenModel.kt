@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.util.fastAny
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.flowWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.palette.graphics.Palette
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -100,6 +101,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -111,6 +113,7 @@ import kotlinx.coroutines.flow.flatMapConcat
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -341,7 +344,7 @@ class MangaScreenModel(
 
     init {
         screenModelScope.launchIO {
-            getMangaAndChapters.subscribe(mangaId, applyFilter = true).distinctUntilChanged()
+            val details = getMangaAndChapters.subscribe(mangaId, applyFilter = true).distinctUntilChanged()
                 // SY -->
                 .combine(
                     getMergedChaptersByMangaId.subscribe(mangaId, true, applyFilter = true)
@@ -406,23 +409,35 @@ class MangaScreenModel(
                 ) { state, mergedData ->
                     state.copy(mergedData = mergedData)
                 }
-                .combine(downloadCache.changes) { state, _ -> state }
-                .combine(downloadManager.queueState) { state, _ -> state }
-                // SY <--
-                .flowWithLifecycle(lifecycle)
-                .collectLatest { (manga, chapters /* SY --> */, flatMetadata, mergedData /* SY <-- */) ->
-                    val chapterItems = chapters.toChapterListItems(manga /* SY --> */, mergedData /* SY <-- */)
-                    updateSuccessState {
-                        it.copy(
-                            manga = manga,
-                            chapters = chapterItems,
-                            // SY -->
-                            meta = raiseMetadata(flatMetadata, it.source),
-                            mergedData = mergedData,
-                            // SY <--
-                        )
-                    }
+                .shareIn(this, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    downloadProvider.observeSharedLegacyDownloads(
+                        details.map { (manga, chapters, _, mergedData) ->
+                            DownloadProvider.DetailDownloads(manga, chapters, mergedData?.manga.orEmpty())
+                        },
+                        sourceManager,
+                    )
                 }
+                details
+                    .combine(downloadCache.changes) { state, _ -> state }
+                    .combine(downloadManager.queueState) { state, _ -> state }
+                    // SY <--
+                    .collectLatest { (manga, chapters /* SY --> */, flatMetadata, mergedData /* SY <-- */) ->
+                        val chapterItems = chapters.toChapterListItems(manga /* SY --> */, mergedData /* SY <-- */)
+                        updateSuccessState {
+                            it.copy(
+                                manga = manga,
+                                chapters = chapterItems,
+                                // SY -->
+                                meta = raiseMetadata(flatMetadata, it.source),
+                                mergedData = mergedData,
+                                // SY <--
+                            )
+                        }
+                    }
+            }
         }
 
         screenModelScope.launchIO {

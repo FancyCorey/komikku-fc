@@ -96,6 +96,42 @@ internal class VerifiedLegacyDownloads(preferences: PreferenceStore) {
     }
 
     @Synchronized
+    fun discoveryBatch(source: Long, manga: Long): DiscoveryBatch = DiscoveryBatch(source, manga, generation)
+
+    inner class DiscoveryBatch internal constructor(source: Long, manga: Long, private val probeGeneration: Long) {
+        private val before = proofs.filterKeys { it.source == source && it.manga == manga }
+        private val staged = mutableMapOf<Key, Proof>()
+
+        fun contains(key: Key): Boolean = key in staged
+
+        fun stage(key: Key, chapter: Chapter, location: Location, file: UniFile) {
+            val stamp = stamp(file) ?: return
+            staged.putIfAbsent(key, Proof(key, chapter, location, stamp))
+        }
+
+        fun publish() {
+            if (staged.isEmpty()) return
+            synchronized(this@VerifiedLegacyDownloads) {
+                if (probeGeneration != generation) return
+                var changed = false
+                for ((key, proof) in staged) {
+                    val current = proofs[key]
+                    // A Reader may have verified this chapter since discovery began.
+                    if (current != null && current !== before[key]) continue
+                    if (current != proof) {
+                        proofs[key] = proof
+                        changed = true
+                    }
+                }
+                if (changed) {
+                    persist(proofs.values)
+                    _changes.tryEmit(Unit)
+                }
+            }
+        }
+    }
+
+    @Synchronized
     fun forget(key: Key, generation: Long) {
         if (generation == this.generation && proofs.remove(key) != null) {
             persist(proofs.values)
