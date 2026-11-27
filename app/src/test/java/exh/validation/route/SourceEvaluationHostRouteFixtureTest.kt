@@ -11,21 +11,31 @@ import exh.recs.evaluation.ScreenErrorKey
 import exh.recs.evaluation.ShizukuSetupHelper
 import exh.recs.evaluation.SourceEvaluationCandidateFilter
 import exh.recs.evaluation.SourceEvaluationContinuationMetadata
+import exh.recs.evaluation.SourceEvaluationContinuationPolicy
 import exh.recs.evaluation.SourceEvaluationJobGateway
 import exh.recs.evaluation.SourceEvaluationOptions
 import exh.recs.evaluation.SourceEvaluationProgressLabelPolicy
 import exh.recs.evaluation.SourceEvaluationQueueState
+import exh.recs.evaluation.SourceEvaluationRunnerContract
 import exh.recs.evaluation.SourceEvaluationScreenModel
+import exh.recs.evaluation.SourceEvaluationWorkerNotifier
+import exh.recs.evaluation.collectSourceEvaluationBatches
+import exh.recs.evaluation.runSourceEvaluationWork
 import exh.util.FakePreferenceStore
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import mihon.domain.extension.model.ExtensionStore
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -47,6 +57,7 @@ import tachiyomi.domain.taste.interactor.GetTasteProfile
 import tachiyomi.domain.taste.interactor.GetUnsafeExtensionPackages
 import tachiyomi.domain.taste.interactor.MarkSourceEvaluationUnsafe
 import tachiyomi.domain.taste.interactor.UpsertUnsafeExtensionPackage
+import tachiyomi.domain.taste.model.SourceEvaluation
 import tachiyomi.domain.taste.model.SourceEvaluationVerdict
 import tachiyomi.domain.taste.model.TasteProfile
 
@@ -100,6 +111,253 @@ class SourceEvaluationHostRouteFixtureTest {
             assertEquals(listOf(candidate), fixture.gateway.starts.single().candidates)
             assertEquals(SourceEvaluationQueueState.Status.Running, fixture.model.state.value.queueState.status)
             assertEquals(1, fixture.model.state.value.queueState.totalCount)
+        }
+    }
+
+    @Test
+    fun `current taste stages only eligible saved source IDs and leaves normal settings intact`() {
+        HostRouteTestEnvironment().use { environment ->
+            val saved = candidate("saved")
+            val fresh = candidate("fresh")
+            val blocked = candidate("blocked")
+            val pool = pool(saved, fresh, blocked).copy(
+                evaluationsByExtensionKey = mapOf(
+                    SourceEvaluationContinuationPolicy.candidateKey(saved) to listOf(
+                        mockk<SourceEvaluation>(relaxed = true) {
+                            every { sourceId } returns 81L
+                        },
+                    ),
+                    SourceEvaluationContinuationPolicy.candidateKey(blocked) to listOf(
+                        mockk<SourceEvaluation>(relaxed = true) {
+                            every { sourceId } returns 82L
+                        },
+                    ),
+                ),
+                explicitExtensionKeys = setOf(SourceEvaluationContinuationPolicy.candidateKey(blocked)),
+                blockExplicit = true,
+            )
+            val fixture = fixture(environment, flowOf(pool))
+            environment.advanceUntilIdle()
+            val before = fixture.model.state.value
+            assertEquals(listOf(fresh), before.candidates)
+            fixture.model.reassessCurrentTaste()
+            environment.advanceUntilIdle()
+            val start = fixture.gateway.starts.single()
+            assertEquals(listOf(saved.copy(savedSourceIds = setOf(81L))), start.candidates)
+            assertTrue(start.options.runInBatches)
+            assertFalse(start.metadata.advancesCursor)
+            assertEquals(before.options, fixture.model.state.value.options)
+            assertEquals(before.candidateDiagnostics, fixture.model.state.value.candidateDiagnostics)
+        }
+    }
+
+    @Test
+    fun `current taste reports no saved work without evaluating an unassessed candidate`() {
+        HostRouteTestEnvironment().use { environment ->
+            val fixture = fixture(environment, flowOf(pool(candidate("fresh"))))
+            environment.advanceUntilIdle()
+            fixture.model.reassessCurrentTaste()
+            assertEquals(ScreenErrorKey.NoSavedResults, fixture.model.state.value.screenError)
+            assertTrue(fixture.gateway.starts.isEmpty())
+        }
+    }
+
+    @Test
+    fun `full run is explicit and resumes only candidates without durable results`() {
+        HostRouteTestEnvironment().use { environment ->
+            val candidates = List(104) { candidate("source$it") }
+            val fixture = fixture(environment, flowOf(pool(*candidates.toTypedArray())))
+            environment.advanceUntilIdle()
+            fixture.model.setBatchSize(100)
+            assertTrue(fixture.gateway.starts.isEmpty())
+            fixture.model.runAllEligible()
+            environment.advanceUntilIdle()
+            assertEquals(candidates, fixture.gateway.starts.single().candidates)
+            assertEquals(100, fixture.gateway.starts.single().options.batchSize)
+            assertTrue(fixture.gateway.starts.single().options.runInBatches)
+
+            val first = fixture.gateway.starts.single().runId
+            val durable = setOf(candidates[0], candidates[2]).map(SourceEvaluationContinuationPolicy::candidateKey).toSet()
+            fixture.gateway.emit(first, SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Cancelled), durable)
+            environment.advanceUntilIdle()
+            fixture.model.runAllEligible()
+            environment.advanceUntilIdle()
+            assertEquals(candidates.filterIndexed { index, _ -> index != 0 && index != 2 }, fixture.gateway.starts.last().candidates)
+        }
+    }
+
+    @Test
+    fun `background full run honors batch cap exclusions and stops on connectivity loss without fake completion`() = runTest {
+        val candidates = List(203) { candidate("source$it") }
+        for (stopInSecondBatch in listOf(false, true)) {
+            val runnerState = MutableStateFlow(SourceEvaluationQueueState())
+            val batches = mutableListOf<List<EvaluationCandidate>>()
+            val completed = mutableSetOf<String>()
+            val runner = object : SourceEvaluationRunnerContract {
+                override val state: StateFlow<SourceEvaluationQueueState> = runnerState
+                override var completedCandidateKeys: Set<String> = emptySet()
+
+                override fun start(candidates: List<EvaluationCandidate>, options: SourceEvaluationOptions) {
+                    batches += candidates
+                    val lostConnection = stopInSecondBatch && batches.size == 2
+                    val handled = if (lostConnection) candidates.take(1) else candidates
+                    completedCandidateKeys = handled.map(SourceEvaluationContinuationPolicy::candidateKey).toSet()
+                    runnerState.value = SourceEvaluationQueueState(
+                        status = if (lostConnection) {
+                            SourceEvaluationQueueState.Status.ConnectivityLost
+                        } else {
+                            SourceEvaluationQueueState.Status.Completed
+                        },
+                        completedCount = handled.size,
+                    )
+                }
+
+                override fun cancel() = Unit
+
+                override suspend fun awaitStopped() = Unit
+            }
+            val progress = mutableListOf<SourceEvaluationQueueState>()
+            collectSourceEvaluationBatches(
+                candidates,
+                SourceEvaluationOptions(batchSize = 100, runInBatches = true),
+                runner,
+                completed,
+                eligibleBatch = { batch -> batch.filterNot { it == candidates[0] } },
+                onState = { progress += it },
+            )
+            val expectedBatchSizes = if (stopInSecondBatch) listOf(99, 100) else listOf(99, 100, 3)
+            val expectedCompleted = if (stopInSecondBatch) 100 else 202
+            val expectedStatus = if (stopInSecondBatch) {
+                SourceEvaluationQueueState.Status.ConnectivityLost
+            } else {
+                SourceEvaluationQueueState.Status.Completed
+            }
+            assertEquals(expectedBatchSizes, batches.map { it.size })
+            assertEquals(expectedCompleted, completed.size)
+            assertEquals(expectedStatus, progress.single().status)
+            assertEquals(203, progress.single().totalCount)
+            assertEquals(expectedCompleted, progress.single().completedCount)
+            assertEquals(1, progress.single().skippedCount)
+        }
+    }
+
+    @Test
+    fun `stopping a later batch preserves a message-less verdict and joined cleanup outcomes`() = runTest {
+        val candidates = listOf(candidate("first"), candidate("second"), candidate("never-started"))
+        val previousError = result("first", SourceEvaluationVerdict.ERROR)
+        assertNull(previousError.errorMessage)
+        val currentResults = listOf(
+            result("second-removed", SourceEvaluationVerdict.NEUTRAL).copy(
+                cleanupStatus = SourceEvaluationQueueState.CleanupStatus.PrivateRemoved,
+            ),
+            result("second-prompt", SourceEvaluationVerdict.NEUTRAL).copy(
+                cleanupStatus = SourceEvaluationQueueState.CleanupStatus.PromptRequired,
+            ),
+            result("second-failed", SourceEvaluationVerdict.NEUTRAL).copy(
+                cleanupStatus = SourceEvaluationQueueState.CleanupStatus.Failed,
+            ),
+        )
+        val runnerState = MutableStateFlow(SourceEvaluationQueueState())
+        val completed = mutableSetOf<String>()
+        val started = mutableListOf<EvaluationCandidate>()
+        var stopCount = 0
+        val runner = object : SourceEvaluationRunnerContract {
+            override val state: StateFlow<SourceEvaluationQueueState> = runnerState
+            override var completedCandidateKeys: Set<String> = emptySet()
+
+            override fun start(candidates: List<EvaluationCandidate>, options: SourceEvaluationOptions) {
+                started += candidates.single()
+                if (started.size == 1) {
+                    completedCandidateKeys = setOf(SourceEvaluationContinuationPolicy.candidateKey(started.first()))
+                    runnerState.value = SourceEvaluationQueueState(
+                        status = SourceEvaluationQueueState.Status.Completed,
+                        completedCount = 1,
+                        results = listOf(previousError),
+                    )
+                } else {
+                    completedCandidateKeys = emptySet()
+                    runnerState.value = SourceEvaluationQueueState(
+                        status = SourceEvaluationQueueState.Status.Running,
+                        results = currentResults.map { it.copy(cleanupStatus = SourceEvaluationQueueState.CleanupStatus.NotNeeded) },
+                    )
+                }
+            }
+
+            override fun cancel() {
+                stopCount++
+                runnerState.value = runnerState.value.copy(status = SourceEvaluationQueueState.Status.Cancelling)
+            }
+
+            override suspend fun awaitStopped() {
+                if (stopCount == 0) return
+                runnerState.value = runnerState.value.copy(
+                    status = SourceEvaluationQueueState.Status.Cancelled,
+                    completedCount = 1,
+                    results = currentResults,
+                )
+            }
+        }
+        val secondRunning = CompletableDeferred<SourceEvaluationQueueState>()
+        var published: SourceEvaluationQueueState? = null
+        val job = launch {
+            runSourceEvaluationWork(
+                collectUntilTerminal = { onState ->
+                    collectSourceEvaluationBatches(
+                        candidates,
+                        SourceEvaluationOptions(batchSize = 1, runInBatches = true),
+                        runner,
+                        completed,
+                        onState = onState,
+                    )
+                },
+                notifier = mockk<SourceEvaluationWorkerNotifier>(relaxed = true),
+                getState = { published },
+                setState = {
+                    published = it
+                    if (it?.status == SourceEvaluationQueueState.Status.Running) secondRunning.complete(it)
+                },
+                cancelRunner = {
+                    runner.cancel()
+                    runner.awaitStopped()
+                },
+                finallyCleanup = {},
+                logUnexpectedError = { error("Unexpected failure: $it") },
+            )
+        }
+
+        assertTrue(previousError in withTimeout(5_000) { secondRunning.await() }.results)
+        job.cancelAndJoin()
+
+        val cancelled = requireNotNull(published)
+        assertEquals(SourceEvaluationQueueState.Status.Cancelled, cancelled.status)
+        assertEquals(1, stopCount)
+        assertEquals(candidates.take(2), started)
+        assertEquals(listOf(previousError) + currentResults, cancelled.results)
+        assertEquals(1, cancelled.errorCount)
+        assertEquals(1, cancelled.promptRequiredCleanupCount)
+        assertEquals(1, cancelled.cleanupFailedCount)
+        assertEquals(2, cancelled.completedCount)
+        assertEquals(setOf(SourceEvaluationContinuationPolicy.candidateKey(candidates.first())), completed)
+    }
+
+    @Test
+    fun `leaving clears clean completion but keeps actionable warnings`() {
+        HostRouteTestEnvironment().use { environment ->
+            val fixture = fixture(environment, flowOf(pool(candidate("warnings"))))
+            environment.advanceUntilIdle()
+            fixture.model.startEvaluation()
+            environment.advanceUntilIdle()
+            fixture.gateway.emit(
+                fixture.gateway.activeRunId,
+                SourceEvaluationQueueState(
+                    status = SourceEvaluationQueueState.Status.Completed,
+                    failedCount = 1,
+                ),
+            )
+            environment.advanceUntilIdle()
+            fixture.model.clearCompletionOnLeave()
+            assertEquals(0, fixture.gateway.resetCount)
+            assertTrue(fixture.model.state.value.queueState.hasWarnings)
         }
     }
 

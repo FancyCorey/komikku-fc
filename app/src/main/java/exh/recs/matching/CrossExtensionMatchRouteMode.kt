@@ -8,6 +8,7 @@ internal object CrossExtensionMatchRouteMode {
     const val RATING = "rating"
     const val MARK_SEEN = "mark_seen"
     const val FAVORITE = "favorite"
+    const val GROUP = "group"
     const val LOCAL_TRACKING = "local_tracking"
 
     data class RouteArgs(val modeKey: String, val ratingValue: Int? = null, val localStatus: Int? = null)
@@ -18,6 +19,7 @@ internal object CrossExtensionMatchRouteMode {
         is CrossExtensionMatchMode.Rating -> RouteArgs(RATING, mode.rating.value)
         is CrossExtensionMatchMode.LocalTracking -> RouteArgs(LOCAL_TRACKING, localStatus = mode.status.ordinal)
         CrossExtensionMatchMode.Favorite -> RouteArgs(FAVORITE)
+        CrossExtensionMatchMode.Group -> RouteArgs(GROUP)
     }
 
     fun toMode(modeKey: String, ratingValue: Int?, localStatus: Int? = null): CrossExtensionMatchMode? = when (modeKey) {
@@ -29,6 +31,7 @@ internal object CrossExtensionMatchRouteMode {
         // correction (e.g. saved navigation state across an app update).
         MARK_SEEN -> CrossExtensionMatchMode.Rating(MangaRating.NOT_INTERESTED)
         FAVORITE -> CrossExtensionMatchMode.Favorite
+        GROUP -> CrossExtensionMatchMode.Group
         LOCAL_TRACKING -> {
             val status = localStatus?.let { LocalTrackedWorkStatus.entries.getOrNull(it) } ?: return null
             CrossExtensionMatchMode.LocalTracking(status)

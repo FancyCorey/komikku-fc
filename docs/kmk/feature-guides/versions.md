@@ -4,7 +4,7 @@ Find the same manga on other sources, confirm the correct matches, and compare t
 
 ## Where you find it
 
-Open a manga and choose **Find other versions** from its actions. Confirm which results are the same manga. **Find Best Version** lets you compare their chapters and pages before choosing whether to replace your library entry.
+Open a manga’s rating menu and choose **Group other versions**. Confirm which results are the same manga. **Find Best Version** lets you compare their chapters and pages before choosing whether to replace your library entry.
 
 Find Best Version searches sources available to global search, using your enabled-language and disabled-source settings, and honors your **Results per source** limit. Previously confirmed versions start selected; your title-matching default applies to other results. Your preview sample size and **Avoid first pages in preview** setting control automatic page samples. You can change every selection before confirming the comparison.
 
@@ -14,7 +14,7 @@ The matching screen answers “are these the same manga?” The Best Version scr
 
 | Action | What it changes |
 | --- | --- |
-| Find other versions | Select and confirm genuine matches to save their links. Your library entry stays where it is. |
+| Group other versions | Select and confirm genuine matches to save their links. Your library entry stays where it is. |
 | Choose chapters | Pick samples covering the same part of the story. Only the comparison changes. |
 | Review previews | Compare pages; each source's temporary preview can succeed or fail separately. |
 | Keep current version | End the comparison without migrating. |
@@ -81,7 +81,7 @@ Both actions refresh the destination’s chapter list and add it to your library
 
 ### After you confirm
 
-Both actions link the selected version to the original before transferring data. If the original has a group, the selected version joins it. Otherwise Best Version uses the selected version’s group if it has one, or starts a new group. If both versions are already in different groups, only the selected version moves. The destination group keeps its primary version. If the selected version was primary in the group it left, a remaining version takes its place. An empty group loses its primary.
+Both actions link the selected version to the original before transferring data. If the original has a group, the selected version joins it. Otherwise Best Version uses the selected version’s group if it has one, or starts a new group. If both versions are already in separate confirmed groups, confirming Copy or Migrate combines both groups into the original’s group. That group keeps its primary, or takes the other group’s primary if it has none. If the groups changed, are kept apart, or still need identity confirmation, review them before trying again.
 
 When **Track linked versions together** is on, opening or refreshing a linked manga can bring its versions into one local tracker. This can happen even when **Tracking** is off in the transfer options. [Local tracking](local-tracking.md#track-locally-with-your-groups)
 

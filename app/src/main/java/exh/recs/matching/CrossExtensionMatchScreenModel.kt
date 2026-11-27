@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.chapter.interactor.GetChapter
@@ -44,10 +45,12 @@ import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.GetMangaTaste
 import tachiyomi.domain.taste.interactor.SetMangaTasteBatch
 import tachiyomi.domain.taste.interactor.UpsertCrossSourceMangaLinks
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaRating
+import tachiyomi.domain.taste.repository.TasteRepository
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation
@@ -58,7 +61,7 @@ import uy.kohesive.injekt.api.get
 import java.util.Locale
 import java.util.UUID
 
-enum class MatchGroupFeedback { MERGE_REQUIRED, REVIEW_REQUIRED, REJECTED, STALE, PARTIAL }
+enum class MatchGroupFeedback { MERGE_REQUIRED, REVIEW_REQUIRED, KEPT_APART, REJECTED, STALE, PARTIAL }
 
 data class MangaIdentityKey(val source: Long, val url: String)
 
@@ -74,6 +77,7 @@ sealed interface CrossExtensionMatchMode {
     // KMK v0.8.21-fix3: R1 correction -- Not Interested is Rating(MangaRating.NOT_INTERESTED),
     // no longer a separate MarkSeen mode writing only the legacy seen-key preference.
     data class Rating(val rating: MangaRating) : CrossExtensionMatchMode
+    data object Group : CrossExtensionMatchMode
     data class LocalTracking(val status: LocalTrackedWorkStatus) : CrossExtensionMatchMode
     // KMK --> v0.7.0: Phase 3 – add to library
     data object Favorite : CrossExtensionMatchMode
@@ -117,8 +121,31 @@ class CrossExtensionMatchScreenModel(
         ConfirmedGroupTasteRatingManager(),
     private val getHistory: GetHistory = Injekt.get(),
     private val getChapter: GetChapter = Injekt.get(),
+    private val shareMatcherGroup: suspend (
+        String,
+        List<Pair<Long, String>>,
+        Set<CrossSourceRecordKey>,
+    ) -> ConfirmedGroupJoinSynchronizer.JoinOutcome = { groupId, receivers, members ->
+        ConfirmedGroupJoinSynchronizer().shareConfirmedSelection(groupId, receivers, members)
+    },
+    private val groupRepository: () -> TasteRepository = { Injekt.get() },
+    private val inGroupTransaction: suspend (suspend () -> Boolean) -> Boolean = { write ->
+        Injekt.get<DatabaseHandler>().await(inTransaction = true) { write() }
+    },
+    private val recordGroupConfirmations: (List<CrossSourceIdentityDecision>, String) -> Unit = { decisions, id ->
+        if (decisions.isNotEmpty()) GroupJoinConfirmations().recordWritten(decisions, id)
+    },
     // KMK <--
 ) : StateScreenModel<CrossExtensionMatchScreenModel.State>(State()) {
+
+    private data class PendingSharing(
+        val groupId: String,
+        val receivers: List<Pair<Long, String>>,
+        val members: Set<CrossSourceRecordKey>,
+        val suggestedGroupLabel: String? = null,
+    )
+
+    private var pendingSharing: PendingSharing? = null
 
     private val groupWriter = CrossExtensionGroupSelection(getCrossSourceMangaLinks, identityController) { links ->
         upsertCrossSourceMangaLinks.await(links)
@@ -150,7 +177,7 @@ class CrossExtensionMatchScreenModel(
         screenModelScope.launch {
             val manga = getMangaInteractor.await(originMangaId) ?: return@launch
             originManga = manga
-            mutableState.update { it.copy(searchQuery = manga.title) }
+            mutableState.update { it.copy(searchQuery = manga.title, originLoaded = true) }
             if (mode is CrossExtensionMatchMode.LocalTracking) loadGroupRating(manga)
             // KMK v0.8.25: groups you already have for this title come first, so a version joins them instead of a new group
             launch { loadExistingGroups(manga) }
@@ -343,13 +370,13 @@ class CrossExtensionMatchScreenModel(
             if (key in current.selectedKeys) {
                 current.copy(
                     selectedKeys = current.selectedKeys - key,
-                    groupFeedback = null,
+                    groupFeedback = current.groupFeedback.takeIf { it == MatchGroupFeedback.PARTIAL },
                     manuallyDeselectedKeys = current.manuallyDeselectedKeys + key,
                 )
             } else {
                 current.copy(
                     selectedKeys = current.selectedKeys + key,
-                    groupFeedback = null,
+                    groupFeedback = current.groupFeedback.takeIf { it == MatchGroupFeedback.PARTIAL },
                     manuallyDeselectedKeys = current.manuallyDeselectedKeys - key,
                 )
             }
@@ -409,7 +436,7 @@ class CrossExtensionMatchScreenModel(
     }
 
     fun applyRating(onComplete: () -> Unit) {
-        if (state.value.isApplying) return
+        if (state.value.isApplying || pendingSharing != null) return
         val selectedKeys = state.value.selectedKeys
         val selectedTargets = state.value.items.values
             .filterIsInstance<MatchItemResult.Success>()
@@ -449,14 +476,37 @@ class CrossExtensionMatchScreenModel(
                 )
                 val targets = resolvedTargets.filter { MangaIdentityKey(it.source, it.url) in allowedKeys }
                 val origin = originManga ?: return@launch
-                when (groupWriter.apply(origin, resolvedTargets, targets)) {
+                var savedSharing: PendingSharing? = null
+                val onSaved: (String, Set<CrossSourceRecordKey>) -> Unit = { groupId, members ->
+                    val receivers = if (mode == CrossExtensionMatchMode.Group) listOf(origin) + targets else targets + origin
+                    savedSharing = PendingSharing(groupId, receivers.map { it.source to it.url }, members)
+                }
+                val write = if (mode == CrossExtensionMatchMode.Group) {
+                    groupWriter.applyConfirmedGrouping(
+                        origin,
+                        targets,
+                        sourcePreferences,
+                        groupRepository(),
+                        inGroupTransaction,
+                        recordGroupConfirmations,
+                        onSaved,
+                    )
+                } else {
+                    groupWriter.apply(origin, resolvedTargets, targets, onSaved)
+                }
+                when (write) {
                     MatchGroupWrite.SAVED -> Unit
                     MatchGroupWrite.MERGE_REQUIRED -> {
                         mutableState.update { it.copy(groupFeedback = MatchGroupFeedback.MERGE_REQUIRED) }
                         return@launch
                     }
-                    MatchGroupWrite.REVIEW_REQUIRED -> {
-                        mutableState.update { it.copy(groupFeedback = MatchGroupFeedback.REVIEW_REQUIRED) }
+                    MatchGroupWrite.REVIEW_REQUIRED, MatchGroupWrite.KEPT_APART, MatchGroupWrite.STALE -> {
+                        val feedback = when (write) {
+                            MatchGroupWrite.KEPT_APART -> MatchGroupFeedback.KEPT_APART
+                            MatchGroupWrite.STALE -> MatchGroupFeedback.STALE
+                            else -> MatchGroupFeedback.REVIEW_REQUIRED
+                        }
+                        mutableState.update { it.copy(groupFeedback = feedback) }
                         return@launch
                     }
                     MatchGroupWrite.REJECTED -> {
@@ -469,6 +519,7 @@ class CrossExtensionMatchScreenModel(
                     }
                 }
                 when (val m = mode) {
+                    CrossExtensionMatchMode.Group -> Unit
                     is CrossExtensionMatchMode.LocalTracking -> {
                         val now = System.currentTimeMillis()
                         var sharedWorkId = localTrackerRepository.getWorkIdBySourceUrl(origin.source, origin.url)
@@ -596,12 +647,9 @@ class CrossExtensionMatchScreenModel(
                     )
                 }
                 // KMK <--
-                // KMK v0.8.25: the versions just added to local tracking take everything the group already has, now
-                if (mode is CrossExtensionMatchMode.LocalTracking && targets.isNotEmpty()) {
-                    if (!syncJoinedVersions(origin, targets)) {
-                        mutableState.update { it.copy(groupFeedback = MatchGroupFeedback.PARTIAL) }
-                        return@launch
-                    }
+                // Share through the confirmed-group settings after membership is saved.
+                if (mode is CrossExtensionMatchMode.LocalTracking || mode == CrossExtensionMatchMode.Group) {
+                    savedSharing?.let { if (!finishSharing(it)) return@launch }
                 }
                 completed = true
             } catch (e: CancellationException) {
@@ -615,9 +663,47 @@ class CrossExtensionMatchScreenModel(
         }
     }
 
-    private suspend fun syncJoinedVersions(origin: Manga, targets: List<Manga>): Boolean {
-        val groupId = getCrossSourceMangaLinks.awaitBySourceUrl(origin.source, origin.url)?.groupId ?: return false
-        return ConfirmedGroupJoinSynchronizer().shareConfirmedSelection(groupId, (targets + origin).map { it.source to it.url }).sharingComplete
+    private suspend fun finishSharing(sharing: PendingSharing): Boolean {
+        val outcome = try {
+            shareMatcherGroup(sharing.groupId, sharing.receivers, sharing.members)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "KMK group: could not share with the saved versions" }
+            ConfirmedGroupJoinSynchronizer.JoinOutcome(false)
+        }
+        pendingSharing = sharing.takeUnless { outcome.sharingComplete || outcome.membershipChanged }
+        mutableState.update {
+            it.copy(
+                groupFeedback = when {
+                    outcome.membershipChanged -> MatchGroupFeedback.STALE
+                    outcome.sharingComplete -> null
+                    else -> MatchGroupFeedback.PARTIAL
+                },
+                joinedGroupLabel = sharing.suggestedGroupLabel?.takeIf { outcome.sharingComplete } ?: it.joinedGroupLabel,
+            )
+        }
+        return outcome.sharingComplete
+    }
+
+    fun retrySharing(onComplete: () -> Unit) {
+        if (state.value.isApplying) return
+        val sharing = pendingSharing ?: return
+        mutableState.update { it.copy(isApplying = true) }
+        screenModelScope.launch {
+            val completed = try {
+                finishSharing(sharing)
+            } finally {
+                mutableState.update { it.copy(isApplying = false) }
+            }
+            if (completed) {
+                if (sharing.suggestedGroupLabel == null) {
+                    onComplete()
+                } else if (mode is CrossExtensionMatchMode.LocalTracking) {
+                    originManga?.let(::loadGroupRating)
+                }
+            }
+        }
     }
 
     private fun identityPair(origin: Manga, target: Manga): CrossSourceIdentityPair =
@@ -700,18 +786,21 @@ class CrossExtensionMatchScreenModel(
      * because the manga is then in it.
      */
     fun joinExistingGroup(group: ExistingGroup) {
-        if (state.value.isApplying) return
+        if (state.value.isApplying || pendingSharing != null) return
         val origin = originManga ?: return
         mutableState.update { it.copy(isApplying = true, groupFeedback = null, identityFeedback = null) }
         screenModelScope.launch {
             try {
                 when (groupWriter.joinSuggested(origin, group.groupId, group.members)) {
                     MatchGroupWrite.SAVED -> {
-                        val outcome = ConfirmedGroupJoinSynchronizer().shareConfirmedSelection(group.groupId, listOf(origin.source to origin.url))
-                        if (!outcome.sharingComplete) {
-                            mutableState.update { it.copy(existingGroups = emptyList(), groupFeedback = MatchGroupFeedback.PARTIAL) }
-                            return@launch
-                        }
+                        mutableState.update { it.copy(existingGroups = emptyList()) }
+                        val sharing = PendingSharing(
+                            group.groupId,
+                            listOf(origin.source to origin.url),
+                            (group.members + origin.recordKey()).toSet(),
+                            suggestedGroupLabel = group.label,
+                        )
+                        if (!finishSharing(sharing)) return@launch
                     }
                     MatchGroupWrite.ALREADY_JOINED -> Unit
                     MatchGroupWrite.STALE -> {
@@ -746,6 +835,17 @@ class CrossExtensionMatchScreenModel(
     }
     // KMK <--
 
+    internal fun manualGroupingTargets(): List<Manga> =
+        originManga?.let(state.value::manualGroupingTargets).orEmpty()
+
+    internal fun manualGroupingSourceName(manga: Manga): String = sourceManager.getOrStub(manga.source).name
+
+    internal fun manualGroupingChanged(target: Manga, grouped: Boolean) {
+        if (!isOrigin(target)) return
+        mutableState.update { it.copy(manualOriginGrouped = grouped, joinedGroupLabel = null) }
+        if (mode is CrossExtensionMatchMode.LocalTracking) loadGroupRating(target)
+    }
+
     data class State(
         val searchQuery: String = "",
         val items: PersistentMap<Source, MatchItemResult> = persistentMapOf(),
@@ -761,7 +861,19 @@ class CrossExtensionMatchScreenModel(
         // KMK v0.8.25: groups with this title or one of its other names, while the manga is not in a group yet
         val existingGroups: List<ExistingGroup> = emptyList(),
         val joinedGroupLabel: String? = null,
+        val originLoaded: Boolean = false,
+        val manualOriginGrouped: Boolean = false,
     ) {
+        internal fun manualGroupingTargets(origin: Manga): List<Manga> {
+            if (selectedKeys.isEmpty()) return listOf(origin)
+            return items.values.asSequence()
+                .filterIsInstance<MatchItemResult.Success>()
+                .flatMap { it.result.asSequence() }
+                .filter { MangaIdentityKey(it.source, it.url) in selectedKeys }
+                .distinctBy { MangaIdentityKey(it.source, it.url) }
+                .toList()
+        }
+
         val progress: Int = items.count { it.value !is MatchItemResult.Loading }
         val total: Int = items.size
         val totalCandidates: Int = items.values.sumOf {

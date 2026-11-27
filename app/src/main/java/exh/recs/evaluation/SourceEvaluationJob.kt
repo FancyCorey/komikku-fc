@@ -17,12 +17,15 @@ import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.taste.model.SourceEvaluationVerdict
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -39,6 +42,15 @@ internal interface SourceEvaluationWorkerNotifier {
     fun updateProgress(queueState: SourceEvaluationQueueState)
     fun dismissProgress()
     fun showComplete(strongFitCount: Int)
+}
+
+private class StoppedSourceEvaluation(
+    val snapshot: SourceEvaluationQueueState,
+    cause: CancellationException,
+) : CancellationException(cause.message) {
+    init {
+        initCause(cause)
+    }
 }
 
 /**
@@ -71,7 +83,7 @@ internal suspend fun runSourceEvaluationWork(
                 "completed=${finalState?.completedCount ?: 0}/${finalState?.totalCount ?: 0} " +
                 "error=${finalState?.errorMessage ?: "none"}"
         }
-        if (finalState?.status == SourceEvaluationQueueState.Status.Completed) {
+        if (finalState?.status == SourceEvaluationQueueState.Status.Completed && !finalState.hasWarnings) {
             notifier.showComplete(finalState.strongFitCount)
         } else {
             notifier.dismissProgress()
@@ -83,8 +95,13 @@ internal suspend fun runSourceEvaluationWork(
         // any external observer of this work's WorkInfo. Rethrowing after the same cleanup lets
         // CoroutineWorker's own cancellation handling report the run as actually cancelled; the
         // finally block below still runs cleanup either way.
-        withContext(NonCancellable) { cancelRunner() }
-        setState(getState()?.copy(status = SourceEvaluationQueueState.Status.Cancelled))
+        val stoppedState = if (e is StoppedSourceEvaluation) {
+            e.snapshot
+        } else {
+            withContext(NonCancellable) { cancelRunner() }
+            getState()
+        }
+        setState(stoppedState?.copy(status = SourceEvaluationQueueState.Status.Cancelled))
         notifier.dismissProgress()
         throw e
     } catch (e: Exception) {
@@ -115,6 +132,99 @@ internal fun selectSourceEvaluationRunner(
     } else {
         realRunnerProvider()
     }
+
+/** Run a finite snapshot through the existing serial runner, one configured batch at a time. */
+internal suspend fun collectSourceEvaluationBatches(
+    candidates: List<EvaluationCandidate>,
+    options: SourceEvaluationOptions,
+    runner: SourceEvaluationRunnerContract,
+    completedKeys: MutableSet<String>,
+    eligibleBatch: suspend (List<EvaluationCandidate>) -> List<EvaluationCandidate> = { it },
+    onState: (SourceEvaluationQueueState) -> Unit,
+) {
+    if (!options.runInBatches) {
+        runner.start(candidates, options)
+        runner.state.onEach { onState(it) }.first { it.isTerminal }
+        completedKeys += runner.completedCandidateKeys
+        return
+    }
+
+    val results = mutableListOf<SourceEvaluationQueueState.EvaluationResult>()
+    val reassessesSavedResults = candidates.any { it.savedSourceIds != null }
+    var previous = SourceEvaluationQueueState(
+        totalCount = candidates.size,
+        installerMode = options.installerMode,
+        batchSize = options.batchSize,
+    )
+    fun withProgress(state: SourceEvaluationQueueState) = state.copy(
+        totalCount = candidates.size,
+        completedCount = previous.completedCount + state.completedCount,
+        failedCount = previous.failedCount + state.failedCount,
+        skippedCount = previous.skippedCount + state.skippedCount,
+        reconciliationFailedCount = previous.reconciliationFailedCount + state.reconciliationFailedCount,
+        runInBatches = true,
+        reassessesSavedResults = reassessesSavedResults,
+    )
+
+    var batchActive = false
+    try {
+        for (slice in candidates.asSequence().chunked(options.batchSize.coerceIn(1, 100))) {
+            currentCoroutineContext().ensureActive()
+            val batch = eligibleBatch(slice)
+            previous = previous.copy(skippedCount = previous.skippedCount + slice.size - batch.size)
+            if (batch.isEmpty()) continue
+            runner.start(batch, options)
+            batchActive = true
+            val precedingWarnings = results.filter {
+                it.verdict == SourceEvaluationVerdict.ERROR ||
+                    it.errorMessage != null ||
+                    it.cleanupStatus == SourceEvaluationQueueState.CleanupStatus.PromptRequired ||
+                    it.cleanupStatus == SourceEvaluationQueueState.CleanupStatus.Failed
+            }
+            val terminal = runner.state.onEach {
+                if (!it.isTerminal) onState(withProgress(it).copy(results = precedingWarnings + it.results))
+            }.first { it.isTerminal }
+            runner.awaitStopped()
+            completedKeys += runner.completedCandidateKeys
+            results += terminal.results
+            previous = withProgress(terminal)
+            batchActive = false
+            if (terminal.status != SourceEvaluationQueueState.Status.Completed &&
+                terminal.status != SourceEvaluationQueueState.Status.NoActionableWork
+            ) {
+                onState(previous.copy(results = results.toList()))
+                return
+            }
+        }
+    } catch (e: CancellationException) {
+        if (batchActive) {
+            withContext(NonCancellable) {
+                runner.cancel()
+                runner.awaitStopped()
+            }
+            val stopped = runner.state.value
+            completedKeys += runner.completedCandidateKeys
+            results += stopped.results
+            previous = withProgress(stopped)
+        }
+        throw StoppedSourceEvaluation(
+            previous.copy(
+                results = results.toList(),
+                runInBatches = true,
+                reassessesSavedResults = reassessesSavedResults,
+            ),
+            e,
+        )
+    }
+    onState(
+        previous.copy(
+            status = SourceEvaluationRunCompletionPolicy.resolveStatus(candidates.size, completedKeys.size),
+            results = results.toList(),
+            runInBatches = true,
+            reassessesSavedResults = reassessesSavedResults,
+        ),
+    )
+}
 
 class SourceEvaluationJob(
     private val context: Context,
@@ -150,19 +260,26 @@ class SourceEvaluationJob(
             realRunnerProvider = { SourceEvaluationRunner(context) },
             fixtureRunnerProvider = { mode -> SourceEvaluationDebugFixtureRunner(mode) },
         )
+        val completedKeys = mutableSetOf<String>()
         return runSourceEvaluationWork(
             collectUntilTerminal = { onState ->
                 setForegroundSafely()
-                runner.start(candidates, options)
-                runner.state
-                    .onEach { onState(it) }
-                    .first { it.isTerminal }
+                collectSourceEvaluationBatches(
+                    candidates = candidates,
+                    options = options,
+                    runner = runner,
+                    completedKeys = completedKeys,
+                    eligibleBatch = { batch ->
+                        if (runner is SourceEvaluationDebugFixtureRunner) batch else currentEligibleBatch(batch, options)
+                    },
+                    onState = onState,
+                )
             },
             notifier = notifier,
             getState = { SourceEvaluationJobState.stateFor(pendingRun.generation) },
             setState = { queueState ->
                 if (queueState?.isTerminal == true) {
-                    SourceEvaluationJobState.finish(pendingRun.generation, runner.completedCandidateKeys)
+                    SourceEvaluationJobState.finish(pendingRun.generation, completedKeys + runner.completedCandidateKeys)
                 }
                 SourceEvaluationJobState.publish(pendingRun.generation, queueState)
             },
@@ -174,10 +291,28 @@ class SourceEvaluationJob(
                 // KMK: snapshot only what SourceEvaluationScreenModel actually needs (see
                 // SourceEvaluationJobState.lastCompletedCandidateKeys) instead of publishing the
                 // whole runner object.
-                SourceEvaluationJobState.finish(pendingRun.generation, runner.completedCandidateKeys)
+                SourceEvaluationJobState.finish(pendingRun.generation, completedKeys + runner.completedCandidateKeys)
             },
             logUnexpectedError = { logcat(LogPriority.ERROR) { "KMK SourceEvaluationJob: unexpected error" } },
         )
+    }
+
+    private suspend fun currentEligibleBatch(
+        batch: List<EvaluationCandidate>,
+        options: SourceEvaluationOptions,
+    ): List<EvaluationCandidate> {
+        val pool = Injekt.get<GetSourceEvaluationCandidates>().subscribe().first()
+        val eligible = SourceEvaluationCandidateFilter.applyOptions(
+            pool = pool,
+            includeExplicit = options.includeExplicitCandidates,
+            skipAlreadyEvaluated = options.skipAlreadyEvaluated && batch.none { it.savedSourceIds != null },
+            reEvaluateStale = options.reEvaluateStale,
+            now = System.currentTimeMillis(),
+        ).candidates.associateBy(SourceEvaluationContinuationPolicy::candidateKey)
+        return batch.filter { candidate ->
+            val current = eligible[SourceEvaluationContinuationPolicy.candidateKey(candidate)]?.extension
+            current != null && current.versionCode == candidate.extension.versionCode && current.apkUrl == candidate.extension.apkUrl
+        }
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo {

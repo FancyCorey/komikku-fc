@@ -99,7 +99,9 @@ class SourceEvaluationPagesSourceTest {
         assertTrue(screen.contains("KMR.strings.source_evaluation_update_results_button"))
         assertFalse(screen.contains("item(key = \"reassess_updated_button\")"))
         assertFalse(screen.contains("item(key = \"stale_reassess_button\")"))
-        listOf("current_tastes_desc", "updated_desc", "outdated_desc").forEach {
+        assertTrue(screen.contains("source_evaluation_saved_results_count"), "the current-tastes choice shows how many qualify")
+        assertTrue(screen.contains("source_evaluation_no_saved_results"), "the choice explains when no saved results qualify")
+        listOf("updated_desc", "outdated_desc").forEach {
             assertTrue(screen.contains("source_evaluation_update_results_$it"), "$it is shown in the dialog")
         }
     }

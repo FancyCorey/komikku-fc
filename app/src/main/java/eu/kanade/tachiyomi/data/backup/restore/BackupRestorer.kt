@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.backup.restore
 import android.content.Context
 import android.net.Uri
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.backup.BackupDecoder
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
@@ -27,6 +28,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupSeenMangaKey
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.backup.models.BackupTagAlias
 import eu.kanade.tachiyomi.data.backup.models.BackupTagTaste
+import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CategoriesRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.ExtensionStoreRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.FeedRestorer
@@ -236,7 +238,16 @@ class BackupRestorer(
                     backup.backupAlternateSourceBridges,
                     backup.backupAlternateSourceBridgeMappings,
                     backup.backupSavedFocusModes,
-                    mangaJob,
+                    // App settings restore in parallel. Use the actual selected protection now.
+                    incomingKeptApart = if (options.appSettings) {
+                        backup.backupPreferences.asSequence()
+                            .filter { it.key == SourcePreferences.SAME_NAME_GROUPS_KEPT_APART_PREF_KEY }
+                            .flatMap { (it.value as? StringSetPreferenceValue)?.value.orEmpty() }
+                            .toSet()
+                    } else {
+                        emptySet()
+                    },
+                    mangaJob = mangaJob,
                 )
             }
             if (options.localTracker && backup.backupLocalTrackedWorks.isNotEmpty()) {
@@ -395,6 +406,7 @@ class BackupRestorer(
         backupAlternateSourceBridgeMappings: List<BackupAlternateSourceBridgeMapping>,
         // KMK v0.8.21-fix2: AUG-14 slice 3 -- saved For You focus modes
         backupSavedFocusModes: List<BackupSavedFocusMode>,
+        incomingKeptApart: Set<String>,
         mangaJob: Job?,
     ) = launch {
         // Manga tastes resolve by (url, source) — wait until library entries exist locally
@@ -416,6 +428,7 @@ class BackupRestorer(
             backupMangaSourceQualitySignals = backupMangaSourceQualitySignals,
             backupSeenMangaKeys = backupSeenMangaKeys,
             backupSavedFocusModes = backupSavedFocusModes,
+            incomingKeptApart = incomingKeptApart,
         )
         tasteErrors.forEach { recordError(it) }
 

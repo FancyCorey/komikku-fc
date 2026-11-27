@@ -2,6 +2,7 @@ package exh.recs.evaluation
 
 import eu.kanade.tachiyomi.extension.model.Extension
 import exh.recs.evaluation.SourceEvaluationUpdatePolicy
+import exh.recs.sourceprefs.SourceQualityMarkPolicy
 import exh.source.ExplicitSourceClassifier
 import tachiyomi.domain.taste.model.SourceEvaluation
 import tachiyomi.domain.taste.model.SourceEvaluationKeys
@@ -28,6 +29,7 @@ object SourceEvaluationCandidateFilter {
         // KMK v0.8.1-fix4: separate from dislikedHiddenCount (recommendation-behavior dislike) so
         // the UI can truthfully explain why a candidate is missing.
         val sourceQualityHiddenCount: Int = 0,
+        val qualityDislikedKeys: Set<String> = emptySet(),
     )
 
     /**
@@ -85,7 +87,7 @@ object SourceEvaluationCandidateFilter {
             // KMK v0.8.1-fix4: source/library-quality dislike hides regardless of recommendation dislike
             if (dislikeKey in qualityDislikedKeys || (
                     ext.sources.isNotEmpty() && ext.sources.all {
-                        exh.recs.sourceprefs.SourceQualityMarkPolicy.isAvailableMarked(
+                        SourceQualityMarkPolicy.isAvailableMarked(
                             qualityDislikedKeys,
                             ext.signatureHash,
                             ext.pkgName,
@@ -126,6 +128,7 @@ object SourceEvaluationCandidateFilter {
             unsafeHiddenCount = unsafeCount,
             // KMK <--
             sourceQualityHiddenCount = qualityDislikedCount, // KMK v0.8.1-fix4
+            qualityDislikedKeys = qualityDislikedKeys,
         )
     }
 
@@ -189,6 +192,26 @@ object SourceEvaluationCandidateFilter {
             explicitHiddenCount = explicitHiddenCount,
         )
     }
+
+    /** Only source IDs that already have a saved result can enter current-taste reassessment. */
+    fun savedResultsCandidates(pool: CandidatePoolResult, includeExplicit: Boolean, now: Long): List<EvaluationCandidate> =
+        applyOptions(pool, includeExplicit, skipAlreadyEvaluated = false, reEvaluateStale = false, now = now)
+            .candidates.mapNotNull { candidate ->
+                val extension = candidate.extension
+                val availableIds = extension.sources.mapTo(mutableSetOf()) { it.id }
+                val ids = pool.evaluationsByExtensionKey[SourceEvaluationContinuationPolicy.candidateKey(candidate)]
+                    .orEmpty().asSequence().mapNotNull { it.sourceId }
+                    .filter { sourceId ->
+                        (availableIds.isEmpty() || sourceId in availableIds) &&
+                            !SourceQualityMarkPolicy.isAvailableMarked(
+                                pool.qualityDislikedKeys,
+                                extension.signatureHash,
+                                extension.pkgName,
+                                sourceId,
+                            )
+                    }.toSet()
+                if (ids.isEmpty()) null else candidate.copy(savedSourceIds = ids)
+            }
 
     /** Returns true if all evaluations for an extension are stale (expired or version-outdated). */
     fun isStale(evaluations: List<SourceEvaluation>, now: Long): Boolean {

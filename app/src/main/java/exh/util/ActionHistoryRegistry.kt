@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.InstallStep
+import exh.recs.links.suppressAutomaticExactNameJoin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -179,7 +180,7 @@ private enum class JournalFamily : ActionHistorySource {
                             entry.id,
                             GroupUndoService(),
                             exh.recs.matching.GroupJoinConfirmations(),
-                        )
+                        ) { keys -> Injekt.get<SourcePreferences>().suppressAutomaticExactNameJoin(keys) }
                         ActionHistoryUndoResult.Simple(outcome.result)
                     },
                 )

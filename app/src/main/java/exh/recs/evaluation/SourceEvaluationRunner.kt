@@ -206,7 +206,7 @@ class SourceEvaluationRunner(
                         // added once evaluateExtension() confirms a durable write happened, so the
                         // stale cursor and end-of-run "durable handled" check both reflect reality.
                         // KMK --> v0.6.13: pass options and privateAvailable for diagnostics + cleanup
-                        val durablyHandled = evaluateExtension(ext, installerOverride ?: currentInstaller, tasteProfile, aliasMap, recLanguages, options, privateAvailable, batchId)
+                        val durablyHandled = evaluateExtension(candidate, installerOverride ?: currentInstaller, tasteProfile, aliasMap, recLanguages, options, privateAvailable, batchId)
                         // KMK <--
                         if (durablyHandled) {
                             _completedCandidateKeys.add("${ext.signatureHash}|${ext.pkgName}")
@@ -268,7 +268,7 @@ class SourceEvaluationRunner(
     // attempted (should that ever happen) is correctly left un-advanced instead of being silently
     // treated as handled.
     private suspend fun evaluateExtension(
-        ext: Extension.Available,
+        candidate: EvaluationCandidate,
         installer: BasePreferences.ExtensionInstaller,
         tasteProfile: TasteProfile,
         // KMK --> v0.7.42
@@ -283,6 +283,12 @@ class SourceEvaluationRunner(
         batchId: String,
         // KMK <--
     ): Boolean {
+        val ext = candidate.extension
+        suspend fun recordFailure(
+            message: String,
+            cleanupStatus: SourceEvaluationQueueState.CleanupStatus = SourceEvaluationQueueState.CleanupStatus.NotNeeded,
+        ) = recordExtensionError(ext, message, cleanupStatus, preserveSavedResults = candidate.savedSourceIds != null)
+
         setPhase(ext.name, null, SourceEvaluationQueueState.Phase.Downloading)
 
         // KMK --> v0.6.13: detect pre-existing installation to avoid accidental cleanup
@@ -296,7 +302,7 @@ class SourceEvaluationRunner(
         }
         if (preExistingInstalled != null) {
             logcat(LogPriority.INFO) { "KMK SourceEvaluation install: skipped pre-existing extension" }
-            return recordExtensionError(ext, "Already installed before evaluation", SourceEvaluationQueueState.CleanupStatus.SkippedPreExisting)
+            return recordFailure("Already installed before evaluation", SourceEvaluationQueueState.CleanupStatus.SkippedPreExisting)
         }
         // KMK <--
 
@@ -314,10 +320,10 @@ class SourceEvaluationRunner(
             }
             if (installResult == null) {
                 logcat(LogPriority.INFO) { "KMK SourceEvaluation timeout: install phase exceeded 90000ms" }
-                return recordExtensionError(ext, "Install timed out after 90s")
+                return recordFailure("Install timed out after 90s")
             }
             if (!installResult) {
-                return recordExtensionError(ext, "Install failed")
+                return recordFailure("Install failed")
             }
             // KMK <--
 
@@ -343,13 +349,13 @@ class SourceEvaluationRunner(
 
             if (installedExt == null) {
                 logcat(LogPriority.INFO) { "KMK SourceEvaluation timeout: source loading exceeded 20000ms" }
-                return recordExtensionError(ext, "Loading sources timed out after 20s")
+                return recordFailure("Loading sources timed out after 20s")
             }
             // KMK <-- (closes v0.6.14 load timeout block)
 
             installedForProbe = true
-            return evaluateCatalogueSources(ext, installedExt, tasteProfile, aliasMap, batchId, extStartedAt)
-                ?: recordExtensionError(ext, "No catalogue sources found in extension")
+            return evaluateCatalogueSources(ext, installedExt, tasteProfile, aliasMap, batchId, extStartedAt, candidate.savedSourceIds)
+                ?: recordFailure("No catalogue sources found in extension")
         }
 
         val privateInstall = installer == BasePreferences.ExtensionInstaller.PRIVATE
@@ -377,7 +383,7 @@ class SourceEvaluationRunner(
             logcat(LogPriority.ERROR) { "KMK SourceEvaluation: extension evaluation failed" }
             // KMK v0.7.46: classified key, not raw exception text — same UI path (EvaluationResultRow)
             // as the per-source probe catch above; see SourceEvaluationProbeErrorClassifier.
-            return recordExtensionError(ext, SourceEvaluationProbeErrorClassifier.classifyToStorageKey(e))
+            return recordFailure(SourceEvaluationProbeErrorClassifier.classifyToStorageKey(e))
         } catch (e: Error) {
             // KMK v0.8.10-fix3: same reasoning as the per-source probe catch above -- a recoverable
             // extension LinkageError outside the per-source loop (e.g. during extension setup) must
@@ -385,7 +391,7 @@ class SourceEvaluationRunner(
             val unwrapped = e.unwrapSourceRuntimeCause()
             if (!unwrapped.isRecoverableSourceRuntimeFailure()) throw e
             logcat(LogPriority.ERROR) { "KMK SourceEvaluation: extension evaluation failed due to linkage" }
-            return recordExtensionError(ext, SourceEvaluationProbeErrorClassifier.classifyToStorageKey(unwrapped))
+            return recordFailure(SourceEvaluationProbeErrorClassifier.classifyToStorageKey(unwrapped))
         } finally {
             withContext(NonCancellable) {
                 val cleanupStatus = if (privateInstall) {
@@ -434,14 +440,16 @@ class SourceEvaluationRunner(
         aliasMap: Map<String, String>,
         batchId: String,
         startedAt: Long,
+        savedSourceIds: Set<Long>?,
     ): Boolean? {
         val catalogueSources = installedExt.sources.filterIsInstance<CatalogueSource>()
         if (catalogueSources.isEmpty()) return null
         val marked = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(
             sourcePreferences.dislikedSourceQualityKeys().get(),
         )
-        val eligible = catalogueSources.filterNot {
-            exh.recs.sourceprefs.SourceQualityMarkPolicy.isAvailableMarked(marked, ext.signatureHash, ext.pkgName, it.id)
+        val eligible = catalogueSources.filter {
+            (savedSourceIds == null || it.id in savedSourceIds) &&
+                !exh.recs.sourceprefs.SourceQualityMarkPolicy.isAvailableMarked(marked, ext.signatureHash, ext.pkgName, it.id)
         }
         if (eligible.isEmpty()) return false
 
@@ -815,6 +823,7 @@ class SourceEvaluationRunner(
         message: String,
         // KMK --> v0.6.13
         cleanupStatus: SourceEvaluationQueueState.CleanupStatus = SourceEvaluationQueueState.CleanupStatus.NotNeeded,
+        preserveSavedResults: Boolean = false,
         // KMK <--
     ): Boolean {
         val errRecord = SourceEvaluationScorer.errorRecord(
@@ -841,14 +850,18 @@ class SourceEvaluationRunner(
         // separate interactor calls -- a failure partway through can no longer leave stale rows
         // deleted without their replacement written. Cancellation still propagates unchanged; any
         // other failure is logged and reported as a non-durable reconciliation via the same policy.
-        val replaceSucceeded = try {
-            replaceSourceEvaluation.await(ext.pkgName, ext.signatureHash, errRecord)
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logcat(LogPriority.WARN) { "KMK SourceEvaluation: failed to atomically reconcile stale package rows" }
+        val replaceSucceeded = if (preserveSavedResults) {
             false
+        } else {
+            try {
+                replaceSourceEvaluation.await(ext.pkgName, ext.signatureHash, errRecord)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN) { "KMK SourceEvaluation: failed to atomically reconcile stale package rows" }
+                false
+            }
         }
         val outcome = SourceEvaluationExtensionErrorReconciliationPolicy.resolve(deleteSucceeded = replaceSucceeded)
         _state.update { s ->
@@ -856,7 +869,8 @@ class SourceEvaluationRunner(
                 failedCount = s.failedCount + 1,
                 // KMK v0.8.15-fix1: surfaced non-fatal so the user sees an honest result instead of a
                 // silent retry-forever loop -- see EvaluationSummaryCard's reconciliation-failed line.
-                reconciliationFailedCount = s.reconciliationFailedCount + outcome.reconciliationFailedCountDelta,
+                reconciliationFailedCount = s.reconciliationFailedCount +
+                    if (preserveSavedResults) 0 else outcome.reconciliationFailedCountDelta,
                 results = s.results + SourceEvaluationQueueState.EvaluationResult(
                     extensionName = ext.name,
                     sourceName = ext.name,

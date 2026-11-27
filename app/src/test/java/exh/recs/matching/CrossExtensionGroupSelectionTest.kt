@@ -1,16 +1,32 @@
 package exh.recs.matching
 
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import eu.kanade.domain.source.service.SourcePreferences
+import exh.util.FakePreferenceStore
 import exh.util.FakeTasteRepository
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import tachiyomi.data.AndroidDatabaseHandler
+import tachiyomi.data.Chapters
+import tachiyomi.data.Database
+import tachiyomi.data.DateColumnAdapter
+import tachiyomi.data.History
+import tachiyomi.data.Mangas
+import tachiyomi.data.MemoColumnAdapter
+import tachiyomi.data.StringListColumnAdapter
+import tachiyomi.data.UpdateStrategyColumnAdapter
+import tachiyomi.data.taste.TasteRepositoryImpl
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.ReplaceCrossSourceIdentityDecisions
+import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.taste.repository.TasteRepository
 
 class CrossExtensionGroupSelectionTest {
     private val repo = FakeTasteRepository()
@@ -18,6 +34,7 @@ class CrossExtensionGroupSelectionTest {
     private val decisions = GetCrossSourceIdentityDecisions(repo)
     private val identity = CrossSourceIdentityDecisionController(decisions, ReplaceCrossSourceIdentityDecisions(repo))
     private val writer = CrossExtensionGroupSelection(links, identity, repo::upsertCrossSourceMangaLinks)
+    private val preferences = SourcePreferences(FakePreferenceStore())
     private val origin = manga(1)
     private val other = manga(2)
     private val sibling = manga(3)
@@ -45,6 +62,110 @@ class CrossExtensionGroupSelectionTest {
         assertEquals(MatchGroupWrite.REJECTED, writer.joinSuggested(origin, "legacy", listOf(other.recordKey(), sibling.recordKey())))
         assertNull(decisions.await(pair(origin, other)))
         assertNull(links.awaitBySourceUrl(origin.source, origin.url))
+    }
+
+    @Test
+    fun `neutral admission refuses uncovered peers rejection and Keep apart`() = runTest {
+        val before = listOf(link(origin, "origin"), link(other, "donor"), link(sibling, "donor"))
+        repo.upsertCrossSourceMangaLinks(before)
+        suspend fun apply() = writer.applyConfirmedGrouping(
+            origin,
+            listOf(other),
+            preferences,
+            repo,
+            inTransaction = { error("Blocked admission must not open a write transaction") },
+            recordConfirmations = { _, _ -> error("Blocked admission must not record decisions") },
+            onSaved = { _, _ -> error("Blocked admission must not publish membership") },
+        )
+
+        assertEquals(MatchGroupWrite.REVIEW_REQUIRED, apply())
+        identity.mutate(pair(other, sibling), CrossSourceIdentityMutation.CONFIRM)
+        preferences.sameNameGroupsKeptApart().set(setOf("donor,origin,third"))
+        assertEquals(MatchGroupWrite.KEPT_APART, apply())
+        preferences.sameNameGroupsKeptApart().set(emptySet())
+        identity.mutate(pair(origin, sibling), CrossSourceIdentityMutation.REJECT)
+        assertEquals(MatchGroupWrite.REJECTED, apply())
+        assertEquals(before.toSet(), links.awaitAll().toSet())
+        assertNull(decisions.await(pair(origin, other)))
+    }
+
+    @Test
+    fun `a confirmed fold is atomic with its identity and primary in SQLite`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            Database.Schema.create(driver)
+            val db = Database(
+                driver = driver,
+                historyAdapter = History.Adapter(last_readAdapter = DateColumnAdapter),
+                mangasAdapter = Mangas.Adapter(
+                    genreAdapter = StringListColumnAdapter,
+                    update_strategyAdapter = UpdateStrategyColumnAdapter,
+                    memoAdapter = MemoColumnAdapter,
+                ),
+                chaptersAdapter = Chapters.Adapter(memoAdapter = MemoColumnAdapter),
+            )
+            val handler = AndroidDatabaseHandler(db, driver)
+            val repo = TasteRepositoryImpl(handler)
+            val links = GetCrossSourceMangaLinks(repo)
+            val decisions = GetCrossSourceIdentityDecisions(repo)
+            val identity = CrossSourceIdentityDecisionController(decisions, ReplaceCrossSourceIdentityDecisions(repo))
+            val writer = CrossExtensionGroupSelection(links, identity, repo::upsertCrossSourceMangaLinks)
+            val unrelated = manga(4)
+            val before = listOf(link(origin, "origin"), link(other, "donor"), link(sibling, "donor"), link(unrelated, "disjoint"))
+            val donorPrimary = CrossSourceGroupPrimary("donor", other.source, other.url, 1)
+            repo.upsertCrossSourceMangaLinks(before)
+            repo.upsertCrossSourceGroupPrimary(donorPrimary)
+            identity.mutate(pair(other, sibling), CrossSourceIdentityMutation.CONFIRM)
+            val failingWriter = object : TasteRepository by repo {
+                override suspend fun restoreCrossSourceGroupState(
+                    linkUpserts: List<CrossSourceMangaLink>,
+                    linkDeletes: List<Pair<Long, String>>,
+                    primaryUpserts: List<CrossSourceGroupPrimary>,
+                    primaryDeletes: List<String>,
+                ) {
+                    repo.restoreCrossSourceGroupState(linkUpserts, linkDeletes, primaryUpserts, primaryDeletes)
+                    assertEquals("origin", links.awaitBySourceUrl(other.source, other.url)?.groupId)
+                    assertEquals(other.url, repo.getCrossSourceGroupPrimary("origin")?.url)
+                    assertNull(repo.getCrossSourceGroupPrimary("donor"))
+                    assertTrue(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decisions.await(pair(origin, other))))
+                    error("write failed before commit")
+                }
+            }
+
+            val result = writer.applyConfirmedGrouping(
+                origin,
+                listOf(other),
+                preferences,
+                failingWriter,
+                inTransaction = { write -> handler.await(inTransaction = true) { write() } },
+                recordConfirmations = { _, _ -> error("Failed admission must not record decisions") },
+                onSaved = { _, _ -> error("Failed admission must not publish membership") },
+            )
+            assertEquals(MatchGroupWrite.FAILED, result)
+            assertEquals(before.toSet(), links.awaitAll().toSet())
+            assertEquals(donorPrimary, repo.getCrossSourceGroupPrimary("donor"))
+            assertNull(repo.getCrossSourceGroupPrimary("origin"))
+            assertNull(decisions.await(pair(origin, other)))
+
+            val committed = writer.applyConfirmedGrouping(
+                origin,
+                listOf(other),
+                preferences,
+                repo,
+                inTransaction = { write -> handler.await(inTransaction = true) { write() } },
+                recordConfirmations = { _, _ -> },
+                onSaved = { group, members ->
+                    assertEquals("origin", group)
+                    assertEquals(setOf(origin.recordKey(), other.recordKey(), sibling.recordKey()), members)
+                },
+            )
+            assertEquals(MatchGroupWrite.SAVED, committed)
+            assertEquals(before.last(), links.awaitBySourceUrl(unrelated.source, unrelated.url))
+            assertEquals(listOf(origin, other, sibling).map { it.recordKey() }.toSet(), links.awaitByGroupId("origin").map { it.recordKey() }.toSet())
+            assertEquals(other.url, repo.getCrossSourceGroupPrimary("origin")?.url)
+            assertNull(repo.getCrossSourceGroupPrimary("donor"))
+            assertTrue(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decisions.await(pair(origin, other))))
+            assertNull(decisions.await(pair(origin, sibling)))
+        }
     }
 
     @Test

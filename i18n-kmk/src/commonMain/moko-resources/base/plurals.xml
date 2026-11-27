@@ -37,6 +37,22 @@
             <item quantity="one">This will uninstall %1$d extension. Android may ask you to confirm the uninstall.</item>
             <item quantity="other">This will uninstall %1$d extensions. Android may ask you to confirm each uninstall.</item>
         </plurals>
+    <plurals name="source_evaluation_run_all_detail">
+        <item quantity="one">%1$d extension remaining. Checks run in batches. Your installer may ask for confirmation.</item>
+        <item quantity="other">%1$d extensions remaining. Checks run in batches. Your installer may ask for confirmation.</item>
+    </plurals>
+    <plurals name="source_evaluation_saved_results_count">
+        <item quantity="one">%1$d eligible extension. Recheck its saved results using your current ratings.</item>
+        <item quantity="other">%1$d eligible extensions. Recheck their saved results using your current ratings.</item>
+    </plurals>
+    <plurals name="source_evaluation_full_run_processed">
+        <item quantity="one">Processed %1$d of %2$d extension.</item>
+        <item quantity="other">Processed %1$d of %2$d extensions.</item>
+    </plurals>
+    <plurals name="source_evaluation_full_run_skipped">
+        <item quantity="one">Skipped %1$d extension during this run.</item>
+        <item quantity="other">Skipped %1$d extensions during this run.</item>
+    </plurals>
     <plurals name="source_evaluation_start">
             <item quantity="one">Start evaluation (%1$d source)</item>
             <item quantity="other">Start evaluation (%1$d sources)</item>
@@ -226,8 +242,8 @@
             <item quantity="other">Continue reassessing outdated (%1$d sources remaining)</item>
         </plurals>
     <plurals name="source_evaluation_stale_reassess_complete_partial">
-            <item quantity="one">Finished reassessing the outdated sources that could be checked. %1$d source was skipped this run.</item>
-            <item quantity="other">Finished reassessing the outdated sources that could be checked. %1$d sources were skipped this run.</item>
+            <item quantity="one">Finished reassessing the outdated sources that could be checked. %1$d outdated extension could not be checked.</item>
+            <item quantity="other">Finished reassessing the outdated sources that could be checked. %1$d outdated extensions could not be checked.</item>
         </plurals>
     <plurals name="rec_suggestions_show_more">
             <item quantity="one">Show %1$d more</item>

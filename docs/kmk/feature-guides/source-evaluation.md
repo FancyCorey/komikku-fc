@@ -26,6 +26,8 @@ The page is laid out in this order:
 
 The installer settings and **Update results** are no longer on this page; see Find new sources above.
 
+For a short check, choose a batch size and tap **Start**. To check everything that qualifies, choose **Run all eligible sources**. The background worker continues in batches and keeps your language, content and installation settings. Android may still ask you to confirm an installation. Use **Stop** to interrupt the run.
+
 When **Start** cannot be used, a line under it says why:
 
 | Message | What to do |
@@ -39,7 +41,7 @@ When **Start** cannot be used, a line under it says why:
 
 **In v0.8.25:** **Update results**, under **Check older results again** on **Find new sources**, replaces three separate reassess buttons. It opens a short list of choices, each with a line saying what it does, and only the ones that apply are shown:
 
-- **Reassess sources** scores every result again with your current ratings.
+- **Reassess sources** (also labelled **Reassess using current tastes**) checks eligible saved results against your current ratings. The chooser shows how many extensions qualify or explains why the check is unavailable. Choosing reassessment again after stopping starts a fresh check with your current ratings.
 - **Reassess updated extensions** checks again the results whose extension has been updated.
 - **Reassess outdated** checks again the results marked out of date. If an earlier run stopped part way, **Continue** and **Start over** appear here.
 

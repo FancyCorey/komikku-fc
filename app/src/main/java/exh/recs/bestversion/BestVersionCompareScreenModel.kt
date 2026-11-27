@@ -38,6 +38,7 @@ import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -51,6 +52,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.migration.usecases.MigrationOutcome
+import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.interactor.GetManga
@@ -61,7 +63,6 @@ import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
 import tachiyomi.domain.taste.interactor.UpsertMangaSourceQualitySignal
-import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaSourceQualitySignal
@@ -86,6 +87,7 @@ sealed interface BestVersionErrorReason {
     data object Interrupted : BestVersionErrorReason
     data object OriginMissing : BestVersionErrorReason
     data object GroupConflict : BestVersionErrorReason
+    data object GroupReviewRequired : BestVersionErrorReason
     data object SourceUnavailable : BestVersionErrorReason
     data class Recommendation(val kind: RecommendationErrorKind) : BestVersionErrorReason
 }
@@ -227,6 +229,9 @@ class BestVersionCompareScreenModel(
     private val migrationOperations: BestVersionMigrationOperations = BestVersionMigrationOperations.shared,
     private val restoreMigration: Boolean = true,
     private val hasCustomCover: (Manga) -> Boolean = { it.hasCustomCover() },
+    private val groupTransaction: suspend (suspend () -> Boolean) -> Boolean = { operation ->
+        Injekt.get<DatabaseHandler>().await(inTransaction = true) { operation() }
+    },
 ) : StateScreenModel<BestVersionCompareScreenModel.State>(State()) {
 
     // KMK V3 Phase B: kept as a plain val (not a computed property) so every existing SourceRuntime.run
@@ -243,6 +248,7 @@ class BestVersionCompareScreenModel(
     private var fullscreenPageListJob: Job? = null
     private var originLookupJob: Job? = null
     private var migrationObserver: Job? = null
+    private var migrationSelectionJob: Job? = null
     private var observedMigration: BestVersionMigrationOperations.Operation? = null
     private var chapterLoadGeneration = 0L
     private var previewRunGeneration = 0L
@@ -1341,14 +1347,36 @@ class BestVersionCompareScreenModel(
         // The search gateway resolves candidates to persisted manga rows before selection.
         val target = state.value.selectedCandidates.find { it.source == key.source && it.url == key.url } ?: return
         val flags = (migrationPresetFlags ?: sourcePreferences.migrationFlags().get()).toPersistentSet()
-        val confirmation = BestVersionMigrationConfirmation(
-            target = target,
-            originDateAdded = origin.dateAdded,
-            flags = flags,
-            originHasNotes = origin.notes.isNotBlank(),
-            originHasCustomCover = MigrationFlag.CUSTOM_COVER in flags && hasCustomCover(origin),
-        )
-        mutableState.update { it.copy(selectedBestKey = key, migrationConfirmation = confirmation) }
+        val selectionStep = state.value.step
+        migrationSelectionJob?.cancel()
+        mutableState.update { it.copy(selectedBestKey = null, migrationConfirmation = null) }
+        migrationSelectionJob = screenModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val groups = try {
+                GroupTrackingMembershipCoordinator.withMembershipLock { readPairGroups(origin, target) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                mutableState.update {
+                    it.copy(step = BestVersionStep.Error(BestVersionErrorReason.Recommendation(RecommendationErrorClassifier.classify(e))))
+                }
+                return@launch
+            }
+            val confirmation = BestVersionMigrationConfirmation(
+                target = target,
+                originDateAdded = origin.dateAdded,
+                flags = flags,
+                originHasNotes = origin.notes.isNotBlank(),
+                originHasCustomCover = MigrationFlag.CUSTOM_COVER in flags && hasCustomCover(origin),
+                groups = groups,
+            )
+            mutableState.update { current ->
+                if (current.step != selectionStep || current.selectedCandidates.none(confirmation::matches)) {
+                    current
+                } else {
+                    current.copy(selectedBestKey = key, migrationConfirmation = confirmation)
+                }
+            }
+        }
     }
 
     // KMK v0.8.18: selecting the origin as best finalizes immediately -- there is nothing to migrate
@@ -1357,6 +1385,7 @@ class BestVersionCompareScreenModel(
     // `keptCurrentVersion` lets the Done screen show honest "kept current version" wording instead of
     // "migration complete".
     fun keepCurrentVersion() {
+        migrationSelectionJob?.cancel()
         val origin = originManga ?: return
         mutableState.update {
             it.copy(
@@ -1372,6 +1401,7 @@ class BestVersionCompareScreenModel(
 
     // KMK --> v0.7.9: dedicated dismiss — clears fake sentinel, preserves all preview state
     fun dismissMigrationDialog() {
+        migrationSelectionJob?.cancel()
         mutableState.update { it.copy(selectedBestKey = null, migrationConfirmation = null, isMigrating = false) }
     }
     // KMK <--
@@ -1410,9 +1440,10 @@ class BestVersionCompareScreenModel(
         // KMK <--
 
         val validateTarget = isCurrentMigrationTarget
+        val groups = confirmation.groups ?: return
         val flags = confirmation.flagsFor(replace)
         val operation = migrationOperations.start(originMangaId, replace) { publish ->
-            performMigration(origin, confirmation.target, replace, flags, validateTarget, publish)
+            performMigration(origin, confirmation.target, replace, flags, groups, validateTarget, publish)
         }
         observeMigration(operation)
     }
@@ -1465,6 +1496,7 @@ class BestVersionCompareScreenModel(
         target: Manga,
         replace: Boolean,
         flags: Set<MigrationFlag>,
+        groups: BestVersionGroupSnapshot,
         validateTarget: suspend (Manga) -> Boolean,
         publish: (BestVersionMigrationResult) -> Unit,
     ) {
@@ -1477,8 +1509,12 @@ class BestVersionCompareScreenModel(
                 return
             }
             val groupError = GroupTrackingMembershipCoordinator.withMembershipLock {
-                writesMayHaveStarted = true
-                ensureConfirmedPairGroup(origin, target)
+                if (readPairGroups(origin, target) != groups) {
+                    BestVersionErrorReason.GroupReviewRequired
+                } else {
+                    writesMayHaveStarted = true
+                    ensureConfirmedPairGroup(origin, target, groups)
+                }
             }
             if (groupError != null) {
                 publish(BestVersionMigrationResult.Failure(groupError))
@@ -1547,73 +1583,77 @@ class BestVersionCompareScreenModel(
         }
     }
 
-    /** Keep explicit migration pair-only when both versions already belong to different groups. */
-    private suspend fun ensureConfirmedPairGroup(origin: Manga, target: Manga): BestVersionErrorReason? {
+    /** The dialog and commit each take this snapshot under the membership lock. */
+    private suspend fun readPairGroups(origin: Manga, target: Manga): BestVersionGroupSnapshot {
         val originLink = getCrossSourceMangaLinks.awaitBySourceUrl(origin.source, origin.url)
         val targetLink = getCrossSourceMangaLinks.awaitBySourceUrl(target.source, target.url)
-        val existingId = originLink?.groupId ?: targetLink?.groupId
-        val destination = existingId?.let { getCrossSourceMangaLinks.awaitByGroupId(it) }.orEmpty()
-        if (identityController.hasRejectedPair(destination.map { it.recordKey() } + listOf(origin.recordKey(), target.recordKey()))) {
+        val ids = listOfNotNull(originLink?.groupId, targetLink?.groupId).distinct()
+        return BestVersionGroupSnapshot(
+            origin = originLink,
+            target = targetLink,
+            members = ids.associateWith { getCrossSourceMangaLinks.awaitByGroupId(it).toSet() },
+            primaries = if (ids.size == 2) ids.associateWith { getCrossSourceGroupPrimary.awaitByGroupId(it) } else emptyMap(),
+        )
+    }
+
+    private suspend fun ensureConfirmedPairGroup(origin: Manga, target: Manga, groups: BestVersionGroupSnapshot): BestVersionErrorReason? {
+        val originLink = groups.origin
+        val targetLink = groups.target
+        val groupId = originLink?.groupId ?: targetLink?.groupId ?: UUID.randomUUID().toString()
+        val sourceGroupId = targetLink?.groupId?.takeUnless { it == groupId }
+        val destination = groups.members[groupId].orEmpty()
+        val joining = sourceGroupId?.let { groups.members[it] }.orEmpty()
+        val originKey = origin.recordKey()
+        val targetKey = target.recordKey()
+        if (identityController.hasRejectedPair((destination + joining).map { it.recordKey() } + listOf(originKey, targetKey))) {
             return BestVersionErrorReason.GroupConflict
         }
-        val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(origin.recordKey(), target.recordKey())
-        val confirmation = identityController.confirmUnlessRejected(listOf(pair))
-        if (confirmation.rejected.isNotEmpty()) return BestVersionErrorReason.GroupConflict
-        if (confirmation.result == CrossSourceIdentityMutationResult.CONFLICT ||
-            confirmation.result == CrossSourceIdentityMutationResult.FAILED
-        ) {
-            return BestVersionErrorReason.Recommendation(RecommendationErrorKind.Internal)
-        }
-
-        val groupId = existingId ?: UUID.randomUUID().toString()
+        val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(originKey, targetKey)
         val now = System.currentTimeMillis()
-        val linksToWrite = listOf(
-            CrossSourceMangaLink(
-                source = origin.source,
-                url = origin.url,
-                groupId = groupId,
-                title = origin.title,
-                createdAt = originLink?.createdAt ?: now,
-                updatedAt = now,
-            ),
-            CrossSourceMangaLink(
-                source = target.source,
-                url = target.url,
-                groupId = groupId,
-                title = target.title,
-                createdAt = targetLink?.createdAt ?: now,
-                updatedAt = now,
-            ),
-        ).distinctBy { it.source to it.url }
 
-        val oldTargetGroupId = targetLink?.groupId?.takeIf { it != groupId }
-        val primaryUpserts = mutableListOf<CrossSourceGroupPrimary>()
-        val primaryDeletes = mutableListOf<String>()
-        if (oldTargetGroupId != null) {
-            val oldMembers = getCrossSourceMangaLinks.awaitByGroupId(oldTargetGroupId)
-                .filterNot { it.source == target.source && it.url == target.url }
-            val oldPrimary = getCrossSourceGroupPrimary.awaitByGroupId(oldTargetGroupId)
-            if (oldPrimary?.source == target.source && oldPrimary.url == target.url) {
-                val replacement = oldMembers.firstOrNull()
-                if (replacement == null) {
-                    primaryDeletes += oldTargetGroupId
-                } else {
-                    primaryUpserts += CrossSourceGroupPrimary(
-                        groupId = oldTargetGroupId,
-                        source = replacement.source,
-                        url = replacement.url,
-                        updatedAt = now,
-                    )
-                }
+        if (sourceGroupId != null) {
+            val keptApart = sourcePreferences.sameNameGroupsKeptApart().get().any { saved ->
+                val ids = saved.split(',')
+                groupId in ids && sourceGroupId in ids
             }
+            if (originLink == null || targetLink == null || originLink !in destination || targetLink !in joining || keptApart ||
+                !identityController.selectionCovers(destination.toList(), listOf(originKey)) ||
+                !identityController.selectionCovers(joining.toList(), listOf(targetKey))
+            ) {
+                return BestVersionErrorReason.GroupReviewRequired
+            }
+            val destinationPrimary = groups.primaries[groupId]
+            val sourcePrimary = groups.primaries[sourceGroupId]
+            val fallbackPrimary = sourcePrimary
+                ?.takeIf { primary -> joining.any { it.source == primary.source && it.url == primary.url } }
+                ?.takeIf { destinationPrimary == null }
+                ?.let { it.copy(groupId = groupId, updatedAt = maxOf(now, it.updatedAt)) }
+            val confirmation = identityController.confirmAndFoldGroupsLocked(pair, groupTransaction) {
+                restoreCrossSourceGroupState.await(
+                    linkUpserts = joining.map { it.copy(groupId = groupId, updatedAt = maxOf(now, it.updatedAt)) },
+                    linkDeletes = emptyList(),
+                    primaryUpserts = listOfNotNull(fallbackPrimary),
+                    primaryDeletes = listOfNotNull(sourcePrimary?.groupId),
+                )
+            }
+            return confirmationError(confirmation)
         }
-        restoreCrossSourceGroupState.await(
-            linkUpserts = linksToWrite,
-            linkDeletes = emptyList(),
-            primaryUpserts = primaryUpserts,
-            primaryDeletes = primaryDeletes,
-        )
+
+        val confirmation = identityController.confirmUnlessRejected(listOf(pair))
+        confirmationError(confirmation)?.let { return it }
+        val linksToWrite = listOf(origin to originLink, target to targetLink)
+            .filter { (_, link) -> link == null }
+            .map { (manga, _) -> CrossSourceMangaLink(manga.source, manga.url, groupId, manga.title, now, now) }
+            .distinctBy { it.recordKey() }
+        if (linksToWrite.isNotEmpty()) restoreCrossSourceGroupState.await(linksToWrite, emptyList(), emptyList(), emptyList())
         return null
+    }
+
+    private fun confirmationError(confirmation: exh.recs.matching.CrossSourceIdentityConfirmOutcome): BestVersionErrorReason? = when {
+        confirmation.rejected.isNotEmpty() -> BestVersionErrorReason.GroupConflict
+        confirmation.result == CrossSourceIdentityMutationResult.CONFLICT ||
+            confirmation.result == CrossSourceIdentityMutationResult.FAILED -> BestVersionErrorReason.Recommendation(RecommendationErrorKind.Internal)
+        else -> null
     }
 
     private suspend fun saveQualitySignal(origin: Manga, target: Manga) {

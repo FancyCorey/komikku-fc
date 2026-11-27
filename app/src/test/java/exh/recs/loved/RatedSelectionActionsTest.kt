@@ -42,6 +42,23 @@ class RatedSelectionActionsTest {
         assertTrue(RatedSelectionActionKind.MergeGroups !in actions.map { it.kind })
     }
 
+    @Test
+    fun `finding versions and adding them to the library have distinct availability`() {
+        val standalone = item(RatedMangaKey(1L, "/a"))
+        val grouped = item(RatedMangaKey(2L, "/b"), groupId = "group-a", confirmed = true)
+
+        val standaloneActions = ratedSelectionActions(listOf(standalone), 1, null, false).map { it.kind }
+        val groupedActions = ratedSelectionActions(listOf(grouped), 1, "group-a", false).map { it.kind }
+        val multipleActions = ratedSelectionActions(listOf(standalone, grouped), 2, null, false).map { it.kind }
+
+        assertTrue(RatedSelectionActionKind.FindOtherVersions in standaloneActions)
+        assertTrue(RatedSelectionActionKind.FavoriteOtherVersions !in standaloneActions)
+        assertTrue(RatedSelectionActionKind.FindOtherVersions in groupedActions)
+        assertTrue(RatedSelectionActionKind.FavoriteOtherVersions in groupedActions)
+        assertTrue(RatedSelectionActionKind.FindOtherVersions !in multipleActions)
+        assertTrue(RatedSelectionActionKind.FavoriteOtherVersions !in multipleActions)
+    }
+
     // KMK v0.9.0
     @Test
     fun `Track locally is offered for one or several selected manga`() {

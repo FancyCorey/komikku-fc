@@ -29,13 +29,22 @@ class CrossExtensionMatchGroupRatingSourceTest {
     @Test
     fun `confirmed membership rating sync runs after selected local tracking and link persistence`() {
         val source = File("src/main/java/exh/recs/matching/CrossExtensionMatchScreenModel.kt").readText()
-        val linksWrite = source.indexOf("groupWriter.apply(origin, resolvedTargets, targets)")
-        val trackingPropagation = source.indexOf("confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked(", linksWrite)
-        val ratingPropagation = source.indexOf("confirmedGroupTasteRatingActions.propagateToConfirmedMember(origin, target)", trackingPropagation)
+        val apply = source.substringAfter("fun applyRating(onComplete: () -> Unit)")
+            .substringBefore("private suspend fun finishSharing")
+        val linksWrite = apply.indexOf("groupWriter.apply(origin, resolvedTargets, targets, onSaved)")
+        val resultGate = apply.indexOf("when (write)")
+        val setup = apply.indexOf("is CrossExtensionMatchMode.LocalTracking ->")
+        val sourceWrite = apply.lastIndexOf("localTrackerRepository.upsertSource(")
+        val trackingPropagation = apply.indexOf("confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked(")
+        val ratingPropagation = apply.indexOf("confirmedGroupTasteRatingActions.propagateToConfirmedMember(origin, target)")
+        val sharing = apply.indexOf("savedSharing?.let { if (!finishSharing(it)) return@launch }")
 
-        assertTrue(linksWrite >= 0)
-        assertTrue(trackingPropagation > linksWrite, "local-tracking mappings must be written before membership rating sync")
-        assertTrue(ratingPropagation > trackingPropagation, "rating sync must follow persisted links and tracked membership")
-        assertTrue(source.substring(trackingPropagation, ratingPropagation).contains("mode is CrossExtensionMatchMode.LocalTracking"))
+        assertTrue(linksWrite >= 0 && resultGate > linksWrite && setup > resultGate)
+        assertTrue(apply.substring(resultGate, setup).contains("MatchGroupWrite.SAVED -> Unit"))
+        assertTrue(sourceWrite > setup, "the selected local mapping must be written")
+        assertTrue(trackingPropagation > sourceWrite, "local tracking must see the persisted group and source mapping")
+        assertTrue(ratingPropagation > trackingPropagation, "member rating sync must follow local tracking")
+        assertTrue(apply.substring(trackingPropagation, ratingPropagation).contains("mode is CrossExtensionMatchMode.LocalTracking"))
+        assertTrue(sharing > ratingPropagation, "group sharing must follow the selected-member setup")
     }
 }

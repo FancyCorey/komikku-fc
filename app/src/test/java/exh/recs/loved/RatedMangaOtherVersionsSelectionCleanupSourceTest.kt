@@ -1,5 +1,6 @@
 package exh.recs.loved
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -10,30 +11,35 @@ class RatedMangaOtherVersionsSelectionCleanupSourceTest {
     fun `alternate version actions clear rated selection before leaving selection mode`() {
         val source = File("src/main/java/exh/recs/loved/RatedMangaScreen.kt").readText()
 
-        assertTrue(
-            source.contains(
-                "RatedSelectionActionKind.FindOtherVersions -> selectedItem?.let {\n" +
-                    "                                        onClearSelection()",
-            ),
+        assertSelectionRoute(source, "FindOtherVersions", "Group")
+        assertSelectionRoute(source, "FavoriteOtherVersions", "Favorite")
+    }
+
+    private fun assertSelectionRoute(source: String, action: String, mode: String) {
+        val route = Regex(
+            """RatedSelectionActionKind\.$action -> selectedItem\?\.let \{\s+""" +
+                """onClearSelection\(\)\s+""" +
+                """navigator\.push\(CrossExtensionMatchScreen\.fromMode\(it\.taste\.mangaId, CrossExtensionMatchMode\.$mode\)\)""",
         )
-        assertTrue(
-            source.contains(
-                "RatedSelectionActionKind.FavoriteOtherVersions -> selectedItem?.let {\n" +
-                    "                                        onClearSelection()",
-            ),
+        assertEquals(2, route.findAll(source).count(), action)
+    }
+
+    @Test
+    fun `item menu opens grouping and library actions separately`() {
+        val source = File("src/main/java/exh/recs/loved/RatedMangaScreen.kt").readText()
+            .substringAfter("private fun RatedMangaItemMenu(")
+
+        assertItemRoute(source, "find", "Group")
+        assertItemRoute(source, "favorite", "Favorite")
+    }
+
+    private fun assertItemRoute(source: String, action: String, mode: String) {
+        val route = Regex(
+            """rated_manga_action_${action}_other_versions\)\) \},\s+""" +
+                """onClick = \{\s+onDismiss\(\)\s+navigator\.push\(\s+""" +
+                """CrossExtensionMatchScreen\.fromMode\(item\.taste\.mangaId, CrossExtensionMatchMode\.$mode\),""",
         )
-        assertTrue(
-            source.contains(
-                "RatedSelectionActionKind.FindOtherVersions -> selectedItem?.let {\n" +
-                    "                                onClearSelection()",
-            ),
-        )
-        assertTrue(
-            source.contains(
-                "RatedSelectionActionKind.FavoriteOtherVersions -> selectedItem?.let {\n" +
-                    "                                onClearSelection()",
-            ),
-        )
+        assertTrue(route.containsMatchIn(source), action)
     }
 
     @Test

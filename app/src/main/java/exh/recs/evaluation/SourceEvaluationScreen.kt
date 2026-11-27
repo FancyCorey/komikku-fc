@@ -115,6 +115,8 @@ private const val REASSESSMENT_THRESHOLD = 100
 private fun ScreenErrorKey.toLocalString(): String = when (this) {
     is ScreenErrorKey.Offline -> stringResource(KMR.strings.source_evaluation_offline_error)
     ScreenErrorKey.InstallerUnavailable -> stringResource(KMR.strings.source_evaluation_installer_unavailable)
+    ScreenErrorKey.NoSavedResults -> stringResource(KMR.strings.source_evaluation_no_saved_results)
+    ScreenErrorKey.NoEligibleSources -> stringResource(KMR.strings.source_evaluation_run_all_empty)
     is ScreenErrorKey.CandidateLoadFailed -> {
         val kind = SourceEvaluationProbeErrorKind.fromStorageKey(detail)
         if (kind == null) {
@@ -241,8 +243,8 @@ class SourceEvaluationScreen(
                 if (state.screenError != null) add("screen_error")
                 if (state.leftoverPkgName != null) add("leftover_ext_warning")
                 if (state.repoUnavailableWarning) add("repo_unavailable")
-                if (queueState.isRunning) add("progress")
-                if (!queueState.isRunning && queueState.status != SourceEvaluationQueueState.Status.Idle) add("summary")
+                if (!queueState.isIdle) add("progress")
+                if (queueState.isTerminal) add("summary")
                 add("two_checks")
                 if (queueState.isIdle) {
                     add("run_header")
@@ -257,6 +259,7 @@ class SourceEvaluationScreen(
                     if (state.profileChangedSinceLastEval && state.evaluations.isNotEmpty()) add("profile_changed_prompt")
                     add("start_button")
                     add("start_button_reason")
+                    if (state.runAllCandidateCount > 0) add("run_all")
                     if (state.canContinue && !state.queueState.isRunning) add("continue_button")
                 }
                 // KMK v0.8.24: results come straight after the run controls (same keys and conditions as the list below)
@@ -360,7 +363,7 @@ class SourceEvaluationScreen(
                     // KMK <--
 
                     // Status / Progress section
-                    if (queueState.isRunning) {
+                    if (!queueState.isIdle) {
                         item(key = "progress") {
                             EvaluationProgressCard(
                                 queueState = queueState,
@@ -369,7 +372,7 @@ class SourceEvaluationScreen(
                         }
                     }
 
-                    if (!queueState.isRunning && queueState.status != SourceEvaluationQueueState.Status.Idle) {
+                    if (queueState.isTerminal) {
                         item(key = "summary") {
                             EvaluationSummaryCard(
                                 queueState = queueState,
@@ -378,7 +381,7 @@ class SourceEvaluationScreen(
                                 onCompleteCleanup = screenModel::cleanupPromptRequiredExtensions,
                                 // KMK <--
                                 // KMK --> v0.7.31: C2 — retry after connectivity loss
-                                onRetry = screenModel::startEvaluation,
+                                onRetry = screenModel::retryEvaluation,
                                 // KMK <--
                             )
                         }
@@ -537,6 +540,12 @@ class SourceEvaluationScreen(
                                 )
                             }
                         }
+
+                        sourceEvaluationRunAllItem(
+                            candidateCount = state.runAllCandidateCount,
+                            installerReady = state.installerPolicy?.canStart == true,
+                            onClick = screenModel::runAllEligible,
+                        )
 
                         // KMK --> v0.7.6: continue next batch button
                         if (state.canContinue && !state.queueState.isRunning) {
@@ -918,6 +927,7 @@ private fun EvaluationProgressCard(
 
             OutlinedButton(
                 onClick = onCancel,
+                enabled = queueState.isRunning,
                 modifier = Modifier.align(Alignment.End),
             ) {
                 Icon(Icons.Outlined.Stop, contentDescription = null)
@@ -959,8 +969,10 @@ private fun EvaluationSummaryCard(
                 SourceEvaluationQueueState.Status.Failed,
                 SourceEvaluationQueueState.Status.ConnectivityLost,
                 -> Icons.Outlined.Error
-                SourceEvaluationQueueState.Status.NoActionableWork -> Icons.Outlined.Info
-                else -> Icons.Outlined.CheckCircle
+                SourceEvaluationQueueState.Status.NoActionableWork,
+                SourceEvaluationQueueState.Status.Cancelled,
+                -> Icons.Outlined.Info
+                else -> if (queueState.hasWarnings) Icons.Outlined.Info else Icons.Outlined.CheckCircle
             }
             // KMK <--
             Row(
@@ -970,8 +982,13 @@ private fun EvaluationSummaryCard(
                 Icon(icon, contentDescription = null)
                 Text(
                     text = when (queueState.status) {
-                        SourceEvaluationQueueState.Status.Completed ->
-                            stringResource(KMR.strings.source_evaluation_completed)
+                        SourceEvaluationQueueState.Status.Completed -> stringResource(
+                            if (queueState.hasWarnings) {
+                                KMR.strings.source_evaluation_completed_with_warnings
+                            } else {
+                                KMR.strings.source_evaluation_completed
+                            },
+                        )
                         SourceEvaluationQueueState.Status.Cancelled ->
                             stringResource(KMR.strings.source_evaluation_cancelled)
                         SourceEvaluationQueueState.Status.Failed ->
@@ -981,13 +998,40 @@ private fun EvaluationSummaryCard(
                             stringResource(KMR.strings.source_evaluation_connectivity_lost)
                         // KMK <--
                         // KMK v0.8.15
-                        SourceEvaluationQueueState.Status.NoActionableWork ->
-                            stringResource(KMR.strings.source_evaluation_no_actionable_work)
+                        SourceEvaluationQueueState.Status.NoActionableWork -> stringResource(
+                            if (queueState.runInBatches) {
+                                KMR.strings.source_evaluation_full_run_no_results
+                            } else {
+                                KMR.strings.source_evaluation_no_actionable_work
+                            },
+                        )
                         else -> ""
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                 )
+            }
+
+            if (queueState.runInBatches && queueState.totalCount > 0) {
+                Text(
+                    pluralStringResource(
+                        KMR.plurals.source_evaluation_full_run_processed,
+                        queueState.totalCount,
+                        queueState.completedCount,
+                        queueState.totalCount,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (queueState.skippedCount > 0) {
+                    Text(
+                        pluralStringResource(
+                            KMR.plurals.source_evaluation_full_run_skipped,
+                            queueState.skippedCount,
+                            queueState.skippedCount,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
 
             if (queueState.strongFitCount > 0) {
@@ -1067,7 +1111,7 @@ private fun EvaluationSummaryCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextButton(onClick = onReset) {
-                        Text(stringResource(KMR.strings.source_evaluation_reset))
+                        Text(stringResource(KMR.strings.source_evaluation_screen_error_dismiss))
                     }
                     TextButton(onClick = onRetry) {
                         Text(stringResource(KMR.strings.source_evaluation_retry_connectivity))
@@ -1075,7 +1119,7 @@ private fun EvaluationSummaryCard(
                 }
             } else {
                 TextButton(onClick = onReset, modifier = Modifier.align(Alignment.End)) {
-                    Text(stringResource(KMR.strings.source_evaluation_reset))
+                    Text(stringResource(KMR.strings.source_evaluation_screen_error_dismiss))
                 }
             }
             // KMK <--
@@ -2457,7 +2501,11 @@ fun SourceEvaluationDialogs(
     showScreenError: Boolean = false,
 ) {
     val error = state.screenError
-    if (showScreenError && (error == ScreenErrorKey.Offline || error == ScreenErrorKey.InstallerUnavailable || error is ScreenErrorKey.JobConflict)) {
+    if (showScreenError && (
+            error == ScreenErrorKey.Offline || error == ScreenErrorKey.InstallerUnavailable ||
+                error is ScreenErrorKey.JobConflict || error == ScreenErrorKey.NoSavedResults || error == ScreenErrorKey.NoEligibleSources
+            )
+    ) {
         AlertDialog(
             onDismissRequest = screenModel::clearScreenError,
             text = { Text(requireNotNull(error).toLocalString()) },
@@ -3016,19 +3064,30 @@ fun sourceEvaluationInstallerKeys(state: SourceEvaluationScreenModel.State): Lis
 
 /** Keys of the items in [sourceEvaluationUpdateItems], in order, for scroll-to-anchor. */
 fun sourceEvaluationUpdateKeys(state: SourceEvaluationScreenModel.State): List<String> = buildList {
-    if (!state.queueState.isIdle) return@buildList
     add("reassess_header")
-    if (state.currentRatedCount - state.reassessmentBaselineCount >= REASSESSMENT_THRESHOLD) add("reassessment_prompt")
+    if (!state.queueState.isIdle) {
+        add("reassess_progress")
+        return@buildList
+    }
+    if (state.queueState.isTerminal) add("reassess_summary")
     add("reassess_button")
+    if (
+        state.currentRatedCount - state.reassessmentBaselineCount >= REASSESSMENT_THRESHOLD &&
+        state.savedResultsCandidates.isNotEmpty()
+    ) {
+        add("reassessment_prompt")
+    }
     if (state.updatedEvaluatedExtensionCount > 0) add("updated_evaluated_notice")
-    if (staleCompletionDisplayState(state) != SourceEvaluationStaleCompletionDisplayPolicy.DisplayState.Hidden) add("stale_reassess_complete")
+    if (staleCompletionDisplayState(state) != SourceEvaluationStaleCompletionDisplayPolicy.DisplayState.Hidden) {
+        add("stale_reassess_complete")
+    }
 }
 
 private fun staleCompletionDisplayState(state: SourceEvaluationScreenModel.State) =
     SourceEvaluationStaleCompletionDisplayPolicy.evaluate(
         staleCandidatesEmpty = state.staleCandidates.isEmpty(),
         continuationCursorStaleIsSet = state.continuationCursorStale != null,
-        isRunning = state.queueState.isRunning,
+        isRunning = !state.queueState.isIdle,
         hasUnreachableOutdated = state.outdatedReconciliation.hasUnreachableOutdated,
     )
 
@@ -3133,163 +3192,172 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationInstallerItem
     }
 }
 
-/** "Check older results again": one Update results button and the notices around it. Shown on Find new sources. */
-fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateItems(
-    state: SourceEvaluationScreenModel.State,
-    onShowUpdateResults: () -> Unit,
+internal fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationRunAllItem(
+    candidateCount: Int,
+    installerReady: Boolean,
+    onClick: () -> Unit,
 ) {
-    val ratingsSinceBaseline = state.currentRatedCount - state.reassessmentBaselineCount
-    val staleCompletionState = staleCompletionDisplayState(state)
-    if (state.queueState.isIdle) {
-        // KMK v0.8.11: "Reassessment" section -- every reassess flavor (current tastes,
-        // updated extensions, stale/outdated) in one place.
-        item(key = "reassess_header") {
-            SectionHeader(stringResource(KMR.strings.source_evaluation_section_reassessment))
-        }
-
-        // KMK --> v0.6.20: reassessment prompt
-        if (ratingsSinceBaseline >= REASSESSMENT_THRESHOLD) {
-            item(key = "reassessment_prompt") {
-                InfoCard(
-                    message = pluralStringResource(KMR.plurals.source_evaluation_reassessment_recommended, count = ratingsSinceBaseline, ratingsSinceBaseline),
-                    isError = false,
-                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
-                )
-            }
-        }
-
-        // KMK v0.8.25: the three reassess buttons (current tastes, updated extensions, outdated) are one
-        // button; the choices, each with a line saying what it does, are in the dialog it opens.
-        item(key = "reassess_button") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = MaterialTheme.padding.medium),
-                horizontalArrangement = Arrangement.Start,
+    if (candidateCount <= 0) return
+    item(key = "run_all") {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MaterialTheme.padding.medium),
+        ) {
+            OutlinedButton(
+                onClick = onClick,
+                enabled = installerReady,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                OutlinedButton(
-                    onClick = onShowUpdateResults,
-                    enabled = state.installerPolicy?.canStart == true &&
-                        !state.queueState.isRunning,
-                ) {
-                    Text(stringResource(KMR.strings.source_evaluation_update_results_button))
-                }
+                Text(stringResource(KMR.strings.source_evaluation_run_all))
             }
+            Text(
+                pluralStringResource(KMR.plurals.source_evaluation_run_all_detail, candidateCount, candidateCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        // KMK <--
-
-        // KMK --> v0.7.4: updated evaluated extensions notice + reassess button
-        if (state.updatedEvaluatedExtensionCount > 0) {
-            item(key = "updated_evaluated_notice") {
-                InfoCard(
-                    message = pluralStringResource(KMR.plurals.source_evaluation_updated_extensions_notice, count = state.updatedEvaluatedExtensionCount, state.updatedEvaluatedExtensionCount),
-                    isError = false,
-                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
-                )
-            }
-        }
-        // KMK <--
-
-        // KMK v0.8.1-fix4: state-derived completion feedback -- shown only once a stale
-        // reassessment run has actually happened (continuationCursorStale != null) and
-        // nothing remains, so it naturally disappears again once new stale work appears.
-        if (staleCompletionState != SourceEvaluationStaleCompletionDisplayPolicy.DisplayState.Hidden) {
-            item(key = "stale_reassess_complete") {
-                InfoCard(
-                    // KMK v0.8.13-fix1: distinguish "everything actionable reassessed,
-                    // nothing excluded" from "everything actionable reassessed, but N
-                    // outdated rows remain excluded" -- a generic "complete" message next
-                    // to an "N of M outdated can't be reassessed" note previously read as
-                    // if the excluded rows had also been processed.
-                    message = if (staleCompletionState == SourceEvaluationStaleCompletionDisplayPolicy.DisplayState.CompletedWithUnreachableRemaining) {
-                        pluralStringResource(KMR.plurals.source_evaluation_stale_reassess_complete_partial, count = state.outdatedReconciliation.unreachableOutdatedCount, state.outdatedReconciliation.unreachableOutdatedCount)
-                    } else {
-                        stringResource(KMR.strings.source_evaluation_stale_reassess_complete)
-                    },
-                    isError = false,
-                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
-                )
-            }
-        }
-        // KMK <--
-
-        // KMK --> v0.8.1-fix3: stale/outdated reassessment queue — a first-class,
-        // independently continuable action, distinct from the unassessed queue's
-        // start/continue buttons above. Only shown when there is something actionable.
-        // KMK v0.8.14-fix1: the count here (state.staleCandidates.size) was already
-        // actionable-only -- "Reassess outdated (N)" has never included excluded/
-        // unreachable sources in its count. This pass moves the primary action ahead of
-        // the excluded-sources note below (previously the note appeared first and read as
-        // if it were blocking the action) and demotes that note to a collapsed disclosure.
-        // KMK <--
-
-        // KMK v0.8.20-fix1: the excluded-outdated disclosure (a collapsed "N skipped
-        // source(s)" toggle plus an explanatory "can't be reassessed here"/"none can be
-        // reassessed" note) was removed from this primary workflow. The reassessment
-        // queue and its button already use only actionable candidates
-        // (state.staleCandidates, itself built from the eligible pool -- see
-        // SourceEvaluationCandidateQueuePolicy.staleCandidates), so excluded sources never
-        // inflated the action count in the first place; this disclosure only ever
-        // described sources the action was never going to touch, which read as a warning
-        // or blocker even though nothing was actually blocked. The underlying
-        // eligibility/reconciliation logic (SourceEvaluationOutdatedReconciliation) is
-        // preserved -- it still powers the honest post-run completion message just below
-        // (which must keep distinguishing "complete" from "complete, N still excluded")
-        // and each row's neutral isActionableOutdated label -- only this pre-run warning
-        // surface was removed.
-        // KMK <--
     }
 }
 
-/** The Update results choices. */
+/** Saved result actions and the active evaluation queue on Find new sources. */
+fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateItems(
+    state: SourceEvaluationScreenModel.State,
+    screenModel: SourceEvaluationScreenModel,
+    onShowUpdateResults: () -> Unit,
+) {
+    item(key = "reassess_header") {
+        SectionHeader(stringResource(KMR.strings.source_evaluation_section_reassessment))
+    }
+    if (!state.queueState.isIdle) {
+        item(key = "reassess_progress") {
+            EvaluationProgressCard(state.queueState, screenModel::cancelEvaluation)
+        }
+        return
+    }
+    if (state.queueState.isTerminal) {
+        item(key = "reassess_summary") {
+            EvaluationSummaryCard(
+                queueState = state.queueState,
+                onReset = screenModel::resetEvaluation,
+                onCompleteCleanup = screenModel::cleanupPromptRequiredExtensions,
+                onRetry = screenModel::retryEvaluation,
+            )
+        }
+    }
+    item(key = "reassess_button") {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+        ) {
+            OutlinedButton(onClick = onShowUpdateResults, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(KMR.strings.source_evaluation_update_results_button))
+            }
+            if (!state.isLoadingCandidates && state.savedResultsCandidates.isEmpty() &&
+                state.updatedEvaluatedExtensionCount == 0 && state.staleCandidates.isEmpty()
+            ) {
+                Text(
+                    stringResource(KMR.strings.source_evaluation_no_saved_results),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    val ratingsSinceBaseline = state.currentRatedCount - state.reassessmentBaselineCount
+    if (ratingsSinceBaseline >= REASSESSMENT_THRESHOLD && state.savedResultsCandidates.isNotEmpty()) {
+        item(key = "reassessment_prompt") {
+            InfoCard(
+                message = pluralStringResource(KMR.plurals.source_evaluation_reassessment_recommended, ratingsSinceBaseline, ratingsSinceBaseline),
+                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+            )
+        }
+    }
+    if (state.updatedEvaluatedExtensionCount > 0) {
+        item(key = "updated_evaluated_notice") {
+            InfoCard(
+                message = pluralStringResource(
+                    KMR.plurals.source_evaluation_updated_extensions_notice,
+                    state.updatedEvaluatedExtensionCount,
+                    state.updatedEvaluatedExtensionCount,
+                ),
+                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+            )
+        }
+    }
+    val staleCompletion = staleCompletionDisplayState(state)
+    if (staleCompletion != SourceEvaluationStaleCompletionDisplayPolicy.DisplayState.Hidden) {
+        item(key = "stale_reassess_complete") {
+            InfoCard(
+                message = if (staleCompletion == SourceEvaluationStaleCompletionDisplayPolicy.DisplayState.CompletedWithUnreachableRemaining) {
+                    val unreachable = state.outdatedReconciliation.unreachableOutdatedCount
+                    pluralStringResource(KMR.plurals.source_evaluation_stale_reassess_complete_partial, unreachable, unreachable)
+                } else {
+                    stringResource(KMR.strings.source_evaluation_stale_reassess_complete)
+                },
+                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+            )
+        }
+    }
+}
+
 @Composable
 fun SourceEvaluationUpdateResultsDialog(
     state: SourceEvaluationScreenModel.State,
     screenModel: SourceEvaluationScreenModel,
     onDismiss: () -> Unit,
 ) {
-    val ratingsSinceBaseline = state.currentRatedCount - state.reassessmentBaselineCount
-    run {
-        val installerReady = state.installerPolicy?.canStart == true
-        val idle = !state.queueState.isRunning
-        val choose: (() -> Unit) -> Unit = { action ->
-            onDismiss()
-            action()
-        }
+    val installerReady = state.installerPolicy?.canStart == true
+    val canStart = installerReady && state.queueState.isIdle && !state.isLoadingCandidates
 
-        @Composable
-        fun Choice(label: String, description: String, onClick: () -> Unit) {
-            TextButton(
-                onClick = { choose(onClick) },
-                enabled = installerReady && idle,
-                modifier = Modifier.fillMaxWidth(),
+    @Composable
+    fun Choice(label: String, description: String, available: Boolean = true, onClick: () -> Unit) {
+        OutlinedButton(
+            onClick = {
+                onDismiss()
+                onClick()
+            },
+            enabled = canStart && available,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = MaterialTheme.padding.extraSmall),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(label, style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(label, style = MaterialTheme.typography.titleSmall)
+                Text(description, style = MaterialTheme.typography.bodySmall)
             }
         }
-        AlertDialog(
-            onDismissRequest = { onDismiss() },
-            title = { Text(stringResource(KMR.strings.source_evaluation_update_results_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(KMR.strings.source_evaluation_update_results_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            ) {
+                when {
+                    !state.queueState.isIdle -> Text(stringResource(KMR.strings.source_evaluation_already_running))
+                    state.isLoadingCandidates -> Text(stringResource(KMR.strings.source_evaluation_candidates_loading))
+                    !installerReady -> Text(stringResource(KMR.strings.source_evaluation_start_reason_installer))
+                }
+                if (!state.isLoadingCandidates) {
                     Choice(
-                        label = if (ratingsSinceBaseline >= REASSESSMENT_THRESHOLD) {
-                            stringResource(KMR.strings.source_evaluation_reassess_button)
+                        label = stringResource(KMR.strings.source_evaluation_reassess_current_tastes),
+                        description = if (state.savedResultsCandidates.isEmpty()) {
+                            stringResource(KMR.strings.source_evaluation_no_saved_results)
                         } else {
-                            stringResource(KMR.strings.source_evaluation_reassess_current_tastes)
+                            pluralStringResource(
+                                KMR.plurals.source_evaluation_saved_results_count,
+                                state.savedResultsCandidates.size,
+                                state.savedResultsCandidates.size,
+                            )
                         },
-                        description = stringResource(KMR.strings.source_evaluation_update_results_current_tastes_desc),
-                    ) {
-                        screenModel.setSkipAlreadyEvaluated(false)
-                        screenModel.startEvaluation()
-                    }
+                        available = state.savedResultsCandidates.isNotEmpty(),
+                        onClick = screenModel::reassessCurrentTaste,
+                    )
                     if (state.updatedEvaluatedExtensionCount > 0) {
                         Choice(
                             label = stringResource(KMR.strings.source_evaluation_reassess_updated_button),
@@ -3300,31 +3368,32 @@ fun SourceEvaluationUpdateResultsDialog(
                     if (state.staleCandidates.isNotEmpty()) {
                         Choice(
                             label = if (state.canContinueStale) {
-                                pluralStringResource(KMR.plurals.source_evaluation_stale_reassess_continue, count = state.remainingStaleCandidateCount, state.remainingStaleCandidateCount)
+                                pluralStringResource(KMR.plurals.source_evaluation_stale_reassess_continue, state.remainingStaleCandidateCount, state.remainingStaleCandidateCount)
                             } else {
-                                pluralStringResource(KMR.plurals.source_evaluation_stale_reassess_start, count = state.staleCandidates.size, state.staleCandidates.size)
+                                pluralStringResource(KMR.plurals.source_evaluation_stale_reassess_start, state.staleCandidates.size, state.staleCandidates.size)
                             },
                             description = stringResource(KMR.strings.source_evaluation_update_results_outdated_desc),
                             onClick = screenModel::startOrContinueStaleReassessment,
                         )
                         if (state.canContinueStale) {
-                            Choice(
-                                label = stringResource(KMR.strings.source_evaluation_stale_reassess_restart),
-                                description = stringResource(KMR.strings.source_evaluation_update_results_outdated_desc),
-                                onClick = screenModel::restartStaleReassessment,
-                            )
+                            TextButton(
+                                onClick = {
+                                    onDismiss()
+                                    screenModel.restartStaleReassessment()
+                                },
+                                enabled = canStart,
+                                modifier = Modifier.align(Alignment.Start),
+                            ) {
+                                Text(stringResource(KMR.strings.source_evaluation_stale_reassess_restart))
+                            }
                         }
                     }
                 }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { onDismiss() }) {
-                    Text(stringResource(MR.strings.action_cancel))
-                }
-            },
-        )
-    }
-    // KMK <--
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_close)) }
+        },
+    )
 }
 // KMK <--

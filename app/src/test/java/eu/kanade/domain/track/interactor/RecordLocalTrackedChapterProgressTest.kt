@@ -1621,6 +1621,65 @@ class RecordLocalTrackedChapterProgressTest {
         coVerify(exactly = 0) { repository.upsertSource(any()) }
     }
 
+    @Test
+    fun `read sharing marks a matched chapter without enrolling the other version`() = runTest {
+        val origin = manga(1L, "/origin")
+        val target = manga(2L, "/target")
+        val targetChapter = chapter(target.id, "/target/12")
+        val saved = work("work", "Origin").copy(
+            lastChapterSource = origin.source,
+            lastChapterNumber = 12.0,
+            lastChapterUrl = "/origin/12",
+            lastChapterLabel = "Chapter 12",
+            lastProgressAt = 20L,
+            startDate = 1L,
+        )
+        val repository = mockk<LocalTrackerRepository>(relaxed = true)
+        coEvery { repository.getAllWorksAsFlow() } returns flowOf(listOf(saved))
+        coEvery { repository.getWorkIdBySourceUrl(origin.source, origin.url) } returns saved.id
+        coEvery { repository.getWorkIdBySourceUrl(target.source, target.url) } returns null
+        coEvery { repository.getWork(saved.id) } returns saved
+        coEvery { repository.getSources(saved.id) } returns listOf(source(saved.id, origin.source, origin.url, origin.title))
+
+        val group = listOf(origin, target).map { CrossSourceMangaLink(it.source, it.url, "g", it.title, 1L, 1L) }
+        val links = mockk<GetCrossSourceMangaLinks>()
+        val identity = mockk<CrossSourceIdentityAuthorizationResolver>()
+        for (manga in listOf(origin, target)) {
+            coEvery { links.awaitBySourceUrl(manga.source, manga.url) } returns group.first { it.source == manga.source }
+            coEvery { identity.confirmedGroupMembers(manga.source, manga.url, group) } returns group
+        }
+        coEvery { links.awaitByGroupId("g") } returns group
+        coEvery { identity.isRejected(any(), any(), any(), any()) } returns false
+
+        val mangaRepository = mockk<MangaRepository>()
+        coEvery { mangaRepository.getMangaByUrlAndSourceId(origin.url, origin.source) } returns null
+        coEvery { mangaRepository.getMangaByUrlAndSourceId(target.url, target.source) } returns target
+        val chapters = mockk<ChapterRepository>(relaxed = true)
+        coEvery { chapters.getChapterByMangaId(target.id) } returns listOf(targetChapter)
+        coEvery { chapters.getChapterByUrlAndMangaId(targetChapter.url, target.id) } returns targetChapter
+        val preferences = TrackPreferences(FakePreferenceStore())
+        val replay = RecordLocalTrackedChapterProgress(
+            repository,
+            preferences,
+            getCrossSourceMangaLinks = links,
+            identityAuthorizationResolver = identity,
+            alternateSourceBridgeRepository = mockk(relaxed = true),
+            mangaRepository = mangaRepository,
+            chapterRepository = chapters,
+        )
+
+        preferences.autoInheritLocalProgress().set(false)
+        replay.synchronizeForCurrentMembership(listOf(origin, target), attachUntrackedVersions = false) { true }
+        coVerify(exactly = 0) { chapters.updateAll(any()) }
+
+        preferences.autoInheritLocalProgress().set(true)
+        replay.synchronizeForCurrentMembership(listOf(origin, target), attachUntrackedVersions = false) { true }
+        coVerify(exactly = 1) { chapters.updateAll(match { it.single().id == targetChapter.id && it.single().read == true }) }
+        coVerify(exactly = 0) { repository.upsertWork(any()) }
+        coVerify(exactly = 0) { repository.upsertSource(any()) }
+        coVerify(exactly = 0) { repository.recordSourceProgress(match { it.source == target.source }) }
+    }
+
     private fun manga(source: Long, url: String) = Manga.create().copy(id = source, source = source, url = url, ogTitle = url)
 
     private fun source(workId: String, source: Long, url: String, title: String) = LocalTrackedWorkSource(

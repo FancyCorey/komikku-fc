@@ -37,14 +37,17 @@ object RatedGroupMergePlanner {
         selected: List<SelectedEntry>,
         existingGroupMembers: Map<String, List<CrossSourceMangaLink>>,
         now: Long,
+        preferredGroupId: String? = null,
         newGroupIdProvider: () -> String,
     ): MergePlan? {
         if (selected.size < 2) return null
 
         val distinctGroups = selected.mapNotNull { it.existingGroupId }.distinct().sorted()
         val isNewGroup = distinctGroups.isEmpty()
-        val targetGroupId = distinctGroups.firstOrNull() ?: newGroupIdProvider()
-        val mergedGroupIds = distinctGroups.drop(1).toSet()
+        val targetGroupId = preferredGroupId?.takeIf { it in distinctGroups }
+            ?: distinctGroups.firstOrNull()
+            ?: newGroupIdProvider()
+        val mergedGroupIds = distinctGroups.filterNot { it == targetGroupId }.toSet()
 
         val writes = mutableListOf<CrossSourceMangaLink>()
         val written = mutableSetOf<RatedMangaKey>()

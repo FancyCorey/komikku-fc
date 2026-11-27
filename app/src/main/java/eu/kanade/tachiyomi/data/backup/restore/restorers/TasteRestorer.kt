@@ -17,6 +17,8 @@ import eu.kanade.tachiyomi.data.backup.models.BackupTagTaste
 import exh.recs.SavedFocusMode
 import exh.recs.SavedFocusModeStore
 import exh.recs.SeenRecommendationMangaStore
+import exh.recs.matching.GroupTrackingMembershipCoordinator
+import exh.util.GroupUndoJournal
 import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
@@ -335,7 +337,66 @@ class TasteRestorer(
     // KMK <--
 
     // KMK --> v0.7.0: Phase 4 – cross-source link groups
-    suspend fun restoreCrossSourceMangaLinks(backupLinks: List<BackupCrossSourceMangaLink>): List<String> {
+    suspend fun restoreCrossSourceMangaLinks(backupLinks: List<BackupCrossSourceMangaLink>): List<String> =
+        restoreCrossSourceBackupGroups(backupLinks, emptyList(), emptyList())
+
+    private suspend fun restoreCrossSourceBackupGroups(
+        links: List<BackupCrossSourceMangaLink>,
+        primaries: List<BackupCrossSourceGroupPrimary>,
+        decisions: List<BackupCrossSourceIdentityDecision>,
+        incomingKeptApart: Set<String> = emptySet(),
+    ): List<String> = buildList {
+        val overlaps = CrossSourceGroupBackupOverlap.components(links)
+        if (overlaps.isEmpty()) {
+            addAll(restoreDistinctCrossSourceMangaLinks(links))
+            addAll(restoreCrossSourceGroupPrimaries(primaries))
+            return@buildList
+        }
+        val overlappingIds = overlaps.flatMapTo(mutableSetOf()) { it.groupIds }
+        val primariesByGroup = primaries.groupBy { it.groupId }
+        try {
+            GroupTrackingMembershipCoordinator.withMembershipLock {
+                val liveState = CrossSourceGroupBackupOverlap.LiveState(
+                    tasteRepository.getAllCrossSourceMangaLinks(),
+                    tasteRepository.getAllCrossSourceGroupPrimaries(),
+                    tasteRepository.getAllCrossSourceIdentityDecisions(),
+                    decisions,
+                    GroupUndoJournal.snapshot(),
+                    System.currentTimeMillis(),
+                    keptApart = sourcePreferences.sameNameGroupsKeptApart().get() + incomingKeptApart,
+                )
+                for (component in overlaps) {
+                    try {
+                        val write = liveState.plan(component, component.groupIds.flatMap { primariesByGroup[it].orEmpty() })
+                        if (write == null) {
+                            add("Cross-source overlap '${component.winner}': conflicting membership evidence")
+                            continue
+                        }
+                        if (write.links.isNotEmpty() || write.primary != null || write.primaryDeletes.isNotEmpty()) {
+                            tasteRepository.restoreCrossSourceGroupState(
+                                write.links,
+                                emptyList(),
+                                listOfNotNull(write.primary),
+                                write.primaryDeletes,
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        add("Cross-source overlapping groups '${component.winner}': could not be restored")
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            add("Cross-source overlapping groups: could not verify current membership")
+        }
+        addAll(restoreDistinctCrossSourceMangaLinks(links.filterNot { it.groupId in overlappingIds }))
+        addAll(restoreCrossSourceGroupPrimaries(primaries.filterNot { it.groupId in overlappingIds }))
+    }
+
+    private suspend fun restoreDistinctCrossSourceMangaLinks(backupLinks: List<BackupCrossSourceMangaLink>): List<String> {
         if (backupLinks.isEmpty()) return emptyList()
         val errors = mutableListOf<String>()
         val now = System.currentTimeMillis()
@@ -453,13 +514,20 @@ class TasteRestorer(
         backupMangaSourceQualitySignals: List<BackupMangaSourceQualitySignal>,
         backupSeenMangaKeys: List<BackupSeenMangaKey>,
         backupSavedFocusModes: List<BackupSavedFocusMode>,
+        incomingKeptApart: Set<String> = emptySet(),
     ): List<String> = buildList {
         addAll(restoreMangaTastes(backupMangaTastes))
         addAll(restoreTagTastes(backupTagTastes))
         addAll(restoreTagAliases(backupTagAliases))
         addAll(restoreDisabledRecommendationSources(backupDisabledSources))
-        addAll(restoreCrossSourceMangaLinks(backupCrossSourceMangaLinks))
-        addAll(restoreCrossSourceGroupPrimaries(backupCrossSourceGroupPrimaries))
+        addAll(
+            restoreCrossSourceBackupGroups(
+                backupCrossSourceMangaLinks,
+                backupCrossSourceGroupPrimaries,
+                backupCrossSourceIdentityDecisions,
+                incomingKeptApart,
+            ),
+        )
         addAll(restoreCrossSourceIdentityDecisions(backupCrossSourceIdentityDecisions))
         addAll(restoreAlternateSourceBridges(backupAlternateSourceBridges, backupAlternateSourceBridgeMappings))
         addAll(restoreMangaSourceQualitySignals(backupMangaSourceQualitySignals))

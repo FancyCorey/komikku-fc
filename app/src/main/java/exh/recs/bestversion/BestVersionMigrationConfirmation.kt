@@ -4,6 +4,15 @@ import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.toPersistentSet
 import mihon.domain.migration.models.MigrationFlag
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
+
+internal data class BestVersionGroupSnapshot(
+    val origin: CrossSourceMangaLink?,
+    val target: CrossSourceMangaLink?,
+    val members: Map<String, Set<CrossSourceMangaLink>>,
+    val primaries: Map<String, CrossSourceGroupPrimary?>,
+)
 
 class BestVersionMigrationConfirmation internal constructor(
     val target: Manga,
@@ -11,6 +20,7 @@ class BestVersionMigrationConfirmation internal constructor(
     private val flags: PersistentSet<MigrationFlag>,
     private val originHasNotes: Boolean,
     private val originHasCustomCover: Boolean,
+    internal val groups: BestVersionGroupSnapshot? = null,
 ) {
     internal fun flagsFor(replace: Boolean): PersistentSet<MigrationFlag> =
         MigrationFlag.forOperation(flags, replace).toPersistentSet()

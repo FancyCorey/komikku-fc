@@ -108,7 +108,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapConcat
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -337,7 +339,7 @@ class MangaScreenModel(
         mutableState.update {
             when (it) {
                 State.Loading -> it
-                is State.Success -> func(it)
+                is State.Success -> func(it).reuseChapterListFrom(it)
             }
         }
     }
@@ -425,11 +427,14 @@ class MangaScreenModel(
                     .combine(downloadManager.queueState) { state, _ -> state }
                     // SY <--
                     .collectLatest { (manga, chapters /* SY --> */, flatMetadata, mergedData /* SY <-- */) ->
+                        // The initial snapshot already builds chapter items. Keep the latest update
+                        // without doing a second set of download lookups while still loading.
+                        if (successState == null) state.filterIsInstance<State.Success>().first()
                         val chapterItems = chapters.toChapterListItems(manga /* SY --> */, mergedData /* SY <-- */)
                         updateSuccessState {
                             it.copy(
                                 manga = manga,
-                                chapters = chapterItems,
+                                chapters = it.reconcileChapterSelection(chapterItems),
                                 // SY -->
                                 meta = raiseMetadata(flatMetadata, it.source),
                                 mergedData = mergedData,
@@ -1227,17 +1232,16 @@ class MangaScreenModel(
         // SY -->
         val isExhManga = manga.isEhBasedManga()
         // SY <--
+        val queuedDownloads = if (isLocal || isEmpty()) emptyMap() else indexMangaChapterDownloads(downloadManager.queueState.value)
+        val mergedSources = mergedData?.sources?.takeIf { it.size > 2 }.orEmpty()
+        val mergedSourcesById = buildMap { mergedSources.forEach { putIfAbsent(it.id, it) } }
         return map { chapter ->
-            val activeDownload = if (isLocal) {
-                null
-            } else {
-                downloadManager.getQueuedDownloadOrNull(chapter.id)
-            }
+            val activeDownload = queuedDownloads[chapter.id]
 
             // SY -->
             @Suppress("NAME_SHADOWING")
             val manga = mergedData?.manga?.get(chapter.mangaId) ?: manga
-            val source = mergedData?.sources?.find { manga.source == it.id }?.takeIf { mergedData.sources.size > 2 }
+            val source = mergedSourcesById[manga.source]
             // SY <--
             val downloaded = if (manga.isLocal()) {
                 true
@@ -1420,11 +1424,7 @@ class MangaScreenModel(
      * new state field, and no read-state mutation. See [LastReadChapterTargetPolicy] for the exact rule.
      */
     fun resolveLastReadChapterTarget(): LastReadChapterTargetPolicy.Target? {
-        val successState = successState ?: return null
-        return LastReadChapterTargetPolicy.resolve(
-            chapters = successState.chapterListItems,
-            sortDescending = successState.manga.sortDescending(),
-        )
+        return successState?.chapterPresentation?.lastReadChapterTarget
     }
 
     /**
@@ -2422,26 +2422,12 @@ class MangaScreenModel(
 
     // SY -->
     fun showEditMangaInfoDialog() {
-        mutableState.update { state ->
-            when (state) {
-                State.Loading -> state
-                is State.Success -> {
-                    state.copy(dialog = Dialog.EditMangaInfo(state.manga))
-                }
-            }
-        }
+        updateSuccessState { it.copy(dialog = Dialog.EditMangaInfo(it.manga)) }
     }
 
     fun showEditMergedSettingsDialog() {
         val mergedData = successState?.mergedData ?: return
-        mutableState.update { state ->
-            when (state) {
-                State.Loading -> state
-                is State.Success -> {
-                    state.copy(dialog = Dialog.EditMergedSettings(mergedData))
-                }
-            }
-        }
+        updateSuccessState { it.copy(dialog = Dialog.EditMergedSettings(mergedData)) }
     }
     // SY <--
 
@@ -2524,48 +2510,43 @@ class MangaScreenModel(
                 ?: if (isRelatedMangasFetched == true) emptyList() else null
             // KMK <--
 
-            val processedChapters by lazy {
-                chapters.applyFilters(manga).toList()
-                    // KMK -->
-                    // safe-guard some edge-cases where chapters are duplicated some how on a merged entry
-                    .distinctBy { it.id }
-                // KMK <--
-            }
+            private var chapterLists = MangaChapterLists(chapters, manga, hideMissingChapters)
 
-            val isAnySelected by lazy {
-                chapters.fastAny { it.selected }
-            }
-
-            val chapterListItems by lazy {
-                if (hideMissingChapters) {
-                    return@lazy processedChapters
+            internal fun reuseChapterListFrom(previous: Success): Success {
+                // Compare the actual chapter snapshot to include selection, merged rows and download status.
+                if (this !== previous &&
+                    chapters === previous.chapters &&
+                    manga.source == previous.manga.source &&
+                    manga.chapterFlags == previous.manga.chapterFlags &&
+                    hideMissingChapters == previous.hideMissingChapters
+                ) {
+                    chapterLists = previous.chapterLists
                 }
+                return this
+            }
 
-                processedChapters.insertSeparators { before, after ->
-                    val (lowerChapter, higherChapter) = if (manga.sortDescending()) {
-                        after to before
-                    } else {
-                        before to after
-                    }
-                    if (higherChapter == null) return@insertSeparators null
+            internal fun reconcileChapterSelection(rebuilt: List<ChapterList.Item>): List<ChapterList.Item> {
+                if (!isAnySelected && rebuilt.none { it.selected }) return rebuilt
 
-                    if (lowerChapter == null) {
-                        floor(higherChapter.chapter.chapterNumber)
-                            .toInt()
-                            .minus(1)
-                            .coerceAtLeast(0)
-                    } else {
-                        calculateChapterGap(higherChapter.chapter, lowerChapter.chapter)
-                    }
-                        .takeIf { it > 0 }
-                        ?.let { missingCount ->
-                            ChapterList.MissingCount(
-                                id = "${lowerChapter?.id}-${higherChapter.id}",
-                                count = missingCount,
-                            )
-                        }
+                // The observer builds rows before updating state. Selection in a published row is
+                // newer than the rebuild's snapshot. Newly visible rows keep their tracked selection.
+                val selectedById = chapters.associate { it.id to it.selected }
+                return rebuilt.map { row ->
+                    val selected = selectedById[row.id] ?: row.selected
+                    if (selected == row.selected) row else row.copy(selected = selected)
                 }
             }
+
+            internal val chapterPresentation by lazy { chapterLists.forDownloadFilter(manga.downloadedFilter) }
+
+            val processedChapters: List<ChapterList.Item>
+                get() = chapterPresentation.processedChapters
+
+            val chapterListItems: List<ChapterList>
+                get() = chapterPresentation.chapterListItems
+
+            val isAnySelected: Boolean
+                get() = chapterLists.isAnySelected
 
             val hasSeveralScanlatorBranches: Boolean
                 get() = ScanlatorBranchPolicy.hasSeveralBranchNames(availableScanlators)
@@ -2575,24 +2556,94 @@ class MangaScreenModel(
 
             val filterActive: Boolean
                 get() = scanlatorFilterActive || manga.chaptersFiltered()
-
-            /**
-             * Applies the view filters to the list of chapters obtained from the database.
-             * @return an observable of the list of chapters filtered and sorted.
-             */
-            private fun List<ChapterList.Item>.applyFilters(manga: Manga): Sequence<ChapterList.Item> {
-                val isLocalManga = manga.isLocal()
-                val unreadFilter = manga.unreadFilter
-                val downloadedFilter = manga.downloadedFilter
-                val bookmarkedFilter = manga.bookmarkedFilter
-                return asSequence()
-                    .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
-                    .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
-                    .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }
-                    .sortedWith { (chapter1), (chapter2) -> getChapterSort(manga).invoke(chapter1, chapter2) }
-            }
         }
     }
+}
+
+private class MangaChapterLists(
+    private val chapters: List<ChapterList.Item>,
+    private val manga: Manga,
+    private val hideMissingChapters: Boolean,
+) {
+    private var lastPresentation: ChapterPresentation? = null
+
+    val isAnySelected by lazy { chapters.fastAny { it.selected } }
+
+    @Synchronized
+    fun forDownloadFilter(downloadedFilter: TriState): ChapterPresentation {
+        return lastPresentation?.takeIf { it.downloadedFilter == downloadedFilter }
+            ?: ChapterPresentation(chapters, manga, hideMissingChapters, downloadedFilter).also { lastPresentation = it }
+    }
+}
+
+internal class ChapterPresentation(
+    chapters: List<ChapterList.Item>,
+    private val manga: Manga,
+    hideMissingChapters: Boolean,
+    val downloadedFilter: TriState,
+) {
+    val processedChapters by lazy {
+        chapters.applyFilters().toList()
+            // KMK -->
+            // safe-guard some edge-cases where chapters are duplicated some how on a merged entry
+            .distinctBy { it.id }
+        // KMK <--
+    }
+
+    val chapterListItems by lazy {
+        if (hideMissingChapters) {
+            return@lazy processedChapters
+        }
+
+        processedChapters.insertSeparators { before, after ->
+            val (lowerChapter, higherChapter) = if (manga.sortDescending()) {
+                after to before
+            } else {
+                before to after
+            }
+            if (higherChapter == null) return@insertSeparators null
+
+            if (lowerChapter == null) {
+                floor(higherChapter.chapter.chapterNumber)
+                    .toInt()
+                    .minus(1)
+                    .coerceAtLeast(0)
+            } else {
+                calculateChapterGap(higherChapter.chapter, lowerChapter.chapter)
+            }
+                .takeIf { it > 0 }
+                ?.let { missingCount ->
+                    ChapterList.MissingCount(
+                        id = "${lowerChapter?.id}-${higherChapter.id}",
+                        count = missingCount,
+                    )
+                }
+        }
+    }
+
+    val lastReadChapterTarget by lazy {
+        LastReadChapterTargetPolicy.resolve(chapterListItems, manga.sortDescending())
+    }
+
+    /**
+     * Applies the view filters to the list of chapters obtained from the database.
+     * @return an observable of the list of chapters filtered and sorted.
+     */
+    private fun List<ChapterList.Item>.applyFilters(): Sequence<ChapterList.Item> {
+        val isLocalManga = manga.isLocal()
+        val unreadFilter = manga.unreadFilter
+        val bookmarkedFilter = manga.bookmarkedFilter
+        val compareChapters by lazy(LazyThreadSafetyMode.NONE) { getChapterSort(manga) }
+        return asSequence()
+            .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
+            .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
+            .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }
+            .sortedWith { (chapter1), (chapter2) -> compareChapters(chapter1, chapter2) }
+    }
+}
+
+internal fun indexMangaChapterDownloads(queue: List<Download>): Map<Long, Download> = buildMap {
+    queue.forEach { download -> putIfAbsent(download.chapter.id, download) }
 }
 
 // SY -->

@@ -43,8 +43,9 @@ class CrossExtensionMatchActionHistorySourceTest {
         // KMK v0.8.21-fix3: R1 correction -- CrossExtensionMatchMode.MarkSeen no longer exists
         // (collapsed into Rating(NOT_INTERESTED)); the Rating branch is now bounded by the next
         // real branch, Favorite.
-        val ratingBlock = source.substringAfter("is CrossExtensionMatchMode.Rating")
-            .substringBefore("CrossExtensionMatchMode.Favorite")
+        val ratingBlock = source.substringAfter("when (val m = mode)")
+            .substringAfter("is CrossExtensionMatchMode.Rating ->")
+            .substringBefore("CrossExtensionMatchMode.Favorite ->")
         assertTrue(ratingBlock.contains("setMangaTasteBatch.awaitWithUndo("))
         assertTrue(ratingBlock.contains("recordRatingWrites(m.rating, targets.size)"))
     }
@@ -66,15 +67,17 @@ class CrossExtensionMatchActionHistorySourceTest {
     @Test
     fun `rating propagation waits until the newly confirmed group is persisted`() {
         val source = File("src/main/java/exh/recs/matching/CrossExtensionMatchScreenModel.kt").readText()
-        val linksIndex = source.indexOf("groupWriter.apply(origin, resolvedTargets, targets)")
-        val propagationIndex = source.indexOf("confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked")
-
-        assertTrue(linksIndex >= 0)
-        assertTrue(propagationIndex >= 0)
-        assertTrue(
-            linksIndex < propagationIndex,
-            "newly selected rating versions must join the confirmed group before local tracking fans out",
-        )
+        val apply = source.substringAfter("fun applyRating(onComplete: () -> Unit)")
+            .substringBefore("private suspend fun finishSharing")
+        val links = apply.indexOf("groupWriter.apply(origin, resolvedTargets, targets, onSaved)")
+        val gate = apply.indexOf("when (write)")
+        val ratingWrite = apply.indexOf("setMangaTasteBatch.awaitWithUndo(")
+        val propagation = apply.lastIndexOf("confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked(")
+        assertTrue(links >= 0 && gate > links && ratingWrite > gate)
+        assertTrue(apply.substring(gate, ratingWrite).contains("MatchGroupWrite.SAVED -> Unit"))
+        assertTrue(apply.substring(gate, ratingWrite).contains("return@launch"))
+        assertTrue(propagation > ratingWrite)
+        assertTrue(apply.substring(ratingWrite, propagation).contains("mode is CrossExtensionMatchMode.Rating &&"))
     }
 
     @Test

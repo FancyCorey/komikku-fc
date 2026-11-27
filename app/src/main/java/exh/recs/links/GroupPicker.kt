@@ -56,6 +56,7 @@ internal fun GroupPickerDialog(
     onTrackOnItsOwn: () -> Unit,
     onFindOtherVersions: (() -> Unit)?,
     onDismiss: () -> Unit,
+    visible: Boolean = true,
 ) {
     var query by remember { mutableStateOf("") }
     // null means Track on its own
@@ -67,6 +68,7 @@ internal fun GroupPickerDialog(
     }
     fun repeated(choice: GroupChoice) = LibraryGroupSuggestionPlanner.normalize(choice.label) in repeatedNames
 
+    if (!visible) return
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(KMR.strings.track_locally)) },
@@ -138,7 +140,7 @@ internal fun GroupPickerDialog(
             }
         },
         dismissButton = {
-            Row {
+            FlowRow {
                 onFindOtherVersions?.let { find ->
                     TextButton(onClick = find) { Text(stringResource(KMR.strings.group_picker_find_other_versions)) }
                 }

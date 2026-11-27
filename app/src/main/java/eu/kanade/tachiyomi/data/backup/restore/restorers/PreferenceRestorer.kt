@@ -123,6 +123,16 @@ class PreferenceRestorer(
                                             value.value,
                                             preferenceStore,
                                         )
+                                    SourcePreferences.SAME_NAME_GROUPS_KEPT_APART_PREF_KEY -> {
+                                        val preference = preferenceStore.getStringSet(key)
+                                        // An app settings import can add a separation, but must not erase a local one.
+                                        val keptApart = if (preferenceStore === this.preferenceStore) {
+                                            preference.get() + value.value
+                                        } else {
+                                            value.value
+                                        }
+                                        preference.set(keptApart)
+                                    }
                                     else ->
                                         // KMK <--
                                         preferenceStore.getStringSet(key).set(value.value)

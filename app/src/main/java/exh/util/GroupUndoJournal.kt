@@ -71,6 +71,7 @@ data class GroupJournalEntry(
     val previousPrimaries: Map<String, GroupPrimarySnapshot?>,
     val expectedPostPrimaries: Map<String, GroupPrimarySnapshot?>,
     val reversible: Boolean = true,
+    val automaticExactNameJoin: Boolean = false,
 ) {
     companion object {
         fun newId(): String = UUID.randomUUID().toString()

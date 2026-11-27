@@ -65,6 +65,13 @@ class ConfirmedGroupJoinSynchronizer(
             isCurrentLocked = current,
         )
     },
+    private val matcherProgressReplay: suspend (List<Manga>, suspend () -> Boolean) -> Boolean = { manga, current ->
+        Injekt.get<RecordLocalTrackedChapterProgress>().synchronizeForCurrentMembership(
+            manga,
+            attachUntrackedVersions = sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get(),
+            isCurrentLocked = current,
+        )
+    },
 ) {
 
     /**
@@ -96,6 +103,22 @@ class ConfirmedGroupJoinSynchronizer(
         progress: JoinProgress,
         isCurrentLocked: suspend () -> Boolean,
     ): JoinOutcome = synchronize(groupId, listOf(joined), actionId, true, progress, isCurrentLocked = isCurrentLocked)
+
+    internal suspend fun resumeLocalJoin(
+        groupId: String,
+        joined: Pair<Long, String>,
+        actionId: String,
+        progress: JoinProgress,
+        isCurrentLocked: suspend () -> Boolean,
+    ): JoinOutcome = synchronize(
+        groupId,
+        listOf(joined),
+        actionId,
+        true,
+        progress,
+        loadChapters = false,
+        isCurrentLocked = isCurrentLocked,
+    )
 
     internal suspend fun shareRatedMerge(
         groupId: String,
@@ -148,8 +171,16 @@ class ConfirmedGroupJoinSynchronizer(
         synchronize(groupId, joined, actionId, confirmGroup = true)
 
     /** Matcher consent is limited to the selected records. Recheck current membership without creating confirmations. */
-    internal suspend fun shareConfirmedSelection(groupId: String, joined: Collection<Pair<Long, String>>): JoinOutcome =
-        synchronize(groupId, joined, actionId = null, confirmGroup = false)
+    internal suspend fun shareConfirmedSelection(
+        groupId: String,
+        joined: Collection<Pair<Long, String>>,
+        expectedMembers: Set<CrossSourceRecordKey>,
+    ): JoinOutcome = synchronize(groupId, joined, actionId = null, confirmGroup = false, matcherShare = true) {
+        val members = getCrossSourceMangaLinks.awaitByGroupId(groupId)
+        val keys = members.map { it.recordKey() }
+        keys.toSet() == expectedMembers && !identityController.hasRejectedPair(keys) &&
+            identityController.selectionCovers(members, joined.take(1).map { CrossSourceRecordKey(it.first, it.second) })
+    }
 
     private suspend fun synchronize(
         groupId: String,
@@ -158,6 +189,7 @@ class ConfirmedGroupJoinSynchronizer(
         confirmGroup: Boolean,
         progress: JoinProgress? = null,
         loadChapters: Boolean = true,
+        matcherShare: Boolean = false,
         isCurrentLocked: (suspend () -> Boolean)? = null,
     ): JoinOutcome {
         if (joined.isEmpty()) return JoinOutcome(true)
@@ -184,6 +216,10 @@ class ConfirmedGroupJoinSynchronizer(
             if (isCurrentLocked == null) {
                 progressReplay(manga)
             } else {
+                if (matcherShare) {
+                    if (!matcherProgressReplay(manga, isCurrentLocked)) throw MembershipChanged()
+                    return
+                }
                 val targets = if (sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
                     manga
                 } else {
@@ -229,7 +265,11 @@ class ConfirmedGroupJoinSynchronizer(
                         if (isCurrentLocked == null) {
                             localTrackingPropagator.propagateIfAnyTracked(allManga, enabled)
                         } else {
-                            localTrackingPropagator.propagateIfAnyTracked(allManga, enabled) {
+                            localTrackingPropagator.propagateIfAnyTracked(
+                                allManga,
+                                enabled,
+                                consolidateExistingWorks = !matcherShare,
+                            ) {
                                 if (!isCurrentLocked()) throw MembershipChanged()
                             }
                         }

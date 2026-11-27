@@ -17,6 +17,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -102,6 +103,9 @@ class FindNewSourcesScreen(
         // KMK v0.8.25: Check older results again and Installer and cleanup are on this page, not at the bottom of the evaluation page
         val evalModel = navigator.rememberNavigatorScreenModel(tag = "source-evaluation-embedded") { SourceEvaluationScreenModel(context) }
         val evalState by evalModel.state.collectAsState()
+        DisposableEffect(evalModel) {
+            onDispose { evalModel.clearCompletionOnLeave() }
+        }
         var showUpdateResults by rememberSaveable { mutableStateOf(false) }
         val lazyListState = rememberLazyListState()
         val itemKeysInOrder = remember(evalState) {
@@ -255,7 +259,7 @@ class FindNewSourcesScreen(
                     }
                 }
                 // KMK v0.8.25: keeping old results current, then the installer they use
-                sourceEvaluationUpdateItems(evalState, onShowUpdateResults = { showUpdateResults = true })
+                sourceEvaluationUpdateItems(evalState, evalModel, onShowUpdateResults = { showUpdateResults = true })
                 sourceEvaluationInstallerItems(evalState, evalModel)
             }
         }

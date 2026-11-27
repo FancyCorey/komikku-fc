@@ -436,7 +436,6 @@ internal fun RatedMangaCollectionContent(
                                         successState?.displayItems.orEmpty(),
                                         successState?.selectedKeys.orEmpty(),
                                     ),
-                                    rating = rating,
                                     navigator = navigator,
                                     isBulkRatingActionInProgress = successState?.isBulkRatingActionInProgress == true,
                                     onClearSelection = screenModel::clearSelection,
@@ -545,7 +544,6 @@ internal fun RatedMangaCollectionContent(
                     RatedSelectionBottomBar(
                         selectedCount = selectedCount,
                         selectedItems = successState.displayItems.filter { it.key in successState.selectedKeys },
-                        rating = rating,
                         navigator = navigator,
                         onClearSelection = screenModel::clearSelection,
                         onChange = { changeRatingTarget = true },
@@ -793,7 +791,6 @@ internal fun RatedMangaCollectionContent(
                                                 expanded = showItemMenu,
                                                 onDismiss = { showItemMenu = false },
                                                 item = item,
-                                                rating = rating,
                                                 navigator = navigator,
                                                 onChangeRating = {
                                                     screenModel.enterSelection(item.key)
@@ -998,7 +995,6 @@ internal fun RatedMangaCollectionContent(
 private fun RatedSelectionBottomBar(
     selectedCount: Int,
     selectedItems: List<LovedDisplayItem>,
-    rating: MangaRating,
     navigator: cafe.adriel.voyager.navigator.Navigator,
     onClearSelection: () -> Unit,
     onChange: () -> Unit,
@@ -1076,7 +1072,7 @@ private fun RatedSelectionBottomBar(
                                     RatedSelectionActionKind.SeeGroupRecommendations -> selectedItem?.let { item -> navigator.push(RecommendsScreen(RecommendsScreen.Args.CrossSourceGroupSeed(item.taste.source, item.taste.url, item.manga?.title ?: item.taste.title))) }
                                     RatedSelectionActionKind.FindOtherVersions -> selectedItem?.let {
                                         onClearSelection()
-                                        navigator.push(CrossExtensionMatchScreen.fromMode(it.taste.mangaId, CrossExtensionMatchMode.Rating(rating)))
+                                        navigator.push(CrossExtensionMatchScreen.fromMode(it.taste.mangaId, CrossExtensionMatchMode.Group))
                                     }
                                     RatedSelectionActionKind.FavoriteOtherVersions -> selectedItem?.let {
                                         onClearSelection()
@@ -1205,7 +1201,6 @@ private fun RatedSelectionActionsMenu(
     selectedItems: List<LovedDisplayItem>,
     selectedCount: Int,
     selectedGroupId: String?,
-    rating: MangaRating,
     navigator: cafe.adriel.voyager.navigator.Navigator,
     onClearSelection: () -> Unit,
     isBulkRatingActionInProgress: Boolean,
@@ -1266,7 +1261,7 @@ private fun RatedSelectionActionsMenu(
                             RatedSelectionActionKind.SeeGroupRecommendations -> selectedItem?.let { item -> navigator.push(RecommendsScreen(RecommendsScreen.Args.CrossSourceGroupSeed(item.taste.source, item.taste.url, item.manga?.title ?: item.taste.title))) }
                             RatedSelectionActionKind.FindOtherVersions -> selectedItem?.let {
                                 onClearSelection()
-                                navigator.push(CrossExtensionMatchScreen.fromMode(it.taste.mangaId, CrossExtensionMatchMode.Rating(rating)))
+                                navigator.push(CrossExtensionMatchScreen.fromMode(it.taste.mangaId, CrossExtensionMatchMode.Group))
                             }
                             RatedSelectionActionKind.FavoriteOtherVersions -> selectedItem?.let {
                                 onClearSelection()
@@ -1351,7 +1346,6 @@ private fun RatedMangaItemMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     item: LovedDisplayItem,
-    rating: MangaRating,
     navigator: cafe.adriel.voyager.navigator.Navigator,
     onChangeRating: () -> Unit,
     onClearRating: () -> Unit,
@@ -1395,7 +1389,7 @@ private fun RatedMangaItemMenu(
             onClick = {
                 onDismiss()
                 navigator.push(
-                    CrossExtensionMatchScreen.fromMode(item.taste.mangaId, CrossExtensionMatchMode.Rating(rating)),
+                    CrossExtensionMatchScreen.fromMode(item.taste.mangaId, CrossExtensionMatchMode.Group),
                 )
             },
         )

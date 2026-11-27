@@ -57,6 +57,7 @@ enum class RecommendationDiagnosticsSection(
             "chapter_completion_rating_other_versions_prompt",
             "confirmed_tracked_version_rating_propagation",
             "confirmed_tracked_version_local_tracking_propagation",
+            "automatic_exact_name_group_join",
             "automatic_local_tracking_status_inference",
             "automatic_rated_group_primary",
             "manage_link_groups",

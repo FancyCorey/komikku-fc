@@ -51,6 +51,12 @@ object KmkRecsReleaseNotes {
 
         ##### Improve
 
+        - **Source evaluation:** Run all eligible sources continues through the queue in batches. Update results shows which saved results qualify for reassessment. Find new sources shows progress and lets you stop a run.
+        - **Join groups by exact title:** When you open a manga that matches one eligible group, it can join automatically. Use Undo or turn this off under Linked versions. If more than one group matches, you choose.
+        - **Group other versions:** Choose this action under Rate to group matching editions. Rating and progress follow your sharing settings. In Track other versions, you can also move one edition into another saved group.
+        - **Manga details:** Opening a dialog can reuse the sorted chapter list, and looking up queued downloads takes one pass over the queue.
+        - **Overlapping groups:** Confirming a group selection or Best Version transfer can combine existing groups that share a confirmed edition. Moving a single edition is still available in group management.
+        - **Batch tracking:** In a batch from For You, choose Track other versions on a standalone row, before or after tracking. Returning keeps the other rows as you left them.
         - **Track locally:** If a manga joins a group but tracking setup fails, use Retry setup in the Trackers dialog or on that manga’s row when tracking several manga. You can still undo the join from the Trackers dialog.
         - **Restore backup:** Only sections containing data can be selected. A taste-only backup offers just Taste profile.
         - **Ratings and recent reading:** Reading a manga you love gives its tags a stronger boost than reading one you like. Titles marked Dislike or Not interested and their confirmed versions stay out of For You and Top Picks, and add no recent interest.

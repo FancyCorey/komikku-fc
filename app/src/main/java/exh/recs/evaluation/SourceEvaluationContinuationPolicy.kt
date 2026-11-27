@@ -87,6 +87,19 @@ object SourceEvaluationContinuationPolicy {
         return remaining.take(batchSize)
     }
 
+    /** A full run resumes every uncompleted candidate, including holes before the last completed key. */
+    fun remainingForFullRun(
+        candidates: List<EvaluationCandidate>,
+        cursor: SourceEvaluationCursor?,
+        currentFingerprint: String,
+        now: Long = System.currentTimeMillis(),
+    ): List<EvaluationCandidate> {
+        if (cursor == null || cursor.filterFingerprint != currentFingerprint || cursor.updatedAt + CURSOR_EXPIRY_MS < now) {
+            return candidates
+        }
+        return candidates.filterNot { candidateKey(it) in cursor.completedCandidateKeys }
+    }
+
     /**
      * Advance the cursor after a run completes.
      * [completedKeys] are the extension keys that were handed to the runner in this run.

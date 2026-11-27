@@ -90,6 +90,8 @@ object SourceEvaluationJobState {
             totalCount = candidates.size,
             installerMode = options.installerMode,
             batchSize = options.batchSize,
+            runInBatches = options.runInBatches,
+            reassessesSavedResults = candidates.any { it.savedSourceIds != null },
         )
         generation
     }

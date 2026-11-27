@@ -123,6 +123,22 @@ class ConfirmedGroupTasteRatingActionsTest {
     }
 
     @Test
+    fun `grouping respects disabled rating sharing and keeps a member's own rating`() = runTest {
+        val group = listOf(link(origin), link(member))
+        val actions = actions()
+
+        preferences.confirmedTrackedVersionRatingPropagationEnabled().set(false)
+        actions.applyGroupRatingToJoinedMember(group, member)
+        coVerify(exactly = 0) { getTaste.await(any(), any()) }
+
+        preferences.confirmedTrackedVersionRatingPropagationEnabled().set(true)
+        coEvery { getTaste.await(origin.source, origin.url) } returns taste(origin, MangaRating.LOVE, 200)
+        coEvery { getTaste.await(member.source, member.url) } returns taste(member, MangaRating.DISLIKE, 100)
+        actions.applyGroupRatingToJoinedMember(group, member)
+        coVerify(exactly = 0) { insertTaste.awaitWithUndo(any(), any()) }
+    }
+
+    @Test
     fun `manual rating winning atomic insert race is preserved`() = runTest {
         setupGroup()
         coEvery { getTaste.await(origin.source, origin.url) } returns taste(origin, MangaRating.LOVE, 200)

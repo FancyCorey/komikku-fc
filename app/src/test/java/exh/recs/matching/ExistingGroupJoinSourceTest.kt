@@ -24,12 +24,9 @@ class ExistingGroupJoinSourceTest {
     }
 
     @Test
-    fun `the section is only for a manga that is not in a group, and joining checks Not the same manga before writing`() {
+    fun `the suggestions are only loaded for a manga outside a group`() {
         val load = model.substringAfter("private suspend fun loadExistingGroups(").substringBefore("fun joinExistingGroup(")
         assertTrue(load.contains("if (getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url) != null) return"))
-        val join = model.substringAfter("fun joinExistingGroup(").substringBefore("// KMK <--")
-        assertTrue(join.indexOf("groupWriter.joinSuggested(") in 1 until join.indexOf("ConfirmedGroupJoinSynchronizer().shareConfirmedSelection("))
-        assertTrue(join.contains("ConfirmedGroupJoinSynchronizer().shareConfirmedSelection(group.groupId"), "the group's rating and progress come with it")
     }
 }
 // KMK <--

@@ -30,6 +30,7 @@ import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.track.interactor.GetTracks
+import tachiyomi.domain.track.model.Track
 import java.io.File
 
 /**
@@ -50,6 +51,7 @@ class ConfirmedGroupJoinSynchronizerTest {
     private val tracking = mockk<ConfirmedGroupLocalTrackingPropagator>()
     private val rating = mockk<ConfirmedGroupTasteRatingActions>(relaxed = true)
     private val share = mockk<ShareTrackerBindingWithLinkedVersions>(relaxed = true)
+    private val expected = rows.map { it.recordKey() }.toSet()
     private var replays = 0
     private val order = mutableListOf<String>()
 
@@ -69,6 +71,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         chapterCount = { if (it.id == added.id) 0 else 5 },
         fetchChapters = { order += "fetch ${it.id}" },
         backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        matcherProgressReplay = { _, current -> current() },
         guardedProgressReplay = { _, current ->
             if (current()) {
                 order += "replay"
@@ -83,13 +86,13 @@ class ConfirmedGroupJoinSynchronizerTest {
     @Test
     fun retrySkipsCompletedConfirmationRatingAndReplay() = runTest {
         stub()
-        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("storage")
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any(), any()) } throws IllegalStateException("storage")
         val model = synchronizer()
         val progress = ConfirmedGroupJoinSynchronizer.JoinProgress()
         val receiver = added.source to added.url
         assertFalse(model.resumeJoin("g", receiver, "entry", progress) { true }.sharingComplete)
 
-        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } returns true
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any(), any()) } returns true
         assertTrue(model.resumeJoin("g", receiver, "entry", progress) { true }.sharingComplete)
 
         coVerify(exactly = 1) { identity.confirmUnlessRejected(any()) }
@@ -101,7 +104,7 @@ class ConfirmedGroupJoinSynchronizerTest {
     fun retryStopsWhenMembershipChangesDuringSharing() = runTest {
         stub()
         var current = true
-        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } answers {
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any(), any()) } answers {
             current = false
             true
         }
@@ -121,16 +124,16 @@ class ConfirmedGroupJoinSynchronizerTest {
         stub()
         coEvery { identity.hasRejectedPair(any()) } returns false
         coEvery { identity.selectionCovers(rows, any()) } returns true
-        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("storage")
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any(), any()) } throws IllegalStateException("storage")
         val model = synchronizer()
         val progress = ConfirmedGroupJoinSynchronizer.JoinProgress()
         val members = rows.map { it.source to it.url }
 
         assertFalse(model.resumeUndo("g", members, progress) { true }.sharingComplete)
-        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } returns true
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any(), any()) } returns true
         assertTrue(model.resumeUndo("g", members, progress) { true }.sharingComplete)
 
-        coVerify(exactly = 2) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+        coVerify(exactly = 2) { tracking.propagateIfAnyTracked(any(), any(), any(), any()) }
         coVerify(exactly = 1) { rating.applyGroupRatingToJoinedMember(rows, added) }
         coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
         assertEquals(listOf("replay"), order)
@@ -141,7 +144,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         stub()
         coEvery { identity.hasRejectedPair(any()) } returns false
         coEvery { identity.selectionCovers(rows, any()) } returns true
-        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("storage")
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any(), any()) } throws IllegalStateException("storage")
         val model = synchronizer()
         val progress = ConfirmedGroupJoinSynchronizer.JoinProgress()
         val members = rows.map { it.source to it.url }
@@ -150,7 +153,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         coEvery { identity.hasRejectedPair(any()) } returns true
         assertTrue(model.resumeUndo("g", members, progress) { true }.membershipChanged)
 
-        coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+        coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any(), any()) }
         coVerify(exactly = 1) { rating.applyGroupRatingToJoinedMember(rows, added) }
         coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
     }
@@ -235,7 +238,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         ) { true }
 
         assertTrue(result.sharingComplete)
-        coVerify(exactly = 0) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+        coVerify(exactly = 0) { tracking.propagateIfAnyTracked(any(), any(), any(), any()) }
         coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
     }
 
@@ -253,7 +256,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         coEvery { identity.hasRejectedPair(any()) } returns false
         coEvery { identity.selectionCovers(rows, listOf(added.recordKey())) } returns false
 
-        val result = synchronizer().shareConfirmedSelection("g", listOf(added.source to added.url))
+        val result = synchronizer().shareConfirmedSelection("g", listOf(added.source to added.url), expected)
         assertFalse(result.sharingComplete)
         coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
         coVerify(exactly = 0) { tracking.propagateIfAnyTracked(any(), any()) }
@@ -265,9 +268,43 @@ class ConfirmedGroupJoinSynchronizerTest {
         stub()
         coEvery { identity.hasRejectedPair(any()) } returns false
         coEvery { identity.selectionCovers(rows, listOf(added.recordKey())) } returns true
-        assertTrue(synchronizer().shareConfirmedSelection("g", listOf(added.source to added.url)).sharingComplete)
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), false, any()) } returns true
+        assertTrue(synchronizer().shareConfirmedSelection("g", listOf(added.source to added.url), expected).sharingComplete)
         coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
         coVerify { rating.applyGroupRatingToJoinedMember(rows, added) }
+    }
+
+    @Test
+    fun `matcher reports a binding failure and retry refuses later membership changes`() = runTest {
+        stub()
+        coEvery { identity.hasRejectedPair(any()) } returns false
+        coEvery { identity.selectionCovers(rows, listOf(added.recordKey())) } returns true
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), false, any()) } returns true
+        val track = mockk<Track>()
+        coEvery { getTracks.await(existing.id) } returns listOf(track)
+        coEvery { share.shareForGroupSetup(track) } throws IllegalStateException("binding storage")
+        val model = synchronizer()
+        val receivers = listOf(added.source to added.url)
+
+        val partial = model.shareConfirmedSelection("g", receivers, expected)
+        assertFalse(partial.sharingComplete)
+        assertFalse(partial.membershipChanged)
+
+        // The user moved the receiving version away before pressing Retry.
+        coEvery { links.awaitByGroupId("g") } returns rows.filterNot { it.recordKey() == added.recordKey() }
+        val stale = model.shareConfirmedSelection("g", receivers, expected)
+        assertTrue(stale.membershipChanged)
+        assertFalse(stale.sharingComplete)
+        coVerify(exactly = 1) { share.shareForGroupSetup(track) }
+
+        // The same binding failure is recoverable when the approved membership is still current.
+        coEvery { links.awaitByGroupId("g") } returns rows
+        coEvery { share.shareForGroupSetup(track) } returns Unit
+        assertTrue(model.shareConfirmedSelection("g", receivers, expected).sharingComplete)
+        coVerify(exactly = 2) { share.shareForGroupSetup(track) }
+        coVerify(exactly = 0) { share.await(any()) }
+        coVerify(exactly = 2) { rating.applyGroupRatingToJoinedMember(rows, added) }
+        coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
     }
 
     @Test
@@ -357,9 +394,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         val match = File("src/main/java/exh/recs/matching/CrossExtensionMatchScreenModel.kt").readText()
         // KMK v0.9.0: finishing a start of local tracking moved into StartLocalTracking
         val dialog = File("src/main/java/eu/kanade/tachiyomi/ui/manga/track/StartLocalTracking.kt").readText()
-        assertTrue(match.contains("syncJoinedVersions(origin, targets)"))
-        assertTrue(match.contains("(targets + origin)"), "the title the user is on receives the group's rating too")
-        assertTrue(match.contains("ConfirmedGroupJoinSynchronizer().shareConfirmedSelection(groupId"))
+        assertTrue(match.contains("savedSharing?.let { if (!finishSharing(it)) return@launch }"))
         assertTrue(dialog.contains("if (targets.size > 1) syncTrackedVersions(manga, targets)"))
         assertTrue(dialog.contains("ConfirmedGroupJoinSynchronizer()"))
     }

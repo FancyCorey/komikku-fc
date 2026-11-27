@@ -30,6 +30,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import logcat.logcat
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 
 @Serializable
 data class SyncData(
@@ -698,18 +699,20 @@ abstract class SyncService(
         localLinks: List<BackupCrossSourceMangaLink>?,
         remoteLinks: List<BackupCrossSourceMangaLink>?,
     ): List<BackupCrossSourceMangaLink> {
-        fun linkKey(link: BackupCrossSourceMangaLink): String = "${link.source}|${link.url}"
+        fun linkKey(link: BackupCrossSourceMangaLink) = CrossSourceRecordKey(link.source, link.url)
 
-        val localMap = localLinks.orEmpty().associateBy { linkKey(it) }
-        val remoteMap = remoteLinks.orEmpty().associateBy { linkKey(it) }
-
-        return (localMap.keys + remoteMap.keys).distinct().map { key ->
+        val localMap = localLinks.orEmpty().groupBy(::linkKey)
+        val remoteMap = remoteLinks.orEmpty().groupBy(::linkKey)
+        return (localMap.keys + remoteMap.keys).flatMap { key ->
             val local = localMap[key]
             val remote = remoteMap[key]
+            // Keep one snapshot's evidence as a unit. Combining the two lists here would turn a
+            // routine move between devices into a same-snapshot overlap on the restore side.
             when {
-                local == null -> remote!!
+                local == null -> requireNotNull(remote)
                 remote == null -> local
-                else -> if (local.updatedAt >= remote.updatedAt) local else remote
+                local.maxOf { it.updatedAt } >= remote.maxOf { it.updatedAt } -> local
+                else -> remote
             }
         }
     }

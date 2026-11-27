@@ -61,6 +61,9 @@ sealed interface ScreenErrorKey {
     data object Offline : ScreenErrorKey
     data object InstallerUnavailable : ScreenErrorKey
     /** The candidate subscription flow threw during initialization. */
+    data object NoSavedResults : ScreenErrorKey
+    data object NoEligibleSources : ScreenErrorKey
+
     data class CandidateLoadFailed(val detail: String?) : ScreenErrorKey
     /** Crash-quarantine recovery: an extension was marked unsafe on this or a previous run. */
     data class CrashRecovery(val extensionName: String, val phase: String) : ScreenErrorKey
@@ -128,6 +131,8 @@ class SourceEvaluationScreenModel(
 
     data class State(
         val candidates: List<EvaluationCandidate> = emptyList(),
+        val savedResultsCandidates: List<EvaluationCandidate> = emptyList(),
+        val runAllCandidateCount: Int = 0,
         val evaluations: List<SourceEvaluation> = emptyList(),
         val queueState: SourceEvaluationQueueState = SourceEvaluationQueueState(),
         val options: SourceEvaluationOptions = SourceEvaluationOptions(),
@@ -258,6 +263,8 @@ class SourceEvaluationScreenModel(
     // so that confirming "View evaluation warning" never accidentally starts evaluation.
     enum class PendingConsentAction {
         START_EVALUATION,
+        RUN_ALL_ELIGIBLE,
+        REASSESS_CURRENT_TASTE,
         REASSESS_UPDATED,
         CONTINUE_EVALUATION,
         STALE_REASSESSMENT,
@@ -599,16 +606,46 @@ class SourceEvaluationScreenModel(
 
     fun startEvaluation() = requestEvaluation(PendingConsentAction.START_EVALUATION)
 
+    fun runAllEligible() = requestEvaluation(PendingConsentAction.RUN_ALL_ELIGIBLE)
+
+    fun reassessCurrentTaste() = requestEvaluation(PendingConsentAction.REASSESS_CURRENT_TASTE)
+
+    fun retryEvaluation() {
+        when {
+            state.value.queueState.runInBatches && state.value.queueState.reassessesSavedResults -> reassessCurrentTaste()
+            state.value.queueState.runInBatches -> runAllEligible()
+            else -> startEvaluation()
+        }
+    }
+
     private fun requestEvaluation(action: PendingConsentAction, promptPermission: Boolean? = null) {
         val s = state.value
         val hasWork = when (action) {
             PendingConsentAction.START_EVALUATION -> s.candidates.isNotEmpty()
+            PendingConsentAction.RUN_ALL_ELIGIBLE -> s.runAllCandidateCount > 0
+            PendingConsentAction.REASSESS_CURRENT_TASTE -> s.savedResultsCandidates.isNotEmpty()
             PendingConsentAction.CONTINUE_EVALUATION -> s.canContinue
             PendingConsentAction.REASSESS_UPDATED -> s.updatedEvaluatedExtensionCount > 0
             PendingConsentAction.STALE_REASSESSMENT, PendingConsentAction.RESTART_STALE_REASSESSMENT -> s.staleCandidates.isNotEmpty()
             PendingConsentAction.VIEW_ONLY -> false
         }
-        if (!hasWork || !s.queueState.isIdle) return
+        if (!s.queueState.isIdle || evaluationJobGateway.queueState.value?.isIdle == false) {
+            if (action == PendingConsentAction.REASSESS_CURRENT_TASTE || action == PendingConsentAction.RUN_ALL_ELIGIBLE) {
+                mutableState.update {
+                    it.copy(screenError = ScreenErrorKey.JobConflict(ScreenErrorKey.ActiveJobKind.SOURCE_EVALUATION))
+                }
+            }
+            return
+        }
+        if (!hasWork) {
+            val noWork = when (action) {
+                PendingConsentAction.REASSESS_CURRENT_TASTE -> ScreenErrorKey.NoSavedResults
+                PendingConsentAction.RUN_ALL_ELIGIBLE -> ScreenErrorKey.NoEligibleSources
+                else -> null
+            }
+            if (noWork != null) mutableState.update { it.copy(screenError = noWork) }
+            return
+        }
         if (SourceEvaluationConsentPolicy.isConsentRequired(sourcePreferences.sourceEvaluationConsentGiven().get())) {
             mutableState.update { it.copy(showConsentDialog = true, pendingConsentAction = action) }
             return
@@ -623,7 +660,12 @@ class SourceEvaluationScreenModel(
             mutableState.update { it.copy(screenError = ScreenErrorKey.InstallerUnavailable) }
             return
         }
-        if (promptPermission == null && policy?.requiresPromptWarning == true && s.options.batchSize > 1) {
+        val promptCandidateCount = when (action) {
+            PendingConsentAction.RUN_ALL_ELIGIBLE -> s.runAllCandidateCount
+            PendingConsentAction.REASSESS_CURRENT_TASTE -> s.savedResultsCandidates.size
+            else -> s.options.batchSize
+        }
+        if (promptPermission == null && policy?.requiresPromptWarning == true && promptCandidateCount > 1) {
             mutableState.update { it.copy(showPromptHeavyWarningDialog = true, pendingInstallerWarningAction = action) }
             return
         }
@@ -632,19 +674,23 @@ class SourceEvaluationScreenModel(
         // temporarily install/uninstall extensions and must not run at the same time. The decision
         // itself is a pure, tested policy (SourceRecommendationQualityJobConflictPolicyTest);
         // only the isRunning() reads here are Android/WorkManager-backed.
+        val evaluationRunning = evaluationJobGateway.isRunning()
         val evaluationConflict = SourceRecommendationQualityJobConflictPolicy.conflictFor(
             starting = ScreenErrorKey.ActiveJobKind.SOURCE_EVALUATION,
-            sourceEvaluationRunning = evaluationJobGateway.isRunning(),
+            sourceEvaluationRunning = evaluationRunning,
             recommendationQualityRunning = isRecommendationQualityRunning(),
         )
-        if (evaluationConflict != null) {
-            mutableState.update { it.copy(screenError = ScreenErrorKey.JobConflict(evaluationConflict)) }
+        val conflict = evaluationConflict ?: ScreenErrorKey.ActiveJobKind.SOURCE_EVALUATION.takeIf { evaluationRunning }
+        if (conflict != null) {
+            mutableState.update { it.copy(screenError = ScreenErrorKey.JobConflict(conflict)) }
             return
         }
         // KMK <--
         val promptsAllowed = promptPermission == true
         when (action) {
             PendingConsentAction.START_EVALUATION -> launchEvaluation(promptsAllowed)
+            PendingConsentAction.RUN_ALL_ELIGIBLE -> launchEvaluation(promptsAllowed, runAll = true)
+            PendingConsentAction.REASSESS_CURRENT_TASTE -> launchEvaluation(promptsAllowed, reassessSaved = true)
             PendingConsentAction.CONTINUE_EVALUATION -> launchEvaluation(promptsAllowed, isContinuation = true)
             PendingConsentAction.STALE_REASSESSMENT -> launchEvaluation(promptsAllowed, isContinuation = s.canContinueStale, staleRun = true)
             PendingConsentAction.RESTART_STALE_REASSESSMENT -> {
@@ -725,7 +771,13 @@ class SourceEvaluationScreenModel(
     // KMK --> v0.8.1-fix3: staleRun selects the stale/outdated reassessment queue instead of the
     // normal unassessed queue — separate candidate list, cursor slot, and fingerprint, so neither
     // queue's continuation progress can clobber the other's. See SOURCE_EVALUATION_CONTINUATION_FIX_PLAN.
-    private fun launchEvaluation(promptHeavyCleanupAllowed: Boolean, isContinuation: Boolean = false, staleRun: Boolean = false) {
+    private fun launchEvaluation(
+        promptHeavyCleanupAllowed: Boolean,
+        isContinuation: Boolean = false,
+        staleRun: Boolean = false,
+        runAll: Boolean = false,
+        reassessSaved: Boolean = false,
+    ) {
         val s = state.value
         // KMK --> v0.8.1-fix3: stale reassessment always treats candidates as already-evaluated-but-
         // stale, regardless of the user's persisted skipAlreadyEvaluated/reEvaluateStale toggles —
@@ -738,10 +790,17 @@ class SourceEvaluationScreenModel(
                 onlyUpdatedEvaluated = false,
             )
         } else {
-            s.options.copy(promptHeavyCleanupAllowed = promptHeavyCleanupAllowed)
+            s.options.copy(
+                promptHeavyCleanupAllowed = promptHeavyCleanupAllowed,
+                runInBatches = runAll || reassessSaved,
+            )
         }
         // KMK --> v0.7.6: slice via continuation policy before passing to runner
-        val allCandidates = if (staleRun) s.staleCandidates else s.candidates
+        val allCandidates = when {
+            staleRun -> s.staleCandidates
+            reassessSaved -> s.savedResultsCandidates
+            else -> s.candidates
+        }
         val recLanguages = RecommendationSourceFilter.normalizeLanguages(
             sourcePreferences.recommendationSourceLanguages().get(),
         )
@@ -759,12 +818,20 @@ class SourceEvaluationScreenModel(
         } else {
             null
         }
-        val slice = SourceEvaluationContinuationPolicy.sliceForRun(
-            candidates = allCandidates,
-            batchSize = opts.batchSize,
-            cursor = cursor,
-            currentFingerprint = fingerprint,
-        )
+        val slice = when {
+            runAll -> SourceEvaluationContinuationPolicy.remainingForFullRun(allCandidates, s.continuationCursor, fingerprint, clock())
+            reassessSaved -> allCandidates
+            else -> SourceEvaluationContinuationPolicy.sliceForRun(
+                candidates = allCandidates,
+                batchSize = opts.batchSize,
+                cursor = cursor,
+                currentFingerprint = fingerprint,
+            )
+        }
+        if (slice.isEmpty()) {
+            if (runAll) mutableState.update { it.copy(screenError = ScreenErrorKey.NoEligibleSources) }
+            return
+        }
         // KMK <--
         // KMK --> v0.7.31: C3 — persist rated count so we can detect profile changes after this run
         if (SourceEvaluationDebugFixture.shouldPersistRunBaseline(debugFixtureMode())) {
@@ -780,7 +847,7 @@ class SourceEvaluationScreenModel(
                 fingerprint = fingerprint,
                 allCandidates = allCandidates,
                 isStaleRun = staleRun,
-                advancesCursor = !opts.onlyUpdatedEvaluated,
+                advancesCursor = !opts.onlyUpdatedEvaluated && !reassessSaved,
             ),
         )
         // KMK <--
@@ -1011,8 +1078,8 @@ class SourceEvaluationScreenModel(
      * before, exactly as v0.6.19 intended.
      */
     fun clearCompletionOnLeave() {
-        val status = evaluationJobGateway.queueState.value?.status ?: return
-        if (SourceEvaluationCompletionLifecyclePolicy.shouldClearOnLeave(status)) {
+        val queue = evaluationJobGateway.queueState.value ?: return
+        if (SourceEvaluationCompletionLifecyclePolicy.shouldClearOnLeave(queue.status) && !queue.hasWarnings) {
             resetEvaluation()
         }
     }
@@ -1338,6 +1405,12 @@ class SourceEvaluationScreenModel(
                             continuationCursor = newCursor,
                             canContinue = canContinue,
                             remainingCandidateCount = remaining,
+                            runAllCandidateCount = SourceEvaluationContinuationPolicy.remainingForFullRun(
+                                it.candidates,
+                                newCursor,
+                                currentFingerprint,
+                                clock(),
+                            ).size,
                         )
                     }
                 }
@@ -1596,19 +1669,14 @@ class SourceEvaluationScreenModel(
             // KMK <--
         )
         // KMK --> v0.7.4: compute how many eligible evaluated extensions have a newer available version
-        val updatedCount = pool.allEligible.count { c ->
-            val extKey = "${c.extension.signatureHash}|${c.extension.pkgName}"
-            val evals = pool.evaluationsByExtensionKey[extKey]
-            if (evals.isNullOrEmpty()) return@count false
-            val snapshots = evals.map { exh.recs.evaluation.SourceEvaluationUpdatePolicy.fromEvaluation(it) }
-            val available = exh.recs.evaluation.SourceEvaluationUpdatePolicy.AvailableExtensionSnapshot(
-                versionCode = c.extension.versionCode,
-                signatureHash = c.extension.signatureHash,
-                pkgName = c.extension.pkgName,
-            )
-            exh.recs.evaluation.SourceEvaluationUpdatePolicy.detectForPool(snapshots, available) ==
-                exh.recs.evaluation.SourceEvaluationUpdatePolicy.UpdateStatus.UPDATED
-        }
+        val updatedCount = SourceEvaluationCandidateFilter.applyOptions(
+            pool = pool,
+            includeExplicit = opts.includeExplicitCandidates,
+            skipAlreadyEvaluated = false,
+            reEvaluateStale = false,
+            now = now,
+            onlyUpdatedEvaluated = true,
+        ).candidates.size
         // KMK <--
         // KMK --> v0.7.6: compute canContinue and remaining count
         val recLanguages = RecommendationSourceFilter.normalizeLanguages(
@@ -1671,6 +1739,17 @@ class SourceEvaluationScreenModel(
         mutableState.update { s ->
             s.copy(
                 candidates = result.candidates,
+                savedResultsCandidates = SourceEvaluationCandidateFilter.savedResultsCandidates(
+                    pool,
+                    opts.includeExplicitCandidates,
+                    now,
+                ),
+                runAllCandidateCount = SourceEvaluationContinuationPolicy.remainingForFullRun(
+                    result.candidates,
+                    currentCursor,
+                    fingerprint,
+                    now,
+                ).size,
                 isLoadingCandidates = false,
                 candidateDiagnostics = CandidateDiagnostics(
                     totalEligible = pool.allEligible.size,

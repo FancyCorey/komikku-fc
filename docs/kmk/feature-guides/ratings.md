@@ -4,7 +4,7 @@ Save how you feel about a manga with Love, Like, Dislike, or Not interested. You
 
 ## Where you find it
 
-On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. The For You menu opens each collection. When versions are linked, you can choose which matching versions should receive the same preference.
+On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. The For You menu opens each collection. Choose **Group other versions** in the rating menu to find matching editions. Select the ones you recognize, then tap **Group selected versions**. Your sharing settings decide whether a newly linked edition inherits a rating or reading progress. Grouping alone leaves your library selection as it was.
 
 <p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="260" alt="Manga page with the Like preference selected"></p>
 <p align="center"><em>The preference button shows the current choice, here Like.</em></p>
@@ -16,7 +16,7 @@ On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. 
 Each manga has one current rating. Choosing Like after Love replaces Love; choosing Not interested replaces the previous rating too. **Clear rating** removes the choice and returns the manga to an unrated state. Not interested has its own collection and visible marker, just like the other choices.
 
 <p align="center"><img src="../visual-guide/not-interested-other-versions.png" width="260" alt="Preference actions with Not interested selected"></p>
-<p align="center"><em>Not interested is a preference like the others.</em></p>
+<p align="center"><em>This earlier menu shows Not interested. In v0.9.0 the separate version actions appear under Group other versions.</em></p>
 
 Open the Loved, Liked, Disliked, or Not interested collection from For You to review your choices. A manga appears in the collection for its current rating. Linking versions does not merge their chapter lists or make them a single library entry.
 
@@ -41,7 +41,7 @@ These settings do different jobs:
 - **Rating sharing:** setting or clearing a rating includes confirmed versions, even those outside local tracking, when **Rate linked versions together** is on.
 - **New confirmations:** a version you newly confirm, including through Best Version, can receive the group's rating with rating sharing on. An existing rating you gave that version is kept. A similar title alone is not confirmation.
 - **Starting tracking:** saving Love, Like, or Dislike can create local tracking when **Start tracking when you rate a manga** is on.
-- **Linking tracking:** **Track linked versions together** can attach other confirmed versions to that record. This attachment alone does not give them the rating you just saved. A later rating action can include them, or you can select them explicitly through **Find other versions**.
+- **Linking tracking:** **Track linked versions together** can attach other confirmed versions to that record. This attachment alone does not give them the rating you just saved. A later rating action can include them, or you can choose a rating on an individual manga page.
 
 Turning off linked tracking does not stop the current version from starting local tracking under its separate setting. Turning off automatic creation does not stop an existing tracking record from being shared when linked tracking is on.
 
@@ -81,7 +81,7 @@ Linked versions are entries for the same manga from different sources, not diffe
 
 To combine entries, select two or more matching versions in a rated collection, choose the merge-into-group action, and review the confirmation. Cancel if the selection is wrong. You can also select all entries in a group, remove selected entries from a group, or ungroup it. Removing a version from a group does not clear its rating or delete its manga data.
 
-**Find other versions** searches for matching entries. **Favorite other versions** is a separate library action, not the setting that chooses the displayed primary. You can also request recommendations from one version or from the linked group.
+**Find other versions** searches for editions to group. Choose **Add versions to library** to save selected editions in your library. You can also request recommendations from one version or from the linked group.
 
 ## Which version represents a group?
 

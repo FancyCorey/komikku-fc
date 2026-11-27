@@ -17,6 +17,8 @@ data class SourceEvaluationQueueState(
     val installerMode: SourceEvaluationInstallerPolicy.InstallerMode = SourceEvaluationInstallerPolicy.InstallerMode.PRIVATE,
     val batchSize: Int = 10,
     val errorMessage: String? = null,
+    val runInBatches: Boolean = false,
+    val reassessesSavedResults: Boolean = false,
     // KMK v0.8.15-fix1: count of extension-level failures where the stale-package-row delete
     // (SourceEvaluationRunner.recordExtensionError()) itself failed -- those candidates were not
     // counted as durably handled (see completedCandidateKeys), so the user needs an honest,
@@ -89,6 +91,9 @@ data class SourceEvaluationQueueState(
     val explicitHeavyCount: Int get() = results.count { it.verdict == SourceEvaluationVerdict.EXPLICIT_HEAVY }
     val ecchiHeavyCount: Int get() = results.count { it.verdict == SourceEvaluationVerdict.ECCHI_HEAVY }
     val errorCount: Int get() = results.count { it.verdict == SourceEvaluationVerdict.ERROR }
+    val hasWarnings: Boolean get() = status == Status.Failed || status == Status.ConnectivityLost ||
+        failedCount > 0 || errorCount > 0 || promptRequiredCleanupCount > 0 || cleanupFailedCount > 0 ||
+        reconciliationFailedCount > 0
 }
 
 /**
@@ -105,6 +110,7 @@ data class SourceEvaluationOptions(
     // KMK <--
     // KMK --> v0.7.4: restrict evaluation run to extensions updated since their last evaluation
     val onlyUpdatedEvaluated: Boolean = false,
+    val runInBatches: Boolean = false,
     // KMK <--
 )
 
@@ -114,5 +120,6 @@ data class SourceEvaluationOptions(
 data class EvaluationCandidate(
     val extension: Extension.Available,
     val priorityRank: Int,
+    val savedSourceIds: Set<Long>? = null,
 )
 // KMK <--

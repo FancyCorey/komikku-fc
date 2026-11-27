@@ -98,6 +98,90 @@ class LinkGroupManagementScreenModelTest {
         return Fixture(screen, links, primaries, confirmations, setPrimary, tracker, synchronizer)
     }
 
+    @Test
+    fun `manual add refuses a destination removed after the picker snapshot`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val anchor = link("group", 1L, "anchor")
+        val fixture = model(listOf(anchor), restore)
+        val destination = LinkGroup("group", listOf(anchor))
+
+        fixture.links.clear()
+        var result: LinkGroupMutationResult? = null
+        fixture.model.placeManualMember(manga(2L, "joiner"), null, destination) { result = it }
+        advanceUntilIdle()
+
+        assertTrue(result?.stale == true)
+        coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `manual move refuses a destination removed between planning and commit`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val member = link("from", 1L, "member")
+        val anchor = link("to", 2L, "anchor")
+        val fixture = model(listOf(member, anchor), restore)
+        coEvery { fixture.confirmations.rejectedAmong(any(), any()) } coAnswers {
+            fixture.links.remove(anchor)
+            emptyList()
+        }
+
+        var result: LinkGroupMutationResult? = null
+        fixture.model.placeManualMember(
+            manga(member.source, member.url),
+            LinkGroup("from", listOf(member)),
+            LinkGroup("to", listOf(anchor)),
+        ) { result = it }
+        advanceUntilIdle()
+
+        assertTrue(result?.stale == true)
+        assertEquals(listOf(member), fixture.links)
+        assertTrue(GroupUndoJournal.snapshot().isEmpty())
+        coVerify(exactly = 0) { fixture.tracker.separateSources(any(), any()) }
+        coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `manual retry reuses the exact member original action and checkpoints`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val anchor = link("group", 1L, "anchor")
+        val fixture = model(listOf(anchor), restore)
+        persistGroupChanges(restore, fixture)
+        val joiner = 2L to "joiner"
+        var initialAction: String? = null
+        var initialProgress: exh.recs.matching.ConfirmedGroupJoinSynchronizer.JoinProgress? = null
+        coEvery { fixture.synchronizer.resumeJoin(eq("group"), eq(joiner), any(), any(), any()) } coAnswers {
+            val action = arg<String>(2)
+            val progress = arg<exh.recs.matching.ConfirmedGroupJoinSynchronizer.JoinProgress>(3)
+            if (initialAction == null) {
+                initialAction = action
+                initialProgress = progress
+                exh.recs.matching.ConfirmedGroupJoinSynchronizer.JoinOutcome(false)
+            } else {
+                assertEquals(initialAction, action)
+                assertTrue(initialProgress === progress)
+                exh.recs.matching.ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+            }
+        }
+
+        var result: LinkGroupMutationResult? = null
+        fixture.model.placeManualMember(manga(joiner.first, joiner.second), null, LinkGroup("group", listOf(anchor))) { result = it }
+        advanceUntilIdle()
+        val saved = requireNotNull(result?.memberSetup)
+        assertEquals(initialAction, result?.undoEntryId)
+        assertEquals(LinkGroupSharing.INCOMPLETE, result?.sharing)
+        fixture.model.retryMemberSetup(saved) { result = it }
+        advanceUntilIdle()
+        assertEquals(LinkGroupSharing.COMPLETE, result?.sharing)
+        coVerify(exactly = 0) { fixture.synchronizer.join(any(), any(), any()) }
+        coVerify(exactly = 1) { restore.await(any(), any(), any(), any()) }
+
+        fixture.links.removeAll { it.source == joiner.first && it.url == joiner.second }
+        fixture.model.retryMemberSetup(saved) { result = it }
+        advanceUntilIdle()
+        assertTrue(result?.stale == true)
+        coVerify(exactly = 2) { fixture.synchronizer.resumeJoin(any(), any(), any(), any(), any()) }
+    }
+
     private fun persistGroupChanges(restore: RestoreCrossSourceGroupState, fixture: Fixture) {
         coEvery { restore.await(any(), any(), any(), any()) } answers {
             val linkUpserts = firstArg<List<CrossSourceMangaLink>>()

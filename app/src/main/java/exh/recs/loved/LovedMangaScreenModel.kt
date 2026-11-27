@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.util.export.SafExportCoordinator
 import eu.kanade.tachiyomi.util.system.toast
 import exh.recs.BulkTasteOutcome
 import exh.recs.KmkRecsReleaseNotes
+import exh.recs.links.suppressAutomaticExactNameJoin
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
@@ -721,7 +722,9 @@ class LovedMangaScreenModel(
                     pendingMergeSharing = null
                 }
             }
-            val outcome = trackingLifecycle.value.undo(entryId, groupUndoService, groupConfirmations.value)
+            val outcome = trackingLifecycle.value.undo(entryId, groupUndoService, groupConfirmations.value) { keys ->
+                sourcePreferences.suppressAutomaticExactNameJoin(keys)
+            }
             refreshGroups()
             onResult(outcome)
         }
@@ -742,7 +745,9 @@ class LovedMangaScreenModel(
                     val linksBefore = getCrossSourceMangaLinks.awaitAll()
                     val selected = linksBefore.filter { link -> targets.any { it.source == link.source && it.url == link.url } }
                     check(selected.size == targets.size)
-                    trackingLifecycle.value.separate(selected.map { it.source to it.url }.toSet())
+                    val selectedKeys = selected.map { it.source to it.url }.toSet()
+                    sourcePreferences.suppressAutomaticExactNameJoin(selectedKeys)
+                    trackingLifecycle.value.separate(selectedKeys)
                     val removed = mutableListOf<Pair<exh.util.RatedLinkKey, tachiyomi.domain.taste.model.CrossSourceMangaLink>>()
                     selected.forEach { previous ->
                         try {
@@ -787,7 +792,9 @@ class LovedMangaScreenModel(
                     val previousLinks = getCrossSourceMangaLinks.awaitByGroupId(groupId)
                     if (previousLinks.isEmpty()) return@withMembershipLock exh.recs.links.LinkGroupMutationResult(false)
                     val previousPrimary = getCrossSourceGroupPrimary.awaitByGroupId(groupId)
-                    trackingLifecycle.value.separate(previousLinks.map { it.source to it.url }.toSet())
+                    val previousKeys = previousLinks.map { it.source to it.url }.toSet()
+                    sourcePreferences.suppressAutomaticExactNameJoin(previousKeys)
+                    trackingLifecycle.value.separate(previousKeys)
                     deleteCrossSourceGroupCompletely.await(groupId)
                     val entry = exh.util.GroupUndoRecorder.buildUngroupEntry(sourcePreferences, groupId, previousLinks, previousPrimary)
                     entry?.let { exh.util.GroupUndoJournal.record(it) }
@@ -900,7 +907,7 @@ internal suspend fun planRatedGroupMerge(
     hasRejectedPair: suspend (Set<CrossSourceRecordKey>) -> Boolean,
     newGroupIdProvider: () -> String,
 ): RatedGroupMergePlanner.MergePlan? {
-    val plan = RatedGroupMergePlanner.plan(selected, existingGroupMembers, now, newGroupIdProvider) ?: return null
+    val plan = RatedGroupMergePlanner.plan(selected, existingGroupMembers, now, newGroupIdProvider = newGroupIdProvider) ?: return null
     // A survivor's unselected members remain linked even though the planner need not rewrite them.
     val groupByKey = existingGroupMembers.values.flatten()
         .associate { CrossSourceRecordKey(it.source, it.url) to it.groupId }

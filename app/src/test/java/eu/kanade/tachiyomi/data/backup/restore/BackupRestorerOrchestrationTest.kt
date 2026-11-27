@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.backup.restore
 
 import android.content.Context
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
@@ -13,11 +14,14 @@ import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkList
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkSource
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkSourceProgress
 import eu.kanade.tachiyomi.data.backup.models.BackupMangaTaste
+import eu.kanade.tachiyomi.data.backup.models.BackupPreference
+import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.backup.restore.restorers.LocalTrackerBackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.TasteRestorer
 import exh.ocr.OcrIndexRepository
+import exh.recs.links.SameNameGroupPlanner
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.util.FakePreferenceStore
 import io.mockk.coVerify
@@ -131,7 +135,7 @@ class BackupRestorerOrchestrationTest {
         getCrossSourceGroupPrimary = GetCrossSourceGroupPrimary(tasteRepository),
         getMangaSourceQualitySignals = mockk(relaxed = true),
         upsertMangaSourceQualitySignal = mockk(relaxed = true),
-        sourcePreferences = mockk(relaxed = true),
+        sourcePreferences = SourcePreferences(FakePreferenceStore()),
     )
 
     // Every BackupRestorer sub-restorer default resolves several Injekt.get() collaborators AT
@@ -161,6 +165,48 @@ class BackupRestorerOrchestrationTest {
     private fun roundTripThroughWire(backup: Backup): Backup {
         val bytes = ProtoBuf.encodeToByteArray(Backup.serializer(), backup)
         return ProtoBuf.decodeFromByteArray(Backup.serializer(), bytes)
+    }
+
+    @Test
+    fun `incoming Keep apart applies only with selected app settings and before the preference job writes`() = runTest {
+        val a = BackupCrossSourceMangaLink(11, "/a", "ab", updatedAt = 10)
+        val b = BackupCrossSourceMangaLink(12, "/b", "ab", updatedAt = 20)
+        val c = BackupCrossSourceMangaLink(13, "/c", "bc", updatedAt = 30)
+        val apart = BackupPreference(
+            SourcePreferences.SAME_NAME_GROUPS_KEPT_APART_PREF_KEY,
+            StringSetPreferenceValue(setOf(SameNameGroupPlanner.setKey(listOf(c.groupId, a.groupId)))),
+        )
+        val backup = roundTripThroughWire(
+            Backup(
+                backupManga = emptyList(),
+                backupCrossSourceMangaLinks = listOf(a, b, b.copy(groupId = c.groupId), c),
+                backupPreferences = listOf(apart),
+            ),
+        )
+        for (selected in listOf(true, false)) {
+            val repositories = freshTasteRepositories()
+            // This mock deliberately never writes to TasteRestorer's real preference store.
+            val appSettings = mockk<PreferenceRestorer>(relaxed = true)
+            restorer(mockk<LocalTrackerRepository>(), repositories, preferenceRestorer = appSettings)
+                .restoreDecodedFileBackup(backup, RestoreOptions(appSettings = selected))
+            coVerify(exactly = if (selected) 1 else 0) { appSettings.restoreApp(listOf(apart), null) }
+            val rows = repositories.taste.getAllCrossSourceMangaLinks()
+            assertEquals(if (selected) 0 else 3, rows.size)
+            if (!selected) assertEquals(setOf(a.groupId), rows.map { it.groupId }.toSet())
+        }
+    }
+
+    @Test
+    fun `app preference restore preserves local Keep apart choices`() = runTest {
+        val store = FakePreferenceStore()
+        val keptApart = SourcePreferences(store).sameNameGroupsKeptApart()
+        val local = SameNameGroupPlanner.setKey(listOf("local-left", "local-right"))
+        val incoming = SameNameGroupPlanner.setKey(listOf("incoming-left", "incoming-right"))
+        keptApart.set(setOf(local))
+        val preference = BackupPreference(keptApart.key(), StringSetPreferenceValue(setOf(incoming)))
+
+        assertEquals(0, PreferenceRestorer(mockk(), mockk(), store).restorePreferences(listOf(preference), store))
+        assertEquals(setOf(local, incoming), keptApart.get())
     }
 
     @Test

@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.AttachMoney
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Close
@@ -43,11 +42,11 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -264,14 +263,7 @@ fun MangaActionRow(
     // fenced. See MangaScreenModel.runTasteAction.
     isTasteActionInProgress: Boolean = false,
     onTasteClicked: ((tachiyomi.domain.taste.model.MangaRating?) -> Unit)? = null,
-    onTasteOtherVersionsClicked: ((tachiyomi.domain.taste.model.MangaRating) -> Unit)? = null,
-    // KMK --> v0.7.0: Phase 3 – favorite other versions
-    onFavoriteOtherVersionsClicked: (() -> Unit)? = null,
-    // KMK <--
-    // KMK --> v0.6.20: cross-version "not interested" navigation only -- marking *this* manga Not
-    // Interested is dispatched through onTasteClicked like every other rating (R1 correction).
-    onSeenOtherVersionsClicked: (() -> Unit)? = null,
-    // KMK <--
+    onGroupOtherVersionsClicked: (() -> Unit)? = null,
     // KMK --> v0.7.8: find best version action
     onFindBestVersionClicked: (() -> Unit)? = null,
     // KMK <--
@@ -420,72 +412,17 @@ fun MangaActionRow(
                         leadingIcon = { Icon(Icons.Outlined.Close, contentDescription = null) },
                     )
                 }
-                // KMK -->
-                if (onTasteOtherVersionsClicked != null) {
+                if (onGroupOtherVersionsClicked != null) {
                     androidx.compose.material3.HorizontalDivider()
                     DropdownMenuItem(
-                        text = { Text(stringResource(KMR.strings.rec_match_title_love)) },
+                        text = { Text(stringResource(KMR.strings.rec_match_title_group)) },
                         onClick = {
-                            onTasteOtherVersionsClicked(tachiyomi.domain.taste.model.MangaRating.LOVE)
                             tasteMenuExpanded = false
+                            onGroupOtherVersionsClicked()
                         },
-                        leadingIcon = { Icon(Icons.Filled.Favorite, contentDescription = null) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(KMR.strings.rec_match_title_like)) },
-                        onClick = {
-                            onTasteOtherVersionsClicked(tachiyomi.domain.taste.model.MangaRating.LIKE)
-                            tasteMenuExpanded = false
-                        },
-                        leadingIcon = { Icon(Icons.Outlined.Done, contentDescription = null) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(KMR.strings.rec_match_title_dislike)) },
-                        onClick = {
-                            onTasteOtherVersionsClicked(tachiyomi.domain.taste.model.MangaRating.DISLIKE)
-                            tasteMenuExpanded = false
-                        },
-                        leadingIcon = { Icon(Icons.Outlined.Block, contentDescription = null) },
-                    )
-                    // KMK --> v0.7.0: Phase 3 – favorite other versions
-                    if (onFavoriteOtherVersionsClicked != null) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(KMR.strings.rec_match_title_favorite)) },
-                            onClick = {
-                                onFavoriteOtherVersionsClicked()
-                                tasteMenuExpanded = false
-                            },
-                            leadingIcon = { Icon(Icons.Outlined.AddCircleOutline, contentDescription = null) },
-                        )
-                    }
-                    // KMK <--
-                    // "Not interested in
-                    // other versions" is now a peer of the other three "other versions" actions in
-                    // this same group, instead of sitting behind its own second divider below.
-                    if (onSeenOtherVersionsClicked != null) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(KMR.strings.rec_match_title_seen)) },
-                            onClick = {
-                                onSeenOtherVersionsClicked()
-                                tasteMenuExpanded = false
-                            },
-                            leadingIcon = { Icon(Icons.Outlined.Visibility, contentDescription = null) },
-                        )
-                    }
-                } else if (onSeenOtherVersionsClicked != null) {
-                    // No taste-other-versions callback set but Not Interested's "other versions" is --
-                    // still needs its own divider since the group above didn't render.
-                    androidx.compose.material3.HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text(stringResource(KMR.strings.rec_match_title_seen)) },
-                        onClick = {
-                            onSeenOtherVersionsClicked()
-                            tasteMenuExpanded = false
-                        },
-                        leadingIcon = { Icon(Icons.Outlined.Visibility, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
                     )
                 }
-                // KMK <--
             }
         }
         // KMK v0.8.18: WebView, Merge, and Find best version were previously three more always-

@@ -365,17 +365,11 @@ fun MangaScreen(
     onPaletteScreenClick: () -> Unit,
     hazeState: HazeState,
     onTasteClicked: ((tachiyomi.domain.taste.model.MangaRating?) -> Unit)? = null,
-    onTasteOtherVersionsClicked: ((tachiyomi.domain.taste.model.MangaRating) -> Unit)? = null,
+    onGroupOtherVersionsClicked: (() -> Unit)? = null,
     lastReadChapterTarget: LastReadChapterTargetPolicy.Target? = null,
     currentIndexOfChapter: (Long) -> Int? = { null },
     // KMK <--
-    // KMK --> v0.7.0: Phase 3 – favorite other versions
-    onFavoriteOtherVersionsClicked: (() -> Unit)? = null,
-    // KMK <--
-    // KMK --> v0.6.20: seen manga params
     isTasteActionInProgress: Boolean = false,
-    onSeenOtherVersionsClicked: (() -> Unit)? = null,
-    // KMK <--
     // KMK --> v0.7.8: find best version
     onFindBestVersionClicked: (() -> Unit)? = null,
     // KMK <--
@@ -451,17 +445,11 @@ fun MangaScreen(
             onPaletteScreenClick = onPaletteScreenClick,
             hazeState = hazeState,
             onTasteClicked = onTasteClicked,
-            onTasteOtherVersionsClicked = onTasteOtherVersionsClicked,
+            onGroupOtherVersionsClicked = onGroupOtherVersionsClicked,
             lastReadChapterTarget = lastReadChapterTarget,
             currentIndexOfChapter = currentIndexOfChapter,
             // KMK <--
-            // KMK --> v0.7.0
-            onFavoriteOtherVersionsClicked = onFavoriteOtherVersionsClicked,
-            // KMK <--
-            // KMK --> v0.6.20
             isTasteActionInProgress = isTasteActionInProgress,
-            onSeenOtherVersionsClicked = onSeenOtherVersionsClicked,
-            // KMK <--
             // KMK --> v0.7.8
             onFindBestVersionClicked = onFindBestVersionClicked,
             // KMK <--
@@ -530,17 +518,11 @@ fun MangaScreen(
             onPaletteScreenClick = onPaletteScreenClick,
             hazeState = hazeState,
             onTasteClicked = onTasteClicked,
-            onTasteOtherVersionsClicked = onTasteOtherVersionsClicked,
+            onGroupOtherVersionsClicked = onGroupOtherVersionsClicked,
             lastReadChapterTarget = lastReadChapterTarget,
             currentIndexOfChapter = currentIndexOfChapter,
             // KMK <--
-            // KMK --> v0.7.0
-            onFavoriteOtherVersionsClicked = onFavoriteOtherVersionsClicked,
-            // KMK <--
-            // KMK --> v0.6.20
             isTasteActionInProgress = isTasteActionInProgress,
-            onSeenOtherVersionsClicked = onSeenOtherVersionsClicked,
-            // KMK <--
             // KMK --> v0.7.8
             onFindBestVersionClicked = onFindBestVersionClicked,
             // KMK <--
@@ -626,17 +608,11 @@ private fun MangaScreenSmallImpl(
     onPaletteScreenClick: () -> Unit,
     hazeState: HazeState,
     onTasteClicked: ((tachiyomi.domain.taste.model.MangaRating?) -> Unit)? = null,
-    onTasteOtherVersionsClicked: ((tachiyomi.domain.taste.model.MangaRating) -> Unit)? = null,
+    onGroupOtherVersionsClicked: (() -> Unit)? = null,
     lastReadChapterTarget: LastReadChapterTargetPolicy.Target? = null,
     currentIndexOfChapter: (Long) -> Int? = { null },
     // KMK <--
-    // KMK --> v0.7.0
-    onFavoriteOtherVersionsClicked: (() -> Unit)? = null,
-    // KMK <--
-    // KMK --> v0.6.20
     isTasteActionInProgress: Boolean = false,
-    onSeenOtherVersionsClicked: (() -> Unit)? = null,
-    // KMK <--
     // KMK --> v0.7.8
     onFindBestVersionClicked: (() -> Unit)? = null,
     // KMK <--
@@ -644,13 +620,10 @@ private fun MangaScreenSmallImpl(
 ) {
     val chapterListState = rememberLazyListState()
 
-    val (chapters, listItem, isAnySelected) = remember(state) {
-        Triple(
-            first = state.processedChapters,
-            second = state.chapterListItems,
-            third = state.isAnySelected,
-        )
-    }
+    val chapterPresentation = state.chapterPresentation
+    val chapters = chapterPresentation.processedChapters
+    val listItem = chapterPresentation.chapterListItems
+    val isAnySelected = state.isAnySelected
     val latestChapterCount = rememberUpdatedState(listItem.size)
     val latestChapterIndexLookup = rememberUpdatedState(currentIndexOfChapter)
     val jumpController = rememberLastReadChapterJumpController()
@@ -929,14 +902,8 @@ private fun MangaScreenSmallImpl(
                             interval = state.manga.fetchInterval,
                             mangaTaste = state.mangaTaste,
                             onTasteClicked = onTasteClicked,
-                            onTasteOtherVersionsClicked = onTasteOtherVersionsClicked,
-                            // KMK --> v0.7.0
-                            onFavoriteOtherVersionsClicked = onFavoriteOtherVersionsClicked,
-                            // KMK <--
-                            // KMK --> v0.6.20
+                            onGroupOtherVersionsClicked = onGroupOtherVersionsClicked,
                             isTasteActionInProgress = isTasteActionInProgress,
-                            onSeenOtherVersionsClicked = onSeenOtherVersionsClicked,
-                            // KMK <--
                             // KMK --> v0.7.8
                             onFindBestVersionClicked = onFindBestVersionClicked,
                             // KMK <--
@@ -1168,17 +1135,11 @@ private fun MangaScreenLargeImpl(
     onPaletteScreenClick: () -> Unit,
     hazeState: HazeState,
     onTasteClicked: ((tachiyomi.domain.taste.model.MangaRating?) -> Unit)? = null,
-    onTasteOtherVersionsClicked: ((tachiyomi.domain.taste.model.MangaRating) -> Unit)? = null,
+    onGroupOtherVersionsClicked: (() -> Unit)? = null,
     lastReadChapterTarget: LastReadChapterTargetPolicy.Target? = null,
     currentIndexOfChapter: (Long) -> Int? = { null },
     // KMK <--
-    // KMK --> v0.7.0
-    onFavoriteOtherVersionsClicked: (() -> Unit)? = null,
-    // KMK <--
-    // KMK --> v0.6.20
     isTasteActionInProgress: Boolean = false,
-    onSeenOtherVersionsClicked: (() -> Unit)? = null,
-    // KMK <--
     // KMK --> v0.7.8
     onFindBestVersionClicked: (() -> Unit)? = null,
     // KMK <--
@@ -1187,13 +1148,10 @@ private fun MangaScreenLargeImpl(
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
 
-    val (chapters, listItem, isAnySelected) = remember(state) {
-        Triple(
-            first = state.processedChapters,
-            second = state.chapterListItems,
-            third = state.isAnySelected,
-        )
-    }
+    val chapterPresentation = state.chapterPresentation
+    val chapters = chapterPresentation.processedChapters
+    val listItem = chapterPresentation.chapterListItems
+    val isAnySelected = state.isAnySelected
     val latestChapterCount = rememberUpdatedState(listItem.size)
     val latestChapterIndexLookup = rememberUpdatedState(currentIndexOfChapter)
 
@@ -1458,14 +1416,8 @@ private fun MangaScreenLargeImpl(
                             interval = state.manga.fetchInterval,
                             mangaTaste = state.mangaTaste,
                             onTasteClicked = onTasteClicked,
-                            onTasteOtherVersionsClicked = onTasteOtherVersionsClicked,
-                            // KMK --> v0.7.0
-                            onFavoriteOtherVersionsClicked = onFavoriteOtherVersionsClicked,
-                            // KMK <--
-                            // KMK --> v0.6.20
+                            onGroupOtherVersionsClicked = onGroupOtherVersionsClicked,
                             isTasteActionInProgress = isTasteActionInProgress,
-                            onSeenOtherVersionsClicked = onSeenOtherVersionsClicked,
-                            // KMK <--
                             // KMK --> v0.7.8
                             onFindBestVersionClicked = onFindBestVersionClicked,
                             // KMK <--

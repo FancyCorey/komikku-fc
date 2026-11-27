@@ -6,8 +6,15 @@ import eu.kanade.tachiyomi.data.backup.models.BackupCrossSourceGroupPrimary
 import eu.kanade.tachiyomi.data.backup.models.BackupCrossSourceIdentityDecision
 import eu.kanade.tachiyomi.data.backup.models.BackupCrossSourceMangaLink
 import eu.kanade.tachiyomi.data.backup.models.BackupMangaTaste
+import exh.recs.links.SameNameGroupPlanner
 import exh.taste.StubMangaRepository
+import exh.util.FakePreferenceStore
 import exh.util.FakeTasteRepository
+import exh.util.GroupJournalActionType
+import exh.util.GroupJournalEntry
+import exh.util.GroupLinkSnapshot
+import exh.util.GroupUndoJournal
+import exh.util.RatedLinkKey
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
@@ -67,7 +74,7 @@ class TasteRestorerIntegratedGroupRestoreTest {
     private fun restorer(
         tasteRepository: FakeTasteRepository,
         mangaRepository: RecordingMangaRepository,
-        sourcePreferences: SourcePreferences = mockk(relaxed = true),
+        sourcePreferences: SourcePreferences = SourcePreferences(FakePreferenceStore()),
     ) = TasteRestorer(
         tasteRepository = tasteRepository,
         alternateSourceBridgeRepository = mockk<AlternateSourceBridgeRepository>(relaxed = true),
@@ -210,6 +217,215 @@ class TasteRestorerIntegratedGroupRestoreTest {
         assertEquals(emptyList<String>(), restore.restoreCrossSourceMangaLinks(listOf(incoming, incoming.copy(updatedAt = 101))))
         assertEquals(102L, tastes.getCrossSourceMangaLinkBySourceUrl(1, "/a")?.updatedAt)
         assertEquals("/b", tastes.getCrossSourceGroupPrimary("local")?.url)
+    }
+
+    private suspend fun restoreGroups(
+        restore: TasteRestorer,
+        links: List<BackupCrossSourceMangaLink>,
+        primaries: List<BackupCrossSourceGroupPrimary> = emptyList(),
+        decisions: List<BackupCrossSourceIdentityDecision> = emptyList(),
+    ) = restore.restoreTasteProfileBundle(
+        backupMangaTastes = emptyList(),
+        backupTagTastes = emptyList(),
+        backupTagAliases = emptyList(),
+        backupDisabledSources = emptyList(),
+        backupCrossSourceMangaLinks = links,
+        backupCrossSourceGroupPrimaries = primaries,
+        backupCrossSourceIdentityDecisions = decisions,
+        backupAlternateSourceBridges = emptyList(),
+        backupAlternateSourceBridgeMappings = emptyList(),
+        backupMangaSourceQualitySignals = emptyList(),
+        backupSeenMangaKeys = emptyList(),
+        backupSavedFocusModes = emptyList(),
+    )
+
+    private fun link(source: Long, url: String, groupId: String, time: Long) =
+        BackupCrossSourceMangaLink(source, url, groupId, title = "Same display title", updatedAt = time)
+
+    @Test
+    fun `overlap by exact edition folds transitively with stable primary and is unchanged on repeated restore`() = runTest {
+        val tastes = FakeTasteRepository()
+        val restore = restorer(tastes, RecordingMangaRepository())
+        val a = link(11, "/a", "a-first", 10)
+        val b = link(12, "/b", "a-first", 11)
+        val c = link(13, "/c", "b-second", 20)
+        val d = link(14, "/d", "c-third", 30)
+        val incoming = listOf(a, b, b.copy(groupId = c.groupId, updatedAt = 21), c, c.copy(groupId = d.groupId), d)
+        val primaries = listOf(
+            BackupCrossSourceGroupPrimary(a.groupId, a.source, a.url, 12),
+            BackupCrossSourceGroupPrimary(c.groupId, c.source, c.url, 52),
+            BackupCrossSourceGroupPrimary(d.groupId, d.source, d.url, 53),
+        )
+
+        assertEquals(emptyList<String>(), restoreGroups(restore, incoming, primaries))
+        val memberships = tastes.getAllCrossSourceMangaLinks().associateBy { it.source }
+        val storedPrimaries = tastes.getAllCrossSourceGroupPrimaries()
+        assertEquals(mapOf(11L to 10L, 12L to 21L, 13L to 20L, 14L to 30L), memberships.mapValues { it.value.updatedAt })
+        assertEquals(setOf(a.groupId), memberships.values.map { it.groupId }.toSet())
+        val primary = storedPrimaries.single()
+        assertEquals(a.groupId, primary.groupId)
+        assertEquals(d.source to d.url, primary.source to primary.url)
+        assertEquals(53L, primary.updatedAt)
+
+        assertEquals(emptyList<String>(), restoreGroups(restore, incoming.reversed(), primaries.reversed()))
+        assertEquals(memberships, tastes.getAllCrossSourceMangaLinks().associateBy { it.source })
+        assertEquals(storedPrimaries, tastes.getAllCrossSourceGroupPrimaries())
+    }
+
+    @Test
+    fun `same timestamp legacy split folds into one group and retains the newer live primary`() = runTest {
+        val tastes = FakeTasteRepository()
+        val restore = restorer(tastes, RecordingMangaRepository())
+        val a = link(11, "/a", "ab", 10)
+        val b = link(12, "/b", "ab", 20)
+        val c = link(13, "/c", "bc", 30)
+        val bInBc = b.copy(groupId = "bc")
+        val localPrimary = BackupCrossSourceGroupPrimary(c.groupId, c.source, c.url, 90)
+        assertEquals(emptyList<String>(), restoreGroups(restore, listOf(a, bInBc, c), listOf(localPrimary)))
+        val originalCreation = tastes.getAllCrossSourceMangaLinks().associate { it.source to it.createdAt }
+
+        val incoming = listOf(a, b, bInBc, c)
+        val backupPrimary = BackupCrossSourceGroupPrimary(a.groupId, a.source, a.url, 70)
+        assertEquals(emptyList<String>(), restoreGroups(restore, incoming, listOf(backupPrimary)))
+        val restored = tastes.getAllCrossSourceMangaLinks()
+        assertEquals(setOf(11L, 12L, 13L), restored.map { it.source }.toSet())
+        assertEquals(setOf("ab"), restored.map { it.groupId }.toSet())
+        assertEquals(originalCreation, restored.associate { it.source to it.createdAt })
+        assertNull(tastes.getCrossSourceGroupPrimary("bc"))
+        assertEquals(90L, tastes.getCrossSourceGroupPrimary("ab")?.updatedAt)
+        assertEquals(c.url, tastes.getCrossSourceGroupPrimary("ab")?.url)
+    }
+
+    @Test
+    fun `live Keep apart preserves both equal-time groups and their primaries`() = runTest {
+        val tastes = FakeTasteRepository()
+        val preferences = SourcePreferences(FakePreferenceStore())
+        val restore = restorer(tastes, RecordingMangaRepository(), preferences)
+        val a = link(11, "/a", "ab", 10)
+        val b = link(12, "/b", "ab", 20)
+        val c = link(13, "/c", "cd", 30)
+        val d = link(14, "/d", "cd", 40)
+        val liveLinks = listOf(a, b, c, d)
+        val livePrimaries = listOf(
+            BackupCrossSourceGroupPrimary(a.groupId, a.source, a.url, 31),
+            BackupCrossSourceGroupPrimary(d.groupId, d.source, d.url, 41),
+        )
+        assertEquals(emptyList<String>(), restoreGroups(restore, liveLinks, livePrimaries))
+        preferences.sameNameGroupsKeptApart().set(setOf(SameNameGroupPlanner.setKey(listOf(c.groupId, a.groupId))))
+        val savedLinks = tastes.getAllCrossSourceMangaLinks()
+        val savedPrimaries = tastes.getAllCrossSourceGroupPrimaries()
+        val overlap = liveLinks + b.copy(groupId = c.groupId)
+        val incomingPrimaries = livePrimaries.map { it.copy(updatedAt = it.updatedAt + 20) }
+
+        assertEquals(1, restoreGroups(restore, overlap, incomingPrimaries).size)
+        assertEquals(savedLinks, tastes.getAllCrossSourceMangaLinks())
+        assertEquals(savedPrimaries, tastes.getAllCrossSourceGroupPrimaries())
+
+        val third = link(15, "/other", "third", 50)
+        assertEquals(1, restoreGroups(restore, overlap + d.copy(groupId = third.groupId) + third, incomingPrimaries).size)
+        assertEquals(savedLinks, tastes.getAllCrossSourceMangaLinks())
+        assertEquals(savedPrimaries, tastes.getAllCrossSourceGroupPrimaries())
+
+        // An ID with the same prefix is a different group. With that unrelated protection the
+        // identical snapshot is actionable, so neither timestamps nor another veto hid the merge.
+        preferences.sameNameGroupsKeptApart().set(setOf(SameNameGroupPlanner.setKey(listOf(a.groupId, "cd-other"))))
+        assertEquals(emptyList<String>(), restoreGroups(restore, overlap, incomingPrimaries))
+        assertEquals(setOf(a.groupId), tastes.getAllCrossSourceMangaLinks().map { it.groupId }.toSet())
+        assertEquals(a.groupId, tastes.getAllCrossSourceGroupPrimaries().single().groupId)
+    }
+
+    @Test
+    fun `matching titles and URL text with distinct source identities do not join unrelated groups`() = runTest {
+        val tastes = FakeTasteRepository()
+        val restore = restorer(tastes, RecordingMangaRepository())
+        val incoming = listOf(
+            link(11, "/same", "ab", 10),
+            link(12, "/b", "ab", 20),
+            link(13, "/same", "cd", 30),
+            link(14, "/d", "cd", 40),
+        )
+        assertEquals(emptyList<String>(), restoreGroups(restore, incoming.reversed()))
+        val groups = tastes.getAllCrossSourceMangaLinks().groupBy { it.groupId }
+        assertEquals(
+            mapOf("ab" to setOf(11L, 12L), "cd" to setOf(13L, 14L)),
+            groups.mapValues { (_, rows) -> rows.mapTo(mutableSetOf()) { it.source } },
+        )
+    }
+
+    @Test
+    fun `older bridge rows cannot reconnect a newer live move`() = runTest {
+        val tastes = FakeTasteRepository()
+        val restore = restorer(tastes, RecordingMangaRepository())
+        val a = link(11, "/a", "ab", 10)
+        val b = link(12, "/b", "ab", 20)
+        val c = link(13, "/c", "bc", 30)
+        val moved = b.copy(groupId = "live", updatedAt = 100)
+        val primary = BackupCrossSourceGroupPrimary(moved.groupId, moved.source, moved.url, 101)
+        assertEquals(emptyList<String>(), restoreGroups(restore, listOf(moved), listOf(primary)))
+        val originalLinks = tastes.getAllCrossSourceMangaLinks()
+        val originalPrimaries = tastes.getAllCrossSourceGroupPrimaries()
+        assertEquals(1, restoreGroups(restore, listOf(a, b, b.copy(groupId = c.groupId), c)).size)
+        assertEquals(originalLinks, tastes.getAllCrossSourceMangaLinks())
+        assertEquals(originalPrimaries, tastes.getAllCrossSourceGroupPrimaries())
+    }
+
+    @Test
+    fun `saved or incoming rejection and newer separation block an overlap`() = runTest {
+        val a = link(11, "/a", "ab", 10)
+        val b = link(12, "/b", "ab", 20)
+        val c = link(13, "/c", "bc", 30)
+        val incoming = listOf(a, b, b.copy(groupId = c.groupId), c)
+        val rejected = BackupCrossSourceIdentityDecision(
+            leftSource = a.source, leftUrl = a.url,
+            rightSource = c.source, rightUrl = c.url,
+            decision = "USER_REJECTED", decisionVersion = 1, evidenceVersion = 1,
+            reasonCodes = listOf("USER_REJECTION"), reviewState = "CURRENT",
+            createdAt = 15, updatedAt = 50,
+        )
+        val separated = rejected.copy(
+            decision = "USER_CONFIRMED",
+            reasonCodes = listOf("USER_CONFIRMATION"),
+            deletedAt = 50,
+        )
+        for ((local, incomingDecision) in listOf(rejected to null, null to rejected, null to separated)) {
+            val tastes = FakeTasteRepository()
+            val restore = restorer(tastes, RecordingMangaRepository())
+            if (local != null) assertEquals(emptyList<String>(), restore.restoreCrossSourceIdentityDecisions(listOf(local)))
+            assertEquals(1, restoreGroups(restore, incoming, decisions = listOfNotNull(incomingDecision)).size)
+            assertTrue(tastes.getAllCrossSourceMangaLinks().isEmpty())
+            assertEquals(1, tastes.getAllCrossSourceIdentityDecisions().size)
+        }
+    }
+
+    @Test
+    fun `recent local ungroup without an identity decision blocks an older overlapping import`() = runTest {
+        val tastes = FakeTasteRepository()
+        val restore = restorer(tastes, RecordingMangaRepository())
+        val a = link(201, "/journal-a", "ab", 10)
+        val b = link(202, "/journal-b", "ab", 20)
+        val c = link(203, "/journal-c", "bc", 30)
+        val key = RatedLinkKey(b.source, b.url)
+        val id = GroupJournalEntry.newId()
+        GroupUndoJournal.record(
+            GroupJournalEntry(
+                id = id,
+                timestamp = 100,
+                actionType = GroupJournalActionType.REMOVE_FROM_GROUP,
+                touchedKeys = setOf(key),
+                previousLinks = mapOf(key to GroupLinkSnapshot(b.source, b.url, b.groupId, b.title, 10, b.updatedAt)),
+                expectedPostLinks = mapOf(key to null),
+                touchedGroupIds = emptySet(),
+                previousPrimaries = emptyMap(),
+                expectedPostPrimaries = emptyMap(),
+            ),
+        )
+        try {
+            assertEquals(1, restoreGroups(restore, listOf(a, b, b.copy(groupId = c.groupId), c)).size)
+            assertTrue(tastes.getAllCrossSourceMangaLinks().isEmpty())
+            assertTrue(tastes.getAllCrossSourceIdentityDecisions().isEmpty())
+        } finally {
+            GroupUndoJournal.removeById(id)
+        }
     }
 
     // --- precedence: an existing, newer local rating must not be overwritten by an older backup ---

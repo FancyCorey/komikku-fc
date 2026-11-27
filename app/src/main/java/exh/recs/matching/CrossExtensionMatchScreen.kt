@@ -1,10 +1,12 @@
 package exh.recs.matching
 
 // KMK -->
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -22,6 +25,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -33,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastFilter
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -45,12 +50,22 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.formattedMessage
+import exh.recs.links.GroupAddedNotice
+import exh.recs.links.GroupJoinResult
+import exh.recs.links.GroupUndoNotice
+import exh.recs.links.LinkGroup
+import exh.recs.links.LinkGroupDestinationList
+import exh.recs.links.LinkGroupManagementScreenModel
+import exh.recs.links.LinkGroupMutationResult
+import exh.recs.links.LinkGroupSharing
+import exh.recs.links.toGroupUndoNotice
 import exh.recs.settings.RecommendationDiagnosticsSettingsScreen
 import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.model.MangaRating
+import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
@@ -94,10 +109,22 @@ class CrossExtensionMatchScreen(
         val screenModel = rememberScreenModel { CrossExtensionMatchScreenModel(originMangaId, mode) }
         val state by screenModel.state.collectAsState()
         val rating = (mode as? CrossExtensionMatchMode.Rating)?.rating
+        var manualGroupTargets by remember { mutableStateOf<List<Manga>?>(null) }
+        manualGroupTargets?.let { targets ->
+            val manager = rememberScreenModel(tag = "match_manual_grouping") { LinkGroupManagementScreenModel() }
+            ManualMatchGroupingDialog(
+                manager = manager,
+                targets = targets,
+                sourceName = screenModel::manualGroupingSourceName,
+                onGroupingChanged = screenModel::manualGroupingChanged,
+                onDismiss = { manualGroupTargets = null },
+            )
+        }
 
         val screenTitle = when (mode) {
             // KMK --> v0.7.0: Favorite title
             CrossExtensionMatchMode.Favorite -> stringResource(KMR.strings.rec_match_title_favorite)
+            CrossExtensionMatchMode.Group -> stringResource(KMR.strings.rec_match_title_group)
             is CrossExtensionMatchMode.LocalTracking -> stringResource(KMR.strings.local_tracking_other_versions)
             // KMK <--
             is CrossExtensionMatchMode.Rating -> when (rating) {
@@ -118,6 +145,7 @@ class CrossExtensionMatchScreen(
             mode is CrossExtensionMatchMode.LocalTracking -> pluralStringResource(KMR.plurals.local_tracking_apply_other_versions, count = state.selectedKeys.size, state.selectedKeys.size)
             // KMK <--
             state.isApplying -> stringResource(KMR.strings.rec_match_applying)
+            mode == CrossExtensionMatchMode.Group -> stringResource(KMR.strings.rec_match_apply_group)
             else -> when (rating) {
                 MangaRating.LOVE -> pluralStringResource(KMR.plurals.rec_match_apply_love, count = state.selectedKeys.size, state.selectedKeys.size)
                 MangaRating.LIKE -> pluralStringResource(KMR.plurals.rec_match_apply_like, count = state.selectedKeys.size, state.selectedKeys.size)
@@ -208,6 +236,7 @@ class CrossExtensionMatchScreen(
                                 when (message) {
                                     MatchGroupFeedback.MERGE_REQUIRED -> KMR.strings.rec_match_merge_required
                                     MatchGroupFeedback.REVIEW_REQUIRED -> KMR.strings.rec_match_legacy_review
+                                    MatchGroupFeedback.KEPT_APART -> KMR.strings.rec_match_group_kept_apart
                                     MatchGroupFeedback.REJECTED -> KMR.strings.rec_match_group_conflict
                                     MatchGroupFeedback.STALE -> KMR.strings.rec_match_group_changed
                                     MatchGroupFeedback.PARTIAL -> KMR.strings.rec_match_group_partial
@@ -217,6 +246,14 @@ class CrossExtensionMatchScreen(
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(bottom = MaterialTheme.padding.small),
                         )
+                        if (message == MatchGroupFeedback.PARTIAL) {
+                            TextButton(
+                                onClick = { screenModel.retrySharing { navigator.pop() } },
+                                enabled = !state.isApplying,
+                            ) {
+                                Text(stringResource(MR.strings.action_retry))
+                            }
+                        }
                         if (message == MatchGroupFeedback.REVIEW_REQUIRED || message == MatchGroupFeedback.MERGE_REQUIRED) {
                             androidx.compose.material3.TextButton(onClick = { navigator.push(exh.recs.links.LinkGroupManagementScreen()) }) {
                                 Text(stringResource(KMR.strings.link_group_management_title))
@@ -242,9 +279,29 @@ class CrossExtensionMatchScreen(
                             modifier = Modifier.padding(bottom = MaterialTheme.padding.small),
                         )
                     }
+                    if (state.originLoaded && (mode is CrossExtensionMatchMode.LocalTracking || mode == CrossExtensionMatchMode.Group)) {
+                        TextButton(
+                            onClick = {
+                                manualGroupTargets = screenModel.manualGroupingTargets().takeIf { it.isNotEmpty() }
+                            },
+                            enabled = !state.isApplying,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(KMR.strings.link_group_management_title))
+                        }
+                    }
+                    if (mode == CrossExtensionMatchMode.Group && state.selectedKeys.isNotEmpty() &&
+                        state.groupFeedback != MatchGroupFeedback.PARTIAL
+                    ) {
+                        Text(
+                            text = stringResource(KMR.strings.rec_match_apply_group_explanation),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     Button(
                         onClick = { screenModel.applyRating { navigator.pop() } },
-                        enabled = !state.isApplying && state.selectedKeys.isNotEmpty(),
+                        enabled = !state.isApplying &&
+                            state.selectedKeys.isNotEmpty() && state.groupFeedback != MatchGroupFeedback.PARTIAL,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(confirmLabel)
@@ -257,7 +314,11 @@ class CrossExtensionMatchScreen(
                     modifier = Modifier.fillMaxSize().padding(contentPadding),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator()
+                    if (state.originLoaded) {
+                        Text(stringResource(KMR.strings.rec_settings_summary_source_priority_none))
+                    } else {
+                        CircularProgressIndicator()
+                    }
                 }
             } else {
                 Column(modifier = Modifier.padding(contentPadding)) {
@@ -294,12 +355,12 @@ class CrossExtensionMatchScreen(
                     }
                     LazyColumn {
                         // KMK v0.8.25: groups you already have for this title, before the sources' results
-                        if (state.existingGroups.isNotEmpty() || state.joinedGroupLabel != null) {
+                        if (!state.manualOriginGrouped && (state.existingGroups.isNotEmpty() || state.joinedGroupLabel != null)) {
                             item(key = "existing_groups") {
                                 ExistingGroupsSection(
                                     groups = state.existingGroups,
                                     joinedLabel = state.joinedGroupLabel,
-                                    enabled = !state.isApplying,
+                                    enabled = !state.isApplying && state.groupFeedback != MatchGroupFeedback.PARTIAL,
                                     onJoin = screenModel::joinExistingGroup,
                                 )
                             }
@@ -359,6 +420,193 @@ class CrossExtensionMatchScreen(
     }
 }
 // KMK <--
+
+@Composable
+private fun ManualMatchGroupingDialog(
+    manager: LinkGroupManagementScreenModel,
+    targets: List<Manga>,
+    sourceName: (Manga) -> String,
+    onGroupingChanged: (Manga, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state by manager.state.collectAsState()
+    var title by remember(targets) { mutableStateOf(targets.singleOrNull()) }
+    var destination by remember(title) { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<ManualMatchGroupError?>(null) }
+    var saved by remember { mutableStateOf<ManualMatchGroupEdit?>(null) }
+    val loaded = state as? LinkGroupManagementScreenModel.State.Success
+    val owner = title
+    val currentGroup = remember(loaded, owner) {
+        loaded?.allGroups?.firstOrNull { group ->
+            owner != null && group.links.any { it.source == owner.source && it.url == owner.url }
+        }
+    }
+    val available = remember(loaded, currentGroup) {
+        loaded?.allGroups.orEmpty().filter { it.groupId != currentGroup?.groupId }
+    }
+    val chosen = available.firstOrNull { it.groupId == destination }
+    val edit = saved
+    val move = currentGroup != null
+    val evaluation = rememberEvaluationModeEnabled()
+
+    fun targetLabel(target: Manga): String {
+        val label = if (evaluation) EvaluationModeFormatter.sourceLabel(target.source) else sourceName(target)
+        return listOf(target.title, label).filter { it.isNotBlank() }.joinToString(" · ")
+    }
+
+    fun handle(result: LinkGroupMutationResult, target: Manga, group: LinkGroup) {
+        busy = false
+        val undoId = result.undoEntryId
+        val setup = result.memberSetup
+        if (result.succeeded && undoId != null && setup != null) {
+            saved = ManualMatchGroupEdit(
+                target = target,
+                wasGrouped = move,
+                groupLabel = group.primaryTitle,
+                undoId = undoId,
+                setup = setup,
+                sharingIncomplete = result.sharing == LinkGroupSharing.INCOMPLETE && !result.stale,
+                membershipChanged = result.stale,
+            )
+            onGroupingChanged(target, true)
+        } else {
+            error = when {
+                result.stale -> {
+                    destination = null
+                    ManualMatchGroupError.STALE
+                }
+                result.conflicts.isNotEmpty() -> ManualMatchGroupError.DENIED
+                else -> ManualMatchGroupError.FAILED
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(stringResource(KMR.strings.link_group_management_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                when {
+                    edit != null -> GroupAddedNotice(
+                        groupLabel = edit.groupLabel,
+                        undoResult = edit.undoNotice,
+                        enabled = !busy,
+                        onUndo = {
+                            if (!busy) {
+                                busy = true
+                                manager.undo(edit.undoId) { outcome ->
+                                    val notice = outcome.result.toGroupUndoNotice(edit.undoNotice == GroupUndoNotice.PENDING)
+                                    saved = edit.copy(undoNotice = notice, sharingIncomplete = false)
+                                    error = null
+                                    if (notice.membershipRestored) onGroupingChanged(edit.target, edit.wasGrouped)
+                                    busy = false
+                                }
+                            }
+                        },
+                        setupIncomplete = edit.sharingIncomplete,
+                        membershipChanged = edit.membershipChanged,
+                        onRetrySetup = {
+                            if (!busy) {
+                                busy = true
+                                manager.retryMemberSetup(edit.setup) { result ->
+                                    saved = edit.copy(
+                                        sharingIncomplete = !result.stale && (!result.succeeded || result.sharing == LinkGroupSharing.INCOMPLETE),
+                                        membershipChanged = result.stale,
+                                    )
+                                    busy = false
+                                }
+                            }
+                        },
+                    )
+                    loaded == null && state is LinkGroupManagementScreenModel.State.Error -> {
+                        Text(stringResource(KMR.strings.link_group_management_error))
+                        TextButton(onClick = manager::reload) { Text(stringResource(MR.strings.action_retry)) }
+                    }
+                    loaded == null -> CircularProgressIndicator()
+                    owner == null -> {
+                        LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                            items(targets, key = { "${it.source}:${it.url}" }) { target ->
+                                TextButton(onClick = { title = target }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(targetLabel(target))
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        Text(targetLabel(owner))
+                        if (available.isEmpty()) {
+                            Text(
+                                stringResource(
+                                    if (move) KMR.strings.link_group_management_no_other_destinations else KMR.strings.link_group_management_empty,
+                                ),
+                            )
+                        } else {
+                            LinkGroupDestinationList(
+                                destinations = available,
+                                chosen = destination,
+                                editionLabel = { member ->
+                                    if (evaluation) EvaluationModeFormatter.sourceLabel(member.link.source) else member.sourceName
+                                },
+                            ) { if (!busy) destination = it }
+                        }
+                    }
+                }
+                error?.let {
+                    Text(
+                        stringResource(
+                            when (it) {
+                                ManualMatchGroupError.DENIED -> KMR.strings.rec_match_group_conflict
+                                ManualMatchGroupError.STALE -> KMR.strings.rec_match_group_changed
+                                ManualMatchGroupError.FAILED -> KMR.strings.link_group_management_operation_failed
+                            },
+                        ),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            if (edit == null && owner != null) {
+                TextButton(
+                    enabled = !busy && chosen != null,
+                    onClick = {
+                        val group = chosen ?: return@TextButton
+                        if (busy) return@TextButton
+                        busy = true
+                        error = null
+                        manager.placeManualMember(owner, currentGroup, group) { handle(it, owner, group) }
+                    },
+                ) {
+                    Text(
+                        stringResource(
+                            if (move) KMR.strings.link_group_management_move_member else KMR.strings.group_picker_add,
+                        ),
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(stringResource(if (edit != null) MR.strings.action_close else MR.strings.action_cancel))
+            }
+        },
+    )
+}
+
+private enum class ManualMatchGroupError { DENIED, STALE, FAILED }
+
+private data class ManualMatchGroupEdit(
+    val target: Manga,
+    val wasGrouped: Boolean,
+    val groupLabel: String,
+    val undoId: String,
+    val setup: GroupJoinResult.Saved,
+    val sharingIncomplete: Boolean,
+    val membershipChanged: Boolean,
+    val undoNotice: GroupUndoNotice? = null,
+)
 
 // KMK v0.8.25 -->
 @Composable

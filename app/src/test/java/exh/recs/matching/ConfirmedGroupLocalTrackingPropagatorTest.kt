@@ -134,6 +134,20 @@ class ConfirmedGroupLocalTrackingPropagatorTest {
     }
 
     @Test
+    fun `matcher sharing preserves independently tracked works`() = runTest {
+        val origin = manga(1, "/origin")
+        val target = manga(2, "/target")
+        coEvery { repository.getWorkIdBySourceUrl(1, "/origin") } returns "work-1"
+        coEvery { repository.getWorkIdBySourceUrl(2, "/target") } returns "work-2"
+
+        assertFalse(
+            propagator.propagateIfAnyTracked(listOf(origin, target), enabled = true, consolidateExistingWorks = false) {},
+        )
+        coVerify(exactly = 0) { repository.consolidateWork(any(), any()) }
+        coVerify(exactly = 0) { repository.upsertSource(any()) }
+    }
+
+    @Test
     fun `target order does not change oldest canonical identity`() = runTest {
         val origin = manga(1, "/origin")
         val target = manga(2, "/target")

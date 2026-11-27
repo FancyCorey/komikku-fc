@@ -4,6 +4,8 @@ import android.content.Context
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.backup.create.creators.PreferenceBackupCreator
 import eu.kanade.tachiyomi.data.backup.models.Backup
+import eu.kanade.tachiyomi.data.backup.models.BackupCrossSourceGroupPrimary
+import eu.kanade.tachiyomi.data.backup.models.BackupCrossSourceMangaLink
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWork
 import eu.kanade.tachiyomi.data.backup.models.BackupMangaTaste
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
@@ -111,6 +113,79 @@ class SyncConsentTransferTest {
         assertTrue(restore.backupSeenMangaKeys.isEmpty())
         assertTrue(restore.backupPreferences.none { it.key == "saved_focus_modes" || it.key == "seen_recommendation_manga_keys" })
         assertTrue(SyncBackupPolicy.tasteChanged(local, restore))
+    }
+
+    @Test
+    fun `an overlap inside either snapshot survives the transfer and reaches the restore payload`() = runTest {
+        val preferences = SyncPreferences(FakePreferenceStore()).apply { tasteProfileSyncEnabled().set(true) }
+        val a = BackupCrossSourceMangaLink(11, "/a", "ab", updatedAt = 10)
+        val b = BackupCrossSourceMangaLink(12, "/b", "ab", updatedAt = 20)
+        val c = BackupCrossSourceMangaLink(13, "/c", "bc", updatedAt = 40)
+        val overlapping = Backup(
+            backupManga = emptyList(),
+            backupCrossSourceMangaLinks = listOf(a, b, b.copy(groupId = "bc", updatedAt = 30), c),
+            backupCrossSourceGroupPrimaries = listOf(BackupCrossSourceGroupPrimary("bc", c.source, c.url, 45)),
+        )
+        val unrelated = BackupCrossSourceMangaLink(14, "/d", "unrelated", updatedAt = 50)
+        val other = Backup(backupManga = emptyList(), backupCrossSourceMangaLinks = listOf(unrelated))
+        val expected = (overlapping.backupCrossSourceMangaLinks + unrelated).toSet()
+        for ((local, remote) in listOf(overlapping to other, other to overlapping)) {
+            val decodedRemote = SyncBackupPolicy.decodeRemote(ProtoBuf, encode(remote))
+            val result = service(preferences).transfer(
+                SyncData("device", local),
+                tasteProfile = true,
+                SyncRemoteSnapshot(decodedRemote, mergeOrdinary = false, revision = "revision"),
+            ) { upload, _ ->
+                val snapshot = SyncBackupPolicy.decodeRemote(ProtoBuf, encode(checkNotNull(upload.backup)))
+                assertEquals(expected, snapshot.backupCrossSourceMangaLinks.toSet())
+                assertEquals(expected.size, snapshot.backupCrossSourceMangaLinks.size)
+            }
+            val restore = SyncBackupPolicy.forRestore(result.backup, tasteProfile = true, restoreOrdinary = false)
+            assertEquals(expected, restore.backupCrossSourceMangaLinks.toSet())
+            assertEquals(expected.size, restore.backupCrossSourceMangaLinks.size)
+            assertEquals(overlapping.backupCrossSourceGroupPrimaries, restore.backupCrossSourceGroupPrimaries)
+        }
+    }
+
+    @Test
+    fun `newer local move wins and a cross-snapshot move alone cannot supply an overlap`() = runTest {
+        val preferences = SyncPreferences(FakePreferenceStore()).apply { tasteProfileSyncEnabled().set(true) }
+        val a = BackupCrossSourceMangaLink(11, "/a", "ab", updatedAt = 10)
+        val oldB = BackupCrossSourceMangaLink(12, "/b", "ab", updatedAt = 20)
+        val bInBc = oldB.copy(groupId = "bc", updatedAt = 30)
+        val c = BackupCrossSourceMangaLink(13, "/c", "bc", updatedAt = 40)
+        val liveB = oldB.copy(groupId = "local-move", updatedAt = 100)
+        val local = Backup(
+            backupManga = emptyList(),
+            backupCrossSourceMangaLinks = listOf(liveB),
+            backupCrossSourceGroupPrimaries = listOf(BackupCrossSourceGroupPrimary("local-move", liveB.source, liveB.url, 101)),
+        )
+
+        for (remoteRows in listOf(listOf(a, oldB, c), listOf(a, bInBc, oldB, c))) {
+            val remote = Backup(backupManga = emptyList(), backupCrossSourceMangaLinks = remoteRows)
+            val result = service(preferences).transfer(
+                SyncData("device", local),
+                tasteProfile = true,
+                SyncRemoteSnapshot(remote, mergeOrdinary = true, revision = null),
+            ) { _, _ -> }
+            val restore = SyncBackupPolicy.forRestore(result.backup, tasteProfile = true, restoreOrdinary = false)
+            assertEquals(setOf(liveB, a, c), restore.backupCrossSourceMangaLinks.toSet())
+            assertEquals(3, restore.backupCrossSourceMangaLinks.size)
+            assertEquals(local.backupCrossSourceGroupPrimaries, restore.backupCrossSourceGroupPrimaries)
+        }
+
+        // The right snapshot's newest membership is first in its payload, so last-row precedence
+        // would incorrectly keep the local move and lose the two original affiliations.
+        val remoteRows = listOf(a, bInBc.copy(updatedAt = 120), oldB, c)
+        val newerRemote = Backup(backupManga = emptyList(), backupCrossSourceMangaLinks = remoteRows)
+        val result = service(preferences).transfer(
+            SyncData("device", local),
+            tasteProfile = true,
+            SyncRemoteSnapshot(newerRemote, mergeOrdinary = false, revision = null),
+        ) { _, _ -> }
+        val restore = SyncBackupPolicy.forRestore(result.backup, tasteProfile = true, restoreOrdinary = false)
+        assertEquals(remoteRows.toSet(), restore.backupCrossSourceMangaLinks.toSet())
+        assertEquals(4, restore.backupCrossSourceMangaLinks.size)
     }
 
     @Test

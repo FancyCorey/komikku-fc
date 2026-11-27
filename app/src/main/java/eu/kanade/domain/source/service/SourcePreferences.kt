@@ -486,7 +486,11 @@ class SourcePreferences(
     )
 
     // KMK v0.9.0: sets in Groups with the same name the user chose to keep apart, each as its sorted group IDs joined by ","
-    fun sameNameGroupsKeptApart() = preferenceStore.getStringSet("same_name_groups_kept_apart", emptySet())
+    fun sameNameGroupsKeptApart() = preferenceStore.getStringSet(SAME_NAME_GROUPS_KEPT_APART_PREF_KEY, emptySet())
+
+    fun automaticExactNameGroupJoinEnabled() = preferenceStore.getBoolean("automatic_exact_name_group_join_enabled", true)
+
+    fun automaticExactNameGroupJoinExclusions() = preferenceStore.getStringSet("automatic_exact_name_group_join_exclusions", emptySet())
 
     /** Whether local tracking should infer its initial status from reading facts. Defaults on. */
     fun automaticLocalTrackingStatusInferenceEnabled() = preferenceStore.getBoolean(
@@ -515,6 +519,7 @@ class SourcePreferences(
     // KMK <--
 
     companion object {
+        const val SAME_NAME_GROUPS_KEPT_APART_PREF_KEY = "same_name_groups_kept_apart"
         const val PINNED_SOURCES_PREF_KEY = "pinned_catalogues"
         private const val LEGACY_PRESELECT_KEY = "same_manga_match_preselect_results"
         private const val PRESELECTION_MODE_KEY = "same_manga_match_preselection_mode"

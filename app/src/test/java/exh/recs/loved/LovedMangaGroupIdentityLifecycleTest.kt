@@ -305,7 +305,7 @@ class LovedMangaGroupIdentityLifecycleTest {
             val source = secondArg<Long>()
             Manga.create().copy(id = source, source = source, url = firstArg())
         }
-        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("initial sharing failed")
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any(), any()) } throws IllegalStateException("initial sharing failed")
         val synchronizer = ConfirmedGroupJoinSynchronizer(
             getCrossSourceMangaLinks = links,
             getManga = getManga,
@@ -346,14 +346,14 @@ class LovedMangaGroupIdentityLifecycleTest {
         }
         advanceUntilIdle()
         assertEquals(LovedMangaScreenModel.MergeResult.Failed, mergeResult)
-        coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+        coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any(), any()) }
         coVerify(exactly = 2) { rating.applyGroupRatingToJoinedMember(any(), any()) }
     }
 
     @Test
     fun `a real move away and back supersedes a partial merge retry`() = runTest {
         val tracking = mockk<ConfirmedGroupLocalTrackingPropagator>()
-        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("initial sharing failed")
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any(), any()) } throws IllegalStateException("initial sharing failed")
         val rated = model(mergeSharingSynchronizer(tracking))
         select(rated)
         var result: LovedMangaScreenModel.MergeResult? = null
@@ -394,17 +394,17 @@ class LovedMangaGroupIdentityLifecycleTest {
         assertTrue(GroupUndoJournal.isSuperseded(entryId))
         assertFalse(controller.hasRejectedPair(originalMembers))
 
-        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } returns true
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any(), any()) } returns true
         rated.retryGroupSharing(partial.groupId, entryId) { result = it }
         advanceUntilIdle()
         assertEquals(LovedMangaScreenModel.MergeResult.Failed, result)
-        coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+        coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any(), any()) }
     }
 
     @Test
     fun `metadata-only edits do not block a partial merge retry`() = runTest {
         val tracking = mockk<ConfirmedGroupLocalTrackingPropagator>()
-        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } throws IllegalStateException("initial sharing failed")
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any(), any()) } throws IllegalStateException("initial sharing failed")
         val rated = model(mergeSharingSynchronizer(tracking))
         select(rated)
         var result: LovedMangaScreenModel.MergeResult? = null
@@ -417,12 +417,12 @@ class LovedMangaGroupIdentityLifecycleTest {
         val edited = original.copy(title = "Updated title", updatedAt = original.updatedAt + 1)
         UpsertCrossSourceMangaLinks(repository).await(listOf(edited))
         assertFalse(GroupUndoJournal.isSuperseded(entryId))
-        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } returns true
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any(), any()) } returns true
         rated.retryGroupSharing(partial.groupId, entryId) { result = it }
         advanceUntilIdle()
         assertEquals(LovedMangaScreenModel.MergeResult.Success(entryId), result)
         assertEquals(edited, links.awaitBySourceUrl(1L, "/a"))
-        coVerify(exactly = 2) { tracking.propagateIfAnyTracked(any(), any(), any()) }
+        coVerify(exactly = 2) { tracking.propagateIfAnyTracked(any(), any(), any(), any()) }
     }
 
     private fun mergeSharingSynchronizer(tracking: ConfirmedGroupLocalTrackingPropagator): ConfirmedGroupJoinSynchronizer {

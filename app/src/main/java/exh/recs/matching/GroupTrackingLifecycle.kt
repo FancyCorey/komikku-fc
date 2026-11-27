@@ -36,6 +36,7 @@ class GroupTrackingLifecycle(
         entryId: String,
         service: GroupUndoService,
         confirmations: GroupJoinConfirmations,
+        suppressAutomaticJoin: (Set<Pair<Long, String>>) -> Unit = {},
     ): GroupUndoOutcome = undoMutex.withLock {
         val entry = GroupUndoJournal.snapshot().find { it.id == entryId }
             ?: return@withLock GroupUndoOutcome(GroupUndoResult.FAILED)
@@ -52,7 +53,12 @@ class GroupTrackingLifecycle(
                         return@withMembershipLock GroupUndoOutcome(GroupUndoResult.CONFLICT, entry.actionType)
                     }
                     val next = recoveryFor(entry)
-                    val outcome = service.restore(entryId, next, separate = ::separate)
+                    val outcome = service.restore(entryId, next) { detached ->
+                        val ungrouped = detached.filterTo(mutableSetOf()) { (source, url) -> entry.previousLinks[RatedLinkKey(source, url)] == null }
+                        // Remember the explicit choice before the database write under the same membership lock.
+                        if (ungrouped.isNotEmpty()) suppressAutomaticJoin(ungrouped)
+                        separate(detached)
+                    }
                     if (outcome.result != GroupUndoResult.RESTORED) return@withMembershipLock outcome
                     recovery = next
                     membershipRestored = true

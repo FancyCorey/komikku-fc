@@ -1,0 +1,134 @@
+package exh.recs.links
+
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.util.lang.Hash
+import exh.recs.matching.GroupTrackingMembershipCoordinator
+import exh.util.GroupUndoResult
+import kotlinx.coroutines.CancellationException
+import logcat.LogPriority
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.system.logcat
+import tachiyomi.data.DatabaseHandler
+import tachiyomi.domain.manga.interactor.GetCustomMangaInfo
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
+import tachiyomi.i18n.kmk.KMR
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.util.Locale
+
+// Ordinary ASCII whitespace only. Punctuation, diacritics and other characters remain significant.
+private val ordinaryWhitespace = Regex("[ \\t\\n\\r\\f]+")
+internal fun exactGroupTitleKey(title: String): String =
+    ordinaryWhitespace.replace(title, " ").trim(' ').lowercase(Locale.ROOT)
+
+internal fun uniqueExactGroup(title: String, groupTitles: List<Pair<String, String>>): Pair<String, String>? {
+    val key = exactGroupTitleKey(title)
+    if (key.isEmpty()) return null
+    return groupTitles.asSequence()
+        .filter { (_, groupTitle) -> exactGroupTitleKey(groupTitle) == key }
+        .distinctBy { (groupId, _) -> groupId }
+        .singleOrNull()
+}
+
+private fun autoJoinKey(source: Long, url: String) = Hash.sha256("$source:$url")
+
+/** Read and write these local choices under the membership coordinator. */
+internal fun SourcePreferences.suppressAutomaticExactNameJoin(keys: Collection<Pair<Long, String>>) {
+    val preference = automaticExactNameGroupJoinExclusions()
+    val current = preference.get()
+    val updated = current + keys.map { (source, url) -> autoJoinKey(source, url) }
+    if (updated != current) preference.set(updated)
+}
+
+internal class AutomaticExactNameGroupJoin(
+    private val preferences: SourcePreferences = Injekt.get(),
+    private val getManga: GetManga = Injekt.get(),
+    private val links: GetCrossSourceMangaLinks = Injekt.get(),
+    private val tracker: LocalTrackerRepository = Injekt.get(),
+    private val join: GroupJoinAction = GroupJoinAction(),
+    private val groupTitles: suspend () -> List<Pair<String, String>> = {
+        val customTitles = Injekt.get<GetCustomMangaInfo>()
+        Injekt.get<DatabaseHandler>().await {
+            manga_cross_source_group_primaryQueries.getLocalGroupTitles { groupId, mangaId, originalTitle ->
+                groupId to (customTitles.get(mangaId)?.title ?: originalTitle)
+            }.executeAsList()
+        }
+    },
+) {
+    data class Joined(val title: String, val entryId: String)
+
+    suspend fun onMangaOpened(mangaId: Long): Joined? {
+        if (!preferences.automaticExactNameGroupJoinEnabled().get()) return null
+        val (saved, title) = GroupTrackingMembershipCoordinator.withMembershipLock {
+            if (!preferences.automaticExactNameGroupJoinEnabled().get()) return@withMembershipLock null
+            val manga = getManga.await(mangaId) ?: return@withMembershipLock null
+            if (!manga.initialized || manga.source <= 0L || manga.url.isBlank()) return@withMembershipLock null
+            if (autoJoinKey(manga.source, manga.url) in preferences.automaticExactNameGroupJoinExclusions().get()) return@withMembershipLock null
+            if (links.awaitBySourceUrl(manga.source, manga.url) != null) return@withMembershipLock null
+            val (groupId, groupTitle) = uniqueExactGroup(manga.title, groupTitles()) ?: return@withMembershipLock null
+            val members = links.awaitByGroupId(groupId)
+            if (members.size < 2 || members.any { it.source <= 0L || it.source == manga.source }) return@withMembershipLock null
+
+            // Existing propagation may attach a group work, but an automatic join must never merge independent local records.
+            val keys = members.map { it.source to it.url } + (manga.source to manga.url)
+            if (!canShareTracking(keys)) return@withMembershipLock null
+            val link = join.saveLocked(manga, groupId, automatic = true) as? GroupJoinResult.Saved ?: return@withMembershipLock null
+            link to groupTitle
+        } ?: return null
+
+        val result = join.resume(saved, loadChapters = false) {
+            // The writer and sharing use separate lock acquisitions. Check again before allowing a tracking write.
+            canShareTracking(saved.members.map { it.source to it.url })
+        }
+        val current = result is GroupJoinResult.Added ||
+            GroupTrackingMembershipCoordinator.withMembershipLock { join.isCurrentLocked(saved) }
+        return if (current) Joined(title, saved.entryId) else null
+    }
+
+    private suspend fun canShareTracking(keys: List<Pair<Long, String>>): Boolean =
+        keys.mapNotNull { (source, url) -> tracker.getWorkIdBySourceUrl(source, url) }.distinct().size <= 1
+
+    suspend fun undo(entryId: String) = join.undo(entryId) { keys -> preferences.suppressAutomaticExactNameJoin(keys) }
+}
+
+@Composable
+internal fun AutomaticExactNameGroupJoinOnOpen(mangaId: Long, initialized: Boolean, snackbar: SnackbarHostState) {
+    val context = LocalContext.current
+    LaunchedEffect(mangaId, initialized) {
+        if (!initialized) return@LaunchedEffect
+        try {
+            val (action, joined) = withIOContext {
+                val action = AutomaticExactNameGroupJoin()
+                val joined = action.onMangaOpened(mangaId) ?: return@withIOContext null
+                action to joined
+            } ?: return@LaunchedEffect
+            val response = snackbar.showSnackbar(
+                message = context.stringResource(KMR.strings.automatic_exact_name_group_join_added, joined.title),
+                actionLabel = context.stringResource(KMR.strings.automatic_exact_name_group_join_undo),
+                withDismissAction = true,
+            )
+            if (response == SnackbarResult.ActionPerformed) {
+                val message = when (action.undo(joined.entryId).result) {
+                    GroupUndoResult.RESTORED -> null
+                    GroupUndoResult.MEMBERSHIP_RESTORED -> KMR.strings.automatic_exact_name_group_join_undo_pending
+                    GroupUndoResult.RECOVERY_CONFLICT -> KMR.strings.group_undo_recovery_conflict
+                    GroupUndoResult.CONFLICT -> KMR.strings.rated_manga_group_undo_conflict
+                    GroupUndoResult.FAILED -> KMR.strings.rated_manga_group_undo_failed
+                }
+                message?.let { snackbar.showSnackbar(context.stringResource(it)) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            logcat(LogPriority.WARN) { "Automatic exact-title group join did not finish" }
+        }
+    }
+}

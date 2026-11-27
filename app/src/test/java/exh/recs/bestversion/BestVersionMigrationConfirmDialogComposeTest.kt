@@ -49,7 +49,7 @@ class BestVersionMigrationConfirmDialogComposeTest {
 
         compose.onNodeWithText("Already in your library. This version’s chapter list will refresh.")
             .performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Both choices link the versions first. A version in another group moves here. If you share ratings, an unrated version can inherit this group’s rating. There’s no automatic Undo.")
+        compose.onNodeWithText("Both choices link the versions first. If both versions are already in separate confirmed groups, the groups are combined. If you share ratings, an unrated version can inherit this group’s rating. There’s no automatic Undo.")
             .performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Confirm").assertIsNotEnabled().assertIsDisplayed()
         assertEquals(

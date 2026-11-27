@@ -87,6 +87,7 @@ import exh.metadata.metadata.base.TrackerIdMetadata
 import exh.recs.links.GroupJoinResult
 import exh.recs.links.GroupUndoNotice
 import exh.recs.links.PendingGroupTracking
+import exh.recs.links.suppressAutomaticExactNameJoin
 import exh.recs.links.toGroupUndoNotice
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
@@ -610,7 +611,14 @@ data class TrackInfoDialogHomeScreen(
 
         fun trackOnItsOwn() {
             dismissGroupPicker()
-            screenModelScope.launch { beginLocalTracking() }
+            screenModelScope.launch {
+                val manga = getMangaById.await(mangaId) ?: return@launch
+                if (groupJoinAction.value.keepOnItsOwn(manga, sourcePreferences)) {
+                    beginLocalTracking()
+                } else {
+                    withUIContext { application.toast(application.stringResource(MR.strings.unknown_error)) }
+                }
+            }
         }
 
         /** Adds the manga to [choice] and gives it the group's tracking; starts tracking when the group is not tracked yet. */
@@ -725,7 +733,9 @@ data class TrackInfoDialogHomeScreen(
             if (current.showGroupSetupStatusDialog) return
             if (notice.undoResult != null && notice.undoResult != GroupUndoNotice.PENDING) return
             runLocalTrackingAction {
-                val outcome = groupJoinAction.value.undo(notice.entryId)
+                val outcome = groupJoinAction.value.undo(notice.entryId) { keys ->
+                    sourcePreferences.suppressAutomaticExactNameJoin(keys)
+                }
                 val result = outcome.result.toGroupUndoNotice(notice.undoResult == GroupUndoNotice.PENDING)
                 mutableState.update {
                     if (it.groupNotice?.entryId != notice.entryId) {

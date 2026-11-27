@@ -58,6 +58,8 @@ If a manual backup fails after the app has registered its destination, the file 
 
 **In v0.9.0**, restore checks each version by source and URL. An older backup membership cannot move a version out of a newer group. If the timestamps match, your current membership stays. A saved primary version can be restored only if it belongs to that group after the memberships are restored.
 
+If one backup lists the same edition (the same source and URL) in two groups, restore can combine the groups, including any others linked through that edition. A newer move on this device or a saved decision to keep editions apart can prevent that merge. Matching display names alone leave the groups separate.
+
 The preferred version is the copy shown for a linked group. A valid saved choice replaces your current choice only if it is newer, or if you have no choice saved. A tie keeps the current choice. Invalid backup choices can be ignored.
 
 If the preferred version is no longer in the group, the app can show another available member. This does not migrate your manga to another source.

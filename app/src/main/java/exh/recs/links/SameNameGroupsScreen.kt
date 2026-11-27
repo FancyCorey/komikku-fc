@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,8 +43,10 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import exh.recs.links.SameNameGroupPlanner.GroupFacts
 import exh.recs.links.SameNameGroupPlanner.SameNameSet
+import exh.recs.matching.GroupTrackingMembershipCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetMangaTaste
@@ -127,6 +130,7 @@ class SameNameGroupsScreen : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val scope = rememberCoroutineScope()
         val model = rememberScreenModel(tag = "same_name_groups") { LinkGroupManagementScreenModel() }
         val state by model.state.collectAsState()
         // back from a group opened here: it may have changed, so read the groups again
@@ -234,7 +238,13 @@ class SameNameGroupsScreen : Screen() {
                                     if (set.key in selected) selected[set.key] = ticked - groupId + set.kept.groupId
                                 },
                                 onOpen = { groupId -> navigator.push(LinkGroupManagementScreen(focusedGroupId = groupId)) },
-                                onKeepApart = { keptApartPref.set(keptApart + set.key) },
+                                onKeepApart = {
+                                    scope.launch {
+                                        GroupTrackingMembershipCoordinator.withMembershipLock {
+                                            keptApartPref.set(keptApartPref.get() + set.key)
+                                        }
+                                    }
+                                },
                                 onMerge = {
                                     working = true
                                     outcome = null
@@ -283,7 +293,13 @@ class SameNameGroupsScreen : Screen() {
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(set.name, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        TextButton(onClick = { keptApartPref.set(keptApart - set.key) }) {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                GroupTrackingMembershipCoordinator.withMembershipLock {
+                                                    keptApartPref.set(keptApartPref.get() - set.key)
+                                                }
+                                            }
+                                        }) {
                                             Text(stringResource(KMR.strings.same_name_groups_review_again))
                                         }
                                     }

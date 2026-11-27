@@ -516,7 +516,12 @@ private val DIALOG_LIST_MAX_HEIGHT = 360.dp
 
 /** KMK v0.8.25: one destination group per row, with its cover and name; the chosen one is marked and announced as selected. */
 @Composable
-internal fun LinkGroupDestinationList(destinations: List<LinkGroup>, chosen: String?, onChoose: (String) -> Unit) {
+internal fun LinkGroupDestinationList(
+    destinations: List<LinkGroup>,
+    chosen: String?,
+    editionLabel: ((LinkGroupMember) -> String)? = null,
+    onChoose: (String) -> Unit,
+) {
     LazyColumn(Modifier.heightIn(max = DIALOG_LIST_MAX_HEIGHT)) {
         items(destinations, key = { it.groupId }) { group ->
             Row(
@@ -533,6 +538,9 @@ internal fun LinkGroupDestinationList(destinations: List<LinkGroup>, chosen: Str
                 }
                 Column(Modifier.weight(1f).padding(start = MaterialTheme.padding.small)) {
                     Text(group.primaryTitle)
+                    group.primary?.let { editionLabel?.invoke(it) }?.let { label ->
+                        Text(label, style = MaterialTheme.typography.bodySmall)
+                    }
                     Text(
                         pluralStringResource(KMR.plurals.link_group_management_source_count, group.links.size, group.links.size),
                         style = MaterialTheme.typography.bodySmall,

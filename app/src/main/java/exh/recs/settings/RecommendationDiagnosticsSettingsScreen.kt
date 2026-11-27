@@ -42,6 +42,7 @@ import cafe.adriel.voyager.core.model.rememberNavigatorScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.Screen
@@ -66,6 +67,8 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import androidx.compose.ui.res.stringResource as androidStringResource
 import tachiyomi.core.common.i18n.stringResource as contextStringResource
 
@@ -353,6 +356,18 @@ class RecommendationDiagnosticsSettingsScreen(
                                         !state.confirmedTrackedVersionLocalTrackingPropagationEnabled,
                                     )
                                 },
+                            )
+                        }
+                    }
+                    if (section.includes("automatic_exact_name_group_join")) {
+                        item(key = "automatic_exact_name_group_join") {
+                            val preference = remember { Injekt.get<SourcePreferences>().automaticExactNameGroupJoinEnabled() }
+                            val enabled by remember(preference) { preference.changes() }.collectAsState(preference.get())
+                            SameMangaSwitchRow(
+                                title = stringResource(KMR.strings.automatic_exact_name_group_join_title),
+                                summary = stringResource(KMR.strings.automatic_exact_name_group_join_summary),
+                                enabled = enabled,
+                                onToggle = { preference.set(!enabled) },
                             )
                         }
                     }

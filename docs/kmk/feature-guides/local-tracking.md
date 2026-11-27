@@ -73,6 +73,12 @@ After a library update, the app also refreshes the tracker of each linked group 
 
 **In v0.8.25:** when the manga you are on is not in a group yet, **Track other versions** first shows **Already in your groups**: the groups you have with this title or one of its other names, the way Group library automatically matches them. **Add here** adds the manga to that group at once, with the group's rating and progress, and ungrouped versions you pick below can join it. A title you marked **Not the same manga** as one in that group is not added, and the screen says so.
 
+**Join groups by exact title** is on by default in **Recommendation settings > Linked versions**. When you open a manga, it can join one saved group with the same title, ignoring case and extra spaces. A group with a chosen primary uses that title. Other groups use their saved editions’ titles. If two groups match, you choose manually. Use **Undo grouping** to remove the membership. A rating or reading progress already shared can remain. A version you kept separate stays separate.
+
+If you already track a manga on its own, open **Track other versions > Manage linked manga versions**. Choose a saved group and add the manga. If it already belongs to another group, **Move** transfers only the version you choose. You can do this with no search sources enabled.
+
+Under **Group other versions**, confirming selected editions can combine their existing groups. The origin group keeps its primary when it has one. A saved rejection, a Keep apart choice or editions without a confirmed connection can block the merge. **Move** in group management still transfers a single edition.
+
 **In v0.9.0**, if you select versions from different saved groups, **Track other versions** keeps the selection open. Deselect versions from the other group to continue, or open **Manage linked manga versions** and choose **Merge into group** to combine the groups explicitly.
 
 ### Track locally with your groups
@@ -85,7 +91,7 @@ After a library update, the app also refreshes the tracker of each linked group 
 - A group holding a title you marked **Not the same manga** as this one cannot be chosen.
 - **On its own** tracks only this manga. When none of your groups has its name or a close one, Track locally does this straight away without asking; **Track other versions** can still add versions later.
 
-To track several manga at once, select them in For You, the library or a rated list and choose **More > Track locally**. Each row shows the group the manga will join, or **On its own**; its menu changes that or skips the manga. A row with several groups of the same name asks you to choose one. **Track all** adds and tracks every row that is ready, and each row then says what happened. If you choose tracking statuses manually, cancelling a status prompt stops the remaining batch. Earlier rows keep their changes.
+To track several manga at once, select them in For You, the library or a rated list and choose **More > Track locally**. When a row says **On its own**, tap **Track other versions** on that row to find a match before tracking. You can also use it after tracking the manga on its own. Returning brings you back to the same batch with the other rows as you left them. Each row shows the group the manga will join, or **On its own**; its menu changes that or skips the manga. A row with several groups of the same name asks you to choose one. **Track all** adds and tracks every row that is ready, and each row then says what happened. If you choose tracking statuses manually, cancelling a status prompt stops the remaining batch. Earlier rows keep their changes.
 
 If tracking setup stops after a manga joins a group, the membership is already saved. For one manga, choose **Retry setup** in its open Trackers dialog, or **Undo** to reverse the join. For a batch, tap **Retry setup** on the affected row. Other rows keep their results.
 

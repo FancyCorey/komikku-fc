@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.ui.manga.track.TrackInfoDialogHomeScreen
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
 import exh.recs.matching.GroupJoinConfirmations
 import exh.recs.matching.GroupTrackingMembershipCoordinator
+import exh.util.FakePreferenceStore
 import exh.util.GroupUndoJournal
 import exh.util.GroupUndoResult
 import exh.util.GroupUndoService
@@ -203,6 +204,7 @@ class TrackLocallyGroupsTest {
 
     private class JoinFixture(
         val action: GroupJoinAction,
+        val links: GetCrossSourceMangaLinks,
         val restore: RestoreCrossSourceGroupState,
         val synchronizer: ConfirmedGroupJoinSynchronizer,
         val confirmations: GroupJoinConfirmations,
@@ -240,7 +242,91 @@ class TrackLocallyGroupsTest {
             now = { 42L },
             undoLifecycle = lazy { lifecycle },
         )
-        return JoinFixture(action, restore, synchronizer, confirmations, tracker) { current = it }
+        return JoinFixture(action, reader, restore, synchronizer, confirmations, tracker) { current = it }
+    }
+
+    @Test
+    fun `automatic exact name preserves punctuation accents and ambiguity`() {
+        val primary = "g1" to "  The Café: Story "
+        assertEquals(primary, uniqueExactGroup("the\tcafé:   STORY", listOf(primary)))
+        assertNull(uniqueExactGroup("the cafe: story", listOf(primary)))
+        assertNull(uniqueExactGroup("the café story", listOf(primary)))
+        assertNull(uniqueExactGroup("the café: stor", listOf(primary)))
+        assertNull(uniqueExactGroup("the\u00a0café: story", listOf(primary)))
+        assertEquals(primary, uniqueExactGroup("the café: story", listOf(primary, "g1" to "THE CAFÉ: STORY")))
+        assertNull(uniqueExactGroup("the café: story", listOf(primary, "g1" to "THE CAFÉ: STORY", "g2" to "the café: story")))
+    }
+
+    @Test
+    fun `automatic join writes once and real Undo prevents a reopen from joining again`() = runTest {
+        val peers = listOf(link("g1", 1L, "/a", "Hero!"), link("g1", 2L, "/b", "Alias"))
+        val f = join(peers)
+        val candidate = manga(9L, "/candidate", "hero!").copy(id = 42L, initialized = true)
+        val getManga = mockk<GetManga>()
+        var stored = candidate.copy(initialized = false)
+        coEvery { getManga.await(candidate.id) } answers { stored }
+        coEvery { f.tracker.getWorkIdBySourceUrl(any(), any()) } returns null
+        coEvery { f.synchronizer.resumeLocalJoin(any(), any(), any(), any(), any()) } returns
+            ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+        val preferences = SourcePreferences(FakePreferenceStore())
+        var lookups = 0
+        val auto = AutomaticExactNameGroupJoin(preferences, getManga, f.links, f.tracker, f.action) {
+            lookups++
+            listOf("g1" to "Hero!")
+        }
+
+        assertNull(auto.onMangaOpened(candidate.id))
+        assertEquals(0, lookups)
+        stored = candidate
+        val joined = requireNotNull(auto.onMangaOpened(candidate.id))
+        assertEquals("Hero!", joined.title)
+        assertEquals("g1", f.links.awaitBySourceUrl(candidate.source, candidate.url)?.groupId)
+        assertNull(auto.onMangaOpened(candidate.id))
+        assertEquals(GroupUndoResult.RESTORED, auto.undo(joined.entryId).result)
+        assertNull(f.links.awaitBySourceUrl(candidate.source, candidate.url))
+        assertNull(auto.onMangaOpened(candidate.id))
+        assertEquals(1, lookups)
+        coVerify(exactly = 1) { f.synchronizer.resumeLocalJoin(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { f.links.awaitAll() }
+
+        // A picker can still be visible when the same automatic write wins the lock first.
+        val standalonePreferences = SourcePreferences(FakePreferenceStore())
+        val secondOpen = AutomaticExactNameGroupJoin(standalonePreferences, getManga, f.links, f.tracker, f.action) {
+            listOf("g1" to "Hero!")
+        }
+        assertTrue(secondOpen.onMangaOpened(candidate.id) != null)
+        assertTrue(f.action.keepOnItsOwn(candidate, standalonePreferences))
+        assertNull(f.links.awaitBySourceUrl(candidate.source, candidate.url))
+        assertNull(secondOpen.onMangaOpened(candidate.id))
+    }
+
+    @Test
+    fun `automatic join honors opt out rejection and independent tracking before writing`() = runTest {
+        val peers = listOf(link("g1", 1L, "/a", "Hero"), link("g1", 2L, "/b", "Alias"))
+        val f = join(peers)
+        val candidate = manga(9L, "/candidate", "Hero").copy(id = 42L, initialized = true)
+        val getManga = mockk<GetManga>()
+        coEvery { getManga.await(candidate.id) } returns candidate
+        coEvery { f.tracker.getWorkIdBySourceUrl(any(), any()) } returns null
+        val preferences = SourcePreferences(FakePreferenceStore())
+        val auto = AutomaticExactNameGroupJoin(preferences, getManga, f.links, f.tracker, f.action) { listOf("g1" to "Hero") }
+
+        preferences.automaticExactNameGroupJoinEnabled().set(false)
+        assertNull(auto.onMangaOpened(candidate.id))
+        coVerify(exactly = 0) { getManga.await(any<Long>()) }
+
+        preferences.automaticExactNameGroupJoinEnabled().set(true)
+        val origin = CrossSourceRecordKey(candidate.source, candidate.url)
+        val peer = CrossSourceRecordKey(1L, "/a")
+        val rejection = CrossSourceIdentityPair(peer, origin)
+        coEvery { f.confirmations.rejectedAmong(listOf(origin), any()) } returns listOf(rejection)
+        assertNull(auto.onMangaOpened(candidate.id))
+
+        coEvery { f.confirmations.rejectedAmong(any(), any()) } returns emptyList()
+        coEvery { f.tracker.getWorkIdBySourceUrl(1L, "/a") } returns "known-work"
+        coEvery { f.tracker.getWorkIdBySourceUrl(candidate.source, candidate.url) } returns "independent-work"
+        assertNull(auto.onMangaOpened(candidate.id))
+        coVerify(exactly = 0) { f.restore.await(any(), any(), any(), any()) }
     }
 
     private class SingleJoinFixture(
@@ -258,9 +344,9 @@ class TrackLocallyGroupsTest {
             every { getTracks.subscribe(manga.id) } returns emptyFlow()
             val refreshTracks = mockk<RefreshTracks>()
             coEvery { refreshTracks.await(manga.id) } returns emptyList()
-            val preferences = mockk<SourcePreferences>()
-            every { preferences.automaticLocalTrackingStatusInferenceEnabled().get() } returns false
-            every { preferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get() } returns false
+            val preferences = SourcePreferences(FakePreferenceStore())
+            preferences.automaticLocalTrackingStatusInferenceEnabled().set(false)
+            preferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().set(false)
             coEvery { join.tracker.getWorkIdBySourceUrl(manga.source, manga.url) } returns null
             every { join.tracker.observeWorkIdBySourceUrl(manga.source, manga.url) } returns emptyFlow()
             every { join.tracker.getAllWorksAsFlow() } returns emptyFlow()

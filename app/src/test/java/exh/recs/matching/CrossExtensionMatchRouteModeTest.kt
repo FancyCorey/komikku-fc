@@ -53,6 +53,17 @@ class CrossExtensionMatchRouteModeTest {
     }
 
     @Test
+    fun `Group round-trips without a rating or tracker status`() {
+        val args = CrossExtensionMatchRouteMode.fromMode(CrossExtensionMatchMode.Group)
+        assertNull(args.ratingValue)
+        assertNull(args.localStatus)
+        assertEquals(
+            CrossExtensionMatchMode.Group,
+            CrossExtensionMatchRouteMode.toMode(args.modeKey, args.ratingValue, args.localStatus),
+        )
+    }
+
+    @Test
     fun `Favorite route args round trip`() {
         val mode = CrossExtensionMatchMode.Favorite
         val args = CrossExtensionMatchRouteMode.fromMode(mode)

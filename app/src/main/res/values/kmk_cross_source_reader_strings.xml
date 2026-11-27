@@ -28,7 +28,7 @@
     <string name="kmk_best_version_impact_cover">custom cover</string>
     <string name="kmk_best_version_impact_notes">notes</string>
     <string name="kmk_best_version_impact_settings">chapter and reader settings</string>
-    <string name="kmk_best_version_shared_consequences">Both choices link the versions first. A version in another group moves here. If you share ratings, an unrated version can inherit this group’s rating. There’s no automatic Undo.</string>
+    <string name="kmk_best_version_shared_consequences">Both choices link the versions first. If both versions are already in separate confirmed groups, the groups are combined. If you share ratings, an unrated version can inherit this group’s rating. There’s no automatic Undo.</string>
     <string name="kmk_best_version_remove_original_downloads">This can delete downloads from the original version.</string>
     <string name="kmk_best_version_external_tracker_warning">This can update a connected tracker, which this device cannot roll back.</string>
 </resources>

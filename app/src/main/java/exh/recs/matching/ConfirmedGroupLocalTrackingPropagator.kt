@@ -189,19 +189,24 @@ class ConfirmedGroupLocalTrackingPropagator(
     internal suspend fun propagateIfAnyTracked(
         targets: List<Manga>,
         enabled: Boolean,
+        consolidateExistingWorks: Boolean = true,
         validateLocked: suspend () -> Unit,
     ): Boolean {
         if (!enabled) return false
         return GroupTrackingMembershipCoordinator.withMembershipLock {
             validateLocked()
-            finish(propagateLocked(currentTargets(targets)))
+            finish(propagateLocked(currentTargets(targets), consolidateExistingWorks))
         }
     }
 
-    private suspend fun propagateLocked(resolved: List<Manga>): MembershipResult {
+    private suspend fun propagateLocked(
+        resolved: List<Manga>,
+        consolidateExistingWorks: Boolean = true,
+    ): MembershipResult {
         val existingWorkIds = resolved.mapNotNull { manga ->
             repository.getWorkIdBySourceUrl(manga.source, manga.url)
         }.distinct()
+        if (!consolidateExistingWorks && existingWorkIds.size > 1) return MembershipResult(false)
         // The oldest work owns the canonical identity; target ordering must not affect it.
         val existing = existingWorkIds.mapNotNull { repository.getWork(it) }
             .minWithOrNull(compareBy<tachiyomi.domain.tracker.model.LocalTrackedWork> { it.createdAt }.thenBy { it.id })

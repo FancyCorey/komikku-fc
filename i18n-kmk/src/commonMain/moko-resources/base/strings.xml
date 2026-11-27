@@ -256,6 +256,12 @@
     <string name="reset_ratings_baseline_summary">Source evaluation stops suggesting a re-check until your ratings change by 100 again.</string>
     <string name="reset_confirm_undo">This can’t be undone.</string>
     <string name="reset_confirm_action">Reset</string>
+    <string name="source_evaluation_run_all">Run all eligible sources</string>
+    <string name="source_evaluation_run_all_empty">No eligible sources remain in this queue.</string>
+    <string name="source_evaluation_no_saved_results">No saved results match the current eligibility settings.</string>
+    <string name="source_evaluation_completed_with_warnings">Evaluation finished with issues</string>
+    <string name="source_evaluation_full_run_no_results">No results could be saved.</string>
+    <string name="source_evaluation_already_running">A source evaluation is already in progress.</string>
     <string name="source_evaluation_update_results_button">Update results</string>
     <string name="source_evaluation_update_results_title">Update results</string>
     <string name="source_evaluation_update_results_current_tastes_desc">Score every result again with your current ratings.</string>
@@ -426,6 +432,10 @@
     <string name="rec_top_picks_empty">No Top Picks available yet. Refresh For You to load recommendations.</string>
     <string name="rec_match_title_love">Love other versions</string>
     <string name="rec_match_title_like">Like other versions</string>
+    <string name="rec_match_title_group">Group other versions</string>
+    <string name="rec_match_apply_group">Group selected versions</string>
+    <string name="rec_match_apply_group_explanation">Grouping confirms the selected versions are the same manga. If any selected version belongs to another group, its other versions will be included too. Sharing follows your linked version settings.</string>
+    <string name="rec_match_group_kept_apart">You chose to keep these groups apart. Review Groups with the same name before combining them.</string>
     <string name="rec_match_title_dislike">Dislike other versions</string>
 
 
@@ -1347,6 +1357,7 @@
     <!-- KMK v0.7.30: B — cross-source link group management -->
     <!-- KMK --> <string name="link_group_management_title">Manage linked manga versions</string>
     <!-- KMK --> <string name="link_group_management_empty">No linked versions yet. Versions are linked when you mark "Same manga" across sources.</string>
+    <string name="link_group_management_no_other_destinations">No other saved groups to move this version to</string>
     <!-- KMK --> <string name="link_group_management_error">Could not load linked manga versions.</string>
     <!-- KMK --> <string name="link_group_management_delete_group">Remove entire link group</string>
     <!-- KMK --> <string name="link_group_management_remove_link">Remove</string>
@@ -1394,8 +1405,9 @@
     <string name="rec_match_merge_required">These versions belong to different groups. Deselect versions from the other group, or open Manage linked manga versions and choose Merge into group.</string>
     <string name="rec_match_legacy_review">Some versions in this group have no confirmed connection to your selection. Review the group before sharing.</string>
     <string name="rec_match_group_changed">Group membership changed. Review the current groups before adding this version.</string>
+    <string name="best_version_group_review_required">The linked groups changed, are kept apart, or still need identity confirmation. Review the groups before trying again.</string>
     <string name="rec_match_group_conflict">This selection includes versions marked as different manga. Review their identity decisions before continuing.</string>
-    <string name="rec_match_group_partial">Versions linked. Review the group in Manage linked manga versions before retrying Share rating and progress.</string>
+    <string name="rec_match_group_partial">Versions linked. Sharing did not finish.</string>
     <!-- KMK v0.8.25 --> <string name="rec_match_existing_group_rejected">You marked this as not the same manga as a title in %1$s, so it was not added.</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_open">Group library automatically</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_title">Group your library</string>
@@ -1497,7 +1509,7 @@
     <!-- KMK --> <string name="rated_manga_action_change_rating">Change rating</string>
     <!-- KMK --> <string name="rated_manga_action_clear_rating">Clear rating</string>
     <!-- KMK --> <string name="rated_manga_action_mark_not_interested">Mark not interested</string>
-    <!-- KMK --> <string name="rated_manga_action_favorite_other_versions">Favorite other versions</string>
+    <!-- KMK --> <string name="rated_manga_action_favorite_other_versions">Add versions to library</string>
     <!-- KMK --> <string name="rated_manga_action_manage_group">Manage group</string>
     <!-- KMK --> <string name="rated_manga_action_view_linked_versions">View linked versions</string>
     <!-- KMK --> <string name="rated_manga_action_set_primary_version">Set as primary version</string>
@@ -2133,6 +2145,11 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="same_name_groups_also">Also called %1$s</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_keep_this">Keep this</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_blocked">You marked a title here as not the same manga</string>
+    <string name="automatic_exact_name_group_join_title">Join groups by exact title</string>
+    <string name="automatic_exact_name_group_join_summary">When you open a manga, add it to a group only if exactly one group matches its title. Match the primary version when set, or any version in a group without one. Sharing follows your linked version settings. Undo removes the version from the group. Ratings and reading progress already shared may remain.</string>
+    <string name="automatic_exact_name_group_join_added">Added to %1$s by exact title. Shared ratings and reading progress may remain after undo.</string>
+    <string name="automatic_exact_name_group_join_undo">Undo grouping</string>
+    <string name="automatic_exact_name_group_join_undo_pending">Removed from the group. Some follow-up changes are still pending.</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_keep_apart">Keep apart</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_refused">%1$s was not merged: it holds a title you marked as not the same manga.</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_failed">Some groups couldn't be merged. The others were.</string>

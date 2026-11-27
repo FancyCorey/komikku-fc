@@ -50,6 +50,7 @@ data class LinkGroup(
     val links: List<CrossSourceMangaLink>,
     val members: List<LinkGroupMember> = emptyList(),
     val primary: LinkGroupMember? = null,
+    val storedPrimary: CrossSourceGroupPrimary? = null,
 ) {
     val primaryTitle: String
         // KMK v0.8.25: an empty title falls through too, so a group is never shown without a name (seen on the group list and in
@@ -66,7 +67,17 @@ data class LinkGroupMutationResult(
     val sharing: LinkGroupSharing = LinkGroupSharing.NOT_NEEDED,
     // pairs the user marked "Not the same manga"; when not empty nothing was linked (or, for sharing, nothing was shared with them)
     val conflicts: List<LinkGroupConflict> = emptyList(),
+    val stale: Boolean = false,
+    internal val memberSetup: GroupJoinResult.Saved? = null,
 )
+
+private data class ManualGroupPlacement(val current: LinkGroup?, val destination: LinkGroup) {
+    fun matches(links: List<CrossSourceMangaLink>, primaries: List<CrossSourceGroupPrimary>): Boolean =
+        listOfNotNull(current, destination).all { group ->
+            links.filter { it.groupId == group.groupId }.toSet() == group.links.toSet() &&
+                primaries.singleOrNull { it.groupId == group.groupId } == group.storedPrimary
+        }
+}
 
 // KMK v0.8.25 -->
 enum class LinkGroupSharing { NOT_NEEDED, COMPLETE, INCOMPLETE }
@@ -133,7 +144,7 @@ class LinkGroupManagementScreenModel(
                     val ordered = groupMembers.sortedWith(
                         compareBy<LinkGroupMember>({ it != primaryMember }, { it.sourceName.lowercase(Locale.ROOT) }, { it.link.url }),
                     )
-                    LinkGroup(groupId, groupLinks, ordered, primaryMember)
+                    LinkGroup(groupId, groupLinks, ordered, primaryMember, primaryRow)
                 }
                 .sortedBy { it.primaryTitle.lowercase(Locale.ROOT) }
             val favorites = mangaRepository.getFavorites()
@@ -161,27 +172,60 @@ class LinkGroupManagementScreenModel(
         addMangaToGroup(groupId, listOf(manga), onResult)
 
     /** Adds every explicitly selected, currently ungrouped title to an existing group atomically. */
-    fun addMangaToGroup(groupId: String, manga: List<Manga>, onResult: (LinkGroupMutationResult) -> Unit = {}) {
+    fun addMangaToGroup(groupId: String, manga: List<Manga>, onResult: (LinkGroupMutationResult) -> Unit = {}) =
+        addMangaToGroup(groupId, manga, manual = null, onResult = onResult)
+
+    internal fun placeManualMember(
+        manga: Manga,
+        current: LinkGroup?,
+        destination: LinkGroup,
+        onResult: (LinkGroupMutationResult) -> Unit,
+    ) {
+        val placement = ManualGroupPlacement(current, destination)
+        if (current == null) {
+            addMangaToGroup(destination.groupId, listOf(manga), placement, onResult)
+        } else {
+            moveMember(manga.source, manga.url, destination.groupId, placement, onResult)
+        }
+    }
+
+    private fun addMangaToGroup(
+        groupId: String,
+        manga: List<Manga>,
+        manual: ManualGroupPlacement?,
+        onResult: (LinkGroupMutationResult) -> Unit,
+    ) {
         mutate(onResult) {
             val links = getCrossSourceMangaLinks.awaitAll()
-            if (links.none { it.groupId == groupId }) return@mutate failed()
+            if (links.none { it.groupId == groupId }) return@mutate staleChoice()
             val selected = manga.distinctBy { it.source to it.url }
-            if (selected.isEmpty() || selected.any { candidate -> links.any { it.source == candidate.source && it.url == candidate.url } }) return@mutate failed()
+            if (selected.isEmpty()) return@mutate failed()
+            if (selected.any { candidate -> links.any { it.source == candidate.source && it.url == candidate.url } }) {
+                return@mutate staleChoice()
+            }
+            val primaries = getCrossSourceGroupPrimary.awaitAll()
+            if (manual?.matches(links, primaries) == false) return@mutate staleChoice()
             conflicts(selected.map { it.key() }, links.filter { it.groupId == groupId }.map { it.key() }, links, selected)
                 .takeIf { it.isNotEmpty() }?.let { return@mutate LinkGroupMutationResult(false, groupId = groupId, conflicts = it) }
             val now = System.currentTimeMillis()
             val newLinks = selected.map { candidate ->
                 CrossSourceMangaLink(candidate.source, candidate.url, groupId, candidate.title, now, now)
             }
-            commit(
+            val entry = commit(
                 actionType = GroupJournalActionType.ADD_MEMBER,
                 linkUpserts = newLinks,
                 linkDeletes = emptyList(),
                 primaryUpserts = emptyList(),
                 primaryDeletes = emptyList(),
                 linksBefore = links,
-                primariesBefore = getCrossSourceGroupPrimary.awaitAll(),
-            ).joined(groupId, newLinks.map { link -> link.source to link.url })
+                primariesBefore = primaries,
+                guardedGroups = setOf(groupId),
+            ) ?: return@mutate staleChoice()
+            if (manual != null) {
+                entry.joinedMember(newLinks.single(), links)
+            } else {
+                entry.joined(groupId, newLinks.map { link -> link.source to link.url })
+            }
         }
     }
 
@@ -215,14 +259,24 @@ class LinkGroupManagementScreenModel(
     }
 
     /** Moves exactly one member. Other members of both groups keep their current group IDs. */
-    fun moveMember(source: Long, url: String, destinationGroupId: String, onResult: (LinkGroupMutationResult) -> Unit = {}) {
+    fun moveMember(source: Long, url: String, destinationGroupId: String, onResult: (LinkGroupMutationResult) -> Unit = {}) =
+        moveMember(source, url, destinationGroupId, manual = null, onResult = onResult)
+
+    private fun moveMember(
+        source: Long,
+        url: String,
+        destinationGroupId: String,
+        manual: ManualGroupPlacement?,
+        onResult: (LinkGroupMutationResult) -> Unit,
+    ) {
         mutate(onResult) {
             val links = getCrossSourceMangaLinks.awaitAll()
-            val member = links.singleOrNull { it.source == source && it.url == url } ?: return@mutate failed()
-            if (member.groupId == destinationGroupId || links.none { it.groupId == destinationGroupId }) return@mutate failed()
+            val member = links.singleOrNull { it.source == source && it.url == url } ?: return@mutate staleChoice()
+            if (member.groupId == destinationGroupId || links.none { it.groupId == destinationGroupId }) return@mutate staleChoice()
+            val primaries = getCrossSourceGroupPrimary.awaitAll()
+            if (manual?.matches(links, primaries) == false) return@mutate staleChoice()
             conflicts(listOf(member.key()), links.filter { it.groupId == destinationGroupId }.map { it.key() }, links)
                 .takeIf { it.isNotEmpty() }?.let { return@mutate LinkGroupMutationResult(false, groupId = destinationGroupId, conflicts = it) }
-            val primaries = getCrossSourceGroupPrimary.awaitAll()
             val primaryBefore = primaries.associateBy { it.groupId }
             val oldGroupRemaining = links.filter { it.groupId == member.groupId && (it.source != source || it.url != url) }
             val oldPrimary = primaryBefore[member.groupId]
@@ -241,16 +295,19 @@ class LinkGroupManagementScreenModel(
                     )
                 }
             }
-            commit(
+            val moved = member.copy(groupId = destinationGroupId, updatedAt = System.currentTimeMillis())
+            val entry = commit(
                 actionType = GroupJournalActionType.MOVE_MEMBER,
-                linkUpserts = listOf(member.copy(groupId = destinationGroupId, updatedAt = System.currentTimeMillis())),
+                linkUpserts = listOf(moved),
                 linkDeletes = emptyList(),
                 primaryUpserts = primaryUpserts,
                 primaryDeletes = primaryDeletes,
                 linksBefore = links,
                 primariesBefore = primaries,
                 formerPeersByMember = mapOf(member.key() to oldGroupRemaining.map { it.key() }),
-            ).joined(destinationGroupId, listOf(source to url))
+                guardedGroups = setOf(member.groupId, destinationGroupId),
+            ) ?: return@mutate staleChoice()
+            if (manual != null) entry.joinedMember(moved, links) else entry.joined(destinationGroupId, listOf(source to url))
         }
     }
 
@@ -380,7 +437,9 @@ class LinkGroupManagementScreenModel(
 
     fun undo(entryId: String, onResult: (GroupUndoOutcome) -> Unit = {}) {
         launchEdit(onResult) {
-            trackingLifecycle.value.undo(entryId, groupUndoService, groupConfirmations.value)
+            trackingLifecycle.value.undo(entryId, groupUndoService, groupConfirmations.value) { keys ->
+                sourcePreferences.value.suppressAutomaticExactNameJoin(keys)
+            }
         }
     }
 
@@ -452,6 +511,54 @@ class LinkGroupManagementScreenModel(
     private fun GroupJournalEntry?.saved() = this?.let { LinkGroupMutationResult(true, it.id) } ?: failed()
 
     private fun failed() = LinkGroupMutationResult(false)
+    private fun staleChoice() = LinkGroupMutationResult(false, stale = true)
+
+    private suspend fun GroupJournalEntry.joinedMember(
+        member: CrossSourceMangaLink,
+        linksBefore: List<CrossSourceMangaLink>,
+    ): LinkGroupMutationResult {
+        val expected = linksBefore.filter { it.groupId == member.groupId }.toSet() + member
+        val saved = GroupJoinResult.Saved(member, id, expected)
+        val result = resumeMemberSetup(saved)
+        // Membership is already committed even if setup could not run.
+        return LinkGroupMutationResult(
+            succeeded = true,
+            undoEntryId = id,
+            groupId = member.groupId,
+            sharing = result.sharing,
+            stale = result.stale,
+            memberSetup = saved,
+        )
+    }
+
+    internal fun retryMemberSetup(saved: GroupJoinResult.Saved, onResult: (LinkGroupMutationResult) -> Unit) {
+        mutate(onResult) { resumeMemberSetup(saved) }
+    }
+
+    private suspend fun resumeMemberSetup(saved: GroupJoinResult.Saved): LinkGroupMutationResult {
+        return try {
+            when (
+                val outcome = saved.resume(joinSynchronizer) {
+                    !GroupUndoJournal.isSuperseded(saved.entryId) &&
+                        GroupUndoJournal.snapshot().any { it.id == saved.entryId } &&
+                        saved.isCurrentLocked(getCrossSourceMangaLinks, groupConfirmations)
+                }
+            ) {
+                is GroupJoinResult.Added -> LinkGroupMutationResult(
+                    succeeded = true,
+                    sharing = if (outcome.sharingComplete) LinkGroupSharing.COMPLETE else LinkGroupSharing.INCOMPLETE,
+                )
+                GroupJoinResult.Unavailable -> staleChoice()
+                else -> failed()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed()
+        }.let { result ->
+            if (result.succeeded) result else result.copy(sharing = LinkGroupSharing.INCOMPLETE)
+        }
+    }
 
     /** "Not the same manga" decisions between the titles about to be linked and the group they join. */
     private suspend fun conflicts(
@@ -524,6 +631,7 @@ class LinkGroupManagementScreenModel(
         linksBefore: List<CrossSourceMangaLink>,
         primariesBefore: List<CrossSourceGroupPrimary>,
         formerPeersByMember: Map<CrossSourceRecordKey, List<CrossSourceRecordKey>> = emptyMap(),
+        guardedGroups: Set<String> = emptySet(),
     ): GroupJournalEntry? {
         val touchedKeys = (
             linkUpserts.map { RatedLinkKey(it.source, it.url) } +
@@ -550,16 +658,25 @@ class LinkGroupManagementScreenModel(
             previousPrimaries = previousPrimaries,
             expectedPostPrimaries = expectedPostPrimaries,
         )
-        exh.recs.matching.GroupTrackingMembershipCoordinator.withMembershipLock {
-            // Refuse a stale membership write after another group action changed these keys.
-            check(
-                touchedKeys.all { key ->
-                    getCrossSourceMangaLinks.awaitBySourceUrl(key.source, key.url)?.groupId == priorLinks[key]?.groupId
-                },
-            )
+        val committed = exh.recs.matching.GroupTrackingMembershipCoordinator.withMembershipLock {
+            // Check the complete affected groups and primaries before separating a member or writing.
+            for (groupId in guardedGroups) {
+                if (getCrossSourceMangaLinks.awaitByGroupId(groupId).toSet() != linksBefore.filter { it.groupId == groupId }.toSet() ||
+                    getCrossSourceGroupPrimary.awaitByGroupId(groupId) != priorPrimaries[groupId]
+                ) {
+                    return@withMembershipLock false
+                }
+            }
+            if (touchedKeys.any { key ->
+                    getCrossSourceMangaLinks.awaitBySourceUrl(key.source, key.url)?.groupId != priorLinks[key]?.groupId
+                }
+            ) {
+                return@withMembershipLock false
+            }
             if (actionType in setOf(GroupJournalActionType.REMOVE_FROM_GROUP, GroupJournalActionType.MOVE_MEMBER, GroupJournalActionType.UNGROUP)) {
                 trackingLifecycle.value.separate(touchedKeys.map { it.source to it.url }.toSet())
             }
+            if (linkDeletes.isNotEmpty()) sourcePreferences.value.suppressAutomaticExactNameJoin(linkDeletes)
             restoreCrossSourceGroupState.await(linkUpserts, linkDeletes, primaryUpserts, primaryDeletes)
             GroupUndoJournal.record(entry)
             // Backup capture uses the same lock. Finish revoking group-owned confirmations
@@ -567,8 +684,9 @@ class LinkGroupManagementScreenModel(
             formerPeersByMember.forEach { (member, peers) ->
                 takeBackWhileMembershipLocked(member, peers, entry.id)
             }
+            true
         }
-        return entry
+        return entry.takeIf { committed }
     }
 
     sealed interface State {

@@ -1,6 +1,7 @@
 package exh.recs.links
 
 import androidx.compose.runtime.Immutable
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.ui.manga.track.StartLocalTracking
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
 import exh.recs.matching.GroupJoinConfirmations
@@ -10,6 +11,7 @@ import exh.util.GroupJournalEntry
 import exh.util.GroupLinkSnapshot
 import exh.util.GroupUndoJournal
 import exh.util.GroupUndoOutcome
+import exh.util.GroupUndoResult
 import exh.util.GroupUndoService
 import exh.util.RatedLinkKey
 import kotlinx.coroutines.CancellationException
@@ -294,13 +296,22 @@ class GroupJoinAction(
     suspend fun save(manga: Manga, groupId: String): GroupJoinResult =
         GroupTrackingMembershipCoordinator.withMembershipLock { saveLocked(manga, groupId) }
 
-    private suspend fun saveLocked(manga: Manga, groupId: String): GroupJoinResult {
+    internal suspend fun saveLocked(manga: Manga, groupId: String, automatic: Boolean = false): GroupJoinResult {
         if (manga.source == 0L) return GroupJoinResult.Unavailable
-        val links = getCrossSourceMangaLinks.awaitAll()
-        if (links.any { it.source == manga.source && it.url == manga.url }) return GroupJoinResult.Unavailable
-        val members = links.filter { it.groupId == groupId }
+        val members = if (automatic) {
+            if (getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url) != null) return GroupJoinResult.Unavailable
+            getCrossSourceMangaLinks.awaitByGroupId(groupId)
+        } else {
+            val links = getCrossSourceMangaLinks.awaitAll()
+            if (links.any { it.source == manga.source && it.url == manga.url }) return GroupJoinResult.Unavailable
+            links.filter { it.groupId == groupId }
+        }
         if (members.isEmpty()) return GroupJoinResult.Unavailable
         if (isRejected(manga, members)) return GroupJoinResult.Rejected
+        if (automatic) {
+            val keys = members.map { CrossSourceRecordKey(it.source, it.url) }
+            if (confirmations.value.rejectedAmong(keys, keys).isNotEmpty()) return GroupJoinResult.Rejected
+        }
         val at = now()
         val link = CrossSourceMangaLink(manga.source, manga.url, groupId, manga.title, at, at)
         val key = RatedLinkKey(manga.source, manga.url)
@@ -314,6 +325,7 @@ class GroupJoinAction(
             touchedGroupIds = emptySet(),
             previousPrimaries = emptyMap(),
             expectedPostPrimaries = emptyMap(),
+            automaticExactNameJoin = automatic,
         )
         restoreCrossSourceGroupState.await(listOf(link), emptyList(), emptyList(), emptyList())
         GroupUndoJournal.record(entry)
@@ -321,28 +333,14 @@ class GroupJoinAction(
     }
 
     /** Requires the same membership rows, including the exact generation of the new link. */
-    suspend fun isCurrentLocked(saved: GroupJoinResult.Saved): Boolean {
-        val members = getCrossSourceMangaLinks.awaitByGroupId(saved.link.groupId)
-        if (members.toSet() != saved.members) return false
-        val keys = members.map { CrossSourceRecordKey(it.source, it.url) }
-        return confirmations.value.rejectedAmong(keys, keys).isEmpty()
-    }
+    suspend fun isCurrentLocked(saved: GroupJoinResult.Saved): Boolean =
+        saved.isCurrentLocked(getCrossSourceMangaLinks, confirmations)
 
-    suspend fun resume(saved: GroupJoinResult.Saved): GroupJoinResult {
-        val current = GroupTrackingMembershipCoordinator.withMembershipLock { isCurrentLocked(saved) }
-        if (!current) return GroupJoinResult.Unavailable
-        val outcome = synchronizer.value.resumeJoin(
-            saved.link.groupId,
-            saved.link.source to saved.link.url,
-            saved.entryId,
-            saved.sharing,
-        ) { isCurrentLocked(saved) }
-        return when {
-            outcome.membershipChanged -> GroupJoinResult.Unavailable
-            outcome.rejected.isNotEmpty() -> GroupJoinResult.Rejected
-            else -> GroupJoinResult.Added(saved.entryId, outcome.sharingComplete)
-        }
-    }
+    suspend fun resume(
+        saved: GroupJoinResult.Saved,
+        loadChapters: Boolean = true,
+        canShareLocked: suspend () -> Boolean = { true },
+    ): GroupJoinResult = saved.resume(synchronizer, loadChapters, canShareLocked) { isCurrentLocked(saved) }
 
     private suspend fun isRejected(manga: Manga, members: List<CrossSourceMangaLink>): Boolean =
         confirmations.value.rejectedAmong(
@@ -350,7 +348,58 @@ class GroupJoinAction(
             members.map { CrossSourceRecordKey(it.source, it.url) },
         ).isNotEmpty()
 
-    suspend fun undo(entryId: String): GroupUndoOutcome =
-        undoLifecycle.value.undo(entryId, undoService.value, confirmations.value)
+    /** A picker may have opened just before an automatic join saved. Explicit standalone wins over that join. */
+    suspend fun keepOnItsOwn(manga: Manga, preferences: SourcePreferences): Boolean {
+        val key = RatedLinkKey(manga.source, manga.url)
+        val automaticEntry = GroupTrackingMembershipCoordinator.withMembershipLock {
+            preferences.suppressAutomaticExactNameJoin(listOf(manga.source to manga.url))
+            val current = getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url) ?: return@withMembershipLock null
+            val snapshot = GroupLinkSnapshot.from(current)
+            GroupUndoJournal.snapshot().firstOrNull { entry ->
+                entry.automaticExactNameJoin &&
+                    entry.expectedPostLinks[key] == snapshot &&
+                    !GroupUndoJournal.isSuperseded(entry.id)
+            }
+        } ?: return true
+        val outcome = undo(automaticEntry.id) { preferences.suppressAutomaticExactNameJoin(it) }
+        return outcome.result in setOf(GroupUndoResult.RESTORED, GroupUndoResult.MEMBERSHIP_RESTORED)
+    }
+
+    suspend fun undo(entryId: String, suppressAutomaticJoin: (Set<Pair<Long, String>>) -> Unit = {}): GroupUndoOutcome =
+        undoLifecycle.value.undo(entryId, undoService.value, confirmations.value, suppressAutomaticJoin)
+}
+
+internal suspend fun GroupJoinResult.Saved.isCurrentLocked(
+    links: GetCrossSourceMangaLinks,
+    confirmations: Lazy<GroupJoinConfirmations>,
+): Boolean {
+    val current = links.awaitByGroupId(link.groupId)
+    if (current.toSet() != members) return false
+    val keys = current.map { CrossSourceRecordKey(it.source, it.url) }
+    return confirmations.value.rejectedAmong(keys, keys).isEmpty()
+}
+
+internal suspend fun GroupJoinResult.Saved.resume(
+    synchronizer: Lazy<ConfirmedGroupJoinSynchronizer>,
+    loadChapters: Boolean = true,
+    canShareLocked: suspend () -> Boolean = { true },
+    isCurrentLocked: suspend () -> Boolean,
+): GroupJoinResult {
+    val current = GroupTrackingMembershipCoordinator.withMembershipLock { isCurrentLocked() }
+    if (!current) return GroupJoinResult.Unavailable
+    val groupId = link.groupId
+    val joined = link.source to link.url
+    val outcome = if (loadChapters) {
+        synchronizer.value.resumeJoin(groupId, joined, entryId, sharing, isCurrentLocked)
+    } else {
+        synchronizer.value.resumeLocalJoin(groupId, joined, entryId, sharing) {
+            isCurrentLocked() && canShareLocked()
+        }
+    }
+    return when {
+        outcome.membershipChanged -> GroupJoinResult.Unavailable
+        outcome.rejected.isNotEmpty() -> GroupJoinResult.Rejected
+        else -> GroupJoinResult.Added(entryId, outcome.sharingComplete)
+    }
 }
 // KMK <--

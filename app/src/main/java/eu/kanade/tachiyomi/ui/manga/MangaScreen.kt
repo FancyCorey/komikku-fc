@@ -87,6 +87,7 @@ import eu.kanade.tachiyomi.util.system.toast
 import exh.pagepreview.PagePreviewScreen
 import exh.recs.RecommendsScreen
 import exh.recs.bestversion.BestVersionCompareScreen
+import exh.recs.links.AutomaticExactNameGroupJoinOnOpen
 import exh.recs.matching.CrossExtensionMatchMode
 import exh.recs.matching.CrossExtensionMatchScreen
 import exh.source.ExhPreferences
@@ -168,6 +169,7 @@ class MangaScreen(
         }
 
         val successState = state as MangaScreenModel.State.Success
+        AutomaticExactNameGroupJoinOnOpen(mangaId, successState.manga.initialized, screenModel.snackbarHostState)
 
         // KMK -->
         val bulkFavoriteScreenModel = rememberScreenModel { BulkFavoriteScreenModel() }
@@ -473,39 +475,21 @@ class MangaScreen(
                     screenModel.clearMangaTaste()
                 }
             },
-            onTasteOtherVersionsClicked = { rating ->
-                navigator.push(
-                    CrossExtensionMatchScreen.fromMode(
-                        originMangaId = successState.manga.id,
-                        mode = CrossExtensionMatchMode.Rating(rating),
-                    ),
-                )
+            onGroupOtherVersionsClicked = if (successState.manga.source > 0L) {
+                {
+                    navigator.push(
+                        CrossExtensionMatchScreen.fromMode(
+                            originMangaId = successState.manga.id,
+                            mode = CrossExtensionMatchMode.Group,
+                        ),
+                    )
+                }
+            } else {
+                null
             },
             lastReadChapterTarget = screenModel.resolveLastReadChapterTarget(),
             currentIndexOfChapter = screenModel::currentIndexOfChapter,
-            // KMK <--
-            // KMK --> v0.7.0: Phase 3 – favorite other versions
-            onFavoriteOtherVersionsClicked = {
-                navigator.push(
-                    CrossExtensionMatchScreen.fromMode(
-                        originMangaId = successState.manga.id,
-                        mode = CrossExtensionMatchMode.Favorite,
-                    ),
-                )
-            },
-            // KMK <--
-            // KMK v0.8.21-fix3: R1 correction -- marking *this* manga Not Interested now dispatches
-            // through onTasteClicked(NOT_INTERESTED) above like every other rating; only the
-            // cross-version navigation callback remains separate.
             isTasteActionInProgress = successState.isTasteActionInProgress,
-            onSeenOtherVersionsClicked = {
-                navigator.push(
-                    CrossExtensionMatchScreen.fromMode(
-                        originMangaId = successState.manga.id,
-                        mode = CrossExtensionMatchMode.Rating(tachiyomi.domain.taste.model.MangaRating.NOT_INTERESTED),
-                    ),
-                )
-            },
             // KMK <--
             // KMK --> v0.7.8: find best version
             onFindBestVersionClicked = {

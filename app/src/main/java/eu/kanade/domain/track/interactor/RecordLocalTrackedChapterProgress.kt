@@ -164,6 +164,7 @@ class RecordLocalTrackedChapterProgress(
     internal suspend fun synchronizeForCurrentMembership(
         manga: Collection<Manga>,
         allowCrossSource: Boolean = true,
+        attachUntrackedVersions: Boolean = true,
         isCurrentLocked: suspend () -> Boolean,
     ): Boolean = GroupTrackingMembershipCoordinator.withMembershipLock {
         if (!isCurrentLocked()) return@withMembershipLock false
@@ -173,7 +174,7 @@ class RecordLocalTrackedChapterProgress(
                 if (allowCrossSource) resolveConfirmedWorkId(m) else null,
             )
         }.toSet()
-        synchronizeLocked(ids, allowCrossSource)
+        synchronizeLocked(ids, allowCrossSource, attachUntrackedVersions)
         true
     }
 
@@ -189,7 +190,11 @@ class RecordLocalTrackedChapterProgress(
 
     // All work/source snapshots and writes stay in the same membership section as a split.
     // These repositories are local; no join or network operation runs here.
-    private suspend fun synchronizeLocked(onlyWorkIds: Set<String>?, allowCrossSource: Boolean = true) {
+    private suspend fun synchronizeLocked(
+        onlyWorkIds: Set<String>?,
+        allowCrossSource: Boolean = true,
+        attachUntrackedVersions: Boolean = true,
+    ) {
         if (onlyWorkIds != null && onlyWorkIds.isEmpty()) return
         val startedAt = System.nanoTime()
         val works = localTrackerRepository.getAllWorksAsFlow().first()
@@ -198,7 +203,7 @@ class RecordLocalTrackedChapterProgress(
         val bridges = alternateSourceBridgeRepository.getAllBridges()
         val mappings = alternateSourceBridgeRepository.getAllMappings()
         try {
-            replayWorks(works, bridges, mappings, allowCrossSource)
+            replayWorks(works, bridges, mappings, allowCrossSource, attachUntrackedVersions)
         } finally {
             logcat(LogPriority.DEBUG) {
                 "KMK local tracking replay: ${works.size} work(s) in ${(System.nanoTime() - startedAt) / 1_000_000} ms"
@@ -211,6 +216,7 @@ class RecordLocalTrackedChapterProgress(
         bridges: List<AlternateSourceBridge>,
         mappings: List<tachiyomi.domain.taste.model.AlternateSourceBridgeMapping>,
         allowCrossSource: Boolean,
+        attachUntrackedVersions: Boolean,
     ) {
         works.forEach { work ->
             var effectiveWork = work
@@ -331,6 +337,7 @@ class RecordLocalTrackedChapterProgress(
                     originChapterUrl = aggregateProgress.chapterUrl,
                     originChapterNumber = aggregateProgress.chapterNumber,
                     progressAt = aggregateProgress.progressAt,
+                    attachUntrackedVersions = attachUntrackedVersions,
                     bridges = bridges,
                     mappings = mappings,
                 )
@@ -342,6 +349,7 @@ class RecordLocalTrackedChapterProgress(
                     originChapterUrl = null,
                     originChapterNumber = pendingBoundary,
                     progressAt = aggregateProgressAt,
+                    attachUntrackedVersions = attachUntrackedVersions,
                     bridges = bridges,
                     mappings = mappings,
                 )
@@ -355,6 +363,7 @@ class RecordLocalTrackedChapterProgress(
                         originChapterUrl = progress.chapterUrl,
                         originChapterNumber = progress.chapterNumber,
                         progressAt = progress.progressAt,
+                        attachUntrackedVersions = attachUntrackedVersions,
                         bridges = bridges,
                         mappings = mappings,
                     )
@@ -387,6 +396,7 @@ class RecordLocalTrackedChapterProgress(
         progressAt: Long,
         bridges: List<AlternateSourceBridge>? = null,
         mappings: List<tachiyomi.domain.taste.model.AlternateSourceBridgeMapping>? = null,
+        attachUntrackedVersions: Boolean = true,
     ) {
         if (origin.source == 0L || !trackPreferences.autoInheritLocalProgress().get()) return
         val originLink = getCrossSourceMangaLinks.awaitBySourceUrl(origin.source, origin.url)
@@ -421,6 +431,7 @@ class RecordLocalTrackedChapterProgress(
                 progressAt = progressAt,
                 bridges = resolvedBridges,
                 mappings = resolvedMappings,
+                attachUntrackedVersions = attachUntrackedVersions,
             )
         }
     }
@@ -435,6 +446,7 @@ class RecordLocalTrackedChapterProgress(
         progressAt: Long,
         bridges: List<AlternateSourceBridge>,
         mappings: List<tachiyomi.domain.taste.model.AlternateSourceBridgeMapping>,
+        attachUntrackedVersions: Boolean,
     ) {
         val targetManga = mangaRepository.getMangaByUrlAndSourceId(targetUrl, targetSource)
         if (targetManga == null) return
@@ -464,6 +476,14 @@ class RecordLocalTrackedChapterProgress(
             chapterRepository.getChapterByUrlAndMangaId(it.targetChapterUrl, targetManga.id)
         } ?: resolveRecognizedChapter(manga = targetManga, originChapterNumber = originChapterNumber)
         if (targetChapter == null) return
+        if (!attachUntrackedVersions && existingTargetWork == null) {
+            markChaptersReadThrough(
+                manga = targetManga,
+                chapterUrl = targetChapter.url,
+                chapterNumber = targetChapter.chapterNumber.takeIf { targetChapter.isRecognizedNumber },
+            )
+            return
+        }
         val targetChapterUrl = targetChapter.url
         // KMK v0.8.24: a linked version without its own record joins the origin's record. Creating a separate record here
         // split one manga's local tracking into several records that only caught up through the hub version.

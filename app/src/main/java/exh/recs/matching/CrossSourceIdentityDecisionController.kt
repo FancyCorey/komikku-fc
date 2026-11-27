@@ -79,7 +79,37 @@ class CrossSourceIdentityDecisionController(
      * KMK v0.8.25: confirms what grouping implies without overruling the user. A pair the user marked "Not the same manga" is
      * never turned into a confirmation here; any rejected pair leaves the complete batch unchanged so the caller can ask.
      */
-    suspend fun confirmUnlessRejected(pairs: List<CrossSourceIdentityPair>): CrossSourceIdentityConfirmOutcome {
+    suspend fun confirmUnlessRejected(pairs: List<CrossSourceIdentityPair>): CrossSourceIdentityConfirmOutcome =
+        confirmUnlessRejected(pairs) { replacements -> replacements.isEmpty() || replaceDecisions.await(replacements) }
+
+    /** Caller holds the membership lock. Publish identity Undo only after the group transaction commits. */
+    internal suspend fun confirmAndFoldGroupsLocked(
+        pair: CrossSourceIdentityPair,
+        transaction: suspend (suspend () -> Boolean) -> Boolean,
+        writeGroup: suspend () -> Unit,
+    ): CrossSourceIdentityConfirmOutcome = confirmAndFoldGroupsLocked(listOf(pair), transaction, true, writeGroup)
+
+    internal suspend fun confirmAndFoldGroupsLocked(
+        pairs: List<CrossSourceIdentityPair>,
+        transaction: suspend (suspend () -> Boolean) -> Boolean,
+        recordUndo: Boolean,
+        writeGroup: suspend () -> Unit,
+    ): CrossSourceIdentityConfirmOutcome = confirmUnlessRejected(pairs, recordUndo) { replacements ->
+        transaction {
+            if (replacements.isNotEmpty() && !replaceDecisions.await(replacements)) {
+                false
+            } else {
+                writeGroup()
+                true
+            }
+        }
+    }
+
+    private suspend fun confirmUnlessRejected(
+        pairs: List<CrossSourceIdentityPair>,
+        recordUndo: Boolean = true,
+        commit: suspend (List<CrossSourceIdentityReplacement>) -> Boolean,
+    ): CrossSourceIdentityConfirmOutcome {
         return try {
             val canonicalPairs = pairs.map { CrossSourceIdentityDecisionPolicy.canonicalPair(it.left, it.right) }.distinct()
             val rejected = mutableListOf<CrossSourceIdentityPair>()
@@ -97,14 +127,17 @@ class CrossSourceIdentityDecisionController(
             if (rejected.isNotEmpty()) {
                 return CrossSourceIdentityConfirmOutcome(CrossSourceIdentityMutationResult.UNCHANGED, rejected = rejected)
             }
+            if (!commit(replacements)) {
+                return CrossSourceIdentityConfirmOutcome(CrossSourceIdentityMutationResult.CONFLICT, rejected = rejected)
+            }
             if (replacements.isEmpty()) {
                 return CrossSourceIdentityConfirmOutcome(CrossSourceIdentityMutationResult.UNCHANGED, rejected = rejected)
             }
-            val entry = CrossSourceIdentityUndoRecorder.build(replacements, CrossSourceIdentityMutation.CONFIRM)
-            if (!replaceDecisions.await(replacements)) {
-                return CrossSourceIdentityConfirmOutcome(CrossSourceIdentityMutationResult.CONFLICT, rejected = rejected)
+            if (recordUndo) {
+                CrossSourceIdentityUndoJournal.record(
+                    CrossSourceIdentityUndoRecorder.build(replacements, CrossSourceIdentityMutation.CONFIRM),
+                )
             }
-            CrossSourceIdentityUndoJournal.record(entry)
             CrossSourceIdentityConfirmOutcome(
                 CrossSourceIdentityMutationResult.APPLIED,
                 written = replacements.mapNotNull { it.replacement },
