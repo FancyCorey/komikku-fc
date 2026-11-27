@@ -5,17 +5,24 @@ import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.tachiyomi.ui.manga.track.StartLocalTracking
 import eu.kanade.tachiyomi.ui.manga.track.TrackInfoDialogHomeScreen
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
+import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
+import exh.recs.matching.CrossSourceIdentityDecisionController
+import exh.recs.matching.CrossSourceIdentityMutation
 import exh.recs.matching.GroupJoinConfirmations
 import exh.recs.matching.GroupTrackingMembershipCoordinator
+import exh.recs.matching.recordKey
 import exh.util.FakePreferenceStore
+import exh.util.FakeTasteRepository
 import exh.util.GroupUndoJournal
 import exh.util.GroupUndoResult
 import exh.util.GroupUndoService
+import io.mockk.Called
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.emptyFlow
@@ -36,13 +43,21 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
+import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.interactor.ReplaceCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
+import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionValue
 import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.tracker.model.LocalTrackedWork
+import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
+import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 
@@ -61,9 +76,12 @@ class TrackLocallyGroupsTest {
         rejected: List<CrossSourceIdentityPair> = emptyList(),
         works: Map<Pair<Long, String>, LocalTrackedWork> = emptyMap(),
         rated: List<Pair<Long, String>> = emptyList(),
+        decisions: GetCrossSourceIdentityDecisions = mockk(relaxed = true),
+        keptApart: Set<String> = emptySet(),
+        readLinks: suspend () -> List<CrossSourceMangaLink> = { links },
     ): GroupMatchFinder {
         val reader = mockk<GetCrossSourceMangaLinks>()
-        coEvery { reader.awaitAll() } returns links
+        coEvery { reader.awaitAll() } coAnswers { readLinks() }
         val primaries = mockk<GetCrossSourceGroupPrimary>()
         coEvery { primaries.awaitAll() } returns emptyList()
         val repo = mockk<MangaRepository>()
@@ -77,7 +95,7 @@ class TrackLocallyGroupsTest {
         coEvery { tastes.awaitAll() } returns rated.map { (source, url) ->
             tachiyomi.domain.taste.model.MangaTaste(0L, source, url, "t", 1, 0L, 0L)
         }
-        return GroupMatchFinder(reader, primaries, repo, tracker, lazy { confirmations }, lazy { tastes })
+        return GroupMatchFinder(reader, primaries, repo, tracker, lazy { confirmations }, lazy { tastes }, lazy { decisions }) { keptApart }
     }
 
     private fun work(id: String) = LocalTrackedWork(
@@ -201,6 +219,258 @@ class TrackLocallyGroupsTest {
         assertTrue(GroupMatchFinder.matchesQuery(choice, "pocket"))
         assertFalse(GroupMatchFinder.matchesQuery(choice, "digimon"))
     }
+
+    @Test
+    fun `finder projects one covered choice per confirmed component and preserves other saved groups`() = runTest {
+        val a = link("a", 1, "/a", "Main Title")
+        val b = link("b", 2, "/b", "Alternate Title")
+        val peer = link("b", 3, "/peer", "Other Alias")
+        val unrelated = link("c", 4, "/unrelated", "Main Title")
+        val rows = listOf(a, b, peer, unrelated)
+        val bridge = confirmed(a, b)
+        val internal = confirmed(b, peer)
+        val incoming = manga(5, "/new", "Main Title")
+        val reader = mockk<GetCrossSourceIdentityDecisions>()
+        coEvery { reader.awaitAll() } returns listOf(bridge, internal)
+        val session = checkNotNull(finder(rows, decisions = reader).session())
+        val matches = checkNotNull(session.find(incoming))
+        assertEquals(listOf("a", "c"), matches.exact.map { it.groupId })
+        assertNull(matches.preselected)
+        val folded = matches.exact.first()
+        assertEquals(3, folded.versionCount)
+        assertEquals(setOf("Main Title", "Alternate Title", "Other Alias"), folded.names.toSet())
+        assertEquals(mapOf("a" to setOf(a.recordKey()), "b" to setOf(b.recordKey(), peer.recordKey())), folded.overlapMembers)
+        assertEquals("b", session.groupOf(manga(2, "/b", "Alternate Title"))?.groupId)
+        assertEquals("a", session.find(manga(6, "/other", "Other Alias"))?.preselected)
+        coVerify(exactly = 1) { reader.awaitAll() }
+
+        coEvery { reader.awaitAll() } returns listOf(bridge.copy(deletedAt = bridge.updatedAt), internal)
+        assertEquals(3, finder(rows, decisions = reader).find(incoming)?.all?.size)
+        coEvery { reader.awaitAll() } returns listOf(bridge)
+        assertEquals(3, finder(rows, decisions = reader).find(incoming)?.all?.size)
+        coEvery { reader.awaitAll() } returns listOf(bridge, internal)
+        assertEquals(3, finder(rows, decisions = reader, keptApart = setOf("a,b")).find(incoming)?.all?.size)
+
+        val preserving = finder(rows, decisions = reader, keptApart = setOf("b,c")).find(incoming)
+        assertEquals("b", preserving?.all?.single { it.overlapMembers.isNotEmpty() }?.groupId)
+        assertEquals(3, finder(rows, decisions = reader, keptApart = setOf("a,c", "b,c")).find(incoming)?.all?.size)
+
+        val negative = CrossSourceIdentityDecisionPolicy.userDecision(
+            CrossSourceIdentityDecisionPolicy.canonicalPair(incoming.recordKey(), peer.recordKey()),
+            CrossSourceIdentityDecisionValue.USER_REJECTED,
+            null,
+            2,
+        )
+        coEvery { reader.awaitAll() } returns listOf(bridge, internal, negative)
+        assertEquals(3, finder(rows, decisions = reader).find(incoming)?.all?.size)
+    }
+
+    @Test
+    fun `accepting a proven choice folds actual rows once and retry stops when its bridge is withdrawn`() = runTest {
+        val repo = FakeTasteRepository()
+        val a = link("a", 1, "/a", "Main Title")
+        val b = link("b", 2, "/b", "Alternate Title")
+        val peer = link("b", 3, "/peer", "Other Alias")
+        val unrelated = link("c", 4, "/unrelated", "Main Title")
+        val incoming = manga(5, "/new", "Main Title")
+        val rows = listOf(a, b, peer, unrelated)
+        repo.upsertCrossSourceMangaLinks(rows)
+        val donorPrimary = CrossSourceGroupPrimary("b", peer.source, peer.url, 1)
+        repo.upsertCrossSourceGroupPrimary(donorPrimary)
+        val decisions = GetCrossSourceIdentityDecisions(repo)
+        val identity = CrossSourceIdentityDecisionController(decisions, ReplaceCrossSourceIdentityDecisions(repo))
+        fun pair(left: CrossSourceMangaLink, right: CrossSourceMangaLink) =
+            CrossSourceIdentityDecisionPolicy.canonicalPair(left.recordKey(), right.recordKey())
+        identity.mutate(pair(a, b), CrossSourceIdentityMutation.CONFIRM)
+        identity.mutate(pair(b, peer), CrossSourceIdentityMutation.CONFIRM)
+        val prefs = SourcePreferences(FakePreferenceStore())
+        val confirmations = mockk<GroupJoinConfirmations>(relaxed = true)
+        coEvery { confirmations.rejectedAmong(any(), any()) } returns emptyList()
+        val sync = mockk<ConfirmedGroupJoinSynchronizer>()
+        val tracker = mockk<LocalTrackerRepository>()
+        coEvery { tracker.getWorkIdBySourceUrl(any(), any()) } returns null
+        val action = GroupJoinAction(
+            getCrossSourceMangaLinks = GetCrossSourceMangaLinks(repo),
+            restoreCrossSourceGroupState = RestoreCrossSourceGroupState(repo),
+            localTrackerRepository = tracker,
+            synchronizer = lazy { sync },
+            confirmations = lazy { confirmations },
+            now = { 42L },
+            overlapIdentity = lazy { identity },
+            overlapResolver = lazy { CrossSourceIdentityAuthorizationResolver(decisions) },
+            overlapPrimaries = lazy { GetCrossSourceGroupPrimary(repo) },
+            overlapPreferences = lazy { prefs },
+            overlapTransaction = { it() },
+        )
+        val choice = checkNotNull(finder(rows, decisions = decisions).find(incoming))
+            .all.single { it.groupId == "a" }
+
+        prefs.sameNameGroupsKeptApart().set(setOf("a,b"))
+        assertEquals(GroupJoinResult.Unavailable, action.saveChoice(incoming, choice))
+        prefs.sameNameGroupsKeptApart().set(emptySet())
+        val rejected = CrossSourceIdentityDecisionPolicy.canonicalPair(incoming.recordKey(), peer.recordKey())
+        identity.mutate(rejected, CrossSourceIdentityMutation.REJECT)
+        assertEquals(GroupJoinResult.Rejected, action.saveChoice(incoming, choice))
+        identity.mutate(rejected, CrossSourceIdentityMutation.CLEAR)
+        val extra = link("b", 7, "/later", "Same title")
+        repo.upsertCrossSourceMangaLinks(listOf(extra))
+        assertEquals(GroupJoinResult.Unavailable, action.saveChoice(incoming, choice))
+        repo.deleteCrossSourceMangaLink(extra.source, extra.url)
+        assertEquals(rows.toSet(), repo.getAllCrossSourceMangaLinks().toSet())
+        assertTrue(GroupUndoJournal.snapshot().isEmpty())
+
+        val saved = action.saveChoice(incoming, choice) as GroupJoinResult.Saved
+        assertEquals(setOf(a.recordKey(), b.recordKey(), peer.recordKey(), incoming.recordKey()), saved.members.map { it.recordKey() }.toSet())
+        assertEquals(saved.members, repo.getCrossSourceMangaLinksByGroupId("a").toSet())
+        assertEquals(listOf(unrelated), repo.getCrossSourceMangaLinksByGroupId("c"))
+        assertTrue(repo.getCrossSourceMangaLinksByGroupId("b").isEmpty())
+        assertEquals(donorPrimary.copy(groupId = "a", updatedAt = 42), repo.getCrossSourceGroupPrimary("a"))
+        assertNull(repo.getCrossSourceGroupPrimary("b"))
+        val entry = GroupUndoJournal.snapshot().single()
+        assertEquals(saved.entryId, entry.id)
+        assertEquals("b", entry.previousLinks.values.filterNotNull().map { it.groupId }.distinct().single())
+        assertEquals(donorPrimary.url, entry.previousPrimaries.getValue("b")?.url)
+        coEvery { sync.resumeProvenFold("a", 5L to "/new", saved.entryId, saved.sharing, any()) } returnsMany listOf(
+            ConfirmedGroupJoinSynchronizer.JoinOutcome(false),
+            ConfirmedGroupJoinSynchronizer.JoinOutcome(true),
+        )
+        assertEquals(GroupJoinResult.Added(saved.entryId, false), action.resume(saved))
+        assertEquals(GroupJoinResult.Added(saved.entryId, true), action.resume(saved))
+        identity.mutate(pair(a, b), CrossSourceIdentityMutation.CLEAR)
+        assertEquals(GroupJoinResult.Unavailable, action.resume(saved))
+        coVerify(exactly = 2) { sync.resumeProvenFold("a", 5L to "/new", saved.entryId, saved.sharing, any()) }
+        assertEquals(saved.members, repo.getCrossSourceMangaLinksByGroupId("a").toSet())
+        assertEquals(saved.entryId, GroupUndoJournal.snapshot().single().id)
+    }
+
+    @Test
+    fun `fold Undo keeps the donors shared and refuses tracker or destination primary rewires`() = runTest {
+        verifyFoldUndo(listOf("none", "tracker", "primary", "pretracked"))
+    }
+
+    @Test
+    fun `fold Undo reverses its confirmation after the same destination primary is refreshed`() = runTest {
+        verifyFoldUndo(listOf("primary timestamp"))
+    }
+
+    private suspend fun verifyFoldUndo(laterEdits: List<String>) {
+        val origin = manga(5, "/incoming", "Hero")
+        val keep = link("a", 1, "/keep", "Hero")
+        val moved = link("b", 2, "/moved", "Hero")
+        val peer = link("b", 3, "/peer", "Alias")
+        val outsider = link("outside", 4, "/outside", "Other")
+        val original = listOf(keep, moved, peer, outsider)
+        val beforeKeys = original.map { it.recordKey() }.toSet()
+        val originKey = origin.recordKey()
+        val keptPrimary = CrossSourceGroupPrimary("a", keep.source, keep.url, 1)
+        val donorPrimary = CrossSourceGroupPrimary("b", peer.source, peer.url, 1)
+
+        for (laterEdit in laterEdits) {
+            GroupUndoJournal.clear()
+            val repo = FakeTasteRepository()
+            repo.upsertCrossSourceMangaLinks(original)
+            repo.upsertCrossSourceGroupPrimary(keptPrimary)
+            repo.upsertCrossSourceGroupPrimary(donorPrimary)
+            val read = GetCrossSourceMangaLinks(repo)
+            val primaries = GetCrossSourceGroupPrimary(repo)
+            val restore = RestoreCrossSourceGroupState(repo)
+            val decisions = GetCrossSourceIdentityDecisions(repo)
+            val identity = CrossSourceIdentityDecisionController(decisions, ReplaceCrossSourceIdentityDecisions(repo))
+            val bridge = confirmed(keep, moved)
+            val priorPair = confirmed(moved, peer)
+            repo.upsertCrossSourceIdentityDecisions(listOf(bridge, priorPair))
+            val prefs = SourcePreferences(FakePreferenceStore())
+            val confirmationOwner = GroupJoinConfirmations(FakePreferenceStore(), decisions, identity)
+            val tracker = mockk<LocalTrackerRepository>()
+            val workBySource = beforeKeys.associateWith { "shared" }.toMutableMap()
+            if (laterEdit == "pretracked") workBySource[originKey] = "shared"
+            coEvery { tracker.getWorkIdBySourceUrl(any(), any()) } answers {
+                workBySource[CrossSourceRecordKey(firstArg(), secondArg())]
+            }
+            coEvery { tracker.getSources(any()) } answers {
+                val workId = firstArg<String>()
+                workBySource.filterValues { it == workId }.keys.map { key ->
+                    LocalTrackedWorkSource(
+                        workId = workId,
+                        source = key.source,
+                        url = key.url,
+                        title = "Hero",
+                        confidence = 100,
+                        confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED,
+                        createdAt = 1,
+                        updatedAt = 1,
+                    )
+                }
+            }
+            val splits = mutableListOf<Set<Pair<Long, String>>>()
+            coEvery { tracker.separateSources(any(), any()) } answers {
+                val scope = firstArg<Set<Pair<Long, String>>>()
+                splits += scope
+                scope.forEach { (source, url) -> workBySource[CrossSourceRecordKey(source, url)] = "detached" }
+                Unit
+            }
+            val sync = mockk<ConfirmedGroupJoinSynchronizer>()
+            val lifecycle = exh.recs.matching.GroupTrackingLifecycle(read, primaries, lazy { sync }, lazy { tracker })
+            val service = GroupUndoService(read, primaries, restore, inTransaction = { it() })
+            val action = GroupJoinAction(
+                read, restore, tracker, lazy { sync }, lazy { service }, lazy { confirmationOwner },
+                now = { 42L },
+                undoLifecycle = lazy { lifecycle },
+                overlapIdentity = lazy { identity },
+                overlapResolver = lazy { CrossSourceIdentityAuthorizationResolver(decisions) },
+                overlapPrimaries = lazy { primaries },
+                overlapPreferences = lazy { prefs },
+                overlapTransaction = { it() },
+            )
+            val candidate = checkNotNull(finder(original, decisions = decisions).find(origin))
+                .all.single { it.groupId == "a" }
+            val saved = action.saveChoice(origin, candidate) as GroupJoinResult.Saved
+            val setup = PendingGroupTracking(saved, null).localSetup
+            assertTrue(setup.originOnly)
+            assertEquals(saved.entryId, setup.workId)
+            assertEquals(if (laterEdit == "pretracked") null else "shared", setup.existingWorkId)
+
+            // The normal setup adds only the incoming source. Simulate its source write.
+            workBySource[originKey] = "shared"
+            if (laterEdit == "tracker") workBySource[peer.recordKey()] = "other-work"
+            val elected = CrossSourceGroupPrimary("a", moved.source, moved.url, 43)
+            if (laterEdit == "primary") repo.upsertCrossSourceGroupPrimary(elected)
+            val currentPrimary = if (laterEdit == "primary timestamp") keptPrimary.copy(updatedAt = 43) else keptPrimary
+            if (laterEdit == "primary timestamp") repo.upsertCrossSourceGroupPrimary(currentPrimary)
+            val incomingDecision = CrossSourceIdentityDecisionPolicy.canonicalPair(originKey, keep.recordKey())
+            assertTrue(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decisions.await(incomingDecision)))
+
+            val outcome = action.undo(saved.entryId)
+            if (laterEdit in setOf("none", "pretracked", "primary timestamp")) {
+                assertEquals(GroupUndoResult.RESTORED, outcome.result)
+                assertEquals(original.toSet(), read.awaitAll().toSet())
+                assertEquals(currentPrimary, primaries.awaitByGroupId("a"))
+                assertEquals(donorPrimary, primaries.awaitByGroupId("b"))
+                assertEquals(bridge, decisions.await(bridge.pair))
+                assertEquals(priorPair, decisions.await(priorPair.pair))
+                assertFalse(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decisions.await(incomingDecision)))
+                assertEquals(beforeKeys, workBySource.filterKeys { it in beforeKeys }.filterValues { it == "shared" }.keys)
+                assertEquals(
+                    if (laterEdit == "pretracked") emptyList() else listOf(setOf(origin.source to origin.url)),
+                    splits,
+                )
+            } else {
+                assertEquals(GroupUndoResult.CONFLICT, outcome.result, laterEdit)
+                assertEquals(saved.members, read.awaitByGroupId("a").toSet())
+                assertTrue(splits.isEmpty())
+                if (laterEdit == "primary") assertEquals(elected, primaries.awaitByGroupId("a"))
+            }
+            verify { sync wasNot Called }
+        }
+    }
+
+    private fun confirmed(a: CrossSourceMangaLink, b: CrossSourceMangaLink): CrossSourceIdentityDecision =
+        CrossSourceIdentityDecisionPolicy.userDecision(
+            CrossSourceIdentityDecisionPolicy.canonicalPair(a.recordKey(), b.recordKey()),
+            CrossSourceIdentityDecisionValue.USER_CONFIRMED,
+            null,
+            1,
+        )
 
     private class JoinFixture(
         val action: GroupJoinAction,
@@ -332,6 +602,7 @@ class TrackLocallyGroupsTest {
     private class SingleJoinFixture(
         join: JoinFixture,
         val manga: Manga,
+        groupFinder: Lazy<GroupMatchFinder> = lazy { mockk() },
     ) {
         val choice = GroupChoice("g1", "Hero", listOf("Hero"), 1, null, null, false)
         val start = mockk<StartLocalTracking>()
@@ -365,11 +636,79 @@ class TrackLocallyGroupsTest {
                 confirmedMangaGroupTargets = mockk(),
                 recordLocalTrackedChapterProgress = mockk(relaxUnitFun = true),
                 startLocalTracking = start,
+                groupMatchFinder = groupFinder,
                 groupJoinAction = lazy { join.action },
                 application = mockk(),
                 getMangaById = getManga,
                 refreshTracks = lazy { refreshTracks },
             )
+        }
+    }
+
+    @Test
+    fun unavailableSingleJoinOffersStandaloneOnlyAfterExplicitConsent() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val f = join(emptyList())
+            val manga = manga(9L, "/x", "Hero")
+            val single = SingleJoinFixture(f, manga, lazy { finder(emptyList(), readLinks = f.links::awaitAll) })
+            val status = LocalTrackedWorkStatus.READING
+            coEvery { single.start.start(manga, status) } returns Unit
+
+            single.model.addToGroup(single.choice)
+            runCurrent()
+            assertTrue(single.model.state.value.showUnavailableGroupDialog)
+            assertNull(single.model.state.value.groupPicker)
+            assertFalse(single.model.state.value.showLocalStatusDialog)
+
+            single.model.dismissGroupPicker()
+            runCurrent()
+            assertFalse(single.model.state.value.showUnavailableGroupDialog)
+            assertFalse(single.model.state.value.showLocalStatusDialog)
+            coVerify(exactly = 0) { single.start.start(any(), any()) }
+
+            single.model.addToGroup(single.choice)
+            runCurrent()
+            assertTrue(single.model.state.value.showUnavailableGroupDialog)
+            single.model.trackOnItsOwn()
+            runCurrent()
+            assertFalse(single.model.state.value.showUnavailableGroupDialog)
+            assertTrue(single.model.state.value.showLocalStatusDialog)
+            coVerify(exactly = 0) { single.start.start(any(), any()) }
+
+            single.model.setLocalTrackingStatus(status)
+            runCurrent()
+            coVerify(exactly = 1) { single.start.start(manga, status) }
+            coVerify(exactly = 0) { f.restore.await(any(), any(), any(), any()) }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun unavailableSingleJoinRefreshesSurvivingGroupsWithoutOfferingStandaloneForExistingMembership() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val other = link("surviving", 2L, "/other", "Hero")
+            val f = join(listOf(other))
+            val manga = manga(9L, "/x", "Hero")
+            val single = SingleJoinFixture(f, manga, lazy { finder(emptyList(), readLinks = f.links::awaitAll) })
+
+            single.model.addToGroup(single.choice)
+            runCurrent()
+            assertEquals("surviving", single.model.state.value.groupPicker?.exact?.single()?.groupId)
+            assertFalse(single.model.state.value.showUnavailableGroupDialog)
+
+            f.replaceMembers(listOf(other, link("surviving", manga.source, manga.url, manga.title)))
+            single.model.addToGroup(single.choice)
+            runCurrent()
+            assertNull(single.model.state.value.groupPicker)
+            assertFalse(single.model.state.value.showUnavailableGroupDialog)
+            assertFalse(single.model.state.value.showLocalStatusDialog)
+            coVerify(exactly = 0) { single.start.start(any(), any()) }
+            coVerify(exactly = 0) { f.restore.await(any(), any(), any(), any()) }
+        } finally {
+            Dispatchers.resetMain()
         }
     }
 

@@ -79,7 +79,7 @@ class TrackLocallyBatchPolicyTest {
             assertFalse(f.model.state.value.running)
             assertNull(f.model.state.value.finishingSetup)
             assertEquals(TrackLocallyResult.SETUP_INCOMPLETE, f.model.state.value.rows.single().result)
-            assertTrue(TrackLocallyBatchPolicy.shouldConfirmLeave(f.model.state.value.rows, ranOnce = true))
+            assertEquals(1, TrackLocallyBatchPolicy.remainingWork(f.model.state.value.rows))
             coVerify(exactly = 0) { f.start.completeBatchSetup(f.manga, LocalTrackedWorkStatus.ON_HOLD, any(), any()) }
 
             val finish = CompletableDeferred<StartLocalTracking.BatchSetupResult>()
@@ -97,7 +97,7 @@ class TrackLocallyBatchPolicyTest {
             assertNull(f.model.state.value.finishingSetup)
             assertNull(f.model.state.value.rows.single().pendingSetup)
             assertEquals(TrackLocallyResult.ADDED, f.model.state.value.rows.single().result)
-            assertFalse(TrackLocallyBatchPolicy.shouldConfirmLeave(f.model.state.value.rows, ranOnce = true))
+            assertEquals(0, TrackLocallyBatchPolicy.remainingWork(f.model.state.value.rows))
             coVerify(exactly = 1) { f.action.save(f.manga, f.group.groupId) }
         } finally {
             Dispatchers.resetMain()
@@ -133,7 +133,7 @@ class TrackLocallyBatchPolicyTest {
     }
 
     @Test
-    fun staleRetryClearsPendingAndRefreshesWithoutTracking() = runTest {
+    fun staleSavedJoinRequiresAnExplicitChoiceAfterTheLastGroupIsGone() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
             val f = SavedJoinFixture()
@@ -151,8 +151,32 @@ class TrackLocallyBatchPolicyTest {
             val row = f.model.state.value.rows.single()
             assertTrue(row.groupChanged)
             assertNull(row.pendingSetup)
-            assertNull(row.result)
+            assertNull(row.existingGroup)
+            assertNull(row.matches)
+            assertEquals(TrackLocallyTarget.ChooseGroup, row.target)
+            assertEquals(TrackLocallyResult.NEEDS_GROUP, row.result)
+            assertFalse(TrackLocallyBatchPolicy.runnable(row))
+            assertFalse(f.model.state.value.canTrack)
+
+            f.model.trackAll()
+            advanceUntilIdle()
+            assertEquals(row, f.model.state.value.rows.single())
+            assertNull(f.model.state.value.statusForManga)
             coVerify(exactly = 0) { f.start.completeBatchSetup(any(), any(), any(), any()) }
+            coVerify(exactly = 0) { f.start.start(any(), any()) }
+            coVerify(exactly = 0) { f.action.keepOnItsOwn(any(), any()) }
+
+            coEvery { f.action.keepOnItsOwn(f.manga, any()) } returns true
+            coEvery { f.start.start(f.manga, LocalTrackedWorkStatus.ON_HOLD) } returns Unit
+            f.model.setTarget(0, TrackLocallyTarget.OnItsOwn)
+            assertTrue(f.model.state.value.canTrack)
+            f.model.trackAll()
+            advanceUntilIdle()
+            assertEquals(f.manga, f.model.state.value.statusForManga)
+            f.model.chooseStatus(LocalTrackedWorkStatus.ON_HOLD)
+            advanceUntilIdle()
+            assertEquals(TrackLocallyResult.TRACKED, f.model.state.value.rows.single().result)
+            coVerify(exactly = 1) { f.start.start(f.manga, LocalTrackedWorkStatus.ON_HOLD) }
             coVerify(exactly = 1) { f.action.save(f.manga, f.group.groupId) }
         } finally {
             Dispatchers.resetMain()
@@ -163,6 +187,177 @@ class TrackLocallyBatchPolicyTest {
 
     private fun row(target: TrackLocallyTarget, result: TrackLocallyResult? = null, matching: Boolean = false) =
         TrackLocallyRow(Manga.create(), "Source", matching = matching, target = target, result = result)
+
+    @Test
+    fun `refresh requires a new choice when a kept group now includes other saved groups`() {
+        val original = choice("kept")
+        val expanded = original.copy(
+            overlapMembers = mapOf(
+                "kept" to setOf(tachiyomi.domain.taste.model.CrossSourceRecordKey(1, "/one")),
+                "other" to setOf(tachiyomi.domain.taste.model.CrossSourceRecordKey(2, "/two")),
+            ),
+        )
+        val matches = GroupMatches(listOf(expanded), emptyList(), listOf(expanded), "kept")
+        val refreshed = TrackLocallyBatchPolicy.resolved(row(TrackLocallyTarget.Group(original)), null, matches, false)
+        assertEquals(TrackLocallyTarget.ChooseGroup, refreshed.target)
+        val accepted = TrackLocallyBatchPolicy.resolved(row(TrackLocallyTarget.Group(expanded)), null, matches, false)
+        assertEquals(TrackLocallyTarget.Group(expanded), accepted.target)
+    }
+
+    private class VisitFixture {
+        val mangas = List(4) { index -> Manga.create().copy(id = index.toLong() + 1, source = 2, url = "/row-$index") }
+        val finder = mockk<GroupMatchFinder>()
+        val tracker = mockk<LocalTrackerRepository>()
+        val start = mockk<StartLocalTracking>()
+        val action = mockk<GroupJoinAction>()
+        private val get = mockk<GetManga>()
+        private val preferences = mockk<SourcePreferences>()
+
+        init {
+            coEvery { get.await(any<Long>()) } answers { mangas.single { it.id == firstArg<Long>() } }
+            coEvery { tracker.getWorkIdBySourceUrl(any(), any()) } returns null
+            every { preferences.automaticLocalTrackingStatusInferenceEnabled().get() } returns true
+            coEvery { start.inferStatus(any()) } returns LocalTrackedWorkStatus.READING
+        }
+
+        fun session(vararg groups: GroupChoice): GroupMatchFinder.Session {
+            val matches = GroupMatches(groups.toList(), emptyList(), groups.toList(), groups.singleOrNull()?.groupId)
+            return mockk<GroupMatchFinder.Session> {
+                every { groupOf(any()) } returns null
+                coEvery { find(any()) } returns matches
+            }
+        }
+
+        fun model() = TrackLocallyBatchScreenModel(
+            mangas.map { it.id },
+            get,
+            mockk(relaxed = true),
+            tracker,
+            preferences,
+            finder = lazy { finder },
+            joinAction = lazy { action },
+            startLocalTracking = lazy { start },
+        )
+    }
+
+    @Test
+    fun `review without merging keeps selections and duplicate navigation is refused`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val f = VisitFixture()
+            val kept = choice("kept")
+            val other = choice("other")
+            val session = f.session(kept, other)
+            coEvery { f.finder.session() } returns session
+            val model = f.model()
+            advanceUntilIdle()
+            model.setTarget(1, TrackLocallyTarget.Group(other))
+            model.setTarget(2, TrackLocallyTarget.OnItsOwn)
+            model.setTarget(3, TrackLocallyTarget.Skip)
+            val before = model.state.value.rows
+
+            assertTrue(model.prepareGroupReview(f.mangas.first().id))
+            assertFalse(model.prepareGroupReview(f.mangas[1].id))
+            assertNull(model.prepareOtherVersions(f.mangas[1].id))
+            model.refreshAfterVisit()
+            model.refreshAfterVisit()
+            advanceUntilIdle()
+            assertEquals(before, model.state.value.rows)
+            coVerify(exactly = 2) { f.finder.session() }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `matcher return refreshes sibling choices and keeps an edit made during a suspended lookup`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val f = VisitFixture()
+            val kept = choice("kept")
+            val absorbed = choice("absorbed")
+            val after = kept.copy(versionCount = 4)
+            val initial = f.session(kept, absorbed)
+            val refreshed = f.session(after)
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            coEvery { refreshed.find(f.mangas[1]) } coAnswers {
+                started.complete(Unit)
+                release.await()
+                GroupMatches(listOf(after), emptyList(), listOf(after), after.groupId)
+            }
+            coEvery { f.finder.session() } returnsMany listOf(initial, refreshed)
+            val model = f.model()
+            advanceUntilIdle()
+            model.setTarget(1, TrackLocallyTarget.Group(kept))
+            model.setTarget(2, TrackLocallyTarget.Group(absorbed))
+            model.setTarget(3, TrackLocallyTarget.Group(kept))
+
+            assertEquals(LocalTrackedWorkStatus.READING, model.prepareOtherVersions(f.mangas.first().id))
+            model.refreshAfterVisit()
+            advanceUntilIdle()
+            assertTrue(started.isCompleted)
+            assertFalse(model.state.value.canTrack)
+            assertFalse(model.prepareGroupReview(f.mangas[1].id))
+            model.setTarget(1, TrackLocallyTarget.Skip)
+            release.complete(Unit)
+            advanceUntilIdle()
+
+            val rows = model.state.value.rows
+            assertFalse(model.state.value.refreshingGroups)
+            assertEquals(TrackLocallyTarget.Skip, rows[1].target)
+            assertEquals(TrackLocallyTarget.ChooseGroup, rows[2].target)
+            assertEquals(TrackLocallyResult.NEEDS_GROUP, rows[2].result)
+            assertTrue(rows[2].groupChanged)
+            assertEquals(listOf(after), rows[2].matches?.all)
+            assertEquals(TrackLocallyTarget.Group(after), rows[3].target)
+            coVerify(exactly = 2) { f.finder.session() }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `Track all refreshes sibling metadata once and retains pending setup and skipped outcomes`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val f = VisitFixture()
+            val kept = choice("kept")
+            val other = choice("other")
+            val after = kept.copy(versionCount = 3)
+            val joined = f.mangas.first()
+            val link = CrossSourceMangaLink(joined.source, joined.url, kept.groupId, "Joined", 1, 1)
+            val saved = GroupJoinResult.Saved(link, "undo", setOf(link))
+            val latest = f.session(after, other)
+            every { latest.groupOf(joined) } returns after
+            coEvery { f.finder.session() } returnsMany listOf(f.session(kept, other), latest)
+            coEvery { f.action.save(joined, kept.groupId) } returns saved
+            coEvery { f.action.resume(saved, loadChapters = true, canShareLocked = any()) } returns GroupJoinResult.Added(saved.entryId, false)
+            val failed = f.mangas[3]
+            coEvery { f.action.keepOnItsOwn(failed, any()) } returns true
+            coEvery { f.start.start(failed, LocalTrackedWorkStatus.READING) } throws IllegalStateException("write")
+            val model = f.model()
+            advanceUntilIdle()
+            model.setTarget(0, TrackLocallyTarget.Group(kept))
+            model.setTarget(2, TrackLocallyTarget.Skip)
+            model.setTarget(3, TrackLocallyTarget.OnItsOwn)
+            model.trackAll()
+            advanceUntilIdle()
+
+            val rows = model.state.value.rows
+            assertEquals(TrackLocallyResult.SETUP_INCOMPLETE, rows[0].result)
+            assertEquals(saved, rows[0].pendingSetup?.saved)
+            assertEquals(after, rows[0].existingGroup)
+            assertEquals(TrackLocallyResult.NEEDS_GROUP, rows[1].result)
+            assertEquals(setOf(after, other), rows[1].matches?.all?.toSet())
+            assertEquals(TrackLocallyResult.SKIPPED, rows[2].result)
+            assertEquals(TrackLocallyResult.FAILED, rows[3].result)
+            assertTrue(rows[3].keepSeparate)
+            coVerify(exactly = 2) { f.finder.session() }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 
     @Test
     fun `manual status waits before the first write and locks other rows`() = runTest {
@@ -274,11 +469,19 @@ class TrackLocallyBatchPolicyTest {
     }
 
     @Test
-    fun `leaving asks only while something is set up and nothing has run`() {
-        val pending = listOf(row(TrackLocallyTarget.OnItsOwn))
-        assertTrue(TrackLocallyBatchPolicy.shouldConfirmLeave(pending, ranOnce = false))
-        assertFalse(TrackLocallyBatchPolicy.shouldConfirmLeave(pending, ranOnce = true))
-        assertFalse(TrackLocallyBatchPolicy.shouldConfirmLeave(listOf(row(TrackLocallyTarget.Skip)), ranOnce = false))
-        assertFalse(TrackLocallyBatchPolicy.shouldConfirmLeave(listOf(row(TrackLocallyTarget.OnItsOwn, TrackLocallyResult.TRACKED)), ranOnce = false))
+    fun `exit counts only rows that still need tracking or recovery`() {
+        val skipped = row(TrackLocallyTarget.Skip)
+        val tracked = row(TrackLocallyTarget.OnItsOwn, TrackLocallyResult.TRACKED)
+        val added = row(TrackLocallyTarget.Group(choice("g")), TrackLocallyResult.ADDED)
+        assertEquals(0, TrackLocallyBatchPolicy.remainingWork(listOf(skipped, tracked, added)))
+        assertEquals(0, TrackLocallyBatchPolicy.remainingWork(listOf(skipped, skipped.copy(result = TrackLocallyResult.SKIPPED))))
+
+        val unfinished = listOf(
+            row(TrackLocallyTarget.OnItsOwn),
+            row(TrackLocallyTarget.ChooseGroup, TrackLocallyResult.NEEDS_GROUP),
+            row(TrackLocallyTarget.OnItsOwn, TrackLocallyResult.FAILED),
+            row(TrackLocallyTarget.OnItsOwn, TrackLocallyResult.SETUP_INCOMPLETE),
+        )
+        assertEquals(4, TrackLocallyBatchPolicy.remainingWork(listOf(skipped, tracked, added) + unfinished))
     }
 }

@@ -1935,6 +1935,8 @@
     <!-- KMK v0.9.0 --> <string name="group_picker_search">Search your groups</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_matches_one">Matches this title</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_matches_many">Groups with this name</string>
+    <!-- KMK v0.9.0 --> <string name="group_picker_review_same_name">Review groups with this name</string>
+    <string name="group_picker_combines_confirmed">Tracking here combines saved groups whose versions are confirmed matches.</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_close">Close names</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_results">Groups</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_on_its_own">Track on its own</string>
@@ -1952,6 +1954,7 @@
     <!-- KMK v0.9.0 --> <string name="track_locally_already_in">Already in %1$s</string>
     <string name="track_locally_setup_incomplete">Added to the group. Tracking setup is incomplete.</string>
     <string name="track_locally_retry_setup">Retry setup</string>
+    <string name="track_locally_group_unavailable">The selected group is no longer available. You can track this version on its own.</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_state_added">Added</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_state_tracked">Tracked</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_state_skipped">Skipped</string>
@@ -2153,7 +2156,7 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="same_name_groups_keep_apart">Keep apart</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_refused">%1$s was not merged: it holds a title you marked as not the same manga.</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_failed">Some groups couldn't be merged. The others were.</string>
-    <!-- KMK v0.9.0 --> <string name="same_name_groups_none">No groups share a name.</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_none">No matching groups are waiting for review here.</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_show">Show</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_hide">Hide</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_review_again">Review again</string>

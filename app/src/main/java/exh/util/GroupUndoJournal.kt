@@ -4,6 +4,7 @@ import tachiyomi.domain.taste.model.CrossSourceGroupChanges
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import java.util.UUID
 
 // KMK v0.8.20 -->
@@ -72,9 +73,44 @@ data class GroupJournalEntry(
     val expectedPostPrimaries: Map<String, GroupPrimarySnapshot?>,
     val reversible: Boolean = true,
     val automaticExactNameJoin: Boolean = false,
+    val foldTracking: GroupFoldTrackingUndo? = null,
 ) {
     companion object {
         fun newId(): String = UUID.randomUUID().toString()
+    }
+}
+
+/**
+ * The only source a fold may attach is its incoming title. Undo never detaches a donor version.
+ */
+data class GroupFoldTrackingUndo(
+    val origin: CrossSourceRecordKey,
+    val before: Map<CrossSourceRecordKey, String?>,
+    val attachToWork: String?,
+    val originalWorkSources: Set<CrossSourceRecordKey>,
+) {
+    /** Null means tracker membership changed and Undo/setup must stop. */
+    internal suspend fun safeDetach(repository: LocalTrackerRepository, newWorkId: String): Set<Pair<Long, String>>? {
+        val current = before.keys.associateWith { repository.getWorkIdBySourceUrl(it.source, it.url) }
+        if (before.any { (key, work) -> key != origin && current[key] != work }) return null
+        val currentOrigin = current[origin]
+        val previousOrigin = before[origin]
+        if (previousOrigin != null) return if (currentOrigin == previousOrigin) emptySet() else null
+        if (attachToWork != null) {
+            val expected = if (currentOrigin == attachToWork) originalWorkSources + origin else originalWorkSources
+            val actual = repository.getSources(attachToWork).map { CrossSourceRecordKey(it.source, it.url) }.toSet()
+            if (expected != actual) return null
+        }
+        return when (currentOrigin) {
+            null -> emptySet()
+            attachToWork -> setOf(origin.source to origin.url)
+            newWorkId -> {
+                if (attachToWork != null) return null
+                val sources = repository.getSources(newWorkId).map { CrossSourceRecordKey(it.source, it.url) }.toSet()
+                if (sources == setOf(origin)) emptySet() else null
+            }
+            else -> null
+        }
     }
 }
 

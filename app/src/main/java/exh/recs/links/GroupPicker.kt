@@ -57,10 +57,14 @@ internal fun GroupPickerDialog(
     onFindOtherVersions: (() -> Unit)?,
     onDismiss: () -> Unit,
     visible: Boolean = true,
+    onReviewGroups: (() -> Unit)? = null,
+    chooseForBatch: Boolean = false,
+    initiallyOnItsOwn: Boolean = false,
 ) {
     var query by remember { mutableStateOf("") }
-    // null means Track on its own
     var selected by remember(matches) { mutableStateOf(matches.preselected) }
+    var pickedStandalone by remember(matches, initiallyOnItsOwn) { mutableStateOf(initiallyOnItsOwn) }
+    val standalone = selected == null && pickedStandalone
     val chosen = matches.all.firstOrNull { it.groupId == selected }
     // names used by more than one group: those rows say whether the group is on the rated lists, to tell them apart
     val repeatedNames = remember(matches) {
@@ -101,6 +105,13 @@ internal fun GroupPickerDialog(
                                     ),
                                 )
                             }
+                            if (matches.exact.size > 1 && onReviewGroups != null) {
+                                item(key = "review-groups") {
+                                    TextButton(onClick = onReviewGroups) {
+                                        Text(stringResource(KMR.strings.group_picker_review_same_name))
+                                    }
+                                }
+                            }
                             items(matches.exact, key = { "e-${it.groupId}" }) {
                                 GroupChoiceRow(it, it.groupId == selected, showRated = repeated(it)) { selected = it.groupId }
                             }
@@ -124,10 +135,13 @@ internal fun GroupPickerDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .selectable(selected = selected == null, role = Role.RadioButton) { selected = null },
+                                .selectable(selected = standalone, role = Role.RadioButton) {
+                                    selected = null
+                                    pickedStandalone = true
+                                },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RadioButton(selected = selected == null, onClick = null)
+                            RadioButton(selected = standalone, onClick = null)
                             Text(stringResource(KMR.strings.group_picker_on_its_own), Modifier.padding(start = MaterialTheme.padding.small))
                         }
                     }
@@ -135,8 +149,19 @@ internal fun GroupPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { if (chosen != null) onAddToGroup(chosen) else onTrackOnItsOwn() }) {
-                Text(stringResource(if (chosen != null) KMR.strings.group_picker_add else MR.strings.action_track))
+            TextButton(
+                enabled = standalone || (chosen != null && !chosen.rejected),
+                onClick = { if (chosen != null) onAddToGroup(chosen) else onTrackOnItsOwn() },
+            ) {
+                Text(
+                    stringResource(
+                        when {
+                            chooseForBatch -> MR.strings.action_apply
+                            standalone -> MR.strings.action_track
+                            else -> KMR.strings.group_picker_add
+                        },
+                    ),
+                )
             }
         },
         dismissButton = {
@@ -192,6 +217,9 @@ internal fun GroupChoiceRow(choice: GroupChoice, selected: Boolean, showRated: B
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (choice.overlapMembers.isNotEmpty()) {
+                Text(stringResource(KMR.strings.group_picker_combines_confirmed), style = MaterialTheme.typography.bodySmall)
+            }
             choice.tracking?.let { work ->
                 Text(
                     text = listOfNotNull(

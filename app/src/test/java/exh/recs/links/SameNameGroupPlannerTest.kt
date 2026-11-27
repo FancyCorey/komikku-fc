@@ -29,6 +29,22 @@ class SameNameGroupPlannerTest {
     ) = GroupFacts(id, label, names, members.toList(), rated, tracked = false, createdAt = createdAt)
 
     @Test
+    fun `picker review shows only whole matching sets and preserves Keep apart`() {
+        val groups = listOf(
+            group("a", "Hero", names = setOf("Hero", "Alias")),
+            group("b", "Hero", names = setOf("Hero", "Alias")),
+            group("c", "Alias"),
+            group("d", "Other"),
+            group("e", "Other"),
+        )
+        val plan = SameNameGroupPlanner.plan(groups, emptySet(), setOf("a,b"))
+        val scoped = plan.forPicker(setOf("a", "b"))
+        assertTrue(scoped.sets.isEmpty())
+        assertEquals(listOf("a,b"), scoped.keptApart.map { it.key })
+        assertTrue(plan.sets.isNotEmpty())
+    }
+
+    @Test
     fun `keeping the only set apart leaves it reachable from the manager`() {
         val groups = listOf("a", "b").map { id ->
             LinkGroup(id, listOf(CrossSourceMangaLink(1, id, id, "Shared", 1, 1)))

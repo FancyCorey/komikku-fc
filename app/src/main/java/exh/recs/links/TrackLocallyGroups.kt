@@ -3,23 +3,37 @@ package exh.recs.links
 import androidx.compose.runtime.Immutable
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.ui.manga.track.StartLocalTracking
+import exh.recs.loved.RatedGroupMergePlanner
+import exh.recs.loved.RatedMangaKey
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
+import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
+import exh.recs.matching.CrossSourceIdentityDecisionController
+import exh.recs.matching.CrossSourceIdentityMutationResult
 import exh.recs.matching.GroupJoinConfirmations
 import exh.recs.matching.GroupTrackingMembershipCoordinator
+import exh.recs.matching.recordKey
+import exh.util.GroupFoldTrackingUndo
 import exh.util.GroupJournalActionType
 import exh.util.GroupJournalEntry
 import exh.util.GroupLinkSnapshot
 import exh.util.GroupUndoJournal
 import exh.util.GroupUndoOutcome
+import exh.util.GroupUndoRecorder
 import exh.util.GroupUndoResult
 import exh.util.GroupUndoService
 import exh.util.RatedLinkKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
+import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.tracker.model.LocalTrackedWork
@@ -28,6 +42,7 @@ import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.Locale
+import kotlin.coroutines.coroutineContext
 
 // KMK v0.9.0 -->
 /** One of your groups, as Track locally offers it. */
@@ -47,6 +62,8 @@ data class GroupChoice(
     val tracking: LocalTrackedWork? = null,
     /** Versions on the rated lists; a group without any is not shown there, which tells same-name groups apart. */
     val ratedVersions: Int = 0,
+    /** Concrete saved memberships offered as one choice. An ordinary choice leaves this empty. */
+    val overlapMembers: Map<String, Set<CrossSourceRecordKey>> = emptyMap(),
 )
 
 /** The groups a manga could join. [preselected] is set only when exactly one group has the same name and it can be chosen. */
@@ -94,6 +111,8 @@ class GroupMatchFinder(
     private val localTrackerRepository: LocalTrackerRepository = Injekt.get(),
     private val confirmations: Lazy<GroupJoinConfirmations> = lazy { GroupJoinConfirmations() },
     private val getMangaTaste: Lazy<tachiyomi.domain.taste.interactor.GetMangaTaste> = lazy { Injekt.get() },
+    private val identityDecisions: Lazy<GetCrossSourceIdentityDecisions> = lazy { Injekt.get() },
+    private val keptApart: () -> Set<String> = { Injekt.get<SourcePreferences>().sameNameGroupsKeptApart().get() },
 ) {
     suspend fun find(manga: Manga): GroupMatches? = if (manga.source == 0L) null else session()?.find(manga)
 
@@ -120,7 +139,7 @@ class GroupMatchFinder(
             emptySet()
         }
         val byGroup = links.groupBy { it.groupId }
-        val choices = byGroup.map { (groupId, groupLinks) ->
+        fun choice(groupId: String, groupLinks: List<CrossSourceMangaLink>): GroupChoice {
             val withManga = groupLinks.map { it to members[it.source to it.url] }
             val primary = primaries[groupId]?.let { row -> withManga.firstOrNull { it.first.source == row.source && it.first.url == row.url } }
                 ?: withManga.first()
@@ -131,7 +150,7 @@ class GroupMatchFinder(
             val label = listOfNotNull(primary.second?.title, primary.first.title).firstOrNull { it.isNotBlank() }
                 ?: names.firstOrNull()
                 ?: groupId
-            GroupChoice(
+            return GroupChoice(
                 groupId = groupId,
                 label = label,
                 names = names,
@@ -142,7 +161,41 @@ class GroupMatchFinder(
                 ratedVersions = groupLinks.count { (it.source to it.url) in rated },
             )
         }
-        return Session(links, byGroup, choices)
+        val choices = byGroup.map { (id, groupLinks) -> choice(id, groupLinks) }
+        var separation = emptyList<Set<String>>()
+        val overlap = if (byGroup.size > 1) {
+            try {
+                val saved = keptApart()
+                separation = saved.map { it.split(',').toSet() }
+                ConfirmedGroupOverlap(byGroup, identityDecisions.value.awaitAll(), saved)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+        val folded = overlap?.components.orEmpty().mapNotNull { ids ->
+            val eligible = ids.sorted().filter { preservesKeptApart(ids, it, separation) }
+            val keep = eligible.firstOrNull { id ->
+                val primary = primaries[id]
+                primary != null && byGroup.getValue(id).any { it.source == primary.source && it.url == primary.url }
+            } ?: eligible.firstOrNull() ?: return@mapNotNull null
+            val groups = ids.sorted().associateWith(byGroup::getValue)
+            val combined = byGroup.getValue(keep) + groups.filterKeys { it != keep }.values.flatten()
+            val workIds = try {
+                combined.mapNotNull { localTrackerRepository.getWorkIdBySourceUrl(it.source, it.url) }.toSet()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@mapNotNull null
+            }
+            if (workIds.size > 1) return@mapNotNull null
+            choice(keep, combined)
+                .copy(overlapMembers = groups.mapValues { (_, rows) -> rows.map { it.recordKey() }.toSet() })
+        }
+        return Session(links, byGroup, choices, overlap, folded)
     }
 
     /** Member manga by source, one read per source rather than one per link. */
@@ -167,11 +220,19 @@ class GroupMatchFinder(
         private val links: List<CrossSourceMangaLink>,
         private val byGroup: Map<String, List<CrossSourceMangaLink>>,
         private val choices: List<GroupChoice>,
+        private val overlap: ConfirmedGroupOverlap? = null,
+        private val folded: List<GroupChoice> = emptyList(),
     ) {
         private val linked = links.mapTo(HashSet()) { it.source to it.url }
-        private val normalized = choices.associate { choice ->
+        private val normalized = normalizedNames(choices)
+        private val foldedNames = normalizedNames(folded)
+
+        private fun normalizedNames(groups: List<GroupChoice>) = groups.associate { choice ->
             choice.groupId to choice.names.map(LibraryGroupSuggestionPlanner::normalize).filter { it.isNotEmpty() }.toSet()
         }
+
+        private fun names(choice: GroupChoice): Set<String> =
+            (if (choice.overlapMembers.isEmpty()) normalized else foldedNames).getValue(choice.groupId)
 
         /** The group this manga already belongs to, if any. */
         fun groupOf(manga: Manga): GroupChoice? =
@@ -180,16 +241,20 @@ class GroupMatchFinder(
         suspend fun find(manga: Manga): GroupMatches? {
             if (manga.source == 0L) return null
             if ((manga.source to manga.url) in linked) return null
+            val origin = manga.recordKey()
+            val offeredFolds = folded.filter { overlap?.hasRejection(origin, it.overlapMembers.keys) == false }
+            val aliased = offeredFolds.flatMapTo(HashSet()) { it.overlapMembers.keys }
+            val offered = if (aliased.isEmpty()) choices else choices.filterNot { it.groupId in aliased } + offeredFolds
             val own = setOf(manga.title, manga.ogTitle).map(LibraryGroupSuggestionPlanner::normalize).filter { it.isNotEmpty() }.toSet()
-            val exactIds = choices.filter { choice -> normalized[choice.groupId].orEmpty().any { it in own } }.map { it.groupId }.toSet()
-            val closeIds = choices.filter { choice ->
+            val exactIds = offered.filter { choice -> names(choice).any { it in own } }.map { it.groupId }.toSet()
+            val closeIds = offered.filter { choice ->
                 choice.groupId !in exactIds &&
-                    normalized[choice.groupId].orEmpty().any { name -> own.any { LibraryGroupSuggestionPlanner.close(it, name) } }
+                    names(choice).any { name -> own.any { LibraryGroupSuggestionPlanner.close(it, name) } }
             }.map { it.groupId }.toSet()
             // only the groups that are offered first need the "Not the same manga" check; search results are checked on choosing
             val rejectedGroups = rejectedGroups(manga, exactIds + closeIds)
             val tracking = exactIds.associateWith { trackingOf(byGroup[it].orEmpty()) }
-            val resolved = choices.map { choice ->
+            val resolved = offered.map { choice ->
                 choice.copy(rejected = choice.groupId in rejectedGroups, tracking = tracking[choice.groupId])
             }
             // the group on the rated lists first: with two groups of one name, it is the one the user knows
@@ -246,7 +311,9 @@ class GroupMatchFinder(
 data class PendingGroupTracking(
     val saved: GroupJoinResult.Saved,
     val status: LocalTrackedWorkStatus?,
-    val localSetup: StartLocalTracking.BatchSetup = StartLocalTracking.BatchSetup(),
+    val localSetup: StartLocalTracking.BatchSetup = saved.foldTracking?.let {
+        StartLocalTracking.BatchSetup(saved.entryId, originOnly = true, existingWorkId = it.attachToWork)
+    } ?: StartLocalTracking.BatchSetup(),
 )
 
 sealed interface GroupJoinResult {
@@ -257,6 +324,8 @@ sealed interface GroupJoinResult {
         val link: CrossSourceMangaLink,
         val entryId: String,
         internal val members: Set<CrossSourceMangaLink>,
+        internal val foldedGroups: Set<String> = emptySet(),
+        internal val foldTracking: GroupFoldTrackingUndo? = null,
     ) : GroupJoinResult {
         internal val sharing = ConfirmedGroupJoinSynchronizer.JoinProgress()
     }
@@ -284,6 +353,13 @@ class GroupJoinAction(
             clock = now,
         )
     },
+    private val overlapIdentity: Lazy<CrossSourceIdentityDecisionController> = lazy { CrossSourceIdentityDecisionController() },
+    private val overlapResolver: Lazy<CrossSourceIdentityAuthorizationResolver> = lazy { CrossSourceIdentityAuthorizationResolver() },
+    private val overlapPrimaries: Lazy<GetCrossSourceGroupPrimary> = lazy { Injekt.get() },
+    private val overlapPreferences: Lazy<SourcePreferences> = lazy { Injekt.get() },
+    private val overlapTransaction: suspend (suspend () -> Boolean) -> Boolean = { write ->
+        Injekt.get<DatabaseHandler>().await(inTransaction = true) { write() }
+    },
 ) {
     suspend fun add(manga: Manga, groupId: String): GroupJoinResult {
         val saved = save(manga, groupId)
@@ -295,6 +371,96 @@ class GroupJoinAction(
     /** Persist the accepted link and Undo once. Sharing can then fail independently. */
     suspend fun save(manga: Manga, groupId: String): GroupJoinResult =
         GroupTrackingMembershipCoordinator.withMembershipLock { saveLocked(manga, groupId) }
+
+    /** The picker supplied the exact group rows it presented as one confirmed work. */
+    internal suspend fun saveProvenFold(manga: Manga, choice: GroupChoice): GroupJoinResult {
+        return GroupTrackingMembershipCoordinator.withMembershipLock {
+            val expected = choice.overlapMembers
+            if (expected.size < 2 || choice.groupId !in expected || manga.source <= 0 || manga.url.isBlank() ||
+                getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url) != null
+            ) {
+                return@withMembershipLock GroupJoinResult.Unavailable
+            }
+
+            val members = expected.keys.associateWith { getCrossSourceMangaLinks.awaitByGroupId(it) }
+            if (members.any { (id, rows) -> rows.isEmpty() || rows.map { it.recordKey() }.toSet() != expected.getValue(id) }) {
+                return@withMembershipLock GroupJoinResult.Unavailable
+            }
+            val all = members.values.flatten()
+            if (all.any { it.source <= 0 || it.url.isBlank() }) return@withMembershipLock GroupJoinResult.Unavailable
+            val preferences = overlapPreferences.value
+            val keptApart = preferences.sameNameGroupsKeptApart().get().map { it.split(',').toSet() }
+            if (!preservesKeptApart(expected.keys, choice.groupId, keptApart)) return@withMembershipLock GroupJoinResult.Unavailable
+            if (overlapIdentity.value.hasRejectedPair(all.map { it.recordKey() } + manga.recordKey())) {
+                return@withMembershipLock GroupJoinResult.Rejected
+            }
+            val anchor = members.getValue(choice.groupId).first()
+            if (overlapResolver.value.confirmedGroupMembers(anchor.source, anchor.url, all).size != all.size) {
+                return@withMembershipLock GroupJoinResult.Unavailable
+            }
+
+            val origin = manga.recordKey()
+            val trackingBefore = (all.map { it.recordKey() } + origin).associateWith {
+                localTrackerRepository.getWorkIdBySourceUrl(it.source, it.url)
+            }
+            val distinctWorks = trackingBefore.values.filterNotNull().distinct()
+            if (distinctWorks.size > 1) return@withMembershipLock GroupJoinResult.Unavailable
+            val attachTo = distinctWorks.singleOrNull()?.takeIf {
+                trackingBefore[origin] == null && preferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()
+            }
+            val originalWorkSources = attachTo?.let { work ->
+                localTrackerRepository.getSources(work).map { CrossSourceRecordKey(it.source, it.url) }.toSet()
+            }.orEmpty()
+            val trackingUndo = GroupFoldTrackingUndo(origin, trackingBefore, attachTo, originalWorkSources)
+            val at = now()
+            val destination = members.getValue(choice.groupId)
+            val selected = members.values.map { versions ->
+                val member = versions.first()
+                RatedGroupMergePlanner.SelectedEntry(RatedMangaKey(member.source, member.url), member.title, member.groupId)
+            }
+            val plan = checkNotNull(
+                RatedGroupMergePlanner.plan(
+                    selected + RatedGroupMergePlanner.SelectedEntry(RatedMangaKey(manga.source, manga.url), manga.title, null),
+                    members,
+                    at,
+                    preferredGroupId = choice.groupId,
+                ) { error("Expected an existing group") },
+            )
+            val previous = all.associateBy { it.recordKey() }
+            val writes = plan.writes.filterNot { previous[it.recordKey()]?.groupId == choice.groupId }
+                .map { it.copy(updatedAt = maxOf(it.updatedAt, previous[it.recordKey()]?.updatedAt ?: at)) }
+            val fold = GroupUndoRecorder.prepareFold(
+                preferences,
+                plan.copy(writes = writes),
+                members,
+                at,
+                overlapPrimaries.value::awaitByGroupId,
+                watchDestination = true,
+            )
+            val entry = checkNotNull(fold.entry).copy(foldTracking = trackingUndo)
+            val link = writes.single { it.recordKey() == manga.recordKey() }
+            coroutineContext.ensureActive()
+            withContext(NonCancellable) {
+                val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(manga.recordKey(), anchor.recordKey())
+                val confirmed = overlapIdentity.value.confirmAndFoldGroupsLocked(
+                    listOf(pair),
+                    overlapTransaction,
+                    recordUndo = false,
+                ) {
+                    restoreCrossSourceGroupState.await(writes, emptyList(), fold.primaryUpserts, fold.primaryDeletes)
+                }
+                if (confirmed.rejected.isNotEmpty()) return@withContext GroupJoinResult.Rejected
+                if (confirmed.result == CrossSourceIdentityMutationResult.CONFLICT ||
+                    confirmed.result == CrossSourceIdentityMutationResult.FAILED
+                ) {
+                    return@withContext GroupJoinResult.Unavailable
+                }
+                GroupUndoJournal.record(entry)
+                confirmations.value.recordWritten(confirmed.written, entry.id)
+                GroupJoinResult.Saved(link, entry.id, (destination + writes).toSet(), expected.keys.toSet(), trackingUndo)
+            }
+        }
+    }
 
     internal suspend fun saveLocked(manga: Manga, groupId: String, automatic: Boolean = false): GroupJoinResult {
         if (manga.source == 0L) return GroupJoinResult.Unavailable
@@ -333,8 +499,19 @@ class GroupJoinAction(
     }
 
     /** Requires the same membership rows, including the exact generation of the new link. */
-    suspend fun isCurrentLocked(saved: GroupJoinResult.Saved): Boolean =
-        saved.isCurrentLocked(getCrossSourceMangaLinks, confirmations)
+    suspend fun isCurrentLocked(saved: GroupJoinResult.Saved): Boolean {
+        if (!saved.isCurrentLocked(getCrossSourceMangaLinks, confirmations)) return false
+        val tracking = saved.foldTracking ?: return true
+        if (tracking.safeDetach(localTrackerRepository, saved.entryId) == null) return false
+        val keptApart = overlapPreferences.value.sameNameGroupsKeptApart().get().map { it.split(',').toSet() }
+        if (!preservesKeptApart(saved.foldedGroups, saved.link.groupId, keptApart)) return false
+        val existing = saved.members.filterNot { it == saved.link }
+        val anchor = existing.first()
+        // A withdrawn bridge cannot be replaced by confirmations created for the newly added title.
+        val resolver = overlapResolver.value
+        return resolver.confirmedGroupMembers(anchor.source, anchor.url, existing).size == existing.size &&
+            resolver.confirmedGroupMembers(saved.link.source, saved.link.url, saved.members.toList()).size == saved.members.size
+    }
 
     suspend fun resume(
         saved: GroupJoinResult.Saved,
@@ -369,6 +546,9 @@ class GroupJoinAction(
         undoLifecycle.value.undo(entryId, undoService.value, confirmations.value, suppressAutomaticJoin)
 }
 
+internal suspend fun GroupJoinAction.saveChoice(manga: Manga, choice: GroupChoice): GroupJoinResult =
+    if (choice.overlapMembers.isEmpty()) save(manga, choice.groupId) else saveProvenFold(manga, choice)
+
 internal suspend fun GroupJoinResult.Saved.isCurrentLocked(
     links: GetCrossSourceMangaLinks,
     confirmations: Lazy<GroupJoinConfirmations>,
@@ -389,7 +569,11 @@ internal suspend fun GroupJoinResult.Saved.resume(
     if (!current) return GroupJoinResult.Unavailable
     val groupId = link.groupId
     val joined = link.source to link.url
-    val outcome = if (loadChapters) {
+    val outcome = if (foldedGroups.isNotEmpty()) {
+        synchronizer.value.resumeProvenFold(groupId, joined, entryId, sharing) {
+            isCurrentLocked() && canShareLocked()
+        }
+    } else if (loadChapters) {
         synchronizer.value.resumeJoin(groupId, joined, entryId, sharing, isCurrentLocked)
     } else {
         synchronizer.value.resumeLocalJoin(groupId, joined, entryId, sharing) {

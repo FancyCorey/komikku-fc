@@ -3,7 +3,7 @@ package exh.recs.matching
 import eu.kanade.domain.source.service.SourcePreferences
 import exh.recs.loved.RatedGroupMergePlanner
 import exh.recs.loved.RatedMangaKey
-import exh.util.GroupPrimarySnapshot
+import exh.util.GroupJournalEntry
 import exh.util.GroupUndoJournal
 import exh.util.GroupUndoRecorder
 import kotlinx.coroutines.NonCancellable
@@ -115,40 +115,24 @@ internal class CrossExtensionGroupSelection(
         val previous = members.associateBy { it.recordKey() }
         val writes = plan.writes.filter { current[it.recordKey()]?.groupId != plan.targetGroupId }
             .map { it.copy(updatedAt = maxOf(it.updatedAt, previous[it.recordKey()]?.updatedAt ?: now)) }
-        val entry = GroupUndoRecorder.buildMergeEntry(preferences, plan.copy(writes = writes), membersByGroup)
         val pairs = selectedKeys.drop(1).map { CrossSourceIdentityDecisionPolicy.canonicalPair(origin.recordKey(), it) }
 
         // A committed fold must always publish its undo metadata even if the screen closes mid-write.
         coroutineContext.ensureActive()
         withContext(NonCancellable) {
-            var savedEntry = entry
-            val confirmed = identity.confirmAndFoldGroupsLocked(pairs, inTransaction, recordUndo = entry == null) {
-                val removedPrimaries = plan.mergedGroupIds.mapNotNull { repo.getCrossSourceGroupPrimary(it) }
-                val keptPrimary = if (removedPrimaries.isEmpty()) null else repo.getCrossSourceGroupPrimary(plan.targetGroupId)
-                val promoted = if (keptPrimary == null) {
-                    removedPrimaries.firstOrNull { primary ->
-                        membersByGroup.getValue(primary.groupId).any { it.source == primary.source && it.url == primary.url }
-                    }?.let { it.copy(groupId = plan.targetGroupId, updatedAt = maxOf(now, it.updatedAt)) }
-                } else {
-                    null
-                }
+            var savedEntry: GroupJournalEntry? = null
+            val confirmed = identity.confirmAndFoldGroupsLocked(pairs, inTransaction, recordUndo = writes.isEmpty()) {
+                val fold = GroupUndoRecorder.prepareFold(
+                    preferences,
+                    plan.copy(writes = writes),
+                    membersByGroup,
+                    now,
+                    repo::getCrossSourceGroupPrimary,
+                )
                 if (writes.isNotEmpty()) {
-                    repo.restoreCrossSourceGroupState(
-                        writes,
-                        emptyList(),
-                        listOfNotNull(promoted),
-                        removedPrimaries.map { it.groupId },
-                    )
+                    repo.restoreCrossSourceGroupState(writes, emptyList(), fold.primaryUpserts, fold.primaryDeletes)
                 }
-                if (entry != null && removedPrimaries.isNotEmpty()) {
-                    savedEntry = entry.copy(
-                        touchedGroupIds = (removedPrimaries + listOfNotNull(promoted)).map { it.groupId }.toSet(),
-                        previousPrimaries = removedPrimaries.associate { it.groupId to GroupPrimarySnapshot.from(it) } +
-                            listOfNotNull(promoted?.let { it.groupId to null }),
-                        expectedPostPrimaries = removedPrimaries.associate { it.groupId to null } +
-                            listOfNotNull(promoted?.let { it.groupId to GroupPrimarySnapshot.from(it) }),
-                    )
-                }
+                savedEntry = fold.entry
             }
             when {
                 confirmed.rejected.isNotEmpty() -> return@withContext MatchGroupWrite.REJECTED

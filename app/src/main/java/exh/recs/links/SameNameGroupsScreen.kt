@@ -125,7 +125,7 @@ class SameNameGroupFactsLoader(
  * into it. Merging goes through the group manager's Merge, so it can be undone, refuses titles marked "Not the same manga" and
  * shares rating and tracking with the merged versions.
  */
-class SameNameGroupsScreen : Screen() {
+class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList()) : Screen() {
 
     @Composable
     override fun Content() {
@@ -180,6 +180,9 @@ class SameNameGroupsScreen : Screen() {
                 else -> {
                     val plan = remember(current, keptApart, keepOverride.toMap(), selected.toMap()) {
                         SameNameGroupPlanner.plan(current.groups, current.rejected, keptApart, keepOverride.toMap(), selected.toMap())
+                            .let { plan ->
+                                if (candidateIds.isEmpty()) plan else plan.forPicker(candidateIds.toSet())
+                            }
                     }
                     LazyColumn(Modifier.fillMaxSize().padding(padding)) {
                         item {

@@ -10,6 +10,7 @@ import exh.util.GroupUndoRecovery
 import exh.util.GroupUndoResult
 import exh.util.GroupUndoService
 import exh.util.RatedLinkKey
+import exh.util.groupUndoPrimaryConflicts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -52,12 +53,19 @@ class GroupTrackingLifecycle(
                     if (GroupUndoJournal.isSuperseded(entryId)) {
                         return@withMembershipLock GroupUndoOutcome(GroupUndoResult.CONFLICT, entry.actionType)
                     }
+                    val fold = entry.foldTracking
+                    val foldDetach = if (fold == null) {
+                        null
+                    } else {
+                        fold.safeDetach(repository.value, entry.id)
+                            ?: return@withMembershipLock GroupUndoOutcome(GroupUndoResult.CONFLICT, entry.actionType)
+                    }
                     val next = recoveryFor(entry)
                     val outcome = service.restore(entryId, next) { detached ->
                         val ungrouped = detached.filterTo(mutableSetOf()) { (source, url) -> entry.previousLinks[RatedLinkKey(source, url)] == null }
                         // Remember the explicit choice before the database write under the same membership lock.
                         if (ungrouped.isNotEmpty()) suppressAutomaticJoin(ungrouped)
-                        separate(detached)
+                        separate(foldDetach?.intersect(detached) ?: detached)
                     }
                     if (outcome.result != GroupUndoResult.RESTORED) return@withMembershipLock outcome
                     recovery = next
@@ -113,7 +121,15 @@ class GroupTrackingLifecycle(
                 links.awaitByGroupId(id).map(GroupLinkSnapshot::from).toSet() == expected
             } &&
             pending.primaries.all { (id, expected) ->
-                primaries.awaitByGroupId(id)?.let(GroupPrimarySnapshot::from) == expected
+                val current = primaries.awaitByGroupId(id)
+                val watchedOnly = entry.foldTracking != null && id in entry.touchedGroupIds &&
+                    entry.previousPrimaries[id] == entry.expectedPostPrimaries[id]
+                if (watchedOnly) {
+                    // Undo watches this edition but leaves its primary row untouched.
+                    !groupUndoPrimaryConflicts(expected, current)
+                } else {
+                    current?.let(GroupPrimarySnapshot::from) == expected
+                }
             }
 
     private fun stop(entry: GroupJournalEntry): GroupUndoOutcome {
@@ -123,7 +139,9 @@ class GroupTrackingLifecycle(
 
     private suspend fun finishSharing(entry: GroupJournalEntry, pending: GroupUndoRecovery): GroupUndoOutcome {
         var complete = true
-        for (groupId in entry.previousLinks.values.mapNotNull { it?.groupId }.distinct()) {
+        // Fold Undo preserves donor tracker mappings, including links that predate this fold.
+        val restoredGroups = if (entry.foldTracking == null) entry.previousLinks.values.mapNotNull { it?.groupId }.distinct() else emptyList()
+        for (groupId in restoredGroups) {
             val members = pending.members.getValue(groupId)
             if (members.size < 2) continue
             val progress = pending.sharing.getOrPut(groupId) { ConfirmedGroupJoinSynchronizer.JoinProgress() }

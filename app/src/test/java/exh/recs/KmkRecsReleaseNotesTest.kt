@@ -52,6 +52,8 @@ class KmkRecsReleaseNotesTest {
             "Retry setup in the Trackers dialog or on that manga’s row",
             "still undo the join from the Trackers dialog",
             "**Track locally for several manga:**",
+            "Tap Choose a group on a row",
+            "Done returns to the screen you came from",
             "**Library exports:**",
             "**Recommendation bundles:**",
             "**Download from one scanlator:**",

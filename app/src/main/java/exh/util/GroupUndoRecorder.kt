@@ -1,6 +1,7 @@
 package exh.util
 
 import eu.kanade.domain.source.service.SourcePreferences
+import exh.recs.loved.RatedGroupMergePlanner
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 
@@ -52,6 +53,41 @@ object GroupUndoRecorder {
             previousPrimaries = emptyMap(),
             expectedPostPrimaries = emptyMap(),
         )
+    }
+
+    internal data class FoldWrite(
+        val entry: GroupJournalEntry?,
+        val primaryUpserts: List<CrossSourceGroupPrimary>,
+        val primaryDeletes: List<String>,
+    )
+
+    /** Capture the existing journal inverse and primary transfer for a single membership transaction. */
+    internal suspend fun prepareFold(
+        preferences: SourcePreferences,
+        plan: RatedGroupMergePlanner.MergePlan,
+        members: Map<String, List<CrossSourceMangaLink>>,
+        now: Long,
+        readPrimary: suspend (String) -> CrossSourceGroupPrimary?,
+        watchDestination: Boolean = false,
+    ): FoldWrite {
+        val entry = buildMergeEntry(preferences, plan, members)
+        val removed = plan.mergedGroupIds.mapNotNull { readPrimary(it) }
+        if (removed.isEmpty() && !watchDestination) return FoldWrite(entry, emptyList(), emptyList())
+        val destination = readPrimary(plan.targetGroupId)?.let(GroupPrimarySnapshot::from)
+        val promoted = if (destination == null) {
+            removed.firstOrNull { primary ->
+                members.getValue(primary.groupId).any { it.source == primary.source && it.url == primary.url }
+            }?.let { it.copy(groupId = plan.targetGroupId, updatedAt = maxOf(now, it.updatedAt)) }
+        } else {
+            null
+        }
+        val watch = watchDestination || promoted != null
+        val before = removed.associate { it.groupId to GroupPrimarySnapshot.from(it) } +
+            if (watch) mapOf(plan.targetGroupId to destination) else emptyMap()
+        val after = removed.associate { it.groupId to null } +
+            if (watch) mapOf(plan.targetGroupId to (promoted?.let(GroupPrimarySnapshot::from) ?: destination)) else emptyMap()
+        val journal = entry?.copy(touchedGroupIds = before.keys, previousPrimaries = before, expectedPostPrimaries = after)
+        return FoldWrite(journal, listOfNotNull(promoted), removed.map { it.groupId })
     }
 
     /** @param removals each removed key paired with its full pre-removal link row (read before the delete). */

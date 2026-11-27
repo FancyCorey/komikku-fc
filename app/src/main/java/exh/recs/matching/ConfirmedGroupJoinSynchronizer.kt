@@ -120,6 +120,23 @@ class ConfirmedGroupJoinSynchronizer(
         isCurrentLocked = isCurrentLocked,
     )
 
+    internal suspend fun resumeProvenFold(
+        groupId: String,
+        joined: Pair<Long, String>,
+        actionId: String,
+        progress: JoinProgress,
+        isCurrentLocked: suspend () -> Boolean,
+    ): JoinOutcome = synchronize(
+        groupId,
+        listOf(joined),
+        actionId,
+        confirmGroup = false,
+        progress = progress,
+        loadChapters = false,
+        originOnlySetup = true,
+        isCurrentLocked = isCurrentLocked,
+    )
+
     internal suspend fun shareRatedMerge(
         groupId: String,
         joined: List<Pair<Long, String>>,
@@ -190,6 +207,7 @@ class ConfirmedGroupJoinSynchronizer(
         progress: JoinProgress? = null,
         loadChapters: Boolean = true,
         matcherShare: Boolean = false,
+        originOnlySetup: Boolean = false,
         isCurrentLocked: (suspend () -> Boolean)? = null,
     ): JoinOutcome {
         if (joined.isEmpty()) return JoinOutcome(true)
@@ -258,24 +276,26 @@ class ConfirmedGroupJoinSynchronizer(
             val allManga = members.mapNotNull { it.toManga() }
             val sharingMembers = members
 
-            ok = checkpoint(JoinStep.TRACKING) {
-                checked {
-                    step {
-                        val enabled = sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()
-                        if (isCurrentLocked == null) {
-                            localTrackingPropagator.propagateIfAnyTracked(allManga, enabled)
-                        } else {
-                            localTrackingPropagator.propagateIfAnyTracked(
-                                allManga,
-                                enabled,
-                                consolidateExistingWorks = !matcherShare,
-                            ) {
-                                if (!isCurrentLocked()) throw MembershipChanged()
+            if (!originOnlySetup) {
+                ok = checkpoint(JoinStep.TRACKING) {
+                    checked {
+                        step {
+                            val enabled = sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()
+                            if (isCurrentLocked == null) {
+                                localTrackingPropagator.propagateIfAnyTracked(allManga, enabled)
+                            } else {
+                                localTrackingPropagator.propagateIfAnyTracked(
+                                    allManga,
+                                    enabled,
+                                    consolidateExistingWorks = !matcherShare,
+                                ) {
+                                    if (!isCurrentLocked()) throw MembershipChanged()
+                                }
                             }
                         }
                     }
-                }
-            } && ok
+                } && ok
+            }
             // The rating write is local and must use the group the user approved.
             ok = checkpoint(JoinStep.RATING) {
                 checked(locked = true) {
@@ -286,18 +306,22 @@ class ConfirmedGroupJoinSynchronizer(
                     }
                 }
             } && ok
-            ok = checkpoint(JoinStep.BINDINGS) {
-                checked(locked = true) {
-                    step {
-                        for (track in getTracks.await(anchor.id)) {
-                            if (isCurrentLocked == null) shareTrackerBinding.await(track) else shareTrackerBinding.shareForGroupSetup(track)
+            if (!originOnlySetup) {
+                ok = checkpoint(JoinStep.BINDINGS) {
+                    checked(locked = true) {
+                        step {
+                            for (track in getTracks.await(anchor.id)) {
+                                if (isCurrentLocked == null) shareTrackerBinding.await(track) else shareTrackerBinding.shareForGroupSetup(track)
+                            }
                         }
                     }
-                }
-            } && ok
-            ok = checkpoint(JoinStep.PROGRESS) {
-                step { replay(allManga) }
-            } && ok
+                } && ok
+            }
+            if (!originOnlySetup) {
+                ok = checkpoint(JoinStep.PROGRESS) {
+                    step { replay(allManga) }
+                } && ok
+            }
 
             // Download missing chapter lists without holding the membership lock.
             if (loadChapters) {

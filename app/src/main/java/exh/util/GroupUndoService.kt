@@ -61,8 +61,13 @@ class GroupUndoService(
         return try {
             val linkUpserts = entry.previousLinks.values.filterNotNull().map { it.toLink() }
             val linkDeletes = entry.touchedKeys.filter { entry.previousLinks[it] == null }.map { it.source to it.url }
-            val primaryUpserts = entry.previousPrimaries.values.filterNotNull().map { it.toPrimary() }
-            val primaryDeletes = entry.touchedGroupIds.filter { entry.previousPrimaries[it] == null }
+            val restoredPrimaryIds = if (entry.foldTracking == null) {
+                entry.touchedGroupIds
+            } else {
+                entry.touchedGroupIds.filter { entry.previousPrimaries[it] != entry.expectedPostPrimaries[it] }
+            }
+            val primaryUpserts = restoredPrimaryIds.mapNotNull { entry.previousPrimaries[it]?.toPrimary() }
+            val primaryDeletes = restoredPrimaryIds.filter { entry.previousPrimaries[it] == null }
 
             coroutineContext.ensureActive()
             val restore: suspend () -> Boolean = restore@{

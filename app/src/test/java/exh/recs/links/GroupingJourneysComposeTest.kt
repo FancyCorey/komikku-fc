@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -136,6 +137,28 @@ class GroupingJourneysComposeTest {
 
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(bindings).around(compose)
+
+    @Test
+    fun pickerCanOpenSameNameReviewWithoutTrackingOrChoosingEitherGroup() {
+        val groups = listOf("a", "b").map { GroupChoice(it, "Hero", listOf("Hero"), 1, null, null, false) }
+        var reviews = 0
+        compose.setContent {
+            GroupPickerDialog(
+                mangaTitle = "Hero",
+                sourceLabel = null,
+                matches = GroupMatches(groups, emptyList(), groups, null),
+                onAddToGroup = { error("Unexpected group write") },
+                onTrackOnItsOwn = { error("Unexpected tracking write") },
+                onFindOtherVersions = null,
+                onDismiss = {},
+                onReviewGroups = { reviews++ },
+                chooseForBatch = true,
+            )
+        }
+        compose.onNodeWithText("Apply").assertIsNotEnabled()
+        compose.onNodeWithText("Review groups with this name").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(1, reviews) }
+    }
 
     @Test
     fun sameDisplayNameMergeThenUndoRestoresTheTwoOriginalGroups() {

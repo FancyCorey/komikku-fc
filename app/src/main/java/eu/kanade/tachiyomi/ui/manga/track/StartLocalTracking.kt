@@ -138,8 +138,11 @@ class StartLocalTracking(
         finish(manga, targets)
     }
 
-    class BatchSetup {
-        internal val workId = UUID.randomUUID().toString()
+    class BatchSetup(
+        internal val workId: String = UUID.randomUUID().toString(),
+        internal val originOnly: Boolean = false,
+        internal val existingWorkId: String? = null,
+    ) {
         internal val importedTrackers = mutableSetOf<Long>()
     }
 
@@ -155,9 +158,12 @@ class StartLocalTracking(
         var ownsWork = false
         val saved = GroupTrackingMembershipCoordinator.withMembershipLock {
             if (!isCurrentLocked()) return@withMembershipLock BatchSetupResult.MEMBERSHIP_CHANGED
-            val targets = trackingTargets(manga)
+            val targets = if (setup.originOnly) listOf(manga) else trackingTargets(manga)
             val current = targets.associateWith { localTrackerRepository.getWorkIdBySourceUrl(it.source, it.url) }
-            val existing = current.values.filterNotNull().distinct().mapNotNull { localTrackerRepository.getWork(it) }
+            val existing = (current.values + setup.existingWorkId).filterNotNull().distinct().mapNotNull { localTrackerRepository.getWork(it) }
+            if (setup.existingWorkId != null && existing.none { it.id == setup.existingWorkId }) {
+                return@withMembershipLock BatchSetupResult.MEMBERSHIP_CHANGED
+            }
             val created = existing.isEmpty()
             val work = existing.firstOrNull { it.id == current[manga] }
                 ?: existing.minWithOrNull(compareBy<LocalTrackedWork> { it.createdAt }.thenBy { it.id })
@@ -192,6 +198,8 @@ class StartLocalTracking(
                 setup.importedTrackers += track.trackerId
             }
         }
+        // Cross-source replay may attach existing versions. Fold setup only owns the incoming title.
+        if (setup.originOnly) return BatchSetupResult.COMPLETE
         return if (batchProgressReplay(manga, isCurrentLocked)) {
             BatchSetupResult.COMPLETE
         } else {

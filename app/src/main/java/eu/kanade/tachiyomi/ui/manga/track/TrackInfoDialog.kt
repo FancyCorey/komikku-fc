@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -87,6 +88,7 @@ import exh.metadata.metadata.base.TrackerIdMetadata
 import exh.recs.links.GroupJoinResult
 import exh.recs.links.GroupUndoNotice
 import exh.recs.links.PendingGroupTracking
+import exh.recs.links.saveChoice
 import exh.recs.links.suppressAutomaticExactNameJoin
 import exh.recs.links.toGroupUndoNotice
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
@@ -359,6 +361,27 @@ data class TrackInfoDialogHomeScreen(
                 onTrackOnItsOwn = screenModel::trackOnItsOwn,
                 onFindOtherVersions = screenModel::findOtherVersionsFromPicker,
                 onDismiss = screenModel::dismissGroupPicker,
+                onReviewGroups = {
+                    screenModel.dismissGroupPicker()
+                    (navigator.parent ?: navigator).push(exh.recs.links.SameNameGroupsScreen(matches.exact.map { it.groupId }))
+                },
+            )
+        }
+        if (state.showUnavailableGroupDialog && !state.isLocalTrackingActionInProgress) {
+            AlertDialog(
+                onDismissRequest = screenModel::dismissGroupPicker,
+                title = { Text(stringResource(KMR.strings.track_locally)) },
+                text = { Text(stringResource(KMR.strings.track_locally_group_unavailable)) },
+                confirmButton = {
+                    TextButton(onClick = screenModel::trackOnItsOwn) {
+                        Text(stringResource(KMR.strings.group_picker_on_its_own))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = screenModel::dismissGroupPicker) {
+                        Text(stringResource(MR.strings.action_cancel))
+                    }
+                },
             )
         }
         androidx.compose.runtime.LaunchedEffect(state.openOtherVersions) {
@@ -606,7 +629,7 @@ data class TrackInfoDialogHomeScreen(
         }
 
         fun dismissGroupPicker() {
-            mutableState.update { it.copy(groupPicker = null) }
+            mutableState.update { it.copy(groupPicker = null, showUnavailableGroupDialog = false) }
         }
 
         fun trackOnItsOwn() {
@@ -629,10 +652,9 @@ data class TrackInfoDialogHomeScreen(
             dismissGroupPicker()
             runLocalTrackingAction {
                 val manga = getMangaById.await(mangaId) ?: return@runLocalTrackingAction
-                val join = groupJoinAction.value.save(manga, choice.groupId)
+                val join = groupJoinAction.value.saveChoice(manga, choice)
                 if (join == GroupJoinResult.Unavailable) {
-                    val fresh = groupMatchFinder.value.find(manga)
-                    mutableState.update { it.copy(groupPicker = fresh) }
+                    recoverUnavailableGroupChoice(manga)
                     return@runLocalTrackingAction
                 }
                 if (join == GroupJoinResult.Rejected) {
@@ -644,6 +666,17 @@ data class TrackInfoDialogHomeScreen(
                 val notice = GroupNotice(choice.label, saved.entryId, pendingSetup = PendingGroupTracking(saved, null))
                 mutableState.update { it.copy(groupNotice = notice) }
                 finishGroupSetup(manga, notice)
+            }
+        }
+
+        private suspend fun recoverUnavailableGroupChoice(manga: Manga) {
+            val session = groupMatchFinder.value.session()
+            val fresh = session?.find(manga)?.takeIf { it.hasSuggestions }
+            mutableState.update {
+                it.copy(
+                    groupPicker = fresh,
+                    showUnavailableGroupDialog = fresh == null && session?.groupOf(manga) == null,
+                )
             }
         }
 
@@ -1336,6 +1369,7 @@ data class TrackInfoDialogHomeScreen(
             // KMK v0.9.0: Track locally with your groups
             val groupPicker: exh.recs.links.GroupMatches? = null,
             val groupPickerSource: String? = null,
+            val showUnavailableGroupDialog: Boolean = false,
             val groupNotice: GroupNotice? = null,
             val showGroupSetupStatusDialog: Boolean = false,
             val choosingOtherVersionsStatus: Boolean = false,

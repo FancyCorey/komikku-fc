@@ -27,7 +27,7 @@ import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 
 class TrackLocallyOtherVersionsTest {
     @Test
-    fun manualCancelKeepsEditsAndReturningRefreshesOnlyTheVisitedRow() = runTest {
+    fun manualCancelKeepsEditsAndReturningRefreshesBothRowsWithoutChangingTheSkippedChoice() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
             val fixture = BatchFixture()
@@ -47,6 +47,7 @@ class TrackLocallyOtherVersionsTest {
             fixture.model.refreshAfterVisit()
             advanceUntilIdle()
             assertEquals(before, fixture.model.state.value.rows)
+            verify(exactly = 1) { fixture.session.groupOf(fixture.first) }
             verify(exactly = 1) { fixture.session.groupOf(fixture.second) }
 
             val opened = async { fixture.model.prepareOtherVersions(fixture.second.id) }
@@ -63,7 +64,7 @@ class TrackLocallyOtherVersionsTest {
             assertEquals(before.first(), fixture.model.state.value.rows.first())
             assertEquals(group, fixture.model.state.value.rows[1].existingGroup)
             assertEquals(TrackLocallyResult.TRACKED, fixture.model.state.value.rows[1].result)
-            verify(exactly = 1) { fixture.session.groupOf(fixture.first) }
+            verify(exactly = 2) { fixture.session.groupOf(fixture.first) }
             verify(exactly = 2) { fixture.session.groupOf(fixture.second) }
             coVerify(exactly = 0) { fixture.start.start(any(), any()) }
             coVerify(exactly = 0) { fixture.join.save(any(), any()) }

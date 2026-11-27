@@ -120,7 +120,14 @@ object SameNameGroupPlanner {
         return Plan(open, apart)
     }
 
-    data class Plan(val sets: List<SameNameSet>, val keptApart: List<SameNameSet>)
+    data class Plan(val sets: List<SameNameSet>, val keptApart: List<SameNameSet>) {
+        /** Keep the original sets and their saved Keep apart keys intact when opened from a picker. */
+        fun forPicker(candidateIds: Set<String>): Plan {
+            fun relevant(set: SameNameSet): Boolean =
+                set.kept.groupId in candidateIds && set.others.all { it.groupId in candidateIds }
+            return Plan(sets.filter(::relevant), keptApart.filter(::relevant))
+        }
+    }
 
     /** True when the user marked a title in [joining] as not the same manga as a title in [existing]. */
     fun conflicts(
