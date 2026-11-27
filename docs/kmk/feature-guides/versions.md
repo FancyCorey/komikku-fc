@@ -73,15 +73,19 @@ Each linked version tracks its own preview. If one preview fails, the other comp
 
 ### Before you confirm
 
-**Keep current version** finishes the comparison without starting a transfer. When you select another version, **Copy** keeps the original library entry and its downloads. **Migrate** removes the original entry from the library when it succeeds. It can remove the original's downloads if that option is enabled, and it cannot be automatically undone. Either action can affect connected trackers depending on your settings. Choose **Cancel** to return to the comparison.
+**Keep current version** finishes the comparison without starting a transfer. **Copy** keeps the original and its downloads. **Migrate** removes the original from your library if saved. It keeps the original’s downloads unless download removal is enabled. Neither Copy nor Migrate has automatic Undo. Either action can update connected trackers when **Tracking** is enabled. Choose **Cancel** to return to the comparison.
 
-If the destination is already in your library, the confirmation identifies it and lists the data that can change with your current transfer options. For example, transferring chapters can replace the read status, bookmarks, and last page of matching chapters. Transferring categories replaces the destination's category assignments. With **Notes** enabled, a note with text can replace the saved note on the destination. An empty or whitespace-only source note leaves the saved note in place. Even with all transfer options off, the destination's chapter list refreshes. After a successful transfer, Copy sets its library date to today and Migrate uses the original entry's library date. This affects sorting by date added.
+Both actions refresh the destination’s chapter list and add it to your library if needed. The confirmation lists what else can change with your transfer options. A version outside your library can still have saved progress. Transferring chapters can replace read status, bookmarks, and last-page progress on matching chapters. Transferring categories replaces the destination’s categories. A nonblank note can replace a saved note when **Notes** is enabled. A blank note leaves it in place.
+
+**Copy** sets the destination’s **Date added** to now. **Migrate** uses the original’s date. If the original has no date, Migrate clears the destination’s date or leaves it unset. These date rules apply even with all transfer options off.
 
 ### After you confirm
 
-Best Version saves the link before transferring data. If a transfer fails, the link and earlier changes can stay in place. Check both versions and the result message before trying again. If you leave the screen, reopen Best Version from the original title to see the result while the app is still running.
+Both actions link the selected version to the original before transferring data. If the original has a group, the selected version joins it. Otherwise Best Version uses the selected version’s group if it has one, or starts a new group. If both versions are already in different groups, only the selected version moves. The destination group keeps its primary version. If the selected version was primary in the group it left, a remaining version takes its place. An empty group loses its primary.
 
-The destination can also receive the group's rating when it is locally tracked and **Rate linked versions together** is on. It keeps any rating you set yourself. [Ratings](ratings.md#rate-a-whole-group-at-once)
+If a transfer fails, the link and earlier changes can stay in place. Check both versions and the result message before trying again. If you leave the screen, reopen Best Version from the original title to see the result while the app is still running.
+
+When **Rate linked versions together** is on, an unrated destination can receive the group’s rating, even outside local tracking. An existing rating stays in place. [Ratings](ratings.md#rate-a-whole-group-at-once)
 
 ## Data, privacy, and recovery
 

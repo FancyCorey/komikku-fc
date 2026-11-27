@@ -1200,6 +1200,7 @@ private class BestVersionHostRouteFixture(
                 restoreCrossSourceGroupState = RestoreCrossSourceGroupState(identityRepository),
                 confirmedGroupTasteRatingActions = NoOpConfirmedGroupTasteRatingActions,
                 migrationOperations = operations,
+                hasCustomCover = { false },
             )
         }
     }

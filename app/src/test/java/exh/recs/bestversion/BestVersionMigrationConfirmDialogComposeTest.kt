@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
@@ -17,9 +18,11 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.persistentSetOf
 import mihon.domain.migration.models.MigrationFlag
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -41,17 +44,139 @@ class BestVersionMigrationConfirmDialogComposeTest {
     val compose = createComposeRule()
 
     @Test
-    fun bothExplanationsPrecedeSelectionAndWrapWithReachableFooter() {
+    fun existingTargetWithZeroTransferExplainsBothDateChangesWithoutWarnings() {
+        val submitted = showDialog(persistentSetOf())
+
+        compose.onNodeWithText("Already in your library. This version’s chapter list will refresh.")
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Both choices link the versions first. A version in another group moves here. If you share ratings, an unrated version can inherit this group’s rating. There’s no automatic Undo.")
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Confirm").assertIsNotEnabled().assertIsDisplayed()
+        assertEquals(
+            "Keep the original and its downloads. Set this version’s Date added to now.",
+            explanation("Copy"),
+        )
+        assertEquals(
+            "Remove the original from your library if saved. Keep its downloads. " +
+                "Use the original’s Date added for this version.",
+            explanation("Migrate"),
+        )
+        action("Copy").performScrollTo().performClick()
+        compose.onNodeWithText("Confirm copy").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf(false), submitted) }
+    }
+
+    @Test
+    fun effectiveWarningsPrecedeSelectionAndWrapWithReachableFooter() {
+        val submitted = showDialog(
+            persistentSetOf(
+                MigrationFlag.CHAPTER,
+                MigrationFlag.CATEGORY,
+                MigrationFlag.TRACK,
+                MigrationFlag.REMOVE_DOWNLOAD,
+            ),
+        )
+
+        compose.onNodeWithText("Confirm").assertIsNotEnabled().assertIsDisplayed()
+        compose.onNodeWithText("Cancel").assertIsDisplayed()
+        compose.onNodeWithText("Transfer options may also change", substring = true).performScrollTo().assertIsDisplayed()
+        val copy = explanation("Copy")
+        val migrate = explanation("Migrate")
+        assertTrue(copy.startsWith("Keep the original and its downloads."))
+        assertTrue(copy.contains("Set this version’s Date added to now."))
+        assertFalse(copy.contains("delete downloads"))
+        assertTrue(migrate.startsWith("Remove the original from your library if saved."))
+        assertTrue(migrate.contains("Use the original’s Date added for this version."))
+        assertTrue(migrate.contains("This can delete downloads from the original version."))
+        assertTrue(copy.contains("This can update a connected tracker"))
+        assertTrue(migrate.contains("This can update a connected tracker"))
+
+        val warning = compose.onNodeWithText(
+            "This can delete downloads from the original version.",
+            substring = true,
+            useUnmergedTree = true,
+        )
+        warning.performScrollTo().assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        warning.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertTrue(layouts.single().lineCount > 1)
+        assertFalse(layouts.single().didOverflowWidth)
+        action("Migrate").performClick()
+        warning.assertIsDisplayed()
+        compose.onNodeWithText("Cancel").assertIsDisplayed()
+        compose.onNodeWithText("Confirm migration").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf(true), submitted) }
+    }
+
+    @Test
+    fun savedTargetWithUndatedOriginalDisclosesClearedDate() {
+        showDialog(persistentSetOf(), originDateAdded = 0L, targetDateAdded = 123L)
+
+        val warning = compose.onNodeWithText("Clear this version’s Date added.", substring = true, useUnmergedTree = true)
+        warning.performScrollTo().assertIsDisplayed()
+        assertTrue(explanation("Migrate").contains("Clear this version’s Date added."))
+        assertFalse(explanation("Migrate").contains("Use the original’s Date added"))
+        compose.onNodeWithText("Confirm").assertIsNotEnabled().assertIsDisplayed()
+        compose.onNodeWithText("Cancel").assertIsDisplayed()
+    }
+
+    @Test
+    fun unsavedVersionsExplainLibraryAdditionProgressAndUnsetMigrationDate() {
+        val submitted = showDialog(
+            flags = persistentSetOf(MigrationFlag.CHAPTER),
+            alreadyInLibrary = false,
+            originDateAdded = 0L,
+            targetDateAdded = 0L,
+        )
+
+        val summary = compose.onNodeWithText(
+            "Add this version to your library and refresh its chapter list. " +
+                "Transfer options may also change chapter progress, bookmarks and reading history.",
+        )
+        summary.performScrollTo().assertIsDisplayed()
+        assertEquals(
+            "Keep the original and its downloads. Set this version’s Date added to now.",
+            explanation("Copy"),
+        )
+        assertEquals(
+            "Remove the original from your library if saved. Keep its downloads. " +
+                "Leave this version’s Date added unset.",
+            explanation("Migrate"),
+        )
+        action("Migrate").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").assertIsDisplayed()
+        compose.onNodeWithText("Confirm migration").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf(true), submitted) }
+    }
+
+    private fun action(label: String): SemanticsNodeInteraction =
+        compose.onNode(hasClickAction() and hasText(label))
+
+    private fun explanation(label: String): String {
+        val text = action(label).fetchSemanticsNode().config[SemanticsProperties.Text]
+        assertEquals(label, text.first().text)
+        assertEquals(2, text.size)
+        return text[1].text
+    }
+
+    private fun showDialog(
+        flags: PersistentSet<MigrationFlag>,
+        alreadyInLibrary: Boolean = true,
+        originDateAdded: Long = 456L,
+        targetDateAdded: Long = 123L,
+    ): List<Boolean> {
         val target = mockk<Manga> {
             every { id } returns 99L
             every { source } returns 2L
             every { url } returns "/target"
-            every { title } returns "An existing destination with a long manga title"
-            every { favorite } returns true
+            every { title } returns "A destination with a long manga title"
+            every { favorite } returns alreadyInLibrary
+            every { dateAdded } returns targetDateAdded
         }
         val confirmation = BestVersionMigrationConfirmation(
             target = target,
-            flags = persistentSetOf(MigrationFlag.CHAPTER, MigrationFlag.CATEGORY, MigrationFlag.REMOVE_DOWNLOAD),
+            originDateAdded = originDateAdded,
+            flags = flags,
             originHasNotes = false,
             originHasCustomCover = false,
         )
@@ -60,35 +185,13 @@ class BestVersionMigrationConfirmDialogComposeTest {
             MaterialTheme {
                 MigrationConfirmDialog(
                     confirmation = confirmation,
-                    sourceLabel = "Source 2",
+                    sourceLabel = "Source 2".takeIf { alreadyInLibrary },
                     onDismiss = {},
                     onMigrate = { submitted += true },
                     onCopy = { submitted += false },
                 )
             }
         }
-
-        compose.onNodeWithText("Confirm").assertIsNotEnabled().assertIsDisplayed()
-        compose.onNodeWithText("Cancel").assertIsDisplayed()
-        val copyExplanation = "Keep the original library entry"
-        val migrateExplanation = "This cannot be automatically undone."
-        val copy = compose.onNode(hasClickAction() and hasText("Copy") and hasText(copyExplanation, substring = true))
-        val migrate = compose.onNode(hasClickAction() and hasText("Migrate") and hasText(migrateExplanation, substring = true))
-        for ((option, label) in listOf(copy to "Copy", migrate to "Migrate")) {
-            val text = option.fetchSemanticsNode().config[SemanticsProperties.Text]
-            assertEquals(label, text.first().text)
-            assertEquals(2, text.size)
-        }
-
-        val warning = compose.onNodeWithText(migrateExplanation, substring = true, useUnmergedTree = true)
-        warning.performScrollTo().assertIsDisplayed()
-        val layouts = mutableListOf<TextLayoutResult>()
-        warning.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertTrue(layouts.single().lineCount > 1)
-        migrate.performClick()
-        warning.assertIsDisplayed()
-        compose.onNodeWithText("Cancel").assertIsDisplayed()
-        compose.onNodeWithText("Confirm migration").assertIsDisplayed().performClick()
-        compose.runOnIdle { assertEquals(listOf(true), submitted) }
+        return submitted
     }
 }

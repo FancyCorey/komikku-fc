@@ -7,6 +7,7 @@ import tachiyomi.domain.manga.model.Manga
 
 class BestVersionMigrationConfirmation internal constructor(
     val target: Manga,
+    internal val originDateAdded: Long,
     private val flags: PersistentSet<MigrationFlag>,
     private val originHasNotes: Boolean,
     private val originHasCustomCover: Boolean,
@@ -19,17 +20,13 @@ class BestVersionMigrationConfirmation internal constructor(
 
     internal val alreadyInLibrary: Boolean get() = target.id > 0L && target.favorite
 
-    internal val targetChanges: List<MigrationFlag>?
-        get() = if (alreadyInLibrary) {
-            MigrationFlag.entries.filter { flag ->
-                flag in flags && when (flag) {
-                    MigrationFlag.REMOVE_DOWNLOAD -> false
-                    MigrationFlag.CUSTOM_COVER -> originHasCustomCover
-                    MigrationFlag.NOTES -> originHasNotes
-                    else -> true
-                }
+    internal val targetChanges: List<MigrationFlag>
+        get() = MigrationFlag.entries.filter { flag ->
+            flag in flags && when (flag) {
+                MigrationFlag.REMOVE_DOWNLOAD -> false
+                MigrationFlag.CUSTOM_COVER -> originHasCustomCover
+                MigrationFlag.NOTES -> originHasNotes
+                else -> true
             }
-        } else {
-            null
         }
 }

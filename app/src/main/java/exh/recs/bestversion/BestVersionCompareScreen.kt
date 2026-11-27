@@ -1352,20 +1352,6 @@ internal fun MigrationConfirmDialog(
 ) {
     val target = confirmation.target
     var replace by rememberSaveable(target.id, target.source, target.url) { mutableStateOf<Boolean?>(null) }
-    val migrateExplanation = if (confirmation.alreadyInLibrary) {
-        val flags = confirmation.flagsFor(replace = true)
-        buildList {
-            add(androidStringResource(R.string.kmk_best_version_cannot_undo))
-            if (MigrationFlag.REMOVE_DOWNLOAD in flags) {
-                add(androidStringResource(R.string.kmk_best_version_remove_original_downloads))
-            }
-            if (MigrationFlag.TRACK in flags) {
-                add(androidStringResource(R.string.kmk_best_version_external_tracker_warning))
-            }
-        }.joinToString(" ")
-    } else {
-        stringResource(KMR.strings.best_version_migrate_not_undoable)
-    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(androidStringResource(R.string.kmk_best_version_change_title)) },
@@ -1376,31 +1362,61 @@ internal fun MigrationConfirmDialog(
             ) {
                 Text(confirmation.target.title, style = MaterialTheme.typography.titleSmall)
                 sourceLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                confirmation.targetChanges?.let { changes ->
-                    val summary = if (changes.isEmpty()) {
-                        androidStringResource(R.string.kmk_best_version_existing_target_refresh)
-                    } else {
-                        val labels = changes.mapNotNull { flag ->
-                            val label = when (flag) {
-                                MigrationFlag.CHAPTER -> R.string.kmk_best_version_impact_chapters
-                                MigrationFlag.CATEGORY -> R.string.kmk_best_version_impact_categories
-                                MigrationFlag.TRACK -> R.string.kmk_best_version_impact_tracking
-                                MigrationFlag.CUSTOM_COVER -> R.string.kmk_best_version_impact_cover
-                                MigrationFlag.NOTES -> R.string.kmk_best_version_impact_notes
-                                MigrationFlag.EXTRA -> R.string.kmk_best_version_impact_settings
-                                MigrationFlag.REMOVE_DOWNLOAD -> null
-                            }
-                            label?.let { androidStringResource(it) }
-                        }
-                        val locale = LocalConfiguration.current.locales[0]
-                        val list = ListFormatter.getInstance(locale).format(labels)
-                        androidStringResource(R.string.kmk_best_version_existing_target_changes, list)
-                    }
-                    Text(summary, style = MaterialTheme.typography.bodyMedium)
+                val targetEffect = if (confirmation.alreadyInLibrary) {
+                    androidStringResource(R.string.kmk_best_version_existing_target_refresh)
+                } else {
+                    androidStringResource(R.string.kmk_best_version_add_target_refresh)
                 }
+                val changes = confirmation.targetChanges
+                val targetSummary = if (changes.isEmpty()) {
+                    targetEffect
+                } else {
+                    val labels = changes.mapNotNull { flag ->
+                        val label = when (flag) {
+                            MigrationFlag.CHAPTER -> R.string.kmk_best_version_impact_chapters
+                            MigrationFlag.CATEGORY -> R.string.kmk_best_version_impact_categories
+                            MigrationFlag.TRACK -> R.string.kmk_best_version_impact_tracking
+                            MigrationFlag.CUSTOM_COVER -> R.string.kmk_best_version_impact_cover
+                            MigrationFlag.NOTES -> R.string.kmk_best_version_impact_notes
+                            MigrationFlag.EXTRA -> R.string.kmk_best_version_impact_settings
+                            MigrationFlag.REMOVE_DOWNLOAD -> null
+                        }
+                        label?.let { androidStringResource(it) }
+                    }
+                    val locale = LocalConfiguration.current.locales[0]
+                    val list = ListFormatter.getInstance(locale).format(labels)
+                    "$targetEffect " + androidStringResource(R.string.kmk_best_version_target_changes, list)
+                }
+                Text(targetSummary, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    androidStringResource(R.string.kmk_best_version_shared_consequences),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 Column(Modifier.selectableGroup()) {
                     // Keep each explanation in its action row so selecting an action never reveals off-screen text.
                     for (isMigration in listOf(false, true)) {
+                        val flags = confirmation.flagsFor(replace = isMigration)
+                        val explanation = buildList {
+                            val originEffect = when {
+                                !isMigration -> R.string.kmk_best_version_copy_description
+                                MigrationFlag.REMOVE_DOWNLOAD in flags -> R.string.kmk_best_version_migrate_remove_origin
+                                else -> R.string.kmk_best_version_migrate_keep_downloads
+                            }
+                            add(androidStringResource(originEffect))
+                            val dateEffect = when {
+                                !isMigration -> R.string.kmk_best_version_copy_target_date_added
+                                confirmation.originDateAdded != 0L -> R.string.kmk_best_version_migrate_target_date_added
+                                target.dateAdded != 0L -> R.string.kmk_best_version_clear_target_date_added
+                                else -> R.string.kmk_best_version_unset_target_date_added
+                            }
+                            add(androidStringResource(dateEffect))
+                            if (MigrationFlag.REMOVE_DOWNLOAD in flags) {
+                                add(androidStringResource(R.string.kmk_best_version_remove_original_downloads))
+                            }
+                            if (MigrationFlag.TRACK in flags) {
+                                add(androidStringResource(R.string.kmk_best_version_external_tracker_warning))
+                            }
+                        }.joinToString(" ")
                         Row(
                             modifier = Modifier.fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1421,11 +1437,7 @@ internal fun MigrationConfirmDialog(
                                     style = MaterialTheme.typography.titleSmall,
                                 )
                                 Text(
-                                    text = if (isMigration) {
-                                        migrateExplanation
-                                    } else {
-                                        androidStringResource(R.string.kmk_best_version_copy_description)
-                                    },
+                                    text = explanation,
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                             }

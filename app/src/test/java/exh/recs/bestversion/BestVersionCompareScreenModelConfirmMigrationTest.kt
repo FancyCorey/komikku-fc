@@ -45,6 +45,7 @@ import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.migration.usecases.MigrationOutcome
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -456,14 +457,17 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
     }
 
     @Test
-    fun `target outside library has no existing-library summary`() = runTest {
-        val model = buildModel()
-        model.seedReadyToMigrate(
-            origin = manga(source = 1L, url = "/origin"),
-            target = manga(source = 2L, url = "/target"),
-        )
+    fun `unsaved target discloses chapter and cover transfer and captures the original date`() = runTest {
+        val sourcePreferences = SourcePreferences(FakePreferenceStore())
+        sourcePreferences.migrationFlags().set(setOf(MigrationFlag.CHAPTER, MigrationFlag.CUSTOM_COVER))
+        val origin = manga(source = 1L, url = "/origin").copy(dateAdded = 123L)
+        val model = buildModel(sourcePreferences = sourcePreferences, hasCustomCover = { it.id == origin.id })
+        model.seedReadyToMigrate(origin = origin, target = manga(source = 2L, url = "/target", id = 99L))
 
-        assertEquals(null, requireNotNull(model.state.value.migrationConfirmation).targetChanges)
+        val confirmation = requireNotNull(model.state.value.activeMigrationConfirmation)
+        assertFalse(confirmation.alreadyInLibrary)
+        assertEquals(123L, confirmation.originDateAdded)
+        assertEquals(listOf(MigrationFlag.CHAPTER, MigrationFlag.CUSTOM_COVER), confirmation.targetChanges)
     }
 
     @Test

@@ -1343,9 +1343,10 @@ class BestVersionCompareScreenModel(
         val flags = (migrationPresetFlags ?: sourcePreferences.migrationFlags().get()).toPersistentSet()
         val confirmation = BestVersionMigrationConfirmation(
             target = target,
+            originDateAdded = origin.dateAdded,
             flags = flags,
             originHasNotes = origin.notes.isNotBlank(),
-            originHasCustomCover = target.id > 0L && target.favorite && MigrationFlag.CUSTOM_COVER in flags && hasCustomCover(origin),
+            originHasCustomCover = MigrationFlag.CUSTOM_COVER in flags && hasCustomCover(origin),
         )
         mutableState.update { it.copy(selectedBestKey = key, migrationConfirmation = confirmation) }
     }
