@@ -9,6 +9,7 @@ import java.io.InputStream
 
 class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
     val size = pfd.statSize
+    val archiveHashCode = pfd.hashCode()
     val address = Os.mmap(0, size, OsConstants.PROT_READ, OsConstants.MAP_PRIVATE, pfd.fileDescriptor, 0)
 
     // SY -->
@@ -16,10 +17,13 @@ class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
         private set
     var wrongPassword: Boolean? = null
         private set
-    val archiveHashCode = pfd.hashCode()
 
     init {
-        checkEncryptionStatus()
+        try {
+            checkEncryptionStatus()
+        } catch (e: Throwable) {
+            use { throw e }
+        }
     }
     // SY <--
 
@@ -40,9 +44,8 @@ class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
                     return archive
                 }
             }
-        } catch (e: ArchiveException) {
-            archive.close()
-            throw e
+        } catch (e: Throwable) {
+            archive.use { throw e }
         }
         archive.close()
         return null
@@ -50,8 +53,7 @@ class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
 
     // SY -->
     private fun checkEncryptionStatus() {
-        val archive = ArchiveInputStream(address, size, false)
-        try {
+        ArchiveInputStream(address, size, false).use { archive ->
             while (true) {
                 val entry = archive.getNextEntry() ?: break
                 if (entry.isEncrypted) {
@@ -60,11 +62,7 @@ class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
                     break
                 }
             }
-        } catch (e: ArchiveException) {
-            archive.close()
-            throw e
         }
-        archive.close()
     }
 
     private fun isPasswordIncorrect(entryName: String) {
@@ -73,7 +71,7 @@ class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
                 stream!!.read()
             }
         } catch (e: ArchiveException) {
-            if (e.message == "Incorrect passphrase") {
+            if (e.message == "Incorrect passphrase" && e.suppressed.isEmpty()) {
                 wrongPassword = true
                 return
             }

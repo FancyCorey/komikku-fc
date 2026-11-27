@@ -162,13 +162,16 @@ class LocalSource(
         val existingFile = mangaDirFiles
             .firstOrNull { it.name == COMIC_INFO_FILE }
         val comicInfoArchiveFile = mangaDirFiles.firstOrNull { it.name == COMIC_INFO_ARCHIVE }
-        val comicInfoArchiveReader = comicInfoArchiveFile?.archiveReader(context)
-        val existingComicInfo =
-            (existingFile?.openInputStream() ?: comicInfoArchiveReader?.getInputStream(COMIC_INFO_FILE))?.use {
-                AndroidXmlReader(it, StandardCharsets.UTF_8.name()).use { xmlReader ->
-                    xml.decodeFromReader<ComicInfo>(xmlReader)
-                }
+        val looseComicInfo = existingFile?.openInputStream()?.use(::parseComicInfo)
+        // The archive decides the destination's protection even when loose XML supplies the metadata.
+        val (existingComicInfo, encrypt) = if (comicInfoArchiveFile != null) {
+            comicInfoArchiveFile.archiveReader(context).use { archive ->
+                val comicInfo = looseComicInfo ?: archive.getInputStream(COMIC_INFO_FILE)?.use(::parseComicInfo)
+                comicInfo to archive.encrypted
             }
+        } else {
+            looseComicInfo to false
+        }
         val newComicInfo = if (existingComicInfo != null) {
             manga.run {
                 existingComicInfo.copy(
@@ -190,7 +193,7 @@ class LocalSource(
             copyComicInfoFile(
                 xml.encodeToString(ComicInfo.serializer(), newComicInfo).byteInputStream(),
                 it,
-                comicInfoArchiveReader?.encrypted ?: false,
+                encrypt,
             )
         }
     }
@@ -239,8 +242,9 @@ class LocalSource(
                 comicInfoArchiveFile != null -> {
                     noXmlFile?.delete()
 
-                    comicInfoArchiveFile.archiveReader(context).getInputStream(COMIC_INFO_FILE)
-                        ?.let { setMangaDetailsFromComicInfoFile(it, manga) }
+                    comicInfoArchiveFile.archiveReader(context).use { archive ->
+                        archive.getInputStream(COMIC_INFO_FILE)?.use { setMangaDetailsFromComicInfoFile(it, manga) }
+                    }
                 }
 
                 // SY <--
@@ -278,8 +282,9 @@ class LocalSource(
                     if (copiedFile != null && copiedFile.name != COMIC_INFO_ARCHIVE) {
                         setMangaDetailsFromComicInfoFile(copiedFile.openInputStream(), manga)
                     } else if (copiedFile != null && copiedFile.name == COMIC_INFO_ARCHIVE) {
-                        copiedFile.archiveReader(context).getInputStream(COMIC_INFO_FILE)
-                            ?.let { setMangaDetailsFromComicInfoFile(it, manga) }
+                        copiedFile.archiveReader(context).use { archive ->
+                            archive.getInputStream(COMIC_INFO_FILE)?.use { setMangaDetailsFromComicInfoFile(it, manga) }
+                        }
                     } // SY <--
                     else {
                         // Avoid re-scanning

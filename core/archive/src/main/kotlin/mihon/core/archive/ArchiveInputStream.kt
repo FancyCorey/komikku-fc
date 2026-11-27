@@ -2,7 +2,6 @@ package mihon.core.archive
 
 import me.zhanghai.android.libarchive.Archive
 import me.zhanghai.android.libarchive.ArchiveEntry
-import me.zhanghai.android.libarchive.ArchiveException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import kotlin.concurrent.Volatile
@@ -20,6 +19,7 @@ class ArchiveInputStream(
     @Volatile
     private var isClosed = false
 
+    private val oneByteBuffer = ByteBuffer.allocateDirect(1)
     private val archive = Archive.readNew()
 
     init {
@@ -33,29 +33,25 @@ class ArchiveInputStream(
             Archive.readSupportFilterAll(archive)
             Archive.readSupportFormatAll(archive)
             Archive.readOpenMemoryUnsafe(archive, buffer, size)
-        } catch (e: ArchiveException) {
-            close()
-            throw e
+        } catch (e: Throwable) {
+            use { throw e }
         }
     }
 
-    private val oneByteBuffer = ByteBuffer.allocateDirect(1)
-
     override fun read(): Int {
-        read(oneByteBuffer)
+        oneByteBuffer.clear()
+        Archive.readData(archive, oneByteBuffer)
+        oneByteBuffer.flip()
         return if (oneByteBuffer.hasRemaining()) oneByteBuffer.get().toUByte().toInt() else -1
     }
 
     override fun read(b: ByteArray, off: Int, len: Int): Int {
         val buffer = ByteBuffer.wrap(b, off, len)
-        read(buffer)
-        return if (buffer.hasRemaining()) buffer.remaining() else -1
-    }
+        if (len == 0) return 0
 
-    private fun read(buffer: ByteBuffer) {
-        buffer.clear()
         Archive.readData(archive, buffer)
-        buffer.flip()
+        val count = buffer.position() - off
+        return if (count == 0) -1 else count
     }
 
     override fun close() {

@@ -20,7 +20,6 @@ import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.decoder.ImageDecoder
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.io.BufferedInputStream
 
 /**
  * A [Decoder] that uses built-in [ImageDecoder] to decode images that is not supported by the system.
@@ -30,17 +29,23 @@ class TachiyomiImageDecoder(private val resources: ImageSource, private val opti
 
     override suspend fun decode(): DecodeResult {
         // SY -->
-        var coverStream: BufferedInputStream? = null
-        if (resources.sourceOrNull()?.peek()?.use { CbzCrypto.detectCoverImageArchive(it.inputStream()) } == true) {
-            if (resources.source().peek().use { ImageUtil.findImageType(it.inputStream()) == null }) {
-                coverStream = UniFile.fromFile(resources.file().toFile())
-                    ?.archiveReader(context = context)
-                    ?.getCoverStream()
-            }
+        val coverReader = if (
+            resources.sourceOrNull()?.peek()?.use { CbzCrypto.detectCoverImageArchive(it.inputStream()) } == true &&
+            resources.source().peek().use { ImageUtil.findImageType(it.inputStream()) == null }
+        ) {
+            UniFile.fromFile(resources.file().toFile())?.archiveReader(context = context)
+        } else {
+            null
         }
-        val decoder = resources.sourceOrNull()?.use {
-            coverStream.use { coverStream ->
-                ImageDecoder.newInstance(coverStream ?: it.inputStream(), options.cropBorders, displayProfile)
+        val decoder = coverReader.use { reader ->
+            reader?.getCoverStream().use { coverStream ->
+                if (coverStream != null) {
+                    ImageDecoder.newInstance(coverStream, options.cropBorders, displayProfile)
+                } else {
+                    resources.sourceOrNull()?.use { source ->
+                        ImageDecoder.newInstance(source.inputStream(), options.cropBorders, displayProfile)
+                    }
+                }
             }
         }
         // SY <--

@@ -46,12 +46,13 @@ internal fun ownedArchiveEntryStream(
     reader: Closeable,
     entryStream: InputStream,
 ): InputStream = object : FilterInputStream(entryStream) {
+    private var closed = false
+
+    @Synchronized
     override fun close() {
-        try {
-            super.close()
-        } finally {
-            reader.close()
-        }
+        if (closed) return
+        closed = true
+        reader.use { super.close() }
     }
 }
 
@@ -114,18 +115,19 @@ class OcrDownloadPageProvider(
         entryName: String,
     ): InputStream? {
         val reader = chapterDir.archiveReader(context)
-        return try {
-            val entryStream = reader.getInputStream(entryName)
-            if (entryStream == null) {
-                reader.close()
-                null
-            } else {
-                ownedArchiveEntryStream(reader, entryStream)
+        val stream = try {
+            reader.getInputStream(entryName)?.let { entry ->
+                try {
+                    ownedArchiveEntryStream(reader, entry)
+                } catch (error: Throwable) {
+                    entry.use { throw error }
+                }
             }
         } catch (error: Throwable) {
-            reader.close()
-            throw error
+            reader.use { throw error }
         }
+        if (stream == null) reader.close()
+        return stream
     }
 
     suspend fun enumeratePages(scope: OcrScope, maxPages: Int = 0): OcrPageEnumeration {
