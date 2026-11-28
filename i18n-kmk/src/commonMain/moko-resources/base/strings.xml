@@ -1211,7 +1211,7 @@
     <!-- KMK --> <string name="ocr_clear_manga_confirm_title">Clear OCR for this manga?</string>
     <!-- KMK --> <string name="ocr_clear_manga_confirm_message">Recognized text for every downloaded chapter of this manga will be deleted. The downloaded chapter images are not affected.</string>
     <!-- KMK --> <string name="ocr_clear_empty_and_failed">Clear empty/failed rows</string>
-    <!-- KMK --> <string name="ocr_result_actions">More actions</string>
+    <!-- KMK --> <string name="ocr_result_actions">More actions for %1$s, %2$s, %3$s</string>
     <!-- KMK v0.7.46: shared classified error messages for Best Version / bundle import flows -->
     <!-- KMK --> <string name="rec_error_network">Network unavailable</string>
     <!-- KMK --> <string name="extension_store_operation_failed">Unable to update extension stores</string>

@@ -356,7 +356,9 @@ class AlternateSourceReaderCoordinator(
         }
         val generation = begin(AlternateSourceReaderEvent.BeginReturn)
             ?: return@guarded AlternateSourceReaderCommandResult.Stale
-        val destination = resolve(session.bridgeKey, destinationRole, chapterUrl, 0)
+        val resume = session.primaryResumeRoute
+        val pageIndex = if (destinationRole == resume.role && chapterUrl == resume.chapterUrl) resume.pageIndex else 0
+        val destination = resolve(session.bridgeKey, destinationRole, chapterUrl, pageIndex)
             ?: return@guarded cancel(generation, AlternateSourceReaderCommandResult.Unavailable)
         returnLocked(session, destination, generation, explicitManualReturn = true, onAdmittedRoute = onAdmittedRoute)
     }

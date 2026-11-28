@@ -229,6 +229,42 @@ class MigrationListScreenModelOutcomeTest {
     }
 
     @Test
+    fun `retry after bulk cancellation only migrates the interrupted and pending items`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val migrateManga = mockk<MigrateMangaUseCase>()
+        val attempts = mutableListOf<Long>()
+        var interruptSecond = true
+        coEvery { migrateManga(any(), any(), any(), any(), any()) } coAnswers {
+            val id = firstArg<Manga>().id
+            attempts += id
+            if (id == 2L && interruptSecond) {
+                interruptSecond = false
+                kotlinx.coroutines.awaitCancellation()
+            }
+            MigrationOutcome.Success(emptySet(), emptySet(), emptySet())
+        }
+        val ids = listOf(1L, 2L, 3L)
+        val model = buildModel(ids, migrateManga, dispatcher)
+        advanceUntilIdle()
+        ids.forEach { model.markResolved(it) }
+
+        model.migrateMangas()
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 2L), attempts)
+
+        model.cancelMigrate()
+        advanceUntilIdle()
+        assertEquals(listOf(2L, 3L), model.items.map { it.manga.id })
+        assertNull(model.items.first().migrationResult.value)
+        assertNull(model.state.value.dialog)
+
+        model.migrateMangas()
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 2L, 2L, 3L), attempts)
+        assertTrue(model.items.isEmpty())
+    }
+
+    @Test
     fun `bulk migration preserves failed items, removes only successful ones, and reports counts`() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val migrateManga = mockk<MigrateMangaUseCase>()

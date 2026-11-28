@@ -630,13 +630,14 @@ private fun ocrErrorMessageRes(key: OcrErrorKey) = when (key) {
 }
 
 @Composable
-private fun OcrResultCard(
+internal fun OcrResultCard(
     result: OcrSearchResult,
     canOpen: Boolean,
     onClick: () -> Unit,
     onClearChapter: () -> Unit,
     onClearManga: () -> Unit,
 ) {
+    val pageLabel = stringResource(KMR.strings.ocr_result_page, result.pageIndex + 1)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -657,7 +658,12 @@ private fun OcrResultCard(
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
-                            contentDescription = stringResource(KMR.strings.ocr_result_actions),
+                            contentDescription = stringResource(
+                                KMR.strings.ocr_result_actions,
+                                result.mangaTitle,
+                                result.chapterName,
+                                pageLabel,
+                            ),
                         )
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
@@ -698,7 +704,7 @@ private fun OcrResultCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = stringResource(KMR.strings.ocr_result_page, result.pageIndex + 1),
+                text = pageLabel,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

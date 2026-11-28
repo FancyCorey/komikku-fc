@@ -1023,9 +1023,17 @@ class ReaderViewModelAlternateSourceGenerationTest {
                 pageCalls.incrementAndGet()
                 assertEquals(CANDIDATE_CHAPTER_URL, firstArg<SChapter>().url)
                 assertEquals(null, SourceRuntimeFailureRegistry.get(CANDIDATE_SOURCE_ID))
-                listOf(Page(index = 0, url = "page://resolved-retry"))
+                List(3) { Page(index = it, url = "page://resolved-retry/$it") }
+            }
+            coEvery { current.originSource.getPageList(any()) } answers {
+                List(4) { Page(index = it, url = "page://origin/$it") }
             }
             assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, page = null).getOrThrow())
+            val origin = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            val beforePage = scopeJobs(current)
+            current.viewModel.onPageSelected(requireNotNull(origin.pages)[2], "3/4", false)
+            awaitNewWorkCompletion(current, beforePage)
+            assertEquals(2, origin.requestedPage)
             chooseRetainedChapter(current)
             recordRetainedFailure(CANDIDATE_SOURCE_ID)
             recordRetainedFailure(SENTINEL_SOURCE_ID)
@@ -1061,7 +1069,28 @@ class ReaderViewModelAlternateSourceGenerationTest {
             assertEquals(RETAINED_TARGET_ID, current.viewModel.alternateSourceReaderState.value.session?.activeTargetId)
             assertEquals(null, SourceRuntimeFailureRegistry.get(CANDIDATE_SOURCE_ID))
             assertEquals(sentinelFailure, SourceRuntimeFailureRegistry.get(SENTINEL_SOURCE_ID))
-            assertTrue(current.viewModel.state.value.viewerChapters?.currChapter?.state is ReaderChapter.State.Loaded)
+            val alternate = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            assertTrue(alternate.state is ReaderChapter.State.Loaded)
+            runCurrent()
+            assertEquals(0, alternate.requestedPage)
+            assertEquals(2, current.viewModel.alternateSourceReaderState.value.session?.primaryResumeRoute?.pageIndex)
+
+            existingJobs = scopeJobs(current)
+            current.viewModel.requestReturnToPrimarySource()
+            val returnChoice = awaitChapterChoice(current)
+            awaitNewWorkCompletion(current, existingJobs)
+            val row = (returnChoice.content as AlternateSourceReaderLoadState.Content).items.single()
+            current.viewModel.selectAlternateSourceChapter(row.token)
+            existingJobs = scopeJobs(current)
+            current.viewModel.confirmAlternateSourceChapterSelection()
+            awaitReal(5_000) {
+                current.viewModel.alternateSourceReaderState.first { it.session?.currentRoute?.role == AlternateSourceReaderRouteRole.PRIMARY }
+            }
+            awaitNewWorkCompletion(current, existingJobs)
+            runCurrent()
+            assertEquals(FIRST_CHAPTER_ID, current.viewModel.currentChapter?.id)
+            assertEquals(2, current.viewModel.alternateSourceReaderState.value.session?.currentRoute?.pageIndex)
+            assertEquals(2, current.viewModel.state.value.viewerChapters?.currChapter?.requestedPage)
         } finally {
             closeRetainedFixture(fixture)
         }

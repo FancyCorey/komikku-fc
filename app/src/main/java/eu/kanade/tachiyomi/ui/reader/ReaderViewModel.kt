@@ -1368,6 +1368,8 @@ class ReaderViewModel @JvmOverloads constructor(
         }
         activeRoute = candidate
         chapterId = candidate.selectedChapterId
+        // Publish the prepared chapter and its page together. The chapter observer also reads this index.
+        candidate.viewerChapters?.currChapter?.let { chapterPageIndex = it.requestedPage }
         setTimerSessionKey(candidate.manga.id, candidate.selectedChapterId)
         val autoScrollFrequency = candidate.autoScrollFrequency
         mutableState.update {

@@ -375,56 +375,58 @@ class MigrationListScreenModel(
             // items. Successful items are pruned from state in one batch after the loop finishes.
             val successfulIds = mutableSetOf<Long>()
             try {
-                items.forEachIndexed { index, manga ->
-                    try {
-                        ensureActive()
-                        val target = manga.searchResult.value.let {
-                            if (it is SearchResult.Success) {
-                                it.manga
+                try {
+                    items.forEachIndexed { index, manga ->
+                        try {
+                            ensureActive()
+                            val target = manga.searchResult.value.let {
+                                if (it is SearchResult.Success) {
+                                    it.manga
+                                } else {
+                                    null
+                                }
+                            }
+                            if (target != null) {
+                                manga.migrationResult.value = MigratingManga.MigrationResultState.InProgress
+                                val outcome = migrateManga(current = manga.manga, target = target, replace = replace)
+                                // KMK: shares MigrationOutcomeReducer with migrateNow() so the two
+                                // flows cannot drift on what counts as a real success.
+                                when (MigrationOutcomeReducer.reduce(outcome)) {
+                                    MigrationListItemState.SUCCESS -> {
+                                        manga.migrationResult.value = null
+                                        successfulIds += manga.manga.id
+                                    }
+                                    MigrationListItemState.RETRYABLE_FAILURE, MigrationListItemState.NOT_STARTED -> {
+                                        failedCount++
+                                        logcat(LogPriority.WARN) { "Migration did not complete" }
+                                        manga.migrationResult.value = MigratingManga.MigrationResultState.Failed(retryable = true)
+                                    }
+                                    MigrationListItemState.SKIPPED -> Unit
+                                }
                             } else {
-                                null
+                                // No successful search result for this item -- never attempted, never
+                                // counted as success or as a retryable failure.
+                                skippedCount++
                             }
-                        }
-                        if (target != null) {
-                            manga.migrationResult.value = MigratingManga.MigrationResultState.InProgress
-                            val outcome = migrateManga(current = manga.manga, target = target, replace = replace)
-                            // KMK: shares MigrationOutcomeReducer with migrateNow() so the two
-                            // flows cannot drift on what counts as a real success.
-                            when (MigrationOutcomeReducer.reduce(outcome)) {
-                                MigrationListItemState.SUCCESS -> {
-                                    manga.migrationResult.value = null
-                                    successfulIds += manga.manga.id
-                                }
-                                MigrationListItemState.RETRYABLE_FAILURE, MigrationListItemState.NOT_STARTED -> {
-                                    failedCount++
-                                    logcat(LogPriority.WARN) { "Migration did not complete" }
-                                    manga.migrationResult.value = MigratingManga.MigrationResultState.Failed(retryable = true)
-                                }
-                                MigrationListItemState.SKIPPED -> Unit
+                        } catch (e: Exception) {
+                            if (e is CancellationException) {
+                                manga.migrationResult.value = null
+                                throw e
                             }
-                        } else {
-                            // No successful search result for this item -- never attempted, never
-                            // counted as success or as a retryable failure.
-                            skippedCount++
+                            failedCount++
+                            manga.migrationResult.value = MigratingManga.MigrationResultState.Failed(retryable = true)
+                            logcat(LogPriority.WARN) { "Migration attempt failed" }
                         }
-                    } catch (e: Exception) {
-                        if (e is CancellationException) {
-                            manga.migrationResult.value = null
-                            throw e
+                        mutableState.update {
+                            it.copy(dialog = Dialog.Progress((index.toFloat() / items.size).coerceAtMost(1f)))
                         }
-                        failedCount++
-                        manga.migrationResult.value = MigratingManga.MigrationResultState.Failed(retryable = true)
-                        logcat(LogPriority.WARN) { "Migration attempt failed" }
                     }
-                    mutableState.update {
-                        it.copy(dialog = Dialog.Progress((index.toFloat() / items.size).coerceAtMost(1f)))
-                    }
-                }
-
-                if (successfulIds.isNotEmpty()) {
-                    successfulIds.forEach { id -> items.find { it.manga.id == id }?.migrationScope?.cancel() }
-                    mutableState.update {
-                        it.copy(items = it.items.filterNot { m -> m.manga.id in successfulIds }.toImmutableList())
+                } finally {
+                    if (successfulIds.isNotEmpty()) {
+                        successfulIds.forEach { id -> items.find { it.manga.id == id }?.migrationScope?.cancel() }
+                        mutableState.update {
+                            it.copy(items = it.items.filterNot { m -> m.manga.id in successfulIds }.toImmutableList())
+                        }
                     }
                 }
 

@@ -17,7 +17,12 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -45,26 +50,31 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import java.time.LocalDate
 import java.time.YearMonth
 
+private val calendarMonthSaver = Saver<YearMonth, String>(
+    save = { it.toString() },
+    restore = { YearMonth.parse(it) },
+)
+
 @Composable
 fun UpcomingScreenContent(
     state: UpcomingScreenModel.State,
-    setSelectedYearMonth: (YearMonth) -> Unit,
     onClickUpcoming: (manga: Manga) -> Unit,
     // KMK -->
-    showUpdatingMangas: () -> Unit,
-    hideUpdatingMangas: () -> Unit,
     isPredictReleaseDate: Boolean,
     // KMK <--
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    var selectedYearMonth by rememberSaveable(stateSaver = calendarMonthSaver) { mutableStateOf(YearMonth.now()) }
+    var updatingSelected by rememberSaveable { mutableStateOf(false) }
+    val showUpdating = updatingSelected && isPredictReleaseDate
 
     // KMK -->
-    val headerIndexes = if (state.isShowingUpdatingMangas) state.updatingHeaderIndexes else state.headerIndexes
-    val items = if (state.isShowingUpdatingMangas) state.updatingItems else state.items
-    val events = if (state.isShowingUpdatingMangas) state.updatingEvents else state.events
-    val isLoading = if (state.isShowingUpdatingMangas) state.isLoadingUpdating else state.isLoadingUpcoming
+    val headerIndexes = if (showUpdating) state.updatingHeaderIndexes else state.headerIndexes
+    val items = if (showUpdating) state.updatingItems else state.items
+    val events = if (showUpdating) state.updatingEvents else state.events
+    val isLoading = if (showUpdating) state.isLoadingUpdating else state.isLoadingUpcoming
     // KMK <--
 
     val onClickDay: (LocalDate, Int) -> Unit = { date, offset ->
@@ -78,9 +88,8 @@ fun UpcomingScreenContent(
         topBar = {
             UpcomingToolbar(
                 // KMK -->
-                state.isShowingUpdatingMangas,
-                showUpdatingMangas = showUpdatingMangas,
-                hideUpdatingMangas = hideUpdatingMangas,
+                showUpdating,
+                toggleUpdatingMangas = { updatingSelected = !showUpdating },
                 isPredictReleaseDate = isPredictReleaseDate,
                 // KMK <--
             )
@@ -99,12 +108,12 @@ fun UpcomingScreenContent(
                 items = items,
                 events = events,
                 paddingValues = paddingValues,
-                selectedYearMonth = state.selectedYearMonth,
-                setSelectedYearMonth = setSelectedYearMonth,
+                selectedYearMonth = selectedYearMonth,
+                setSelectedYearMonth = { selectedYearMonth = it },
                 onClickDay = { onClickDay(it, 0) },
                 onClickUpcoming = onClickUpcoming,
                 // KMK -->
-                state.isShowingUpdatingMangas,
+                showUpdating,
                 // KMK <--
             )
         } else {
@@ -113,12 +122,12 @@ fun UpcomingScreenContent(
                 items = items,
                 events = events,
                 paddingValues = paddingValues,
-                selectedYearMonth = state.selectedYearMonth,
-                setSelectedYearMonth = setSelectedYearMonth,
+                selectedYearMonth = selectedYearMonth,
+                setSelectedYearMonth = { selectedYearMonth = it },
                 onClickDay = { onClickDay(it, 1) },
                 onClickUpcoming = onClickUpcoming,
                 // KMK -->
-                state.isShowingUpdatingMangas,
+                showUpdating,
                 // KMK <--
             )
         }
@@ -129,8 +138,7 @@ fun UpcomingScreenContent(
 private fun UpcomingToolbar(
     // KMK -->
     isShowingUpdatingMangas: Boolean,
-    showUpdatingMangas: () -> Unit,
-    hideUpdatingMangas: () -> Unit,
+    toggleUpdatingMangas: () -> Unit,
     isPredictReleaseDate: Boolean,
     // KMK <--
 ) {
@@ -149,13 +157,7 @@ private fun UpcomingToolbar(
             // KMK -->
             if (isPredictReleaseDate) {
                 IconButton(
-                    onClick = {
-                        if (isShowingUpdatingMangas) {
-                            hideUpdatingMangas()
-                        } else {
-                            showUpdatingMangas()
-                        }
-                    },
+                    onClick = toggleUpdatingMangas,
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.NewReleases,

@@ -21,7 +21,6 @@ import tachiyomi.domain.manga.model.Manga
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.time.LocalDate
-import java.time.YearMonth
 
 class UpcomingScreenModel(
     private val getUpcomingManga: GetUpcomingManga = Injekt.get(),
@@ -97,38 +96,14 @@ class UpcomingScreenModel(
             .toImmutableMap()
     }
 
-    fun setSelectedYearMonth(yearMonth: YearMonth) {
-        mutableState.update { it.copy(selectedYearMonth = yearMonth) }
-    }
-
-    // KMK -->
     val restriction by lazy { libraryPreferences.autoUpdateMangaRestrictions().get() }
 
-    fun showUpdatingMangas() {
-        mutableState.update { state ->
-            state.copy(
-                isShowingUpdatingMangas = true,
-            )
-        }
-    }
-
-    fun hideUpdatingMangas() {
-        mutableState.update { state ->
-            state.copy(
-                isShowingUpdatingMangas = false,
-            )
-        }
-    }
-    // KMK <--
-
     data class State(
-        val selectedYearMonth: YearMonth = YearMonth.now(),
         val items: ImmutableList<UpcomingUIModel> = persistentListOf(),
         val events: ImmutableMap<LocalDate, Int> = persistentMapOf(),
         val headerIndexes: ImmutableMap<LocalDate, Int> = persistentMapOf(),
         // KMK -->
         val isLoadingUpcoming: Boolean = true,
-        val isShowingUpdatingMangas: Boolean = false,
         val updatingItems: ImmutableList<UpcomingUIModel> = persistentListOf(),
         val updatingEvents: ImmutableMap<LocalDate, Int> = persistentMapOf(),
         val updatingHeaderIndexes: ImmutableMap<LocalDate, Int> = persistentMapOf(),

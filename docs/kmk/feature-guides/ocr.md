@@ -50,7 +50,7 @@ Only recognized text can supply a search match. An empty or failed result does n
 
 <img src="../diagrams/ocr/search-result.svg" width="420" alt="Search recognized words, select a result and open its saved page. If it is no longer available, check your downloads and process them again.">
 
-When you select a result, the screen shows that it is checking the saved page before opening the reader. If the page was moved, replaced, or removed, check the chapter files and process them again. A result saved without file details can also require reprocessing. You can clear old matches for that chapter from its result menu. The selected chapter opens from local storage. Moving to another chapter uses the reader's usual loading behavior. Reading can update your progress.
+When you select a result, the screen shows that it is checking the saved page before opening the reader. If the page was moved, replaced, or removed, check the chapter files and process them again. A result saved without file details can also require reprocessing. To clear old matches without opening the page, use the result’s **More actions** button and choose **Clear OCR for this chapter** or **Clear OCR for this manga**. The selected chapter opens from local storage. Moving to another chapter uses the reader's usual loading behavior. Reading can update your progress.
 
 ## Privacy and cleanup
 
