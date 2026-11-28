@@ -163,11 +163,11 @@ class TrackLocallyBatchPolicyTest {
             assertEquals(row, f.model.state.value.rows.single())
             assertNull(f.model.state.value.statusForManga)
             coVerify(exactly = 0) { f.start.completeBatchSetup(any(), any(), any(), any()) }
-            coVerify(exactly = 0) { f.start.start(any(), any()) }
+            coVerify(exactly = 0) { f.start.resumeStart(any(), any()) }
             coVerify(exactly = 0) { f.action.keepOnItsOwn(any(), any()) }
 
             coEvery { f.action.keepOnItsOwn(f.manga, any()) } returns true
-            coEvery { f.start.start(f.manga, LocalTrackedWorkStatus.ON_HOLD) } returns Unit
+            coEvery { f.start.resumeStart(f.manga, match { it.status == LocalTrackedWorkStatus.ON_HOLD }) } returns true
             f.model.setTarget(0, TrackLocallyTarget.OnItsOwn)
             assertTrue(f.model.state.value.canTrack)
             f.model.trackAll()
@@ -176,7 +176,7 @@ class TrackLocallyBatchPolicyTest {
             f.model.chooseStatus(LocalTrackedWorkStatus.ON_HOLD)
             advanceUntilIdle()
             assertEquals(TrackLocallyResult.TRACKED, f.model.state.value.rows.single().result)
-            coVerify(exactly = 1) { f.start.start(f.manga, LocalTrackedWorkStatus.ON_HOLD) }
+            coVerify(exactly = 1) { f.start.resumeStart(f.manga, match { it.status == LocalTrackedWorkStatus.ON_HOLD }) }
             coVerify(exactly = 1) { f.action.save(f.manga, f.group.groupId) }
         } finally {
             Dispatchers.resetMain()
@@ -335,7 +335,12 @@ class TrackLocallyBatchPolicyTest {
             coEvery { f.action.resume(saved, loadChapters = true, canShareLocked = any()) } returns GroupJoinResult.Added(saved.entryId, false)
             val failed = f.mangas[3]
             coEvery { f.action.keepOnItsOwn(failed, any()) } returns true
-            coEvery { f.start.start(failed, LocalTrackedWorkStatus.READING) } throws IllegalStateException("write")
+            var savedWork: String? = null
+            coEvery { f.tracker.getWorkIdBySourceUrl(failed.source, failed.url) } answers { savedWork }
+            coEvery { f.start.resumeStart(failed, any()) } coAnswers {
+                savedWork = "partially-saved"
+                error("progress replay failed")
+            }
             val model = f.model()
             advanceUntilIdle()
             model.setTarget(0, TrackLocallyTarget.Group(kept))
@@ -351,9 +356,21 @@ class TrackLocallyBatchPolicyTest {
             assertEquals(TrackLocallyResult.NEEDS_GROUP, rows[1].result)
             assertEquals(setOf(after, other), rows[1].matches?.all?.toSet())
             assertEquals(TrackLocallyResult.SKIPPED, rows[2].result)
-            assertEquals(TrackLocallyResult.FAILED, rows[3].result)
-            assertTrue(rows[3].keepSeparate)
+            assertEquals(TrackLocallyResult.SETUP_INCOMPLETE, rows[3].result)
+            val pending = requireNotNull(rows[3].pendingStart)
+            assertEquals(LocalTrackedWorkStatus.READING, pending.status)
+            assertFalse(model.state.value.canTrack)
             coVerify(exactly = 2) { f.finder.session() }
+
+            coEvery { f.start.resumeStart(failed, pending) } returns true
+            model.retrySetup(3)
+            advanceUntilIdle()
+            val recovered = model.state.value.rows
+            assertEquals(TrackLocallyResult.TRACKED, recovered[3].result)
+            assertNull(recovered[3].pendingStart)
+            assertEquals(rows.take(3), recovered.take(3))
+            coVerify(exactly = 1) { f.action.keepOnItsOwn(failed, any()) }
+            coVerify(exactly = 1) { f.action.save(joined, kept.groupId) }
         } finally {
             Dispatchers.resetMain()
         }
@@ -374,7 +391,10 @@ class TrackLocallyBatchPolicyTest {
             coEvery { finder.session() } returns null
             val tracker = mockk<LocalTrackerRepository>()
             coEvery { tracker.getWorkIdBySourceUrl(any(), any()) } returns null
-            val start = mockk<StartLocalTracking>(relaxed = true)
+            val start = mockk<StartLocalTracking>()
+            coEvery { start.resumeStart(any(), any()) } returns true
+            val action = mockk<GroupJoinAction>()
+            coEvery { action.keepOnItsOwn(second, preferences) } returns true
             val model = TrackLocallyBatchScreenModel(
                 listOf(1L, 2L),
                 get,
@@ -382,25 +402,36 @@ class TrackLocallyBatchPolicyTest {
                 tracker,
                 preferences,
                 finder = lazy { finder },
+                joinAction = lazy { action },
                 startLocalTracking = lazy { start },
             )
 
             advanceUntilIdle()
+            model.setTarget(1, TrackLocallyTarget.OnItsOwn)
             model.trackAll()
             advanceUntilIdle()
             assertEquals(first, model.state.value.statusForManga)
             model.setTarget(1, TrackLocallyTarget.Skip)
             assertEquals(TrackLocallyTarget.OnItsOwn, model.state.value.rows[1].target)
-            coVerify(exactly = 0) { start.start(any(), any()) }
+            coVerify(exactly = 0) { start.resumeStart(any(), any()) }
             model.chooseStatus(LocalTrackedWorkStatus.ON_HOLD)
             advanceUntilIdle()
             assertEquals(second, model.state.value.statusForManga)
             model.chooseStatus(null)
             advanceUntilIdle()
 
-            coVerify(exactly = 1) { start.start(first, LocalTrackedWorkStatus.ON_HOLD) }
+            coVerify(exactly = 1) { start.resumeStart(first, match { it.status == LocalTrackedWorkStatus.ON_HOLD }) }
             coVerify(exactly = 0) { start.inferStatus(any()) }
-            coVerify(exactly = 0) { start.start(second, any()) }
+            coVerify(exactly = 0) { start.resumeStart(second, any()) }
+            coVerify(exactly = 0) { action.keepOnItsOwn(any(), any()) }
+            model.trackAll()
+            advanceUntilIdle()
+            assertEquals(second, model.state.value.statusForManga)
+            model.chooseStatus(LocalTrackedWorkStatus.PLANNED)
+            advanceUntilIdle()
+            coVerify(exactly = 1) { start.resumeStart(first, any()) }
+            coVerify(exactly = 1) { action.keepOnItsOwn(second, preferences) }
+            coVerify(exactly = 1) { start.resumeStart(second, match { it.status == LocalTrackedWorkStatus.PLANNED }) }
             assertFalse(model.state.value.running)
         } finally {
             Dispatchers.resetMain()

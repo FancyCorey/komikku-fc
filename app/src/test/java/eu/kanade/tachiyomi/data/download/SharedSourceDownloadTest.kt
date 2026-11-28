@@ -38,8 +38,11 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -59,7 +62,9 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -159,7 +164,46 @@ class SharedSourceDownloadTest {
     }
 
     @Test
-    fun `renewal across cancelled registration preserves the index and resumes once proof is ready`() = runTest {
+    fun `worker readiness waits for pending attempts and returns immediately on refusal`() = runTest {
+        val fixture = Fixture(listOf(alpha), emptyList(), cacheScope = backgroundScope)
+        val provider = fixture.provider
+
+        val pending = async(start = CoroutineStart.UNDISPATCHED) { provider.awaitSourceFolderRegistration() }
+        advanceTimeBy(1_000)
+        assertFalse(pending.isCompleted)
+        fixture.registerFolders(listOf(alpha))
+        assertSame(provider.currentSourceFolderRegistration, pending.await())
+        assertNotNull(provider.currentSourceFolderRegistration)
+
+        val attempt = provider.beginSourceRegistration()
+        val refused = async(start = CoroutineStart.UNDISPATCHED) { provider.awaitSourceFolderRegistration() }
+        assertFalse(refused.isCompleted)
+        assertFalse(provider.recordSourceFolders(listOf(alpha), null, attempt))
+        runCurrent()
+        assertTrue(refused.isCompleted)
+        assertNull(refused.await())
+        assertNull(provider.awaitSourceFolderRegistration())
+
+        val retryAttempt = provider.beginSourceRegistration()
+        val cancelled = async(start = CoroutineStart.UNDISPATCHED) { provider.awaitSourceFolderRegistration() }
+        cancelled.cancelAndJoin()
+        val retried = async(start = CoroutineStart.UNDISPATCHED) { provider.awaitSourceFolderRegistration() }
+        provider.refuseSourceRegistration(attempt)
+        assertFalse(retried.isCompleted)
+        assertTrue(provider.recordSourceFolders(listOf(alpha), emptyList(), retryAttempt))
+        assertSame(provider.currentSourceFolderRegistration, retried.await())
+        assertNotNull(provider.currentSourceFolderRegistration)
+
+        provider.beginSourceRegistration()
+        val stalled = async(start = CoroutineStart.UNDISPATCHED) { provider.awaitSourceFolderRegistration() }
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertTrue(stalled.isCompleted)
+        assertNull(stalled.await())
+    }
+
+    @Test
+    fun `missing registration ends renewal and retries once a valid registration arrives`() = runTest {
         val manga = row(10, alpha, "/ordinary", "Ordinary title")
         val chapter = chapter(manga, 1)
         val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
@@ -181,7 +225,7 @@ class SharedSourceDownloadTest {
         fixture.cache.invalidateCache()
         runCurrent()
         assertFalse(fixture.cache.isChapterDownloaded(chapter.name, null, chapter.url, manga.ogTitle, manga.source, manga.id, false))
-        // Cancel the waiting renewal and the superseded registration, then request one renewal.
+        // A second renewal request can finish while registration is still missing.
         fixture.provider.beginSourceRegistration()
         fixture.cache.invalidateCache()
         runCurrent()
@@ -203,7 +247,7 @@ class SharedSourceDownloadTest {
     }
 
     @Test
-    fun `an active scan is reused only for the same proven source mapping and storage root`() = runTest {
+    fun `a scan crossing a registration gap is discarded and the current root and mapping are indexed`() = runTest {
         val other = FixtureSource(BETA, name = "Other fixture source")
         val first = row(10, alpha, "/ordinary", "Ordinary title")
         val second = row(20, other, "/other", "Other title")
@@ -216,26 +260,26 @@ class SharedSourceDownloadTest {
         val root = fixture.countedRoot(downloads)
 
         fixture.registerFolders(listOf(alpha))
-        root.beforeScan = fixture.provider::beginSourceRegistration
+        root.beforeScan = { fixture.provider.beginSourceRegistration() }
         fixture.cache.invalidateCache()
         runCurrent()
         assertEquals(1, root.scans)
         assertFalse(index.exists())
         fixture.registerFolders(listOf(alpha))
         runCurrent()
-        assertEquals(1, root.scans)
+        assertEquals(2, root.scans)
         assertEquals(1, fixture.cache.getDownloadCount(first))
         advanceTimeBy(1000)
         runCurrent()
         val previous = index.readBytes()
 
-        root.beforeScan = fixture.provider::beginSourceRegistration
+        root.beforeScan = { fixture.provider.beginSourceRegistration() }
         fixture.cache.invalidateCache()
         runCurrent()
-        assertEquals(2, root.scans)
+        assertEquals(3, root.scans)
         fixture.registerFolders(listOf(other))
         runCurrent()
-        assertEquals(3, root.scans)
+        assertEquals(4, root.scans)
         assertEquals(1, fixture.cache.getDownloadCount(second))
         assertEquals(0, fixture.cache.getDownloadCount(first))
 
@@ -363,6 +407,186 @@ class SharedSourceDownloadTest {
         )
         runCurrent()
         assertEquals(2, root.scans)
+    }
+
+    @Test
+    fun `300 unclaimed chapters do not probe source title or chapter paths`() = runTest {
+        val manga = row(10, alpha, "/unclaimed", "Unclaimed")
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        fixture.register()
+        val root = ChapterStatusTree(downloads).also { fixture.chapterStatusRoot = it.root }
+        val details = DownloadProvider.DetailDownloads(manga, (1..300).map { chapter(manga, it) })
+        val preferencesBefore = fixture.reopenedPreferences().getAll()
+
+        assertTrue(fixture.cache.downloadedChapterIds(details, emptySet()).isEmpty())
+
+        assertTrue(root.finds.isEmpty())
+        assertTrue(root.listings.isEmpty())
+
+        // A display-name match on disk is still unclaimed.
+        val ghost = downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle)
+        writeCbz(ghost, details.chapters.first(), "unclaimed archive", null, null)
+        assertTrue(fixture.cache.downloadedChapterIds(details, emptySet()).isEmpty())
+        assertTrue(root.finds.isEmpty())
+        assertTrue(root.listings.isEmpty())
+        assertEquals(preferencesBefore, fixture.reopenedPreferences().getAll())
+        coVerify(exactly = 0) { fixture.repository.getMangaBySourceId(any()) }
+    }
+
+    @Test
+    fun `renamed and merged owners list each owned folder once across a long chapter snapshot`() = runTest {
+        val other = FixtureSource(BETA, "Independent")
+        val first = row(10, alpha, "/one", "Original title")
+        val second = row(20, alpha, "/two", "Second title")
+        val third = row(30, other, "/three", "Original title")
+        val local = row(40, StubSource(0, "", ""), "/local", "Local title")
+        val fixture = Fixture(listOf(alpha, other), listOf(first, second, third), cacheScope = backgroundScope)
+        val alphaFolder = downloads.resolve(fixture.provider.getSourceDirName(alpha))
+        val otherFolder = downloads.resolve(fixture.provider.getSourceDirName(other))
+        val original = alphaFolder.resolve(first.ogTitle)
+        val secondFolder = alphaFolder.resolve(second.ogTitle)
+        val thirdFolder = otherFolder.resolve(third.ogTitle)
+        writeCbz(original, chapter(first, 1), "one", null, null)
+        writeCbz(secondFolder, chapter(second, 2), "two", null, null)
+        writeCbz(thirdFolder, chapter(third, 3), "three", null, null)
+        fixture.register()
+        val renamed = first.copy(ogTitle = "New title")
+        val merged = first.copy(id = 50, source = MERGED_SOURCE_ID)
+        val localChapter = chapter(local, 1)
+        // Local has no registered source in this fixture, so resolving it as online would fail.
+        val details = DownloadProvider.DetailDownloads(
+            merged,
+            (1..300).map { chapter(first, it) } + chapter(second, 2) + chapter(third, 3) + localChapter,
+            listOf(renamed, second, third, local).associateBy { it.id },
+        )
+        val root = ChapterStatusTree(downloads).also { fixture.chapterStatusRoot = it.root }
+
+        assertEquals(
+            setOf(chapter(first, 1).id, chapter(second, 2).id, chapter(third, 3).id),
+            fixture.cache.downloadedChapterIds(details, emptySet()),
+        )
+        assertEquals(
+            mapOf(alphaFolder to 1, otherFolder to 1, original to 1, secondFolder to 1, thirdFolder to 1),
+            root.finds.groupingBy { it }.eachCount(),
+        )
+        assertEquals(listOf(original, secondFolder, thirdFolder), root.listings)
+
+        val queuedOnly = DownloadProvider.DetailDownloads(second, listOf(chapter(second, 2)))
+        root.finds.clear()
+        root.listings.clear()
+        assertTrue(fixture.cache.downloadedChapterIds(queuedOnly, setOf(chapter(second, 2).id)).isEmpty())
+        assertTrue(root.finds.isEmpty())
+        assertTrue(root.listings.isEmpty())
+    }
+
+    @Test
+    fun `ordinary index hits avoid directory probes and cannot leak across root or permission changes`() = runTest {
+        val manga = row(10, alpha, "/indexed", "Indexed title")
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        val folder = downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle)
+        val downloaded = chapter(manga, 1)
+        writeCbz(folder, downloaded, "page", null, null)
+        fixture.register()
+        fixture.cache.invalidateCache()
+        runCurrent()
+        val details = DownloadProvider.DetailDownloads(manga, listOf(downloaded, chapter(manga, 2)))
+        val original = ChapterStatusTree(downloads).also { fixture.chapterStatusRoot = it.root }
+
+        assertEquals(setOf(downloaded.id), fixture.cache.downloadedChapterIds(details, emptySet()))
+        assertTrue(original.finds.isEmpty())
+        assertTrue(original.listings.isEmpty())
+
+        original.readable = false
+        assertTrue(fixture.cache.downloadedChapterIds(details, emptySet()).isEmpty())
+        original.readable = true
+        fixture.chapterStatusRoot = null
+        assertTrue(fixture.cache.downloadedChapterIds(details, emptySet()).isEmpty())
+
+        val replacement = ChapterStatusTree(downloads.resolve("other-root").apply { mkdir() })
+        fixture.chapterStatusRoot = replacement.root
+        assertTrue(fixture.cache.downloadedChapterIds(details, emptySet()).isEmpty())
+
+        val replacementFolder = downloads.resolve("other-root").resolve(folder.parentFile.name).resolve(folder.name)
+        writeCbz(replacementFolder, downloaded, "replacement page", null, null)
+        assertEquals(setOf(downloaded.id), fixture.cache.downloadedChapterIds(details, emptySet()))
+        replacement.beforeList = { replacement.readable = false }
+        assertTrue(fixture.cache.downloadedChapterIds(details, emptySet()).isEmpty())
+
+        fixture.chapterStatusRoot = original.root
+        fixture.provider.beginSourceRegistration()
+        assertTrue(fixture.cache.downloadedChapterIds(details, emptySet()).isEmpty())
+    }
+
+    @Test
+    fun `cold and indexed badge reads agree on folders archives bare files and temporary entries`() = runTest {
+        val manga = row(10, alpha, "/formats", "Formats")
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        val owned = downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle)
+        check(owned.mkdirs())
+        val directory = chapter(manga, 1)
+        val archive = chapter(manga, 2)
+        val bare = chapter(manga, 3)
+        val temp = chapter(manga, 4)
+        val tempName = temp.name + Downloader.TMP_DIR_SUFFIX
+        check(owned.resolve(directory.name).mkdir())
+        writeCbz(owned, archive, "page", null, null)
+        owned.resolve(bare.name).writeText("not a download")
+        check(owned.resolve(tempName).mkdir())
+        val extensionOnly = chapter(manga, 5).copy(name = "cbz")
+        owned.resolve(extensionOnly.name).writeText("no file extension")
+        val details = DownloadProvider.DetailDownloads(
+            manga,
+            listOf(directory, archive, bare, temp.copy(name = tempName), extensionOnly),
+        )
+        fixture.register()
+        val tree = ChapterStatusTree(downloads).also { fixture.chapterStatusRoot = it.root }
+        val expected = setOf(directory.id, archive.id)
+
+        assertEquals(expected, fixture.cache.downloadedChapterIds(details, emptySet()))
+        assertEquals(listOf(owned), tree.listings)
+
+        fixture.cache.invalidateCache()
+        runCurrent()
+        tree.finds.clear()
+        tree.listings.clear()
+        assertEquals(expected, fixture.cache.downloadedChapterIds(details, emptySet()))
+        assertTrue(tree.finds.isEmpty())
+        assertTrue(tree.listings.isEmpty())
+    }
+
+    @Test
+    fun `shared legacy badges list verified files together and keep proofs read only`() = runTest {
+        val first = row(10, alpha, "/legacy-one", "Legacy title")
+        val other = row(20, beta, "/legacy-two", "Other title")
+        val fixture = Fixture(listOf(alpha, beta), listOf(first, other), cacheScope = backgroundScope)
+        val folder = downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(first.ogTitle)
+        val chapters = (1..3).map { chapter(first, it) }
+        val archives = chapters.map { writeCbz(folder, it, it.name, sourceUrl(it), first.ogTitle) }
+        fixture.register()
+        for (chapter in chapters.take(2)) assertEquals(chapter.name, fixture.open(first, alpha, chapter))
+        val before = fixture.reopenedPreferences().getAll()
+        val foreign = chapters.first().copy(id = 99, mangaId = other.id)
+        val details = DownloadProvider.DetailDownloads(
+            first,
+            chapters + foreign,
+            mapOf(other.id to other),
+        )
+        val root = ChapterStatusTree(downloads).also { fixture.chapterStatusRoot = it.root }
+
+        assertEquals(chapters.take(2).map { it.id }.toSet(), fixture.cache.downloadedChapterIds(details, emptySet()))
+        assertEquals(listOf(folder), root.listings)
+        assertEquals(listOf(folder.parentFile, folder), root.finds)
+        assertEquals(before, fixture.reopenedPreferences().getAll())
+
+        val file = archives.first()
+        val stamp = file.lastModified()
+        assertTrue(file.setLastModified(stamp + 60_000))
+        assertEquals(setOf(chapters[1].id), fixture.cache.downloadedChapterIds(details, emptySet()))
+        assertEquals(before, fixture.reopenedPreferences().getAll())
+
+        // A failed badge read must not prune the in-memory proof either.
+        assertTrue(file.setLastModified(stamp))
+        assertEquals(chapters.take(2).map { it.id }.toSet(), fixture.cache.downloadedChapterIds(details, emptySet()))
     }
 
     @Test
@@ -850,6 +1074,7 @@ class SharedSourceDownloadTest {
             every { getLocalSourceDirectory() } returns UniFile.fromFile(local)
             every { changes } returns MutableSharedFlow()
         }
+        var chapterStatusRoot: UniFile? = UniFile.fromFile(downloads)
         private val downloadPrefs = DownloadPreferences(prefs)
         val provider = DownloadProvider(
             context,
@@ -860,6 +1085,7 @@ class SharedSourceDownloadTest {
             prefs,
             mangaDatabase = { titles.database },
             mangaSqlDriver = { titles.driver },
+            chapterStatusRoot = { chapterStatusRoot },
         )
         val cache = newCache(cacheScope)
 
@@ -942,6 +1168,34 @@ class SharedSourceDownloadTest {
             val file = provider.findOwnedChapterDir(chapter.name, null, chapter.url, manga, source) ?: return null
             return ZipFile(requireNotNull(file.filePath)).use { zip ->
                 zip.getInputStream(zip.getEntry("001.png")).bufferedReader().use { it.readText() }
+            }
+        }
+    }
+
+    private class ChapterStatusTree(directory: File) {
+        val finds = mutableListOf<File>()
+        val listings = mutableListOf<File>()
+        var readable = true
+        var beforeList: (() -> Unit)? = null
+        val root = wrap(directory)
+
+        private fun wrap(path: File): UniFile {
+            val raw = requireNotNull(UniFile.fromFile(path))
+            return mockk {
+                every { uri } answers { raw.uri }
+                every { isDirectory } answers { raw.isDirectory }
+                every { canRead() } answers { readable && raw.canRead() }
+                every { findFile(any()) } answers {
+                    val name = firstArg<String>()
+                    val child = path.resolve(name)
+                    finds.add(child)
+                    raw.findFile(name)?.let { wrap(child) }
+                }
+                every { listFiles() } answers {
+                    listings.add(path)
+                    beforeList?.invoke()
+                    raw.listFiles()
+                }
             }
         }
     }

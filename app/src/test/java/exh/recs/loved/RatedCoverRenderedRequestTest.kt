@@ -26,8 +26,10 @@ import coil3.request.SuccessResult
 import coil3.size.Dimension
 import coil3.size.Size
 import eu.kanade.presentation.browse.components.MangaItem
+import exh.debug.DebugToggles
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -111,6 +113,7 @@ class RatedCoverRenderedRequestTest {
         var selection by mutableStateOf(RatedCoverSelection(listOf(cover(1), cover(1), cover(2))))
         var primaryFailure: Throwable? = null
         try {
+            assertFalse("The rated-cover fixture requires visible cover images", DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled)
             compose.setContent {
                 MaterialTheme {
                     if (visible) {

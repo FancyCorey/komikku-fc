@@ -13,4 +13,6 @@
     <string name="kmk_enqueue_one_copy_empty">No new chapters queued with one copy per chapter.</string>
     <string name="kmk_enqueue_source_empty">No chapters queued. Check source availability.</string>
     <string name="kmk_enqueue_retry_only">No new chapters queued. Retry requested for failed downloads.</string>
+    <string name="kmk_scanlator_download_partial">Check source availability, then retry the remaining chapters.</string>
+    <string name="kmk_scanlator_download_failed">Couldn’t finish. Check Downloads for any chapters already queued, then try again.</string>
 </resources>

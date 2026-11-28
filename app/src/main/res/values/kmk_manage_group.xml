@@ -1,0 +1,22 @@
+<resources>
+    <string name="kmk_manage_catalogue">Manga groups</string>
+    <string name="kmk_manage_search">Search groups</string>
+    <string name="kmk_manage_no_matches">No matching groups</string>
+    <string name="kmk_manage_count">Versions: %1$d</string>
+    <string name="kmk_manage_count_and_primary">%1$s · %2$s (primary)</string>
+    <string name="kmk_manage_versions">Versions</string>
+    <string name="kmk_manage_add">Add version</string>
+    <string name="kmk_manage_choose">Choose a group to view its versions.</string>
+    <string name="kmk_manage_gone">This group is no longer available.</string>
+    <string name="kmk_manage_undo">Undo</string>
+    <string name="kmk_manage_undo_add">Undo add</string>
+    <string name="kmk_manage_undo_create">Undo creation</string>
+    <string name="kmk_manage_undo_remove">Undo removal</string>
+    <string name="kmk_manage_undo_move">Undo move</string>
+    <string name="kmk_manage_undo_merge">Undo merge</string>
+    <string name="kmk_manage_undo_ungroup">Undo ungroup</string>
+    <string name="kmk_manage_undo_primary">Undo primary change</string>
+    <string name="kmk_manage_move">Move to another group</string>
+    <string name="kmk_manage_remove">Remove from group</string>
+    <string name="kmk_manage_primary_hint">Use this version for the group’s title and cover.</string>
+</resources>

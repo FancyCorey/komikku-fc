@@ -88,6 +88,7 @@ import exh.metadata.metadata.base.TrackerIdMetadata
 import exh.recs.links.GroupJoinResult
 import exh.recs.links.GroupUndoNotice
 import exh.recs.links.PendingGroupTracking
+import exh.recs.links.TrackedMangaGroupActionsScreen
 import exh.recs.links.saveChoice
 import exh.recs.links.suppressAutomaticExactNameJoin
 import exh.recs.links.toGroupUndoNotice
@@ -342,6 +343,11 @@ data class TrackInfoDialogHomeScreen(
                     },
                     localDateFormat = dateFormat,
                     localTitle = localRowTitle,
+                    onMangaGroupClick = if (state.localWork != null && sourceId != LocalSource.ID) {
+                        { (navigator.parent ?: navigator).push(TrackedMangaGroupActionsScreen(mangaId)) }
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -400,7 +406,7 @@ data class TrackInfoDialogHomeScreen(
             )
         } else if (state.showLocalStatusDialog) {
             LocalTrackStatusDialog(
-                currentStatus = state.localWork?.status,
+                currentStatus = state.localWork?.status.takeUnless { state.choosingStandaloneStatus },
                 onStatusSelected = screenModel::setLocalTrackingStatus,
                 onRemove = screenModel::removeLocalTracking,
                 onDismissRequest = screenModel::dismissLocalStatusDialog,
@@ -634,6 +640,10 @@ data class TrackInfoDialogHomeScreen(
 
         fun trackOnItsOwn() {
             dismissGroupPicker()
+            if (!sourcePreferences.automaticLocalTrackingStatusInferenceEnabled().get()) {
+                mutableState.update { it.copy(showLocalStatusDialog = true, choosingStandaloneStatus = true) }
+                return
+            }
             screenModelScope.launch {
                 val manga = getMangaById.await(mangaId) ?: return@launch
                 if (groupJoinAction.value.keepOnItsOwn(manga, sourcePreferences)) {
@@ -810,7 +820,12 @@ data class TrackInfoDialogHomeScreen(
 
         fun dismissLocalStatusDialog() {
             mutableState.update {
-                it.copy(showLocalStatusDialog = false, showGroupSetupStatusDialog = false, choosingOtherVersionsStatus = false)
+                it.copy(
+                    showLocalStatusDialog = false,
+                    showGroupSetupStatusDialog = false,
+                    choosingOtherVersionsStatus = false,
+                    choosingStandaloneStatus = false,
+                )
             }
         }
 
@@ -1159,9 +1174,13 @@ data class TrackInfoDialogHomeScreen(
                 mutableState.update { it.copy(showLocalStatusDialog = false, choosingOtherVersionsStatus = false, openOtherVersions = status) }
                 return
             }
-            mutableState.update { it.copy(showLocalStatusDialog = false, choosingOtherVersionsStatus = false) }
+            val standalone = state.value.choosingStandaloneStatus
+            mutableState.update {
+                it.copy(showLocalStatusDialog = false, choosingOtherVersionsStatus = false, choosingStandaloneStatus = false)
+            }
             runLocalTrackingAction {
                 val manga = getMangaById.await(mangaId) ?: return@runLocalTrackingAction
+                if (standalone) check(groupJoinAction.value.keepOnItsOwn(manga, sourcePreferences))
                 // KMK v0.9.0: creating the record is shared with the group picker and Track locally for several manga
                 startLocalTracking.start(manga, status)
             }
@@ -1373,6 +1392,7 @@ data class TrackInfoDialogHomeScreen(
             val groupNotice: GroupNotice? = null,
             val showGroupSetupStatusDialog: Boolean = false,
             val choosingOtherVersionsStatus: Boolean = false,
+            val choosingStandaloneStatus: Boolean = false,
             val openOtherVersions: LocalTrackedWorkStatus? = null,
             val showLocalDetailsDialog: Boolean = false,
             val showLocalChapterDialog: Boolean = false,

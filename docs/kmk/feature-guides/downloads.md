@@ -21,13 +21,15 @@ When a manga has chapters from more than one scanlator, its download menu has **
 3. Optionally tick **Use only *name* for this manga**. This sets the manga's scanlator filter, so the chapter list shows only that scanlator.
 4. The line above the buttons says what the button will do, for example that it downloads 27 chapters and shows only that scanlator. Choose the button.
 
+If some chapters cannot enter the queue, the dialog keeps your choices and shows what happened. Tap **Retry** to try queuing the remaining chapters. If you chose **Use only**, your saved scanlator filter changes once the request succeeds.
+
 After **Use only**, **From one scanlator…** is still offered, and the dialog says which scanlator the manga shows. Choose another scanlator to switch, or untick the box and choose **Show all scanlators** to show every scanlator again.
 
 ## When a download fails
 
 In the v0.9.0 development build, the queue message counts chapters actually added. For example, **Queued 2 of 3 chapters** means only two entered the queue. If none enter, the message explains whether the source is unavailable, the chapters are already present, or there are no eligible chapters.
 
-A failed chapter or page says why when the reason is known: the site's HTTP status, a timeout, no connection, or no pages found. A source's own error text is not shown.
+If a chapter fails after it was queued, open **Downloads** to find it. The error notification gives the reason when available, such as the site’s HTTP status, a timeout, no connection, or no pages found.
 
 Downloads do not start when the app cannot open your download folder, which can happen after restoring a backup on another device or reinstalling. The notice opens **Settings > Data and storage** with **Storage location** highlighted; choose the folder again there.
 

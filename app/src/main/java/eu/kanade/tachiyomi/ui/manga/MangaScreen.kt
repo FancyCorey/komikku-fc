@@ -8,8 +8,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -20,12 +30,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -41,18 +55,20 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.hazeEffect
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.core.util.ifSourcesLoaded
 import eu.kanade.domain.manga.model.hasCustomCover
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.presentation.browse.components.BulkFavoriteDialogs
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
+import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.NavigatorAdaptiveSheet
 import eu.kanade.presentation.manga.ChapterSettingsDialog
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.manga.EditCoverAction
 import eu.kanade.presentation.manga.MangaScreen
 import eu.kanade.presentation.manga.components.ClearMangaDialog
+import eu.kanade.presentation.manga.components.CoverPlaceholderColor
 import eu.kanade.presentation.manga.components.DeleteChaptersDialog
+import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MangaCoverDialog
 import eu.kanade.presentation.manga.components.ScanlatorFilterDialog
 import eu.kanade.presentation.manga.components.SetIntervalDialog
@@ -142,7 +158,8 @@ class MangaScreen(
 
     @Composable
     override fun Content() {
-        if (!ifSourcesLoaded()) {
+        val sourceMapReady by remember { Injekt.get<SourceManager>().isSourceMapReady }.collectAsStateWithLifecycle()
+        if (!sourceMapReady) {
             LoadingScreen()
             return
         }
@@ -162,13 +179,18 @@ class MangaScreen(
         }
 
         val state by screenModel.state.collectAsStateWithLifecycle()
-
-        if (state is MangaScreenModel.State.Loading) {
-            LoadingScreen()
-            return
+        val successState = when (val snapshot = state) {
+            is MangaScreenModel.State.Loading -> {
+                val title = snapshot.title
+                if (title == null) {
+                    LoadingScreen()
+                } else {
+                    MangaDetailsLoading(title) { navigator.pop() }
+                }
+                return
+            }
+            is MangaScreenModel.State.Success -> snapshot
         }
-
-        val successState = state as MangaScreenModel.State.Success
         AutomaticExactNameGroupJoinOnOpen(mangaId, successState.manga.initialized, screenModel.snackbarHostState)
 
         // KMK -->
@@ -682,6 +704,8 @@ class MangaScreen(
                     branches = dialog.branches,
                     preselected = dialog.preselected,
                     onlyBranch = dialog.onlyBranch,
+                    submitting = dialog.submitting,
+                    errorMessage = dialog.errorMessage,
                     onDismissRequest = onDismissRequest,
                     onDownload = screenModel::downloadFromScanlator,
                 )
@@ -987,4 +1011,30 @@ class MangaScreen(
             .let(navigator::push)
     }
     // AZ <--
+}
+
+@Composable
+internal fun MangaDetailsLoading(title: String, navigateUp: () -> Unit) {
+    Column {
+        AppBar(title = null, navigateUp = navigateUp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(80.dp)
+                    .aspectRatio(MangaCover.Book.ratio)
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .background(CoverPlaceholderColor),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() },
+            )
+        }
+        LoadingScreen(Modifier.weight(1f).systemBarsPadding())
+    }
 }

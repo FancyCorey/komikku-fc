@@ -2,6 +2,8 @@ package exh.recs.matching
 
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.ShareTrackerBindingWithLinkedVersions
+import eu.kanade.domain.track.interactor.SyncLocalTrackingFromExternal
+import eu.kanade.tachiyomi.ui.manga.track.StartLocalTracking
 import exh.util.CrossSourceIdentityUndoJournal
 import exh.util.CrossSourceIdentityUndoService
 import exh.util.FakePreferenceStore
@@ -27,10 +29,13 @@ import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.ReplaceCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionValue
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import java.io.File
 
 /**
@@ -53,6 +58,7 @@ class ConfirmedGroupJoinSynchronizerTest {
     private val share = mockk<ShareTrackerBindingWithLinkedVersions>(relaxed = true)
     private val expected = rows.map { it.recordKey() }.toSet()
     private var replays = 0
+    private val trackedReplays = mutableListOf<List<Manga>>()
     private val order = mutableListOf<String>()
 
     private fun synchronizer(identityController: CrossSourceIdentityDecisionController = identity) = ConfirmedGroupJoinSynchronizer(
@@ -72,6 +78,9 @@ class ConfirmedGroupJoinSynchronizerTest {
         fetchChapters = { order += "fetch ${it.id}" },
         backgroundScope = CoroutineScope(Dispatchers.Unconfined),
         matcherProgressReplay = { _, current -> current() },
+        trackedProgressReplay = { manga, current ->
+            current().also { valid -> if (valid) trackedReplays.add(manga) }
+        },
         guardedProgressReplay = { _, current ->
             if (current()) {
                 order += "replay"
@@ -98,6 +107,96 @@ class ConfirmedGroupJoinSynchronizerTest {
         coVerify(exactly = 1) { identity.confirmUnlessRejected(any()) }
         coVerify(exactly = 1) { rating.applyGroupRatingToJoinedMember(rows, added) }
         assertEquals(2, replays)
+    }
+
+    @Test
+    fun retryOfTrackedVersionsRequiresTrackingAndSkipsAlreadyCompletedSharingSteps() = runTest {
+        stub()
+        val model = synchronizer()
+        val members = rows.map { it.source to it.url }
+        val progress = ConfirmedGroupJoinSynchronizer.JoinProgress()
+        coEvery { identity.hasRejectedPair(any()) } returns false
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any(), any()) } returnsMany listOf(false, true)
+        assertFalse(model.resumeTrackedVersions("g", members, progress) { true }.sharingComplete)
+        assertTrue(model.resumeTrackedVersions("g", members, progress) { true }.sharingComplete)
+        coVerify(exactly = 2) { tracking.propagateIfAnyTracked(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
+        coVerify(exactly = 1) { rating.applyGroupRatingToJoinedMember(rows, added) }
+    }
+
+    @Test
+    fun savedTrackingRetrySharesOnlyConfirmedEditionsInAMixedLegacyGroup() = runTest {
+        stub()
+        val a = existing
+        val b = added
+        val c = addedToo
+        val captured = listOf(a, b)
+        val capturedLinks = captured.map(::link)
+        // C first would be the donor if sharing considered the whole stored group.
+        coEvery { links.awaitByGroupId("g") } returns listOf(link(c)) + capturedLinks
+        coEvery { links.awaitBySourceUrl(a.source, a.url) } returns link(a)
+        val decisions = FakeTasteRepository()
+        val ab = CrossSourceIdentityDecisionPolicy.userDecision(
+            CrossSourceIdentityDecisionPolicy.canonicalPair(link(a).recordKey(), link(b).recordKey()),
+            CrossSourceIdentityDecisionValue.USER_CONFIRMED,
+            null,
+            1L,
+        )
+        decisions.upsertCrossSourceIdentityDecisions(listOf(ab))
+        val reader = GetCrossSourceIdentityDecisions(decisions)
+        val controller = CrossSourceIdentityDecisionController(reader, ReplaceCrossSourceIdentityDecisions(decisions))
+        val targets = ConfirmedMangaGroupTargets(links, getManga, CrossSourceIdentityAuthorizationResolver(reader))
+        val sharing = synchronizer(controller)
+        val repo = mockk<LocalTrackerRepository>()
+        val track = mockk<Track>()
+        coEvery { getTracks.await(a.id) } returns listOf(track)
+        val sync = mockk<SyncLocalTrackingFromExternal>()
+        coEvery { sync.synchronizeForCapturedVersions(captured, any()) } coAnswers { arg<suspend () -> Boolean>(1)() }
+        val start = StartLocalTracking(
+            localTrackerRepository = repo,
+            sourcePreferences = SourcePreferences(FakePreferenceStore()).apply {
+                confirmedTrackedVersionLocalTrackingPropagationEnabled().set(true)
+            },
+            confirmedMangaGroupTargets = targets,
+            confirmedGroupLocalTrackingPropagator = tracking,
+            getHistory = mockk(),
+            getChaptersByMangaId = mockk(),
+            getTracks = getTracks,
+            trackerManager = mockk(),
+            sourceManager = mockk(),
+            syncLocalTrackingFromExternal = sync,
+            links = lazy { links },
+            groupSync = lazy { sharing },
+        )
+        val pending = StartLocalTracking.PendingStart(LocalTrackedWorkStatus.READING)
+        pending.targets = captured.map { it.source to it.url }.toSet()
+        pending.importsComplete = true
+        for (edition in captured) {
+            pending.savedSources[edition.source to edition.url] = "work"
+            coEvery { repo.getWorkIdBySourceUrl(edition.source, edition.url) } returns "work"
+        }
+        coEvery { tracking.propagateIfAnyTracked(captured, any(), false, any()) } returnsMany listOf(false, true)
+
+        val incomplete = runCatching { start.resumeStart(a, pending) }.exceptionOrNull()
+        assertEquals("Tracked versions sharing is incomplete", incomplete?.message)
+        assertEquals(listOf(ab), decisions.getAllCrossSourceIdentityDecisions())
+        assertTrue(start.resumeStart(a, pending))
+        assertEquals(listOf(ab), decisions.getAllCrossSourceIdentityDecisions())
+        assertEquals(captured.toSet(), targets.await(a).toSet())
+        coVerify(exactly = 2) { tracking.propagateIfAnyTracked(captured, any(), false, any()) }
+        coVerify(exactly = 1) { share.shareForGroupSetup(track, setOf(a.id, b.id)) }
+        coVerify(exactly = 1) { rating.applyGroupRatingToJoinedMember(capturedLinks, a) }
+        coVerify(exactly = 1) { rating.applyGroupRatingToJoinedMember(capturedLinks, b) }
+        coVerify(exactly = 0) { rating.applyGroupRatingToJoinedMember(any(), c) }
+        coVerify(exactly = 0) { getManga.await(c.url, c.source) }
+        coVerify(exactly = 0) { getTracks.await(c.id) }
+        assertTrue(trackedReplays.isNotEmpty() && trackedReplays.all { it == captured })
+        assertFalse("fetch ${c.id}" in order)
+
+        // A genuine change to the same live identity store still invalidates the saved selection.
+        assertTrue(decisions.replaceCrossSourceIdentityDecision(ab, null))
+        assertFalse(start.resumeStart(a, pending))
+        coVerify(exactly = 2) { tracking.propagateIfAnyTracked(any(), any(), any(), any()) }
     }
 
     @Test

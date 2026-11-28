@@ -569,7 +569,7 @@ dependencies {
     testImplementation(libs.bundles.test)
     testImplementation(libs.junit4)
     testRuntimeOnly(libs.junit.vintage)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit.platform.launcher)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi.compose)
     testImplementation(androidx.test.ext)

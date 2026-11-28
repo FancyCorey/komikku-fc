@@ -34,7 +34,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.data.download.ScanlatorBranchPolicy
@@ -54,6 +57,8 @@ fun DownloadFromScanlatorDialog(
     branches: List<ScanlatorBranchPolicy.Branch>,
     preselected: String?,
     onlyBranch: String?,
+    submitting: Boolean,
+    errorMessage: String?,
     onDismissRequest: () -> Unit,
     onDownload: (branch: String, unreadOnly: Boolean, useOnly: Boolean) -> Unit,
 ) {
@@ -81,7 +86,7 @@ fun DownloadFromScanlatorDialog(
     }
 
     AlertDialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = { if (!submitting) onDismissRequest() },
         title = { Text(stringResource(KMR.strings.download_from_scanlator_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
@@ -94,11 +99,13 @@ fun DownloadFromScanlatorDialog(
                 }
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     SegmentedButton(
+                        enabled = !submitting,
                         selected = unreadOnly,
                         onClick = { unreadOnly = true },
                         shape = SegmentedButtonDefaults.itemShape(0, 2),
                     ) { Text(stringResource(KMR.strings.download_from_scanlator_unread)) }
                     SegmentedButton(
+                        enabled = !submitting,
                         selected = !unreadOnly,
                         onClick = { unreadOnly = false },
                         shape = SegmentedButtonDefaults.itemShape(1, 2),
@@ -112,6 +119,7 @@ fun DownloadFromScanlatorDialog(
                             name = display(branch.name),
                             unreadOnly = unreadOnly,
                             selected = branch.name == selected,
+                            enabled = !submitting,
                             onSelect = { selected = branch.name },
                         )
                         if (branch.readByUser && ordered.size > 1) HorizontalDivider()
@@ -136,10 +144,10 @@ fun DownloadFromScanlatorDialog(
                     Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .toggleable(value = useOnly, role = Role.Checkbox) { useOnly = it },
+                        .toggleable(value = useOnly, enabled = !submitting, role = Role.Checkbox) { useOnly = it },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(checked = useOnly, onCheckedChange = null)
+                    Checkbox(checked = useOnly, onCheckedChange = null, enabled = !submitting)
                     Column(Modifier.padding(start = MaterialTheme.padding.small)) {
                         Text(stringResource(KMR.strings.download_from_scanlator_only_named, display(selected)))
                         Text(
@@ -160,15 +168,26 @@ fun DownloadFromScanlatorDialog(
                         stringResource(KMR.strings.download_from_scanlator_up_to_date_hint, display(chosen.name))
                     else -> null
                 }
-                outcome?.let {
-                    Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else if (outcome != null) {
+                    Text(text = outcome, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onDownload(selected, unreadOnly, useOnly) }, enabled = left > 0 || changesFilter) {
+            TextButton(
+                onClick = { onDownload(selected, unreadOnly, useOnly) },
+                enabled = !submitting && (left > 0 || changesFilter),
+            ) {
                 Text(
                     when {
+                        errorMessage != null -> stringResource(MR.strings.action_retry)
                         left > 0 -> pluralStringResource(KMR.plurals.download_from_scanlator_button, left, left)
                         changesFilter && useOnly -> stringResource(KMR.strings.download_from_scanlator_use_only, display(selected))
                         changesFilter -> stringResource(KMR.strings.download_from_scanlator_show_all)
@@ -177,7 +196,9 @@ fun DownloadFromScanlatorDialog(
                 )
             }
         },
-        dismissButton = { TextButton(onClick = onDismissRequest) { Text(stringResource(MR.strings.action_cancel)) } },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest, enabled = !submitting) { Text(stringResource(MR.strings.action_cancel)) }
+        },
     )
 }
 
@@ -187,6 +208,7 @@ private fun BranchRow(
     name: String,
     unreadOnly: Boolean,
     selected: Boolean,
+    enabled: Boolean,
     onSelect: () -> Unit,
 ) {
     val left = branch.left(unreadOnly)
@@ -208,10 +230,10 @@ private fun BranchRow(
         Modifier
             .fillMaxWidth()
             .height(ROW_HEIGHT)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null)
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
         Column(Modifier.weight(1f).padding(start = MaterialTheme.padding.small)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

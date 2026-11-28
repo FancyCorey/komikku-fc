@@ -38,11 +38,15 @@ class ShareTrackerBindingWithLinkedVersions(
     }
 
     /** The retry owner needs database failures to leave this step pending. */
-    internal suspend fun shareForGroupSetup(bound: Track) {
+    internal suspend fun shareForGroupSetup(bound: Track) = shareForGroupSetup(bound, null)
+
+    internal suspend fun shareForGroupSetup(bound: Track, recipientIds: Set<Long>?) {
         if (bound.remoteId <= 0L) return
         if (!sourcePreferences().confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) return
         val origin = getManga().await(bound.mangaId) ?: return
-        val siblingIds = confirmedTargets().await(origin).map { it.id }.filter { it != bound.mangaId }.distinct()
+        val siblingIds = confirmedTargets().await(origin).map { it.id }
+            .filter { it != bound.mangaId && (recipientIds == null || it in recipientIds) }
+            .distinct()
         if (siblingIds.isEmpty()) return
         val existing = getTracks().await(siblingIds)
         val writer = insertTrack()

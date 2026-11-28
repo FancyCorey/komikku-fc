@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -101,6 +102,7 @@ data class TrackLocallyRow(
     val pendingSetup: PendingGroupTracking? = null,
     val groupChanged: Boolean = false,
     val keepSeparate: Boolean = false,
+    val pendingStart: StartLocalTracking.PendingStart? = null,
 )
 
 object TrackLocallyBatchPolicy {
@@ -143,19 +145,23 @@ object TrackLocallyBatchPolicy {
             (row.result == null || row.result == TrackLocallyResult.NEEDS_GROUP || row.result == TrackLocallyResult.FAILED)
 
     fun editable(row: TrackLocallyRow, running: Boolean): Boolean =
-        !running && !row.matching && row.pendingSetup == null && row.result != TrackLocallyResult.ADDED && row.result != TrackLocallyResult.TRACKED
+        !running && !row.matching && row.pendingSetup == null && row.pendingStart == null &&
+            row.result != TrackLocallyResult.ADDED && row.result != TrackLocallyResult.TRACKED
 
     fun showOtherVersionsInline(row: TrackLocallyRow): Boolean =
-        row.manga.source != LocalSource.ID && !row.matching && row.pendingSetup == null &&
+        row.manga.source != LocalSource.ID && !row.matching && row.pendingSetup == null && row.pendingStart == null &&
             row.existingGroup == null && row.target == TrackLocallyTarget.OnItsOwn
 
     fun canFindOtherVersions(row: TrackLocallyRow, busy: Boolean): Boolean =
         !busy && row.manga.source != LocalSource.ID &&
             (editable(row, running = false) || (showOtherVersionsInline(row) && row.result == TrackLocallyResult.TRACKED))
 
-    /** Track all is offered while at least one row would be added or tracked. */
-    fun canTrack(rows: List<TrackLocallyRow>): Boolean =
-        rows.any { runnable(it) && it.target != TrackLocallyTarget.Skip && it.target != TrackLocallyTarget.ChooseGroup }
+    private fun trackable(row: TrackLocallyRow): Boolean =
+        runnable(row) && row.target != TrackLocallyTarget.Skip && row.target != TrackLocallyTarget.ChooseGroup
+
+    fun trackableCount(rows: List<TrackLocallyRow>): Int = rows.count(::trackable)
+
+    fun canTrack(rows: List<TrackLocallyRow>): Boolean = rows.any(::trackable)
 
     fun remainingWork(rows: List<TrackLocallyRow>): Int = rows.count { row ->
         row.pendingSetup != null || (
@@ -323,10 +329,10 @@ class TrackLocallyBatchScreenModel(
             else -> refreshed.target
         }
         val result = when {
-            row.pendingSetup != null || row.target == TrackLocallyTarget.Skip -> row.result
+            row.pendingSetup != null || row.pendingStart != null || row.target == TrackLocallyTarget.Skip -> row.result
             row.result == TrackLocallyResult.ADDED || row.result == TrackLocallyResult.TRACKED -> row.result
-            tracked -> TrackLocallyResult.TRACKED
             row.result == TrackLocallyResult.FAILED -> row.result
+            tracked -> TrackLocallyResult.TRACKED
             lostChoice -> TrackLocallyResult.NEEDS_GROUP
             row.result == TrackLocallyResult.NEEDS_GROUP && target != TrackLocallyTarget.ChooseGroup -> null
             else -> row.result
@@ -420,12 +426,7 @@ class TrackLocallyBatchScreenModel(
                             }
                             TrackLocallyTarget.OnItsOwn -> {
                                 refreshNeeded = true
-                                if (row.keepSeparate && !joinAction.value.keepOnItsOwn(row.manga, sourcePreferences)) {
-                                    TrackLocallyResult.FAILED
-                                } else {
-                                    if (!ensureTracked(row.manga, null)) break
-                                    TrackLocallyResult.TRACKED
-                                }
+                                trackStandalone(index, row) ?: break
                             }
                         }
                     } catch (e: CancellationException) {
@@ -440,6 +441,33 @@ class TrackLocallyBatchScreenModel(
                 mutableState.update { it.copy(running = false) }
             }
         }
+    }
+
+    private suspend fun trackStandalone(index: Int, row: TrackLocallyRow): TrackLocallyResult? {
+        val manga = row.manga
+        val pending = row.pendingStart ?: run {
+            val manual = !sourcePreferences.automaticLocalTrackingStatusInferenceEnabled().get()
+            val selected = if (row.keepSeparate && manual) requestStatus(manga) ?: return null else null
+            if (row.keepSeparate && !joinAction.value.keepOnItsOwn(manga, sourcePreferences)) return TrackLocallyResult.FAILED
+            if (localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url) != null) return TrackLocallyResult.TRACKED
+            val status = selected ?: requestStatus(manga) ?: return null
+            StartLocalTracking.PendingStart(status).also {
+                updateRow(index, row.copy(result = TrackLocallyResult.SETUP_INCOMPLETE, pendingStart = it))
+            }
+        }
+        val completed = try {
+            startLocalTracking.value.resumeStart(manga, pending)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return TrackLocallyResult.SETUP_INCOMPLETE
+        }
+        if (!completed) {
+            invalidateSetup(index, row.copy(pendingStart = null))
+            return TrackLocallyResult.NEEDS_GROUP
+        }
+        updateRow(index, row.copy(pendingStart = null))
+        return TrackLocallyResult.TRACKED
     }
 
     /** Returns false only when the user cancels a status prompt, stopping the batch. */
@@ -498,11 +526,18 @@ class TrackLocallyBatchScreenModel(
     fun retrySetup(index: Int) {
         val current = state.value
         val row = current.rows.getOrNull(index) ?: return
-        if (row.pendingSetup == null || current.busy || current.refreshingGroups || visitingMangaId != null) return
+        if (row.pendingSetup == null && row.pendingStart == null) return
+        if (current.busy || current.refreshingGroups || visitingMangaId != null) return
         mutableState.update { it.copy(running = true) }
         screenModelScope.launch {
             try {
-                finishSetup(index, row)
+                if (row.pendingStart != null) {
+                    val result = trackStandalone(index, row)
+                    val latest = state.value.rows[index]
+                    updateRow(index, latest.copy(result = result))
+                } else {
+                    finishSetup(index, row)
+                }
                 refreshBatch()
             } finally {
                 mutableState.update { it.copy(running = false) }
@@ -525,13 +560,6 @@ class TrackLocallyBatchScreenModel(
     private fun manualStatusNeeded(group: GroupChoice): Boolean =
         !sourcePreferences.automaticLocalTrackingStatusInferenceEnabled().get() &&
             !(group.tracking != null && sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get())
-
-    private suspend fun ensureTracked(manga: Manga, selected: LocalTrackedWorkStatus?): Boolean {
-        if (localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url) != null) return true
-        val status = selected ?: requestStatus(manga) ?: return false
-        startLocalTracking.value.start(manga, status)
-        return true
-    }
 }
 
 /** Track locally for several manga at once, laid out like the original Komikku migration list. */
@@ -575,7 +603,7 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
                         BatchSetupStatus(
                             row = row,
                             finishing = state.finishingSetup == row.manga.id,
-                            retryEnabled = !state.busy,
+                            retryEnabled = !state.busy && !state.refreshingGroups,
                             onRetry = { model.retrySetup(index) },
                             onTrack = { model.setTarget(index, TrackLocallyTarget.OnItsOwn) },
                             onSkip = { model.setTarget(index, TrackLocallyTarget.Skip) },
@@ -647,9 +675,9 @@ internal fun TrackLocallyBatchTopBar(
     val navigator = LocalNavigator.currentOrThrow
     var confirmLeave by remember { mutableStateOf(false) }
     val remaining = TrackLocallyBatchPolicy.remainingWork(state.rows)
+    val trackable = TrackLocallyBatchPolicy.trackableCount(state.rows)
     val savedRows = state.rows.any { it.result == TrackLocallyResult.TRACKED || it.result == TrackLocallyResult.ADDED }
-    val showDone = !state.matching && state.rows.isNotEmpty() &&
-        (remaining == 0 || (savedRows && !TrackLocallyBatchPolicy.canTrack(state.rows)))
+    val showDone = !state.matching && state.rows.isNotEmpty() && (remaining == 0 || (savedRows && trackable == 0))
 
     fun popBatch() {
         if (!currentState().busy && navigator.lastItem.key == screenKey) navigator.pop()
@@ -673,7 +701,12 @@ internal fun TrackLocallyBatchTopBar(
                 }
             } else {
                 TextButton(onClick = onTrackAll, enabled = state.canTrack) {
-                    Text(stringResource(KMR.strings.track_locally_track_all))
+                    val label = if (!state.matching && trackable in 1 until state.rows.size) {
+                        pluralStringResource(KMR.plurals.track_locally_track_editions, trackable, trackable)
+                    } else {
+                        stringResource(KMR.strings.track_locally_track_all)
+                    }
+                    Text(label)
                 }
             }
         },
@@ -684,7 +717,9 @@ internal fun TrackLocallyBatchTopBar(
             onDismissRequest = { confirmLeave = false },
             title = { Text(stringResource(KMR.strings.track_locally_leave_title)) },
             text = {
-                if (state.rows.any { it.pendingSetup != null }) {
+                if (state.rows.any { it.pendingStart != null }) {
+                    Text(androidStringResource(R.string.kmk_batch_tracking_leave_partial))
+                } else if (state.rows.any { it.pendingSetup != null }) {
                     Text(androidStringResource(R.string.kmk_batch_tracking_leave_incomplete))
                 } else {
                     Text(pluralStringResource(KMR.plurals.track_locally_leave_message, remaining, remaining))
@@ -716,6 +751,7 @@ internal fun BatchSetupStatus(
     val status = when {
         finishing -> androidStringResource(R.string.kmk_batch_tracking_finishing_setup)
         row.pendingSetup != null -> stringResource(KMR.strings.track_locally_setup_incomplete)
+        row.pendingStart != null -> androidStringResource(R.string.kmk_batch_tracking_start_incomplete)
         row.groupChanged -> androidStringResource(R.string.kmk_batch_tracking_group_changed)
         row.result == TrackLocallyResult.ADDED -> stringResource(KMR.strings.track_locally_state_added)
         else -> return
@@ -737,7 +773,7 @@ internal fun BatchSetupStatus(
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
         )
-        if (row.pendingSetup != null) {
+        if (row.pendingSetup != null || row.pendingStart != null) {
             val retryDescription = androidStringResource(R.string.kmk_batch_tracking_retry_title, row.manga.title)
             TextButton(
                 onClick = onRetry,
@@ -774,6 +810,8 @@ internal fun BatchOtherVersionsAction(row: TrackLocallyRow, busy: Boolean, onCli
     }
 }
 
+private const val BATCH_LABEL_MAX_LINES = 6
+
 /** The destination label opens the same picker as the row menu. */
 @Composable
 internal fun BatchTargetLabel(title: String, canChooseGroup: Boolean, enabled: Boolean, onChooseGroup: () -> Unit) {
@@ -793,12 +831,17 @@ internal fun BatchTargetLabel(title: String, canChooseGroup: Boolean, enabled: B
             )
         }
     } else {
-        Text(title, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text = title,
+            maxLines = BATCH_LABEL_MAX_LINES,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
 @Composable
-private fun BatchRow(
+internal fun BatchRow(
     row: TrackLocallyRow,
     running: Boolean,
     sourceLabel: String,
@@ -818,7 +861,12 @@ private fun BatchRow(
     ) {
         MangaCover.Book(data = row.manga.asMangaCover(), modifier = Modifier.width(40.dp).height(56.dp))
         Column(Modifier.weight(1f).padding(horizontal = MaterialTheme.padding.small)) {
-            Text(row.manga.title, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = row.manga.title,
+                maxLines = BATCH_LABEL_MAX_LINES,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+            )
             Text(sourceLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -1,0 +1,372 @@
+package exh.recs.links
+
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlDriver
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import tachiyomi.domain.manga.interactor.GetCustomMangaInfo
+import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
+
+// Bind the title overrides and source names once per session. This query uses SQLite's
+// JSON functions on both bundled drivers and returns only the requested title/ID window.
+private const val ALL_IDS = "SELECT DISTINCT group_id FROM manga_cross_source_link"
+private const val ONE_ID = "SELECT ?5 AS group_id"
+private const val DISPLAY_TITLE = """COALESCE(
+    CASE WHEN m.favorite = 1 THEN CAST(json_extract(?1, '$."' || m._id || '"') AS TEXT) END, m.title, l.title)"""
+
+private fun headSql(groupIds: String) = """
+primary_keys AS (
+    SELECT g.group_id, COALESCE(
+        (SELECT c.rowid FROM manga_cross_source_group_primary p
+         JOIN manga_cross_source_link c ON c.source = p.source AND c.url = p.url
+         WHERE p.group_id = g.group_id AND c.group_id = g.group_id),
+        (SELECT f.rowid FROM manga_cross_source_link f WHERE f.group_id = g.group_id ORDER BY f.rowid LIMIT 1)
+    ) AS pos
+    FROM ($groupIds) g
+), heads AS (
+    SELECT l.group_id, l.source, l.url, l.title AS saved, m._id AS mid, CASE WHEN m.favorite = 1 THEN 1 ELSE 0 END AS favorite_flag,
+        COALESCE(CASE WHEN m.favorite = 1 THEN CAST(json_extract(?1, '$."' || m._id || '"') AS TEXT) END, m.title) AS display,
+        CAST(json_extract(?2, '$."' || l.source || '".name') AS TEXT) AS source_name,
+        CAST(json_extract(?2, '$."' || l.source || '".key') AS TEXT) AS source_key
+    FROM primary_keys k JOIN manga_cross_source_link l ON l.rowid = k.pos
+    LEFT JOIN mangas m ON m._id = (SELECT MIN(v._id) FROM mangas v INDEXED BY mangas_url_index WHERE v.url = l.url AND v.source = l.source)
+), names AS (
+    SELECT h.*,
+        CASE WHEN trim(display, ?3) != '' AND trim(display, ?3) != trim(url, ?3) THEN display
+             WHEN trim(saved, ?3) != '' AND trim(saved, ?3) != trim(url, ?3) THEN saved END AS primary_title,
+        COALESCE(CASE WHEN trim(display, ?3) != '' THEN display END,
+                 CASE WHEN trim(saved, ?3) != '' THEN saved END,
+                 (SELECT f.title FROM manga_cross_source_link f WHERE f.group_id = h.group_id AND trim(f.title, ?3) != '' ORDER BY f.rowid LIMIT 1),
+                 h.group_id) AS sort_title
+    FROM heads h
+), labels AS (
+    SELECT n.*, COALESCE(NULLIF(primary_title, group_id),
+        NULLIF((SELECT f.title FROM manga_cross_source_link f WHERE f.group_id = n.group_id
+                AND trim(f.title, ?3) != '' AND trim(f.title, ?3) != trim(f.url, ?3)
+                ORDER BY f.rowid LIMIT 1), group_id)) AS label
+    FROM names n
+)
+"""
+
+// Index the sparse correction vocabulary inside the statement. SQLite's automatic
+// covering index handles lookup by the original string, including quotes and dots.
+private class CatalogueSql(private val corrected: Boolean) {
+    private val prefix = if (corrected) {
+        "WITH corrections(raw, folded) AS MATERIALIZED (SELECT key, value FROM json_each(?10)), "
+    } else {
+        "WITH "
+    }
+
+    private fun key(value: String) = if (corrected) {
+        "COALESCE((SELECT c.folded FROM corrections c WHERE c.raw = $value), lower($value))"
+    } else {
+        "lower($value)"
+    }
+
+    // Only this lookup precedes a focused read. Missing groups stop here.
+    val focusLabel = "WITH " + headSql(ONE_ID) + " SELECT trim(label, ?3) FROM labels"
+
+    private val possiblePeers = """
+SELECT ?5 AS group_id
+UNION
+SELECT l.group_id FROM manga_cross_source_link l
+LEFT JOIN mangas m ON m._id = (SELECT MIN(v._id) FROM mangas v INDEXED BY mangas_url_index WHERE v.url = l.url AND v.source = l.source)
+WHERE trim(${key("l.title")}, ?3) = ?11 OR trim(${key(DISPLAY_TITLE)}, ?3) = ?11
+"""
+
+    // A NULL caption can also come from an unusable URL or an ID-shaped title.
+    // Only that case needs all head keys to identify the other unnamed groups.
+    val page by lazy { window(ALL_IDS) }
+    val focused by lazy { window(possiblePeers) }
+    val scoped by lazy { window("SELECT value AS group_id FROM json_each(?11)") }
+
+    private fun window(groupIds: String) = prefix + headSql(groupIds) + """
+, keyed AS MATERIALIZED (
+    SELECT labels.*, trim(${key("label")}, ?3) AS collision, ${key("sort_title")} AS sort_key FROM labels
+), visible AS MATERIALIZED (
+    SELECT r.* FROM keyed r
+    WHERE (?4 != 1 OR r.group_id = ?5) AND (?4 != 2 OR r.group_id != ?5)
+    AND (?7 IS NULL OR r.sort_key > ?8 OR (r.sort_key = ?8 AND r.group_id > ?7))
+    AND (?6 = '' OR EXISTS (
+        SELECT 1 FROM manga_cross_source_link l
+        LEFT JOIN mangas m ON m._id = (SELECT MIN(v._id) FROM mangas v INDEXED BY mangas_url_index WHERE v.url = l.url AND v.source = l.source)
+        WHERE l.group_id = r.group_id AND instr(${key(DISPLAY_TITLE)}, ?6) > 0
+    ))
+    ORDER BY sort_key, group_id LIMIT ?9
+), peers AS MATERIALIZED (
+    SELECT v.group_id AS owner, p.group_id AS peer, p.source, p.source_key
+    FROM visible v JOIN keyed p ON p.collision IS v.collision AND p.group_id != v.group_id
+), edition_rows AS (
+    SELECT l.group_id, l.source, l.url, l.title AS saved,
+        COALESCE(CASE WHEN m.favorite = 1 THEN CAST(json_extract(?1, '$."' || m._id || '"') AS TEXT) END, m.title) AS display
+    FROM manga_cross_source_link l
+    LEFT JOIN mangas m ON m._id = (SELECT MIN(v._id) FROM mangas v INDEXED BY mangas_url_index WHERE v.url = l.url AND v.source = l.source)
+    WHERE l.group_id IN (SELECT group_id FROM visible UNION SELECT peer FROM peers)
+), editions AS (
+    SELECT e.*, CASE WHEN trim(display, ?3) != '' AND trim(display, ?3) != trim(url, ?3) THEN display
+        WHEN trim(saved, ?3) != '' AND trim(saved, ?3) != trim(url, ?3) THEN saved END AS usable
+    FROM edition_rows e
+), version_flags AS (
+    SELECT e.group_id, CASE WHEN e.source = v.source THEN 1 ELSE 0 END AS same_id,
+        CASE WHEN CAST(json_extract(?2, '$."' || e.source || '".key') AS TEXT)
+            IS v.source_key THEN 1 ELSE 0 END AS same_name,
+        CASE WHEN trim(${key("e.usable")}, ?3) IS trim(${key("v.primary_title")}, ?3) THEN 1 ELSE 0 END AS same_title,
+        CASE WHEN e.source < v.source OR (e.source = v.source AND e.url < v.url) THEN 1 ELSE 0 END AS earlier
+    FROM editions e JOIN visible v ON v.group_id = e.group_id
+), counts AS (
+    SELECT group_id, COUNT(*) AS versions,
+        CASE WHEN SUM(same_title * same_name) > 1 THEN 1 + SUM(same_title * same_name * earlier) END AS ordinal,
+        CASE WHEN SUM(same_title * same_id) > 1 THEN 1 + SUM(same_title * same_id * earlier) END AS masked_ordinal
+    FROM version_flags GROUP BY group_id
+), summaries AS MATERIALIZED (
+    SELECT v.*,
+    CAST(EXISTS(SELECT 1 FROM peers p WHERE p.owner = v.group_id) AS INTEGER) AS collides,
+    CAST(EXISTS(SELECT 1 FROM peers p WHERE p.owner = v.group_id AND p.source_key = v.source_key) AS INTEGER) AS shared_source_name,
+    CAST(EXISTS(SELECT 1 FROM peers p WHERE p.owner = v.group_id AND p.source = v.source) AS INTEGER) AS shared_source_id,
+    (SELECT e.usable FROM editions e WHERE e.group_id = v.group_id AND e.usable IS NOT NULL
+     AND (e.source != v.source OR e.url != v.url) AND trim(${key("e.usable")}, ?3) IS NOT v.collision
+     AND EXISTS(SELECT 1 FROM peers p WHERE p.owner = v.group_id)
+     AND NOT EXISTS(SELECT 1 FROM peers p JOIN editions other ON other.group_id = p.peer
+        WHERE p.owner = v.group_id AND (trim(${key("other.usable")}, ?3) = trim(${key("e.usable")}, ?3)
+        OR (trim(other.saved, ?3) != trim(other.url, ?3) AND trim(${key("other.saved")}, ?3) = trim(${key("e.usable")}, ?3))))
+     ORDER BY trim(${key("e.usable")}, ?3), COALESCE(CAST(json_extract(?2, '$."' || e.source || '".sort') AS TEXT), CAST(e.source AS TEXT)), e.url LIMIT 1) AS includes_title,
+    counts.versions, counts.ordinal, counts.masked_ordinal
+FROM visible v JOIN counts ON counts.group_id = v.group_id
+)
+SELECT s.group_id, s.label, s.primary_title, s.source, s.url, s.mid, s.source_name,
+    CASE WHEN s.collides AND s.includes_title IS NULL AND (s.source_name IS NULL OR s.shared_source_name OR s.shared_source_id)
+        THEN 1 + (SELECT COUNT(DISTINCT l.group_id) FROM manga_cross_source_link l WHERE l.group_id < s.group_id)
+        ELSE 0 END AS neutral_rank,
+    CASE WHEN EXISTS(SELECT 1 FROM manga_cross_source_link l WHERE l.group_id < s.group_id)
+           OR EXISTS(SELECT 1 FROM manga_cross_source_link l WHERE l.group_id > s.group_id) THEN 2 ELSE 1 END AS group_threshold,
+    s.collides, s.shared_source_name, s.shared_source_id, s.includes_title, s.versions, s.ordinal, s.masked_ordinal,
+    cover.thumbnail_url, cover.cover_last_modified, s.favorite_flag, s.sort_key
+FROM summaries s LEFT JOIN mangas cover ON ?4 = 2 AND cover._id = s.mid
+ORDER BY s.sort_key, s.group_id
+"""
+}
+
+private val plainCatalogueSql = CatalogueSql(false)
+private val correctedCatalogueSql = CatalogueSql(true)
+
+private val trimCharacters = (Char.MIN_VALUE..Char.MAX_VALUE).filter(Char::isWhitespace).joinToString("")
+
+// The same simple Unicode equivalence as String.equals(ignoreCase = true).
+internal fun String.catalogueCaseFold(): String = buildString(length) {
+    var offset = 0
+    while (offset < this@catalogueCaseFold.length) {
+        val code = this@catalogueCaseFold.codePointAt(offset)
+        appendCodePoint(Character.toLowerCase(Character.toUpperCase(code)))
+        offset += Character.charCount(code)
+    }
+}
+
+// SQLite BINARY compares UTF-8. Move supplementary characters ahead of the high
+// BMP range so the SQL key also has Kotlin's UTF-16 lexical ordering.
+private fun String.sqliteCatalogueKey() = catalogueCaseFold().let { folded ->
+    if (folded.none { it >= '\uD800' }) {
+        folded
+    } else {
+        buildString(folded.length) {
+            var offset = 0
+            while (offset < folded.length) {
+                val code = folded.codePointAt(offset)
+                appendCodePoint(
+                    when (code) {
+                        in 0xE000..0xFFFF -> code + 0x100000
+                        in 0x10000..Character.MAX_CODE_POINT -> code - 0x2000
+                        else -> code
+                    },
+                )
+                offset += Character.charCount(code)
+            }
+        }
+    }
+}
+
+// Uncased kana, CJK unified ideographs and precomposed Hangul need no correction.
+// Include mixed-script words and the high BMP/supplementary sort ranges.
+private val possibleCorrection = "*[\u0080-\u303F\u3200-\u33FF\uA000-\uABFF\uD7A4-" +
+    String(Character.toChars(Character.MAX_CODE_POINT)) + "]*"
+
+private fun correctionWords(scoped: Boolean): String {
+    val scope = if (scoped) " AND l.group_id IN (SELECT value FROM json_each(?2))" else ""
+    return """
+        SELECT l.title FROM manga_cross_source_link l WHERE l.title GLOB ?1$scope
+        UNION SELECT l.group_id FROM manga_cross_source_link l WHERE l.group_id GLOB ?1$scope
+        UNION SELECT m.title FROM manga_cross_source_link l CROSS JOIN mangas m
+        WHERE m._id = (SELECT MIN(v._id) FROM mangas v INDEXED BY mangas_url_index WHERE v.url = l.url AND v.source = l.source)
+        AND m.title GLOB ?1$scope
+    """
+}
+
+internal fun SqlDriver.catalogueCorrections(overrides: Collection<String>, scopedIds: String?): String = buildJsonObject {
+    fun addWord(word: String) {
+        val key = word.sqliteCatalogueKey()
+        if (word.length != key.length || word.indices.any { i ->
+                val c = word[i]
+                key[i] != if (c in 'A'..'Z') c.lowercaseChar() else c
+            }
+        ) {
+            put(word, key)
+        }
+    }
+    overrides.forEach(::addWord)
+    executeQuery(null, correctionWords(scopedIds != null), { cursor ->
+        while (cursor.next().value) addWord(requireNotNull(cursor.getString(0)))
+        QueryResult.Value(Unit)
+    }, if (scopedIds == null) 1 else 2) {
+        bindString(0, possibleCorrection)
+        if (scopedIds != null) bindString(1, scopedIds)
+    }.value
+}.toString()
+
+// A cheap superset probe avoids resolving unrelated primaries. I, K and S have
+// non-ASCII simple-case equivalents. Exact collision checks still use the folded key.
+private fun peerProbe(title: String): String = buildString {
+    var offset = 0
+    var length = 0
+    while (offset < title.length && length++ < 32) {
+        val code = title.codePointAt(offset)
+        offset += Character.charCount(code)
+        val c = code.toChar().lowercaseChar()
+        when {
+            code >= 128 || c == 'i' || c == 'k' || c == 's' -> append('?')
+            c in 'a'..'z' -> append("[$c${c.uppercaseChar()}]")
+            c == '*' -> append("[*]")
+            c == '?' -> append("[?]")
+            c == '[' -> append("[[]")
+            else -> append(c)
+        }
+    }
+    if (offset < title.length) append('*')
+}
+
+private const val PEER_PROBE_SQL = """
+SELECT ?2 AS group_id UNION ALL
+SELECT DISTINCT l.group_id FROM manga_cross_source_link l
+LEFT JOIN mangas m ON m._id = (SELECT MIN(v._id) FROM mangas v INDEXED BY mangas_url_index WHERE v.url = l.url AND v.source = l.source)
+WHERE l.group_id != ?2 AND (trim(l.title, ?3) GLOB ?4 OR trim(
+    COALESCE(CASE WHEN m.favorite = 1 THEN CAST(json_extract(?1, '$."' || m._id || '"') AS TEXT) END, m.title), ?3
+) GLOB ?4)
+LIMIT ?5
+"""
+
+private fun SqlDriver.scopedPeerIds(titles: String, only: String, label: String): String? =
+    executeQuery(null, PEER_PROBE_SQL, { cursor ->
+        val ids = buildJsonArray {
+            while (cursor.next().value) add(JsonPrimitive(requireNotNull(cursor.getString(0))))
+        }
+        QueryResult.Value(ids.takeIf { it.size <= GROUP_PAGE_SIZE }?.toString())
+    }, 5) {
+        bindString(0, titles)
+        bindString(1, only)
+        bindString(2, trimCharacters)
+        bindString(3, peerProbe(label))
+        bindLong(4, GROUP_PAGE_SIZE.toLong() + 1)
+    }.value
+
+internal fun SqlDriver.readCatalogueWindow(
+    inputs: CatalogueInputs,
+    term: String,
+    after: CatalogueName?,
+    only: String?,
+    exclude: String?,
+    customInfo: GetCustomMangaInfo,
+): CatalogueDirectory {
+    val limit = if (only != null) 1 else GROUP_PAGE_SIZE + 1
+    val focus = if (only == null) {
+        null
+    } else {
+        executeQuery(null, plainCatalogueSql.focusLabel, { cursor ->
+            QueryResult.Value(if (cursor.next().value) true to cursor.getString(0) else false to null)
+        }, 5) {
+            bindString(0, inputs.titles)
+            bindString(1, inputs.sources)
+            bindString(2, trimCharacters)
+            // AndroidX requires a binding action for every slot through ?5.
+            bindLong(3, null)
+            bindString(4, only)
+        }.value
+    }
+    if (focus?.first == false) return CatalogueDirectory(inputs, emptyList(), false, false)
+    val label = focus?.second
+    val ids = if (label != null && only != null) scopedPeerIds(inputs.titles, only, label) else null
+    val corrections = inputs.corrections(this, focused = only != null, scopedIds = ids)
+    val corrected = corrections != "{}"
+    val sql = if (corrected) correctedCatalogueSql else plainCatalogueSql
+    val statement = when {
+        ids != null -> sql.scoped
+        label != null -> sql.focused
+        else -> sql.page
+    }
+    return executeQuery(
+        null,
+        statement,
+        { cursor ->
+            val rows = buildList {
+                while (cursor.next().value) {
+                    val id = requireNotNull(cursor.getString(0))
+                    val source = requireNotNull(cursor.getLong(3))
+                    val url = requireNotNull(cursor.getString(4))
+                    val mangaId = cursor.getLong(5)
+                    val modified = cursor.getLong(17)
+                    val cover = if (mangaId != null && modified != null) {
+                        val favorite = cursor.getLong(18) == 1L
+                        val editedCover = if (favorite) customInfo.get(mangaId)?.thumbnailUrl else null
+                        MangaCover(mangaId, source, favorite, editedCover ?: cursor.getString(16), modified)
+                    } else {
+                        null
+                    }
+                    val edition = ManagedEdition(CrossSourceRecordKey(source, url), cursor.getString(2), cursor.getString(6))
+                    add(
+                        CatalogueName(
+                            groupId = id,
+                            sortKey = requireNotNull(cursor.getString(19)),
+                            hasDestinations = requireNotNull(cursor.getLong(8)) > 1,
+                            title = cursor.getString(1),
+                            primary = edition,
+                            preview = CataloguePreview(requireNotNull(cursor.getLong(13)).toInt(), cursor.getLong(14)?.toInt(), cursor.getLong(15)?.toInt(), cover),
+                            rank = requireNotNull(cursor.getLong(7)).toInt(),
+                            collides = cursor.getLong(9) == 1L,
+                            sharedSourceName = cursor.getLong(10) == 1L,
+                            sharedSourceId = cursor.getLong(11) == 1L,
+                            includes = cursor.getString(12),
+                        ),
+                    )
+                }
+            }
+            QueryResult.Value(CatalogueDirectory(inputs, rows.take(GROUP_PAGE_SIZE), rows.size > GROUP_PAGE_SIZE, only == null && exclude == null && term.isEmpty() && after == null))
+        },
+        if (label != null) {
+            11
+        } else if (corrected) {
+            10
+        } else {
+            9
+        },
+    ) {
+        bindString(0, inputs.titles)
+        bindString(1, inputs.sources)
+        bindString(2, trimCharacters)
+        bindLong(
+            3,
+            when {
+                only != null -> 1L
+                exclude != null -> 2L
+                else -> 0L
+            },
+        )
+        bindString(4, only ?: exclude.orEmpty())
+        bindString(5, term.sqliteCatalogueKey())
+        bindString(6, after?.groupId)
+        bindString(7, after?.sortKey)
+        bindLong(8, limit.toLong())
+        // Plain focused SQL still reaches ?11, so ?10 needs a binding action.
+        if (corrected || label != null) bindString(9, corrections.takeIf { corrected })
+        if (label != null) bindString(10, ids ?: label.sqliteCatalogueKey())
+    }.value
+}

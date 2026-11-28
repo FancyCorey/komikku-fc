@@ -59,6 +59,7 @@ import eu.kanade.domain.track.model.LocalTrackingActionPolicy
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.presentation.track.components.TrackLogoIcon
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.ui.manga.track.TrackItem
 import eu.kanade.tachiyomi.ui.manga.track.TrackerEntry
@@ -97,6 +98,7 @@ fun TrackInfoDialogHome(
     onLocalSettingsClick: () -> Unit = {},
     localDateFormat: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE,
     localTitle: String? = null,
+    onMangaGroupClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -135,6 +137,11 @@ fun TrackInfoDialogHome(
                     onCopyLink = onCopyLink,
                     onTogglePrivate = onTogglePrivate,
                 )
+            }
+        }
+        onMangaGroupClick?.let { openGroupActions ->
+            TextButton(onClick = openGroupActions) {
+                Text(androidx.compose.ui.res.stringResource(R.string.tracking_manga_groups_heading))
             }
         }
     }

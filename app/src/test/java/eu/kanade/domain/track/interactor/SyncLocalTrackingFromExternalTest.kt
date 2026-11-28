@@ -91,33 +91,39 @@ class SyncLocalTrackingFromExternalTest {
         coEvery { repository.getWork(work.id) } returns work
         coEvery { chapters.await(manga.id) } returns emptyList()
 
-        SyncLocalTrackingFromExternal(
+        val replay = mockk<RecordLocalTrackedChapterProgress>(relaxed = true)
+        val sync = SyncLocalTrackingFromExternal(
             localTrackerRepository = repository,
             mangaRepository = mangaRepository,
             getChaptersByMangaId = chapters,
             trackPreferences = preferences,
             sourcePreferences = SourcePreferences(FakePreferenceStore()),
+            recordLocalTrackedChapterProgress = replay,
             getCrossSourceMangaLinks = links,
             identityAuthorizationResolver = identityResolver,
-        ).sync(
-            Track(
-                id = 1L,
-                mangaId = manga.id,
-                trackerId = 10L,
-                remoteId = 20L,
-                libraryId = null,
-                title = manga.title,
-                lastChapterRead = 0.0,
-                totalChapters = 0L,
-                status = 3L,
-                score = 0.0,
-                remoteUrl = "https://tracker.example/manga",
-                startDate = 0L,
-                finishDate = 0L,
-                private = false,
-            ),
-            tracker,
         )
+        val remote = Track(
+            id = 1L,
+            mangaId = manga.id,
+            trackerId = 10L,
+            remoteId = 20L,
+            libraryId = null,
+            title = manga.title,
+            lastChapterRead = 0.0,
+            totalChapters = 0L,
+            status = 3L,
+            score = 0.0,
+            remoteUrl = "https://tracker.example/manga",
+            startDate = 0L,
+            finishDate = 0L,
+            private = false,
+        )
+
+        assertTrue(sync.importForBatch(remote, work.id, tracker) { true })
+        coVerify(exactly = 1) { repository.recordPendingProgress(work.id, manga.source, 0.0, any(), any()) }
+        coVerify(exactly = 0) { replay.synchronize(any()) }
+        sync.sync(remote, tracker)
+        coVerify(exactly = 1) { replay.synchronize(setOf(work.id)) }
 
         coVerify {
             repository.upsertWork(match { it.id == work.id && it.status == LocalTrackedWorkStatus.COMPLETED })

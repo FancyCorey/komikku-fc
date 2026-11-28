@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.all.MergedSource
+import exh.recs.matching.ConfirmedGroupJoinSynchronizer
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
 import exh.recs.matching.GroupTrackingMembershipCoordinator
@@ -18,6 +19,7 @@ import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.tracker.model.LocalTrackedWork
@@ -56,6 +58,8 @@ class StartLocalTracking(
             isCurrentLocked = current,
         )
     },
+    private val links: Lazy<GetCrossSourceMangaLinks> = lazy { Injekt.get<GetCrossSourceMangaLinks>() },
+    private val groupSync: Lazy<ConfirmedGroupJoinSynchronizer> = lazy { ConfirmedGroupJoinSynchronizer() },
 ) {
     /** The status a new record starts with, from reading history and the source's status. */
     suspend fun inferStatus(manga: Manga): LocalTrackedWorkStatus {
@@ -79,20 +83,37 @@ class StartLocalTracking(
     }
 
     /** Creates or joins the record for [manga] (and the versions tracked with it); returns those versions. */
-    suspend fun create(manga: Manga, status: LocalTrackedWorkStatus): List<Manga> {
+    suspend fun create(manga: Manga, status: LocalTrackedWorkStatus): List<Manga> =
+        create(manga, status, trackingTargets(manga), null)
+
+    private suspend fun create(
+        manga: Manga,
+        status: LocalTrackedWorkStatus,
+        targets: List<Manga>,
+        pending: PendingStart?,
+    ): List<Manga> {
         val now = System.currentTimeMillis()
         if (manga.source == LocalSource.ID) {
-            val targets = listOf(manga)
-            val work = newWork(manga, UUID.randomUUID().toString(), status, seed(targets, now), now)
-            localTrackerRepository.saveStandaloneLocalTracking(work, sourceFor(manga, work.id, now, now))
+            if (pending?.localSourceSaved != true) {
+                val work = newWork(manga, pending?.newWorkId ?: UUID.randomUUID().toString(), status, seed(targets, now), now)
+                localTrackerRepository.saveStandaloneLocalTracking(work, sourceFor(manga, work.id, now, now))
+                pending?.localSourceSaved = true
+            }
+            if (pending != null) {
+                pending.savedSources[manga.source to manga.url] =
+                    checkNotNull(localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url))
+            }
             return targets
         }
-        val targets = trackingTargets(manga)
         // Reuse an already tracked sibling before creating the current source's work.
         // Without this pre-attachment, iterating origin-first can create a second work
         // and leave the confirmed group split instead of sharing one local tracker row.
-        if (targets.size > 1) {
-            confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked(targets)
+        if (targets.size > 1 && pending?.preparedSiblings != true) {
+            confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked(
+                targets,
+                enabled = sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get(),
+            )
+            pending?.preparedSiblings = true
         }
         // Seed a newly created shared work from the latest read across the confirmed
         // versions. Reading one version must not lose progress when tracking another.
@@ -100,28 +121,42 @@ class StartLocalTracking(
         // or synced) count too; see LocalTrackingHistoryProgressPolicy.seed.
         val seed = seed(targets, now)
         var sharedWorkId = localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url)
-        var sharedWorkInitialized = false
+        var sharedWorkInitialized = pending?.savedSources?.isNotEmpty() == true
         for (target in targets) {
+            val key = target.source to target.url
+            if (pending?.savedSources?.containsKey(key) == true) continue
             val existingId = localTrackerRepository.getWorkIdBySourceUrl(target.source, target.url)
-            val workId = existingId ?: sharedWorkId ?: UUID.randomUUID().toString().also { sharedWorkId = it }
+            val workId = existingId ?: sharedWorkId ?: (pending?.newWorkId ?: UUID.randomUUID().toString()).also { sharedWorkId = it }
             val existingWork = existingId?.let { localTrackerRepository.getWork(it) }
             if (existingWork != null) {
                 sharedWorkInitialized = true
                 if (sharedWorkId == null) sharedWorkId = existingId
-                localTrackerRepository.upsertWork(
-                    existingWork.copy(
-                        status = status,
-                        startDate = existingWork.startDate
-                            ?: now.takeIf { status != LocalTrackedWorkStatus.PLANNED },
-                        finishDate = LocalTrackingActionPolicy.finishDateForStatus(status, now),
-                        updatedAt = now,
-                    ),
-                )
+                if (pending?.savedWorks?.contains(workId) != true) {
+                    localTrackerRepository.upsertWork(
+                        existingWork.copy(
+                            status = status,
+                            startDate = existingWork.startDate
+                                ?: now.takeIf { status != LocalTrackedWorkStatus.PLANNED },
+                            finishDate = LocalTrackingActionPolicy.finishDateForStatus(status, now),
+                            updatedAt = now,
+                        ),
+                    )
+                    pending?.savedWorks?.add(workId)
+                }
             } else if (!sharedWorkInitialized) {
-                localTrackerRepository.upsertWork(newWork(target, workId, status, seed, now))
+                val work = newWork(target, workId, status, seed, now)
+                if (pending != null) {
+                    localTrackerRepository.migrateSourceRelationship(sourceFor(target, workId, now, now), null, work)
+                    pending.savedWorks += workId
+                    pending.savedSources[key] = workId
+                    sharedWorkInitialized = true
+                    continue
+                }
+                localTrackerRepository.upsertWork(work)
                 sharedWorkInitialized = true
             }
             localTrackerRepository.upsertSource(sourceFor(target, workId, existingWork?.createdAt ?: now, now))
+            pending?.savedSources?.put(key, workId)
         }
         return targets
     }
@@ -136,6 +171,67 @@ class StartLocalTracking(
         val targets = create(manga, status)
         importCachedTracks(manga)
         finish(manga, targets)
+    }
+
+    class PendingStart(val status: LocalTrackedWorkStatus) {
+        internal val newWorkId = UUID.randomUUID().toString()
+        internal var targets: Set<Pair<Long, String>>? = null
+        internal val savedSources = mutableMapOf<Pair<Long, String>, String>()
+        internal val savedWorks = mutableSetOf<String>()
+        internal var localSourceSaved = false
+        internal var preparedSiblings = false
+        internal val importedTrackers = mutableSetOf<Long>()
+        internal var importsComplete = false
+        internal var replayComplete = false
+        internal var sharingGroupId: String? = null
+        internal val sharingProgress = ConfirmedGroupJoinSynchronizer.JoinProgress()
+        internal var sharingComplete = false
+    }
+
+    /** A source mapping can exist before importing cached trackers and replaying progress finish. */
+    suspend fun resumeStart(manga: Manga, pending: PendingStart): Boolean {
+        val targets = trackingTargets(manga)
+        val keys = targets.map { it.source to it.url }.toSet()
+        if (pending.targets != null && pending.targets != keys) return false
+        pending.targets = keys
+        suspend fun sameSources() = pending.savedSources.all { (source, workId) ->
+            localTrackerRepository.getWorkIdBySourceUrl(source.first, source.second) == workId
+        }
+        if (!sameSources()) return false
+        if (pending.savedSources.keys != keys) create(manga, pending.status, targets, pending)
+        if (!pending.importsComplete) {
+            val workId = pending.savedSources.getValue(manga.source to manga.url)
+            for (item in cachedTrackItems(manga)) {
+                val track = item.track ?: continue
+                if (track.trackerId in pending.importedTrackers) continue
+                if (!syncLocalTrackingFromExternal.importForBatch(track, workId, item.tracker) { sameSources() }) return false
+                pending.importedTrackers += track.trackerId
+            }
+            pending.importsComplete = true
+        }
+        suspend fun currentTargets() = trackingTargets(manga).map { it.source to it.url }.toSet() == keys && sameSources()
+        if (!pending.replayComplete) {
+            if (targets.size > 1) {
+                if (!syncLocalTrackingFromExternal.synchronizeForCapturedVersions(targets) { currentTargets() }) return false
+            } else {
+                syncLocalTrackingFromExternal.synchronizeFor(manga)
+            }
+            pending.replayComplete = true
+        }
+        if (targets.size > 1 && !pending.sharingComplete) {
+            val groupId = links.value.awaitBySourceUrl(manga.source, manga.url)?.groupId ?: return false
+            if (pending.sharingGroupId != null && pending.sharingGroupId != groupId) return false
+            pending.sharingGroupId = groupId
+            val outcome = groupSync.value.resumeTrackedVersions(groupId, keys, pending.sharingProgress) {
+                links.value.awaitBySourceUrl(manga.source, manga.url)?.groupId == groupId &&
+                    currentTargets()
+            }
+            if (outcome.membershipChanged || outcome.rejected.isNotEmpty()) return false
+            // false from resumeStart means a stale selection. An incomplete write keeps the same retry checkpoint.
+            check(outcome.sharingComplete) { "Tracked versions sharing is incomplete" }
+            pending.sharingComplete = true
+        }
+        return true
     }
 
     class BatchSetup(
@@ -264,17 +360,15 @@ class StartLocalTracking(
         getTracks.await(manga.id).toLocalTrackItems(manga.id, manga.source, trackerManager, sourceManager)
 
     private suspend fun importCachedTracks(manga: Manga) {
-        cachedTrackItems(manga).forEach { item ->
+        for (item in cachedTrackItems(manga)) {
             item.track?.let { syncLocalTrackingFromExternal.sync(it, item.tracker) }
         }
     }
 
     private suspend fun syncTrackedVersions(manga: Manga, targets: List<Manga>) {
         try {
-            val groupId = Injekt.get<tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks>()
-                .awaitBySourceUrl(manga.source, manga.url)?.groupId ?: return
-            exh.recs.matching.ConfirmedGroupJoinSynchronizer()
-                .onMembersJoined(groupId, targets.map { it.source to it.url })
+            val groupId = links.value.awaitBySourceUrl(manga.source, manga.url)?.groupId ?: return
+            groupSync.value.onMembersJoined(groupId, targets.map { it.source to it.url })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

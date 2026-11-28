@@ -61,6 +61,9 @@ class AndroidSourceManager(
     private val _isInitialized = MutableStateFlow(false)
     override val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
 
+    private val _isSourceMapReady = MutableStateFlow(false)
+    override val isSourceMapReady: StateFlow<Boolean> = _isSourceMapReady.asStateFlow()
+
     private val downloadProvider: DownloadProvider by injectLazy()
 
     private val scope = CoroutineScope(Job() + Dispatchers.IO)
@@ -140,11 +143,12 @@ class AndroidSourceManager(
                             }
                         }
                     }
-                    downloadProvider.beginSourceRegistration()
+                    val folderAttempt = downloadProvider.beginSourceRegistration()
                     sourcesMapFlow.value = mutableMap
+                    _isSourceMapReady.value = true
                     try {
                         val stored = sourceRepository.subscribeAll().first()
-                        if (downloadProvider.recordSourceFolders(mutableMap.values, stored)) {
+                        if (downloadProvider.recordSourceFolders(mutableMap.values, stored, folderAttempt)) {
                             val previous = stored.associateBy { it.id }
                             for (source in incoming.values) {
                                 val stub = previous[source.id]
@@ -158,6 +162,8 @@ class AndroidSourceManager(
                     } catch (_: Exception) {
                         // Source identities are already published. Folder access remains gated if registration failed.
                         xLogD("Download folder registration did not finish")
+                    } finally {
+                        downloadProvider.refuseSourceRegistration(folderAttempt)
                     }
                     _isInitialized.value = true
                 }

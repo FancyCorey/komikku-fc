@@ -19,29 +19,35 @@ internal class DownloadPublication(private val context: Context) {
         parent: UniFile,
         chapterName: String,
         archive: Boolean,
+        withDestination: (() -> UniFile) -> UniFile = { it() },
         write: suspend (UniFile) -> Unit,
     ): UniFile {
         val finalName = if (archive) "$chapterName.cbz" else chapterName
-        checkAvailable(parent, finalName)
         val stageName = "kmk-${UUID.randomUUID()}${Downloader.TMP_DIR_SUFFIX}"
-        val stage = createNew(parent, stageName, directory = !archive)
+        val stage = withDestination {
+            checkAvailable(parent, finalName)
+            createNew(parent, stageName, directory = !archive)
+        }
         try {
             write(stage)
             currentCoroutineContext().ensureActive()
-            checkAvailable(parent, finalName)
-            if (UniFile.isFileUri(parent.uri)) {
-                val target = File(requireNotNull(parent.filePath), finalName)
-                val staged = File(requireNotNull(stage.filePath)).toPath()
-                // Both artifacts are siblings of their destination. Keep the default no-replace move.
-                Files.move(staged, target.toPath())
-                return requireNotNull(UniFile.fromFile(target))
+            return withDestination {
+                checkAvailable(parent, finalName)
+                if (UniFile.isFileUri(parent.uri)) {
+                    val target = File(requireNotNull(parent.filePath), finalName)
+                    val staged = File(requireNotNull(stage.filePath)).toPath()
+                    // Both artifacts are siblings of their destination. Keep the default no-replace move.
+                    Files.move(staged, target.toPath())
+                    requireNotNull(UniFile.fromFile(target))
+                } else {
+                    // TreeDocumentFile adopts the URI returned by renameDocument.
+                    // A provider may uniquify the requested name even when the rename succeeds.
+                    if (!stage.renameTo(finalName) || stage.name != finalName) {
+                        throw IOException("Failed to finish downloaded chapter")
+                    }
+                    stage
+                }
             }
-            // TreeDocumentFile clears its cached display name and adopts the URI returned by renameDocument.
-            // A provider may uniquify the requested name even when the rename succeeds.
-            if (!stage.renameTo(finalName) || stage.name != finalName) {
-                throw IOException("Failed to finish downloaded chapter")
-            }
-            return stage
         } catch (failure: Throwable) {
             // Only this invocation's exclusive staging document, never an object found by its display name.
             stage.delete()

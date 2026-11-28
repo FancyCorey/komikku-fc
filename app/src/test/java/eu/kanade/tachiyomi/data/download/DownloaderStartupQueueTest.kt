@@ -101,6 +101,33 @@ class DownloaderStartupQueueTest {
     }
 
     @Test
+    fun partialScanlatorAdmissionReportsOnlyTheAvailableOwnersChapters() = runBlocking {
+        val fixture = Fixture(files)
+        fixture.initialized.value = true
+        val downloader = fixture.downloader()
+        downloader.awaitRestore()
+        val accepted = fixture.chapter(1).copy(scanlator = "Branch")
+        val refused = fixture.chapter(4, OTHER_MANGA_ID).copy(scanlator = "Branch")
+        val unavailableManga = mockk<Manga> { every { source } returns 20L }
+        val settledIds = mutableSetOf<Long>()
+
+        val first = downloader.queueChapters(fixture.manga, listOf(accepted), autoStart = false) {
+            settledIds.addAll(it)
+        }
+        val second = downloader.queueChapters(unavailableManga, listOf(refused), autoStart = false) {
+            settledIds.addAll(it)
+        }
+
+        assertEquals(DownloadEnqueueResult(requested = 2, queued = 1, unavailable = 1), first + second)
+        assertEquals(listOf(accepted.id), downloader.chapterIds())
+        downloader.removeFromQueue(listOf(accepted))
+        assertEquals(
+            listOf(refused),
+            ScanlatorBranchPolicy.chaptersOf("Branch", listOf(accepted, refused), settledIds, unreadOnly = true),
+        )
+    }
+
+    @Test
     fun `chapter and manga removal apply to unresolved rows without resurrecting them`() = runBlocking {
         val fixture = Fixture(files)
         fixture.seed()
@@ -316,6 +343,7 @@ class DownloaderStartupQueueTest {
         private val source = mockk<HttpSource> { every { id } returns SOURCE_ID }
         private val sourceManager = mockk<SourceManager> {
             every { isInitialized } returns initialized
+            every { get(20L) } returns null
             every { get(SOURCE_ID) } answers { source.takeIf { initialized.value } }
         }
         val manga = manga(MANGA_ID)

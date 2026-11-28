@@ -59,6 +59,7 @@ import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
 import tachiyomi.data.manga.MangaRepositoryImpl
+import tachiyomi.data.openInMemoryTestDriver
 import tachiyomi.data.taste.AlternateSourceBridgeRepositoryImpl
 import tachiyomi.data.taste.MangaSourceQualitySignalRepositoryImpl
 import tachiyomi.data.taste.TasteRepositoryImpl
@@ -239,7 +240,7 @@ class BackupArchiveBridgeRoundTripTest {
     )
 
     private fun freshRepositories(): Repositories {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        val driver = openInMemoryTestDriver()
         Database.Schema.create(driver)
         val database = Database(
             driver = driver,

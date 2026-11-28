@@ -19,12 +19,16 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -32,6 +36,7 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.util.Screen
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -77,6 +82,54 @@ class TrackLocallyBatchActionsComposeTest {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS-w411dp-h731dp-420dpi", fontScale = 1f)
+    fun phoneBatchRowShowsEditionAndDestinationSuffixesBeforeSkipping() {
+        val title = "Fixture Shared Work perf-group-98 (5)"
+        val destination = "Already in $title"
+        val group = GroupChoice(
+            groupId = "group-98",
+            label = title,
+            names = listOf(title),
+            versionCount = 2,
+            otherName = null,
+            cover = null,
+            rejected = false,
+        )
+        val row = mutableStateOf(
+            TrackLocallyRow(Manga.create().copy(ogTitle = title), "Source B", matching = false, existingGroup = group),
+        )
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(411.dp)) {
+                    BatchRow(
+                        row = row.value,
+                        running = false,
+                        sourceLabel = row.value.sourceLabel,
+                        onChooseGroup = {},
+                        onOnItsOwn = {},
+                        onFindOtherVersions = {},
+                        onSkip = { row.value = row.value.copy(target = TrackLocallyTarget.Skip) },
+                    )
+                }
+            }
+        }
+
+        for (label in listOf(title, destination)) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(label).assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertFalse("Clipped label: $label", layouts.single().hasVisualOverflow)
+        }
+
+        val menu = compose.onNodeWithContentDescription("Actions for $title")
+        menu.assertTouchHeightIsEqualTo(48.dp).assertTouchWidthIsEqualTo(48.dp).performClick()
+        compose.onNodeWithText("Skip").assertIsEnabled().performClick()
+        compose.onNodeWithText("Skip").assertIsDisplayed()
+        compose.onNodeWithText(destination).assertDoesNotExist()
+        menu.assertIsDisplayed().assertHasClickAction()
+    }
+
+    @Test
     fun staleJoinWithNoGroupExposesBothRecoveryChoicesAtLargeFont() {
         val stale = row(1L, TrackLocallyResult.NEEDS_GROUP).copy(
             target = TrackLocallyTarget.ChooseGroup,
@@ -114,7 +167,7 @@ class TrackLocallyBatchActionsComposeTest {
 
         val done = compose.onNodeWithText("Done")
         done.assertDoesNotExist()
-        compose.onNodeWithText("Track all").assertIsEnabled()
+        compose.onNodeWithText("Track 1 edition").assertIsEnabled()
         compose.onNodeWithContentDescription("Navigate up").performClick()
         compose.onNodeWithText("Leave without tracking?").assertIsDisplayed()
         compose.onNodeWithText("Stay").performClick()
@@ -144,6 +197,26 @@ class TrackLocallyBatchActionsComposeTest {
         done.assertIsEnabled().performTouchInput { click() }
         compose.onNodeWithText("Open batch").assertIsDisplayed()
         compose.onNodeWithText("Open caller").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h731dp-420dpi", fontScale = 1f)
+    fun skippedEditionIsExcludedFromTheBatchAction() {
+        val skipped = row(1L, null).copy(target = TrackLocallyTarget.Skip)
+        val group = GroupChoice("group-98", "Fixture Shared Work perf-group-98 (5)", emptyList(), 2, null, null, false)
+        val ready = row(2L, null).copy(existingGroup = group)
+        val state = mutableStateOf(TrackLocallyBatchScreenModel.State(rows = listOf(skipped, ready)))
+        openBatch(state)
+
+        compose.onNodeWithText("Track all").assertDoesNotExist()
+        compose.onNodeWithText("Track 1 edition").assertIsDisplayed().assertIsEnabled()
+
+        compose.runOnIdle {
+            val retryable = row(3L, TrackLocallyResult.FAILED)
+            val unresolved = row(4L, TrackLocallyResult.NEEDS_GROUP).copy(target = TrackLocallyTarget.ChooseGroup)
+            state.value = state.value.copy(rows = listOf(skipped, ready, retryable, unresolved))
+        }
+        compose.onNodeWithText("Track 2 editions").assertIsDisplayed().assertIsEnabled()
     }
 
     @Test

@@ -23,9 +23,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -34,7 +36,9 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -48,14 +52,13 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
-import tachiyomi.core.common.storage.extension
-import tachiyomi.core.common.storage.nameWithoutExtension
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
@@ -90,6 +93,12 @@ class DownloadCache(
         .onStart { emit(Unit) }
         .shareIn(scope, SharingStarted.Lazily, 1)
 
+    internal val chapterStatusChanges = merge(
+        changes,
+        storageManager.changes,
+        provider.sourceFolderRegistration.drop(1).map { Unit },
+    )
+
     /**
      * The interval after which this cache should be invalidated. 1 hour shouldn't cause major
      * issues, as the cache is only used for UI feedback.
@@ -105,6 +114,8 @@ class DownloadCache(
      */
     private var lastRenew = 0L
     private var renewalJob: Job? = null
+    // Protected by the DownloadCache monitor, like renewalJob.
+    private var renewalNeedsRegistration = false
 
     private val _isInitializing = MutableStateFlow(false)
     val isInitializing = _isInitializing
@@ -123,15 +134,15 @@ class DownloadCache(
         scope.launch {
             try {
                 if (!diskCacheFile.exists()) return@launch
+                val registration = provider.sourceFolderRegistration.filterNotNull().first()
                 val diskCache = diskCacheFile.inputStream().use {
                     ProtoBuf.decodeFromByteArray<RootDirectory>(it.readBytes())
                 }
-                val registration = provider.sourceFolderRegistration.filterNotNull().first()
                 val sources = getSourceMap()
                 rootDownloadsDirMutex.withLock {
                     synchronized(this@DownloadCache) {
                         provider.withCurrentSourceFolders<Unit>(registration) {
-                            if (renewalJob != null) return@withCurrentSourceFolders
+                            if (renewalJob?.isActive == true || renewalNeedsRegistration) return@withCurrentSourceFolders
                             val root = storageManager.getDownloadsDirectory() ?: return@withCurrentSourceFolders
                             if (indexRevision == 0L && diskCache.dir?.uri == root.uri &&
                                 diskCache.folderMapping?.sources == sources
@@ -157,11 +168,13 @@ class DownloadCache(
                 // The active renewal handles changes it observes while scanning.
                 synchronized(this@DownloadCache) { renewalJob }?.join()
                 rootDownloadsDirMutex.withLock {
-                    val indexed = rootDownloadsDir.folderMapping ?: return@withLock
+                    val indexed = rootDownloadsDir.folderMapping
                     val sources = getSourceMap()
                     synchronized(this@DownloadCache) {
                         provider.withCurrentSourceFolders<Unit>(registration) {
-                            if (indexed.sources != sources) renewCache(force = true)
+                            if (renewalNeedsRegistration || (indexed != null && indexed.sources != sources)) {
+                                renewCache(force = true)
+                            }
                         }
                     }
                 }
@@ -212,6 +225,58 @@ class DownloadCache(
         }
         return false
     }
+
+    internal suspend fun downloadedChapterIds(
+        details: DownloadProvider.DetailDownloads,
+        queuedChapterIds: Set<Long>,
+    ): Set<Long> {
+        val (manga, chapters, childOwners) = details
+        val coroutine = currentCoroutineContext()
+        val byOwner = chapters.asSequence().filter { it.id !in queuedChapterIds }
+            .groupBy { childOwners[it.mangaId] ?: manga }
+        if (byOwner.keys.all { it.isLocal() }) return emptySet()
+
+        return try {
+            val lookup = provider.chapterStatusLookup() ?: return emptySet()
+            val sources = mutableMapOf<Long, Source>()
+            val downloaded = buildSet {
+                for ((owner, ownedChapters) in byOwner) {
+                    coroutine.ensureActive()
+                    if (owner.isLocal()) continue
+                    val source = sources.getOrPut(owner.source) { sourceManager.getOrStub(owner.source) }
+                    addAll(
+                        lookup.downloadedIds(owner, source, ownedChapters) { sourceName, titleName, relevant ->
+                            val sourceKey = sourceName.lowercase()
+                            // An in-flight index scan must not block the manga screen.
+                            if (!rootDownloadsDirMutex.tryLock()) return@downloadedIds null
+                            try {
+                                val index = rootDownloadsDir
+                                if (index.dir?.uri != lookup.rootUri ||
+                                    index.folderMapping?.sources?.get(sourceKey) != owner.source ||
+                                    !isChapterStatusIndexFresh()
+                                ) {
+                                    return@downloadedIds null
+                                }
+                                val names = index.sourceDirs[owner.source]?.mangaDirs?.get(titleName)?.chapterDirs.orEmpty()
+                                if (names.isEmpty()) return@downloadedIds emptySet()
+                                relevant.filterTo(mutableSetOf()) { it in names }
+                            } finally {
+                                rootDownloadsDirMutex.unlock()
+                            }
+                        },
+                    )
+                }
+            }
+            if (downloaded.isEmpty() || lookup.isCurrent()) downloaded else emptySet()
+        } catch (_: SecurityException) {
+            // Permissions can change during folder resolution.
+            emptySet()
+        }
+    }
+
+    @Synchronized
+    private fun isChapterStatusIndexFresh(): Boolean =
+        lastRenew != 0L && (renewInterval < 0L || lastRenew + renewInterval >= System.currentTimeMillis())
 
     /**
      * Returns the amount of downloaded chapters.
@@ -426,16 +491,18 @@ class DownloadCache(
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val renewal = currentCoroutineContext()
             try {
-                withTimeoutOrNull(30.seconds) {
-                    extensionManager.isInitialized.first { it }
-                    sourceManager.isInitialized.first { it }
-                } ?: return@launch
-
                 var scan: CacheScan? = null
                 while (true) {
-                    val registration = provider.sourceFolderRegistration.filterNotNull().first()
+                    val registration = synchronized(this@DownloadCache) {
+                        renewal.ensureActive()
+                        provider.currentSourceFolderRegistration.also { renewalNeedsRegistration = it == null }
+                    } ?: return@launch
+                    withTimeoutOrNull(30.seconds) {
+                        extensionManager.isInitialized.first { it }
+                        sourceManager.isInitialized.first { it }
+                    } ?: return@launch
                     val sourceMap = getSourceMap()
-                    if (provider.sourceFolderRegistration.value !== registration) continue
+                    if (provider.currentSourceFolderRegistration !== registration) continue
 
                     val published = rootDownloadsDirMutex.withLock {
                         val root = storageManager.getDownloadsDirectory()
@@ -498,23 +565,20 @@ class DownloadCache(
             }
             .toMap()
 
+        val scanSlots = Semaphore(2)
         result.sourceDirs.values.map { sourceDir ->
             async {
-                sourceDir.mangaDirs = sourceDir.dir?.listFiles().orEmpty()
-                    .filter { it.isDirectory && !it.name.isNullOrBlank() }
-                    .associate { it.name!! to MangaDirectory(it) }
+                scanSlots.withPermit {
+                    sourceDir.mangaDirs = sourceDir.dir?.listFiles().orEmpty()
+                        .filter { it.isDirectory && !it.name.isNullOrBlank() }
+                        .associate { it.name!! to MangaDirectory(it) }
 
-                sourceDir.mangaDirs.values.forEach { mangaDir ->
-                    mangaDir.chapterDirs = mangaDir.dir?.listFiles().orEmpty()
-                        .mapNotNull {
-                            when {
-                                it.name?.endsWith(Downloader.TMP_DIR_SUFFIX) == true -> null
-                                it.isDirectory -> it.name
-                                it.isFile && it.extension == "cbz" -> it.nameWithoutExtension
-                                else -> null
-                            }
-                        }
-                        .toMutableSet()
+                    sourceDir.mangaDirs.values.forEach { mangaDir ->
+                        ensureActive()
+                        mangaDir.chapterDirs = mangaDir.dir?.listFiles().orEmpty()
+                            .mapNotNull { file -> file.name?.let(file::chapterIndexName) }
+                            .toMutableSet()
+                    }
                 }
             }
         }.awaitAll()
@@ -536,7 +600,7 @@ class DownloadCache(
     private fun notifyChanges() {
         _changes.trySend(Unit)
         updateDiskCacheJob?.cancel()
-        val registration = provider.sourceFolderRegistration.value ?: return
+        val registration = provider.currentSourceFolderRegistration ?: return
         updateDiskCacheJob = scope.launch {
             delay(1000)
             try {
@@ -556,7 +620,7 @@ class DownloadCache(
         val sources = getSourceMap()
         val snapshot = rootDownloadsDirMutex.withLock {
             if (rootDownloadsDir.folderMapping?.sources != sources ||
-                provider.sourceFolderRegistration.value !== registration
+                provider.currentSourceFolderRegistration !== registration
             ) {
                 return
             }

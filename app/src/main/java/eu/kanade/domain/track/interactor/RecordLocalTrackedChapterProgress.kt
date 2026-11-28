@@ -165,16 +165,18 @@ class RecordLocalTrackedChapterProgress(
         manga: Collection<Manga>,
         allowCrossSource: Boolean = true,
         attachUntrackedVersions: Boolean = true,
+        restrictToProvidedManga: Boolean = false,
         isCurrentLocked: suspend () -> Boolean,
     ): Boolean = GroupTrackingMembershipCoordinator.withMembershipLock {
         if (!isCurrentLocked()) return@withMembershipLock false
         val ids = manga.flatMap { m ->
             listOfNotNull(
                 localTrackerRepository.getWorkIdBySourceUrl(m.source, m.url),
-                if (allowCrossSource) resolveConfirmedWorkId(m) else null,
+                if (allowCrossSource && !restrictToProvidedManga) resolveConfirmedWorkId(m) else null,
             )
         }.toSet()
-        synchronizeLocked(ids, allowCrossSource, attachUntrackedVersions)
+        val recipients = if (restrictToProvidedManga) manga.mapTo(mutableSetOf()) { it.source to it.url } else null
+        synchronizeLocked(ids, allowCrossSource, attachUntrackedVersions, recipients)
         true
     }
 
@@ -194,6 +196,7 @@ class RecordLocalTrackedChapterProgress(
         onlyWorkIds: Set<String>?,
         allowCrossSource: Boolean = true,
         attachUntrackedVersions: Boolean = true,
+        recipients: Set<Pair<Long, String>>? = null,
     ) {
         if (onlyWorkIds != null && onlyWorkIds.isEmpty()) return
         val startedAt = System.nanoTime()
@@ -203,7 +206,7 @@ class RecordLocalTrackedChapterProgress(
         val bridges = alternateSourceBridgeRepository.getAllBridges()
         val mappings = alternateSourceBridgeRepository.getAllMappings()
         try {
-            replayWorks(works, bridges, mappings, allowCrossSource, attachUntrackedVersions)
+            replayWorks(works, bridges, mappings, allowCrossSource, attachUntrackedVersions, recipients)
         } finally {
             logcat(LogPriority.DEBUG) {
                 "KMK local tracking replay: ${works.size} work(s) in ${(System.nanoTime() - startedAt) / 1_000_000} ms"
@@ -217,15 +220,17 @@ class RecordLocalTrackedChapterProgress(
         mappings: List<tachiyomi.domain.taste.model.AlternateSourceBridgeMapping>,
         allowCrossSource: Boolean,
         attachUntrackedVersions: Boolean,
+        recipients: Set<Pair<Long, String>>?,
     ) {
         works.forEach { work ->
             var effectiveWork = work
-            var progressRows = localTrackerRepository.getSourceProgressForWork(work.id)
+            val workProgress = localTrackerRepository.getSourceProgressForWork(work.id)
+            var progressRows = if (recipients == null) workProgress else workProgress.filter { (it.source to it.url) in recipients }
             val sourceRows = localTrackerRepository.getSources(work.id)
             val pendingSource = work.lastChapterSource?.let { source ->
                 sourceRows.singleOrNull {
                     it.source == source && it.confirmation == LocalTrackedWorkSourceConfirmation.USER_CONFIRMED
-                }
+                }?.takeIf { recipients == null || (it.source to it.url) in recipients }
             }
             val pendingTrackerProgress = work.lastChapterNumber
             if (work.lastChapterUrl == null && pendingTrackerProgress != null && pendingSource != null) {
@@ -297,7 +302,7 @@ class RecordLocalTrackedChapterProgress(
                 sourceRows.singleOrNull {
                     it.source == source && it.confirmation == tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation.USER_CONFIRMED &&
                         excludedProgress.none { progress -> progress.source == it.source && progress.url == it.url }
-                }
+                }?.takeIf { recipients == null || (it.source to it.url) in recipients }
             }
             val aggregateChapterUrl = effectiveWork.lastChapterUrl
             val aggregateProgressAt = effectiveWork.lastProgressAt
@@ -338,6 +343,7 @@ class RecordLocalTrackedChapterProgress(
                     originChapterNumber = aggregateProgress.chapterNumber,
                     progressAt = aggregateProgress.progressAt,
                     attachUntrackedVersions = attachUntrackedVersions,
+                    recipients = recipients,
                     bridges = bridges,
                     mappings = mappings,
                 )
@@ -350,6 +356,7 @@ class RecordLocalTrackedChapterProgress(
                     originChapterNumber = pendingBoundary,
                     progressAt = aggregateProgressAt,
                     attachUntrackedVersions = attachUntrackedVersions,
+                    recipients = recipients,
                     bridges = bridges,
                     mappings = mappings,
                 )
@@ -364,6 +371,7 @@ class RecordLocalTrackedChapterProgress(
                         originChapterNumber = progress.chapterNumber,
                         progressAt = progress.progressAt,
                         attachUntrackedVersions = attachUntrackedVersions,
+                        recipients = recipients,
                         bridges = bridges,
                         mappings = mappings,
                     )
@@ -397,6 +405,7 @@ class RecordLocalTrackedChapterProgress(
         bridges: List<AlternateSourceBridge>? = null,
         mappings: List<tachiyomi.domain.taste.model.AlternateSourceBridgeMapping>? = null,
         attachUntrackedVersions: Boolean = true,
+        recipients: Set<Pair<Long, String>>? = null,
     ) {
         if (origin.source == 0L || !trackPreferences.autoInheritLocalProgress().get()) return
         val originLink = getCrossSourceMangaLinks.awaitBySourceUrl(origin.source, origin.url)
@@ -414,6 +423,7 @@ class RecordLocalTrackedChapterProgress(
         // A shared local tracker is itself a confirmed link, even without a separate rating group.
         val targets = (confirmedMembers.map { it.source to it.url } + sharedSources.map { it.source to it.url })
             .distinct()
+            .filter { recipients == null || it in recipients }
             .filterNot { (source, url) -> source == 0L || (source == origin.source && url == origin.url) }
             // Explicit identity rejection overrides shared-work membership, without detaching sources or deleting history.
             .filterNot { (source, url) -> identityAuthorizationResolver.isRejected(origin.source, origin.url, source, url) }

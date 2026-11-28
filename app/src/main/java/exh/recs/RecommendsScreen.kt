@@ -1,16 +1,10 @@
 package exh.recs
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.TravelExplore
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -106,6 +100,11 @@ class RecommendsScreen(private val args: Args) : Screen() {
             }
         }
 
+        fun setExtensionSearchEnabled(checked: Boolean) {
+            sourcePreferences.recommendationCrossExtensionSearch().set(checked)
+            navigator.replace(RecommendsScreen(args))
+        }
+
         RecommendsScreen(
             title = when {
                 args is MergedSourceMangas -> stringResource(SYMR.strings.rec_common_recommendations)
@@ -168,27 +167,8 @@ class RecommendsScreen(private val args: Args) : Screen() {
             onClickItem = { onClickItem(it) },
             onLongClickItem = { onLongClickItem(it) },
             // KMK -->
-            actions = {
-                // Icon button to toggle cross-extension genre search on/off.
-                // Tapping replaces the screen with a fresh instance that reads the updated
-                // preference at init time, enabling or disabling the cross-extension sources.
-                IconButton(
-                    onClick = {
-                        sourcePreferences.recommendationCrossExtensionSearch().set(!crossExtensionEnabled)
-                        navigator.replace(RecommendsScreen(args))
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.TravelExplore,
-                        contentDescription = stringResource(KMR.strings.action_toggle_extension_search),
-                        tint = if (crossExtensionEnabled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            Color.Unspecified
-                        },
-                    )
-                }
-            },
+            extensionSearchEnabled = crossExtensionEnabled,
+            onExtensionSearchChange = if (args is MergedSourceMangas) null else ::setExtensionSearchEnabled,
             // KMK <--
         )
 

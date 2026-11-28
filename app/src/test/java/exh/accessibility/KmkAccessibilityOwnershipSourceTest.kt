@@ -16,7 +16,6 @@ class KmkAccessibilityOwnershipSourceTest {
         val bestVersion = source("src/main/java/exh/recs/bestversion/BestVersionCompareScreen.kt")
         val sourceEvaluation = source("src/main/java/exh/recs/evaluation/SourceEvaluationScreen.kt")
         val settings = source("src/main/java/exh/recs/settings/RecommendationSettingsSharedComponents.kt")
-        val linkGroups = source("src/main/java/exh/recs/links/LinkGroupManagementScreen.kt")
 
         assertTrue(bestVersion.contains("KMR.strings.best_version_preview_fit_page"))
         assertTrue(bestVersion.contains("KMR.strings.best_version_preview_crop_page"))
@@ -26,12 +25,28 @@ class KmkAccessibilityOwnershipSourceTest {
         assertTrue(sourceEvaluation.contains(".minimumInteractiveComponentSize()"))
         assertTrue(sourceEvaluation.contains(".defaultMinSize(minHeight = 48.dp)"))
         assertTrue(settings.contains("KMR.strings.accessibility_delete_tag"))
-        assertTrue(linkGroups.contains("KMR.strings.accessibility_expand_link_group"))
-        assertTrue(linkGroups.contains("KMR.strings.accessibility_collapse_link_group"))
-        assertTrue(linkGroups.contains("KMR.strings.accessibility_state_expanded"))
-        assertTrue(linkGroups.contains("KMR.strings.accessibility_state_collapsed"))
-        assertTrue(linkGroups.contains("contentDescription = toggleAction"))
-        assertTrue(linkGroups.contains("stateDescription = expandedState"))
+    }
+
+    @Test
+    fun `group management uses labelled action owners and announces status`() {
+        val manager = source("src/main/java/exh/recs/links/LinkGroupManagementScreen.kt")
+
+        assertTrue(manager.contains("OverflowMenu(stringResource(KMR.strings.link_group_management_group_actions))"))
+        assertTrue(manager.contains("contentDescription = description"))
+        assertTrue(manager.contains("onClickLabel = stringResource(KMR.strings.link_group_management_member_actions, name)"))
+        assertTrue(manager.contains("Modifier.semantics { liveRegion = LiveRegionMode.Polite }"))
+    }
+
+    @Test
+    fun `library group entry is one labelled action outside the content branches`() {
+        val library = source("src/main/java/eu/kanade/tachiyomi/ui/library/LibraryTab.kt")
+        val entry = library.substringAfter("if (!state.isLoading && !state.selectionMode) {").substringBefore("                when {")
+
+        assertTrue(entry.contains("R.string.library_manga_groups"))
+        assertTrue(entry.contains("Modifier.clickable(role = Role.Button) {\n                            navigator.push(LinkGroupManagementScreen())"))
+        assertTrue(entry.contains("contentDescription = null"))
+        assertTrue(library.indexOf("R.string.library_manga_groups") < library.indexOf("state.isLibraryEmpty"))
+        assertTrue(library.indexOf("R.string.library_manga_groups") < library.indexOf("LibraryContent("))
     }
 
     @Test

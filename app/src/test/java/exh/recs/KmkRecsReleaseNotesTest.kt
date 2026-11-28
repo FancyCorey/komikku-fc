@@ -27,6 +27,13 @@ class KmkRecsReleaseNotesTest {
         assertTrue(publicReleaseNotes.contains("every locally tracked confirmed version"))
     }
 
+    @Test
+    fun `current notes explain how to reach manga groups and act on one version`() {
+        val current = KmkRecsReleaseNotes.MARKDOWN.substringBefore("## KMK-Recs v0.8.25")
+        assertTrue(current.contains("Manga groups in Library"))
+        assertTrue(current.contains("Tap a version to make it primary, move it or remove it"))
+    }
+
     private val recommendationStrings = File("../i18n-kmk/src/commonMain/moko-resources/base/strings.xml").readText()
     private val publicReleaseNotes = File("../docs/kmk/release-notes.md").readText()
 
@@ -48,12 +55,12 @@ class KmkRecsReleaseNotesTest {
         val section = sectionBodies().first { it.first == "v0.9.0" }.second
         listOf(
             "**Track locally finds your groups:**",
-            "tracked on its own straight away",
+            "dismissing the prompt leaves that manga unchanged",
             "Retry setup in the Trackers dialog or on that manga’s row",
             "still undo the join from the Trackers dialog",
             "**Track locally for several manga:**",
             "Tap Choose a group on a row",
-            "Done returns to the screen you came from",
+            "Done takes you back",
             "**Library exports:**",
             "**Recommendation bundles:**",
             "**Download from one scanlator:**",
@@ -64,6 +71,8 @@ class KmkRecsReleaseNotesTest {
             "**Download errors say why:**",
             "**Extension stores:**",
             "**Track locally:**",
+            "Return to primary source takes you back to the page you left",
+            "Use a result’s More actions button to clear saved text",
             "**Reader presets:**",
             "**Local tracking numbers:** Paste a score or chapter number",
             "**AniList:** Removing an older tracking link",

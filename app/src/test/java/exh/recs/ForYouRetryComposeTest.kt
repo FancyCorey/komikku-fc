@@ -21,11 +21,12 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
+import exh.recs.links.GroupingFixtureCoverShadow
 import exh.util.FakePreferenceStore
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
-import org.junit.Assert.assertEquals
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -42,7 +43,13 @@ import uy.kohesive.injekt.registry.default.DefaultRegistrar
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = Application::class, sdk = [30], qualifiers = "w360dp-h800dp-xxhdpi")
+@Config(
+    application = Application::class,
+    sdk = [30],
+    qualifiers = "w360dp-h800dp-xxhdpi",
+    instrumentedPackages = ["exh.debug"],
+    shadows = [GroupingFixtureCoverShadow::class],
+)
 class ForYouRetryComposeTest {
     private lateinit var previousBindings: InjektScope
 
@@ -63,8 +70,6 @@ class ForYouRetryComposeTest {
     @Test
     fun mixedFeedRetriesDisplayedFailuresAndKeepsBothCardRowsInteractive() {
         val preferences = FakePreferenceStore()
-        // Render the app's cover placeholder so this interaction test needs no cover loading.
-        preferences.getBoolean("eh_debug_toggle_hide_cover_image_only_show_color", false).set(true)
         Injekt.addSingleton<PreferenceStore>(preferences)
         Injekt.addSingleton(SourcePreferences(preferences))
         Injekt.addSingleton(UiPreferences(preferences))

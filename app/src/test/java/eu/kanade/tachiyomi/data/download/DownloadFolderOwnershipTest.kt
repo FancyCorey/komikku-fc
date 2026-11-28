@@ -14,6 +14,10 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import mihon.domain.source.interactor.UpdateMangaFromRemote
@@ -21,6 +25,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -39,6 +44,7 @@ import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.addSingleton
 import uy.kohesive.injekt.registry.default.DefaultRegistrar
 import java.io.File
+import java.io.IOException
 
 class DownloadFolderOwnershipTest {
     @TempDir lateinit var downloads: File
@@ -177,6 +183,62 @@ class DownloadFolderOwnershipTest {
         assertNull(fixture.chapter(replacement, "Chapter 4"))
     }
 
+    @Test
+    fun `allocation requires the current registration before and after a suspended lookup`() = runBlocking<Unit> {
+        val source = FixtureSource(1, "Source", "Source (EN)")
+        val manga = row(7, "/manga", "Cached title")
+        val fixture = Fixture(source, manga)
+        assertTrue(fixture.provider.getMangaDir(manga, source).isFailure)
+        assertFalse(fixture.provider.retainMangaFolder(manga, source, "Remote rename"))
+        verify(exactly = 0) { fixture.storage.getDownloadsDirectory() }
+
+        fixture.register()
+        val token = requireNotNull(fixture.provider.currentSourceFolderRegistration)
+        val before = fixture.reopenedPreferences().getAll()
+        val resumeRead = CompletableDeferred<Unit>()
+        fixture.beforeMangaRead = { resumeRead.await() }
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            fixture.provider.getMangaDir(manga, source, token)
+        }
+        assertFalse(pending.isCompleted)
+        fixture.provider.beginSourceRegistration()
+        fixture.register()
+        resumeRead.complete(Unit)
+        assertTrue(pending.await().isFailure)
+        assertTrue(downloads.listFiles().orEmpty().isEmpty())
+        assertEquals(before, fixture.reopenedPreferences().getAll())
+
+        val current = requireNotNull(fixture.provider.currentSourceFolderRegistration)
+        val directory = fixture.provider.getMangaDir(manga, source, current).getOrThrow()
+        assertEquals(manga.ogTitle, directory.name)
+        assertThrows(IOException::class.java) {
+            fixture.provider.writeToCurrentDestination(token, directory) { error("Stale destination was used") }
+        }
+        assertEquals(directory, fixture.provider.writeToCurrentDestination(current, directory) { directory })
+    }
+
+    @Test
+    fun `existing chapter completion cannot mark a chapter from a superseded root or registration`() = runBlocking<Unit> {
+        val source = FixtureSource(1, "Source", "Source (EN)")
+        val manga = row(7, "/manga", "Cached title")
+        val fixture = Fixture(source, manga)
+        fixture.register()
+        val token = requireNotNull(fixture.provider.currentSourceFolderRegistration)
+        val folder = fixture.provider.getMangaDir(manga, source, token).getOrThrow()
+        val statuses = mutableListOf<String>()
+
+        val alternate = downloads.resolve("replacement").apply { mkdir() }
+        every { fixture.storage.getDownloadsDirectory() } returns UniFile.fromFile(alternate)
+        assertNull(fixture.provider.withCurrentDownloadFolder(token, folder) { statuses.add("old root") })
+        every { fixture.storage.getDownloadsDirectory() } returns UniFile.fromFile(downloads)
+
+        fixture.register()
+        assertNull(fixture.provider.withCurrentDownloadFolder(token, folder) { statuses.add("old token") })
+        val current = requireNotNull(fixture.provider.currentSourceFolderRegistration)
+        assertEquals(true, fixture.provider.withCurrentDownloadFolder(current, folder) { statuses.add("downloaded") })
+        assertEquals(listOf("downloaded"), statuses)
+    }
+
     private fun row(id: Long, url: String, title: String, source: Long = 1) =
         Manga.create().copy(id = id, source = source, url = url, ogTitle = title)
 
@@ -207,10 +269,15 @@ class DownloadFolderOwnershipTest {
         private val context = mockk<Context> {
             every { getSharedPreferences(any(), any()) } returns mockk()
             every { resources } returns mockk(relaxed = true)
+            every { getString(any<Int>()) } returns "Download folder unavailable"
         }
+        var beforeMangaRead: suspend () -> Unit = {}
         private val mangaRepository = mockk<MangaRepository> {
             coEvery { getMangaBySourceId(any()) } coAnswers { rows.values.filter { it.source == firstArg<Long>() } }
-            coEvery { getMangaById(any()) } coAnswers { rows.getValue(firstArg()) }
+            coEvery { getMangaById(any()) } coAnswers {
+                beforeMangaRead()
+                rows.getValue(firstArg())
+            }
             coEvery { update(any()) } coAnswers {
                 val update = firstArg<MangaUpdate>()
                 val before = rows.getValue(update.id)
@@ -220,9 +287,10 @@ class DownloadFolderOwnershipTest {
         }
         private val libraryPreferences = LibraryPreferences(prefs)
         private val downloadPreferences = DownloadPreferences(prefs)
+        val storage = mockk<StorageManager> { every { getDownloadsDirectory() } returns UniFile.fromFile(downloads) }
         val provider = DownloadProvider(
             context,
-            mockk<StorageManager> { every { getDownloadsDirectory() } returns UniFile.fromFile(downloads) },
+            storage,
             libraryPreferences,
             downloadPreferences,
             mangaRepository,

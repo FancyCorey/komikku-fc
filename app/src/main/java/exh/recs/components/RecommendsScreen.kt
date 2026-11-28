@@ -1,15 +1,25 @@
 package exh.recs.components
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import eu.kanade.presentation.browse.components.GlobalSearchCardRow
 import eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchLoadingResultItem
@@ -47,19 +57,28 @@ fun RecommendsScreen(
     onClickItem: (Manga) -> Unit,
     onLongClickItem: (Manga) -> Unit,
     // KMK -->
-    actions: @Composable RowScope.() -> Unit = {},
+    extensionSearchEnabled: Boolean = false,
+    onExtensionSearchChange: ((Boolean) -> Unit)? = null,
     // KMK <--
 ) {
     Scaffold(
         topBar = { scrollBehavior ->
-            AppBar(
-                title = title,
-                scrollBehavior = scrollBehavior,
-                navigateUp = navigateUp,
-                // KMK -->
-                actions = actions,
-                // KMK <--
-            )
+            Column {
+                AppBar(title = title, scrollBehavior = scrollBehavior, navigateUp = navigateUp)
+                if (onExtensionSearchChange != null) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(KMR.strings.rec_match_search_action)) },
+                        trailingContent = { Switch(checked = extensionSearchEnabled, onCheckedChange = null) },
+                        modifier = Modifier
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .toggleable(
+                                value = extensionSearchEnabled,
+                                role = Role.Switch,
+                                onValueChange = onExtensionSearchChange,
+                            ),
+                    )
+                }
+            }
         },
     ) { paddingValues ->
         val seedProblem = state.seedProblem

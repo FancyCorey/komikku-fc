@@ -10,6 +10,10 @@ interface SourceManager {
 
     val isInitialized: StateFlow<Boolean>
 
+    /** The live source map can be used for cached details. */
+    val isSourceMapReady: StateFlow<Boolean>
+        get() = isInitialized
+
     val sources: Flow<List<Source>>
 
     fun get(sourceKey: Long): Source?

@@ -77,6 +77,29 @@ class DownloadPublicationTest {
     }
 
     @Test
+    fun invalidatedDestinationCannotPromoteTheStagingArchive() {
+        val parent = requireNotNull(UniFile.fromFile(temp.root))
+        var current = true
+        assertThrows(IOException::class.java) {
+            runBlocking {
+                DownloadPublication(context).publish(
+                    parent,
+                    "chapter",
+                    archive = true,
+                    withDestination = { write ->
+                        if (!current) throw IOException("Destination changed")
+                        write()
+                    },
+                ) { stage ->
+                    stage.openOutputStream().use { it.write(42) }
+                    current = false
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), temp.root.list()!!.toList())
+    }
+
+    @Test
     fun rawCbzPublishesOnlyAfterWriterCloses() {
         val parent = requireNotNull(UniFile.fromFile(temp.root))
         val final = temp.root.resolve("chapter.cbz")

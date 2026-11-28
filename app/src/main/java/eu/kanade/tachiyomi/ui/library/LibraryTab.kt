@@ -4,14 +4,23 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -19,11 +28,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -63,6 +75,7 @@ import exh.recs.RecommendsScreen
 import exh.recs.batch.RecommendationSearchBottomSheetDialog
 import exh.recs.batch.RecommendationSearchProgressDialog
 import exh.recs.batch.SearchStatus
+import exh.recs.links.LinkGroupManagementScreen
 import exh.recs.loved.LovedMangaScreen
 import exh.recs.loved.RatedMangaScreen
 import exh.source.MERGED_SOURCE_ID
@@ -94,6 +107,7 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 data object LibraryTab : Tab {
     private fun readResolve(): Any = LibraryTab
@@ -360,20 +374,40 @@ data object LibraryTab : Tab {
             // isInitiallyLoaded -- so an automation check can distinguish "still loading" from
             // "genuinely ready" regardless of whether the ready library turns out empty or
             // populated.
-            Box(
+            val layoutDirection = LocalLayoutDirection.current
+            val bottomPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .let { if (!state.isLoading) it.testTag(LIBRARY_READY_CONTENT_TEST_TAG) else it },
+                    .let { if (!state.isLoading) it.testTag(LIBRARY_READY_CONTENT_TEST_TAG) else it }
+                    .padding(
+                        start = contentPadding.calculateStartPadding(layoutDirection),
+                        top = contentPadding.calculateTopPadding(),
+                        end = contentPadding.calculateEndPadding(layoutDirection),
+                    ),
             ) {
+                if (!state.isLoading && !state.selectionMode) {
+                    ListItem(
+                        headlineContent = { Text(androidStringResource(R.string.library_manga_groups)) },
+                        modifier = Modifier.clickable(role = Role.Button) {
+                            navigator.push(LinkGroupManagementScreen())
+                        },
+                        trailingContent = {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                }
+
                 when {
                     state.isLoading -> {
-                        LoadingScreen(Modifier.padding(contentPadding))
+                        LoadingScreen(Modifier.padding(bottomPadding))
                     }
                     state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty -> {
                         val handler = LocalUriHandler.current
                         EmptyScreen(
                             stringRes = MR.strings.information_empty_library,
-                            modifier = Modifier.padding(contentPadding),
+                            modifier = Modifier.padding(bottomPadding),
                             actions = persistentListOf(
                                 EmptyScreenAction(
                                     stringRes = MR.strings.getting_started_guide,
@@ -391,7 +425,7 @@ data object LibraryTab : Tab {
                             // KMK <--
                             searchQuery = state.searchQuery,
                             selection = state.selection,
-                            contentPadding = contentPadding,
+                            contentPadding = bottomPadding,
                             currentPage = state.coercedActiveCategoryIndex,
                             hasActiveFilters = state.hasActiveFilters,
                             showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),

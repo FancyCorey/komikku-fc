@@ -66,7 +66,7 @@ class TrackLocallyOtherVersionsTest {
             assertEquals(TrackLocallyResult.TRACKED, fixture.model.state.value.rows[1].result)
             verify(exactly = 2) { fixture.session.groupOf(fixture.first) }
             verify(exactly = 2) { fixture.session.groupOf(fixture.second) }
-            coVerify(exactly = 0) { fixture.start.start(any(), any()) }
+            coVerify(exactly = 0) { fixture.start.resumeStart(any(), any()) }
             coVerify(exactly = 0) { fixture.join.save(any(), any()) }
             coVerify(exactly = 0) { fixture.join.keepOnItsOwn(any(), any()) }
         } finally {
@@ -93,7 +93,7 @@ class TrackLocallyOtherVersionsTest {
             assertEquals(LocalTrackedWorkStatus.ON_HOLD, fixture.model.prepareOtherVersions(fixture.second.id))
             assertNull(fixture.model.state.value.statusForManga)
             coVerify(exactly = 1) { fixture.start.inferStatus(fixture.second) }
-            coVerify(exactly = 0) { fixture.start.start(any(), any()) }
+            coVerify(exactly = 0) { fixture.start.resumeStart(any(), any()) }
         } finally {
             Dispatchers.resetMain()
         }
@@ -125,7 +125,7 @@ class TrackLocallyOtherVersionsTest {
             assertEquals(LocalTrackedWorkStatus.ON_HOLD, fixture.model.prepareOtherVersions(fixture.second.id))
             assertNull(fixture.model.state.value.statusForManga)
             coVerify(exactly = 0) { fixture.start.inferStatus(any()) }
-            coVerify(exactly = 0) { fixture.start.start(any(), any()) }
+            coVerify(exactly = 0) { fixture.start.resumeStart(any(), any()) }
             coVerify(exactly = 0) { fixture.join.save(any(), any()) }
             coVerify(exactly = 0) { fixture.join.keepOnItsOwn(any(), any()) }
         } finally {

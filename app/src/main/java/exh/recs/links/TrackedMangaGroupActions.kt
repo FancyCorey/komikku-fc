@@ -1,0 +1,523 @@
+package exh.recs.links
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import cafe.adriel.voyager.core.model.ScreenModel
+import cafe.adriel.voyager.core.model.rememberScreenModel
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.track.model.LocalTrackingActionPolicy
+import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.R
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
+import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.source.local.LocalSource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import androidx.compose.ui.res.stringResource as androidStringResource
+
+internal data class StandaloneTrackedManga(val id: Long, val title: String, val edition: ManagedEdition, val status: LocalTrackedWorkStatus)
+
+internal enum class StandaloneTrackedMangaLoad { LOADING, LOADED, FAILED }
+
+internal data class StandaloneTrackedMangaList(
+    val entries: List<StandaloneTrackedManga>,
+    val load: StandaloneTrackedMangaLoad,
+    val retry: () -> Unit,
+) {
+    fun matching(query: String): List<StandaloneTrackedManga> {
+        val term = query.trim()
+        return entries.filter { it.title.contains(term, ignoreCase = true) }
+    }
+
+    fun hasNoMatches(query: String): Boolean = load == StandaloneTrackedMangaLoad.LOADED && matching(query).isEmpty()
+}
+
+@Composable
+internal fun rememberCatalogueStandalone(state: LinkGroupManagementScreenModel.State.Success, model: LinkGroupManagementScreenModel): StandaloneTrackedMangaList {
+    var lastLoaded by remember { mutableStateOf(emptyList<StandaloneTrackedManga>()) }
+    var visible by remember(state) { mutableStateOf(emptyList<StandaloneTrackedManga>()) }
+    val result = catalogueRead(state, model) {
+        if (lastLoaded.isNotEmpty()) {
+            val grouped = model.groupedIds(lastLoaded.map { it.id })
+            visible = lastLoaded.filterNot { it.id in grouped }
+        }
+        model.standalone().also {
+            lastLoaded = it
+            visible = it
+        }
+    }
+    return when (result) {
+        is CatalogueRead.Loaded -> StandaloneTrackedMangaList(result.value, StandaloneTrackedMangaLoad.LOADED) {}
+        is CatalogueRead.Failed -> StandaloneTrackedMangaList(visible, StandaloneTrackedMangaLoad.FAILED, result.retry)
+        CatalogueRead.Loading -> StandaloneTrackedMangaList(visible, StandaloneTrackedMangaLoad.LOADING) {}
+    }
+}
+
+internal fun LazyListScope.standaloneTrackedMangaItems(
+    standalone: StandaloneTrackedMangaList,
+    query: String,
+    onOpen: (Long) -> Unit,
+) {
+    val matches = standalone.matching(query)
+    if (matches.isEmpty() && standalone.load == StandaloneTrackedMangaLoad.LOADED) return
+    item(key = "standalone-tracked-manga-heading") {
+        Text(
+            androidStringResource(R.string.tracking_manga_groups_tracked),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+    if (standalone.load != StandaloneTrackedMangaLoad.LOADED) {
+        item(key = "standalone-tracked-manga-load") {
+            Column(Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+                if (standalone.load == StandaloneTrackedMangaLoad.FAILED) {
+                    Text(androidStringResource(R.string.tracking_manga_groups_read_failed))
+                    TextButton(onClick = standalone.retry) { Text(stringResource(MR.strings.action_retry)) }
+                } else {
+                    Text(androidStringResource(R.string.tracking_manga_groups_loading))
+                }
+            }
+        }
+    }
+    items(matches, key = { "standalone-tracked-manga-${it.id}" }) { entry ->
+        val edition = entry.edition
+        val label = managedEditionLabels(listOf(edition)).getValue(edition.key)
+        ListItem(
+            headlineContent = { Text(label) },
+            supportingContent = { Text(stringResource(LocalTrackingActionPolicy.statusLabel(entry.status))) },
+            modifier = Modifier.clickable(role = Role.Button) { onOpen(entry.id) },
+        )
+    }
+}
+
+/** Group actions for the specific saved edition that opened this screen. */
+internal class TrackedMangaGroupActionsScreen(private val mangaId: Long) : Screen() {
+    @Composable
+    override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
+        val model = rememberScreenModel { LinkGroupManagementScreenModel() }
+        val notice = rememberScreenModel { TrackedGroupEditNotice() }
+        val state by model.state.collectAsState()
+        val pendingEdits by model.pendingEdits.collectAsState()
+        var manga by remember { mutableStateOf<Manga?>(null) }
+        var mangaLoaded by remember { mutableStateOf(false) }
+        LaunchedEffect(mangaId) {
+            manga = Injekt.get<GetManga>().await(mangaId)
+            mangaLoaded = true
+            // View group can change or remove the membership while this screen is off the stack.
+            if (model.state.value is LinkGroupManagementScreenModel.State.Success) model.reload()
+        }
+
+        Scaffold(
+            topBar = { scroll ->
+                AppBar(
+                    title = androidStringResource(R.string.tracking_manga_groups_details),
+                    navigateUp = { if (model.pendingEdits.value == 0 && !notice.retryingSharing) navigator.pop() },
+                    scrollBehavior = scroll,
+                )
+            },
+        ) { padding ->
+            val item = manga
+            when {
+                !mangaLoaded || state == LinkGroupManagementScreenModel.State.Loading -> {
+                    CircularProgressIndicator(Modifier.padding(padding).padding(16.dp))
+                }
+                item == null || item.source == LocalSource.ID -> {
+                    Text(
+                        androidStringResource(R.string.tracking_manga_groups_unavailable),
+                        Modifier.padding(padding).padding(16.dp),
+                    )
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = padding,
+                    ) {
+                        item {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(item.title, style = MaterialTheme.typography.headlineSmall)
+                                TrackedMangaGroupActions(
+                                    manga = item,
+                                    state = state,
+                                    model = model,
+                                    notice = notice,
+                                    busy = pendingEdits > 0 || notice.retryingSharing,
+                                    onView = { navigator.push(LinkGroupManagementScreen(focusedGroupId = it)) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private sealed interface TrackedGroupEdit {
+    val label: String
+
+    data class Add(val destination: LinkGroup, override val label: String) : TrackedGroupEdit
+    data class Create(val edition: Manga, override val label: String) : TrackedGroupEdit
+}
+
+private enum class TrackedGroupPicker { ADD, CREATE }
+
+private class TrackedGroupEditNotice : ScreenModel {
+    var result by mutableStateOf<LinkGroupMutationResult?>(null)
+    var label by mutableStateOf("")
+    var undoResult by mutableStateOf<GroupUndoNotice?>(null)
+    var retryingSharing by mutableStateOf(false)
+}
+
+@Composable
+private fun TrackedMangaGroupActions(
+    manga: Manga,
+    state: LinkGroupManagementScreenModel.State,
+    model: LinkGroupManagementScreenModel,
+    notice: TrackedGroupEditNotice,
+    busy: Boolean,
+    onView: (String) -> Unit,
+) {
+    var picker by remember { mutableStateOf<TrackedGroupPicker?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var edit by remember { mutableStateOf<TrackedGroupEdit?>(null) }
+    var conflicts by remember { mutableStateOf<List<LinkGroupConflict>>(emptyList()) }
+    var failure by rememberSaveable { mutableStateOf(false) }
+
+    fun submit(action: TrackedGroupEdit) {
+        if (model.pendingEdits.value > 0) return
+        failure = false
+        val onResult: (LinkGroupMutationResult) -> Unit = { saved ->
+            conflicts = saved.conflicts
+            if (saved.conflicts.isNotEmpty()) {
+                edit = action
+            } else {
+                edit = null
+                picker = null
+                failure = !saved.succeeded
+                if (saved.succeeded) {
+                    notice.result = saved
+                    notice.label = if (action is TrackedGroupEdit.Create) manga.title else action.label
+                    notice.undoResult = null
+                }
+            }
+        }
+        when (action) {
+            is TrackedGroupEdit.Add -> model.placeManualMember(manga, null, action.destination, onResult)
+            is TrackedGroupEdit.Create -> model.createGroup(listOf(manga, action.edition), onResult)
+        }
+    }
+
+    Text(androidStringResource(R.string.tracking_manga_groups_heading), style = MaterialTheme.typography.titleMedium)
+
+    val saved = notice.result
+    if (saved != null) {
+        GroupAddedNotice(
+            groupLabel = notice.label,
+            undoResult = notice.undoResult,
+            enabled = !busy,
+            onUndo = {
+                saved.undoEntryId?.takeIf { model.pendingEdits.value == 0 }?.let { id ->
+                    val recovering = notice.undoResult == GroupUndoNotice.PENDING
+                    model.undo(id) { outcome -> notice.undoResult = outcome.result.toGroupUndoNotice(recovering) }
+                }
+            },
+            setupIncomplete = saved.sharing == LinkGroupSharing.INCOMPLETE && !saved.stale,
+            membershipChanged = saved.stale,
+            onRetrySetup = {
+                if (model.pendingEdits.value == 0) {
+                    val onRetry: (LinkGroupMutationResult) -> Unit = { retried ->
+                        notice.result = saved.copy(sharing = retried.sharing, stale = retried.stale)
+                    }
+                    val memberSetup = saved.memberSetup
+                    if (memberSetup != null) {
+                        model.retryMemberSetup(memberSetup, onRetry)
+                    } else {
+                        saved.groupId?.takeUnless { notice.retryingSharing }?.let { id ->
+                            notice.retryingSharing = true
+                            model.syncGroup(id) { retried ->
+                                notice.retryingSharing = false
+                                onRetry(retried)
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+    if (failure) {
+        Text(
+            stringResource(KMR.strings.link_group_management_operation_failed),
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+    val loaded = state as? LinkGroupManagementScreenModel.State.Success
+    val groups = loaded?.allGroups.orEmpty()
+    if (loaded == null) {
+        if (state is LinkGroupManagementScreenModel.State.Error) {
+            Text(stringResource(KMR.strings.link_group_management_error))
+            TextButton(onClick = model::reload) { Text(stringResource(MR.strings.action_retry)) }
+        }
+    } else {
+        val group = groups.firstOrNull { owner -> owner.links.any { it.source == manga.source && it.url == manga.url } }
+        if (group == null) {
+            if (groups.isNotEmpty()) {
+                TextButton(
+                    onClick = {
+                        query = ""
+                        picker = TrackedGroupPicker.ADD
+                    },
+                    enabled = !busy,
+                ) {
+                    Text(androidStringResource(R.string.tracking_manga_groups_add_existing))
+                }
+            }
+            TextButton(
+                onClick = {
+                    query = ""
+                    picker = TrackedGroupPicker.CREATE
+                },
+                enabled = !busy,
+            ) {
+                Text(stringResource(KMR.strings.link_group_management_create_group))
+            }
+        } else {
+            TextButton(onClick = { onView(group.groupId) }, enabled = !busy) {
+                Text(androidStringResource(R.string.tracking_manga_groups_view))
+            }
+        }
+    }
+
+    // Use the same edition numbers in the picker and its confirmation, including the tracked subject.
+    val choosingEdition = picker == TrackedGroupPicker.CREATE
+    val editionLabels = if (choosingEdition || edit != null) {
+        val candidates = loaded?.addCandidates.orEmpty()
+        val editions = remember(manga, candidates, choosingEdition) {
+            val sourceName = Injekt.get<SourceManager>().get(manga.source)?.name.orEmpty()
+            val subject = LinkGroupCandidate(manga, sourceName).managedEdition()
+            buildList {
+                add(subject)
+                for (candidate in candidates) {
+                    if (candidate.manga.source == LocalSource.ID) continue
+                    val edition = candidate.managedEdition()
+                    val sameTitle = edition.title?.trim().equals(subject.title?.trim(), ignoreCase = true)
+                    if (edition.key != subject.key && (choosingEdition || sameTitle)) {
+                        add(edition)
+                    }
+                }
+            }
+        }
+        managedEditionLabels(editions)
+    } else {
+        emptyMap()
+    }
+
+    BackHandler(enabled = busy) {}
+    when {
+        busy -> AlertDialog(
+            onDismissRequest = {},
+            properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+            title = { Text(stringResource(MR.strings.loading)) },
+            text = { CircularProgressIndicator() },
+            confirmButton = {},
+        )
+        conflicts.isNotEmpty() -> {
+            val action = edit
+            val selectedConflicts = conflicts
+            AlertDialog(
+                onDismissRequest = { conflicts = emptyList() },
+                title = { Text(stringResource(KMR.strings.link_group_conflict_title)) },
+                text = {
+                    LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            action?.let { Text(it.label, style = MaterialTheme.typography.titleSmall) }
+                            Text(stringResource(KMR.strings.link_group_conflict_message))
+                        }
+                        items(selectedConflicts) {
+                            Text(managedGroupConflictDescription(it, selectedConflicts, groups))
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        conflicts = emptyList()
+                        edit = null
+                        picker = null
+                    }) { Text(stringResource(KMR.strings.link_group_conflict_keep_apart)) }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        conflicts = emptyList()
+                        edit = null
+                        picker = null
+                        if (action != null) model.confirmSameManga(selectedConflicts) { submit(action) }
+                    }) { Text(stringResource(KMR.strings.identity_review_confirm)) }
+                },
+            )
+        }
+        edit != null -> {
+            val action = edit ?: return
+            val adding = action is TrackedGroupEdit.Add
+            AlertDialog(
+                onDismissRequest = { edit = null },
+                title = {
+                    Text(androidStringResource(if (adding) R.string.tracking_manga_groups_confirm_add else R.string.tracking_manga_groups_confirm_create))
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            androidStringResource(
+                                if (adding) R.string.tracking_manga_groups_add_description else R.string.tracking_manga_groups_create_description,
+                                editionLabels.getValue(CrossSourceRecordKey(manga.source, manga.url)),
+                                action.label,
+                            ),
+                        )
+                        if (adding) Text(androidStringResource(R.string.tracking_manga_groups_share))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { edit = null }) {
+                        Text(androidStringResource(R.string.tracking_manga_groups_back))
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = { submit(action) }) {
+                        Text(
+                            if (adding) {
+                                androidStringResource(R.string.tracking_manga_groups_add_version)
+                            } else {
+                                stringResource(KMR.strings.link_group_management_create_group)
+                            },
+                        )
+                    }
+                },
+            )
+        }
+        picker == TrackedGroupPicker.ADD -> {
+            val choices = groups.map { group -> group to managedGroupLabel(group, groups) }
+            TrackedGroupChoiceDialog(
+                title = androidStringResource(R.string.tracking_manga_groups_add_existing),
+                choices = choices,
+                query = query,
+                onQueryChange = { query = it },
+                onDismiss = { picker = null },
+                onChoose = { group, label -> edit = TrackedGroupEdit.Add(group, label) },
+                subtitle = { group -> managedGroupSubtitle(group) },
+                confirmationLabel = { group -> managedGroupReference(group, groups) },
+            )
+        }
+        picker == TrackedGroupPicker.CREATE -> {
+            val candidates = loaded?.addCandidates.orEmpty().filterNot {
+                (it.manga.source == manga.source && it.manga.url == manga.url) || it.manga.source == LocalSource.ID
+            }
+            val choices = candidates.map { candidate -> candidate.manga to editionLabels.getValue(candidate.managedEdition().key) }
+            TrackedGroupChoiceDialog(
+                title = stringResource(KMR.strings.link_group_management_create_group),
+                explanation = androidStringResource(R.string.tracking_manga_groups_choose_edition, manga.title),
+                choices = choices,
+                query = query,
+                onQueryChange = { query = it },
+                onDismiss = { picker = null },
+                onChoose = { edition, label -> edit = TrackedGroupEdit.Create(edition, label) },
+            )
+        }
+        else -> Unit
+    }
+}
+
+@Composable
+private fun <T> TrackedGroupChoiceDialog(
+    title: String,
+    choices: List<Pair<T, String>>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onChoose: (T, String) -> Unit,
+    explanation: String? = null,
+    subtitle: (@Composable (T) -> String)? = null,
+    confirmationLabel: (@Composable (T) -> String)? = null,
+) {
+    val visible = choices.filter { (_, label) -> label.contains(query.trim(), ignoreCase = true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                explanation?.let { Text(it) }
+                if (choices.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        label = { Text(stringResource(MR.strings.action_search)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (visible.isEmpty()) {
+                    Text(
+                        androidStringResource(
+                            if (choices.isEmpty()) R.string.tracking_manga_groups_no_choices else R.string.tracking_manga_groups_no_matches,
+                        ),
+                    )
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                        items(visible) { (choice, label) ->
+                            val reference = confirmationLabel?.invoke(choice) ?: label
+                            TextButton(onClick = { onChoose(choice, reference) }, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(label)
+                                    subtitle?.let {
+                                        Text(it(choice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) } },
+    )
+}

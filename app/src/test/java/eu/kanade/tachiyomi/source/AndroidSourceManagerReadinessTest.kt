@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.job
@@ -51,6 +52,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.addSingleton
 import uy.kohesive.injekt.registry.default.DefaultRegistrar
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [30])
@@ -83,13 +85,29 @@ class AndroidSourceManagerReadinessTest {
         }
     }
 
+    @Test
+    fun aFailedFolderRegistrationLeavesTheMapReadyAndCanRecover() {
+        withLoadedSources(emptyList(), failFirstRegistration = true) { sources ->
+            assertTrue(sources.isSourceMapReady.value)
+        }
+    }
+
+    @Test
+    fun supersededFolderRegistrationCancelsWithoutWithdrawingTheMap() {
+        withLoadedSources(emptyList(), supersedePendingRegistration = true) { sources ->
+            assertTrue(sources.isSourceMapReady.value)
+        }
+    }
+
     private fun withLoadedSources(
         loadResults: List<LoadResult>,
+        failFirstRegistration: Boolean = false,
+        supersedePendingRegistration: Boolean = false,
         verify: suspend (AndroidSourceManager) -> Unit,
     ) {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val preferences = SourcePreferences(FakePreferenceStore())
-        val folderPreferences = FakePreferenceStore()
+        val folderPreferences = FakePreferenceStore().apply { failWrites = failFirstRegistration }
         val downloadProvider = DownloadProvider(
             context,
             mockk<StorageManager> { every { getDownloadsDirectory() } returns null },
@@ -117,10 +135,18 @@ class AndroidSourceManagerReadinessTest {
             extensions.scope.cancel()
 
             val allowStoredSources = CompletableDeferred<Unit>()
+            val cancelledRegistration = CompletableDeferred<Unit>()
+            val bothStoredSourceCollectorsStarted = CompletableDeferred<Unit>()
+            val storedSourceCollectors = AtomicInteger()
             val repository = mockk<StubSourceRepository> {
                 every { subscribeAll() } returns flow {
-                    allowStoredSources.await()
-                    emit(emptyList())
+                    if (storedSourceCollectors.incrementAndGet() == 2) bothStoredSourceCollectorsStarted.complete(Unit)
+                    try {
+                        allowStoredSources.await()
+                        emit(emptyList())
+                    } finally {
+                        if (!allowStoredSources.isCompleted) cancelledRegistration.complete(Unit)
+                    }
                 }
                 coEvery { getStubSource(any()) } returns null
                 coEvery { upsertStubSource(any(), any(), any()) } returns Unit
@@ -129,20 +155,35 @@ class AndroidSourceManagerReadinessTest {
             try {
                 runBlocking {
                     withTimeout(5_000) {
-                        val merged = sources.sources.first { registry ->
-                            registry.any { it.id == MERGED_SOURCE_ID }
-                        }.single { it.id == MERGED_SOURCE_ID }
+                        sources.isSourceMapReady.first { it }
+                        val merged = checkNotNull(sources.get(MERGED_SOURCE_ID))
                         assertFalse(sources.isInitialized.value)
+                        assertNull(downloadProvider.currentSourceFolderRegistration)
                         assertNull(downloadProvider.cacheSourceDirName(merged))
+                        verify(sources)
+
+                        if (supersedePendingRegistration) {
+                            bothStoredSourceCollectorsStarted.await()
+                            preferences.browseFixtureFailureMode().set("retry-registration")
+                            cancelledRegistration.await()
+                            assertTrue(sources.isSourceMapReady.value)
+                            assertNull(downloadProvider.currentSourceFolderRegistration)
+                        }
 
                         val readySubscriber = async(start = CoroutineStart.UNDISPATCHED) {
                             sources.isInitialized.first { it }
-                            assertNotNull(downloadProvider.cacheSourceDirName(merged))
-                            verify(sources)
                         }
-                        // A real empty query emits a snapshot. The readiness waiter is already subscribed.
                         allowStoredSources.complete(Unit)
                         readySubscriber.await()
+
+                        if (failFirstRegistration) {
+                            assertTrue(sources.isSourceMapReady.value)
+                            assertNull(downloadProvider.currentSourceFolderRegistration)
+                            folderPreferences.failWrites = false
+                            preferences.browseFixtureFailureMode().set("retry-registration")
+                            downloadProvider.sourceFolderRegistration.filterNotNull().first()
+                        }
+                        assertNotNull(downloadProvider.cacheSourceDirName(merged))
                     }
                 }
             } finally {

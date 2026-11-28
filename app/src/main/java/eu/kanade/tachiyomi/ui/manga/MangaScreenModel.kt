@@ -269,7 +269,7 @@ class MangaScreenModel(
     private val clearMangaTasteInteractor: ClearMangaTaste = Injekt.get(),
     private val chapterLinePreferenceRepository: ChapterLinePreferenceRepository = Injekt.get(),
     // KMK <--
-) : StateScreenModel<MangaScreenModel.State>(State.Loading) {
+) : StateScreenModel<MangaScreenModel.State>(State.Loading()) {
 
     private val successState: State.Success?
         get() = state.value as? State.Success
@@ -338,7 +338,7 @@ class MangaScreenModel(
     private inline fun updateSuccessState(func: (State.Success) -> State.Success) {
         mutableState.update {
             when (it) {
-                State.Loading -> it
+                is State.Loading -> it
                 is State.Success -> func(it).reuseChapterListFrom(it)
             }
         }
@@ -423,7 +423,7 @@ class MangaScreenModel(
                     )
                 }
                 details
-                    .combine(downloadCache.changes) { state, _ -> state }
+                    .combine(downloadCache.chapterStatusChanges) { state, _ -> state }
                     .combine(downloadManager.queueState) { state, _ -> state }
                     // SY <--
                     .collectLatest { (manga, chapters /* SY --> */, flatMetadata, mergedData /* SY <-- */) ->
@@ -503,6 +503,7 @@ class MangaScreenModel(
 
         screenModelScope.launchIO {
             val manga = getMangaAndChapters.awaitManga(mangaId)
+            mutableState.value = State.Loading(manga.title)
 
             // SY -->
             val mergedData = getMergedReferencesById.await(mangaId).takeIf { it.isNotEmpty() }?.let { references ->
@@ -1222,7 +1223,7 @@ class MangaScreenModel(
         }
     }
 
-    private fun List<Chapter>.toChapterListItems(
+    private suspend fun List<Chapter>.toChapterListItems(
         manga: Manga,
         // SY -->
         mergedData: MergedMangaData?,
@@ -1233,6 +1234,10 @@ class MangaScreenModel(
         val isExhManga = manga.isEhBasedManga()
         // SY <--
         val queuedDownloads = if (isLocal || isEmpty()) emptyMap() else indexMangaChapterDownloads(downloadManager.queueState.value)
+        val downloadedIds = downloadCache.downloadedChapterIds(
+            DownloadProvider.DetailDownloads(manga, this, mergedData?.manga.orEmpty()),
+            queuedDownloads.keys,
+        )
         val mergedSources = mergedData?.sources?.takeIf { it.size > 2 }.orEmpty()
         val mergedSourcesById = buildMap { mergedSources.forEach { putIfAbsent(it.id, it) } }
         return map { chapter ->
@@ -1243,23 +1248,9 @@ class MangaScreenModel(
             val manga = mergedData?.manga?.get(chapter.mangaId) ?: manga
             val source = mergedSourcesById[manga.source]
             // SY <--
-            val downloaded = if (manga.isLocal()) {
-                true
-            } else {
-                downloadManager.isChapterDownloaded(
-                    chapter.name,
-                    chapter.scanlator,
-                    chapter.url,
-                    // SY -->
-                    manga.ogTitle,
-                    // SY <--
-                    manga.source,
-                    manga.id,
-                )
-            }
             val downloadState = when {
                 activeDownload != null -> activeDownload.status
-                downloaded -> Download.State.DOWNLOADED
+                manga.isLocal() || chapter.id in downloadedIds -> Download.State.DOWNLOADED
                 else -> Download.State.NOT_DOWNLOADED
             }
 
@@ -1569,7 +1560,10 @@ class MangaScreenModel(
     }
 
     /** Coverage includes hidden chapters. Explicit branch downloads apply merge ordering within each branch. */
-    private suspend fun allBranchChapters(forPicker: Boolean = false): Pair<List<Chapter>, Set<Long>>? {
+    private suspend fun allBranchChapters(
+        forPicker: Boolean = false,
+        reportReadFailure: Boolean = true,
+    ): Pair<List<Chapter>, Set<Long>>? {
         val state = successState ?: return null
         val all = if (state.manga.source == MERGED_SOURCE_ID) {
             val chapters = getMergedChaptersByMangaId.await(mangaId, dedupe = false, applyFilter = false)
@@ -1587,7 +1581,7 @@ class MangaScreenModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                snackbarHostState.showSnackbar(context.stringResource(MR.strings.unknown_error))
+                if (reportReadFailure) snackbarHostState.showSnackbar(context.stringResource(MR.strings.unknown_error))
                 return null
             }
         }
@@ -1629,43 +1623,94 @@ class MangaScreenModel(
      * one scanlator shows them all again.
      */
     fun downloadFromScanlator(branch: String, unreadOnly: Boolean, useOnly: Boolean) {
-        val dialog = successState?.dialog as? Dialog.DownloadFromScanlator ?: return
-        dismissDialog()
-        val manga = successState?.manga ?: return
-        val wasOnly = dialog.onlyBranch
+        val state = successState ?: return
+        val dialog = state.dialog as? Dialog.DownloadFromScanlator ?: return
+        if (dialog.submitting) return
+        val submitting = dialog.copy(submitting = true, errorMessage = null)
+        updateSuccessState { if (it.dialog === dialog) it.copy(dialog = submitting) else it }
+        if (successState?.dialog !== submitting) return
+
         screenModelScope.launchIO {
-            val (all, present) = allBranchChapters(forPicker = true) ?: return@launchIO
-            val branchChapters = all.filter { ScanlatorBranchPolicy.branchName(it) == branch }
-            if (branchChapters.isEmpty()) {
-                snackbarHostState.showSnackbar(context.getString(R.string.kmk_enqueue_selection_empty))
-                return@launchIO
-            }
-            val chapters = ScanlatorBranchPolicy
-                .chaptersOf(branch, all, present, unreadOnly)
-                .sortedWith(getChapterSort(manga, sortDescending = false))
-            val admission = if (chapters.isNotEmpty()) downloadChapters(chapters) else DownloadEnqueueResult()
-            val showAll = !useOnly && wasOnly != null
-            when {
-                useOnly && wasOnly != branch -> {
-                    val state = successState ?: return@launchIO
-                    val others = ScanlatorBranchPolicy.excludeOtherBranches(state.availableScanlators, state.excludedScanlators, branch)
-                    setExcludedScanlators.await(mangaId, others)
+            var completed = false
+            var errorMessage: String? = null
+            val settledChapterIds = dialog.settledChapterIds.toMutableSet()
+            val message = try {
+                val (all, present) = allBranchChapters(forPicker = true, reportReadFailure = false) ?: run {
+                    errorMessage = context.getString(R.string.kmk_scanlator_download_failed)
+                    return@launchIO
                 }
-                showAll -> setExcludedScanlators.await(mangaId, emptySet())
+                val branchChapters = all.filter { ScanlatorBranchPolicy.branchName(it) == branch }
+                if (branchChapters.isEmpty()) {
+                    errorMessage = context.getString(R.string.kmk_enqueue_selection_empty)
+                    return@launchIO
+                }
+                val alreadyHandled = present + dialog.settledChapterIds
+                val chapters = ScanlatorBranchPolicy
+                    .chaptersOf(branch, all, alreadyHandled, unreadOnly)
+                    .sortedWith(getChapterSort(state.manga, sortDescending = false))
+                if (successState?.dialog !== submitting) return@launchIO
+                val admission = if (chapters.isEmpty()) {
+                    DownloadEnqueueResult()
+                } else {
+                    downloadChapters(chapters) { settledChapterIds.addAll(it) }
+                }
+                if (admission.unavailable > 0) {
+                    val queueFeedback = admission.enqueueMessage(context)
+                    errorMessage = if (admission.queued > 0) {
+                        "$queueFeedback ${context.getString(R.string.kmk_scanlator_download_partial)}"
+                    } else {
+                        queueFeedback
+                    }
+                    return@launchIO
+                }
+
+                val wasOnly = dialog.onlyBranch
+                val showAll = !useOnly && wasOnly != null
+                val showOnly = useOnly && wasOnly != branch
+                val latest = successState ?: return@launchIO
+                if (latest.dialog !== submitting) return@launchIO
+                when {
+                    showOnly -> {
+                        val others = ScanlatorBranchPolicy.excludeOtherBranches(
+                            latest.availableScanlators,
+                            latest.excludedScanlators,
+                            branch,
+                        )
+                        setExcludedScanlators.await(mangaId, others)
+                    }
+                    showAll -> setExcludedScanlators.await(mangaId, emptySet())
+                }
+
+                val name = branch.ifBlank { context.stringResource(KMR.strings.download_from_scanlator_unnamed) }
+                val expectedDownload = dialog.branches.any { it.name == branch && it.left(unreadOnly) > 0 }
+                val skippedPresent = branchChapters.any { it.id in present && (!unreadOnly || !it.read) }
+                val emptyMessage = if (skippedPresent) R.string.kmk_enqueue_duplicate_empty else R.string.kmk_enqueue_selection_empty
+                val feedback = listOfNotNull(
+                    admission.enqueueMessage(context, emptyMessage)
+                        .takeIf { chapters.isNotEmpty() || expectedDownload || (!showAll && !showOnly) },
+                    context.stringResource(KMR.strings.download_showing_only_scanlator, name).takeIf { showOnly },
+                    context.stringResource(KMR.strings.download_showing_all_scanlators).takeIf { showAll },
+                ).joinToString(" · ")
+                completed = true
+                feedback to admission.queued
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                errorMessage = context.getString(R.string.kmk_scanlator_download_failed)
+                return@launchIO
+            } finally {
+                updateSuccessState {
+                    if (it.dialog !== submitting) {
+                        it
+                    } else {
+                        val retained = dialog.copy(errorMessage = errorMessage, settledChapterIds = settledChapterIds.toSet())
+                        it.copy(dialog = if (completed) null else retained)
+                    }
+                }
             }
-            // what was done, in one line
-            val name = branch.ifBlank { context.stringResource(KMR.strings.download_from_scanlator_unnamed) }
-            val filterChanged = showAll || (useOnly && wasOnly != branch)
-            val expectedDownload = dialog.branches.any { it.name == branch && it.left(unreadOnly) > 0 }
-            val skippedPresent = branchChapters.any { it.id in present && (!unreadOnly || !it.read) }
-            val emptyMessage = if (skippedPresent) R.string.kmk_enqueue_duplicate_empty else R.string.kmk_enqueue_selection_empty
-            val message = listOfNotNull(
-                admission.enqueueMessage(context, emptyMessage).takeIf { chapters.isNotEmpty() || expectedDownload || !filterChanged },
-                context.stringResource(KMR.strings.download_showing_only_scanlator, name).takeIf { useOnly && wasOnly != branch },
-                context.stringResource(KMR.strings.download_showing_all_scanlators).takeIf { showAll },
-            ).joinToString(" · ")
-            if (message.isNotEmpty()) snackbarHostState.showSnackbar(message)
-            if (admission.queued > 0) promptToAddDownloadedManga()
+            val (feedback, queued) = message
+            if (feedback.isNotEmpty()) snackbarHostState.showSnackbar(feedback)
+            if (queued > 0) promptToAddDownloadedManga()
         }
     }
     // KMK <--
@@ -1768,7 +1813,10 @@ class MangaScreenModel(
      * Downloads the given list of chapters with the manager.
      * @param chapters the list of chapters to download.
      */
-    private fun downloadChapters(chapters: List<Chapter>): DownloadEnqueueResult {
+    private fun downloadChapters(
+        chapters: List<Chapter>,
+        onSettled: ((List<Long>) -> Unit)? = null,
+    ): DownloadEnqueueResult {
         // SY -->
         val state = successState ?: return DownloadEnqueueResult(requested = chapters.size, unavailable = chapters.size)
         val admission = if (state.source is MergedSource) {
@@ -1777,12 +1825,12 @@ class MangaScreenModel(
                 total + if (manga == null) {
                     DownloadEnqueueResult(requested = entries.size, unavailable = entries.size)
                 } else {
-                    downloadManager.enqueueChapters(manga, entries)
+                    downloadManager.enqueueChapters(manga, entries, onSettled = onSettled)
                 }
             }
         } else {
             // SY <--
-            downloadManager.enqueueChapters(state.manga, chapters)
+            downloadManager.enqueueChapters(state.manga, chapters, onSettled = onSettled)
         }
         toggleAllSelection(false)
         return admission
@@ -2356,6 +2404,9 @@ class MangaScreenModel(
             val preselected: String?,
             // the one scanlator the filter shows now, if any
             val onlyBranch: String? = null,
+            val submitting: Boolean = false,
+            val errorMessage: String? = null,
+            val settledChapterIds: Set<Long> = emptySet(),
         ) : Dialog
 
         data object SettingsSheet : Dialog
@@ -2444,7 +2495,7 @@ class MangaScreenModel(
 
     sealed interface State {
         @Immutable
-        data object Loading : State
+        data class Loading(val title: String? = null) : State
 
         @Immutable
         data class Success(

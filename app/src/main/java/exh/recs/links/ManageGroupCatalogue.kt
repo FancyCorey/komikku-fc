@@ -1,0 +1,163 @@
+package exh.recs.links
+
+import exh.util.EvaluationModeFormatter
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.data.DatabaseHandler
+import tachiyomi.domain.manga.interactor.GetCustomMangaInfo
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
+import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
+import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.source.local.LocalSource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.util.Locale
+
+internal const val GROUP_PAGE_SIZE = 32
+
+internal data class CatalogueName(
+    val groupId: String,
+    val sortKey: String,
+    val hasDestinations: Boolean,
+    val title: String?,
+    val primary: ManagedEdition,
+    val preview: CataloguePreview,
+    val rank: Int,
+    val collides: Boolean,
+    val sharedSourceName: Boolean,
+    val sharedSourceId: Boolean,
+    val includes: String?,
+) {
+    fun caption(masked: Boolean): ManagedGroupCaption {
+        if (!collides) return ManagedGroupCaption(title)
+        if (masked && !sharedSourceId) return ManagedGroupCaption(title, primarySource = EvaluationModeFormatter.sourceLabel(primary.key.source))
+        if (!masked && primary.sourceName != null && !sharedSourceName) return ManagedGroupCaption(title, primarySource = primary.sourceName)
+        return if (includes != null) ManagedGroupCaption(title, includes = includes) else ManagedGroupCaption(title, number = rank)
+    }
+}
+
+internal class CatalogueInputs(val titles: String, val sources: String, private val overrideWords: Collection<String>) {
+    @Volatile private var pageCorrections: String? = null
+
+    fun corrections(driver: app.cash.sqldelight.db.SqlDriver, focused: Boolean, scopedIds: String?): String {
+        // A selected destination can outlive the page that supplied it. Read its current titles
+        // in the focus transaction, including when the peer probe falls back to an unscoped read.
+        if (focused) return driver.catalogueCorrections(overrideWords, scopedIds)
+        return pageCorrections ?: driver.catalogueCorrections(overrideWords, null).also { pageCorrections = it }
+    }
+}
+class CatalogueDirectory internal constructor(
+    internal val inputs: CatalogueInputs,
+    internal val groups: List<CatalogueName>,
+    internal val hasMore: Boolean,
+    internal val initialListing: Boolean,
+) {
+    internal val byId = groups.associateBy { it.groupId }
+}
+
+internal data class CataloguePreview(val count: Int, val ordinal: Int?, val maskedOrdinal: Int?, val cover: MangaCover?)
+
+internal class ManageGroupCatalogue(
+    private val mangas: MangaRepository,
+    private val sources: SourceManager,
+    private val db: DatabaseHandler = Injekt.get(),
+    private val customInfo: GetCustomMangaInfo = Injekt.get(),
+    private val driver: app.cash.sqldelight.db.SqlDriver = Injekt.get(),
+) {
+    private fun display(id: Long?, original: String?, favorite: Boolean?) =
+        if (favorite == true && id != null) customInfo.get(id)?.title ?: original else original
+
+    private fun sourceName(source: Long) = sources.get(source)?.name?.takeUnless { it.isBlank() || it == source.toString() }
+
+    suspend fun directory(focusedId: String? = null): CatalogueDirectory = withIOContext {
+        val overrides = customInfo.titleOverrides()
+        val inputs = CatalogueInputs(
+            overrideWords = overrides.values,
+            titles = buildJsonObject { overrides.forEach { (id, title) -> put(id.toString(), title) } }.toString(),
+            sources = buildJsonObject {
+                for (source in sources.getAll()) {
+                    val name = source.name
+                    put(
+                        source.id.toString(),
+                        buildJsonObject {
+                            if (name.isNotBlank() && name != source.id.toString()) {
+                                put("name", name)
+                                put("key", name.collisionKey())
+                            }
+                            put("sort", name.lowercase(Locale.ROOT))
+                        },
+                    )
+                }
+            }.toString(),
+        )
+        window(inputs, only = focusedId)
+    }
+
+    suspend fun window(
+        inputs: CatalogueInputs,
+        term: String = "",
+        after: CatalogueName? = null,
+        only: String? = null,
+        exclude: String? = null,
+    ): CatalogueDirectory = db.await(inTransaction = only != null && driver.currentTransaction() == null) {
+        driver.readCatalogueWindow(inputs, term, after, only, exclude, customInfo)
+    }
+
+    suspend fun reviewDestination(inputs: CatalogueInputs, id: String, links: GetCrossSourceMangaLinks): ReviewedDestination? =
+        db.await(inTransaction = true) {
+            val name = window(inputs, only = id).groups.singleOrNull() ?: return@await null
+            val members = links.awaitByGroupId(id).mapTo(mutableSetOf()) { CrossSourceRecordKey(it.source, it.url) }
+            ReviewedDestination(name, members)
+        }
+
+    private suspend fun mangaById(ids: Collection<Long>): Map<Long, Manga> =
+        ids.distinct().chunked(900).flatMap { mangas.getMangaByIds(it) }.associateBy { it.id }
+
+    suspend fun detail(id: String, linksReader: GetCrossSourceMangaLinks, primaryReader: GetCrossSourceGroupPrimary): LinkGroup? =
+        db.await(inTransaction = true) {
+            val links = linksReader.awaitByGroupId(id)
+            if (links.isEmpty()) return@await null
+            val manga = memberManga(id)
+            val members = links.map {
+                LinkGroupMember(it, manga[CrossSourceRecordKey(it.source, it.url)], sources.get(it.source)?.name ?: it.source.toString())
+            }
+            orderedLinkGroup(id, links, members, primaryReader.awaitByGroupId(id))
+        }
+
+    private suspend fun memberManga(groupId: String): Map<CrossSourceRecordKey, Manga> {
+        val keys = db.awaitList {
+            manga_cross_source_linkQueries.catalogueMemberIds(groupId) { source, url, id -> CrossSourceRecordKey(source, url) to id }
+        }
+        val byId = mangaById(keys.mapNotNull { it.second })
+        return keys.mapNotNull { (key, id) -> byId[id]?.let { key to it } }.toMap()
+    }
+
+    suspend fun candidates(): List<LinkGroupCandidate> = withIOContext {
+        db.await(inTransaction = true) {
+            val ids = manga_cross_source_linkQueries.catalogueCandidateIds().executeAsList()
+            mangaById(ids).values.sortedBy { it.title.lowercase(Locale.ROOT) }.map {
+                LinkGroupCandidate(it, sources.get(it.source)?.name ?: it.source.toString())
+            }
+        }
+    }
+
+    suspend fun groupedIds(ids: List<Long>): Set<Long> = ids.chunked(900).flatMap { chunk ->
+        db.awaitList { manga_cross_source_linkQueries.catalogueGroupedMangaIds(chunk) }
+    }.toSet()
+
+    suspend fun standalone(): List<StandaloneTrackedManga> = withIOContext {
+        db.awaitList {
+            manga_cross_source_linkQueries.catalogueStandalone(LocalSource.ID) { id, source, url, original, favorite, status ->
+                val title = requireNotNull(display(id, original, favorite))
+                val edition = ManagedEdition(CrossSourceRecordKey(source, url), title.takeIf { it.isDisplayTitle(url) }, sourceName(source))
+                StandaloneTrackedManga(id, title, edition, LocalTrackedWorkStatus.valueOf(status))
+            }
+        }.sortedBy { it.title.lowercase(Locale.ROOT) }
+    }
+}

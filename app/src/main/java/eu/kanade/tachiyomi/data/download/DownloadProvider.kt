@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.data.download
 
 import android.content.Context
+import android.net.Uri
+import androidx.core.net.toUri
 import app.cash.sqldelight.db.SqlDriver
 import com.hippo.unifile.UniFile
 import eu.kanade.domain.manga.model.downloadedFilter
@@ -14,10 +16,12 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import nl.adaptivity.xmlutil.serialization.XML
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -35,12 +39,14 @@ import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.domain.storage.service.StoragePreferences
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * This class is used to provide the directories where the downloads should be saved.
@@ -59,6 +65,11 @@ class DownloadProvider(
     ownershipPreferences: PreferenceStore = Injekt.get(),
     mangaDatabase: () -> Database = { Injekt.get() },
     mangaSqlDriver: () -> SqlDriver = { Injekt.get() },
+    private val chapterStatusRoot: () -> UniFile? = {
+        val uri = Injekt.get<StoragePreferences>().baseStorageDirectory().get().toUri()
+        // StorageManager.getDownloadsDirectory can create this directory.
+        UniFile.fromUri(context, uri)?.findFile("downloads")
+    },
 ) {
 
     private val ownership = DownloadFolderOwnership(ownershipPreferences)
@@ -69,11 +80,22 @@ class DownloadProvider(
     }
     private val xml: XML by injectLazy()
 
-    internal class SourceFolderRegistration
+    internal sealed interface SourceFolderReadiness
+    internal class SourceFolderRegistrationAttempt : SourceFolderReadiness
+    private data object SourceFolderRegistrationRefused : SourceFolderReadiness
+    internal class SourceFolderRegistration(val liveFolders: Map<Long, String>) : SourceFolderReadiness
 
-    private val mutableSourceFolderRegistration = MutableStateFlow<SourceFolderRegistration?>(null)
-    internal val sourceFolderRegistration = mutableSourceFolderRegistration.asStateFlow()
-    private val sourcesRecorded get() = sourceFolderRegistration.value != null
+    private val sourceFolderReadiness = MutableStateFlow<SourceFolderReadiness>(SourceFolderRegistrationAttempt())
+    internal val currentSourceFolderRegistration: SourceFolderRegistration?
+        get() = sourceFolderReadiness.value as? SourceFolderRegistration
+    internal val sourceFolderRegistration = sourceFolderReadiness
+        .map { it as? SourceFolderRegistration }
+        .distinctUntilChanged()
+
+    internal suspend fun awaitSourceFolderRegistration(): SourceFolderRegistration? = withTimeoutOrNull(30.seconds) {
+        sourceFolderReadiness.first { it !is SourceFolderRegistrationAttempt } as? SourceFolderRegistration
+    }
+    private val sourcesRecorded get() = currentSourceFolderRegistration != null
 
     private val downloadsDir: UniFile?
         get() = storageManager.getDownloadsDirectory()
@@ -88,21 +110,24 @@ class DownloadProvider(
      * @param manga the manga to query.
      * @param source the source of the manga.
      */
-    internal suspend fun getMangaDir(manga: Manga, source: Source): Result<UniFile> {
-        val downloadsDir = downloadsDir
-        if (downloadsDir == null) {
-            logcat(LogPriority.ERROR) { "Failed to create download directory" }
-            return Result.failure(
-                IOException(context.stringResource(MR.strings.storage_failed_to_create_download_directory)),
-            )
-        }
-
+    internal suspend fun getMangaDir(
+        manga: Manga,
+        source: Source,
+        registration: SourceFolderRegistration? = currentSourceFolderRegistration,
+    ): Result<UniFile> {
         if (source.isLocal()) {
+            if (downloadsDir == null) return unavailableFolder()
             return runCatching {
                 requireNotNull(storageManager.getLocalSourceDirectory()?.createDirectory(getMangaDirName(manga.ogTitle)))
             }
         }
-        if (!sourcesRecorded || source.id != manga.source) return unavailableFolder()
+        if (registration == null || source.id != manga.source) return unavailableFolder()
+        val registeredName = registration.liveFolders[source.id] ?: return unavailableFolder()
+        val coroutine = currentCoroutineContext()
+        val root = withCurrentSourceFolders(registration) {
+            coroutine.ensureActive()
+            downloadsDir
+        } ?: return unavailableFolder()
         val remembered = ownership.snapshot() ?: return unavailableFolder()
         val queuedName = getMangaDirName(manga.ogTitle)
         val queuedOwners = remembered.titleOwners(manga.source, queuedName)
@@ -119,13 +144,21 @@ class DownloadProvider(
             } ?: return unavailableFolder()
         }
         val currentName = getMangaDirName(addressed.ogTitle)
-        val claims = claimTitle(addressed, currentName) ?: return unavailableFolder()
+        val claims = claimTitle(addressed, currentName, registration) ?: return unavailableFolder()
         val sourceNames = if (claims.sharedSourceNames(source.id).isNotEmpty()) {
             listOf(ownerSourceFolder(source.id))
         } else {
-            claims.sourceNames(source.id, getSourceDirName(source))
+            claims.sourceNames(source.id, registeredName)
         }
         val titleNames = claims.titleNames(addressed.source, addressed.id, currentName, addressed.url)
+        return withCurrentSourceFolders(registration) {
+            coroutine.ensureActive()
+            if (!isCurrentDownloadsRoot(root)) return@withCurrentSourceFolders unavailableFolder()
+            allocateMangaDir(root, sourceNames, titleNames)
+        } ?: unavailableFolder()
+    }
+
+    private fun allocateMangaDir(downloadsDir: UniFile, sourceNames: List<String>, titleNames: List<String>): Result<UniFile> {
         val sourceDirName = sourceNames.firstOrNull() ?: return unavailableFolder()
         val mangaDirName = titleNames.firstOrNull() ?: return unavailableFolder()
         for (sourceKey in sourceNames) {
@@ -155,23 +188,70 @@ class DownloadProvider(
     }
 
     @Synchronized
-    internal fun beginSourceRegistration() {
-        mutableSourceFolderRegistration.value = null
-        verifiedLegacy.cancelProbes()
+    internal fun beginSourceRegistration(): SourceFolderRegistrationAttempt =
+        SourceFolderRegistrationAttempt().also {
+            sourceFolderReadiness.value = it
+            verifiedLegacy.cancelProbes()
+        }
+
+    @Synchronized
+    internal fun refuseSourceRegistration(attempt: SourceFolderRegistrationAttempt) {
+        if (sourceFolderReadiness.value === attempt) sourceFolderReadiness.value = SourceFolderRegistrationRefused
     }
 
     @Synchronized
     internal fun <T> withCurrentSourceFolders(registration: SourceFolderRegistration, publish: () -> T): T? {
-        return if (sourceFolderRegistration.value === registration) publish() else null
+        return if (currentSourceFolderRegistration === registration) publish() else null
     }
 
-    internal suspend fun recordSourceFolders(live: Collection<Source>, stored: List<StubSource>?): Boolean {
+    internal fun writeToCurrentDestination(
+        registration: SourceFolderRegistration,
+        mangaDir: UniFile,
+        write: () -> UniFile,
+    ): UniFile = withCurrentDownloadFolder(registration, mangaDir, write)
+        ?: unavailableFolder().getOrThrow()
+
+    internal fun <T : Any> withCurrentDownloadFolder(
+        registration: SourceFolderRegistration,
+        mangaDir: UniFile,
+        action: () -> T,
+    ): T? = withCurrentSourceFolders(registration) {
+        val root = mangaDir.parentFile?.parentFile
+        if (root != null && isCurrentDownloadsRoot(root)) action() else null
+    }
+
+    private fun isCurrentDownloadsRoot(root: UniFile): Boolean {
+        val current = downloadsDir ?: return false
+        val path = root.filePath
+        return if (path != null) current.filePath == path else current.uri == root.uri
+    }
+
+    internal suspend fun recordSourceFolders(
+        live: Collection<Source>,
+        stored: List<StubSource>?,
+        attempt: SourceFolderRegistrationAttempt = beginSourceRegistration(),
+    ): Boolean = try {
+        reconcileSourceFolders(live, stored, attempt)
+    } finally {
+        refuseSourceRegistration(attempt)
+    }
+
+    private suspend fun reconcileSourceFolders(
+        live: Collection<Source>,
+        stored: List<StubSource>?,
+        attempt: SourceFolderRegistrationAttempt,
+    ): Boolean {
+        val registrationContext = currentCoroutineContext()
         val byId = live.associateBy { it.id }
         val observed = live.filterNot { it.isLocal() }.map { DownloadFolderOwnership.SourceFolder(it.id, getSourceDirName(it)) }
         val inferred = stored.orEmpty().filter { stub ->
             !stub.isLocal() && byId[stub.id]?.let { it.name != stub.name || it.lang != stub.lang } != false
         }.map { DownloadFolderOwnership.SourceFolder(it.id, getSourceDirName(it)) }
-        if (stored == null || !ownership.recordSources(observed, inferred)) return false
+        if (stored == null) return false
+        synchronized(this) {
+            registrationContext.ensureActive()
+            if (sourceFolderReadiness.value !== attempt || !ownership.recordSources(observed, inferred)) return false
+        }
         // Discover only on-disk, previously unassigned folders. Shared folders need chapter metadata instead.
         val claims = ownership.snapshot() ?: return false
         val root = downloadsDir
@@ -189,12 +269,16 @@ class DownloadProvider(
                     DownloadFolderOwnership.TitleFolder(sourceId, DownloadFolderOwnership.MangaOwner(manga.id, manga.url), title)
                 }
             }
-            if (missing.isNotEmpty() && ownership.recordTitles(missing) == null) return false
+            synchronized(this) {
+                registrationContext.ensureActive()
+                if (sourceFolderReadiness.value !== attempt) return false
+                if (missing.isNotEmpty() && ownership.recordTitles(missing) == null) return false
+            }
         }
-        val registrationContext = currentCoroutineContext()
         synchronized(this) {
             registrationContext.ensureActive()
-            mutableSourceFolderRegistration.value = SourceFolderRegistration()
+            if (sourceFolderReadiness.value !== attempt) return false
+            sourceFolderReadiness.value = SourceFolderRegistration(observed.associate { it.source to it.name })
         }
         return true
     }
@@ -202,16 +286,29 @@ class DownloadProvider(
     /** Save the departing path before the title row stops identifying it, even if a queue write is still pending. */
     internal suspend fun retainMangaFolder(manga: Manga, source: Source, newTitle: String): Boolean {
         val oldName = getMangaDirName(manga.ogTitle)
-        if (manga.isLocal() || oldName == getMangaDirName(newTitle)) return true
-        if (!verifiedLegacy.invalidateTitles(manga.source, oldName, getMangaDirName(newTitle))) return false
+        val newName = getMangaDirName(newTitle)
+        if (manga.isLocal() || oldName == newName) return true
+        val registration = currentSourceFolderRegistration ?: return false
+        val coroutine = currentCoroutineContext()
+        val invalidated = withCurrentSourceFolders(registration) {
+            coroutine.ensureActive()
+            verifiedLegacy.invalidateTitles(manga.source, oldName, newName)
+        } ?: return false
+        if (!invalidated) return false
         val claims = ownership.snapshot() ?: return false
-        if (claims.isTitleClaimed(manga.source, oldName)) return true
+        if (claims.isTitleClaimed(manga.source, oldName)) return currentSourceFolderRegistration === registration
         val folders = sourceFolders(source) + sharedSourceFolders(source)
-        if (sourcesRecorded && downloadsDir != null && folders.none { it.findFile(oldName)?.isDirectory == true }) return true
-        return claimTitle(manga, oldName) != null
+        if (downloadsDir != null && folders.none { it.findFile(oldName)?.isDirectory == true }) {
+            return currentSourceFolderRegistration === registration
+        }
+        return claimTitle(manga, oldName, registration) != null
     }
 
-    private suspend fun claimTitle(manga: Manga, name: String): DownloadFolderOwnership.Claims? {
+    private suspend fun claimTitle(
+        manga: Manga,
+        name: String,
+        registration: SourceFolderRegistration,
+    ): DownloadFolderOwnership.Claims? {
         val known = ownership.snapshot() ?: return null
         if (known.isTitleClaimed(manga.source, name)) return known
         val peers = mangaRows(manga.source) ?: return null
@@ -219,7 +316,11 @@ class DownloadProvider(
             .filter { getMangaDirName(it.ogTitle).equals(name, ignoreCase = true) }
             .map { DownloadFolderOwnership.MangaOwner(it.id, it.url) }.toSet() +
             DownloadFolderOwnership.MangaOwner(manga.id, manga.url)
-        return ownership.recordTitle(manga.source, name, owners)
+        val coroutine = currentCoroutineContext()
+        return withCurrentSourceFolders(registration) {
+            coroutine.ensureActive()
+            ownership.recordTitle(manga.source, name, owners)
+        }
     }
 
     private suspend fun mangaRows(sourceId: Long): List<Manga>? = try {
@@ -269,6 +370,105 @@ class DownloadProvider(
         val title = getMangaDirName(mangaTitle)
         return hasSharedDownloadFolders(source) || claims.sourceNames(source.id, sourceName) != listOf(sourceName) ||
             claims.titleNames(source.id, mangaId, title, mangaUrl) != listOf(title)
+    }
+
+    internal fun chapterStatusLookup(): ChapterStatusLookup? {
+        val registration = currentSourceFolderRegistration ?: return null
+        val claims = ownership.snapshot() ?: return null
+        val root = readableChapterStatusRoot() ?: return null
+        return ChapterStatusLookup(registration, claims, root)
+    }
+
+    private fun readableChapterStatusRoot(): UniFile? = try {
+        chapterStatusRoot()?.takeIf { it.isDirectory && it.canRead() }
+    } catch (_: SecurityException) {
+        null
+    }
+
+    /** One conversion owns the resolved parents. Missing parents are memoized too. */
+    internal inner class ChapterStatusLookup(
+        private val registration: SourceFolderRegistration,
+        private val claims: DownloadFolderOwnership.Claims,
+        private val root: UniFile,
+    ) {
+        val rootUri: Uri = root.uri
+        private val sourceDirs = mutableMapOf<String, UniFile?>()
+
+        fun isCurrent(): Boolean =
+            currentSourceFolderRegistration === registration && ownership.snapshot() === claims &&
+                readableChapterStatusRoot()?.uri == rootUri
+
+        private fun findMangaFolder(sourceName: String, titleName: String): UniFile? {
+            if (sourceName !in sourceDirs) {
+                sourceDirs[sourceName] = root.findFile(sourceName)?.takeIf { it.isDirectory }
+            }
+            return sourceDirs[sourceName]?.findFile(titleName)?.takeIf { it.isDirectory }
+        }
+
+        suspend fun downloadedIds(
+            manga: Manga,
+            source: Source,
+            chapters: List<Chapter>,
+            indexed: (sourceName: String, titleName: String, relevant: Set<String>) -> Set<String>?,
+        ): Set<Long> {
+            val coroutine = currentCoroutineContext()
+            val currentSource = getSourceDirName(source)
+            val currentTitle = getMangaDirName(manga.ogTitle)
+            val titleNames = claims.titleNames(source.id, manga.id, currentTitle, manga.url)
+            val hasSharedFolders = claims.sharedSourceNames(source.id).isNotEmpty()
+
+            val owned = if (titleNames.isEmpty()) {
+                // A missing claim gives no authority to probe a display-name path.
+                emptySet()
+            } else {
+                val exclusiveNames = claims.sourceNames(source.id, currentSource)
+                val sourceNames = if (hasSharedFolders) {
+                    listOf(ownerSourceFolder(source.id)) + exclusiveNames
+                } else {
+                    exclusiveNames
+                }
+                val ordinary = !hasSharedFolders && sourceNames == listOf(currentSource) && titleNames == listOf(currentTitle)
+                val candidates = chapters.map { chapter ->
+                    coroutine.ensureActive()
+                    chapter.id to getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url)
+                }
+                val relevant = candidates.flatMapTo(mutableSetOf()) { it.second }
+                val present = (if (ordinary) indexed(currentSource, currentTitle, relevant) else null) ?: buildSet {
+                    for (sourceName in sourceNames) {
+                        for (titleName in titleNames) {
+                            coroutine.ensureActive()
+                            val folder = findMangaFolder(sourceName, titleName) ?: continue
+                            for (file in folder.listFiles().orEmpty()) {
+                                coroutine.ensureActive()
+                                val name = file.name ?: continue
+                                if (name !in relevant && name.removeSuffix(".cbz") !in relevant) continue
+                                file.chapterIndexName(name)?.takeIf(relevant::contains)?.let { add(it) }
+                            }
+                        }
+                    }
+                }
+                candidates.mapNotNullTo(mutableSetOf()) { (id, names) ->
+                    coroutine.ensureActive()
+                    id.takeIf { names.any(present::contains) }
+                }
+            }
+
+            if (!hasSharedFolders || owned.size == chapters.size) return owned
+            return owned + verifiedLegacy.availableChapterIds(
+                manga,
+                chapters.filter { it.id !in owned },
+                ::ownsVerifiedLegacyLocation,
+            ) { sourceName, titleName, names ->
+                val folder = findMangaFolder(sourceName, titleName)
+                buildMap {
+                    for (file in folder?.listFiles().orEmpty()) {
+                        coroutine.ensureActive()
+                        val name = file.name ?: continue
+                        if (name in names) putIfAbsent(name, file)
+                    }
+                }
+            }
+        }
     }
 
     internal fun ownedDownloadCount(manga: Manga, source: Source): Int =
@@ -449,11 +649,14 @@ class DownloadProvider(
     ): UniFile? {
         if (source.id != manga.source) return null
         val files = chapterFiles(chapterName, chapterScanlator, chapterUrl, manga.ogTitle, source, manga.id, manga.url, probeUnassigned = true)
+        if (source.isLocal()) return files.firstOrNull()
+        val registration = currentSourceFolderRegistration ?: return null
         for (file in files) {
-            if (source.isLocal()) return file
             val name = file.parentFile?.name ?: continue
-            val claims = claimTitle(manga, name) ?: return null
-            if (claims.titleOwners(source.id, name).all { it.url == manga.url }) return file
+            val claims = claimTitle(manga, name, registration) ?: return null
+            if (claims.titleOwners(source.id, name).all { it.url == manga.url }) {
+                return file.takeIf { currentSourceFolderRegistration === registration }
+            }
         }
         if (!allowSharedLegacy || source !is HttpSource || !hasSharedDownloadFolders(source)) return null
         val key = VerifiedLegacyDownloads.Key(source.id, manga.id, chapterUrl)
@@ -466,19 +669,23 @@ class DownloadProvider(
             // A failed query or storage probe did not disprove the saved hint.
             return null
         }
-        if (match == null) {
-            verifiedLegacy.forget(key, generation)
-            return null
+        val coroutine = currentCoroutineContext()
+        return withCurrentSourceFolders(registration) {
+            coroutine.ensureActive()
+            if (match == null) {
+                verifiedLegacy.forget(key, generation)
+                return@withCurrentSourceFolders null
+            }
+            val (file, location) = match
+            verifiedLegacy.remember(
+                key,
+                VerifiedLegacyDownloads.Chapter(manga.url, manga.ogTitle, chapterName, chapterScanlator),
+                location,
+                file,
+                generation,
+            )
+            file
         }
-        val (file, location) = match
-        verifiedLegacy.remember(
-            key,
-            VerifiedLegacyDownloads.Chapter(manga.url, manga.ogTitle, chapterName, chapterScanlator),
-            location,
-            file,
-            generation,
-        )
-        return file
     }
 
     private data class SharedLegacyChapter(val name: String, val scanlator: String?, val url: String)
@@ -877,4 +1084,12 @@ class DownloadProvider(
             }
         }
     }
+}
+
+/** Shared by the index scan and live chapter-status reads. */
+internal fun UniFile.chapterIndexName(name: String): String? = when {
+    name.endsWith(Downloader.TMP_DIR_SUFFIX) -> null
+    isDirectory -> name
+    name.endsWith(".cbz") && isFile -> name.removeSuffix(".cbz")
+    else -> null
 }

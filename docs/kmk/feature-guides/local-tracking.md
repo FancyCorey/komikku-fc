@@ -90,19 +90,25 @@ Under **Group other versions**, confirming selected editions can combine their e
 - When several groups still share the name, you choose which one to join. The group on your rated lists comes first, and each says whether it is **in your rated lists** or **not in your rated lists**.
 - Groups with a close name come after and are never chosen for you. Search finds any group by any of its names.
 - A group holding a title you marked **Not the same manga** as this one cannot be chosen.
-- **On its own** tracks only this manga. When none of your groups has its name or a close one, Track locally does this straight away without asking; **Track other versions** can still add versions later.
+- **On its own** tracks only this manga. **Track locally** uses this option when no group matches. If automatic tracking status is off, pick a status to start. Cancelling leaves this manga unchanged. Use **Track other versions** to add versions later.
 
-To track several manga at once, select them in For You, the library or a rated list and choose **More > Track locally**. When a row says **On its own**, tap **Track other versions** on that row to find a match before tracking. You can also use it after tracking the manga on its own. Returning brings you back to the same batch with the other rows as you left them. Tap **Choose a group** directly on a row. If several groups have the same name, **Review groups with this name** lets you check their members and decide whether to merge. The row menu also lets you skip a manga. **Track all** adds and tracks every row that is ready, and each row then says what happened. If you choose tracking statuses manually, cancelling a status prompt stops the remaining batch. Earlier rows keep their changes. After tracking, tap **Done** to return to the screen where you selected the manga.
+To track several manga, select them in For You, the library or a rated list, then choose **More > Track locally**.
+
+- Tap **Choose a group** to pick a saved group. If several groups share a name, **Review groups with this name** shows their members before you decide whether to merge.
+- If a manga says **On its own**, tap **Track other versions** to find a match. You can do this before or after tracking it. Your other choices stay in place when you return.
+- Choose **Skip** from a row’s menu to leave that manga out. Tap the tracking button to save the ready editions. When only some are ready, the button shows how many.
+
+Each row shows what happened. If you cancel a status prompt, earlier changes stay saved and the remaining manga wait. Tap **Done** to go back.
 
 If tracking setup stops after a manga joins a group, the membership is already saved. For one manga, choose **Retry setup** in its open Trackers dialog, or **Undo** to reverse the join. For a batch, tap **Retry setup** on the affected row. Other rows keep their results.
 
 ### Manage groups you already have
 
-On a rated list (Loved, Liked, Disliked, Not interested), open **More actions > Manage linked manga versions**.
+Open **Library → Manga groups** and search for a title. On a rated list, **More actions → Manage linked manga versions** also opens the catalogue. Select a group to see its versions. On wide screens the catalogue stays beside the selected group.
 
-- **Share rating and progress**, in a group card's menu, does the same for a group you made before v0.8.25: it confirms the group’s versions and applies the same sharing rules and settings.
-- In an open group card the **Primary** version comes first and is marked; it gives the group its title and cover here, on the rated lists and in **Move** and **Merge into group**. Any other title's menu has **Set as primary**, which **Undo** can reverse.
-- A group card's menu holds **Add title**, **Share rating and progress**, **Merge into group** and **Ungroup all**. Open the card to see its titles; each title has its own menu with **Move** and **Remove**. **Move** and **Merge into group** list the other groups with their cover and number of versions; choose one and the button says what happens.
+- Tap a version to make it primary, move it to another group, or remove it. The primary version supplies the group’s display title and cover.
+- **Add version** sits above the version list. The group menu offers **Share rating and progress**, **Merge into group** and **Ungroup all**. Sharing uses your existing settings.
+- **Move** changes one version. **Merge into group** combines the groups. Check which group stays before confirming. Use the named **Undo** action to reverse your last group edit while it is available.
 - If you marked two titles **Not the same manga**, grouping never overrules it. Adding, moving or merging them asks first: **Confirm same manga** if they are the same after all, **Keep apart** if not, and nothing is linked until you choose. **Share rating and progress** stops for that group until you resolve the mismatch; it does not share with only part of the group.
 - If the sharing action reports a failure, use **Retry**. If progress still has not caught up after a background fetch, open the version to check whether its chapter list is available.
 - **Remove**, **Move**, **Ungroup all** and **Undo** take back the "same manga" confirmation that grouping made. A confirmation you made yourself, or a decision you changed since, is kept.
@@ -111,7 +117,7 @@ On a rated list (Loved, Liked, Disliked, Not interested), open **More actions > 
 If an action fails, check which titles are still in the group before retrying. If the group looks right but progress has not caught up, choose **Share rating and progress**.
 
 <p align="center"><img src="../visual-guide/v0.8.25/manage-linked-versions.png" width="260" alt="Manage linked manga versions with Group library automatically and Create group at the top, and an open group card with its menu showing Add title, Share rating and progress, Merge into group and Ungroup all"></p>
-<p align="center"><em>Manage linked manga versions, with a group card open.</em></p>
+<p align="center"><em>The v0.8.25 layout showed actions on each group card. In v0.9.0, select a group to open its actions.</em></p>
 
 - **Group library automatically** lists the library titles that are not in a group yet next to the group they most likely belong to. A match is by name first, ignoring capitals, punctuation and accents, then by any other name used by a member of a group, then by close names, which are left unchecked for you to decide. **Change** opens a searchable list of groups, with a choice to leave a title alone. Nothing is grouped until you choose **Group selected**. It only looks at titles in your library.
 

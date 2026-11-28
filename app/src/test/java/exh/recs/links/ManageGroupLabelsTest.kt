@@ -1,0 +1,78 @@
+package exh.recs.links
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
+
+class ManageGroupLabelsTest {
+    @Test
+    fun `the batch add selection keeps every checked edition even when titles match`() {
+        fun candidate(source: Long, url: String) =
+            LinkGroupCandidate(Manga.create().copy(source = source, url = url, ogTitle = "Reprint"), "Source")
+
+        val first = candidate(1, "/same")
+        val second = candidate(2, "/same")
+        val unchecked = candidate(1, "/other")
+        val selected = setOf(CrossSourceRecordKey(2, "/same"), CrossSourceRecordKey(1, "/same"))
+
+        assertEquals(listOf(first.manga, second.manga), selectedManagedManga(listOf(first, unchecked, second), selected))
+    }
+
+    @Test
+    fun `a unique member identifies one collision and a number identifies the other`() {
+        val first = group("private-first", "Original", "Digital")
+        val second = group("private-second", "Original")
+        val groups = listOf(first, second)
+
+        assertEquals(ManagedGroupCaption("Original", includes = "Digital"), managedGroupCaption(first, groups))
+        assertEquals(ManagedGroupCaption("Original", number = 2), managedGroupCaption(second, groups))
+    }
+
+    @Test
+    fun `identical groups keep distinct captions when destination rows are reordered`() {
+        val first = group("private-first", "Original", "Digital")
+        val second = group("private-second", "original", "digital")
+        val groups = listOf(second, first)
+
+        assertEquals(1, managedGroupCaption(first, groups).number)
+        assertEquals(2, managedGroupCaption(second, groups).number)
+        assertEquals(managedGroupCaption(second, groups), managedGroupCaption(second, groups.reversed()))
+    }
+
+    @Test
+    fun `captions accept masked sources and skip technical title fallbacks`() {
+        val first = group("private-first", "", source = 12)
+        val second = group("private-second", "", source = 99)
+        val firstMember = first.members.single().let { it.copy(link = it.link.copy(title = it.link.url), sourceName = "12") }
+        val firstWithFallbacks = first.copy(links = listOf(firstMember.link), members = listOf(firstMember), primary = firstMember)
+        val groups = listOf(firstWithFallbacks, second)
+
+        assertNull(firstMember.managedEdition().sourceName)
+        val caption = managedGroupCaption(firstWithFallbacks, groups) { if (it.key.source == 12L) "Source A" else "Source B" }
+        assertEquals(ManagedGroupCaption(null, primarySource = "Source A"), caption)
+    }
+
+    @Test
+    fun `identical edition labels have stable ordinals without numbering a unique edition`() {
+        val first = ManagedEdition(CrossSourceRecordKey(3, "/private-a"), "Reprint", "Source")
+        val second = ManagedEdition(CrossSourceRecordKey(3, "/private-b"), "reprint", "source")
+        val unique = ManagedEdition(CrossSourceRecordKey(3, "/private-c"), "Digital", "Source")
+        val editions = listOf(second, first, unique, first)
+
+        val numbers = managedEditionNumbers(editions)
+        assertEquals(mapOf(first.key to 1, second.key to 2), numbers)
+        assertEquals(numbers, managedEditionNumbers(editions.reversed()))
+        assertTrue(unique.key !in numbers)
+    }
+
+    private fun group(id: String, vararg titles: String, source: Long = 1L): LinkGroup {
+        val members = titles.mapIndexed { index, title ->
+            LinkGroupMember(CrossSourceMangaLink(source, "/private-$id-$index", id, title, 1L, 1L), null, "Source")
+        }
+        return LinkGroup(id, members.map { it.link }, members, members.first())
+    }
+}

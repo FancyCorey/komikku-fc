@@ -332,8 +332,15 @@ class Downloader(
 
     private fun CoroutineScope.launchDownloadJob(download: Download) = launchIO {
         try {
+            val registration = provider.awaitSourceFolderRegistration()
             DownloadWorkDirs.withChapter(download.chapter.id) {
-                if (download in queueState.value) downloadChapter(download)
+                if (download in queueState.value) {
+                    if (registration == null) {
+                        failDownloadFolder(download)
+                    } else {
+                        downloadChapter(download, registration)
+                    }
+                }
             }
 
             // Remove successful download from queue
@@ -366,7 +373,12 @@ class Downloader(
      * @param chapters the list of chapters to download.
      * @param autoStart whether to start the downloader after enqueing the chapters.
      */
-    internal fun queueChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean): DownloadEnqueueResult {
+    internal fun queueChapters(
+        manga: Manga,
+        chapters: List<Chapter>,
+        autoStart: Boolean,
+        onSettled: ((List<Long>) -> Unit)? = null,
+    ): DownloadEnqueueResult {
         if (chapters.isEmpty()) return DownloadEnqueueResult()
 
         val source = sourceManager.get(manga.source) as? HttpSource
@@ -387,6 +399,8 @@ class Downloader(
             .toList()
 
         val (added, generationToStart) = addAllToQueue(chaptersToQueue, autoStart)
+        // All IDs for this owner are now queued or already present. Report them before starting work.
+        onSettled?.invoke(chapters.map { it.id })
 
         if (generationToStart != null) {
             val queuedDownloads = queueState.value.count { it.source !is UnmeteredSource }
@@ -420,47 +434,48 @@ class Downloader(
      *
      * @param download the chapter to be downloaded.
      */
-    private suspend fun downloadChapter(download: Download) {
+    private suspend fun downloadChapter(
+        download: Download,
+        registration: DownloadProvider.SourceFolderRegistration,
+    ) {
         // KMK -->
         if (download.source.id == MERGED_SOURCE_ID) return
         // KMK <--
 
         // An older queue entry can survive a restart before its shared chapter has been verified in this process.
-        if (provider.hasSharedDownloadFolders(download.source) && provider.findOwnedChapterDir(
+        if (provider.hasSharedDownloadFolders(download.source)) {
+            val existing = provider.findOwnedChapterDir(
                 download.chapter.name,
                 download.chapter.scanlator,
                 download.chapter.url,
                 download.manga,
                 download.source,
-            ) != null
-        ) {
-            download.status = Download.State.DOWNLOADED
-            return
+            )
+            if (existing != null && existing.name?.let(existing::chapterIndexName) != null) {
+                val folder = existing.parentFile
+                if (folder == null || !completeExistingChapter(download, registration, folder)) failDownloadFolder(download)
+                return
+            }
         }
 
-        val mangaDir = provider.getMangaDir(download.manga, download.source).getOrElse { e ->
-            download.status = Download.State.ERROR
-            notifier.onError(
-                // KMK v0.9.0: the folder message is the app's own text
-                if (provider.isDownloadsDirAccessible()) {
-                    e.message ?: context.stringResource(MR.strings.download_notifier_unknown_error)
-                } else {
-                    context.stringResource(KMR.strings.download_folder_unavailable)
-                },
-                download.chapter.name,
-                download.manga.title,
-                download.manga.id,
-            )
+        val mangaDir = provider.getMangaDir(download.manga, download.source, registration).getOrElse { e ->
+            val reason = e.message?.takeIf {
+                provider.currentSourceFolderRegistration === registration && provider.isDownloadsDirAccessible()
+            }
+            failDownloadFolder(download, reason)
             return
         }
 
         // An unassigned legacy title is deliberately absent from the synchronous enqueue check.
         // Allocation has now settled ownership, so avoid downloading an existing owned chapter again.
         val existing = provider.getValidChapterDirNames(download.chapter.name, download.chapter.scanlator, download.chapter.url)
-            .firstOrNull { mangaDir.findFile(it) != null }
+            .firstNotNullOfOrNull { name -> mangaDir.findFile(name)?.chapterIndexName(name) }
         if (existing != null) {
-            cache.addChapter(existing.removeSuffix(".cbz"), mangaDir, download.manga)
-            download.status = Download.State.DOWNLOADED
+            if (completeExistingChapter(download, registration, mangaDir)) {
+                cache.addChapter(existing, mangaDir, download.manga)
+            } else {
+                failDownloadFolder(download)
+            }
             return
         }
 
@@ -560,7 +575,18 @@ class Downloader(
             val files = DownloadPublication.completedFiles(tmpDir, pageList.size)
             val archive = downloadPreferences.saveChaptersAsCBZ().get()
             val publication = DownloadPublication(context)
-            val chapter = publication.publish(mangaDir, chapterDirname, archive) { target ->
+            val coroutine = currentCoroutineContext()
+            val chapter = publication.publish(
+                mangaDir,
+                chapterDirname,
+                archive,
+                withDestination = { write ->
+                    provider.writeToCurrentDestination(registration, mangaDir) {
+                        coroutine.ensureActive()
+                        write()
+                    }
+                },
+            ) { target ->
                 if (archive) {
                     archiveChapter(target, files)
                 } else {
@@ -587,6 +613,28 @@ class Downloader(
                 download.manga.id,
             )
         }
+    }
+
+    private suspend fun completeExistingChapter(
+        download: Download,
+        registration: DownloadProvider.SourceFolderRegistration,
+        folder: UniFile,
+    ): Boolean {
+        val coroutine = currentCoroutineContext()
+        return provider.withCurrentDownloadFolder(registration, folder) {
+            coroutine.ensureActive()
+            download.status = Download.State.DOWNLOADED
+        } != null
+    }
+
+    private fun failDownloadFolder(download: Download, reason: String? = null) {
+        download.status = Download.State.ERROR
+        notifier.onError(
+            reason ?: context.stringResource(KMR.strings.download_folder_unavailable),
+            download.chapter.name,
+            download.manga.title,
+            download.manga.id,
+        )
     }
 
     /**

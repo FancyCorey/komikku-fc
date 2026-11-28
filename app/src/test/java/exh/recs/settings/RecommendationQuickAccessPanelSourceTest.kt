@@ -31,7 +31,7 @@ class RecommendationQuickAccessPanelSourceTest {
         val text = Files.readAllLines(
             Path.of("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt"),
         ).joinToString("\n")
-        val content = text.substringAfter("private fun PersonalRecommendationsContent(")
+        val content = text.substringAfter("fun PersonalRecommendationsContent(")
 
         assertTrue(
             text.contains(".padding(end = exh.recs.settings.EdgeQuickAccessPanelLayoutPolicy.MIN_TOUCH_TARGET_DP.dp)"),

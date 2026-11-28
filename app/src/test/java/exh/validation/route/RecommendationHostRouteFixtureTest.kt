@@ -257,24 +257,31 @@ class RecommendationHostRouteFixtureTest {
     fun `route leave prevents late state and cache writes from a cancellation-resistant source`() {
         HostRouteTestEnvironment().use { environment ->
             val started = CompletableDeferred<Unit>()
+            var returnedLatePage = false
             val source = SyntheticRecommendationSource(808L, "Late") {
                 started.complete(Unit)
                 try {
                     awaitCancellation()
                 } catch (_: CancellationException) {
-                    pageOf("late")
+                    pageOf("late").also { returnedLatePage = true }
                 }
             }
             val route = RecommendationHostRouteFixture(environment, listOf(source))
             route.refresh()
             environment.runCurrent()
             assertTrue(started.isCompleted)
-            val stateAtLeave = route.state
+            val loadingState = route.state
+            assertTrue(loadingState.isLoading)
 
             route.close()
+            val disposedState = route.state
+            assertEquals(loadingState.copy(isLoading = false), disposedState)
+            assertFalse(returnedLatePage)
+
             environment.advanceUntilIdle()
 
-            assertEquals(stateAtLeave, route.state)
+            assertTrue(returnedLatePage)
+            assertEquals(disposedState, route.state)
             coVerify(exactly = 0) { route.upsertCache.await(any()) }
         }
     }

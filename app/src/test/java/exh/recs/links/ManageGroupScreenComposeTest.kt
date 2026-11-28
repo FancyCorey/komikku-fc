@@ -1,0 +1,638 @@
+package exh.recs.links
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.inspector.WindowInspector
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
+import cafe.adriel.voyager.core.model.ScreenModelStore
+import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.Navigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import coil3.EventListener
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.asImage
+import coil3.decode.DataSource
+import coil3.fetch.Fetcher
+import coil3.fetch.ImageFetchResult
+import coil3.request.ImageRequest
+import coil3.request.Options
+import coil3.request.SuccessResult
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.source.Source
+import exh.recs.matching.ConfirmedGroupJoinSynchronizer
+import exh.recs.matching.GroupJoinConfirmations
+import exh.recs.matching.GroupTrackingLifecycle
+import exh.util.ActionHistoryDiagnosticTrace
+import exh.util.EvaluationModeFormatter
+import exh.util.FakePreferenceStore
+import exh.util.GroupUndoJournal
+import exh.util.GroupUndoService
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestRule
+import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import tachiyomi.data.AndroidDatabaseHandler
+import tachiyomi.data.DatabaseHandler
+import tachiyomi.data.openInMemoryTestDriver
+import tachiyomi.data.taste.TasteRepositoryImpl
+import tachiyomi.domain.manga.interactor.GetCustomMangaInfo
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
+import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
+import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.InjektScope
+import uy.kohesive.injekt.api.addSingleton
+import uy.kohesive.injekt.registry.default.DefaultRegistrar
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+
+@OptIn(InternalVoyagerApi::class)
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = Application::class, sdk = [30], qualifiers = "en-rUS-w360dp-h800dp-xxhdpi")
+class ManageGroupScreenComposeTest {
+    private val compose = createComposeRule()
+    private val driver = openInMemoryTestDriver()
+    private val handler = AndroidDatabaseHandler(catalogueTestDatabase(driver), driver)
+    private val repo = TasteRepositoryImpl(handler)
+    private val links = GetCrossSourceMangaLinks(repo)
+    private val preferences = SourcePreferences(FakePreferenceStore())
+    private val groupId = UUID.randomUUID().toString()
+    private val primary = link(1L, groupId, "The silver city")
+    private val edition = link(2L, groupId, "Community edition")
+    private val otherGroup = link(3L, "other-$groupId", "Far shore")
+    private val originalLinks = setOf(primary, edition, otherGroup)
+    private val editionSourceName = "Community source"
+    private val editionRow = hasText(edition.title, substring = true) and hasClickAction()
+    private val tracker = mockk<LocalTrackerRepository>(relaxed = true).also {
+        every { it.getAllWorksAsFlow() } returns flowOf(emptyList())
+    }
+    private val mangaRepository = mockk<MangaRepository>().also {
+        coEvery { it.getMangaByUrlAndSourceId(any(), any()) } returns null
+        coEvery { it.getFavorites() } returns emptyList()
+    }
+    private val sources = mockk<SourceManager>().also { manager ->
+        val editionSource = mockk<Source>()
+        every { editionSource.name } returns editionSourceName
+        every { manager.get(any()) } returns null
+        every { editionSource.id } returns edition.source
+        every { manager.getAll() } answers { listOfNotNull(manager.get(primary.source), manager.get(edition.source)).distinctBy { it.id } }
+        every { manager.get(edition.source) } returns editionSource
+    }
+    private val undoIds = mutableSetOf<String>()
+
+    private val bindings = TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() {
+                val previous = Injekt
+                Injekt = InjektScope(DefaultRegistrar()).apply {
+                    addSingleton<app.cash.sqldelight.db.SqlDriver>(driver)
+                    addSingleton<DatabaseHandler>(handler)
+                    val customInfo = mockk<GetCustomMangaInfo>()
+                    every { customInfo.get(any()) } returns null
+                    every { customInfo.titleOverrides() } returns emptyMap()
+                    addSingleton(customInfo)
+                    addSingleton(preferences)
+                    addSingleton(tracker)
+                    addSingleton(mangaRepository)
+                    addSingleton(sources)
+                }
+                try {
+                    runBlocking { repo.upsertCrossSourceMangaLinks(originalLinks.toList()) }
+                    base.evaluate()
+                } finally {
+                    try {
+                        GroupUndoJournal.snapshot()
+                            .filter { entry -> entry.previousLinks.values.any { it?.groupId == groupId } }
+                            .forEach { undoIds += it.id }
+                        undoIds.forEach { id ->
+                            GroupUndoJournal.removeById(id)
+                            ActionHistoryDiagnosticTrace.removeByRowKey(id)
+                        }
+                    } finally {
+                        Injekt = previous
+                        driver.close()
+                    }
+                }
+            }
+        }
+    }
+
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(bindings).around(compose)
+
+    @Test
+    fun backRestoresFilteredSecondPageAndInvokingRow() {
+        runBlocking {
+            for (n in 0 until 48) {
+                val id = "paged-" + n.toString().padStart(2, '0')
+                val head = CrossSourceMangaLink(7L, "/$id", id, "Group $id", 1L, 1L)
+                val alias = CrossSourceMangaLink(8L, "/$id/other", id, "Searchable edition", 1L, 1L)
+                repo.upsertCrossSourceMangaLinks(listOf(head, alias))
+            }
+        }
+        mount()
+        val search = compose.onNode(hasSetTextAction())
+        waitFor(hasSetTextAction())
+        search.performTextReplacement("searchable")
+        waitFor(hasText("Group paged-00") and hasClickAction())
+        val list = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
+        list.performScrollToIndex(GROUP_PAGE_SIZE)
+        // The lookahead is composed here. Wait for the next window before jumping farther.
+        list.performScrollToIndex(GROUP_PAGE_SIZE + 1)
+        waitFor(hasText("Group paged-32") and hasClickAction())
+        list.performScrollToIndex(42)
+        val origin = hasText("Group paged-41") and hasClickAction()
+        waitFor(origin)
+        compose.onNode(origin).performClick()
+        waitFor(hasText("Versions: 2"))
+        compose.onNodeWithContentDescription("Navigate up").performClick()
+        waitFor(origin)
+        compose.onNode(origin).assertIsDisplayed()
+        compose.onNode(hasSetTextAction() and hasText("searchable")).assertIsDisplayed()
+        compose.onNodeWithText("Group paged-00").assertDoesNotExist()
+    }
+
+    @Test
+    fun catalogueSearchFindsANonPrimaryEditionAndBackRestoresTheFilter() {
+        mount()
+        val groupRow = hasText(primary.title) and hasClickAction()
+        waitFor(groupRow)
+        compose.onNodeWithText(otherGroup.title).assertIsDisplayed()
+
+        val search = compose.onNode(hasSetTextAction())
+        search.performTextReplacement("No fixture title matches this")
+        waitFor(hasText("No matching groups"))
+        compose.onNodeWithText("No matching groups").assertIsDisplayed()
+
+        search.performTextReplacement(edition.title)
+        waitFor(groupRow)
+        compose.onNodeWithText(otherGroup.title).assertDoesNotExist()
+        compose.onNode(groupRow).performClick()
+        waitFor(editionRow)
+
+        compose.onNodeWithText("Manage group").assertIsDisplayed()
+        compose.onNode(hasText(primary.title) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .assertIsDisplayed()
+        compose.onNodeWithText("Versions: 2").assertIsDisplayed()
+        compose.onNode(editionRow).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Navigate up").performClick()
+        waitFor(groupRow)
+
+        compose.onNodeWithText("Manga groups").assertIsDisplayed()
+        compose.onNode(hasSetTextAction() and hasText(edition.title)).assertIsDisplayed()
+        compose.onNode(groupRow).assertIsDisplayed()
+        compose.onNodeWithText(otherGroup.title).assertDoesNotExist()
+    }
+
+    @Test
+    fun focusedEntryOpensOnlyItsDetailAndNavigateUpReturnsToCaller() {
+        mount(focusedGroupId = groupId)
+        compose.onNodeWithText("Open focused group").performClick()
+        waitFor(editionRow)
+        compose.onNodeWithText("Manage group").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText(otherGroup.title).assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Navigate up").performClick()
+        compose.onNodeWithText("Open focused group").assertIsDisplayed()
+        compose.onNodeWithText("Manga groups").assertDoesNotExist()
+    }
+
+    @Test
+    fun memberRemovalNeedsConfirmationAndUndoRestoresOnlyTheAffectedMembership() {
+        mount()
+        waitFor(hasText(primary.title) and hasClickAction())
+        compose.onNode(hasText(primary.title) and hasClickAction()).performClick()
+
+        val groupActions = androidx.compose.ui.test.hasContentDescription("Group actions") and hasClickAction()
+        waitFor(groupActions)
+        compose.onNode(groupActions).performClick()
+        compose.onNodeWithText("Ungroup all").performClick()
+        compose.onNodeWithText("Ungroup all versions?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(originalLinks, persistedLinks())
+
+        val member = compose.onNode(editionRow)
+        val semantics = member.fetchSemanticsNode().config
+        assertEquals(Role.Button, semantics[SemanticsProperties.Role])
+        val displayedLabel = semantics[SemanticsProperties.Text].single().text
+        assertEquals(edition.title + " · " + editionSourceName, displayedLabel)
+        assertEquals("Actions for " + displayedLabel, semantics[SemanticsActions.OnClick].label)
+        member.performClick()
+        compose.onNodeWithText("Remove from group").performClick()
+        compose.onNodeWithText("Remove from group?").assertIsDisplayed()
+        assertEquals(originalLinks, persistedLinks())
+
+        compose.onNodeWithText("Remove from group").performClick()
+        waitFor(hasText("Undo removal") and hasClickAction())
+        val entry = GroupUndoJournal.snapshot().single { it.previousLinks.values.any { link -> link?.groupId == groupId } }
+        undoIds += entry.id
+        assertEquals(originalLinks - edition, persistedLinks())
+        compose.onNode(editionRow).assertDoesNotExist()
+
+        compose.onNodeWithText("Undo removal").performClick()
+        waitFor(hasText("Grouping restored"))
+        waitFor(editionRow)
+        compose.onNodeWithText("Manage group").assertIsDisplayed()
+        compose.onNode(editionRow).assertIsDisplayed()
+        compose.onNodeWithText("Undo removal").assertDoesNotExist()
+        assertEquals(originalLinks, persistedLinks())
+    }
+
+    @Test
+    @OptIn(coil3.annotation.DelicateCoilApi::class)
+    fun allFourPickersHideArtworkWhileMaskedAndLoadTheCorrectCoverWhenUnmasked() {
+        val candidate = Manga.create().copy(
+            id = 101L,
+            source = 17L,
+            url = "/ungrouped",
+            ogTitle = "Ungrouped edition",
+            favorite = true,
+            ogThumbnailUrl = "/candidate-branded-cover.png",
+        )
+        val destination = Manga.create().copy(
+            id = 102L,
+            source = otherGroup.source,
+            url = otherGroup.url,
+            ogTitle = otherGroup.title,
+            ogThumbnailUrl = "/destination-branded-cover.png",
+        )
+        val rows = listOf(candidate, destination).associateBy { it.id }
+        for (manga in rows.values) {
+            driver.execute(
+                null,
+                """
+                INSERT INTO mangas(_id, source, url, title, favorite, thumbnail_url, status, initialized, viewer,
+                                  chapter_flags, cover_last_modified, date_added)
+                VALUES (?, ?, ?, ?, ?, ?, 0, 1, 0, 0, 0, 0)
+                """.trimIndent(),
+                6,
+            ) {
+                bindLong(0, manga.id)
+                bindLong(1, manga.source)
+                bindString(2, manga.url)
+                bindString(3, manga.ogTitle)
+                bindLong(4, if (manga.favorite) 1L else 0L)
+                bindString(5, manga.ogThumbnailUrl)
+            }
+        }
+        coEvery { mangaRepository.getMangaByIds(any()) } answers {
+            firstArg<Collection<Long>>().map(rows::getValue)
+        }
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val previousLoader = SingletonImageLoader.get(context)
+        val starts = CopyOnWriteArrayList<MangaCover>()
+        val successes = CopyOnWriteArrayList<MangaCover>()
+        val loader = ImageLoader.Builder(context)
+            .components {
+                add(object : Fetcher.Factory<MangaCover> {
+                    override fun create(data: MangaCover, options: Options, imageLoader: ImageLoader) = Fetcher {
+                        ImageFetchResult(Bitmap.createBitmap(16, 24, Bitmap.Config.ARGB_8888).asImage(), false, DataSource.MEMORY)
+                    }
+                })
+            }
+            .eventListener(object : EventListener() {
+                override fun onStart(request: ImageRequest) {
+                    starts += request.data as MangaCover
+                }
+                override fun onSuccess(request: ImageRequest, result: SuccessResult) {
+                    successes += request.data as MangaCover
+                }
+            })
+            .build()
+        val neutral = hasTestTag("manage-group-neutral-cover")
+        fun checkPicker(manga: Manga) {
+            compose.waitUntil(5_000) { compose.onAllNodes(neutral, useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
+            val placeholder = compose.onNode(neutral, useUnmergedTree = true)
+            // The tagged Book uses a 2:3 aspect ratio within the picker's 32 x 46 dp slot.
+            placeholder.assertIsDisplayed().assertWidthIsEqualTo(32.dp).assertHeightIsEqualTo(48.dp)
+            val maskedRow = hasClickAction() and hasText(manga.title, substring = true) and
+                hasText(EvaluationModeFormatter.sourceLabel(manga.source), substring = true)
+            compose.onNode(maskedRow).assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(56.dp)
+            assertEquals(emptyList<MangaCover>(), starts.toList())
+            val cover = manga.asMangaCover()
+            compose.runOnIdle { preferences.evaluationMode().set(false) }
+            compose.waitUntil(5_000) { cover in successes }
+            placeholder.assertDoesNotExist()
+            assertEquals(setOf(cover), starts.toSet())
+            compose.runOnIdle { preferences.evaluationMode().set(true) }
+            compose.waitUntil(5_000) { compose.onAllNodes(neutral, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            placeholder.assertIsDisplayed()
+            compose.onNodeWithText("Cancel").performClick()
+            compose.waitForIdle()
+            starts.clear()
+            successes.clear()
+        }
+        SingletonImageLoader.setUnsafe(loader)
+        try {
+            preferences.evaluationMode().set(true)
+            mount()
+            waitFor(hasText("Create group") and hasClickAction())
+            compose.onNodeWithText("Create group").performClick()
+            checkPicker(candidate)
+            compose.onNode(hasText(primary.title) and hasClickAction()).performClick()
+            waitFor(hasText("Add version") and hasClickAction())
+            compose.onNodeWithText("Add version").performClick()
+            checkPicker(candidate)
+            compose.onNode(editionRow).performClick()
+            compose.onNodeWithText("Move to another group").performClick()
+            checkPicker(destination)
+            compose.onNodeWithContentDescription("Group actions").performClick()
+            compose.onNodeWithText("Merge into group").performClick()
+            checkPicker(destination)
+        } finally {
+            SingletonImageLoader.setUnsafe(previousLoader)
+            loader.shutdown()
+        }
+    }
+
+    @Test
+    fun maskedSameTitleMembersAndGroupsRemainDistinctThroughMoveAndMergeReview() {
+        preferences.evaluationMode().set(true)
+        val sharedSource = mockk<Source>()
+        every { sharedSource.id } returns primary.source
+        every { sharedSource.name } returns "Shared source"
+        every { sources.get(primary.source) } returns sharedSource
+
+        val secondVersion = primary.copy(url = primary.url + "/alternate")
+        val otherPrimary = primary.copy(groupId = otherGroup.groupId, url = primary.url + "/other")
+        // These two destinations have identical titles, primary sources and member titles.
+        val firstNeutral = primary.copy(groupId = "neutral-a-$groupId", url = primary.url + "/neutral-a")
+        val secondNeutral = primary.copy(groupId = "neutral-b-$groupId", url = primary.url + "/neutral-b")
+        val expectedLinks = originalLinks + listOf(secondVersion, otherPrimary, firstNeutral, secondNeutral)
+        val expectedPrimaries = listOf(primary, otherPrimary, firstNeutral, secondNeutral).map {
+            CrossSourceGroupPrimary(it.groupId, it.source, it.url, updatedAt = 1L)
+        }.toSet()
+        runBlocking {
+            repo.upsertCrossSourceMangaLinks(expectedLinks.toList())
+            expectedPrimaries.forEach { repo.upsertCrossSourceGroupPrimary(it) }
+        }
+
+        val title = primary.title
+        val masked = EvaluationModeFormatter.sourceLabel(primary.source)
+        val primaryCue = "$masked · Version 1"
+        val secondEdition = "$title · $masked · Version 2"
+        val from = "$title · Includes ${edition.title}"
+        val destination = "$title · Includes ${otherGroup.title}"
+        // The full catalogue sorts the UUID first, then neutral-a, neutral-b, and other.
+        val neutralA = "$title · Group 2"
+        val neutralB = "$title · Group 3"
+
+        fun assertUnchanged() {
+            assertEquals(expectedLinks, persistedLinks())
+            assertEquals(expectedPrimaries, runBlocking { repo.getAllCrossSourceGroupPrimaries().toSet() })
+        }
+
+        mount(focusedGroupId = groupId)
+        compose.onNodeWithText("Open focused group").performClick()
+        waitFor(hasText("$masked · Version 2", substring = true) and hasClickAction())
+        compose.onNodeWithText(from).assertIsDisplayed()
+        compose.onNode(hasText(primaryCue, substring = true) and hasClickAction()).assertIsDisplayed()
+        compose.onNodeWithText("Shared source", substring = true).assertDoesNotExist()
+        compose.onNode(hasText("$masked · Version 2", substring = true) and hasClickAction()).performClick()
+        compose.onNodeWithText("Move to another group").performClick()
+        compose.onNodeWithText("Choose a group for $secondEdition.").assertIsDisplayed()
+        val maskedPrimary = hasText("$masked (primary)", substring = true)
+        compose.onNode(hasText(destination) and maskedPrimary and hasClickAction()).assertIsDisplayed()
+        compose.onNode(hasText(neutralA) and maskedPrimary and hasClickAction()).assertIsDisplayed()
+        compose.onNode(hasText(neutralB) and maskedPrimary and hasClickAction()).performClick()
+
+        waitFor(hasText("Move version") and hasClickAction())
+        compose.onNodeWithText("Move version?").assertIsDisplayed()
+        val fromReference = "$from · $primaryCue (primary)"
+        compose.onNodeWithText(
+            listOf(
+                "Version: $secondEdition",
+                "From group: $fromReference",
+                "To group: $neutralB · $masked (primary)",
+            ).joinToString("\n"),
+        ).assertIsDisplayed()
+        compose.runOnIdle {
+            val window = WindowInspector.getGlobalWindowViews().last { it.isShown && it.width > 0 && it.height > 0 }
+            val bitmap = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
+            window.draw(Canvas(bitmap))
+            val directory = File("build/reports/roborazzi").apply { mkdirs() }
+            File(directory, "manage-group-move-review.png").outputStream().use { stream ->
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
+            }
+        }
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Move version?").assertDoesNotExist()
+        assertUnchanged()
+
+        compose.onNodeWithContentDescription("Group actions").performClick()
+        compose.onNodeWithText("Merge into group").performClick()
+        compose.onNode(hasText(destination) and maskedPrimary and hasClickAction()).performClick()
+        waitFor(hasText("Merge groups") and hasClickAction())
+        compose.onNodeWithText("Merge groups?").assertIsDisplayed()
+        compose.onNodeWithText("From: $fromReference").assertIsDisplayed()
+        compose.onNodeWithText("Group that stays: $destination · $masked (primary)").assertIsDisplayed()
+        compose.onNodeWithText("The resulting group will have 5 versions.").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Merge groups?").assertDoesNotExist()
+        assertUnchanged()
+    }
+
+    @Test
+    fun moveRefusesAPrimaryChangedAfterReview() {
+        val alternate = link(4L, otherGroup.groupId, "Alternate primary")
+        val original = CrossSourceGroupPrimary(otherGroup.groupId, otherGroup.source, otherGroup.url, 1L)
+        val changed = original.copy(source = alternate.source, url = alternate.url)
+        runBlocking {
+            repo.upsertCrossSourceMangaLinks(listOf(alternate))
+            repo.upsertCrossSourceGroupPrimary(original)
+        }
+
+        mount(focusedGroupId = groupId)
+        compose.onNodeWithText("Open focused group").performClick()
+        waitFor(editionRow)
+        compose.onNode(editionRow).performClick()
+        compose.onNodeWithText("Move to another group").performClick()
+        val pickerRow = hasText(otherGroup.title) and hasClickAction()
+        waitFor(pickerRow)
+        runBlocking { repo.upsertCrossSourceGroupPrimary(changed) }
+        compose.onNode(pickerRow).performClick()
+        waitFor(hasText("To group: ${alternate.title}", substring = true))
+        compose.onNodeWithText("Move version?").assertIsDisplayed()
+        assertEquals(originalLinks + alternate, persistedLinks())
+        assertEquals(listOf(changed), runBlocking { repo.getAllCrossSourceGroupPrimaries() })
+        runBlocking { repo.upsertCrossSourceGroupPrimary(original) }
+        compose.onNodeWithText("Move version").performClick()
+
+        waitFor(hasText("The change could not be saved."))
+        assertEquals(originalLinks + alternate, persistedLinks())
+        assertEquals(listOf(original), runBlocking { repo.getAllCrossSourceGroupPrimaries() })
+        io.mockk.coVerify(exactly = 0) { tracker.separateSources(any(), any()) }
+        compose.onNodeWithText("Undo move").assertDoesNotExist()
+    }
+
+    @Test
+    fun mergeRefusesASameCountReplacementAfterReviewAndAcceptsAFreshReview() {
+        val before = link(4L, otherGroup.groupId, "Other edition")
+        val after = before.copy(url = before.url + "/replacement")
+        val keptPrimary = CrossSourceGroupPrimary(otherGroup.groupId, otherGroup.source, otherGroup.url, 1L)
+        runBlocking {
+            repo.upsertCrossSourceMangaLinks(listOf(before))
+            repo.upsertCrossSourceGroupPrimary(keptPrimary)
+        }
+
+        mount(focusedGroupId = groupId)
+        compose.onNodeWithText("Open focused group").performClick()
+        fun reviewMerge() {
+            waitFor(editionRow)
+            compose.onNodeWithContentDescription("Group actions").performClick()
+            compose.onNodeWithText("Merge into group").performClick()
+            chooseDestination(otherGroup.title)
+            waitFor(hasText("The resulting group will have 4 versions."))
+        }
+
+        reviewMerge()
+        assertEquals(originalLinks + before, persistedLinks())
+        assertEquals(listOf(keptPrimary), runBlocking { repo.getAllCrossSourceGroupPrimaries() })
+        runBlocking {
+            repo.restoreCrossSourceGroupState(listOf(after), listOf(before.source to before.url), emptyList(), emptyList())
+        }
+        compose.onNodeWithText("Merge groups").performClick()
+        waitFor(hasText("The change could not be saved."))
+        assertEquals(originalLinks + after, persistedLinks())
+        assertEquals(listOf(keptPrimary), runBlocking { repo.getAllCrossSourceGroupPrimaries() })
+        compose.onNodeWithText("Undo merge").assertDoesNotExist()
+
+        reviewMerge()
+        compose.onNodeWithText("Merge groups").performClick()
+        waitFor(hasText("Undo merge") and hasClickAction())
+        assertEquals(
+            (originalLinks + after).map { Triple(otherGroup.groupId, it.source, it.url) }.toSet(),
+            persistedLinks().map { Triple(it.groupId, it.source, it.url) }.toSet(),
+        )
+    }
+
+    private fun chooseDestination(title: String) {
+        val row = hasText(title) and hasClickAction()
+        waitFor(row)
+        compose.onNode(row).performClick()
+    }
+
+    @Test
+    fun uniqueGroupNamesKeepTheirMaskedPrimaryInTheMergeReview() {
+        preferences.evaluationMode().set(true)
+        val fromPrimary = EvaluationModeFormatter.sourceLabel(primary.source)
+        val keptPrimary = EvaluationModeFormatter.sourceLabel(otherGroup.source)
+        mount(focusedGroupId = groupId)
+        compose.onNodeWithText("Open focused group").performClick()
+        waitFor(editionRow)
+        compose.onNodeWithContentDescription("Group actions").performClick()
+        compose.onNodeWithText("Merge into group").performClick()
+        compose.onNode(
+            hasText(otherGroup.title) and hasText("$keptPrimary (primary)", substring = true) and hasClickAction(),
+        ).performClick()
+        waitFor(hasText("Merge groups") and hasClickAction())
+        compose.onNodeWithText("Merge groups?").assertIsDisplayed()
+        compose.onNodeWithText("From: ${primary.title} · $fromPrimary (primary)").assertIsDisplayed()
+        compose.onNodeWithText("Group that stays: ${otherGroup.title} · $keptPrimary (primary)").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Merge groups?").assertDoesNotExist()
+        assertEquals(originalLinks, persistedLinks())
+    }
+
+    private fun mount(focusedGroupId: String? = null) {
+        val screen = LinkGroupManagementScreen(focusedGroupId)
+        val tag = "link_group_management_" + focusedGroupId.orEmpty()
+        compose.setContent {
+            remember(screen, tag) {
+                ScreenModelStore.getOrPut(holderKey = screen.key, tag = tag) { model(focusedGroupId) }
+            }
+            Navigator(if (focusedGroupId == null) screen else FocusedGroupCaller(screen))
+        }
+    }
+
+    private fun model(focusedGroupId: String?): LinkGroupManagementScreenModel {
+        val primaries = GetCrossSourceGroupPrimary(repo)
+        val restore = RestoreCrossSourceGroupState(repo)
+        val join = mockk<ConfirmedGroupJoinSynchronizer>()
+        coEvery { join.join(any(), any(), any()) } returns ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+        coEvery { join.resumeUndo(any(), any(), any(), any()) } returns ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+        return LinkGroupManagementScreenModel(
+            focusedGroupId = focusedGroupId,
+            catalogueMode = true,
+            getCrossSourceMangaLinks = links,
+            mangaRepository = mangaRepository,
+            sourceManager = sources,
+            getCrossSourceGroupPrimary = primaries,
+            restoreCrossSourceGroupState = restore,
+            groupUndoService = GroupUndoService(links, primaries, restore, inTransaction = { it() }),
+            joinSynchronizer = lazy { join },
+            groupConfirmations = lazy { mockk<GroupJoinConfirmations>(relaxed = true) },
+            sourcePreferences = lazy { preferences },
+            trackingLifecycle = lazy { GroupTrackingLifecycle(links, primaries, lazy { join }, lazy { tracker }) },
+        )
+    }
+
+    private fun link(source: Long, id: String, title: String) =
+        CrossSourceMangaLink(source, "/$groupId/$source", id, title, 1L, 1L)
+
+    private fun persistedLinks(): Set<CrossSourceMangaLink> = runBlocking { links.awaitAll().toSet() }
+
+    private fun waitFor(matcher: SemanticsMatcher) {
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private class FocusedGroupCaller(private val destination: LinkGroupManagementScreen) : Screen {
+        @Composable
+        override fun Content() {
+            val navigator = LocalNavigator.currentOrThrow
+            TextButton(onClick = { navigator.push(destination) }) { Text("Open focused group") }
+        }
+    }
+}

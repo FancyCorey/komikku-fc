@@ -607,6 +607,7 @@ class TrackLocallyGroupsTest {
         val choice = GroupChoice("g1", "Hero", listOf("Hero"), 1, null, null, false)
         val start = mockk<StartLocalTracking>()
         val model: TrackInfoDialogHomeScreen.Model
+        val preferences = SourcePreferences(FakePreferenceStore())
 
         init {
             val getManga = mockk<GetManga>()
@@ -615,7 +616,6 @@ class TrackLocallyGroupsTest {
             every { getTracks.subscribe(manga.id) } returns emptyFlow()
             val refreshTracks = mockk<RefreshTracks>()
             coEvery { refreshTracks.await(manga.id) } returns emptyList()
-            val preferences = SourcePreferences(FakePreferenceStore())
             preferences.automaticLocalTrackingStatusInferenceEnabled().set(false)
             preferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().set(false)
             coEvery { join.tracker.getWorkIdBySourceUrl(manga.source, manga.url) } returns null
@@ -676,8 +676,16 @@ class TrackLocallyGroupsTest {
             assertTrue(single.model.state.value.showLocalStatusDialog)
             coVerify(exactly = 0) { single.start.start(any(), any()) }
 
+            single.model.dismissLocalStatusDialog()
+            runCurrent()
+            assertTrue(single.preferences.automaticExactNameGroupJoinExclusions().get().isEmpty())
+            coVerify(exactly = 0) { single.start.start(any(), any()) }
+
+            single.model.trackOnItsOwn()
+            runCurrent()
             single.model.setLocalTrackingStatus(status)
             runCurrent()
+            assertEquals(1, single.preferences.automaticExactNameGroupJoinExclusions().get().size)
             coVerify(exactly = 1) { single.start.start(manga, status) }
             coVerify(exactly = 0) { f.restore.await(any(), any(), any(), any()) }
         } finally {

@@ -59,6 +59,17 @@ data class LinkGroup(
             .firstOrNull { it.isNotBlank() } ?: groupId
 }
 
+internal fun orderedLinkGroup(
+    id: String,
+    links: List<CrossSourceMangaLink>,
+    members: List<LinkGroupMember>,
+    stored: CrossSourceGroupPrimary?,
+): LinkGroup {
+    val primary = stored?.let { row -> members.find { it.link.source == row.source && it.link.url == row.url } } ?: members.firstOrNull()
+    val ordered = members.sortedWith(compareBy({ it != primary }, { it.sourceName.lowercase(Locale.ROOT) }, { it.link.url }))
+    return LinkGroup(id, links, ordered, primary, stored)
+}
+
 data class LinkGroupMutationResult(
     val succeeded: Boolean,
     val undoEntryId: String? = null,
@@ -70,6 +81,20 @@ data class LinkGroupMutationResult(
     val stale: Boolean = false,
     internal val memberSetup: GroupJoinResult.Saved? = null,
 )
+
+internal data class ReviewedDestination(
+    val name: CatalogueName,
+    val members: Set<CrossSourceRecordKey>,
+) {
+    val groupId: String get() = name.groupId
+
+    fun matches(links: List<CrossSourceMangaLink>, stored: CrossSourceGroupPrimary?): Boolean {
+        val keys = links.map { CrossSourceRecordKey(it.source, it.url) }
+        val storedKey = stored?.let { CrossSourceRecordKey(it.source, it.url) }
+        val effectivePrimary = storedKey?.takeIf { it in keys } ?: keys.firstOrNull()
+        return keys.toSet() == members && effectivePrimary == name.primary.key
+    }
+}
 
 private data class ManualGroupPlacement(val current: LinkGroup?, val destination: LinkGroup) {
     fun matches(links: List<CrossSourceMangaLink>, primaries: List<CrossSourceGroupPrimary>): Boolean =
@@ -106,11 +131,21 @@ class LinkGroupManagementScreenModel(
     private val trackingLifecycle: Lazy<exh.recs.matching.GroupTrackingLifecycle> = lazy {
         exh.recs.matching.GroupTrackingLifecycle(getCrossSourceMangaLinks, getCrossSourceGroupPrimary, joinSynchronizer)
     },
+    private val catalogueMode: Boolean = false,
 ) : StateScreenModel<LinkGroupManagementScreenModel.State>(State.Loading) {
+    private val reader by lazy { ManageGroupCatalogue(mangaRepository, sourceManager) }
+
     // KMK <--
 
     private val mutablePendingEdits = MutableStateFlow(0)
     val pendingEdits = mutablePendingEdits.asStateFlow()
+
+    private var catalogueShown = false
+
+    internal fun onCatalogueShown() {
+        if (catalogueShown) reload()
+        catalogueShown = true
+    }
 
     init {
         screenModelScope.launch { load() }
@@ -118,6 +153,10 @@ class LinkGroupManagementScreenModel(
 
     private suspend fun load() {
         try {
+            if (catalogueMode) {
+                mutableState.value = State.Success(emptyList(), emptyList(), emptyList(), reader.directory(focusedGroupId))
+                return
+            }
             val links = getCrossSourceMangaLinks.awaitAll()
             val primaries = getCrossSourceGroupPrimary.awaitAll().associateBy { it.groupId }
             val members = links.map { link ->
@@ -136,15 +175,7 @@ class LinkGroupManagementScreenModel(
                 .groupBy { it.groupId }
                 .map { (groupId, groupLinks) ->
                     val groupMembers = membersByGroup[groupId].orEmpty()
-                    val primaryRow = primaries[groupId]
-                    val primaryMember = primaryRow?.let { row ->
-                        groupMembers.firstOrNull { it.link.source == row.source && it.link.url == row.url }
-                    } ?: groupMembers.firstOrNull()
-                    // KMK v0.8.25: the primary version first, then the others by source name, so the order never jumps around
-                    val ordered = groupMembers.sortedWith(
-                        compareBy<LinkGroupMember>({ it != primaryMember }, { it.sourceName.lowercase(Locale.ROOT) }, { it.link.url }),
-                    )
-                    LinkGroup(groupId, groupLinks, ordered, primaryMember, primaryRow)
+                    orderedLinkGroup(groupId, groupLinks, groupMembers, primaries[groupId])
                 }
                 .sortedBy { it.primaryTitle.lowercase(Locale.ROOT) }
             val favorites = mangaRepository.getFavorites()
@@ -160,6 +191,23 @@ class LinkGroupManagementScreenModel(
         } catch (e: Exception) {
             mutableState.value = State.Error(e)
         }
+    }
+
+    internal suspend fun detail(id: String) = reader.detail(id, getCrossSourceMangaLinks, getCrossSourceGroupPrimary)
+    internal suspend fun reviewDestination(directory: CatalogueDirectory, id: String) =
+        reader.reviewDestination(directory.inputs, id, getCrossSourceMangaLinks)
+
+    internal suspend fun candidates() = reader.candidates()
+    internal suspend fun window(directory: CatalogueDirectory, term: String = "", after: CatalogueName? = null, only: String? = null, exclude: String? = null) =
+        reader.window(directory.inputs, term, after, only, exclude)
+
+    internal suspend fun standalone() = reader.standalone()
+    internal suspend fun groupedIds(ids: List<Long>) = reader.groupedIds(ids)
+
+    internal suspend fun conflictGroups(conflicts: List<LinkGroupConflict>): List<LinkGroup> {
+        val keys = conflicts.flatMap { listOf(it.pair.left, it.pair.right) }.distinct()
+        val owners = keys.mapNotNull { getCrossSourceMangaLinks.awaitBySourceUrl(it.source, it.url)?.groupId }.distinct()
+        return owners.mapNotNull { detail(it) }
     }
 
     fun reload() {
@@ -185,7 +233,7 @@ class LinkGroupManagementScreenModel(
         if (current == null) {
             addMangaToGroup(destination.groupId, listOf(manga), placement, onResult)
         } else {
-            moveMember(manga.source, manga.url, destination.groupId, placement, onResult)
+            moveMember(manga.source, manga.url, destination.groupId, placement, onResult = onResult)
         }
     }
 
@@ -262,11 +310,15 @@ class LinkGroupManagementScreenModel(
     fun moveMember(source: Long, url: String, destinationGroupId: String, onResult: (LinkGroupMutationResult) -> Unit = {}) =
         moveMember(source, url, destinationGroupId, manual = null, onResult = onResult)
 
+    internal fun moveMember(source: Long, url: String, destination: ReviewedDestination, onResult: (LinkGroupMutationResult) -> Unit) =
+        moveMember(source, url, destination.groupId, manual = null, reviewed = destination, onResult = onResult)
+
     private fun moveMember(
         source: Long,
         url: String,
         destinationGroupId: String,
         manual: ManualGroupPlacement?,
+        reviewed: ReviewedDestination? = null,
         onResult: (LinkGroupMutationResult) -> Unit,
     ) {
         mutate(onResult) {
@@ -275,7 +327,9 @@ class LinkGroupManagementScreenModel(
             if (member.groupId == destinationGroupId || links.none { it.groupId == destinationGroupId }) return@mutate staleChoice()
             val primaries = getCrossSourceGroupPrimary.awaitAll()
             if (manual?.matches(links, primaries) == false) return@mutate staleChoice()
-            conflicts(listOf(member.key()), links.filter { it.groupId == destinationGroupId }.map { it.key() }, links)
+            val destinationMembers = links.filter { it.groupId == destinationGroupId }
+            if (reviewed?.matches(destinationMembers, primaries.singleOrNull { it.groupId == destinationGroupId }) == false) return@mutate staleChoice()
+            conflicts(listOf(member.key()), destinationMembers.map { it.key() }, links)
                 .takeIf { it.isNotEmpty() }?.let { return@mutate LinkGroupMutationResult(false, groupId = destinationGroupId, conflicts = it) }
             val primaryBefore = primaries.associateBy { it.groupId }
             val oldGroupRemaining = links.filter { it.groupId == member.groupId && (it.source != source || it.url != url) }
@@ -306,6 +360,7 @@ class LinkGroupManagementScreenModel(
                 primariesBefore = primaries,
                 formerPeersByMember = mapOf(member.key() to oldGroupRemaining.map { it.key() }),
                 guardedGroups = setOf(member.groupId, destinationGroupId),
+                reviewed = reviewed,
             ) ?: return@mutate staleChoice()
             if (manual != null) entry.joinedMember(moved, links) else entry.joined(destinationGroupId, listOf(source to url))
         }
@@ -357,13 +412,27 @@ class LinkGroupManagementScreenModel(
     fun mergeGroups(sourceGroupId: String, destinationGroupId: String, onResult: (LinkGroupMutationResult) -> Unit = {}) =
         mergeGroups(listOf(sourceGroupId), destinationGroupId, onResult)
 
-    fun mergeGroups(sourceGroupIds: List<String>, destinationGroupId: String, onResult: (LinkGroupMutationResult) -> Unit) {
+    fun mergeGroups(sourceGroupIds: List<String>, destinationGroupId: String, onResult: (LinkGroupMutationResult) -> Unit) =
+        mergeGroups(sourceGroupIds, destinationGroupId, reviewed = null, onResult = onResult)
+
+    internal fun mergeGroups(sourceGroupId: String, destination: ReviewedDestination, onResult: (LinkGroupMutationResult) -> Unit) =
+        mergeGroups(listOf(sourceGroupId), destination.groupId, reviewed = destination, onResult = onResult)
+
+    private fun mergeGroups(
+        sourceGroupIds: List<String>,
+        destinationGroupId: String,
+        reviewed: ReviewedDestination?,
+        onResult: (LinkGroupMutationResult) -> Unit,
+    ) {
         mutate(onResult) {
             val links = getCrossSourceMangaLinks.awaitAll()
             val sources = sourceGroupIds.toSet()
             if (sources.isEmpty() || destinationGroupId in sources) return@mutate failed()
             val sourceMembers = links.filter { it.groupId in sources }
             val destinationMembers = links.filter { it.groupId == destinationGroupId }
+            if (reviewed != null && !reviewed.matches(destinationMembers, getCrossSourceGroupPrimary.awaitByGroupId(destinationGroupId))) {
+                return@mutate staleChoice()
+            }
             if (sourceMembers.map { it.groupId }.toSet() != sources || destinationMembers.isEmpty()) return@mutate failed()
             val rejected = conflicts(sourceMembers.map { it.key() }, destinationMembers.map { it.key() }, links)
             if (rejected.isNotEmpty()) return@mutate LinkGroupMutationResult(false, groupId = destinationGroupId, conflicts = rejected)
@@ -377,7 +446,7 @@ class LinkGroupManagementScreenModel(
             } else {
                 emptyList()
             }
-            commit(
+            val entry = commit(
                 actionType = GroupJournalActionType.MERGE,
                 linkUpserts = sourceMembers.map { it.copy(groupId = destinationGroupId, updatedAt = System.currentTimeMillis()) },
                 linkDeletes = emptyList(),
@@ -385,7 +454,11 @@ class LinkGroupManagementScreenModel(
                 primaryDeletes = sourcePrimaries.map { it.groupId },
                 linksBefore = links,
                 primariesBefore = primaries,
-            ).joined(destinationGroupId, sourceMembers.map { link -> link.source to link.url })
+                guardedGroups = if (reviewed == null) emptySet() else sources + destinationGroupId,
+                reviewed = reviewed,
+            )
+            if (entry == null && reviewed != null) return@mutate staleChoice()
+            entry.joined(destinationGroupId, sourceMembers.map { link -> link.source to link.url })
         }
     }
 
@@ -632,6 +705,7 @@ class LinkGroupManagementScreenModel(
         primariesBefore: List<CrossSourceGroupPrimary>,
         formerPeersByMember: Map<CrossSourceRecordKey, List<CrossSourceRecordKey>> = emptyMap(),
         guardedGroups: Set<String> = emptySet(),
+        reviewed: ReviewedDestination? = null,
     ): GroupJournalEntry? {
         val touchedKeys = (
             linkUpserts.map { RatedLinkKey(it.source, it.url) } +
@@ -661,8 +735,10 @@ class LinkGroupManagementScreenModel(
         val committed = exh.recs.matching.GroupTrackingMembershipCoordinator.withMembershipLock {
             // Check the complete affected groups and primaries before separating a member or writing.
             for (groupId in guardedGroups) {
-                if (getCrossSourceMangaLinks.awaitByGroupId(groupId).toSet() != linksBefore.filter { it.groupId == groupId }.toSet() ||
-                    getCrossSourceGroupPrimary.awaitByGroupId(groupId) != priorPrimaries[groupId]
+                val members = getCrossSourceMangaLinks.awaitByGroupId(groupId)
+                val primary = getCrossSourceGroupPrimary.awaitByGroupId(groupId)
+                if (members.toSet() != linksBefore.filter { it.groupId == groupId }.toSet() || primary != priorPrimaries[groupId] ||
+                    (reviewed != null && groupId == reviewed.groupId && !reviewed.matches(members, primary))
                 ) {
                     return@withMembershipLock false
                 }
@@ -698,6 +774,7 @@ class LinkGroupManagementScreenModel(
             val groups: List<LinkGroup>,
             val allGroups: List<LinkGroup>,
             val addCandidates: List<LinkGroupCandidate>,
+            val catalogue: CatalogueDirectory? = null,
         ) : State
     }
 }

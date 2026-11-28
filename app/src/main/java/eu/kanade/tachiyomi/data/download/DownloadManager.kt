@@ -145,8 +145,12 @@ class DownloadManager(
         enqueueChapters(manga, chapters, autoStart)
     }
 
-    internal fun enqueueChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean = true): DownloadEnqueueResult =
-        downloader.queueChapters(manga, chapters, autoStart)
+    internal fun enqueueChapters(
+        manga: Manga,
+        chapters: List<Chapter>,
+        autoStart: Boolean = true,
+        onSettled: ((List<Long>) -> Unit)? = null,
+    ): DownloadEnqueueResult = downloader.queueChapters(manga, chapters, autoStart, onSettled)
 
     /**
      * Tells the downloader to enqueue the given list of downloads at the start of the queue.

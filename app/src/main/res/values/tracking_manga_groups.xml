@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tracking_manga_groups_details">Manga details</string>
+    <string name="tracking_manga_groups_heading">Manga group</string>
+    <string name="tracking_manga_groups_view">View group</string>
+    <string name="tracking_manga_groups_back">Back</string>
+    <string name="tracking_manga_groups_add_existing">Add to existing group</string>
+    <string name="tracking_manga_groups_confirm_add">Add version?</string>
+    <string name="tracking_manga_groups_add_version">Add version</string>
+    <string name="tracking_manga_groups_confirm_create">Create group?</string>
+    <string name="tracking_manga_groups_add_description">Add %1$s to %2$s.</string>
+    <string name="tracking_manga_groups_create_description">Group %1$s with %2$s? %1$s will be primary.</string>
+    <string name="tracking_manga_groups_choose_edition">Choose another version to group with %1$s.</string>
+    <string name="tracking_manga_groups_share">Rating and progress follow your sharing settings.</string>
+    <string name="tracking_manga_groups_tracked">Tracked manga</string>
+    <string name="tracking_manga_groups_no_choices">No eligible versions or groups are available.</string>
+    <string name="tracking_manga_groups_no_matches">No matches</string>
+    <string name="tracking_manga_groups_unavailable">This manga is unavailable for grouping.</string>
+    <string name="tracking_manga_groups_loading">Loading tracked manga…</string>
+    <string name="tracking_manga_groups_read_failed">Could not load tracked manga.</string>
+</resources>

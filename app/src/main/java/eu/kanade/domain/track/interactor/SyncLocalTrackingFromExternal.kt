@@ -59,13 +59,26 @@ class SyncLocalTrackingFromExternal(
         track: Track,
         expectedWorkId: String,
         isCurrentLocked: suspend () -> Boolean,
+    ): Boolean = importForBatch(track, expectedWorkId, null, isCurrentLocked)
+
+    /** Import only. A recoverable start checkpoints each cached tracker before replaying progress once. */
+    internal suspend fun importForBatch(
+        track: Track,
+        expectedWorkId: String,
+        tracker: Tracker?,
+        isCurrentLocked: suspend () -> Boolean,
     ): Boolean = GroupTrackingMembershipCoordinator.withMembershipLock {
         if (!isCurrentLocked()) return@withMembershipLock false
         if (!trackPreferences.autoSyncLocalTrackingFromTrackers().get()) return@withMembershipLock true
         val manga = mangaRepository.getMangaById(track.mangaId)
         val currentWorkId = localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url)
         if (currentWorkId != expectedWorkId) return@withMembershipLock false
-        saveCachedProgress(manga, expectedWorkId, track, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        if (tracker != null) {
+            val work = localTrackerRepository.getWork(expectedWorkId) ?: return@withMembershipLock false
+            synchronizeStatus(work, track, tracker, now)
+        }
+        saveCachedProgress(manga, expectedWorkId, track, now)
         true
     }
 
@@ -189,6 +202,15 @@ class SyncLocalTrackingFromExternal(
     suspend fun synchronizeFor(manga: Manga) {
         if (!trackPreferences.autoSyncLocalTrackingFromTrackers().get()) return
         recordLocalTrackedChapterProgress?.synchronizeFor(manga)
+    }
+
+    internal suspend fun synchronizeForCapturedVersions(manga: List<Manga>, current: suspend () -> Boolean): Boolean {
+        if (!trackPreferences.autoSyncLocalTrackingFromTrackers().get()) return true
+        return recordLocalTrackedChapterProgress?.synchronizeForCurrentMembership(
+            manga,
+            restrictToProvidedManga = true,
+            isCurrentLocked = current,
+        ) ?: true
     }
 
     suspend fun synchronizeForMangaId(mangaId: Long) {

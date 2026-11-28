@@ -32,8 +32,15 @@ class EvaluationModeFormatterWiringTest {
     @Test
     fun `linked version management renders opaque source ids when name hiding is enabled`() {
         val group = File("src/main/java/exh/recs/links/LinkGroupManagementScreen.kt").readText()
-        assertTrue(group.contains("EvaluationModeFormatter.sourceLabel(candidate.manga.source) else candidate.sourceName"))
-        assertTrue(group.contains("EvaluationModeFormatter.sourceLabel(member.link.source) else member.sourceName"))
+        val dialog = File("src/main/java/exh/recs/links/ManageGroupDialog.kt").readText()
+        val labels = File("src/main/java/exh/recs/links/ManageGroupLabels.kt").readText()
+        assertTrue(dialog.contains("managedEditionLabels("))
+        assertTrue(dialog.contains("Text(labels.getValue(key)"))
+        assertTrue(labels.contains("val masked = rememberEvaluationModeEnabled()"))
+        assertTrue(labels.contains("copy(sourceName = EvaluationModeFormatter.sourceLabel(it.key.source))"))
+        assertTrue(labels.contains("if (masked) EvaluationModeFormatter.sourceLabel(edition.key.source) else edition.sourceName"))
+        assertTrue(group.contains("val labels = managedEditionLabels(editions)"))
+        assertTrue(group.filterNot(Char::isWhitespace).contains("ManageVersionRow(labels.getValue(member.managedEdition().key)"))
         val list = File("src/main/java/exh/recs/links/LinkedVersionListScreen.kt").readText()
         assertTrue(list.contains("val hideSourceNames = exh.util.rememberEvaluationModeEnabled()"))
         assertTrue(list.contains("if (hideSourceNames) {"))

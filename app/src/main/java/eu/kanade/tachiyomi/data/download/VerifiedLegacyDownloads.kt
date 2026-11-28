@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.data.download
 
 import com.hippo.unifile.UniFile
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.serialization.Serializable
@@ -8,6 +10,8 @@ import kotlinx.serialization.json.Json
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.chapter.model.Chapter as DbChapter
 
 /** Durable read-only hints. A hint is usable only with the same physical stamp and ownership claims. */
 internal class VerifiedLegacyDownloads(preferences: PreferenceStore) {
@@ -151,6 +155,52 @@ internal class VerifiedLegacyDownloads(preferences: PreferenceStore) {
         return proof.chapter.name == name && proof.chapter.scanlator == scanlator &&
             (mangaUrl == null || mangaUrl == proof.chapter.mangaUrl) &&
             ownsLocation(key, proof.chapter, proof.location) && stillPresent(key, proof, root)
+    }
+
+    /** Inspect only verified entries for the requested chapters, without pruning or publishing proofs. */
+    suspend fun availableChapterIds(
+        manga: Manga,
+        chapters: List<DbChapter>,
+        ownsLocation: (Key, Chapter, Location) -> Boolean,
+        findFiles: (sourceFolder: String, titleFolder: String, names: Set<String>) -> Map<String, UniFile>,
+    ): Set<Long> {
+        val coroutine = currentCoroutineContext()
+        val candidates = synchronized(this) {
+            chapters.mapNotNull { chapter ->
+                coroutine.ensureActive()
+                val proof = proofs[Key(manga.source, manga.id, chapter.url)] ?: return@mapNotNull null
+                if (proof.chapter.mangaUrl != manga.url || proof.chapter.name != chapter.name ||
+                    proof.chapter.scanlator != chapter.scanlator
+                ) {
+                    return@mapNotNull null
+                }
+                chapter.id to proof
+            }
+        }
+        val byFolder = candidates.groupBy { (_, proof) -> proof.location.sourceFolder to proof.location.titleFolder }
+        return buildSet {
+            for ((folders, entries) in byFolder) {
+                coroutine.ensureActive()
+                val (sourceFolder, titleFolder) = folders
+                val ownership = mutableMapOf<Set<Long>, Boolean>()
+                val eligible = entries.filter { (_, proof) ->
+                    ownership.getOrPut(proof.location.sourceClaimants) {
+                        ownsLocation(proof.key, proof.chapter, proof.location)
+                    }
+                }
+                if (eligible.isEmpty()) continue
+                val files = findFiles(sourceFolder, titleFolder, eligible.mapTo(mutableSetOf()) { it.second.location.fileName })
+                for ((id, proof) in eligible) {
+                    coroutine.ensureActive()
+                    val file = files[proof.location.fileName] ?: continue
+                    if (stamp(file) == proof.stamp && ownsLocation(proof.key, proof.chapter, proof.location) &&
+                        synchronized(this@VerifiedLegacyDownloads) { proofs[proof.key] === proof }
+                    ) {
+                        add(id)
+                    }
+                }
+            }
+        }
     }
 
     fun count(

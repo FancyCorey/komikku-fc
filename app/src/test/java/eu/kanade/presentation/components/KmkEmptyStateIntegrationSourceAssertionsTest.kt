@@ -56,7 +56,7 @@ class KmkEmptyStateIntegrationSourceAssertionsTest {
     @Test
     fun `For You illustrates only an empty profile and settled no matches`() {
         val source = readSource("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt")
-        val content = source.substringAfter("private fun PersonalRecommendationsContent(")
+        val content = source.substringAfter("fun PersonalRecommendationsContent(")
             .substringBefore("private fun ForYouSelectionBottomBar(")
         val markers = listOf(
             "state.loadFailed && state.items.isEmpty() && state.combinedResult == null -> {",

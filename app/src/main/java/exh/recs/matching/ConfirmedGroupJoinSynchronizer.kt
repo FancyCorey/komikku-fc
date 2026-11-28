@@ -72,6 +72,13 @@ class ConfirmedGroupJoinSynchronizer(
             isCurrentLocked = current,
         )
     },
+    private val trackedProgressReplay: suspend (List<Manga>, suspend () -> Boolean) -> Boolean = { manga, current ->
+        Injekt.get<RecordLocalTrackedChapterProgress>().synchronizeForCurrentMembership(
+            manga,
+            restrictToProvidedManga = true,
+            isCurrentLocked = current,
+        )
+    },
 ) {
 
     /**
@@ -183,6 +190,21 @@ class ConfirmedGroupJoinSynchronizer(
     suspend fun onMembersJoined(groupId: String, joined: Collection<Pair<Long, String>>): Boolean =
         join(groupId, joined).sharingComplete
 
+    internal suspend fun resumeTrackedVersions(
+        groupId: String,
+        members: Collection<Pair<Long, String>>,
+        progress: JoinProgress,
+        isCurrentLocked: suspend () -> Boolean,
+    ): JoinOutcome = synchronize(
+        groupId,
+        members,
+        null,
+        confirmGroup = false,
+        progress = progress,
+        trackedVersionsOnly = true,
+        isCurrentLocked = isCurrentLocked,
+    )
+
     /** [actionId] ties the confirmations this writes to one group action, so its Undo can take them back. */
     suspend fun join(groupId: String, joined: Collection<Pair<Long, String>>, actionId: String? = null): JoinOutcome =
         synchronize(groupId, joined, actionId, confirmGroup = true)
@@ -208,6 +230,7 @@ class ConfirmedGroupJoinSynchronizer(
         loadChapters: Boolean = true,
         matcherShare: Boolean = false,
         originOnlySetup: Boolean = false,
+        trackedVersionsOnly: Boolean = false,
         isCurrentLocked: (suspend () -> Boolean)? = null,
     ): JoinOutcome {
         if (joined.isEmpty()) return JoinOutcome(true)
@@ -234,6 +257,10 @@ class ConfirmedGroupJoinSynchronizer(
             if (isCurrentLocked == null) {
                 progressReplay(manga)
             } else {
+                if (trackedVersionsOnly) {
+                    if (!trackedProgressReplay(manga, isCurrentLocked)) throw MembershipChanged()
+                    return
+                }
                 if (matcherShare) {
                     if (!matcherProgressReplay(manga, isCurrentLocked)) throw MembershipChanged()
                     return
@@ -248,8 +275,17 @@ class ConfirmedGroupJoinSynchronizer(
         }
 
         try {
-            val members = checked(locked = true) { getCrossSourceMangaLinks.awaitByGroupId(groupId) }
             val joinedKeys = joined.toSet()
+            val members = checked(locked = true) {
+                val stored = getCrossSourceMangaLinks.awaitByGroupId(groupId)
+                if (trackedVersionsOnly) {
+                    // Tracking resumes an existing confirmed selection. The stored group may include legacy editions.
+                    val byKey = stored.associateBy { it.source to it.url }
+                    joinedKeys.map { byKey[it] ?: throw MembershipChanged() }
+                } else {
+                    stored
+                }
+            }
             if (confirmGroup) {
                 val confirmed = checkpoint(JoinStep.CONFIRM) {
                     checked(locked = true) {
@@ -263,8 +299,9 @@ class ConfirmedGroupJoinSynchronizer(
             } else {
                 val keys = members.map { it.recordKey() }
                 val receivers = joinedKeys.map { CrossSourceRecordKey(it.first, it.second) }
+                // The tracking guard resolves the origin's confirmed component against the complete stored group.
                 if (!keys.containsAll(receivers) || identityController.hasRejectedPair(keys) ||
-                    !identityController.selectionCovers(members, receivers.take(1))
+                    (!trackedVersionsOnly && !identityController.selectionCovers(members, receivers.take(1)))
                 ) {
                     return JoinOutcome(false, membershipChanged = isCurrentLocked != null)
                 }
@@ -274,6 +311,7 @@ class ConfirmedGroupJoinSynchronizer(
                 ?: return JoinOutcome(true)
             val anchor = anchorLink.toManga() ?: return JoinOutcome(false)
             val allManga = members.mapNotNull { it.toManga() }
+            if (trackedVersionsOnly && allManga.size != joinedKeys.size) throw MembershipChanged()
             val sharingMembers = members
 
             if (!originOnlySetup) {
@@ -281,17 +319,18 @@ class ConfirmedGroupJoinSynchronizer(
                     checked {
                         step {
                             val enabled = sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()
-                            if (isCurrentLocked == null) {
+                            val tracked = if (isCurrentLocked == null) {
                                 localTrackingPropagator.propagateIfAnyTracked(allManga, enabled)
                             } else {
                                 localTrackingPropagator.propagateIfAnyTracked(
                                     allManga,
                                     enabled,
-                                    consolidateExistingWorks = !matcherShare,
+                                    consolidateExistingWorks = !matcherShare && !trackedVersionsOnly,
                                 ) {
                                     if (!isCurrentLocked()) throw MembershipChanged()
                                 }
                             }
+                            check(!trackedVersionsOnly || tracked) { "The tracked work could not be shared" }
                         }
                     }
                 } && ok
@@ -310,8 +349,13 @@ class ConfirmedGroupJoinSynchronizer(
                 ok = checkpoint(JoinStep.BINDINGS) {
                     checked(locked = true) {
                         step {
+                            val recipients = if (trackedVersionsOnly) allManga.mapTo(mutableSetOf()) { it.id } else null
                             for (track in getTracks.await(anchor.id)) {
-                                if (isCurrentLocked == null) shareTrackerBinding.await(track) else shareTrackerBinding.shareForGroupSetup(track)
+                                when {
+                                    recipients != null -> shareTrackerBinding.shareForGroupSetup(track, recipients)
+                                    isCurrentLocked != null -> shareTrackerBinding.shareForGroupSetup(track)
+                                    else -> shareTrackerBinding.await(track)
+                                }
                             }
                         }
                     }

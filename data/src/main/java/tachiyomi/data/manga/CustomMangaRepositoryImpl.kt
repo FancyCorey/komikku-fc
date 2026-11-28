@@ -8,11 +8,17 @@ import kotlinx.serialization.json.Json
 import tachiyomi.domain.manga.model.CustomMangaInfo
 import tachiyomi.domain.manga.repository.CustomMangaRepository
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 class CustomMangaRepositoryImpl(context: Context) : CustomMangaRepository {
     private val editJson = File(context.getExternalFilesDir(null), "edits.json")
 
-    private val customMangaMap = fetchCustomData()
+    private val customMangaMap = ConcurrentHashMap(fetchCustomData())
+
+    @Synchronized
+    override fun titleOverrides(): Map<Long, String> = buildMap {
+        customMangaMap.forEach { (id, info) -> info.title?.let { put(id, it) } }
+    }
 
     override fun get(mangaId: Long) = customMangaMap[mangaId]
 
@@ -37,6 +43,7 @@ class CustomMangaRepositoryImpl(context: Context) : CustomMangaRepository {
             .toMutableMap()
     }
 
+    @Synchronized
     override fun set(mangaInfo: CustomMangaInfo) {
         if (
             mangaInfo.title == null &&

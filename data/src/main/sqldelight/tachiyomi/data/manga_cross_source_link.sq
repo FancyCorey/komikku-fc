@@ -26,6 +26,38 @@ getAll:
 SELECT *
 FROM manga_cross_source_link;
 
+catalogueMemberIds:
+SELECT l.source, l.url, MIN(m._id) AS manga_id
+FROM manga_cross_source_link AS l
+LEFT JOIN mangas AS m INDEXED BY mangas_url_index ON m.url = l.url AND m.source = l.source
+WHERE l.group_id = :groupId
+GROUP BY l.source, l.url;
+
+catalogueCandidateIds:
+SELECT m._id FROM mangas AS m
+WHERE m.favorite = 1 AND NOT EXISTS (
+    SELECT 1 FROM manga_cross_source_link AS l WHERE l.source = m.source AND l.url = m.url
+)
+ORDER BY m._id;
+
+catalogueGroupedMangaIds:
+SELECT m._id FROM mangas AS m
+JOIN manga_cross_source_link AS l ON l.url = m.url AND l.source = m.source
+WHERE m._id IN :ids;
+
+catalogueStandalone:
+SELECT m._id, m.source, m.url, m.title, m.favorite, w.status
+FROM local_tracked_work_source AS s
+JOIN local_tracked_work AS w ON w.id = s.work_id
+JOIN mangas AS m ON m._id = (
+    SELECT MIN(v._id) FROM mangas AS v INDEXED BY mangas_url_index
+    WHERE v.url = s.url AND v.source = s.source
+)
+WHERE s.source != :localSource AND NOT EXISTS (
+    SELECT 1 FROM manga_cross_source_link AS l WHERE l.source = s.source AND l.url = s.url
+)
+ORDER BY w.updated_at DESC, w.id, s.updated_at DESC, s.source, s.url;
+
 upsert:
 INSERT INTO manga_cross_source_link(source, url, group_id, title, created_at, updated_at)
 VALUES (:source, :url, :groupId, :title, :createdAt, :updatedAt)
