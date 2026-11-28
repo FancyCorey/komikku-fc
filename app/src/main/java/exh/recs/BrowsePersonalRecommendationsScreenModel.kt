@@ -409,6 +409,7 @@ class BrowsePersonalRecommendationsScreenModel(
     private var searchJob: Job? = null
     private var loadJob: Job? = null
     private val loadLaunchLock = Any()
+    private var disposed = false
     private val naturalObservation = ForYouRefreshTelemetry.naturalSession(
         enabled = ::naturalObservationEnabled,
         maxCacheContexts = MAX_SOURCE_ATTEMPTS,
@@ -426,6 +427,13 @@ class BrowsePersonalRecommendationsScreenModel(
         )
 
     override fun onDispose() {
+        synchronized(loadLaunchLock) {
+            disposed = true
+            loadJob?.cancel()
+            searchJob?.cancel()
+            // The model has no remaining consumers; disposal only clears its last retry indicators.
+            mutableState.value = mutableState.value.settled()
+        }
         naturalObservation.close()
     }
     private val enricher = RecommendationCandidateEnricher(networkToLocalManga, coroutineDispatcher)
@@ -576,20 +584,40 @@ class BrowsePersonalRecommendationsScreenModel(
         requestLoad(forceRefresh = true)
     }
 
-    /**
-     * Re-runs only the source rows currently showing an error. A full refresh remains the fallback
-     * for offline/empty states and the pull-to-refresh gesture, while an inline Retry action must
-     * not discard successful source results or issue duplicate requests for them.
-     */
     fun retryFailedSourcesOrRefresh() {
+        val state = mutableState.value
+        retryFailedSources(state.failedSourceIds(), state.resultGeneration)
+    }
+
+    fun retrySource(sourceId: Long, generation: Long) = retryFailedSources(setOf(sourceId), generation)
+
+    fun retryFailedSources(sourceIds: Set<Long>, generation: Long) {
         synchronized(loadLaunchLock) {
-            val failedSourceIds = retryableRecommendationSourceIds(
-                mutableState.value.items.mapKeys { (source, _) -> source.id },
-            )
-            requestLoad(
-                forceRefresh = true,
-                retrySourceIds = failedSourceIds.takeIf { it.isNotEmpty() },
-            )
+            val state = mutableState.value
+            if (disposed || generation != state.resultGeneration || state.isOffline || state.loadFailed) return
+            val requested = state.failedSourceIds().intersect(sourceIds) - state.activeRetrySourceIds - state.queuedRetrySourceIds
+            if (requested.isEmpty()) return
+            if (state.isLoading) {
+                mutableState.update { it.copy(queuedRetrySourceIds = it.queuedRetrySourceIds + requested) }
+            } else {
+                requestLoad(forceRefresh = true, retrySourceIds = requested)
+            }
+        }
+    }
+
+    private fun State.failedSourceIds() = retryableRecommendationSourceIds(items.mapKeys { (source, _) -> source.id })
+
+    /** Keep active and semaphore-queued sources in their original run until their results are saved. */
+    private fun finishSourceRun(generation: Long) {
+        synchronized(loadLaunchLock) {
+            val state = mutableState.value
+            if (disposed || generation != state.resultGeneration) return
+            val pending = state.queuedRetrySourceIds.intersect(state.failedSourceIds())
+            if (pending.isEmpty()) {
+                mutableState.update { it.settled() }
+            } else {
+                requestLoad(forceRefresh = true, retrySourceIds = pending)
+            }
         }
     }
 
@@ -654,6 +682,7 @@ class BrowsePersonalRecommendationsScreenModel(
     /** Serializes refresh requests so a superseded load cannot cancel a newer search job. */
     private fun requestLoad(forceRefresh: Boolean, retrySourceIds: Set<Long>? = null) {
         synchronized(loadLaunchLock) {
+            if (disposed) return
             val previousGeneration = mutableState.value.resultGeneration
             naturalObservation.supersession(previousGeneration, previousGeneration + 1)
             ForYouRefreshTelemetry.superseded(previousGeneration)
@@ -664,6 +693,9 @@ class BrowsePersonalRecommendationsScreenModel(
             val refreshGeneration = mutableState.updateAndGet {
                 it.withoutLoadingRows().copy(
                     resultGeneration = it.resultGeneration + 1,
+                    queuedRetrySourceIds = emptySet(),
+                    activeRetrySourceIds = retrySourceIds.orEmpty(),
+                    waitingRetrySourceIds = retrySourceIds.orEmpty(),
                     isLoading = true,
                     loadFailed = false,
                     isOffline = false,
@@ -693,7 +725,7 @@ class BrowsePersonalRecommendationsScreenModel(
     private fun failLoad(refreshGeneration: Long) {
         mutableState.update { state ->
             if (state.resultGeneration != refreshGeneration) return@update state
-            state.withoutLoadingRows().copy(isLoading = false, loadFailed = true)
+            state.withoutLoadingRows().settled().copy(loadFailed = true)
         }
     }
 
@@ -796,7 +828,7 @@ class BrowsePersonalRecommendationsScreenModel(
                 if (it.resultGeneration != refreshGeneration) {
                     it
                 } else {
-                    it.copy(isLoading = false, isOffline = true)
+                    it.settled().copy(isOffline = true)
                 }
             }
             return
@@ -843,12 +875,12 @@ class BrowsePersonalRecommendationsScreenModel(
                     if (it.resultGeneration != refreshGeneration) {
                         it
                     } else {
-                        it.copy(isLoading = false, profileIsEmpty = true)
+                        it.settled().copy(profileIsEmpty = true)
                     }
                 }
             } else {
                 mutableState.update {
-                    if (it.resultGeneration != refreshGeneration) it else it.copy(isLoading = false)
+                    if (it.resultGeneration != refreshGeneration) it else it.settled()
                 }
             }
             return
@@ -876,12 +908,12 @@ class BrowsePersonalRecommendationsScreenModel(
                     if (it.resultGeneration != refreshGeneration) {
                         it
                     } else {
-                        it.copy(isLoading = false, profileIsEmpty = true)
+                        it.settled().copy(profileIsEmpty = true)
                     }
                 }
             } else {
                 mutableState.update {
-                    if (it.resultGeneration != refreshGeneration) it else it.copy(isLoading = false)
+                    if (it.resultGeneration != refreshGeneration) it else it.settled()
                 }
             }
             return
@@ -1158,6 +1190,13 @@ class BrowsePersonalRecommendationsScreenModel(
                         focusPreferredGroups = FocusPickerLayout.preferredGroups(scoringProfile, focusAliasMap),
                     )
                 }
+                val priorErrors = if (retryOnly == null) {
+                    emptyMap()
+                } else {
+                    mutableState.value.items.mapNotNull { (source, result) ->
+                        if (source.id in scheduledIds && result is PersonalRecommendationResult.Error) source.id to result else null
+                    }.toMap()
+                }
                 val workers = candidateSources.map { source ->
                     launch {
                         slots.withPermit {
@@ -1172,6 +1211,7 @@ class BrowsePersonalRecommendationsScreenModel(
                                         map.keys.filter { it.id == source.id }.forEach { map.remove(it) }
                                         map[source] = PersonalRecommendationResult.Loading
                                     },
+                                    waitingRetrySourceIds = state.waitingRetrySourceIds - source.id,
                                     sourceOrder = reconcileSourceOrder(state.sourceOrder, listOf(source)),
                                     searchContexts = state.searchContexts.mutate { map -> map[source.id] = initialContext },
                                 )
@@ -1179,7 +1219,7 @@ class BrowsePersonalRecommendationsScreenModel(
                             // KMK v0.8.24: a registration that landed just after the row cap was reached removes itself,
                             // so a stopped source never leaves a spinner behind (see stopUnfinishedSources).
                             if (enoughRows.get()) {
-                                stopUnfinishedSources(refreshGeneration, setOf(source.id))
+                                stopUnfinishedSources(refreshGeneration, setOf(source.id), priorErrors)
                                 return@withPermit
                             }
                             // KMK v0.8.24: a source far slower than the others in this refresh ends as an error row instead
@@ -1277,7 +1317,7 @@ class BrowsePersonalRecommendationsScreenModel(
                         workers.forEach { it.cancel() }
                         // KMK v0.8.24: sources stopped mid-search never report; without this their Loading rows stayed,
                         // so the refresh never counted as finished (spinners, and no exposure recorded for it).
-                        stopUnfinishedSources(refreshGeneration, candidateSources.mapTo(HashSet()) { it.id })
+                        stopUnfinishedSources(refreshGeneration, scheduledIds, priorErrors)
                         break
                     }
                 }
@@ -1357,13 +1397,6 @@ class BrowsePersonalRecommendationsScreenModel(
                 sourcePreferences.recommendationSourceFitStats().set(SourceFitStatsStore.serialize(updatedFitStats.values))
                 // KMK <--
 
-                mutableState.update { state ->
-                    if (state.resultGeneration == refreshGeneration) {
-                        state.copy(isLoading = false)
-                    } else {
-                        state
-                    }
-                }
                 // KMK v0.8.25: after the page is shown, check the chapter counts of every shown pick whose count is unknown,
                 // or only the ones on screen while saving data, and take out the ones that are too short
                 if (minChapterCount > 0) {
@@ -1377,6 +1410,7 @@ class BrowsePersonalRecommendationsScreenModel(
                     visibleCandidates = (mutableState.value.combinedResult as? PersonalRecommendationResult.Success)
                         ?.result?.size ?: 0,
                 )
+                finishSourceRun(refreshGeneration)
             }
         }
     }
@@ -3935,13 +3969,25 @@ class BrowsePersonalRecommendationsScreenModel(
      * Removes the Loading rows of [sourceIds] that were stopped once enough rows were useful. Only touches the refresh
      * that owns them: a newer refresh's rows are never changed. Finished rows are left as they are.
      */
-    private fun stopUnfinishedSources(refreshGeneration: Long, sourceIds: Set<Long>) {
+    private fun stopUnfinishedSources(
+        refreshGeneration: Long,
+        sourceIds: Set<Long>,
+        priorErrors: Map<Long, PersonalRecommendationResult.Error>,
+    ) {
         mutableState.update { state ->
             if (state.resultGeneration != refreshGeneration) return@update state
             val stopped = state.items.filter { (source, result) ->
                 source.id in sourceIds && result is PersonalRecommendationResult.Loading
             }.keys
-            if (stopped.isEmpty()) state else state.copy(items = state.items.mutate { map -> stopped.forEach(map::remove) })
+            if (stopped.isEmpty()) return@update state
+            state.copy(
+                items = state.items.mutate { rows ->
+                    for (source in stopped) {
+                        val error = priorErrors[source.id]
+                        if (error == null) rows.remove(source) else rows[source] = error
+                    }
+                },
+            )
         }
     }
     // KMK <--
@@ -4165,6 +4211,9 @@ class BrowsePersonalRecommendationsScreenModel(
         // KMK <--
         // KMK v0.8.24: results of "Check source" on failing rows, by source id
         val sourceChecks: PersistentMap<Long, ForYouSourceFailurePolicy.Check> = persistentMapOf(),
+        val queuedRetrySourceIds: Set<Long> = emptySet(),
+        val activeRetrySourceIds: Set<Long> = emptySet(),
+        val waitingRetrySourceIds: Set<Long> = emptySet(),
         val isLoading: Boolean = true,
         val loadFailed: Boolean = false,
         val profileIsEmpty: Boolean = false,
@@ -4188,6 +4237,13 @@ class BrowsePersonalRecommendationsScreenModel(
         // KMK v0.8.24: the user's strongest liked tags, listed first in Focus
         val focusPreferredGroups: Set<String> = emptySet(),
     ) {
+        internal fun settled(): State = copy(
+            isLoading = false,
+            queuedRetrySourceIds = emptySet(),
+            activeRetrySourceIds = emptySet(),
+            waitingRetrySourceIds = emptySet(),
+        )
+
         internal fun withoutLoadingRows(): State =
             withoutSourceRows(items.filterValues { it is PersonalRecommendationResult.Loading }.keys.mapTo(HashSet()) { it.id })
 

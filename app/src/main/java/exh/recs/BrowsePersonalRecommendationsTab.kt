@@ -74,7 +74,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
@@ -779,7 +782,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                             val presentation = RecommendationFocusPresentationPolicy.apply(state.combinedDetailResult, focusCriteria, state.focusAliasMap)
                             val detail = if (showBroaderResults) presentation.broader else presentation.filtered
                             if (detail is PersonalRecommendationResult.Success && detail.result.isNotEmpty()) {
-                                val isPartial = state.total > 0 && state.progress < state.total
+                                val isPartial = state.isLoading
                                 navigator.push(TopPicksScreen(ArrayList(detail.result.map { it.manga.id }), isPartial))
                             }
                         },
@@ -871,8 +874,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
                             selectedManga = ForYouSelectionPolicy.clear()
                             if (ids.isNotEmpty()) navigator.push(exh.recs.links.TrackLocallyBatchScreen(ids))
                         },
-                        // KMK --> v0.7.25: retry after offline
-                        onRetry = screenModel::retryFailedSourcesOrRefresh,
+                        onRetrySource = screenModel::retrySource,
+                        onRetryFailedSources = screenModel::retryFailedSources,
                         // KMK v0.8.24
                         onStopUsingSource = { source -> screenModel.stopUsingSourceInForYou(source.id) },
                         onCheckSource = screenModel::checkSource,
@@ -929,7 +932,7 @@ private fun ForYouLoadFailure(
 }
 
 @Composable
-private fun PersonalRecommendationsContent(
+internal fun PersonalRecommendationsContent(
     modifier: Modifier = Modifier,
     state: BrowsePersonalRecommendationsScreenModel.State,
     focusCriteria: RecommendationFocusPolicy.FocusCriteria = RecommendationFocusPolicy.FocusCriteria.EMPTY,
@@ -950,8 +953,8 @@ private fun PersonalRecommendationsContent(
     // KMK --> v0.7.5: export source row on long press
     onLongClickSource: ((Source) -> Unit)? = null,
     // KMK <--
-    // KMK --> v0.7.25: retry callback for offline state
-    onRetry: () -> Unit = {},
+    onRetrySource: (sourceId: Long, generation: Long) -> Unit,
+    onRetryFailedSources: (sourceIds: Set<Long>, generation: Long) -> Unit,
     // KMK v0.8.24: "Don't use in For You", "Check source" and "Manage extension" on a failing source
     onStopUsingSource: (Source) -> Unit = {},
     onCheckSource: (Source) -> Unit = {},
@@ -1087,12 +1090,17 @@ private fun PersonalRecommendationsContent(
                 val result = originalDedupedMap[source]
                 result is PersonalRecommendationResult.Success && !result.isEmpty
             }
-            val failedSourceCount = visibleOrderedSources.count { originalDedupedMap[it] is PersonalRecommendationResult.Error }
+            val failedSourceIds = visibleOrderedSources.mapNotNullTo(mutableSetOf()) { source ->
+                source.id.takeIf { originalDedupedMap[source] is PersonalRecommendationResult.Error }
+            }
+            val canRetrySources = !state.loadFailed && !state.isOffline
+            val retryableSourceIds = failedSourceIds - state.queuedRetrySourceIds - state.activeRetrySourceIds
+            val displayedGeneration = state.resultGeneration
             // Classify before applying Focus so filtered lanes retain their own recovery actions.
             val settledPresentation = forYouSettledPresentation(
                 isSettled = !state.loadFailed && !state.isOffline && !state.isLoading && state.progress == state.total,
                 hasResults = hasCombinedOriginal || hasSourceResults,
-                failedSourceCount = failedSourceCount,
+                failedSourceCount = failedSourceIds.size,
             )
 
             if (settledPresentation == ForYouSettledPresentation.NoMatches) {
@@ -1169,21 +1177,30 @@ private fun PersonalRecommendationsContent(
                                     ForYouLoadFailure(onRefresh, isOffline = state.isOffline)
                                 }
                             }
-                            if (settledPresentation == ForYouSettledPresentation.SourceFailures) {
+                            if (canRetrySources && failedSourceIds.isNotEmpty()) {
                                 item(key = "source_failures_summary") {
+                                    val failedSourceCount = failedSourceIds.size
+                                    val summary = if (settledPresentation == ForYouSettledPresentation.SourceFailures) {
+                                        R.plurals.kmk_for_you_source_failure_summary
+                                    } else {
+                                        R.plurals.kmk_for_you_partial_source_failure_summary
+                                    }
                                     Column(
                                         modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
                                         Text(
                                             androidPluralStringResource(
-                                                R.plurals.kmk_for_you_source_failure_summary,
+                                                summary,
                                                 failedSourceCount,
                                                 failedSourceCount,
                                             ),
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
-                                        TextButton(onClick = onRetry) {
+                                        TextButton(
+                                            onClick = { onRetryFailedSources(retryableSourceIds, displayedGeneration) },
+                                            enabled = retryableSourceIds.isNotEmpty(),
+                                        ) {
                                             Text(androidStringResource(R.string.kmk_for_you_retry_failed_sources))
                                         }
                                     }
@@ -1277,7 +1294,12 @@ private fun PersonalRecommendationsContent(
                                         val presentation = presentationMap[source]
                                         val effective = effectiveMap[source]
                                         when (original) {
-                                            PersonalRecommendationResult.Loading -> GlobalSearchLoadingResultItem()
+                                            PersonalRecommendationResult.Loading -> {
+                                                if (source.id in state.activeRetrySourceIds) {
+                                                    SourceRetryStatus(R.string.kmk_for_you_source_retrying)
+                                                }
+                                                GlobalSearchLoadingResultItem()
+                                            }
                                             is PersonalRecommendationResult.Success -> {
                                                 val shown = effective as? PersonalRecommendationResult.Success
                                                 if (shown != null && shown.isEmpty && presentation?.isFiltered == true && !showBroaderResults) {
@@ -1311,7 +1333,9 @@ private fun PersonalRecommendationsContent(
                                                             extensionObsolete = extension?.isObsolete == true,
                                                             extensionHasUpdate = extension?.hasUpdate == true,
                                                             check = state.sourceChecks[source.id],
-                                                            onRetry = onRetry,
+                                                            onRetry = { onRetrySource(source.id, displayedGeneration) },
+                                                            retryEnabled = canRetrySources && source.id in retryableSourceIds,
+                                                            retryQueued = source.id in state.queuedRetrySourceIds || source.id in state.waitingRetrySourceIds,
                                                             onStopUsing = { onStopUsingSource(source) },
                                                             onCheck = { onCheckSource(source) },
                                                             onManageExtension = extension?.let { ext -> { onManageExtension(ext.pkgName) } },
@@ -1638,6 +1662,8 @@ internal fun ForYouSourceFailureActions(
     onStopUsing: () -> Unit,
     onCheck: () -> Unit,
     onManageExtension: (() -> Unit)?,
+    retryEnabled: Boolean = true,
+    retryQueued: Boolean = false,
 ) {
     val context = LocalContext.current
     val displaySourceName = if (rememberEvaluationModeEnabled()) EvaluationModeFormatter.sourceLabel(source.id) else source.name
@@ -1673,7 +1699,20 @@ internal fun ForYouSourceFailureActions(
         }
         checkNote?.let { FailureNote(stringResource(it)) }
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
-            TextButton(onClick = onRetry) { Text(text = stringResource(KMR.strings.rec_source_failure_try_again)) }
+            TextButton(
+                onClick = onRetry,
+                enabled = retryEnabled && !retryQueued,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            ) {
+                Text(
+                    if (retryQueued) {
+                        androidStringResource(R.string.kmk_for_you_source_retry_queued)
+                    } else {
+                        stringResource(KMR.strings.rec_source_failure_try_again)
+                    },
+                    color = if (retryQueued) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current,
+                )
+            }
             if (advice.suggestsOpenSite && siteUrl != null) {
                 TextButton(
                     onClick = {
@@ -1701,6 +1740,20 @@ internal fun ForYouSourceFailureActions(
             }
         }
     }
+}
+
+@Composable
+private fun SourceRetryStatus(@androidx.annotation.StringRes label: Int) {
+    Text(
+        text = androidStringResource(label),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MaterialTheme.padding.medium)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
 }
 
 @Composable

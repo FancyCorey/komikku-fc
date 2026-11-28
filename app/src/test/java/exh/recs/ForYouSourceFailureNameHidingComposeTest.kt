@@ -19,6 +19,8 @@ import exh.util.FakePreferenceStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,12 +28,27 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
 import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.addSingleton
+import uy.kohesive.injekt.registry.default.DefaultRegistrar
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [30], qualifiers = "w360dp-h640dp-xxhdpi")
 class ForYouSourceFailureNameHidingComposeTest {
+    private lateinit var previousBindings: InjektScope
+
+    @Before
+    fun isolateBindings() {
+        previousBindings = Injekt
+        Injekt = InjektScope(DefaultRegistrar())
+    }
+
+    @After
+    fun restoreBindings() {
+        Injekt = previousBindings
+    }
+
     @get:Rule
     val composeTestRule = createComposeRule()
 
@@ -63,7 +80,7 @@ class ForYouSourceFailureNameHidingComposeTest {
         composeTestRule.runOnIdle {
             val confirmation = ShadowToast.getTextOfLatestToast().toString()
             assertEquals(1, stopCalls)
-            assertTrue(confirmation.contains(maskedName))
+            assertTrue("Expected the masked name in the test confirmation: $confirmation", confirmation.contains(maskedName))
             assertFalse(confirmation.contains(source.name))
             preferences.evaluationMode().set(false)
         }

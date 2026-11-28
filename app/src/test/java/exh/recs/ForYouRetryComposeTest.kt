@@ -1,0 +1,167 @@
+package exh.recs
+
+import android.app.Application
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.domain.ui.UiPreferences
+import exh.util.FakePreferenceStore
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import org.junit.Assert.assertEquals
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.StubSource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.InjektScope
+import uy.kohesive.injekt.api.addSingleton
+import uy.kohesive.injekt.registry.default.DefaultRegistrar
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = Application::class, sdk = [30], qualifiers = "w360dp-h800dp-xxhdpi")
+class ForYouRetryComposeTest {
+    private lateinit var previousBindings: InjektScope
+
+    @Before
+    fun isolateBindings() {
+        previousBindings = Injekt
+        Injekt = InjektScope(DefaultRegistrar())
+    }
+
+    @After
+    fun restoreBindings() {
+        Injekt = previousBindings
+    }
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun mixedFeedRetriesDisplayedFailuresAndKeepsBothCardRowsInteractive() {
+        val preferences = FakePreferenceStore()
+        // Render the app's cover placeholder so this interaction test needs no cover loading.
+        preferences.getBoolean("eh_debug_toggle_hide_cover_image_only_show_color", false).set(true)
+        Injekt.addSingleton<PreferenceStore>(preferences)
+        Injekt.addSingleton(SourcePreferences(preferences))
+        Injekt.addSingleton(UiPreferences(preferences))
+
+        val healthy = StubSource(10L, "en", "Healthy source")
+        val first = StubSource(20L, "en", "First failing source")
+        val second = StubSource(30L, "en", "Second failing source")
+        val third = StubSource(40L, "en", "Third failing source")
+        val sourceManga = Manga.create().copy(id = 101L, source = healthy.id, url = "/source", ogTitle = "Source manga")
+        val topPick = sourceManga.copy(id = 102L, url = "/top", ogTitle = "Top pick manga")
+        val failure = PersonalRecommendationResult.Error(IllegalStateException("Temporary source failure"))
+        var state by mutableStateOf(
+            BrowsePersonalRecommendationsScreenModel.State(
+                items = persistentMapOf(healthy to success(sourceManga), first to failure),
+                sourceOrder = persistentListOf(healthy, first),
+                combinedResult = success(topPick),
+                isLoading = true,
+                resultGeneration = 7L,
+            ),
+        )
+        val singleRequests = mutableListOf<Pair<Long, Long>>()
+        val batchRequests = mutableListOf<Pair<Set<Long>, Long>>()
+        val opened = mutableListOf<Long>()
+        var refreshes = 0
+
+        compose.setContent {
+            MaterialTheme {
+                PersonalRecommendationsContent(
+                    state = state,
+                    getManga = { rememberUpdatedState(it) },
+                    onClickItem = { opened += it.id },
+                    onClickSource = {},
+                    onClickTopPicks = {},
+                    onRetrySource = { id, generation -> singleRequests += id to generation },
+                    onRetryFailedSources = { ids, generation -> batchRequests += ids to generation },
+                    onRefresh = { refreshes++ },
+                    contentPadding = PaddingValues(),
+                )
+            }
+        }
+
+        scrollTo("Try again").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(first.id to 7L), singleRequests)
+            assertEquals(0, refreshes)
+            state = state.copy(queuedRetrySourceIds = setOf(first.id))
+        }
+        scrollTo("Retry queued…").assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+        openCards(topPick, sourceManga)
+
+        compose.runOnIdle {
+            state = state.copy(
+                items = state.items.put(second, failure).put(third, failure),
+                sourceOrder = state.sourceOrder.add(second).add(third),
+            )
+        }
+        scrollTo("Retry failed sources").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(setOf(second.id, third.id) to 7L), batchRequests)
+            assertEquals(0, refreshes)
+            state = state.copy(
+                items = state.items.put(first, PersonalRecommendationResult.Loading),
+                queuedRetrySourceIds = emptySet(),
+                activeRetrySourceIds = setOf(first.id, second.id, third.id),
+                resultGeneration = 8L,
+            )
+        }
+        scrollTo("Retrying…").assertIsDisplayed()
+        compose.onNodeWithText("Retry queued…").assertDoesNotExist()
+        openCards(topPick, sourceManga)
+
+        compose.runOnIdle {
+            assertEquals(listOf(topPick.id, sourceManga.id, topPick.id, sourceManga.id), opened)
+            state = state.copy(
+                items = state.items.put(first, failure),
+                isLoading = false,
+                isOffline = true,
+                activeRetrySourceIds = emptySet(),
+            )
+        }
+        scrollTo("Retry").performClick()
+        compose.runOnIdle {
+            assertEquals(1, refreshes)
+            assertEquals(1, singleRequests.size)
+            assertEquals(1, batchRequests.size)
+        }
+    }
+
+    private fun openCards(vararg cards: Manga) {
+        cards.forEach { manga -> scrollTo(manga.title).performTouchInput { click() } }
+    }
+
+    private fun scrollTo(text: String) = compose.onNode(
+        hasScrollAction() and !hasAnyAncestor(hasScrollAction()),
+    ).performScrollToNode(hasText(text)).let { compose.onNodeWithText(text) }
+
+    private fun success(manga: Manga) =
+        PersonalRecommendationResult.Success(listOf(PersonalRecommendation(manga, 1.0, emptyList())))
+}

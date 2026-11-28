@@ -4,7 +4,13 @@
         <item quantity="one">No titles loaded. %d source failed.</item>
         <item quantity="other">No titles loaded. %d sources failed.</item>
     </plurals>
+    <plurals name="kmk_for_you_partial_source_failure_summary">
+        <item quantity="one">%d source failed.</item>
+        <item quantity="other">%d sources failed.</item>
+    </plurals>
     <string name="kmk_for_you_retry_failed_sources">Retry failed sources</string>
+    <string name="kmk_for_you_source_retry_queued">Retry queued…</string>
+    <string name="kmk_for_you_source_retrying">Retrying…</string>
     <string name="kmk_for_you_load_failed">For You couldn’t finish loading. Try again.</string>
     <string name="kmk_for_you_source_selection_load_failed">Couldn’t read your source choices.</string>
     <string name="kmk_for_you_source_saving">Saving source changes…</string>

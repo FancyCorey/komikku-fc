@@ -23,16 +23,6 @@ class ForYouRecoveryAndArrangementRegressionTest {
     }
 
     @Test
-    fun `failure summary uses targeted retry and source rows stay in the same list`() {
-        val tab = File("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt").readText()
-        val feed = tab.substringAfter("if (settledPresentation == ForYouSettledPresentation.NoMatches)")
-        val summary = feed.substringAfter("item(key = \"source_failures_summary\")").substringBefore("// KMK")
-        assertTrue(summary.contains("TextButton(onClick = onRetry)"))
-        assertTrue(feed.contains("ForYouSourceFailureActions("))
-        assertTrue(tab.contains("onRetry = screenModel::retryFailedSourcesOrRefresh"))
-    }
-
-    @Test
     fun `arrangement changes include order and net effective eligibility`() {
         val before = arrangement()
         assertNotEquals(before, arrangement(order = listOf(2L, 1L)))

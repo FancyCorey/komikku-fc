@@ -56,7 +56,9 @@ A source that takes far longer than the other sources in the same refresh is sto
 
 ### When a source fails
 
-A failed row says what probably went wrong and what to try:
+In 0.9.0, choose **Try again** on one source or **Retry failed sources** above the rows to retry all the failures shown. If a search is still running, the retry waits for it to finish. You can open cards in For You and Top Picks while you wait.
+
+A failed row explains what happened and what you can try.
 
 | Message | Likely cause |
 | --- | --- |

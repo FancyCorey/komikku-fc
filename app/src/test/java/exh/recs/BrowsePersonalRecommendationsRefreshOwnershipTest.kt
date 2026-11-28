@@ -43,9 +43,9 @@ class BrowsePersonalRecommendationsRefreshOwnershipTest {
     @Test
     fun `inline retry snapshots failed rows while holding the refresh launch lock`() {
         val source = source()
-        val retry = source.substring(source.indexOf("fun retryFailedSourcesOrRefresh()"))
+        val retry = source.substring(source.indexOf("fun retryFailedSources(sourceIds:"))
         val lock = retry.indexOf("synchronized(loadLaunchLock)")
-        val snapshot = retry.indexOf("val failedSourceIds = retryableRecommendationSourceIds")
+        val snapshot = retry.indexOf("state.failedSourceIds().intersect(sourceIds)")
         val request = retry.indexOf("requestLoad(")
 
         assertTrue(lock >= 0 && snapshot > lock && request > snapshot)

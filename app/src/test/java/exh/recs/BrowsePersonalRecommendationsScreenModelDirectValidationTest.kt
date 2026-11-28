@@ -23,6 +23,7 @@ import io.mockk.runs
 import io.mockk.slot
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1193,10 +1194,12 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         slowSourceIds: Set<Long> = setOfNotNull(slowSourceId),
         genreOf: (Long) -> String = { "Action" },
         searchFindsNothing: Set<Long> = emptySet(),
+        firstSourceId: Long = 1L,
+        beforeFirstPage: suspend (Long) -> Unit = {},
     ): QueueFixture {
         val started = java.util.concurrent.ConcurrentHashMap<Long, Long>()
         val pages = java.util.concurrent.ConcurrentLinkedQueue<Pair<Long, Int>>()
-        val sources = (1L..count.toLong()).map { index ->
+        val sources = (firstSourceId until firstSourceId + count).map { index ->
             mockk<Source>(relaxed = true).also { source ->
                 every { source.id } returns index
                 every { source.name } returns "Queue Source $index"
@@ -1209,6 +1212,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                     if (index in searchFindsNothing) return@coAnswers MangasPage(emptyList(), false)
                     if (page == 1) {
                         started[index] = testScheduler.currentTime
+                        beforeFirstPage(index)
                         // Every search takes some (virtual) time, as a network call does, so completions interleave with
                         // starts instead of the whole queue finishing before the first result is processed.
                         kotlinx.coroutines.delay(if (index in slowSourceIds) slowMillis else 100L)
@@ -1255,6 +1259,8 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         looserMatches: Boolean? = null,
         minChapterCount: Int? = null,
         disabled: GetDisabledRecommendationSources = mockk(relaxed = true),
+        memory: GetRecommendationCandidateMemory = mockk(relaxed = true),
+        duringRefresh: suspend (BrowsePersonalRecommendationsScreenModel) -> Unit = {},
         afterRefresh: suspend (BrowsePersonalRecommendationsScreenModel) -> Unit = {},
     ): BrowsePersonalRecommendationsScreenModel.State {
         val profile = mockk<GetTasteProfile>()
@@ -1304,9 +1310,11 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             preferences = preferences,
             isNetworkConstrained = { constrained },
             getSourceRecommendationFit = fitReader,
+            getMemory = memory,
             getDisabledSources = disabled,
         )
         harness.model.refresh()
+        duringRefresh(harness.model)
         advanceUntilIdle()
         afterRefresh(harness.model)
         return harness.model.state.value
@@ -1447,6 +1455,357 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             assertEquals(after.total, after.progress)
             assertFalse(after.isLoading)
         }
+    }
+
+    @Test
+    fun `inline retry preserves Top Picks and lets the original active and queued sources finish`() = runTest {
+        val releaseWorkers = CompletableDeferred<Unit>()
+        val originalCStarted = CompletableDeferred<Unit>()
+        val retryBStarted = CompletableDeferred<Unit>()
+        val releaseRetryB = CompletableDeferred<Unit>()
+        var cCancelled = false
+        var cCompleted = 0
+        var retryRequested = false
+        val memory = mockk<GetRecommendationCandidateMemory>(relaxed = true)
+        // Five source slots. After A and B finish, sources 3 through 7 hold them and D (8) is queued.
+        val fixture = queueFixture(count = 8, beforeFirstPage = { id ->
+            when {
+                id == 2L && !retryRequested -> throw IllegalStateException("B failed")
+                id == 2L -> {
+                    retryBStarted.complete(Unit)
+                    releaseRetryB.await()
+                }
+                id == 3L && originalCStarted.complete(Unit) -> {
+                    try {
+                        releaseWorkers.await()
+                        cCompleted++
+                    } catch (e: CancellationException) {
+                        cCancelled = true
+                        throw e
+                    }
+                }
+                id in 4L..7L -> releaseWorkers.await()
+                else -> Unit
+            }
+        })
+        val (a, b, c) = fixture.sources
+        val d = fixture.sources.last()
+        coEvery { b.getPopularManga(any()) } throws IllegalStateException("B fallback failed")
+
+        fun assertAUsable(state: BrowsePersonalRecommendationsScreenModel.State, original: Manga) {
+            // The source row, Top Picks rail and its drill-down must all resolve the same saved manga.
+            val surfaces = listOf(state.dedupedItems()[a], state.combinedResult, state.combinedDetailResult)
+            for (surface in surfaces) {
+                val picks = (surface as? PersonalRecommendationResult.Success)?.result.orEmpty()
+                val retained = picks.single { it.manga.source == original.source && it.manga.url == original.url }
+                assertEquals(original.id, retained.manga.id)
+                assertFalse(retained.looser)
+            }
+        }
+
+        lateinit var originalA: Manga
+        val final = refreshQueue(fixture, dataSaving = "on", memory = memory, duringRefresh = { model ->
+            try {
+                // Run through the fixture's 100 ms provider delay, staying below the source watchdog.
+                testScheduler.advanceTimeBy(1_000)
+                testScheduler.runCurrent()
+                val before = model.state.value
+                assertTrue(before.items[b] is PersonalRecommendationResult.Error)
+                assertTrue(originalCStarted.isCompleted && before.items[c] is PersonalRecommendationResult.Loading)
+                assertFalse(fixture.started.containsKey(d.id), "D must still be waiting for its first source slot")
+                originalA = (before.items[a] as PersonalRecommendationResult.Success).result.first { !it.looser }.manga
+                assertTrue(originalA.id > 0)
+                assertAUsable(before, originalA)
+
+                retryRequested = true
+                model.retrySource(b.id, before.resultGeneration)
+                testScheduler.runCurrent()
+                assertFalse(cCancelled, "Retrying B cancelled C's original provider request")
+                assertEquals(setOf(b.id), model.state.value.queuedRetrySourceIds)
+                assertTrue(model.state.value.activeRetrySourceIds.isEmpty())
+
+                model.retrySource(b.id, before.resultGeneration)
+                model.retryFailedSources(setOf(a.id, b.id, c.id, d.id), before.resultGeneration)
+                testScheduler.runCurrent()
+                assertEquals(setOf(b.id), model.state.value.queuedRetrySourceIds)
+                assertFalse(retryBStarted.isCompleted)
+                assertAUsable(model.state.value, originalA)
+
+                releaseWorkers.complete(Unit)
+                testScheduler.advanceTimeBy(2_000)
+                testScheduler.runCurrent()
+                val active = model.state.value
+                assertTrue(retryBStarted.isCompleted, "B should start after the original queue drains")
+                assertTrue(active.items[c] is PersonalRecommendationResult.Success)
+                assertTrue(active.items[d] is PersonalRecommendationResult.Success)
+                assertTrue(active.queuedRetrySourceIds.isEmpty())
+                assertEquals(setOf(b.id), active.activeRetrySourceIds)
+                assertAUsable(active, originalA)
+                model.retrySource(b.id, active.resultGeneration)
+                model.retryFailedSources(setOf(b.id), active.resultGeneration)
+                testScheduler.runCurrent()
+                assertTrue(model.state.value.queuedRetrySourceIds.isEmpty())
+                assertEquals(setOf(b.id), model.state.value.activeRetrySourceIds)
+            } finally {
+                releaseWorkers.complete(Unit)
+                releaseRetryB.complete(Unit)
+            }
+        })
+
+        assertEquals(1, cCompleted, "C's original request must return normally once")
+        assertFalse(cCancelled)
+        for (source in listOf(b, c, d)) {
+            val row = final.items[source] as? PersonalRecommendationResult.Success
+            assertTrue(row?.result?.any { it.manga.source == source.id } == true, "Missing completed source ${source.id}")
+        }
+        // Each source search reads its candidate memory once, regardless of provider strategies and pages.
+        verifySourceAttempts(memory, a.id, 1)
+        verifySourceAttempts(memory, b.id, 2)
+        verifySourceAttempts(memory, c.id, 1)
+        verifySourceAttempts(memory, d.id, 1)
+        assertAUsable(final, originalA)
+        assertTrue(final.queuedRetrySourceIds.isEmpty())
+        assertTrue(final.activeRetrySourceIds.isEmpty())
+        assertFalse(final.isLoading)
+        assertEquals(final.total, final.progress)
+    }
+
+    @Test
+    fun `row retry selects only B and a captured batch skips successful or absent rows`() = runTest {
+        var recover = false
+        val fixture = queueFixture(count = 3, firstSourceId = 101L, beforeFirstPage = { id ->
+            if (!recover && id in 102L..103L) error("Unavailable source $id")
+        })
+        val (a, b, e) = fixture.sources
+        val memory = mockk<GetRecommendationCandidateMemory>(relaxed = true)
+        refreshQueue(fixture, dataSaving = "on", memory = memory) { model ->
+            val initial = model.state.value
+            assertTrue(initial.items[b] is PersonalRecommendationResult.Error)
+            assertTrue(initial.items[e] is PersonalRecommendationResult.Error)
+            recover = true
+            model.retrySource(b.id, initial.resultGeneration)
+            advanceUntilIdle()
+            val afterB = model.state.value
+            assertTrue(afterB.items[b] is PersonalRecommendationResult.Success)
+            assertTrue(afterB.items[e] is PersonalRecommendationResult.Error)
+            assertEquals(initial.items[a], afterB.items[a])
+            verifySourceAttempts(memory, e.id, 1)
+
+            model.retryFailedSources(setOf(a.id, b.id, e.id, -1L), afterB.resultGeneration)
+            advanceUntilIdle()
+            val afterBatch = model.state.value
+            assertTrue(afterBatch.items[e] is PersonalRecommendationResult.Success)
+            assertEquals(afterB.items[b], afterBatch.items[b])
+            assertTrue(afterBatch.queuedRetrySourceIds.isEmpty())
+            assertTrue(afterBatch.activeRetrySourceIds.isEmpty())
+            verifySourceAttempts(memory, a.id, 1)
+            verifySourceAttempts(memory, b.id, 2)
+            verifySourceAttempts(memory, e.id, 2)
+        }
+    }
+
+    @Test
+    fun `sixth batch retry remains waiting until a worker starts it and duplicate taps do not replay it`() = runTest {
+        val ids = (701L..706L).toSet()
+        val gates = ids.associateWith { CompletableDeferred<Unit>() }
+        val started = mutableSetOf<Long>()
+        var retrying = false
+        val memory = mockk<GetRecommendationCandidateMemory>(relaxed = true)
+        val fixture = queueFixture(count = ids.size, firstSourceId = ids.first(), beforeFirstPage = { id ->
+            if (!retrying) error("Initial failure for $id")
+            started += id
+            gates.getValue(id).await()
+        })
+        fixture.sources.forEach { source ->
+            coEvery { source.getPopularManga(any()) } throws IllegalStateException("Fallback unavailable")
+        }
+
+        refreshQueue(fixture, dataSaving = "on", memory = memory) { model ->
+            val initial = model.state.value
+            assertTrue(fixture.sources.all { initial.items[it] is PersonalRecommendationResult.Error })
+            retrying = true
+            try {
+                model.retryFailedSources(ids, initial.resultGeneration)
+                testScheduler.runCurrent()
+                val busy = model.state.value
+                assertEquals(5, started.size)
+                val waiting = fixture.sources.single { it.id !in started }
+                assertEquals(setOf(waiting.id), busy.waitingRetrySourceIds)
+                assertTrue(busy.items[waiting] is PersonalRecommendationResult.Error)
+                assertTrue(waiting.id in busy.activeRetrySourceIds)
+                model.retrySource(waiting.id, busy.resultGeneration)
+                testScheduler.runCurrent()
+                assertTrue(model.state.value.queuedRetrySourceIds.isEmpty())
+
+                gates.getValue(started.first()).complete(Unit)
+                testScheduler.advanceTimeBy(1_000)
+                testScheduler.runCurrent()
+                val admitted = model.state.value
+                assertEquals(ids, started)
+                assertTrue(admitted.waitingRetrySourceIds.isEmpty())
+                assertTrue(admitted.items[waiting] is PersonalRecommendationResult.Loading)
+            } finally {
+                gates.values.forEach { it.complete(Unit) }
+            }
+            advanceUntilIdle()
+            val settled = model.state.value
+            assertTrue(fixture.sources.all { settled.items[it] is PersonalRecommendationResult.Success })
+            assertTrue(settled.waitingRetrySourceIds.isEmpty())
+            ids.forEach { verifySourceAttempts(memory, it, 2) }
+        }
+    }
+
+    @Test
+    fun `data saving cap restores the interrupted batch retry error for another row retry`() = runTest {
+        val releaseHeld = CompletableDeferred<Unit>()
+        var heldId: Long? = null
+        var heldCancelled = false
+        var retrying = false
+        val memory = mockk<GetRecommendationCandidateMemory>(relaxed = true)
+        val fixture = queueFixture(count = 11, firstSourceId = 801L, beforeFirstPage = { id ->
+            if (!retrying) error("Initial failure for $id")
+            if (heldId == null) heldId = id
+            if (id == heldId) {
+                try {
+                    releaseHeld.await()
+                } catch (e: CancellationException) {
+                    heldCancelled = true
+                    throw e
+                }
+            }
+        })
+        fixture.sources.forEach { source ->
+            coEvery { source.getPopularManga(any()) } throws IllegalStateException("Fallback unavailable")
+        }
+
+        refreshQueue(fixture, dataSaving = "on", memory = memory) { model ->
+            val initial = model.state.value
+            assertTrue(fixture.sources.all { initial.items[it] is PersonalRecommendationResult.Error })
+            retrying = true
+            model.retryFailedSources(fixture.sources.mapTo(mutableSetOf()) { it.id }, initial.resultGeneration)
+            try {
+                testScheduler.runCurrent()
+                val held = fixture.sources.single { it.id == heldId }
+                assertTrue(model.state.value.items[held] is PersonalRecommendationResult.Loading)
+                testScheduler.advanceTimeBy(3_000)
+                testScheduler.runCurrent()
+
+                val capped = model.state.value
+                assertTrue(heldCancelled)
+                assertFalse(capped.isLoading)
+                assertEquals(10, capped.items.values.count { it is PersonalRecommendationResult.Success })
+                assertEquals(initial.items[held], capped.items[held])
+                assertTrue(held.id !in capped.activeRetrySourceIds && held.id !in capped.waitingRetrySourceIds)
+                verifySourceAttempts(memory, held.id, 2)
+
+                releaseHeld.complete(Unit)
+                model.retrySource(held.id, capped.resultGeneration)
+                advanceUntilIdle()
+                val recovered = model.state.value
+                assertTrue(fixture.sources.all { recovered.items[it] is PersonalRecommendationResult.Success })
+                verifySourceAttempts(memory, held.id, 3)
+                fixture.sources.filterNot { it.id == held.id }.forEach { verifySourceAttempts(memory, it.id, 2) }
+            } finally {
+                releaseHeld.complete(Unit)
+            }
+        }
+    }
+
+    @Test
+    fun `full refresh discards pending retry and old generation actions cannot retry a current error`() = runTest {
+        assertPendingRetryDiscarded(PendingRetryChange.REFRESH)
+    }
+
+    @Test
+    fun `disposing a registered model discards pending retry before it starts`() = runTest {
+        assertPendingRetryDiscarded(PendingRetryChange.DISPOSE)
+    }
+
+    @Test
+    fun `source disabled after retry is queued is removed without another provider search`() = runTest {
+        assertPendingRetryDiscarded(PendingRetryChange.DISABLE)
+    }
+
+    private enum class PendingRetryChange { REFRESH, DISPOSE, DISABLE }
+
+    private suspend fun kotlinx.coroutines.test.TestScope.assertPendingRetryDiscarded(change: PendingRetryChange) {
+        val firstId = 201L + change.ordinal * 100L
+        val disabled = mockk<GetDisabledRecommendationSources>()
+        coEvery { disabled.await() } returns emptyList()
+        val originalC = CompletableDeferred<Unit>()
+        val releaseC = CompletableDeferred<Unit>()
+        var cancelled = false
+        val memory = mockk<GetRecommendationCandidateMemory>(relaxed = true)
+        val fixture = queueFixture(count = 3, firstSourceId = firstId, beforeFirstPage = { id ->
+            if (id == firstId + 1) error("B unavailable")
+            if (id == firstId + 2 && originalC.complete(Unit)) {
+                try {
+                    releaseC.await()
+                } catch (e: CancellationException) {
+                    cancelled = true
+                    throw e
+                }
+            }
+        })
+        val b = fixture.sources[1]
+        coEvery { b.getPopularManga(any()) } throws IllegalStateException("B fallback unavailable")
+        refreshQueue(fixture, dataSaving = "on", memory = memory, disabled = disabled, duringRefresh = { model ->
+            try {
+                testScheduler.advanceTimeBy(1_000)
+                testScheduler.runCurrent()
+                val previous = model.state.value
+                assertTrue(originalC.isCompleted)
+                assertTrue(previous.items[b] is PersonalRecommendationResult.Error)
+                model.retrySource(b.id, previous.resultGeneration)
+                testScheduler.runCurrent()
+                assertEquals(setOf(b.id), model.state.value.queuedRetrySourceIds)
+                assertTrue(model.state.value.activeRetrySourceIds.isEmpty())
+
+                if (change == PendingRetryChange.DISABLE) {
+                    val disabledIds = listOf(b.id)
+                    coEvery { disabled.await() } returns disabledIds
+                    releaseC.complete(Unit)
+                    advanceUntilIdle()
+                    val after = model.state.value
+                    assertFalse(after.items.containsKey(b))
+                    assertTrue(after.items[fixture.sources[2]] is PersonalRecommendationResult.Success)
+                    assertEquals(previous.items[fixture.sources[0]], after.items[fixture.sources[0]])
+                    assertTrue(after.queuedRetrySourceIds.isEmpty() && after.activeRetrySourceIds.isEmpty())
+                    assertFalse(after.isLoading)
+                    verifySourceAttempts(memory, b.id, 1)
+                } else if (change == PendingRetryChange.DISPOSE) {
+                    val job = model.screenModelScope.coroutineContext[Job]!!
+                    ScreenModelStore.onDisposeNavigator(modelHolders.last())
+                    testScheduler.runCurrent()
+                    assertFalse(job.isActive)
+                    assertTrue(model.state.value.queuedRetrySourceIds.isEmpty())
+                    assertTrue(model.state.value.activeRetrySourceIds.isEmpty())
+                    assertTrue(cancelled)
+                    verifySourceAttempts(memory, b.id, 1)
+                } else {
+                    model.refresh()
+                    advanceUntilIdle()
+                    val replacement = model.state.value
+                    assertTrue(cancelled)
+                    assertTrue(replacement.resultGeneration > previous.resultGeneration)
+                    assertTrue(replacement.items[b] is PersonalRecommendationResult.Error)
+                    assertTrue(replacement.queuedRetrySourceIds.isEmpty())
+                    assertTrue(replacement.activeRetrySourceIds.isEmpty())
+
+                    model.retrySource(b.id, previous.resultGeneration)
+                    model.retryFailedSources(setOf(b.id), previous.resultGeneration)
+                    advanceUntilIdle()
+                    assertEquals(replacement, model.state.value)
+                    verifySourceAttempts(memory, b.id, 2)
+                }
+            } finally {
+                releaseC.complete(Unit)
+            }
+        })
+    }
+
+    private fun verifySourceAttempts(memory: GetRecommendationCandidateMemory, sourceId: Long, attempts: Int) {
+        coVerify(exactly = attempts) { memory.awaitBySourceQuery(sourceId, any()) }
     }
 
     // KMK v0.8.24: one stuck source no longer holds the whole refresh open
