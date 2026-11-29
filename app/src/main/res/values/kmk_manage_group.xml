@@ -16,7 +16,7 @@
     <string name="kmk_manage_undo_remove">Undo removal</string>
     <string name="kmk_manage_undo_move">Undo move</string>
     <string name="kmk_manage_undo_merge">Undo merge</string>
-    <string name="kmk_manage_undo_ungroup">Undo ungroup</string>
+    <string name="kmk_manage_undo_ungroup">Undo split</string>
     <string name="kmk_manage_undo_primary">Undo main change</string>
     <string name="kmk_manage_move">Move to another group</string>
     <string name="kmk_manage_remove">Remove from group</string>

@@ -102,6 +102,7 @@ internal fun GroupGridRow(
     list: LazyListState,
     picked: List<String>,
     masked: Boolean,
+    openId: String? = null,
     recovery: GroupEditionRecovery,
     hydrate: Boolean,
     onOpen: (CatalogueName) -> Unit,
@@ -113,11 +114,13 @@ internal fun GroupGridRow(
     ) {
         groups.forEach { group ->
             val isPicked = group.groupId in picked
+            // On wide screens, the group open beside the grid is outlined like a selection
+            val isOpen = group.groupId == openId
             val selecting = picked.isNotEmpty()
             Column(
                 Modifier
                     .weight(1f)
-                    .semantics { selected = isPicked }
+                    .semantics { selected = isPicked || isOpen }
                     .combinedClickable(
                         role = Role.Button,
                         onClickLabel = androidString(R.string.kmk_manage_open_group),
@@ -127,7 +130,7 @@ internal fun GroupGridRow(
                     ),
             ) {
                 Box(
-                    if (isPicked) {
+                    if (isPicked || isOpen) {
                         Modifier.border(3.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall)
                     } else {
                         Modifier

@@ -598,6 +598,7 @@ class ManageGroupScreenComposeTest {
 
         compose.onNodeWithContentDescription("Group actions").performClick()
         compose.onNodeWithText("Merge with another group").performClick()
+        waitFor(hasText(destination) and maskedPrimary and hasClickAction())
         compose.onNode(hasText(destination) and maskedPrimary and hasClickAction()).performClick()
         waitFor(hasText("Merge groups") and hasClickAction())
         compose.onNodeWithText("Merge groups?").assertIsDisplayed()

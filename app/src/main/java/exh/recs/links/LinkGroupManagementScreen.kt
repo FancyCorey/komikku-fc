@@ -458,6 +458,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                         rowKey = "grid-" + row.first().groupId,
                                                         list = catalogueScroll,
                                                         picked = picked,
+                                                        openId = selectedId.takeIf { twoPane },
                                                         masked = masked || DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled,
                                                         recovery = model.editionRecovery,
                                                         hydrate = hydrateList,
@@ -612,7 +613,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                     ?: if (masked) {
                                                         exh.util.EvaluationModeFormatter.sourceLabel(member.link.source)
                                                     } else {
-                                                        member.sourceName.ifBlank { member.link.source.toString() }
+                                                        member.sourceName.ifBlank { stringResource(KMR.strings.linked_version_list_missing) }
                                                     },
                                                 group.primary == member,
                                                 canMove,

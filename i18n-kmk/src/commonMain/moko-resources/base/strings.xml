@@ -531,7 +531,7 @@
     <!-- KMK --> <string name="source_evaluation_cancelled">Check cancelled</string>
     <!-- KMK --> <string name="source_evaluation_failed">Check failed</string>
     <!-- KMK --> <string name="source_evaluation_reset">Reset</string>
-    <!-- KMK --> <string name="source_evaluation_past_results">Past Evaluations</string>
+    <!-- KMK --> <string name="source_evaluation_past_results">Checked sources</string>
     <!-- KMK Theme-Aware Empty-State Asset Implementation Plan 2026-08-01 --> <string name="source_evaluation_empty">No results yet. Check some sources to see how they fit your taste.</string>
     <!-- KMK --> <string name="source_evaluation_clear_all">Clear all</string>
     <!-- KMK -->
