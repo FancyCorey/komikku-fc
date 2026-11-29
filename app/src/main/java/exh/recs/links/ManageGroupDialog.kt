@@ -486,6 +486,7 @@ internal fun VisibleEditionThumbnail(
     hydrate: Boolean = true,
     fallbacks: List<DomainMangaCover> = emptyList(),
     modifier: Modifier = Modifier.size(width = 32.dp, height = 46.dp),
+    coverSources: List<CrossSourceRecordKey> = emptyList(),
 ) {
     val visible by remember(list, rowKey) {
         derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == rowKey } }
@@ -497,7 +498,11 @@ internal fun VisibleEditionThumbnail(
     var recovered by remember(edition.key, savedCover) { mutableStateOf<DomainMangaCover?>(null) }
     LaunchedEffect(visible, masked, hydrate, edition.key, current) {
         if (visible && hydrate && !masked && current == null && recovered == null) {
-            recovered = recovery.hydrateCover(edition.key, edition.title, masked = masked)?.asMangaCover()
+            // The Main source first, then the group's other sources, until one returns a cover
+            for (key in listOf(edition.key) + coverSources) {
+                recovered = recovery.hydrateCover(key, if (key == edition.key) edition.title else null, masked = masked)?.asMangaCover()
+                if (recovered != null) break
+            }
         }
     }
     ManageGroupThumbnail(masked || !visible, onCoverError = { if (current != null) attempt++ }, modifier = modifier) { current ?: recovered }

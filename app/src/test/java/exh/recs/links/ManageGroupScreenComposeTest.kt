@@ -575,6 +575,8 @@ class ManageGroupScreenComposeTest {
         compose.onNodeWithText("Move to another group").performClick()
         compose.onNodeWithText("Choose a group for $secondEdition.").assertIsDisplayed()
         val maskedPrimary = hasText("$masked (main)", substring = true)
+        // The picker reads its groups in the background; wait for them before checking they are shown
+        waitFor(hasText(neutralB) and maskedPrimary and hasClickAction())
         compose.onNode(hasText(destination) and maskedPrimary and hasClickAction()).assertIsDisplayed()
         compose.onNode(hasText(neutralA) and maskedPrimary and hasClickAction()).assertIsDisplayed()
         compose.onNode(hasText(neutralB) and maskedPrimary and hasClickAction()).performClick()
@@ -864,7 +866,8 @@ class ManageGroupScreenComposeTest {
     private fun persistedLinks(): Set<CrossSourceMangaLink> = runBlocking { links.awaitAll().toSet() }
 
     private fun waitFor(matcher: SemanticsMatcher) {
-        compose.waitUntil(timeoutMillis = 5_000) {
+        // Generous: under a full test run the background reads here can take several seconds
+        compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
         }
     }

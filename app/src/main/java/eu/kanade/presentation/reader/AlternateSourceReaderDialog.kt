@@ -232,7 +232,8 @@ private fun SelectionDialog(
                         }
                     }
                 }
-                onConfirm?.let {
+                // KMK v0.9.0: with nothing to choose, OK is left out instead of shown disabled between the search buttons
+                onConfirm?.takeIf { content is AlternateSourceReaderLoadState.Content<*> }?.let {
                     TextButton(
                         onClick = it,
                         enabled = selectedToken != null,

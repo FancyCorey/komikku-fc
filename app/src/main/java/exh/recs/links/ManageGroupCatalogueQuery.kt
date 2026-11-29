@@ -157,9 +157,14 @@ SELECT s.group_id, s.label, s.primary_title, s.source, s.url, s.mid, s.source_na
             CASE WHEN alt.favorite = 1 THEN 1 ELSE 0 END AS favorite
         FROM manga_cross_source_link l3
         JOIN mangas alt INDEXED BY mangas_url_index ON alt.url = l3.url AND alt.source = l3.source
-        WHERE ?4 != 1 AND l3.group_id = s.group_id AND COALESCE(alt.thumbnail_url, '') != '' AND alt._id IS NOT cover._id
-        ORDER BY l3.rowid LIMIT 3) c) AS cover_fallbacks
-FROM summaries s LEFT JOIN mangas cover ON ?4 != 1 AND cover._id = COALESCE(
+        WHERE l3.group_id = s.group_id AND COALESCE(alt.thumbnail_url, '') != '' AND alt._id IS NOT cover._id
+        ORDER BY l3.rowid LIMIT 3) c) AS cover_fallbacks,
+    -- KMK v0.9.0: other sources to ask for a cover when no source has one saved
+    (SELECT json_group_array(json_array(o.source, o.url)) FROM (
+        SELECT l4.source, l4.url FROM manga_cross_source_link l4
+        WHERE l4.group_id = s.group_id AND NOT (l4.source = s.source AND l4.url = s.url)
+        ORDER BY l4.rowid LIMIT 4) o) AS cover_sources
+FROM summaries s LEFT JOIN mangas cover ON cover._id = COALESCE(
     -- KMK v0.9.0: the Main source's cover, or else the first source in the group that has one
     (SELECT main._id FROM mangas main WHERE main._id = s.mid AND COALESCE(main.thumbnail_url, '') != ''),
     (SELECT other._id FROM manga_cross_source_link l2
@@ -345,6 +350,7 @@ internal fun SqlDriver.readCatalogueWindow(
                         null
                     }
                     val fallbacks = parseCoverFallbacks(cursor.getString(26), customInfo)
+                    val coverSources = parseCoverSources(cursor.getString(27))
                     val edition = ManagedEdition(CrossSourceRecordKey(source, url), cursor.getString(2), cursor.getString(6))
                     add(
                         CatalogueName(
@@ -364,6 +370,7 @@ internal fun SqlDriver.readCatalogueWindow(
                                 },
                                 chapter = cursor.getDouble(22),
                                 fallbackCovers = fallbacks,
+                                coverSources = coverSources,
                             ),
                             rank = requireNotNull(cursor.getLong(7)).toInt(),
                             collides = cursor.getLong(9) == 1L,
@@ -405,6 +412,23 @@ internal fun SqlDriver.readCatalogueWindow(
         if (label != null) bindString(10, ids ?: label.sqliteCatalogueKey())
     }.value
 }
+
+// KMK v0.9.0 -->
+/** The other sources of a group to ask for a cover, in order, when none has one saved. */
+internal fun parseCoverSources(json: String?): List<CrossSourceRecordKey> {
+    if (json.isNullOrBlank()) return emptyList()
+    return try {
+        (kotlinx.serialization.json.Json.parseToJsonElement(json) as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { element ->
+            val row = element as? kotlinx.serialization.json.JsonArray ?: return@mapNotNull null
+            val source = (row.getOrNull(0) as? JsonPrimitive)?.content?.toLongOrNull() ?: return@mapNotNull null
+            val url = (row.getOrNull(1) as? JsonPrimitive)?.content?.takeUnless { it.isBlank() } ?: return@mapNotNull null
+            CrossSourceRecordKey(source, url)
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+// KMK <--
 
 // KMK v0.9.0 -->
 /** The saved covers of a group's other sources, from the catalogue query's JSON column, in the order they should be tried. */

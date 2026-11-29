@@ -492,6 +492,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                             model.editionRecovery,
                                                             hydrate = hydrateList,
                                                             fallbacks = group.preview.fallbackCovers,
+                                                            coverSources = group.preview.coverSources,
                                                         )
                                                     },
                                                     supportingContent = { Text(groupRowSummary(group.preview)) },

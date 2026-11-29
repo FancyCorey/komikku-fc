@@ -107,6 +107,8 @@ internal data class CataloguePreview(
     val chapter: Double? = null,
     // KMK v0.9.0: other sources' saved covers, tried in order when [cover] fails to load
     val fallbackCovers: List<MangaCover> = emptyList(),
+    // KMK v0.9.0: other sources to ask for a cover when none has one saved
+    val coverSources: List<tachiyomi.domain.taste.model.CrossSourceRecordKey> = emptyList(),
 )
 
 internal class ManageGroupCatalogue(

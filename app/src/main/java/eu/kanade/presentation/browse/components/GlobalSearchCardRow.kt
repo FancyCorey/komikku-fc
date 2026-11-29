@@ -55,8 +55,7 @@ fun GlobalSearchCardRow(
         items(titles) {
             val title by getManga(it)
             MangaItem(
-                // KMK: some sources send titles with leading blank lines, which pushed the name off the card
-                title = title.title.trim(),
+                title = title.title,
                 cover = title.asMangaCover(),
                 isFavorite = title.favorite,
                 onClick = { onClick(title) },

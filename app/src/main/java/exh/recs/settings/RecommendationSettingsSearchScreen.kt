@@ -184,7 +184,10 @@ internal fun RecommendationSettingsSearchResult(
     // during the fade, `uiautomator dump` failing with "could not get idle state" while it animated)
     // confirmed the crossfade was actively harmful here, not just unnecessary. `remember` recomputes
     // synchronously and rows render fully opaque immediately -- no intermediate state, no animation.
-    val result = remember(entries, searchKey) {
+    // KMK v0.9.0: the entry list is rebuilt with new screen objects on every recomposition, so keying on it recomputed
+    // the search each frame. The search only depends on the typed text and the entries' text, so key on those.
+    val entryText = entries.map { it.key + it.title + it.summary }
+    val result = remember(entryText, searchKey) {
         RecommendationSettingsSearchIndex.search(entries, searchKey).take(10)
     }
 

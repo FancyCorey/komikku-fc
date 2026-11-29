@@ -377,7 +377,8 @@ private fun GridItemTitle(
 ) {
     Text(
         modifier = modifier,
-        text = title,
+        // KMK: some sources send titles with leading blank lines, which pushed the name out of view
+        text = title.trim(),
         fontSize = 12.sp,
         lineHeight = 18.sp,
         minLines = minLines,
@@ -485,7 +486,8 @@ fun MangaListItem(
             )
         }
         Text(
-            text = title,
+            // KMK: trim titles sent with leading blank lines
+            text = title.trim(),
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .weight(1f),

@@ -143,6 +143,7 @@ internal fun GroupGridRow(
                         hydrate = hydrate,
                         fallbacks = group.preview.fallbackCovers,
                         modifier = Modifier.fillMaxWidth(),
+                        coverSources = group.preview.coverSources,
                     )
                     CoverBadge(
                         pluralStringResource(KMR.plurals.link_group_management_source_count, group.preview.count, group.preview.count),

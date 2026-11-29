@@ -134,7 +134,8 @@ class AlternateSourceReaderDialogComposeTest {
         composeTestRule.onNodeWithText("Choose another source").assertIsDisplayed()
         composeTestRule.onNodeWithText("Couldn’t do that. Try again.").assertIsDisplayed()
         composeTestRule.onNodeWithText("Retry").assertIsDisplayed().assertIsEnabled().performClick()
-        composeTestRule.onNodeWithText("OK").assertIsNotEnabled()
+        // With nothing to choose, OK is left out rather than shown disabled
+        composeTestRule.onNodeWithText("OK").assertDoesNotExist()
         assertEquals(1, retryCalls)
         assertEquals(0, dismissCalls)
         assertEquals(0, searchMoreCalls)
