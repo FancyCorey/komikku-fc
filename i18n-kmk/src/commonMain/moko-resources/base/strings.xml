@@ -1880,7 +1880,7 @@ You can read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK --> <string name="alternate_source_reader_current_source">Currently reading from: %1$s</string>
     <!-- KMK --> <string name="alternate_source_reader_choose_chapter_title">Choose the matching chapter</string>
     <!-- KMK --> <string name="alternate_source_reader_loading">Looking for other sources…</string>
-    <!-- KMK --> <string name="alternate_source_reader_empty">No other source has the next chapter.</string>
+    <!-- KMK --> <string name="alternate_source_reader_empty">No other source was found for this manga. Try Search more sources or Search another title.</string>
     <!-- KMK --> <string name="alternate_source_reader_partial">Some sources couldn’t be checked. Showing the ones that could.</string>
     <!-- KMK --> <string name="alternate_source_reader_search_more">Search more sources</string>
     <!-- KMK --> <string name="alternate_source_reader_chapters_ahead">%1$d ahead</string>

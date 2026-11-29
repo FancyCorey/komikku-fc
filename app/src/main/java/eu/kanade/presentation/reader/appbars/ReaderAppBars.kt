@@ -136,7 +136,8 @@ fun ReaderAppBars(
                     modifier = Modifier
                         .background(backgroundColor)
                         .clickable(onClick = onClickTopAppBar),
-                    mangaTitle = mangaTitle,
+                    // KMK: some sources send titles with leading blank lines, which showed only "..." here
+                    mangaTitle = mangaTitle?.trim(),
                     chapterTitle = chapterTitle,
                     navigateUp = navigateUp,
                     bookmarked = bookmarked,

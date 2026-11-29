@@ -72,6 +72,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -1172,7 +1173,26 @@ internal fun PersonalRecommendationsContent(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     ) {
                         // KMK <--
-                        LazyColumn(contentPadding = contentPadding) {
+                        // KMK v0.9.0: Top Picks and the failed-sources card arrive after the first source rows and are added above
+                        // them. A list nobody has scrolled yet moves up to show them instead of keeping the first source row on top.
+                        val feedListState = androidx.compose.foundation.lazy.rememberLazyListState()
+                        var feedScrolledByUser by remember(state.resultGeneration) { mutableStateOf(false) }
+                        val feedAutoScroll = remember { booleanArrayOf(false) }
+                        LaunchedEffect(feedListState) {
+                            snapshotFlow { feedListState.isScrollInProgress }.collect { if (it && !feedAutoScroll[0]) feedScrolledByUser = true }
+                        }
+                        val topNotices = listOf(hasCombinedOriginal, canRetrySources && failedSourceIds.isNotEmpty(), state.loadFailed || state.isOffline)
+                        LaunchedEffect(topNotices) {
+                            if (!feedScrolledByUser && feedListState.firstVisibleItemIndex in 1..3) {
+                                feedAutoScroll[0] = true
+                                try {
+                                    feedListState.scrollToItem(0)
+                                } finally {
+                                    feedAutoScroll[0] = false
+                                }
+                            }
+                        }
+                        LazyColumn(state = feedListState, contentPadding = contentPadding) {
                             if (state.loadFailed || state.isOffline) {
                                 item(key = "refresh_failure") {
                                     ForYouLoadFailure(onRefresh, isOffline = state.isOffline)
