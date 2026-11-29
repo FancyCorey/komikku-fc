@@ -45,6 +45,9 @@ enum class RecommendationErrorKind(val storageKey: String) {
     // as opposed to a 4xx client-side rejection). Distinct from Internal (an unclassified app-side
     // failure) and from Network/Timeout (no response was ever received at all).
     ServerError("REC_ERROR_SERVER"),
+    // KMK v0.9.0: the site asked for a browser check (Cloudflare) the app could not pass. Opening the source once in
+    // WebView usually clears it, so this must not read as "Network unavailable".
+    SiteCheck("REC_ERROR_SITE_CHECK"),
     ;
 
     companion object {
@@ -72,9 +75,17 @@ object RecommendationErrorClassifier {
         // connectivity problem, so it should never share a bucket with UnknownHostException/generic
         // IOException even though HttpException doesn't extend IOException in this codebase anyway.
         e is HttpException && e.code in 500..599 -> RecommendationErrorKind.ServerError
+        isSiteCheck(e) -> RecommendationErrorKind.SiteCheck
         e is IOException -> RecommendationErrorKind.Network
         else -> RecommendationErrorKind.Internal
     }
+
+    // CloudflareInterceptor throws a private CloudflareBypassException, usually wrapped in an IOException; match it by
+    // name anywhere in the cause chain, as ForYouSourceFailurePolicy does.
+    private fun isSiteCheck(e: Throwable): Boolean =
+        generateSequence(e) { it.cause.takeIf { cause -> cause !== it } }
+            .take(8)
+            .any { it.javaClass.simpleName == "CloudflareBypassException" }
 
     /** Stable storage key — used in place of a raw exception message in UI-facing state fields. */
     fun classifyToStorageKey(e: Throwable): String = classify(e).storageKey
@@ -123,6 +134,8 @@ fun RecommendationErrorKind.isRetryableForDiscovery(): Boolean = when (this) {
     RecommendationErrorKind.RateLimit,
     RecommendationErrorKind.ServerError,
     -> true
+    // Repeating the request cannot pass the browser check; the person has to open the site first.
+    RecommendationErrorKind.SiteCheck,
     RecommendationErrorKind.Cancelled,
     RecommendationErrorKind.FileAccess,
     RecommendationErrorKind.ExtensionIncompatible,
@@ -147,5 +160,6 @@ fun recommendationErrorMessageRes(kind: RecommendationErrorKind): StringResource
     RecommendationErrorKind.RateLimit -> KMR.strings.rec_error_rate_limited
     RecommendationErrorKind.Authentication -> KMR.strings.rec_error_authentication
     RecommendationErrorKind.ServerError -> KMR.strings.rec_error_server
+    RecommendationErrorKind.SiteCheck -> KMR.strings.rec_error_site_check
 }
 // KMK <--

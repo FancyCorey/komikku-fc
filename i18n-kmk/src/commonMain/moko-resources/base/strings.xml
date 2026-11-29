@@ -1235,6 +1235,7 @@ You can read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK --> <string name="reader_page_load_error">Reader content could not be loaded. Please try again.</string>
     <!-- KMK --> <string name="rec_error_rate_limited">This source is rate-limiting requests. Try again in a moment.</string>
     <!-- KMK --> <string name="rec_error_authentication">This source requires sign-in or access was denied.</string>
+    <!-- KMK v0.9.0 --> <string name="rec_error_site_check">This site wants a browser check. Open the source in Browse once, then tap Retry.</string>
     <!-- KMK --> <string name="rec_error_server">This source's server reported an error. Try again in a moment.</string>
     <!-- KMK --> <string name="rec_bundle_load_error_file_open_failed">Could not open the selected file.</string>
     <!-- KMK --> <string name="ocr_match_exact">Exact match</string>
@@ -1984,8 +1985,6 @@ You can read this again under Recommendation Settings, Troubleshooting.</string>
     <string name="resume_local_tracking">Resume local tracking</string>
     <string name="local_tracking_status_label">Local tracking: %1$s</string>
     <string name="local_tracking_status_dialog_title">Local tracking status</string>
-    <string name="local_tracking_details_dialog_title">Local tracking details</string>
-    <string name="local_tracking_dates_pending">Dates are updated automatically</string>
     <string name="local_tracking_score_error">Enter a score from 1 to 100.</string>
     <string name="local_tracking_date_order_error">The finish date cannot be before the start date.</string>
     <string name="local_tracking_reconcile">Sync with your trackers</string>
@@ -2198,6 +2197,7 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <string name="sync_taste_profile_explanation">Sync ratings, tag choices and manga groups on this device. Turning this off leaves copies already on the server.</string>
     <string name="sync_local_tracking_file_backup">Use a file backup to transfer Local tracking.</string>
     <!-- KMK v0.9.0 --> <string name="group_tidy_title">Tidy up</string>
+    <!-- KMK v0.9.0 --> <string name="manage_group_no_search_match">No groups match “%1$s”. Clear the search to see every group.</string>
     <!-- KMK v0.9.0 --> <string name="group_tidy_matches_summary">Same name as a group you have</string>
     <!-- KMK v0.9.0 --> <string name="group_tidy_possible_summary">Similar names. Check them before grouping.</string>
     <!-- KMK v0.9.0 --> <string name="group_tidy_same_name_summary">Duplicate groups you can merge</string>

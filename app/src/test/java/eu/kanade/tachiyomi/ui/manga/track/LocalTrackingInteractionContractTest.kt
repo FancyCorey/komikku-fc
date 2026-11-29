@@ -85,7 +85,7 @@ class LocalTrackingInteractionContractTest {
     fun localDateSelectorOwnsTheDetailsDialogBranch() {
         val wrapper = dialogs.substringAfter("fun LocalTrackDetailsDialog(")
             .substringBefore("internal fun LocalTrackDetailsEditor(")
-        assertTrue("LocalTrackDetailsEditor(work, dateFormat, onSave, onDismissRequest, localTrackingDialogWindow)" in wrapper)
+        assertTrue("LocalTrackDetailsEditor(work, dateFormat, onSave, onDismissRequest, localTrackingDialogWindow, focus)" in wrapper)
         val editor = dialogs.substringAfter("internal fun LocalTrackDetailsEditor(")
             .substringBefore("fun LocalTrackChapterDialog(")
         val dateBranch = editor.indexOf("if (dateField != null)")

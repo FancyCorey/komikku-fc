@@ -55,6 +55,7 @@ import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.manga.components.LocalTrackChapterDialog
 import eu.kanade.presentation.manga.components.LocalTrackDetailsDialog
+import eu.kanade.presentation.manga.components.LocalTrackDetailsFocus
 import eu.kanade.presentation.manga.components.LocalTrackStatusDialog
 import eu.kanade.presentation.manga.components.LocalTrackingVersion
 import eu.kanade.presentation.manga.components.LocalTrackingVersionsDialog
@@ -416,6 +417,7 @@ data class TrackInfoDialogHomeScreen(
             LocalTrackDetailsDialog(
                 work = state.localWork!!,
                 dateFormat = dateFormat,
+                focus = state.localDetailsFocus,
                 onSave = screenModel::saveLocalDetails,
                 onDismissRequest = screenModel::dismissLocalDetailsDialog,
             )
@@ -829,8 +831,10 @@ data class TrackInfoDialogHomeScreen(
             }
         }
 
-        fun openLocalDetailsDialog() {
-            if (state.value.localWork != null) mutableState.update { it.copy(showLocalDetailsDialog = true) }
+        fun openLocalDetailsDialog(focus: LocalTrackDetailsFocus) {
+            if (state.value.localWork != null) {
+                mutableState.update { it.copy(showLocalDetailsDialog = true, localDetailsFocus = focus) }
+            }
         }
 
         fun openLocalVersions() {
@@ -1395,6 +1399,7 @@ data class TrackInfoDialogHomeScreen(
             val choosingStandaloneStatus: Boolean = false,
             val openOtherVersions: LocalTrackedWorkStatus? = null,
             val showLocalDetailsDialog: Boolean = false,
+            val localDetailsFocus: LocalTrackDetailsFocus = LocalTrackDetailsFocus.SCORE,
             val showLocalChapterDialog: Boolean = false,
             val showLocalVersionsDialog: Boolean = false,
             val localVersions: List<LocalTrackingVersion>? = null,

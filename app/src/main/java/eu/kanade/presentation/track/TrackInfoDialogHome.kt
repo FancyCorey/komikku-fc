@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.track.model.LocalTrackingActionPolicy
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.manga.components.LocalTrackDetailsFocus
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.presentation.track.components.TrackLogoIcon
 import eu.kanade.tachiyomi.R
@@ -95,7 +96,7 @@ fun TrackInfoDialogHome(
     // doc for why Local isn't just another TrackItem.
     onLocalClick: () -> Unit,
     onLocalTitleClick: () -> Unit = {},
-    onLocalDetailsClick: () -> Unit = {},
+    onLocalDetailsClick: (LocalTrackDetailsFocus) -> Unit = {},
     onLocalChapterClick: () -> Unit = {},
     onLocalReconcileClick: () -> Unit = {},
     onLocalOtherVersionsClick: () -> Unit = {},
@@ -225,7 +226,7 @@ private fun LocalTrackerInfoItem(
     dateFormat: DateTimeFormatter,
     onClick: () -> Unit,
     onTitleClick: () -> Unit,
-    onDetailsClick: () -> Unit,
+    onDetailsClick: (LocalTrackDetailsFocus) -> Unit,
     onChapterClick: () -> Unit,
     onReconcileClick: () -> Unit,
     onOtherVersionsClick: (() -> Unit)?,
@@ -302,11 +303,11 @@ private fun LocalTrackerInfoItem(
             chapters = work.lastChapterNumber?.let(::formatLocalChapterNumber) ?: "0",
             onChaptersClick = onChapterClick,
             score = work.score?.toString(),
-            onScoreClick = onDetailsClick,
+            onScoreClick = { onDetailsClick(LocalTrackDetailsFocus.SCORE) },
             startDate = work.startDate?.let { dateFormat.format(it.toLocalTrackingDate()) },
-            onStartDateClick = onDetailsClick,
+            onStartDateClick = { onDetailsClick(LocalTrackDetailsFocus.START_DATE) },
             endDate = work.finishDate?.let { dateFormat.format(it.toLocalTrackingDate()) },
-            onEndDateClick = onDetailsClick,
+            onEndDateClick = { onDetailsClick(LocalTrackDetailsFocus.FINISH_DATE) },
             showScore = true,
             showDates = true,
         )

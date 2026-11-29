@@ -62,6 +62,8 @@ object BestVersionImageOutcomePolicy {
         // isn't permanent" shape as Network/Timeout/RateLimit above, not an app-side or extension
         // defect.
         RecommendationErrorKind.ServerError,
+        // Retry works once the person has opened the site and passed its browser check.
+        RecommendationErrorKind.SiteCheck,
         -> BestVersionImageOutcome.Retryable
         RecommendationErrorKind.ExtensionIncompatible,
         RecommendationErrorKind.FileAccess,

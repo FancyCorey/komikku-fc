@@ -18,6 +18,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -25,6 +26,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,6 +71,24 @@ internal sealed interface GroupDialog {
     data class ConfirmRemove(val member: LinkGroupMember) : GroupDialog
 }
 
+/**
+ * Whether Move and Merge show their search box. Robolectric cannot settle a real dialog window that holds a text field, so the
+ * dialog tests turn it off; the app always shows it.
+ */
+internal val LocalGroupPickerSearch = androidx.compose.runtime.staticCompositionLocalOf { true }
+
+private val LEADING_ARTICLES = setOf("the", "a", "an")
+
+/**
+ * KMK v0.9.0: the first meaningful word of [title], used to pre-fill the Move and Merge search. Leading articles ("The", "A",
+ * "An") and punctuation are skipped, so "The Kidnapped Dragons" starts the search at "Kidnapped".
+ */
+internal fun defaultGroupSearchTerm(title: String?): String {
+    // Apostrophes split words too, so "Returner's" and "Returner’s" both start the search at "Returner"
+    val words = title.orEmpty().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    return words.firstOrNull { it.lowercase(java.util.Locale.ROOT) !in LEADING_ARTICLES } ?: words.firstOrNull().orEmpty()
+}
+
 @Composable
 internal fun ManageGroupDialog(
     dialog: GroupDialog,
@@ -85,8 +105,21 @@ internal fun ManageGroupDialog(
         is GroupDialog.Merge -> dialog.group.groupId
         else -> contextGroup?.groupId
     }
+    // KMK v0.9.0: Move and Merge can be searched, starting from the first word of this title so the likely group is near the top
+    val pickerSearch = LocalGroupPickerSearch.current
+    var destinationQuery by remember(dialog) {
+        mutableStateOf(
+            if (!pickerSearch) "" else defaultGroupSearchTerm(
+                when (dialog) {
+                    is GroupDialog.Move -> dialog.member.manga?.title ?: dialog.member.link.title
+                    is GroupDialog.Merge -> dialog.group.primaryTitle
+                    else -> null
+                },
+            ),
+        )
+    }
     val destinations = if (dialog is GroupDialog.Merge || dialog is GroupDialog.Move) {
-        rememberCatalogueWindow(model, catalogue, exclude = sourceId)
+        rememberCatalogueWindow(model, catalogue, term = destinationQuery.trim(), exclude = sourceId)
     } else {
         null
     }
@@ -217,6 +250,8 @@ internal fun ManageGroupDialog(
                             androidStringResource(R.string.manage_group_move_choose, edition),
                             model.editionRecovery,
                             requireNotNull(destinations),
+                            query = destinationQuery,
+                            onQueryChange = { destinationQuery = it },
                         ) { chosenGroupId = it.groupId }
                     } else {
                         ManageGroupSummary {
@@ -242,6 +277,8 @@ internal fun ManageGroupDialog(
                         androidStringResource(R.string.manage_group_merge_choose),
                         model.editionRecovery,
                         requireNotNull(destinations),
+                        query = destinationQuery,
+                        onQueryChange = { destinationQuery = it },
                     ) { chosenGroupId = it.groupId }
                 } else {
                     ManageGroupSummary {
@@ -372,15 +409,44 @@ private fun ManageGroupDestinationList(
     instruction: String,
     recovery: GroupEditionRecovery,
     window: CatalogueWindow,
+    query: String,
+    onQueryChange: (String) -> Unit,
     onChoose: (CatalogueName) -> Unit,
 ) {
     val destinations = window.groups
     val masked = rememberEvaluationModeEnabled() || DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled
     val list = rememberLazyListState()
+    val showSearch = LocalGroupPickerSearch.current
     LazyColumn(Modifier.heightIn(max = 320.dp), state = list) {
         item { Text(instruction, modifier = Modifier.padding(bottom = MaterialTheme.padding.small)) }
+        if (showSearch) item(key = "search") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                label = { Text(androidStringResource(R.string.kmk_manage_search)) },
+                singleLine = true,
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Outlined.Close, contentDescription = stringResource(MR.strings.action_reset))
+                        }
+                    }
+                } else {
+                    null
+                },
+                modifier = Modifier.fillMaxWidth().padding(bottom = MaterialTheme.padding.small),
+            )
+        }
         if (destinations.isEmpty() && !window.hasMore) {
-            item { Text(androidStringResource(R.string.manage_group_no_destinations)) }
+            item {
+                Text(
+                    if (query.isBlank()) {
+                        androidStringResource(R.string.manage_group_no_destinations)
+                    } else {
+                        stringResource(KMR.strings.manage_group_no_search_match, query.trim())
+                    },
+                )
+            }
         }
         items(destinations, key = { it.groupId }) { group ->
             val preview = group.preview
@@ -394,7 +460,7 @@ private fun ManageGroupDestinationList(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             ) {
-                VisibleEditionThumbnail(list, group.groupId, group.primary, preview.cover, masked, recovery)
+                VisibleEditionThumbnail(list, group.groupId, group.primary, preview.cover, masked, recovery, fallbacks = preview.fallbackCovers)
                 Column(Modifier.weight(1f)) {
                     Text(managedGroupLabel(caption))
                     Text(
@@ -418,27 +484,32 @@ internal fun VisibleEditionThumbnail(
     masked: Boolean,
     recovery: GroupEditionRecovery,
     hydrate: Boolean = true,
+    fallbacks: List<DomainMangaCover> = emptyList(),
 ) {
     val visible by remember(list, rowKey) {
         derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == rowKey } }
     }
+    // KMK v0.9.0: the saved cover, then the other sources' saved covers in turn when one fails to load, then a fetched cover
+    val candidates = remember(savedCover, fallbacks) { listOfNotNull(savedCover?.takeUnless { it.url.isNullOrBlank() }) + fallbacks }
+    var attempt by remember(candidates) { mutableStateOf(0) }
+    val current = candidates.getOrNull(attempt)
     var recovered by remember(edition.key, savedCover) { mutableStateOf<DomainMangaCover?>(null) }
-    LaunchedEffect(visible, masked, hydrate, edition.key, savedCover) {
-        if (visible && hydrate && !masked && savedCover?.url.isNullOrBlank() && recovered == null) {
+    LaunchedEffect(visible, masked, hydrate, edition.key, current) {
+        if (visible && hydrate && !masked && current == null && recovered == null) {
             recovered = recovery.hydrateCover(edition.key, edition.title, masked = masked)?.asMangaCover()
         }
     }
-    ManageGroupThumbnail(masked || !visible) { recovered ?: savedCover }
+    ManageGroupThumbnail(masked || !visible, onCoverError = { if (current != null) attempt++ }) { current ?: recovered }
 }
 
 @Composable
-internal fun ManageGroupThumbnail(masked: Boolean, cover: () -> DomainMangaCover?) {
+internal fun ManageGroupThumbnail(masked: Boolean, onCoverError: (() -> Unit)? = null, cover: () -> DomainMangaCover?) {
     val size = Modifier.size(width = 32.dp, height = 46.dp)
     val image = if (masked) null else cover()
     if (image == null) {
         MangaCoverHide.Book(modifier = size.clearAndSetSemantics { testTag = "manage-group-neutral-cover" })
     } else {
-        MangaCover.Book(data = image, modifier = size)
+        MangaCover.Book(data = image, modifier = size, onCoverError = onCoverError)
     }
 }
 

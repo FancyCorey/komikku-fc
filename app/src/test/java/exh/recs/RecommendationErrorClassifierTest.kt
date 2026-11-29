@@ -71,5 +71,19 @@ class RecommendationErrorClassifierTest {
         val resources = RecommendationErrorKind.entries.map { recommendationErrorMessageRes(it) }
         assertEquals(RecommendationErrorKind.entries.size, resources.toSet().size)
     }
+
+    @Test
+    fun `a failed Cloudflare check is a site check, not a network failure`() {
+        // Seen live on Find best version: Asura Scans failed with "Failed to bypass Cloudflare" and showed
+        // "Network unavailable" while the device was online.
+        val error = IOException("Failed to bypass Cloudflare", CloudflareBypassException())
+        assertEquals(RecommendationErrorKind.SiteCheck, RecommendationErrorClassifier.classify(error))
+        assertEquals(RecommendationErrorKind.SiteCheck, RecommendationErrorClassifier.classify(CloudflareBypassException()))
+        assertEquals(false, RecommendationErrorKind.SiteCheck.isRetryableForDiscovery())
+        assertEquals(RecommendationErrorKind.Network, RecommendationErrorClassifier.classify(IOException("reset")))
+    }
+
+    /** Same simple name as the private exception thrown by CloudflareInterceptor. */
+    private class CloudflareBypassException : Exception()
 }
 // KMK <--

@@ -804,7 +804,10 @@ class ManageGroupScreenComposeTest {
             remember(screen, tag) {
                 ScreenModelStore.getOrPut(holderKey = screen.key, tag = tag) { model(focusedGroupId) }
             }
-            Navigator(if (focusedGroupId == null) screen else FocusedGroupCaller(screen), content = content)
+            // A real dialog window with a text field never settles under Robolectric; the picker search has its own test
+            androidx.compose.runtime.CompositionLocalProvider(LocalGroupPickerSearch provides false) {
+                Navigator(if (focusedGroupId == null) screen else FocusedGroupCaller(screen), content = content)
+            }
         }
     }
 

@@ -149,8 +149,23 @@ SELECT s.group_id, s.label, s.primary_title, s.source, s.url, s.mid, s.source_na
     (SELECT w.status FROM manga_cross_source_link r JOIN local_tracked_work_source ws ON ws.source = r.source AND ws.url = r.url
      JOIN local_tracked_work w ON w.id = ws.work_id WHERE r.group_id = s.group_id ORDER BY w.updated_at DESC LIMIT 1) AS group_status,
     (SELECT w.last_chapter_number FROM manga_cross_source_link r JOIN local_tracked_work_source ws ON ws.source = r.source AND ws.url = r.url
-     JOIN local_tracked_work w ON w.id = ws.work_id WHERE r.group_id = s.group_id ORDER BY w.updated_at DESC LIMIT 1) AS group_chapter
-FROM summaries s LEFT JOIN mangas cover ON ?4 != 1 AND cover._id = s.mid
+     JOIN local_tracked_work w ON w.id = ws.work_id WHERE r.group_id = s.group_id ORDER BY w.updated_at DESC LIMIT 1) AS group_chapter,
+    cover._id AS cover_id, cover.source AS cover_source, CASE WHEN cover.favorite = 1 THEN 1 ELSE 0 END AS cover_favorite,
+    -- KMK v0.9.0: other saved covers to try, in order, when one fails to load
+    (SELECT json_group_array(json_array(c.id, c.source, c.url, c.modified, c.favorite)) FROM (
+        SELECT alt._id AS id, alt.source, alt.thumbnail_url AS url, alt.cover_last_modified AS modified,
+            CASE WHEN alt.favorite = 1 THEN 1 ELSE 0 END AS favorite
+        FROM manga_cross_source_link l3
+        JOIN mangas alt INDEXED BY mangas_url_index ON alt.url = l3.url AND alt.source = l3.source
+        WHERE ?4 != 1 AND l3.group_id = s.group_id AND COALESCE(alt.thumbnail_url, '') != '' AND alt._id IS NOT cover._id
+        ORDER BY l3.rowid LIMIT 3) c) AS cover_fallbacks
+FROM summaries s LEFT JOIN mangas cover ON ?4 != 1 AND cover._id = COALESCE(
+    -- KMK v0.9.0: the Main source's cover, or else the first source in the group that has one
+    (SELECT main._id FROM mangas main WHERE main._id = s.mid AND COALESCE(main.thumbnail_url, '') != ''),
+    (SELECT other._id FROM manga_cross_source_link l2
+     JOIN mangas other INDEXED BY mangas_url_index ON other.url = l2.url AND other.source = l2.source
+     WHERE l2.group_id = s.group_id AND COALESCE(other.thumbnail_url, '') != '' ORDER BY l2.rowid LIMIT 1),
+    s.mid)
 ORDER BY s.sort_key, s.group_id
 """
 }
@@ -318,15 +333,18 @@ internal fun SqlDriver.readCatalogueWindow(
                     val id = requireNotNull(cursor.getString(0))
                     val source = requireNotNull(cursor.getLong(3))
                     val url = requireNotNull(cursor.getString(4))
-                    val mangaId = cursor.getLong(5)
+                    // The cover may come from another source in the group when the Main source has none
+                    val coverId = cursor.getLong(23)
+                    val coverSource = cursor.getLong(24)
                     val modified = cursor.getLong(17)
-                    val cover = if (mangaId != null && modified != null) {
-                        val favorite = cursor.getLong(18) == 1L
-                        val editedCover = if (favorite) customInfo.get(mangaId)?.thumbnailUrl else null
-                        MangaCover(mangaId, source, favorite, editedCover ?: cursor.getString(16), modified)
+                    val cover = if (coverId != null && coverSource != null && modified != null) {
+                        val favorite = cursor.getLong(25) == 1L
+                        val editedCover = if (favorite) customInfo.get(coverId)?.thumbnailUrl else null
+                        MangaCover(coverId, coverSource, favorite, editedCover ?: cursor.getString(16), modified)
                     } else {
                         null
                     }
+                    val fallbacks = parseCoverFallbacks(cursor.getString(26), customInfo)
                     val edition = ManagedEdition(CrossSourceRecordKey(source, url), cursor.getString(2), cursor.getString(6))
                     add(
                         CatalogueName(
@@ -345,6 +363,7 @@ internal fun SqlDriver.readCatalogueWindow(
                                     tachiyomi.domain.tracker.model.LocalTrackedWorkStatus.entries.firstOrNull { it.name == status }
                                 },
                                 chapter = cursor.getDouble(22),
+                                fallbackCovers = fallbacks,
                             ),
                             rank = requireNotNull(cursor.getLong(7)).toInt(),
                             collides = cursor.getLong(9) == 1L,
@@ -386,3 +405,26 @@ internal fun SqlDriver.readCatalogueWindow(
         if (label != null) bindString(10, ids ?: label.sqliteCatalogueKey())
     }.value
 }
+
+// KMK v0.9.0 -->
+/** The saved covers of a group's other sources, from the catalogue query's JSON column, in the order they should be tried. */
+internal fun parseCoverFallbacks(json: String?, customInfo: GetCustomMangaInfo): List<MangaCover> {
+    if (json.isNullOrBlank()) return emptyList()
+    return try {
+        kotlinx.serialization.json.Json.parseToJsonElement(json).let { it as? kotlinx.serialization.json.JsonArray }
+            .orEmpty()
+            .mapNotNull { element ->
+                val row = element as? kotlinx.serialization.json.JsonArray ?: return@mapNotNull null
+                val id = (row.getOrNull(0) as? JsonPrimitive)?.content?.toLongOrNull() ?: return@mapNotNull null
+                val source = (row.getOrNull(1) as? JsonPrimitive)?.content?.toLongOrNull() ?: return@mapNotNull null
+                val url = (row.getOrNull(2) as? JsonPrimitive)?.content?.takeUnless { it.isBlank() || it == "null" } ?: return@mapNotNull null
+                val modified = (row.getOrNull(3) as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
+                val favorite = (row.getOrNull(4) as? JsonPrimitive)?.content == "1"
+                val edited = if (favorite) customInfo.get(id)?.thumbnailUrl else null
+                MangaCover(id, source, favorite, edited ?: url, modified)
+            }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+// KMK <--

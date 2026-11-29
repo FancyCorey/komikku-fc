@@ -105,6 +105,8 @@ internal data class CataloguePreview(
     val rating: Int? = null,
     val status: tachiyomi.domain.tracker.model.LocalTrackedWorkStatus? = null,
     val chapter: Double? = null,
+    // KMK v0.9.0: other sources' saved covers, tried in order when [cover] fails to load
+    val fallbackCovers: List<MangaCover> = emptyList(),
 )
 
 internal class ManageGroupCatalogue(

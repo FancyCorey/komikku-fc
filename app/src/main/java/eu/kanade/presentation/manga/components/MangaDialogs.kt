@@ -378,14 +378,18 @@ private val localTrackingDialogWindow: LocalTrackingEditorDialog =
         )
     }
 
+/** Which tracking-sheet row opened the editor: Score edits only the score; a date row opens its date picker directly. */
+enum class LocalTrackDetailsFocus { SCORE, START_DATE, FINISH_DATE }
+
 @Composable
 fun LocalTrackDetailsDialog(
     work: LocalTrackedWork,
     dateFormat: DateTimeFormatter,
+    focus: LocalTrackDetailsFocus,
     onSave: (Double?, Long?, Long?) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    LocalTrackDetailsEditor(work, dateFormat, onSave, onDismissRequest, localTrackingDialogWindow)
+    LocalTrackDetailsEditor(work, dateFormat, onSave, onDismissRequest, localTrackingDialogWindow, focus)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -396,11 +400,22 @@ internal fun LocalTrackDetailsEditor(
     onSave: (Double?, Long?, Long?) -> Unit,
     onDismissRequest: () -> Unit,
     renderDialog: LocalTrackingEditorDialog,
+    focus: LocalTrackDetailsFocus = LocalTrackDetailsFocus.SCORE,
 ) {
     var scoreText by rememberSaveable { mutableStateOf(work.score?.toString().orEmpty()) }
     var startDate by rememberSaveable { mutableStateOf(work.startDate) }
     var finishDate by rememberSaveable { mutableStateOf(work.finishDate) }
-    var dateField by remember { mutableStateOf<LocalDateField?>(null) }
+    // A date row opens its picker straight away and saves on confirm; the score editor shows only the score.
+    val datesOnly = focus != LocalTrackDetailsFocus.SCORE
+    var dateField by remember {
+        mutableStateOf(
+            when (focus) {
+                LocalTrackDetailsFocus.START_DATE -> LocalDateField.START
+                LocalTrackDetailsFocus.FINISH_DATE -> LocalDateField.FINISH
+                LocalTrackDetailsFocus.SCORE -> null
+            },
+        )
+    }
     var validationMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val dateZone = ZoneId.systemDefault()
     val scoreError = stringResource(KMR.strings.local_tracking_score_error)
@@ -451,6 +466,7 @@ internal fun LocalTrackDetailsEditor(
                     LocalDateField.FINISH -> finishDate = selectedDate
                 }
                 dateField = null
+                if (datesOnly) onSave(work.score, startDate, finishDate)
             },
             onRemove = {
                 when (field) {
@@ -458,14 +474,15 @@ internal fun LocalTrackDetailsEditor(
                     LocalDateField.FINISH -> finishDate = null
                 }
                 dateField = null
+                if (datesOnly) onSave(work.score, startDate, finishDate)
             },
-            onDismissRequest = { dateField = null },
+            onDismissRequest = { if (datesOnly) onDismissRequest() else dateField = null },
             confirmOnlySelectableDate = true,
         )
     } else {
         renderDialog(
             onDismissRequest,
-            { Text(text = stringResource(KMR.strings.local_tracking_details_dialog_title)) },
+            { Text(text = stringResource(MR.strings.score)) },
             {
                 Column {
                     OutlinedTextField(
@@ -476,20 +493,6 @@ internal fun LocalTrackDetailsEditor(
                         supportingText = validationMessage?.let { message -> { Text(message) } },
                         singleLine = true,
                     )
-                    Text(
-                        text = listOfNotNull(
-                            startDate?.let { dateFormat.format(it.toLocalTrackingDate(dateZone)) },
-                            finishDate?.let { dateFormat.format(it.toLocalTrackingDate(dateZone)) },
-                        ).joinToString(" • ").ifBlank { stringResource(KMR.strings.local_tracking_dates_pending) },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = { dateField = LocalDateField.START }) {
-                        Text(stringResource(MR.strings.track_started_reading_date))
-                    }
-                    TextButton(onClick = { dateField = LocalDateField.FINISH }) {
-                        Text(stringResource(MR.strings.track_finished_reading_date))
-                    }
                 }
             },
             { TextButton(onClick = onDismissRequest) { Text(stringResource(MR.strings.action_cancel)) } },

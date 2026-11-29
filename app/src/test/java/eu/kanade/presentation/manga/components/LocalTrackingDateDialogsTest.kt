@@ -45,42 +45,36 @@ class LocalTrackingDateDialogsTest {
 
     @Test
     fun pickingAnotherCalendarDateKeepsItsDayAndStoresUtcMidnight() {
-        val saved = editDetails(start = calendarDate) {
-            compose.onNodeWithText("2024-11-26").assertIsDisplayed()
-            compose.onNodeWithText(startLabel).performClick()
+        val saved = editDetails(start = calendarDate, focus = LocalTrackDetailsFocus.START_DATE) {
             compose.onNode(hasText("Monday, November 25, 2024") and hasClickAction())
                 .assertIsDisplayed()
                 .assertIsEnabled()
                 .performClick()
-            confirmDate("2024-11-25")
+            confirmDate()
         }
         assertEquals(Instant.parse("2024-11-25T00:00:00Z").toEpochMilli(), saved.start)
     }
 
     @Test
     fun automaticStartUsesLocalDayAndReconfirmingKeepsItsInstant() {
-        val saved = editDetails(start = automaticStart) {
-            compose.onNodeWithText("2024-11-26").assertIsDisplayed()
-            compose.onNodeWithText(startLabel).performClick()
-            confirmDate("2024-11-26")
+        val saved = editDetails(start = automaticStart, focus = LocalTrackDetailsFocus.START_DATE) {
+            confirmDate()
         }
         assertEquals(automaticStart, saved.start)
     }
 
     @Test
     fun sameDayFinishCanBeConfirmedWithoutMovingTheAutomaticStart() {
-        val saved = editDetails(start = automaticStart) {
-            compose.onNodeWithText(finishLabel).performClick()
-            confirmDate("2024-11-26 • 2024-11-26")
+        val saved = editDetails(start = automaticStart, focus = LocalTrackDetailsFocus.FINISH_DATE) {
+            confirmDate()
         }
         assertEquals(SavedDetails(null, automaticStart, automaticStart), saved)
     }
 
     @Test
     fun sameDayStartCanBeConfirmedWithoutMovingTheAutomaticFinish() {
-        val saved = editDetails(finish = automaticFinish, zone = "Asia/Tokyo") {
-            compose.onNodeWithText(startLabel).performClick()
-            confirmDate("2024-11-26 • 2024-11-26")
+        val saved = editDetails(finish = automaticFinish, zone = "Asia/Tokyo", focus = LocalTrackDetailsFocus.START_DATE) {
+            confirmDate()
         }
         assertEquals(SavedDetails(null, automaticFinish, automaticFinish), saved)
     }
@@ -88,23 +82,25 @@ class LocalTrackingDateDialogsTest {
     @Test
     fun scoreOnlySaveRetainsBothRawValuesOfALegacyReversedPair() {
         val saved = editDetails(start = automaticStart, finish = calendarDate) {
-            compose.onNodeWithText("2024-11-26 • 2024-11-26").assertIsDisplayed()
+            // The score editor shows only the score; the dates have their own rows.
+            compose.onNodeWithText(startLabel).assertDoesNotExist()
+            compose.onNodeWithText(finishLabel).assertDoesNotExist()
             compose.onNode(hasSetTextAction()).performTextReplacement("42")
+            compose.onNodeWithText(saveLabel).performClick()
         }
         assertEquals(SavedDetails(42.0, automaticStart, calendarDate), saved)
     }
 
-    private fun confirmDate(display: String) {
+    private fun confirmDate() {
         compose.onNodeWithText(saveLabel).assertDoesNotExist()
         compose.onNodeWithText(okLabel).assertIsEnabled().performClick()
-        compose.onNodeWithText(display).assertIsDisplayed()
-        compose.onNodeWithText(saveLabel).assertIsDisplayed()
     }
 
     private fun editDetails(
         start: Long? = null,
         finish: Long? = null,
         zone: String = "America/Jamaica",
+        focus: LocalTrackDetailsFocus = LocalTrackDetailsFocus.SCORE,
         edit: () -> Unit,
     ): SavedDetails {
         val originalTimeZone = TimeZone.getDefault()
@@ -144,12 +140,12 @@ class LocalTrackingDateDialogsTest {
                         onSave = { score, startMillis, finishMillis -> saved.add(SavedDetails(score, startMillis, finishMillis)) },
                         onDismissRequest = {},
                         renderDialog = inlineLocalTrackingEditorDialog,
+                        focus = focus,
                     )
                 }
             }
             compose.waitForIdle()
             edit()
-            compose.onNodeWithText(saveLabel).performClick()
             return compose.runOnIdle { saved.single() }
         } finally {
             TimeZone.setDefault(originalTimeZone)

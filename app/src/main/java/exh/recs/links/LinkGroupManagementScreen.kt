@@ -401,6 +401,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                             masked || DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled,
                                                             model.editionRecovery,
                                                             hydrate = hydrateList,
+                                                            fallbacks = group.preview.fallbackCovers,
                                                         )
                                                     },
                                                     supportingContent = { Text(groupRowSummary(group.preview)) },
@@ -459,7 +460,16 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                 ?: orderedMembers.firstNotNullOfOrNull { member -> member.manga?.id?.takeIf { it >= 0 } }
                                             GroupHeader(
                                                 title = managedGroupLabel(catalogueCaption(selectedName)),
-                                                cover = selectedName.preview.cover.takeUnless { hideArtwork },
+                                                // The Main source's cover, or the first source in this group that has one
+                                                // The Main source's cover, then every other source's, each tried when the one before fails
+                                                covers = if (hideArtwork) {
+                                                    emptyList()
+                                                } else {
+                                                    (
+                                                        listOfNotNull(selectedName.preview.cover) + selectedName.preview.fallbackCovers +
+                                                            orderedMembers.mapNotNull { member -> member.manga?.asMangaCover() }
+                                                        ).filterNot { it.url.isNullOrBlank() }.distinctBy { it.mangaId }
+                                                },
                                                 shared = groupSharedState(selectedName.preview),
                                                 sources = orderedMembers.size,
                                                 titleModifier = Modifier.focusRequester(groupFocus).focusable().semantics { heading() },
@@ -779,14 +789,16 @@ internal fun MainSourceBadge(modifier: Modifier = Modifier) {
 @Composable
 private fun GroupHeader(
     title: String,
-    cover: tachiyomi.domain.manga.model.MangaCover?,
+    covers: List<tachiyomi.domain.manga.model.MangaCover>,
     shared: String,
     sources: Int,
     titleModifier: Modifier,
     onOpen: (() -> Unit)?,
 ) {
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
-        MangaCover.Book(data = cover, modifier = Modifier.width(72.dp))
+        var attempt by remember(covers) { mutableStateOf(0) }
+        val cover = covers.getOrNull(attempt)
+        MangaCover.Book(data = cover, modifier = Modifier.width(72.dp), onCoverError = { if (cover != null) attempt++ })
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(title, titleModifier, style = MaterialTheme.typography.titleLarge)
             if (shared.isNotEmpty()) {
