@@ -68,6 +68,9 @@ class SourcePreferences(
     )
 
     // KMK v0.9.0: the main source a failover replaced, per group, so it can come back when its source returns
+    // KMK v0.9.0: Manga groups shows covers in a grid, like the library; off shows the list
+    fun mangaGroupsGridView() = preferenceStore.getBoolean(Preference.appStateKey("manga_groups_grid_view"), true)
+
     internal fun groupPrimaryDisplaced() = preferenceStore.getStringSet(
         Preference.appStateKey("group_primary_displaced"),
         emptySet(),

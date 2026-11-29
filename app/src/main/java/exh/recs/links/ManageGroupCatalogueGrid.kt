@@ -1,0 +1,245 @@
+package exh.recs.links
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import eu.kanade.domain.track.model.LocalTrackingActionPolicy
+import eu.kanade.tachiyomi.R
+import tachiyomi.domain.taste.model.MangaRating
+import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.i18n.pluralStringResource
+import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.res.pluralStringResource as androidPluralString
+import androidx.compose.ui.res.stringResource as androidString
+
+// KMK v0.9.0 -->
+/** The status filters above Manga groups, like the library's categories. */
+internal enum class GroupListFilter {
+    ALL,
+    READING,
+    PLANNED,
+    COMPLETED,
+    LOVE,
+    ;
+
+    fun accepts(preview: CataloguePreview): Boolean = when (this) {
+        ALL -> true
+        READING -> preview.status == LocalTrackedWorkStatus.READING
+        PLANNED -> preview.status == LocalTrackedWorkStatus.PLANNED
+        COMPLETED -> preview.status == LocalTrackedWorkStatus.COMPLETED
+        LOVE -> preview.rating == MangaRating.LOVE.value
+    }
+}
+
+@Composable
+private fun GroupListFilter.label(): String = when (this) {
+    GroupListFilter.ALL -> stringResource(MR.strings.all)
+    GroupListFilter.READING -> stringResource(LocalTrackingActionPolicy.statusLabel(LocalTrackedWorkStatus.READING))
+    GroupListFilter.PLANNED -> stringResource(LocalTrackingActionPolicy.statusLabel(LocalTrackedWorkStatus.PLANNED))
+    GroupListFilter.COMPLETED -> stringResource(LocalTrackingActionPolicy.statusLabel(LocalTrackedWorkStatus.COMPLETED))
+    GroupListFilter.LOVE -> stringResource(KMR.strings.taste_love)
+}
+
+@Composable
+internal fun GroupFilterChips(current: GroupListFilter, onSelect: (GroupListFilter) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        GroupListFilter.entries.forEach { filter ->
+            FilterChip(
+                selected = current == filter,
+                onClick = { onSelect(filter) },
+                label = { Text(filter.label()) },
+            )
+        }
+    }
+}
+
+/** One row of the cover grid: [groups] side by side, [columns] wide, sharing one list item so covers load as it scrolls in. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun GroupGridRow(
+    groups: List<CatalogueName>,
+    columns: Int,
+    rowKey: String,
+    list: LazyListState,
+    picked: List<String>,
+    masked: Boolean,
+    recovery: GroupEditionRecovery,
+    hydrate: Boolean,
+    onOpen: (CatalogueName) -> Unit,
+    onToggle: (CatalogueName) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        groups.forEach { group ->
+            val isPicked = group.groupId in picked
+            val selecting = picked.isNotEmpty()
+            Column(
+                Modifier
+                    .weight(1f)
+                    .semantics { selected = isPicked }
+                    .combinedClickable(
+                        role = Role.Button,
+                        onClickLabel = androidString(R.string.kmk_manage_open_group),
+                        onLongClickLabel = stringResource(KMR.strings.manga_groups_select),
+                        onLongClick = { onToggle(group) },
+                        onClick = { if (selecting) onToggle(group) else onOpen(group) },
+                    ),
+            ) {
+                Box(
+                    if (isPicked) {
+                        Modifier.border(3.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraSmall)
+                    } else {
+                        Modifier
+                    },
+                ) {
+                    VisibleEditionThumbnail(
+                        list,
+                        rowKey,
+                        group.primary,
+                        group.preview.cover,
+                        masked,
+                        recovery,
+                        hydrate = hydrate,
+                        fallbacks = group.preview.fallbackCovers,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    CoverBadge(
+                        pluralStringResource(KMR.plurals.link_group_management_source_count, group.preview.count, group.preview.count),
+                        Modifier.align(Alignment.TopStart).padding(4.dp),
+                    )
+                    group.preview.chapter?.takeIf { it > 0 }?.let { chapter ->
+                        CoverBadge(
+                            androidString(R.string.kmk_manage_grid_chapter, eu.kanade.presentation.track.formatLocalChapterNumber(chapter)),
+                            Modifier.align(Alignment.BottomEnd).padding(4.dp),
+                        )
+                    }
+                    if (isPicked) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = CircleShape,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(2.dp),
+                            )
+                        }
+                    }
+                }
+                Text(
+                    managedGroupLabel(catalogueCaption(group)),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        // keep the last row's tiles the same width as the others
+        repeat(columns - groups.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+@Composable
+private fun CoverBadge(text: String, modifier: Modifier) {
+    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), shape = MaterialTheme.shapes.extraSmall, modifier = modifier) {
+        Text(text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
+    }
+}
+
+/**
+ * Asks which of the selected groups stays before merging the others into it. The group with the most sources is chosen first.
+ */
+@Composable
+internal fun MergeSelectedGroupsDialog(
+    groups: List<CatalogueName>,
+    onDismiss: () -> Unit,
+    onMerge: (keep: CatalogueName, others: List<CatalogueName>) -> Unit,
+) {
+    var keepId by remember(groups) { mutableStateOf(groups.maxByOrNull { it.preview.count }?.groupId) }
+    val total = groups.sumOf { it.preview.count }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(androidString(R.string.manage_group_merge_question)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(KMR.strings.manga_groups_merge_keep))
+                groups.forEach { group ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = keepId == group.groupId, role = Role.RadioButton) { keepId = group.groupId }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = keepId == group.groupId, onClick = null)
+                        Column(Modifier.padding(start = 8.dp)) {
+                            Text(managedGroupLabel(catalogueCaption(group)))
+                            Text(
+                                pluralStringResource(KMR.plurals.link_group_management_source_count, group.preview.count, group.preview.count),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Text(androidPluralString(R.plurals.manage_group_merge_total, total, total))
+                Text(androidString(R.string.manage_group_sharing))
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = keepId != null,
+                onClick = {
+                    val keep = groups.first { it.groupId == keepId }
+                    onMerge(keep, groups.filter { it.groupId != keepId })
+                },
+            ) { Text(stringResource(KMR.strings.same_name_groups_bulk_confirm)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) } },
+    )
+}
+// KMK <--

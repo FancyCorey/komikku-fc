@@ -485,6 +485,7 @@ internal fun VisibleEditionThumbnail(
     recovery: GroupEditionRecovery,
     hydrate: Boolean = true,
     fallbacks: List<DomainMangaCover> = emptyList(),
+    modifier: Modifier = Modifier.size(width = 32.dp, height = 46.dp),
 ) {
     val visible by remember(list, rowKey) {
         derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == rowKey } }
@@ -499,12 +500,17 @@ internal fun VisibleEditionThumbnail(
             recovered = recovery.hydrateCover(edition.key, edition.title, masked = masked)?.asMangaCover()
         }
     }
-    ManageGroupThumbnail(masked || !visible, onCoverError = { if (current != null) attempt++ }) { current ?: recovered }
+    ManageGroupThumbnail(masked || !visible, onCoverError = { if (current != null) attempt++ }, modifier = modifier) { current ?: recovered }
 }
 
 @Composable
-internal fun ManageGroupThumbnail(masked: Boolean, onCoverError: (() -> Unit)? = null, cover: () -> DomainMangaCover?) {
-    val size = Modifier.size(width = 32.dp, height = 46.dp)
+internal fun ManageGroupThumbnail(
+    masked: Boolean,
+    onCoverError: (() -> Unit)? = null,
+    modifier: Modifier = Modifier.size(width = 32.dp, height = 46.dp),
+    cover: () -> DomainMangaCover?,
+) {
+    val size = modifier
     val image = if (masked) null else cover()
     if (image == null) {
         MangaCoverHide.Book(modifier = size.clearAndSetSemantics { testTag = "manage-group-neutral-cover" })

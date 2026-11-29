@@ -27,11 +27,13 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -160,6 +162,8 @@ class ManageGroupScreenComposeTest {
                 }
                 try {
                     runBlocking { repo.upsertCrossSourceMangaLinks(originalLinks.toList()) }
+                    // These tests read the list rows; the cover grid has its own test
+                    preferences.mangaGroupsGridView().set(false)
                     base.evaluate()
                 } finally {
                     try {
@@ -835,6 +839,27 @@ class ManageGroupScreenComposeTest {
 
     private fun link(source: Long, id: String, title: String) =
         CrossSourceMangaLink(source, "/$groupId/$source", id, title, 1L, 1L)
+
+    // KMK v0.9.0: the cover grid, long-press to select, and Merge from the top bar
+    @Test
+    fun gridLongPressSelectsGroupsAndMergeKeepsTheLargerGroup() {
+        preferences.mangaGroupsGridView().set(true)
+        mount()
+        val silver = hasText(primary.title, substring = true) and hasClickAction()
+        val farShore = hasText(otherGroup.title, substring = true) and hasClickAction()
+        waitFor(silver)
+        waitFor(farShore)
+        compose.onNode(silver).performTouchInput { longClick() }
+        compose.onNode(farShore).performClick()
+        compose.onNodeWithText("2").assertIsDisplayed()
+        compose.onNode(hasText("Merge") and hasClickAction() and !hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText("Merge groups?").assertIsDisplayed()
+        compose.onNodeWithText("Choose the group that stays. The others move into it.").assertIsDisplayed()
+        compose.onNode(hasText("Merge") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        waitFor(hasText("Undo merge") and hasClickAction())
+        assertEquals(setOf(groupId), persistedLinks().map { it.groupId }.toSet())
+        assertEquals(originalLinks.map { it.source to it.url }.toSet(), persistedLinks().map { it.source to it.url }.toSet())
+    }
 
     private fun persistedLinks(): Set<CrossSourceMangaLink> = runBlocking { links.awaitAll().toSet() }
 

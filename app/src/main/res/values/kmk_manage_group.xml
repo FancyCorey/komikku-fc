@@ -1,6 +1,8 @@
 <resources>
     <string name="kmk_manage_catalogue">Manga groups</string>
     <string name="kmk_manage_search">Search groups</string>
+    <string name="kmk_manage_open_group">Open group</string>
+    <string name="kmk_manage_grid_chapter">Ch. %1$s</string>
     <string name="kmk_manage_no_matches">No matching groups</string>
     <string name="kmk_manage_count">Sources: %1$d</string>
     <string name="kmk_manage_count_and_primary">%1$s · %2$s (main)</string>

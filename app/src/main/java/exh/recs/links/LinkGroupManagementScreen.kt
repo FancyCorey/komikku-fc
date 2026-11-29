@@ -2,6 +2,7 @@ package exh.recs.links
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,8 +24,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,8 +65,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -85,6 +90,9 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import androidx.compose.ui.res.stringResource as androidString
 
 class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Screen() {
@@ -109,6 +117,15 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
 
         var selectedId by rememberSaveable { mutableStateOf(focusedGroupId) }
         var query by rememberSaveable { mutableStateOf("") }
+        // KMK v0.9.0: Manga groups works like the library: a cover grid or a list, status filters, and long-press to select
+        val gridPreference = remember { Injekt.get<eu.kanade.domain.source.service.SourcePreferences>().mangaGroupsGridView() }
+        val gridView by gridPreference.collectAsState()
+        var filter by rememberSaveable { mutableStateOf(GroupListFilter.ALL) }
+        var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
+        var mergingPicked by remember { mutableStateOf(false) }
+        fun togglePicked(groupId: String) {
+            picked = if (groupId in picked) picked - groupId else picked + groupId
+        }
         var undoGroup by rememberSaveable { mutableStateOf<String?>(null) }
         var previousPending by rememberSaveable { mutableStateOf<String?>(null) }
         var focusUndo by remember { mutableStateOf(false) }
@@ -172,6 +189,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
             }
         }
         BackHandler(enabled = focusedGroupId == null && selectedId != null, onBack = ::back)
+        BackHandler(enabled = picked.isNotEmpty() && selectedId == null) { picked = emptyList() }
         fun handle(result: LinkGroupMutationResult, repeat: () -> Unit) {
             if (result.conflicts.isNotEmpty()) {
                 conflict = result.conflicts to repeat
@@ -191,11 +209,55 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
             }
         }
 
+        if (mergingPicked) {
+            val pickedGroups = picked.mapNotNull { id -> window?.groups?.find { it.groupId == id } }
+            if (pickedGroups.size < 2) {
+                mergingPicked = false
+            } else {
+                MergeSelectedGroupsDialog(
+                    groups = pickedGroups,
+                    onDismiss = { mergingPicked = false },
+                    onMerge = { keep, others ->
+                        mergingPicked = false
+                        undoLabel = R.string.kmk_manage_undo_merge
+                        fun merge() {
+                            model.mergeGroups(others.map { it.groupId }, keep.groupId) { result ->
+                                handle(result, ::merge)
+                                if (result.succeeded) picked = emptyList()
+                            }
+                        }
+                        merge()
+                    },
+                )
+            }
+        }
+
         Scaffold(topBar = { scroll ->
             AppBar(
                 title = if (selectedId != null) stringResource(KMR.strings.rated_manga_action_manage_group) else androidString(R.string.kmk_manage_catalogue),
                 navigateUp = ::back,
+                actionModeCounter = if (selectedId == null) picked.size else 0,
+                onCancelActionMode = { picked = emptyList() },
+                actionModeActions = {
+                    TextButton(enabled = picked.size >= 2, onClick = { mergingPicked = true }) {
+                        Text(stringResource(KMR.strings.same_name_groups_bulk_confirm))
+                    }
+                },
                 actions = {
+                    if (focusedGroupId == null && selectedId == null && catalogue != null) {
+                        IconButton(onClick = { gridPreference.set(!gridView) }) {
+                            Icon(
+                                if (gridView) {
+                                    androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ViewList
+                                } else {
+                                    androidx.compose.material.icons.Icons.Outlined.GridView
+                                },
+                                contentDescription = stringResource(
+                                    if (gridView) KMR.strings.manga_groups_view_list else KMR.strings.manga_groups_view_grid,
+                                ),
+                            )
+                        }
+                    }
                     selected?.takeIf { selectedName != null }?.let { group ->
                         OverflowMenu(stringResource(KMR.strings.link_group_management_group_actions)) { close ->
                             DropdownMenuItem(text = { Text(stringResource(KMR.strings.link_group_management_sync)) }, onClick = {
@@ -222,7 +284,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
             )
         }, floatingActionButton = {
             // KMK v0.9.0: a new group starts from the list, not from a text link above it
-            if (focusedGroupId == null && selectedId == null && catalogue != null) {
+            if (focusedGroupId == null && selectedId == null && catalogue != null && picked.isEmpty()) {
                 ExtendedFloatingActionButton(
                     text = { Text(stringResource(KMR.strings.link_group_management_create_group)) },
                     icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
@@ -308,6 +370,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                     val twoPane = maxWidth >= 840.dp
+                    val availableWidth = maxWidth
                     val catalogueVisible = showCatalogue && (twoPane || selectedId == null)
                     val s = state
                     var standaloneRequested by remember { mutableStateOf(false) }
@@ -327,7 +390,12 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                         is LinkGroupManagementScreenModel.State.Success -> {
                             Row(Modifier.fillMaxSize()) {
                                 if (catalogueVisible && window != null) {
-                                    val matches = window.groups
+                                    val matches = window.groups.filter { filter.accepts(it.preview) }
+                                    val columns = if (gridView) {
+                                        (((if (twoPane) 320.dp else availableWidth) - 24.dp) / 112.dp).toInt().coerceIn(2, 8)
+                                    } else {
+                                        1
+                                    }
                                     val anchor = focusRow
                                     val anchorIndex = if (anchor == null) -1 else matches.indexOfFirst { it.groupId == anchor }
                                     val restore = if (anchor != null && anchorIndex == -1 && catalogue != null) {
@@ -339,7 +407,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                         if (anchor == null) return@LaunchedEffect
                                         if (anchorIndex >= 0) {
                                             if (catalogueScroll.layoutInfo.visibleItemsInfo.none { it.key == anchor }) {
-                                                catalogueScroll.scrollToItem(anchorIndex + 1)
+                                                catalogueScroll.scrollToItem(anchorIndex / columns + 1)
                                             }
                                         } else if (restore is CatalogueRead.Loaded) {
                                             if (restore.value && window.hasMore) window.next() else focusRow = null
@@ -347,7 +415,8 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                     }
                                     // KMK v0.9.0: the Tidy up card is counted after the list shows. A list still at its top
                                     // scrolls up to reveal it, instead of keeping the first group at the top with the card hidden above.
-                                    val showTidy = focusedGroupId == null && (tidyUnknown || tidy?.isEmpty == false)
+                                    val showTidy = focusedGroupId == null && filter == GroupListFilter.ALL && picked.isEmpty() &&
+                                        (tidyUnknown || tidy?.isEmpty == false)
                                     LaunchedEffect(showTidy) {
                                         if (showTidy && catalogueScroll.firstVisibleItemIndex == 1 && catalogueScroll.firstVisibleItemScrollOffset == 0) {
                                             catalogueScroll.scrollToItem(0)
@@ -361,6 +430,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                             label = { Text(androidString(R.string.kmk_manage_search)) },
                                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                                         )
+                                        GroupFilterChips(filter, onSelect = { filter = it }, Modifier.padding(top = 4.dp))
                                         LazyColumn(
                                             state = catalogueScroll,
                                             // room for the New group button over the last row
@@ -375,12 +445,31 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                     )
                                                 }
                                             }
-                                            if (matches.isEmpty() && !window.hasMore && standalone.hasNoMatches(query)) {
+                                            if (matches.isEmpty() && !window.hasMore && (filter != GroupListFilter.ALL || standalone.hasNoMatches(query))) {
                                                 item {
                                                     Text(if (query.isEmpty()) stringResource(KMR.strings.link_group_management_empty) else androidString(R.string.kmk_manage_no_matches), Modifier.padding(16.dp))
                                                 }
                                             }
-                                            itemsIndexed(matches, key = { _, group -> group.groupId }) { index, group ->
+                                            if (gridView) {
+                                                items(matches.chunked(columns), key = { row -> "grid-" + row.first().groupId }) { row ->
+                                                    GroupGridRow(
+                                                        groups = row,
+                                                        columns = columns,
+                                                        rowKey = "grid-" + row.first().groupId,
+                                                        list = catalogueScroll,
+                                                        picked = picked,
+                                                        masked = masked || DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled,
+                                                        recovery = model.editionRecovery,
+                                                        hydrate = hydrateList,
+                                                        onOpen = { group ->
+                                                            invokingRow = group.groupId
+                                                            selectedId = group.groupId
+                                                            focusGroup = true
+                                                        },
+                                                        onToggle = { group -> togglePicked(group.groupId) },
+                                                    )
+                                                }
+                                            } else itemsIndexed(matches, key = { _, group -> group.groupId }) { index, group ->
                                                 val requester = remember { FocusRequester() }
                                                 LaunchedEffect(focusRow) {
                                                     if (focusRow == group.groupId) {
@@ -389,6 +478,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                     }
                                                 }
                                                 val active = twoPane && group.groupId == selectedId
+                                                val selectLabel = stringResource(KMR.strings.manga_groups_select)
                                                 val markerColor = MaterialTheme.colorScheme.primary
                                                 ListItem(
                                                     headlineContent = { Text(managedGroupLabel(catalogueCaption(group))) },
@@ -405,6 +495,11 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                         )
                                                     },
                                                     supportingContent = { Text(groupRowSummary(group.preview)) },
+                                                    trailingContent = if (picked.isNotEmpty()) {
+                                                        { androidx.compose.material3.Checkbox(checked = group.groupId in picked, onCheckedChange = null) }
+                                                    } else {
+                                                        null
+                                                    },
                                                     colors = if (active) {
                                                         ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                                                     } else {
@@ -420,10 +515,27 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                             }
                                                         }
                                                         .focusRequester(requester)
-                                                        .selectable(selected = active, role = if (twoPane) Role.Tab else null) {
-                                                            invokingRow = group.groupId
-                                                            selectedId = group.groupId
-                                                            focusGroup = true
+                                                        .semantics { this.selected = active || group.groupId in picked }
+                                                        .combinedClickable(
+                                                            role = if (twoPane) Role.Tab else null,
+                                                            onLongClickLabel = selectLabel,
+                                                            onLongClick = { togglePicked(group.groupId) },
+                                                        ) {
+                                                            if (picked.isNotEmpty()) {
+                                                                togglePicked(group.groupId)
+                                                            } else {
+                                                                invokingRow = group.groupId
+                                                                selectedId = group.groupId
+                                                                focusGroup = true
+                                                            }
+                                                        }
+                                                        .semantics {
+                                                            customActions = listOf(
+                                                                androidx.compose.ui.semantics.CustomAccessibilityAction(selectLabel) {
+                                                                    togglePicked(group.groupId)
+                                                                    true
+                                                                },
+                                                            )
                                                         },
                                                 )
                                             }
