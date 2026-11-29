@@ -469,76 +469,78 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                         onToggle = { group -> togglePicked(group.groupId) },
                                                     )
                                                 }
-                                            } else itemsIndexed(matches, key = { _, group -> group.groupId }) { index, group ->
-                                                val requester = remember { FocusRequester() }
-                                                LaunchedEffect(focusRow) {
-                                                    if (focusRow == group.groupId) {
-                                                        requester.requestFocus()
-                                                        focusRow = null
+                                            } else {
+                                                itemsIndexed(matches, key = { _, group -> group.groupId }) { index, group ->
+                                                    val requester = remember { FocusRequester() }
+                                                    LaunchedEffect(focusRow) {
+                                                        if (focusRow == group.groupId) {
+                                                            requester.requestFocus()
+                                                            focusRow = null
+                                                        }
                                                     }
-                                                }
-                                                val active = twoPane && group.groupId == selectedId
-                                                val selectLabel = stringResource(KMR.strings.manga_groups_select)
-                                                val markerColor = MaterialTheme.colorScheme.primary
-                                                ListItem(
-                                                    headlineContent = { Text(managedGroupLabel(catalogueCaption(group))) },
-                                                    leadingContent = {
-                                                        VisibleEditionThumbnail(
-                                                            catalogueScroll,
-                                                            group.groupId,
-                                                            group.primary,
-                                                            group.preview.cover,
-                                                            masked || DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled,
-                                                            model.editionRecovery,
-                                                            hydrate = hydrateList,
-                                                            fallbacks = group.preview.fallbackCovers,
-                                                            coverSources = group.preview.coverSources,
-                                                        )
-                                                    },
-                                                    supportingContent = { Text(groupRowSummary(group.preview)) },
-                                                    trailingContent = if (picked.isNotEmpty()) {
-                                                        { androidx.compose.material3.Checkbox(checked = group.groupId in picked, onCheckedChange = null) }
-                                                    } else {
-                                                        null
-                                                    },
-                                                    colors = if (active) {
-                                                        ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                                                    } else {
-                                                        ListItemDefaults.colors()
-                                                    },
-                                                    modifier = Modifier
-                                                        .drawWithContent {
-                                                            drawContent()
-                                                            if (active) {
-                                                                val width = 4.dp.toPx()
-                                                                val start = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
-                                                                drawRect(markerColor, Offset(start, 0f), Size(width, size.height))
-                                                            }
-                                                        }
-                                                        .focusRequester(requester)
-                                                        .semantics { this.selected = active || group.groupId in picked }
-                                                        .combinedClickable(
-                                                            role = if (twoPane) Role.Tab else null,
-                                                            onLongClickLabel = selectLabel,
-                                                            onLongClick = { togglePicked(group.groupId) },
-                                                        ) {
-                                                            if (picked.isNotEmpty()) {
-                                                                togglePicked(group.groupId)
-                                                            } else {
-                                                                invokingRow = group.groupId
-                                                                selectedId = group.groupId
-                                                                focusGroup = true
-                                                            }
-                                                        }
-                                                        .semantics {
-                                                            customActions = listOf(
-                                                                androidx.compose.ui.semantics.CustomAccessibilityAction(selectLabel) {
-                                                                    togglePicked(group.groupId)
-                                                                    true
-                                                                },
+                                                    val active = twoPane && group.groupId == selectedId
+                                                    val selectLabel = stringResource(KMR.strings.manga_groups_select)
+                                                    val markerColor = MaterialTheme.colorScheme.primary
+                                                    ListItem(
+                                                        headlineContent = { Text(managedGroupLabel(catalogueCaption(group))) },
+                                                        leadingContent = {
+                                                            VisibleEditionThumbnail(
+                                                                catalogueScroll,
+                                                                group.groupId,
+                                                                group.primary,
+                                                                group.preview.cover,
+                                                                masked || DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled,
+                                                                model.editionRecovery,
+                                                                hydrate = hydrateList,
+                                                                fallbacks = group.preview.fallbackCovers,
+                                                                coverSources = group.preview.coverSources,
                                                             )
                                                         },
-                                                )
+                                                        supportingContent = { Text(groupRowSummary(group.preview)) },
+                                                        trailingContent = if (picked.isNotEmpty()) {
+                                                            { androidx.compose.material3.Checkbox(checked = group.groupId in picked, onCheckedChange = null) }
+                                                        } else {
+                                                            null
+                                                        },
+                                                        colors = if (active) {
+                                                            ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                                                        } else {
+                                                            ListItemDefaults.colors()
+                                                        },
+                                                        modifier = Modifier
+                                                            .drawWithContent {
+                                                                drawContent()
+                                                                if (active) {
+                                                                    val width = 4.dp.toPx()
+                                                                    val start = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
+                                                                    drawRect(markerColor, Offset(start, 0f), Size(width, size.height))
+                                                                }
+                                                            }
+                                                            .focusRequester(requester)
+                                                            .semantics { this.selected = active || group.groupId in picked }
+                                                            .combinedClickable(
+                                                                role = if (twoPane) Role.Tab else null,
+                                                                onLongClickLabel = selectLabel,
+                                                                onLongClick = { togglePicked(group.groupId) },
+                                                            ) {
+                                                                if (picked.isNotEmpty()) {
+                                                                    togglePicked(group.groupId)
+                                                                } else {
+                                                                    invokingRow = group.groupId
+                                                                    selectedId = group.groupId
+                                                                    focusGroup = true
+                                                                }
+                                                            }
+                                                            .semantics {
+                                                                customActions = listOf(
+                                                                    androidx.compose.ui.semantics.CustomAccessibilityAction(selectLabel) {
+                                                                        togglePicked(group.groupId)
+                                                                        true
+                                                                    },
+                                                                )
+                                                            },
+                                                    )
+                                                }
                                             }
                                             if (window.hasMore) {
                                                 item(key = "catalogue-next") { CatalogueNextPage(window) }

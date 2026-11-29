@@ -109,13 +109,17 @@ internal fun ManageGroupDialog(
     val pickerSearch = LocalGroupPickerSearch.current
     var destinationQuery by remember(dialog) {
         mutableStateOf(
-            if (!pickerSearch) "" else defaultGroupSearchTerm(
-                when (dialog) {
-                    is GroupDialog.Move -> dialog.member.manga?.title ?: dialog.member.link.title
-                    is GroupDialog.Merge -> dialog.group.primaryTitle
-                    else -> null
-                },
-            ),
+            if (!pickerSearch) {
+                ""
+            } else {
+                defaultGroupSearchTerm(
+                    when (dialog) {
+                        is GroupDialog.Move -> dialog.member.manga?.title ?: dialog.member.link.title
+                        is GroupDialog.Merge -> dialog.group.primaryTitle
+                        else -> null
+                    },
+                )
+            },
         )
     }
     val destinations = if (dialog is GroupDialog.Merge || dialog is GroupDialog.Move) {
@@ -419,23 +423,25 @@ private fun ManageGroupDestinationList(
     val showSearch = LocalGroupPickerSearch.current
     LazyColumn(Modifier.heightIn(max = 320.dp), state = list) {
         item { Text(instruction, modifier = Modifier.padding(bottom = MaterialTheme.padding.small)) }
-        if (showSearch) item(key = "search") {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                label = { Text(androidStringResource(R.string.kmk_manage_search)) },
-                singleLine = true,
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Outlined.Close, contentDescription = stringResource(MR.strings.action_reset))
+        if (showSearch) {
+            item(key = "search") {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    label = { Text(androidStringResource(R.string.kmk_manage_search)) },
+                    singleLine = true,
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(Icons.Outlined.Close, contentDescription = stringResource(MR.strings.action_reset))
+                            }
                         }
-                    }
-                } else {
-                    null
-                },
-                modifier = Modifier.fillMaxWidth().padding(bottom = MaterialTheme.padding.small),
-            )
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = MaterialTheme.padding.small),
+                )
+            }
         }
         if (destinations.isEmpty() && !window.hasMore) {
             item {
