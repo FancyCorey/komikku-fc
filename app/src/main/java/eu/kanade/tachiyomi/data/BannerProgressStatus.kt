@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.stateIn
 
@@ -11,6 +12,9 @@ open class BannerProgressStatus {
     private val scope = CoroutineScope(Dispatchers.IO)
 
     private val _isRunning = MutableStateFlow(false)
+
+    /** Persistence work needs the operation state before the UI debounce. */
+    internal val isActive = _isRunning.asStateFlow()
 
     val isRunning = _isRunning
         .debounce(1000L) // Don't notify if it finishes quickly enough

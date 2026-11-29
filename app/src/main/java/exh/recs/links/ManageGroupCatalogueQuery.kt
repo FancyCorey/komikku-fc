@@ -144,7 +144,7 @@ SELECT s.group_id, s.label, s.primary_title, s.source, s.url, s.mid, s.source_na
            OR EXISTS(SELECT 1 FROM manga_cross_source_link l WHERE l.group_id > s.group_id) THEN 2 ELSE 1 END AS group_threshold,
     s.collides, s.shared_source_name, s.shared_source_id, s.includes_title, s.versions, s.ordinal, s.masked_ordinal,
     cover.thumbnail_url, cover.cover_last_modified, s.favorite_flag, s.sort_key
-FROM summaries s LEFT JOIN mangas cover ON ?4 = 2 AND cover._id = s.mid
+FROM summaries s LEFT JOIN mangas cover ON ?4 != 1 AND cover._id = s.mid
 ORDER BY s.sort_key, s.group_id
 """
 }

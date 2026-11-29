@@ -1,5 +1,8 @@
 package exh.recs.links
 
+import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
+import cafe.adriel.voyager.core.model.ScreenModelStore
+import eu.kanade.domain.source.service.SourcePreferences
 import exh.util.GroupUndoJournal
 import exh.util.GroupUndoResult
 import exh.util.GroupUndoService
@@ -8,12 +11,18 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -57,6 +66,8 @@ class LinkGroupManagementScreenModelTest {
         initialLinks: List<CrossSourceMangaLink>,
         restore: RestoreCrossSourceGroupState,
         initialPrimaries: List<tachiyomi.domain.taste.model.CrossSourceGroupPrimary> = emptyList(),
+        preferences: SourcePreferences = SourcePreferences(exh.util.FakePreferenceStore()),
+        runner: SameNameMergeRunner = SameNameMergeRunner(CoroutineScope(Dispatchers.Main.immediate)),
     ): Fixture {
         val links = initialLinks.toMutableList()
         val primaries = initialPrimaries.toMutableList()
@@ -93,7 +104,8 @@ class LinkGroupManagementScreenModelTest {
             joinSynchronizer = lazy { synchronizer },
             trackingLifecycle = lazy { lifecycle },
             setCrossSourceGroupPrimary = lazy { setPrimary },
-            sourcePreferences = lazy { eu.kanade.domain.source.service.SourcePreferences(exh.util.FakePreferenceStore()) },
+            sourcePreferences = lazy { preferences },
+            sameNameMergeRunner = runner,
         )
         return Fixture(screen, links, primaries, confirmations, setPrimary, tracker, synchronizer)
     }
@@ -576,6 +588,378 @@ class LinkGroupManagementScreenModelTest {
         assertEquals(setOf("peer", "unrelated"), fixture.links.map { it.url }.toSet())
         assertEquals("g1", peer.groupId)
         assertEquals("g2", unrelated.groupId)
+    }
+
+    private fun Fixture.sameNameSets(): List<SameNameGroupPlanner.SameNameSet> {
+        val state = model.state.value as LinkGroupManagementScreenModel.State.Success
+        return SameNameGroupPlanner.plan(SameNameGroupFactsLoader.basicFacts(state.allGroups), emptySet()).sets
+    }
+
+    @Test
+    fun `shared name merge requires explicit review and rechecks matching evidence and vetoes`() = runTest {
+        val first = link("a", 1L, "first").copy(title = "Shared")
+        val second = link("b", 2L, "second").copy(title = "Different display title")
+        val alias = link("b", 3L, "alias").copy(title = "Shared")
+        val unrelated = link("c", 4L, "unrelated")
+        val restore = mockk<RestoreCrossSourceGroupState>()
+        val preferences = SourcePreferences(exh.util.FakePreferenceStore())
+        val fixture = model(listOf(first, second, alias, unrelated), restore, preferences = preferences)
+        persistGroupChanges(restore, fixture)
+        val set = fixture.sameNameSets().single()
+        assertFalse(set.sameDisplayTitle)
+        assertEquals(setOf("a"), set.ticked)
+
+        assertTrue(fixture.model.startSameNameMerge(listOf(set)))
+        advanceUntilIdle()
+        assertTrue(fixture.model.mergeRun.value!!.results.single().stale)
+
+        assertTrue(fixture.model.startSameNameMerge(listOf(set.copy(name = second.title)), allowNameVariants = true))
+        advanceUntilIdle()
+        assertTrue(fixture.model.mergeRun.value!!.results.single().stale)
+
+        exh.recs.matching.GroupTrackingMembershipCoordinator.withMembershipLock {
+            assertTrue(fixture.model.startSameNameMerge(listOf(set), allowNameVariants = true))
+            preferences.sameNameGroupsKeptApart().set(setOf("a,b,outside"))
+        }
+        advanceUntilIdle()
+        assertTrue(fixture.model.mergeRun.value!!.results.single().keptApart)
+        preferences.sameNameGroupsKeptApart().set(emptySet())
+
+        val rejected = tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy.canonicalPair(
+            set.kept.members.first(),
+            set.others.single().members.single(),
+        )
+        coEvery { fixture.confirmations.rejectedAmong(any(), any()) } returns listOf(rejected)
+        assertTrue(fixture.model.startSameNameMerge(listOf(set), allowNameVariants = true))
+        advanceUntilIdle()
+        assertEquals(rejected, fixture.model.mergeRun.value!!.results.single().conflicts.single().pair)
+        coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }
+
+        coEvery { fixture.confirmations.rejectedAmong(any(), any()) } returns emptyList()
+        assertTrue(fixture.model.startSameNameMerge(listOf(set), allowNameVariants = true))
+        advanceUntilIdle()
+        assertTrue(fixture.model.mergeRun.value!!.results.single().succeeded)
+        assertEquals(mapOf("first" to "b", "second" to "b", "alias" to "b", "unrelated" to "c"), fixture.links.associate { it.url to it.groupId })
+    }
+
+    @Test
+    fun `bulk saves only reviewed members and reports sharing and undo per destination`() = runTest {
+        val original = listOf("a", "b", "c", "d", "e").mapIndexed { index, id ->
+            link(id, index.toLong(), id).copy(title = if (index < 3) "First" else "Second")
+        }
+        val restore = mockk<RestoreCrossSourceGroupState>()
+        val fixture = model(original, restore)
+        persistGroupChanges(restore, fixture)
+        coEvery { fixture.synchronizer.join("d", any(), any()) } throws IllegalStateException("offline")
+        val (first, second) = fixture.sameNameSets()
+
+        assertTrue(fixture.model.startSameNameMerge(listOf(first.copy(ticked = setOf("b")), second)))
+        advanceUntilIdle()
+        val results = requireNotNull(fixture.model.mergeRun.value).results
+        assertEquals(listOf("a", "d"), results.map { it.groupId })
+        assertEquals(listOf(true, true), results.map { it.succeeded })
+        assertEquals(listOf(LinkGroupSharing.COMPLETE, LinkGroupSharing.INCOMPLETE), results.map { it.sharing })
+        assertEquals(mapOf("a" to "a", "b" to "a", "c" to "c", "d" to "d", "e" to "d"), fixture.links.associate { it.url to it.groupId })
+        assertEquals(2, results.mapNotNull { it.undoEntryId }.distinct().size)
+        fixture.model.undo(results.first().undoEntryId!!) { assertEquals(GroupUndoResult.RESTORED, it.result) }
+        advanceUntilIdle()
+        assertEquals("b", fixture.links.single { it.url == "b" }.groupId)
+        assertEquals("d", fixture.links.single { it.url == "e" }.groupId)
+    }
+
+    @Test
+    fun `unchecked partner still protects source ID at card and batch commit`() = runTest {
+        val links = listOf("a", "b", "c").mapIndexed { index, id -> link(id, index.toLong(), id).copy(title = "Shared") }
+        val prefs = SourcePreferences(exh.util.FakePreferenceStore())
+        val restore = mockk<RestoreCrossSourceGroupState>()
+        val fixture = model(links, restore, preferences = prefs)
+        persistGroupChanges(restore, fixture)
+        val groups = (fixture.model.state.value as LinkGroupManagementScreenModel.State.Success).allGroups
+        fun plan(destination: String, source: String) = SameNameGroupPlanner.plan(
+            SameNameGroupFactsLoader.basicFacts(groups),
+            emptySet(),
+            keepOverride = mapOf("a,b,c" to destination),
+            selectedBySet = mapOf("a,b,c" to setOf(source)),
+        )
+
+        val apart = setOf("a,b")
+        val retireA = plan("c", "a")
+        val request = retireA.sets.single()
+        assertEquals(setOf("a", "c"), request.mergeIds)
+        assertTrue(request.isKeptApart(apart))
+        assertTrue(retireA.reviewableSets(apart).isEmpty())
+        assertTrue(retireA.directBatch(apart).matches.isEmpty())
+        exh.recs.matching.GroupTrackingMembershipCoordinator.withMembershipLock {
+            assertTrue(fixture.model.startSameNameMerge(listOf(request)))
+            prefs.sameNameGroupsKeptApart().set(apart)
+        }
+        advanceUntilIdle()
+        assertTrue(fixture.model.mergeRun.value!!.results.single().keptApart)
+
+        var cardResult: LinkGroupMutationResult? = null
+        fixture.model.mergeReviewedSameNameSet(request) { cardResult = it }
+        advanceUntilIdle()
+        assertTrue(cardResult?.keptApart == true)
+        coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }
+        assertEquals(links, fixture.links)
+
+        val keepA = plan("a", "c").directBatch(apart).matches.single()
+        fixture.model.mergeReviewedSameNameSet(keepA) { cardResult = it }
+        advanceUntilIdle()
+        assertTrue(cardResult?.succeeded == true)
+        assertEquals(mapOf("a" to "a", "b" to "b", "c" to "a"), fixture.links.associate { it.url to it.groupId })
+        assertEquals(apart, prefs.sameNameGroupsKeptApart().get())
+    }
+
+    @Test
+    fun `bulk rechecks keep apart inside the membership lock and rejects a changed source snapshot`() = runTest {
+        val original = listOf("a", "b", "c", "d", "e").mapIndexed { index, id ->
+            link(id, index.toLong(), id).copy(title = if (index < 3) "First" else "Second")
+        }
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val prefs = SourcePreferences(exh.util.FakePreferenceStore())
+        val fixture = model(original, restore, preferences = prefs)
+        val sets = fixture.sameNameSets()
+        exh.recs.matching.GroupTrackingMembershipCoordinator.withMembershipLock {
+            assertTrue(fixture.model.startSameNameMerge(sets))
+            prefs.sameNameGroupsKeptApart().set(setOf("b,c,outside"))
+            fixture.links += link("e", 55, "new edition")
+        }
+        advanceUntilIdle()
+        val results = requireNotNull(fixture.model.mergeRun.value).results
+        assertTrue(results[0].keptApart)
+        assertFalse(results[0].stale)
+        assertTrue(results[1].stale)
+        assertFalse(results[1].keptApart)
+        assertTrue(results.none { it.succeeded || it.undoEntryId != null })
+        coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }
+        assertTrue(GroupUndoJournal.isEmpty())
+    }
+
+    @Test
+    fun `primary replaced with a same titled edition after review skips only that set`() = runTest {
+        val original = listOf("a", "a", "b", "d", "e").mapIndexed { index, id ->
+            link(id, index.toLong(), "/$index").copy(title = if (index < 3) "First" else "Second")
+        }
+        val firstPrimary = tachiyomi.domain.taste.model.CrossSourceGroupPrimary("a", 0, "/0", 1L)
+        val restore = mockk<RestoreCrossSourceGroupState>()
+        val fixture = model(original, restore, listOf(firstPrimary))
+        persistGroupChanges(restore, fixture)
+        val reviewed = fixture.sameNameSets()
+        fixture.primaries[0] = firstPrimary.copy(source = 1, url = "/1")
+
+        assertTrue(fixture.model.startSameNameMerge(reviewed))
+        advanceUntilIdle()
+        val results = requireNotNull(fixture.model.mergeRun.value).results
+
+        assertTrue(results[0].stale)
+        assertEquals(null, results[0].undoEntryId)
+        assertEquals("b", fixture.links.single { it.url == "/2" }.groupId)
+        assertTrue(results[1].succeeded)
+        assertEquals("d", fixture.links.single { it.url == "/4" }.groupId)
+        assertEquals(results[1].undoEntryId, GroupUndoJournal.snapshot().single().id)
+    }
+
+    @Test
+    fun `bulk reports only retained undo entries once the journal is full`() = runTest {
+        val count = GroupUndoJournal.MAX_ENTRIES + 1
+        val original = (0 until count).flatMap { index ->
+            listOf("a", "b").map { suffix ->
+                val id = "$index-$suffix"
+                link(id, index.toLong(), id).copy(title = "Series $index")
+            }
+        }
+        val restore = mockk<RestoreCrossSourceGroupState>()
+        val fixture = model(original, restore)
+        persistGroupChanges(restore, fixture)
+        assertTrue(fixture.model.startSameNameMerge(fixture.sameNameSets()))
+        advanceUntilIdle()
+        val results = requireNotNull(fixture.model.mergeRun.value).results
+
+        assertEquals(count, results.size)
+        assertTrue(results.all { it.succeeded })
+        assertEquals(null, results.first().undoEntryId)
+        assertEquals(GroupUndoJournal.snapshot().map { it.id }.reversed(), results.drop(1).map { it.undoEntryId })
+    }
+
+    @Test
+    fun `bulk refuses overlapping reviews and includes a fresh rejection between incoming groups`() = runTest {
+        val original = listOf("a", "b", "c").mapIndexed { index, id -> link(id, index.toLong(), id).copy(title = "Same") }
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val fixture = model(original, restore)
+        val set = fixture.sameNameSets().single()
+        assertTrue(fixture.model.startSameNameMerge(listOf(set.copy(ticked = setOf("b")), set.copy(ticked = setOf("c")))))
+        advanceUntilIdle()
+        val results = requireNotNull(fixture.model.mergeRun.value).results
+        assertEquals(listOf(true, true), results.map { it.stale })
+
+        val incoming = set.others.map { it.members.single() }
+        val pair = tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy.canonicalPair(incoming.first(), incoming.last())
+        coEvery { fixture.confirmations.rejectedAmong(incoming, set.kept.members) } returns listOf(pair)
+        assertTrue(fixture.model.startSameNameMerge(listOf(set)))
+        advanceUntilIdle()
+        val rejected = requireNotNull(fixture.model.mergeRun.value).results
+        assertEquals(pair, rejected.single().conflicts.single().pair)
+        coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }
+        assertTrue(GroupUndoJournal.isEmpty())
+    }
+
+    @Test
+    @OptIn(InternalVoyagerApi::class)
+    fun `process batch survives caller disposal and rejects a second starter during sharing`() = runTest {
+        val original = listOf("a", "b", "c", "d").mapIndexed { index, id ->
+            link(id, index.toLong(), id).copy(title = if (index < 2) "First" else "Second")
+        }
+        val runner = SameNameMergeRunner(backgroundScope)
+        val restore = mockk<RestoreCrossSourceGroupState>()
+        val holder = "batch-disposal-" + java.util.UUID.randomUUID()
+        lateinit var caller: Fixture
+        ScreenModelStore.getOrPut(holder, null) {
+            model(original, restore, runner = runner).also { caller = it }.model
+        }
+        persistGroupChanges(restore, caller)
+        val reviewed = caller.sameNameSets().toMutableList()
+        val release = CompletableDeferred<Unit>()
+        val entered = CompletableDeferred<Unit>()
+        coEvery { caller.synchronizer.join("c", any(), any()) } coAnswers {
+            entered.complete(Unit)
+            release.await()
+            throw CancellationException("sharing timed out")
+        }
+        val before = caller.model.state.value
+        val id = try {
+            assertTrue(caller.model.startSameNameMerge(reviewed))
+            reviewed.clear()
+            entered.await()
+            requireNotNull(caller.model.mergeRun.value).id
+        } finally {
+            ScreenModelStore.onDisposeNavigator(holder)
+        }
+
+        val reopened = model(original, restore, runner = runner)
+        val active = requireNotNull(reopened.model.mergeRun.value)
+        assertEquals(id, active.id)
+        assertTrue(active.running)
+        assertEquals(listOf("First", "Second"), active.sets.map { it.name })
+        assertEquals("Second", active.activeName)
+        assertEquals(1, active.finishedCount)
+        assertTrue(active.results.single().succeeded)
+        assertFalse(reopened.model.startSameNameMerge(reopened.sameNameSets()))
+
+        release.complete(Unit)
+        testScheduler.runCurrent()
+        val final = requireNotNull(reopened.model.mergeRun.value)
+        assertEquals(id, final.id)
+        assertFalse(final.running)
+        assertEquals(null, final.activeName)
+        assertEquals(2, final.finishedCount)
+        assertEquals(listOf(LinkGroupSharing.COMPLETE, LinkGroupSharing.INCOMPLETE), final.results.map { it.sharing })
+        assertTrue(final.results.all { it.succeeded && it.undoEntryId != null })
+        assertTrue(caller.model.state.value === before)
+        coVerify(exactly = 2) { restore.await(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `nested sharing timeout keeps the saved membership and undo and continues the batch`() = runTest {
+        val original = listOf("a", "b", "c", "d").mapIndexed { index, id ->
+            link(id, index.toLong(), id).copy(title = if (index < 2) "First" else "Second")
+        }
+        val restore = mockk<RestoreCrossSourceGroupState>()
+        val fixture = model(original, restore, runner = SameNameMergeRunner(this))
+        persistGroupChanges(restore, fixture)
+        coEvery { fixture.synchronizer.join("a", any(), any()) } coAnswers {
+            withTimeout(50L) { awaitCancellation() }
+        }
+
+        assertTrue(fixture.model.startSameNameMerge(fixture.sameNameSets()))
+        advanceUntilIdle()
+
+        val run = requireNotNull(fixture.model.mergeRun.value)
+        assertFalse(run.running)
+        val (timedOut, next) = run.results
+        assertTrue(timedOut.succeeded)
+        assertEquals(LinkGroupSharing.INCOMPLETE, timedOut.sharing)
+        assertEquals("a", fixture.links.single { it.url == "b" }.groupId)
+        val journal = GroupUndoJournal.snapshot()
+        assertTrue(journal.any { it.id == timedOut.undoEntryId })
+        assertTrue(next.succeeded)
+        assertEquals(LinkGroupSharing.COMPLETE, next.sharing)
+        assertEquals("c", fixture.links.single { it.url == "d" }.groupId)
+        coVerify(exactly = 2) { restore.await(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `owner cancellation during sharing publishes the committed set and stops before the next write`() = runTest {
+        val owner = CoroutineScope(Job() + StandardTestDispatcher(testScheduler))
+        val original = listOf("a", "b", "c", "d").mapIndexed { index, id ->
+            link(id, index.toLong(), id).copy(title = if (index < 2) "First" else "Second")
+        }
+        val restore = mockk<RestoreCrossSourceGroupState>()
+        val fixture = model(original, restore, runner = SameNameMergeRunner(owner))
+        persistGroupChanges(restore, fixture)
+        coEvery { fixture.synchronizer.join("a", any(), any()) } coAnswers { awaitCancellation() }
+
+        assertTrue(fixture.model.startSameNameMerge(fixture.sameNameSets()))
+        testScheduler.runCurrent()
+        assertEquals("a", fixture.links.single { it.url == "b" }.groupId)
+        owner.cancel()
+        testScheduler.runCurrent()
+
+        val run = requireNotNull(fixture.model.mergeRun.value)
+        assertFalse(run.running)
+        val saved = run.results.single()
+        assertTrue(saved.succeeded)
+        assertEquals(LinkGroupSharing.INCOMPLETE, saved.sharing)
+        assertEquals(GroupUndoJournal.snapshot().single().id, saved.undoEntryId)
+        assertEquals("d", fixture.links.single { it.url == "d" }.groupId)
+        coVerify(exactly = 1) { restore.await(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `queued run owns admission before dispatch and a cancelled owner leaves no active run`() = runTest {
+        val owner = CoroutineScope(Job() + StandardTestDispatcher(testScheduler))
+        val runner = SameNameMergeRunner(owner)
+        val original = listOf(link("a", 1, "a"), link("b", 2, "b")).map { it.copy(title = "Same") }
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val first = model(original, restore, runner = runner)
+        val second = model(original, restore, runner = runner)
+        assertFalse(first.model.startSameNameMerge(emptyList()))
+        assertTrue(first.model.startSameNameMerge(first.sameNameSets()))
+        assertFalse(second.model.startSameNameMerge(second.sameNameSets()))
+        val run = requireNotNull(second.model.mergeRun.value)
+        assertTrue(run.running)
+        assertEquals(0, run.finishedCount)
+        owner.cancel()
+        testScheduler.runCurrent()
+        val stopped = requireNotNull(first.model.mergeRun.value)
+        assertEquals(run.id, stopped.id)
+        assertFalse(stopped.running)
+        assertTrue(stopped.results.isEmpty())
+        coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `failed membership write has no undo and the next title still saves`() = runTest {
+        val original = listOf("a", "b", "c", "d").mapIndexed { index, id ->
+            link(id, index.toLong(), id).copy(title = if (index < 2) "First" else "Second")
+        }
+        val restore = mockk<RestoreCrossSourceGroupState>()
+        val fixture = model(original, restore)
+        persistGroupChanges(restore, fixture)
+        coEvery {
+            restore.await(match { rows -> rows.any { it.groupId == "a" } }, any(), any(), any())
+        } throws IllegalStateException("write failed")
+        assertTrue(fixture.model.startSameNameMerge(fixture.sameNameSets()))
+        advanceUntilIdle()
+        val run = requireNotNull(fixture.model.mergeRun.value)
+        assertFalse(run.running)
+        val (failed, saved) = run.results
+        assertFalse(failed.succeeded || failed.stale || failed.keptApart)
+        assertTrue(failed.conflicts.isEmpty())
+        assertEquals(null, failed.undoEntryId)
+        assertEquals("b", fixture.links.single { it.url == "b" }.groupId)
+        assertTrue(saved.succeeded)
+        assertEquals(GroupUndoJournal.snapshot().single().id, saved.undoEntryId)
     }
 
     @Test

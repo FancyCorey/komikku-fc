@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -307,6 +308,7 @@ internal fun GroupUndoRecoveryNotice(
     result: GroupUndoNotice,
     onRetry: () -> Unit,
     enabled: Boolean = true,
+    retryDescription: String? = null,
 ) {
     val detail = when (result) {
         GroupUndoNotice.PENDING -> KMR.strings.group_undo_recovery_pending
@@ -330,7 +332,11 @@ internal fun GroupUndoRecoveryNotice(
             )
         }
         if (result == GroupUndoNotice.PENDING) {
-            TextButton(onClick = onRetry, enabled = enabled) {
+            TextButton(
+                onClick = onRetry,
+                enabled = enabled,
+                modifier = Modifier.semantics { retryDescription?.let { contentDescription = it } },
+            ) {
                 Text(stringResource(KMR.strings.group_undo_recovery_retry))
             }
         }

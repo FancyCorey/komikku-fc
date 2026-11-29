@@ -75,6 +75,32 @@ internal object ExtensionLoader {
 
     private fun getPrivateExtensionDir(context: Context) = File(context.filesDir, "exts")
 
+    /** An unreadable inventory or an in-progress private install cannot prove package absence. */
+    internal fun isPackageDefinitelyAbsent(context: Context, packageName: String): Boolean {
+        val sharedAbsent = try {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(packageName, 0)
+            false
+        } catch (_: PackageManager.NameNotFoundException) {
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+        if (!sharedAbsent) return false
+
+        val directory = getPrivateExtensionDir(context)
+        val target = "$packageName.$PRIVATE_EXTENSION_EXTENSION"
+        return try {
+            val entries = directory.list() ?: return !directory.exists()
+            entries.none { name ->
+                name == target || name.startsWith(".rollback-$target.") ||
+                    name.startsWith("extension-stage-") || name.startsWith(".rollback-stage-")
+            }
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
     private val privateFiles = PrivateExtensionFileStore()
 
     internal data class ArchiveIdentity(

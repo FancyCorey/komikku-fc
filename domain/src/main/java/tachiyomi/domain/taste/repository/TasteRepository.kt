@@ -1,7 +1,9 @@
 package tachiyomi.domain.taste.repository
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
+import tachiyomi.domain.taste.model.CrossSourceGroupPrimaryCandidate
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
 import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
@@ -111,6 +113,18 @@ interface TasteRepository {
     suspend fun getAllCrossSourceGroupPrimaries(): List<CrossSourceGroupPrimary>
 
     suspend fun upsertCrossSourceGroupPrimary(primary: CrossSourceGroupPrimary)
+
+    /** Emits again on a link write, even when the set of source IDs stays the same. */
+    fun observeLinkedSourceIds(): Flow<List<Long>> = emptyFlow()
+
+    suspend fun getCrossSourceGroupPrimaryCandidates(sourceId: Long): List<CrossSourceGroupPrimaryCandidate> = emptyList()
+
+    /** Replace an unchanged primary only while both editions still belong to the group. */
+    suspend fun failOverCrossSourceGroupPrimary(
+        expected: CrossSourceGroupPrimaryCandidate,
+        replacement: CrossSourceGroupPrimary,
+        stillEligible: () -> Boolean,
+    ): Boolean = false
 
     suspend fun deleteCrossSourceGroupPrimary(groupId: String)
 

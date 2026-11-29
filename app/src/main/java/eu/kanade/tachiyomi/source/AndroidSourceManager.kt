@@ -5,8 +5,11 @@ package eu.kanade.tachiyomi.source
 import android.content.Context
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.data.BackupRestoreStatus
+import eu.kanade.tachiyomi.data.SyncStatus
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.all.EHentai
 import eu.kanade.tachiyomi.source.online.all.Lanraragi
@@ -17,6 +20,10 @@ import eu.kanade.tachiyomi.source.online.all.Pururin
 import eu.kanade.tachiyomi.source.online.english.EightMuses
 import exh.log.xLogD
 import exh.recs.ForYouDebugFixture
+import exh.recs.links.CrossSourcePrimaryFailover
+import exh.recs.links.GroupPrimaryFailoverEvents
+import exh.recs.links.PrimarySourceAvailability
+import exh.recs.links.groupPrimaryDiscoveryReady
 import exh.source.BlacklistedSources
 import exh.source.DelegatedHttpSource
 import exh.source.EHENTAI_EXT_SOURCES
@@ -30,6 +37,7 @@ import exh.source.handleSourceLibrary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,14 +45,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import tachiyomi.domain.manga.interactor.GetMergedReferencesById
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.repository.StubSourceRepository
 import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.taste.repository.TasteRepository
 import tachiyomi.source.local.LocalSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -56,7 +69,13 @@ class AndroidSourceManager(
     private val context: Context,
     private val extensionManager: ExtensionManager,
     private val sourceRepository: StubSourceRepository,
-) : SourceManager {
+    tasteRepository: Lazy<TasteRepository>? = null,
+    private val backupRestoreStatus: BackupRestoreStatus? = null,
+    private val syncStatus: SyncStatus? = null,
+) : SourceManager, GroupPrimaryFailoverEvents {
+
+    private val primaryFailoverRevision = MutableStateFlow(0L)
+    override val groupPrimaryFailoverRevision = primaryFailoverRevision.asStateFlow()
 
     private val _isInitialized = MutableStateFlow(false)
     override val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
@@ -169,6 +188,18 @@ class AndroidSourceManager(
                 }
         }
 
+        if (tasteRepository != null) {
+            scope.launch {
+                try {
+                    observeGroupPrimaryAvailability(CrossSourcePrimaryFailover(tasteRepository.value))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    xLogD("Group primary failover observer could not start or continue")
+                }
+            }
+        }
+
         scope.launch {
             sourceRepository.subscribeAll()
                 .collectLatest { sources ->
@@ -177,6 +208,82 @@ class AndroidSourceManager(
                     }
                 }
         }
+    }
+
+    private class GroupPrimaryOwnership(
+        val packagesBySource: Map<Long, Set<String>>,
+        val catalogue: Map<String, Extension.Available>,
+    )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun observeGroupPrimaryAvailability(failover: CrossSourcePrimaryFailover) {
+        val preference = sourcePreferences.groupPrimaryExtensionOwners()
+        val restoring = backupRestoreStatus?.isActive ?: MutableStateFlow(false)
+        val syncing = syncStatus?.isActive ?: MutableStateFlow(false)
+        extensionManager.installedExtensionsForSourceRegistration
+            .map { extensions ->
+                // Keep package ownership when a source is uninstalled or the app restarts.
+                val observed = extensions.flatMap { extension ->
+                    extension.sources.map { source -> "${source.id}:${extension.pkgName}" }
+                }
+                val previous = preference.get()
+                val remembered = previous + observed
+                if (remembered != previous) preference.set(remembered)
+                remembered.mapNotNull { entry ->
+                    entry.substringBefore(':').toLongOrNull()?.let { it to entry.substringAfter(':') }
+                }.groupBy({ it.first }, { it.second })
+            }
+            .combine(extensionManager.extensionCatalogueForSourceOwnership) { observed, catalogue ->
+                val listed = catalogue.values.flatMap { extension ->
+                    extension.sources.map { it.id to extension.pkgName }
+                }.groupBy({ it.first }, { it.second })
+                val owners = (listed.keys + observed.keys).associateWith { id ->
+                    (listed[id].orEmpty() + observed[id].orEmpty()).toSet()
+                }
+                GroupPrimaryOwnership(owners, catalogue)
+            }
+            .combine(sourcesMapFlow) { owners, sources -> owners to sources.keys.toSet() }
+            .distinctUntilChanged()
+            .combine(groupPrimaryDiscoveryReady(extensionManager.isInitialized, isSourceMapReady, restoring, syncing)) { discovery, ready ->
+                discovery.takeIf { ready }
+            }
+            .flatMapLatest { discovery ->
+                if (discovery == null ||
+                    discovery.second.isEmpty() || discovery.first.packagesBySource.keys.all { it in discovery.second }
+                ) {
+                    emptyFlow()
+                } else {
+                    failover.linkedSourceIds.map { sourceIds -> discovery to sourceIds }
+                }
+            }
+            .collectLatest { (discovery, sourceIds) ->
+                val (owners, available) = discovery
+                try {
+                    failover.reconcile(sourceIds, onCommitted = { primaryFailoverRevision.update { it + 1 } }) { source ->
+                        if (restoring.value || syncing.value ||
+                            owners.catalogue !== extensionManager.extensionCatalogueForSourceOwnership.value
+                        ) {
+                            return@reconcile PrimarySourceAvailability.UNKNOWN
+                        }
+                        val live = get(source)
+                        val packages = owners.packagesBySource[source]
+                        val builtIn = source == LocalSource.ID || source == MERGED_SOURCE_ID ||
+                            source in EHENTAI_EXT_SOURCES || source in EXHENTAI_EXT_SOURCES
+                        val extensionDiscovered = extensionManager.isSourceDiscovered(source)
+                        when {
+                            source in available && live != null && (builtIn || extensionDiscovered) -> PrimarySourceAvailability.AVAILABLE
+                            source in available || live != null || builtIn || packages.isNullOrEmpty() ||
+                                extensionDiscovered -> PrimarySourceAvailability.UNKNOWN
+                            packages.all(extensionManager::isPackageDefinitelyAbsent) -> PrimarySourceAvailability.ABSENT
+                            else -> PrimarySourceAvailability.UNKNOWN
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    xLogD("Group primary failover did not finish")
+                }
+            }
     }
 
     private fun Source.toInternalSource(
@@ -253,6 +360,8 @@ class AndroidSourceManager(
     }
 
     override fun getAll() = sourcesMapFlow.value.values.toList()
+
+    internal fun cachedExtensionSourceName(id: Long): String? = extensionManager.getSourceData(id)?.name
 
     override fun getOnlineSources() = sourcesMapFlow.value.values.filterIsInstance<HttpSource>()
 

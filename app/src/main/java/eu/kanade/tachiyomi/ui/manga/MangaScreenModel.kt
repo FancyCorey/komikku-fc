@@ -269,6 +269,7 @@ class MangaScreenModel(
     private val clearMangaTasteInteractor: ClearMangaTaste = Injekt.get(),
     private val chapterLinePreferenceRepository: ChapterLinePreferenceRepository = Injekt.get(),
     // KMK <--
+    private val inspectExactEdition: Boolean = false,
 ) : StateScreenModel<MangaScreenModel.State>(State.Loading()) {
 
     private val successState: State.Success?
@@ -359,7 +360,7 @@ class MangaScreenModel(
                     }
                 }
                 .onEach { (manga, chapters) ->
-                    if (chapters.isNotEmpty() &&
+                    if (!inspectExactEdition && chapters.isNotEmpty() &&
                         manga.isEhBasedManga() &&
                         DebugToggles.ENABLE_EXH_ROOT_REDIRECT.enabled
                     ) {
@@ -527,8 +528,10 @@ class MangaScreenModel(
                 setMangaDefaultChapterFlags.await(manga)
             }
 
-            val needRefreshInfo = !manga.initialized
-            val needRefreshChapter = chapters.isEmpty()
+            // Gallery sources may follow a different edition on refresh. Show this saved edition on inspection.
+            val refreshOnOpen = !inspectExactEdition || !manga.isEhBasedManga()
+            val needRefreshInfo = refreshOnOpen && !manga.initialized
+            val needRefreshChapter = refreshOnOpen && chapters.isEmpty()
             // KMK -->
             // Read by stable source+url identity — survives cross-device restore and different navigation paths
             // KMK v0.8.21-fix2: AUG-02 redesign -- Not Interested is now a real MangaRating.NOT_INTERESTED

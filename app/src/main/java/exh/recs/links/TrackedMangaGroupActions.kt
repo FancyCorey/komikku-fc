@@ -24,6 +24,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -37,14 +38,20 @@ import androidx.compose.ui.window.DialogProperties
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.track.model.LocalTrackingActionPolicy
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.i18n.MR
@@ -128,6 +135,39 @@ internal fun LazyListScope.standaloneTrackedMangaItems(
             supportingContent = { Text(stringResource(LocalTrackingActionPolicy.statusLabel(entry.status))) },
             modifier = Modifier.clickable(role = Role.Button) { onOpen(entry.id) },
         )
+    }
+}
+
+/** Resolve membership only when the reader opens Manga group. A matching title alone is insufficient. */
+@Composable
+internal fun rememberOpenTrackedMangaGroup(mangaId: Long, navigator: Navigator): () -> Unit {
+    val scope = rememberCoroutineScope()
+    val caller = remember(navigator, mangaId) { navigator.lastItem }
+    var opening by remember(navigator, mangaId) { mutableStateOf(false) }
+    return {
+        if (!opening && navigator.lastItem === caller) {
+            opening = true
+            scope.launch {
+                try {
+                    val groupId = try {
+                        val manga = Injekt.get<GetManga>().await(mangaId)
+                        manga?.let { Injekt.get<GetCrossSourceMangaLinks>().awaitBySourceUrl(it.source, it.url)?.groupId }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logcat(LogPriority.WARN, e) { "Could not resolve the tracked manga's group" }
+                        null
+                    }
+                    if (isActive && navigator.lastItem === caller) {
+                        navigator.push(
+                            if (groupId != null) LinkGroupManagementScreen(focusedGroupId = groupId) else TrackedMangaGroupActionsScreen(mangaId),
+                        )
+                    }
+                } finally {
+                    opening = false
+                }
+            }
+        }
     }
 }
 
@@ -295,6 +335,7 @@ private fun TrackedMangaGroupActions(
     }
     val loaded = state as? LinkGroupManagementScreenModel.State.Success
     val groups = loaded?.allGroups.orEmpty()
+    val sourceNames = loaded?.sourceNames.orEmpty()
     if (loaded == null) {
         if (state is LinkGroupManagementScreenModel.State.Error) {
             Text(stringResource(KMR.strings.link_group_management_error))
@@ -334,8 +375,8 @@ private fun TrackedMangaGroupActions(
     val choosingEdition = picker == TrackedGroupPicker.CREATE
     val editionLabels = if (choosingEdition || edit != null) {
         val candidates = loaded?.addCandidates.orEmpty()
-        val editions = remember(manga, candidates, choosingEdition) {
-            val sourceName = Injekt.get<SourceManager>().get(manga.source)?.name.orEmpty()
+        val editions = remember(manga, candidates, choosingEdition, sourceNames) {
+            val sourceName = (sourceNames[manga.source] ?: model.fallbackSourceName(manga.source)).orEmpty()
             val subject = LinkGroupCandidate(manga, sourceName).managedEdition()
             buildList {
                 add(subject)
@@ -366,6 +407,10 @@ private fun TrackedMangaGroupActions(
         conflicts.isNotEmpty() -> {
             val action = edit
             val selectedConflicts = conflicts
+            val conflictSourceNames = remember(selectedConflicts, sourceNames) {
+                val ids = selectedConflicts.flatMap { listOf(it.pair.left.source, it.pair.right.source) }.distinct()
+                sourceNames.withCachedSourceNames(ids, model::fallbackSourceName)
+            }
             AlertDialog(
                 onDismissRequest = { conflicts = emptyList() },
                 title = { Text(stringResource(KMR.strings.link_group_conflict_title)) },
@@ -376,7 +421,7 @@ private fun TrackedMangaGroupActions(
                             Text(stringResource(KMR.strings.link_group_conflict_message))
                         }
                         items(selectedConflicts) {
-                            Text(managedGroupConflictDescription(it, selectedConflicts, groups))
+                            Text(managedGroupConflictDescription(it, selectedConflicts, groups, conflictSourceNames))
                         }
                     }
                 },

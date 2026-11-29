@@ -19,14 +19,17 @@ internal data class ManagedEdition(
 internal fun LinkGroupMember.managedEdition() = ManagedEdition(
     key = CrossSourceRecordKey(link.source, link.url),
     title = listOfNotNull(manga?.title, link.title).firstOrNull { it.isDisplayTitle(link.url) },
-    sourceName = sourceName.takeUnless { it.isBlank() || it == link.source.toString() },
+    sourceName = sourceName.displaySourceName(link.source),
 )
 
 internal fun LinkGroupCandidate.managedEdition() = ManagedEdition(
     key = CrossSourceRecordKey(manga.source, manga.url),
     title = manga.title.takeIf { it.isDisplayTitle(manga.url) },
-    sourceName = sourceName.takeUnless { it.isBlank() || it == manga.source.toString() },
+    sourceName = sourceName.displaySourceName(manga.source),
 )
+
+internal fun String.displaySourceName(sourceId: Long): String? =
+    trim().takeUnless { it.isEmpty() || it == sourceId.toString() }
 
 internal fun String.isDisplayTitle(url: String): Boolean = isNotBlank() && trim() != url.trim()
 
@@ -181,21 +184,29 @@ internal fun managedGroupReference(caption: ManagedGroupCaption, primaryCue: Str
     }
 }
 
+internal fun managedConflictEditions(
+    conflicts: List<LinkGroupConflict>,
+    groups: List<LinkGroup>,
+    sourceNames: Map<Long, String>,
+): List<ManagedEdition> {
+    val members = groups.flatMap { it.members }.map { it.managedEdition() }.associateBy { it.key }
+    return conflicts.flatMap {
+        listOf(it.pair.left to it.firstTitle, it.pair.right to it.secondTitle)
+    }.map { (key, title) ->
+        val edition = members[key] ?: ManagedEdition(key, title.takeIf { it.isDisplayTitle(key.url) }, sourceName = null)
+        edition.copy(sourceName = edition.sourceName ?: sourceNames[key.source])
+    }
+}
+
 @Composable
 internal fun managedGroupConflictDescription(
     conflict: LinkGroupConflict,
     conflicts: List<LinkGroupConflict>,
     allGroups: List<LinkGroup>,
+    sourceNames: Map<Long, String>,
 ): String {
-    val members = remember(allGroups) {
-        allGroups.flatMap { it.members }.map { it.managedEdition() }.associateBy { it.key }
-    }
-    val editions = remember(conflicts, members) {
-        conflicts.flatMap {
-            listOf(it.pair.left to it.firstTitle, it.pair.right to it.secondTitle)
-        }.map { (key, title) ->
-            members[key] ?: ManagedEdition(key, title.takeIf { it.isDisplayTitle(key.url) }, sourceName = null)
-        }
+    val editions = remember(conflicts, allGroups, sourceNames) {
+        managedConflictEditions(conflicts, allGroups, sourceNames)
     }
     val labels = managedEditionLabels(editions)
     val unknown = stringResource(R.string.manage_group_unnamed_version)

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -67,8 +69,7 @@ class BulkGroupSuggestionsScreen : Screen() {
         val chosen = remember { mutableStateMapOf<Long, Target>() }
         var changing by remember { mutableStateOf<Suggestion?>(null) }
         var working by remember { mutableStateOf(false) }
-        var grouped by remember { mutableStateOf<Int?>(null) }
-        var failed by remember { mutableStateOf(false) }
+        var outcome by remember { mutableStateOf<LibraryGroupingOutcome?>(null) }
 
         Scaffold(topBar = { scroll ->
             AppBar(title = stringResource(KMR.strings.bulk_group_title), navigateUp = navigator::pop, scrollBehavior = scroll)
@@ -116,70 +117,46 @@ class BulkGroupSuggestionsScreen : Screen() {
                     val selectedCount = joins.values.sumOf { it.size } + creatable.values.sumOf { it.size }
                     val leftAlone = newGroups.values.any { it.size < 2 }
 
-                    Column(Modifier.fillMaxSize().padding(padding)) {
-                        Text(
-                            stringResource(KMR.strings.bulk_group_intro),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
-                        )
-                        grouped?.let { count ->
-                            Text(
-                                stringResource(if (failed) KMR.strings.bulk_group_partial else KMR.strings.bulk_group_done, count),
-                                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
-                            )
-                        }
-                        if (leftAlone) {
-                            Text(
-                                stringResource(KMR.strings.bulk_group_needs_partner),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
-                            )
-                        }
-                        if (suggestions.isEmpty()) {
-                            Text(
-                                stringResource(KMR.strings.bulk_group_none),
-                                modifier = Modifier.padding(MaterialTheme.padding.medium),
-                            )
-                        }
-                        LazyColumn(Modifier.weight(1f)) {
-                            items(suggestions, key = { it.manga.id }) { suggestion ->
-                                SuggestionRow(
-                                    suggestion = suggestion,
-                                    sourceName = sourceNames[suggestion.manga.id].orEmpty(),
-                                    target = targetOf(suggestion),
-                                    checked = isChecked(suggestion),
-                                    onToggle = { accepted[suggestion.manga.id] = it },
-                                    onChange = { changing = suggestion },
-                                )
-                            }
-                        }
-                        Button(
-                            enabled = selectedCount > 0 && !working,
-                            onClick = {
-                                working = true
-                                failed = false
-                                scope.launch {
-                                    var done = 0
-                                    for ((groupId, list) in joins) {
-                                        val result = awaitMutation { cb -> model.addMangaToGroup(groupId, list, cb) }
-                                        if (result.succeeded) done += list.size else failed = true
-                                    }
-                                    for (list in creatable.values) {
-                                        val result = awaitMutation { cb -> model.createGroup(list, cb) }
-                                        if (result.succeeded) done += list.size else failed = true
-                                    }
-                                    accepted.clear()
-                                    chosen.clear()
-                                    grouped = done
-                                    working = false
+                    BulkGroupSuggestionsContent(
+                        hasSuggestions = suggestions.isNotEmpty(),
+                        outcome = outcome,
+                        leftAlone = leftAlone,
+                        selectedCount = selectedCount,
+                        working = working,
+                        modifier = Modifier.padding(padding),
+                        onApply = {
+                            working = true
+                            outcome = null
+                            scope.launch {
+                                var batch = LibraryGroupingOutcome()
+                                for ((groupId, list) in joins) {
+                                    val result = awaitMutation { cb -> model.addMangaToGroup(groupId, list, cb) }
+                                    batch = batch.record(result, list.size)
                                 }
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
-                        ) { Text(stringResource(KMR.strings.bulk_group_apply, selectedCount)) }
+                                for (list in creatable.values) {
+                                    val result = awaitMutation { cb -> model.createGroup(list, cb) }
+                                    batch = batch.record(result, list.size)
+                                }
+                                accepted.clear()
+                                chosen.clear()
+                                outcome = batch
+                                working = false
+                            }
+                        },
+                    ) {
+                        items(suggestions, key = { it.manga.id }) { suggestion ->
+                            SuggestionRow(
+                                suggestion = suggestion,
+                                sourceName = sourceNames[suggestion.manga.id].orEmpty(),
+                                target = targetOf(suggestion),
+                                checked = isChecked(suggestion),
+                                onToggle = { accepted[suggestion.manga.id] = it },
+                                onChange = { changing = suggestion },
+                            )
+                        }
                     }
 
-                    changing?.let { active ->
+                    changing?.takeIf { suggestions.isNotEmpty() }?.let { active ->
                         ChooseGroupDialog(
                             suggestion = active,
                             allGroups = groupNames,
@@ -288,4 +265,78 @@ class BulkGroupSuggestionsScreen : Screen() {
     private suspend fun awaitMutation(start: ((LinkGroupMutationResult) -> Unit) -> Unit): LinkGroupMutationResult =
         suspendCancellableCoroutine { continuation -> start { result -> continuation.resume(result) } }
 }
+
+internal data class LibraryGroupingOutcome(
+    val grouped: Int = 0,
+    val failed: Boolean = false,
+    val sharingIncomplete: Boolean = false,
+) {
+    fun record(result: LinkGroupMutationResult, count: Int): LibraryGroupingOutcome = copy(
+        grouped = grouped + if (result.succeeded) count else 0,
+        failed = failed || !result.succeeded,
+        sharingIncomplete = sharingIncomplete || result.sharing == LinkGroupSharing.INCOMPLETE,
+    )
+}
+
+@Composable
+internal fun BulkGroupSuggestionsContent(
+    hasSuggestions: Boolean,
+    outcome: LibraryGroupingOutcome?,
+    leftAlone: Boolean,
+    selectedCount: Int,
+    working: Boolean,
+    modifier: Modifier = Modifier,
+    onApply: () -> Unit,
+    suggestions: LazyListScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxSize().then(modifier)) {
+        if (hasSuggestions) {
+            Text(
+                stringResource(KMR.strings.bulk_group_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+            )
+        }
+        outcome?.let { result ->
+            Text(
+                stringResource(if (result.failed) KMR.strings.bulk_group_partial else KMR.strings.bulk_group_done, result.grouped),
+                color = if (result.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+            )
+            if (result.sharingIncomplete) {
+                Text(
+                    stringResource(KMR.strings.bulk_group_sharing_incomplete),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                )
+            }
+        }
+        if (hasSuggestions) {
+            if (leftAlone) {
+                Text(
+                    stringResource(KMR.strings.bulk_group_needs_partner),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                )
+            }
+            LazyColumn(Modifier.weight(1f), content = suggestions)
+            Button(
+                enabled = selectedCount > 0 && !working,
+                onClick = onApply,
+                modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
+            ) { Text(stringResource(KMR.strings.bulk_group_apply, selectedCount)) }
+        } else {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    stringResource(KMR.strings.bulk_group_none),
+                    modifier = Modifier.padding(MaterialTheme.padding.large),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
 // KMK <--

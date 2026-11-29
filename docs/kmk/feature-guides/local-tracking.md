@@ -71,7 +71,7 @@ Copying a chapter from another version never changes a status you chose. **On ho
 
 After a library update, the app also refreshes the tracker of each linked group once when **Sync reading progress from connected trackers** is on, so progress made on any version reaches the others without opening them.
 
-**In v0.8.25:** when the manga you are on is not in a group yet, **Track other versions** first shows **Already in your groups**: the groups you have with this title or one of its other names, the way Group library automatically matches them. **Add here** adds the manga to that group at once, with the group's rating and progress, and ungrouped versions you pick below can join it. A title you marked **Not the same manga** as one in that group is not added, and the screen says so.
+**In v0.8.25:** when the manga you are on is not in a group yet, **Track other versions** first shows **Already in your groups**: the groups you have with this title or one of its other names, the way **Find matching manga** matches them. **Add here** adds the manga to that group at once, with the group's rating and progress, and ungrouped versions you pick below can join it. A title you marked **Not the same manga** as one in that group is not added, and the screen says so.
 
 **Join groups by exact title** is on by default in **Recommendation settings > Linked versions**. When you open a manga, it can join one saved group with the same title, ignoring case and extra spaces. A group with a chosen primary uses that title. Other groups use their saved editions’ titles. If two groups match, you choose manually. Use **Undo grouping** to remove the membership. A rating or reading progress already shared can remain. A version you kept separate stays separate.
 
@@ -104,9 +104,11 @@ If tracking setup stops after a manga joins a group, the membership is already s
 
 ### Manage groups you already have
 
-Open **Library → Manga groups** and search for a title. On a rated list, **More actions → Manage linked manga versions** also opens the catalogue. Select a group to see its versions. On wide screens the catalogue stays beside the selected group.
+From a manga's **Tracking** panel, tap **Manga group** to open its confirmed group. For an ungrouped edition, you can choose an existing group or create one.
 
-- Tap a version to make it primary, move it to another group, or remove it. The primary version supplies the group’s display title and cover.
+Open **Library → Manga groups** and search for a title. Each group shows the cover of its primary version when available. If artwork is hidden or missing, use the title and version count to identify it. On a rated list, **More actions → Manage linked manga versions** also opens the catalogue. Select a group to see its versions. On wide screens the catalogue stays beside the selected group.
+
+- Tap a version's cover or title to open its manga page. Go back to compare another version. Use the three dots beside a version to make it primary, move it, or remove it. If only the link is saved, tapping the row opens that edition through its installed source. Missing covers load as you scroll. If a source is uninstalled, the group can use another installed source as primary. Its original version stays in the group. The primary version supplies the group’s display title and cover.
 - **Add version** sits above the version list. The group menu offers **Share rating and progress**, **Merge into group** and **Ungroup all**. Sharing uses your existing settings.
 - **Move** changes one version. **Merge into group** combines the groups. Check which group stays before confirming. Use the named **Undo** action to reverse your last group edit while it is available.
 - If you marked two titles **Not the same manga**, grouping never overrules it. Adding, moving or merging them asks first: **Confirm same manga** if they are the same after all, **Keep apart** if not, and nothing is linked until you choose. **Share rating and progress** stops for that group until you resolve the mismatch; it does not share with only part of the group.
@@ -119,18 +121,21 @@ If an action fails, check which titles are still in the group before retrying. I
 <p align="center"><img src="../visual-guide/v0.8.25/manage-linked-versions.png" width="260" alt="Manage linked manga versions with Group library automatically and Create group at the top, and an open group card with its menu showing Add title, Share rating and progress, Merge into group and Ungroup all"></p>
 <p align="center"><em>The v0.8.25 layout showed actions on each group card. In v0.9.0, select a group to open its actions.</em></p>
 
-- **Group library automatically** lists the library titles that are not in a group yet next to the group they most likely belong to. A match is by name first, ignoring capitals, punctuation and accents, then by any other name used by a member of a group, then by close names, which are left unchecked for you to decide. **Change** opens a searchable list of groups, with a choice to leave a title alone. Nothing is grouped until you choose **Group selected**. It only looks at titles in your library.
+- **Find matching manga** suggests groups for editions in your library. Exact matches start checked. Tap **Change** to pick a different group, or uncheck a title to leave it alone. Tap **Group selected** to apply your choices. If there are no matches, your existing groups stay as they are.
 
 <p align="center"><img src="../visual-guide/v0.8.25/group-library-automatically.png" width="260" alt="Group your library listing two same-named titles as a new group, pre-checked, and other titles marked Maybe with a Change action, above a Group selected button"></p>
 <p align="center"><em>Group your library: exact matches are checked, close ones are left for you.</em></p>
 
 ### Review groups with the same name
 
-In v0.9.0, **Groups with the same name** shows how many sets of groups share a title or alias. A group with no rated manga can appear here even if you have never seen it in a rated list.
+In **Library → Manga groups**, choose **Merge matching groups** to review groups that share a title or an alternate name. A group with no rated manga can appear here even if you have never seen it in a rated list.
 
-1. Open a set and compare the version counts, other names, ratings, and tracking indicators. Use **Open group** to see its manga.
+1. Compare the groups by their primary covers, names, and version counts. Tap **Open group** to see each version and its own cover.
 2. Choose **Keep this** for the group you want to keep. The app initially picks the one with the most rated versions and checks the other eligible groups. Untick any you want to keep separate. If two groups contain versions you marked **Not the same manga**, uncheck one before merging.
-3. Tap **Merge** to move the checked groups into the one you chose. If the versions joined but sharing their ratings or tracking stopped, tap **Retry**.
+3. To handle several titles at once, tap **Merge all matching groups** at the bottom. Merging starts immediately, using the groups checked on the cards, including matches found by an alternate name. Each title keeps its own group. If two matches compete for the same group, the app shows what it left for you to decide.
+4. To handle just one title, tap **Merge** on its card. If the versions joined but sharing their ratings or tracking stopped, tap **Retry**.
+
+During a bulk merge, the screen shows the current title and how many titles are in the batch. You can leave this screen and return while the app is running. Closing the app completely can stop unfinished work. Reopen the review and use **Refresh** to see what still needs merging. A title can finish merging even if sharing its rating or tracking needs another try.
 
 **Undo** restores the original groups and their primary versions. If you see **Grouping restored** with **Finish restoring groups**, tap it to finish updating the same-manga confirmations and shared ratings or progress. If you have since changed the groups or confirmations, the app keeps those edits. This recovery is available during the same app session.
 

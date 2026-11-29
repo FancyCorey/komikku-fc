@@ -150,6 +150,7 @@ class MangaScreen(
      */
     val fromSource: Boolean = false,
     private val smartSearchConfig: SourcesScreen.SmartSearchConfig? = null,
+    private val inspectExactEdition: Boolean = false,
 ) : Screen(), AssistContentScreen {
 
     private var assistUrl: String? = null
@@ -175,6 +176,7 @@ class MangaScreen(
                 mangaId = mangaId,
                 isFromSource = fromSource,
                 smartSearched = smartSearchConfig != null,
+                inspectExactEdition = inspectExactEdition,
             )
         }
 

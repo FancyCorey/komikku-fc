@@ -62,6 +62,11 @@ class SourcePreferences(
 
     fun extensionUpdatesCount() = preferenceStore.getInt("ext_updates_count", 0)
 
+    internal fun groupPrimaryExtensionOwners() = preferenceStore.getStringSet(
+        Preference.appStateKey("group_primary_extension_owners"),
+        emptySet(),
+    )
+
     fun trustedExtensions() = preferenceStore.getStringSet(
         Preference.appStateKey("trusted_extensions"),
         emptySet(),

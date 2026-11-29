@@ -1,6 +1,8 @@
 package exh.recs.links
 
+import eu.kanade.tachiyomi.source.AndroidSourceManager
 import exh.util.EvaluationModeFormatter
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import tachiyomi.core.common.util.lang.withIOContext
@@ -20,6 +22,39 @@ import uy.kohesive.injekt.api.get
 import java.util.Locale
 
 internal const val GROUP_PAGE_SIZE = 32
+
+/** Read persisted names once per snapshot. Installed names take precedence. */
+internal suspend fun SourceManager.managedSourceNames(db: DatabaseHandler): Map<Long, String> {
+    val installed = getAll()
+    val persisted = try {
+        db.awaitList { sourcesQueries.findAll { id, _, name -> id to name } }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
+    }
+    return buildMap {
+        for ((id, name) in persisted) {
+            name.displaySourceName(id)?.let { put(id, it) }
+        }
+        for (source in installed) {
+            source.name.displaySourceName(source.id)?.let { put(source.id, it) }
+        }
+    }
+}
+
+internal fun SourceManager.cachedManagedSourceName(id: Long): String? =
+    (this as? AndroidSourceManager)?.cachedExtensionSourceName(id)?.displaySourceName(id)
+
+internal fun Map<Long, String>.withCachedSourceNames(
+    ids: Iterable<Long>,
+    cachedName: (Long) -> String?,
+): Map<Long, String> = buildMap {
+    putAll(this@withCachedSourceNames)
+    for (id in ids) {
+        if (id !in this) cachedName(id)?.displaySourceName(id)?.let { put(id, it) }
+    }
+}
 
 internal data class CatalogueName(
     val groupId: String,
@@ -73,23 +108,20 @@ internal class ManageGroupCatalogue(
     private fun display(id: Long?, original: String?, favorite: Boolean?) =
         if (favorite == true && id != null) customInfo.get(id)?.title ?: original else original
 
-    private fun sourceName(source: Long) = sources.get(source)?.name?.takeUnless { it.isBlank() || it == source.toString() }
-
     suspend fun directory(focusedId: String? = null): CatalogueDirectory = withIOContext {
         val overrides = customInfo.titleOverrides()
+        val linkedSources = db.awaitList { manga_cross_source_linkQueries.linkedSourceIds() }
+        val sourceNames = sources.managedSourceNames(db).withCachedSourceNames(linkedSources, sources::cachedManagedSourceName)
         val inputs = CatalogueInputs(
             overrideWords = overrides.values,
             titles = buildJsonObject { overrides.forEach { (id, title) -> put(id.toString(), title) } }.toString(),
             sources = buildJsonObject {
-                for (source in sources.getAll()) {
-                    val name = source.name
+                for ((id, name) in sourceNames) {
                     put(
-                        source.id.toString(),
+                        id.toString(),
                         buildJsonObject {
-                            if (name.isNotBlank() && name != source.id.toString()) {
-                                put("name", name)
-                                put("key", name.collisionKey())
-                            }
+                            put("name", name)
+                            put("key", name.collisionKey())
                             put("sort", name.lowercase(Locale.ROOT))
                         },
                     )
@@ -119,13 +151,20 @@ internal class ManageGroupCatalogue(
     private suspend fun mangaById(ids: Collection<Long>): Map<Long, Manga> =
         ids.distinct().chunked(900).flatMap { mangas.getMangaByIds(it) }.associateBy { it.id }
 
-    suspend fun detail(id: String, linksReader: GetCrossSourceMangaLinks, primaryReader: GetCrossSourceGroupPrimary): LinkGroup? =
+    suspend fun detail(
+        id: String,
+        linksReader: GetCrossSourceMangaLinks,
+        primaryReader: GetCrossSourceGroupPrimary,
+        sourceNames: Map<Long, String>? = null,
+    ): LinkGroup? =
         db.await(inTransaction = true) {
             val links = linksReader.awaitByGroupId(id)
             if (links.isEmpty()) return@await null
             val manga = memberManga(id)
+            val names = sourceNames ?: sources.managedSourceNames(db)
             val members = links.map {
-                LinkGroupMember(it, manga[CrossSourceRecordKey(it.source, it.url)], sources.get(it.source)?.name ?: it.source.toString())
+                val name = names[it.source] ?: sources.cachedManagedSourceName(it.source)
+                LinkGroupMember(it, manga[CrossSourceRecordKey(it.source, it.url)], name.orEmpty())
             }
             orderedLinkGroup(id, links, members, primaryReader.awaitByGroupId(id))
         }
@@ -141,8 +180,9 @@ internal class ManageGroupCatalogue(
     suspend fun candidates(): List<LinkGroupCandidate> = withIOContext {
         db.await(inTransaction = true) {
             val ids = manga_cross_source_linkQueries.catalogueCandidateIds().executeAsList()
+            val sourceNames = sources.managedSourceNames(db)
             mangaById(ids).values.sortedBy { it.title.lowercase(Locale.ROOT) }.map {
-                LinkGroupCandidate(it, sources.get(it.source)?.name ?: it.source.toString())
+                LinkGroupCandidate(it, (sourceNames[it.source] ?: sources.cachedManagedSourceName(it.source)).orEmpty())
             }
         }
     }
@@ -152,10 +192,12 @@ internal class ManageGroupCatalogue(
     }.toSet()
 
     suspend fun standalone(): List<StandaloneTrackedManga> = withIOContext {
+        val sourceNames = sources.managedSourceNames(db)
         db.awaitList {
             manga_cross_source_linkQueries.catalogueStandalone(LocalSource.ID) { id, source, url, original, favorite, status ->
                 val title = requireNotNull(display(id, original, favorite))
-                val edition = ManagedEdition(CrossSourceRecordKey(source, url), title.takeIf { it.isDisplayTitle(url) }, sourceName(source))
+                val name = sourceNames[source] ?: sources.cachedManagedSourceName(source)
+                val edition = ManagedEdition(CrossSourceRecordKey(source, url), title.takeIf { it.isDisplayTitle(url) }, name)
                 StandaloneTrackedManga(id, title, edition, LocalTrackedWorkStatus.valueOf(status))
             }
         }.sortedBy { it.title.lowercase(Locale.ROOT) }

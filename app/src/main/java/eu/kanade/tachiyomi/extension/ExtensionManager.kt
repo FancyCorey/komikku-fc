@@ -108,6 +108,14 @@ class ExtensionManager(
 
     private var subLanguagesEnabledOnFirstRun = preferences.enabledLanguages().isSet()
 
+    internal val extensionCatalogueForSourceOwnership = availableExtensionMapFlow.asStateFlow()
+
+    internal fun isSourceDiscovered(sourceId: Long): Boolean =
+        installedExtensionMapFlow.value.values.any { extension -> extension.sources.any { it.id == sourceId } }
+
+    internal fun isPackageDefinitelyAbsent(packageName: String): Boolean =
+        isInitialized.value && ExtensionLoader.isPackageDefinitelyAbsent(context, packageName)
+
     fun getExtensionPackage(sourceId: Long): String? {
         return installedExtensionsFlow.value.find { extension ->
             extension.sources.any { it.id == sourceId }
@@ -145,7 +153,7 @@ class ExtensionManager(
         // SY <--
     }
 
-    private var availableExtensionsSourcesData: Map<Long, StubSource> = emptyMap()
+    @Volatile private var availableExtensionsSourcesData: Map<Long, StubSource> = emptyMap()
 
     private fun setupAvailableExtensionsSourcesDataMap(extensions: List<Extension.Available>) {
         availableExtensionsSourcesData = extensions

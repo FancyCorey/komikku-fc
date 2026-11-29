@@ -9,4 +9,15 @@ data class CrossSourceGroupPrimary(
     val url: String,
     val updatedAt: Long,
 )
+
+/** The group head when failover was planned, including whether it had a persisted selection. */
+data class CrossSourceGroupPrimaryCandidate(
+    val groupId: String,
+    val source: Long,
+    val url: String,
+    val updatedAt: Long?,
+) {
+    val stored: CrossSourceGroupPrimary?
+        get() = updatedAt?.let { CrossSourceGroupPrimary(groupId, source, url, it) }
+}
 // KMK <--

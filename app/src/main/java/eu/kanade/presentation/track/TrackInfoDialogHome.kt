@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -347,45 +349,44 @@ private fun TrackDetailsPanel(
             .clip(RoundedCornerShape(6.dp)),
     ) {
         Column {
-            Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-                TrackDetailsItem(
-                    modifier = Modifier.weight(1f),
-                    text = status,
-                    onClick = onStatusClick,
-                )
-                VerticalDivider()
-                TrackDetailsItem(
-                    modifier = Modifier.weight(1f),
-                    text = chapters,
-                    placeholder = "-",
-                    onClick = onChaptersClick,
-                )
-                if (showScore) {
-                    VerticalDivider()
-                    TrackDetailsItem(
-                        modifier = Modifier.weight(1f),
-                        text = score,
-                        placeholder = stringResource(MR.strings.score),
-                        onClick = onScoreClick,
-                    )
-                }
+            val values = buildList {
+                add(TrackerDetail(status, onStatusClick))
+                add(TrackerDetail(chapters, onChaptersClick, "-"))
+                if (showScore) add(TrackerDetail(score, onScoreClick, stringResource(MR.strings.score)))
             }
+            TrackDetailsLine(values)
             if (showDates) {
                 HorizontalDivider()
-                Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-                    TrackDetailsItem(
-                        modifier = Modifier.weight(1F),
-                        text = startDate,
-                        placeholder = stringResource(MR.strings.track_started_reading_date),
-                        onClick = onStartDateClick,
-                    )
-                    VerticalDivider()
-                    TrackDetailsItem(
-                        modifier = Modifier.weight(1F),
-                        text = endDate,
-                        placeholder = stringResource(MR.strings.track_finished_reading_date),
-                        onClick = onEndDateClick,
-                    )
+                TrackDetailsLine(
+                    listOf(
+                        TrackerDetail(startDate, onStartDateClick, stringResource(MR.strings.track_started_reading_date)),
+                        TrackerDetail(endDate, onEndDateClick, stringResource(MR.strings.track_finished_reading_date)),
+                    ),
+                )
+            }
+        }
+    }
+}
+
+private data class TrackerDetail(val value: String?, val onClick: (() -> Unit)?, val placeholder: String = "")
+
+@Composable
+private fun TrackDetailsLine(details: List<TrackerDetail>) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val fontSize = MaterialTheme.typography.bodyMedium.fontSize
+        val minimumCellWidth = with(LocalDensity.current) { fontSize.toDp() * 4.5f } + 24.dp
+        if (maxWidth / details.size < minimumCellWidth) {
+            Column {
+                details.forEachIndexed { index, detail ->
+                    if (index > 0) HorizontalDivider()
+                    TrackDetailsItem(detail, Modifier.fillMaxWidth())
+                }
+            }
+        } else {
+            Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+                details.forEachIndexed { index, detail ->
+                    if (index > 0) VerticalDivider()
+                    TrackDetailsItem(detail, Modifier.weight(1f).fillMaxHeight())
                 }
             }
         }
@@ -462,15 +463,13 @@ private fun TrackInfoItem(
             ) {
                 Text(
                     text = title,
-                    maxLines = 1,
+                    maxLines = if (LocalDensity.current.fontScale > 1.3f) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = changeMatchLabel,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -506,25 +505,21 @@ private const val UNSET_TEXT_ALPHA = 0.5F
 
 @Composable
 private fun TrackDetailsItem(
-    text: String?,
-    onClick: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    placeholder: String = "",
+    detail: TrackerDetail,
+    modifier: Modifier,
 ) {
     Box(
         modifier = modifier
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .fillMaxHeight()
+            .then(if (detail.onClick != null) Modifier.clickable(onClick = detail.onClick) else Modifier)
             .padding(12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = text ?: placeholder,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            text = detail.value ?: detail.placeholder,
+            modifier = Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (text == null) UNSET_TEXT_ALPHA else 1f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (detail.value == null) UNSET_TEXT_ALPHA else 1f),
         )
     }
 }

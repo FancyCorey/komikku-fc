@@ -5,10 +5,13 @@ import app.cash.sqldelight.db.SqlCursor
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlPreparedStatement
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import eu.kanade.tachiyomi.source.Source
+import exh.util.EvaluationModeFormatter
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -49,6 +52,75 @@ internal fun catalogueTestDatabase(driver: JdbcSqliteDriver): Database {
 }
 
 class ManageGroupCatalogueTest {
+    @Test
+    fun `cached extension names only fill missing IDs and omit placeholders`() {
+        val lookedUp = mutableListOf<Long>()
+        val names = mapOf(7L to "Persisted name", 8L to "Installed name")
+        val resolved = names.withCachedSourceNames(listOf(7, 8, 9, 10, 11)) { id ->
+            lookedUp += id
+            when (id) {
+                9L -> " Cached name "
+                10L -> " 10 "
+                else -> " "
+            }
+        }
+
+        assertEquals(names + (9L to "Cached name"), resolved)
+        assertEquals(listOf(9L, 10L, 11L), lookedUp)
+    }
+
+    @Test
+    fun `catalogue captions use persisted names for absent sources and mask both source types`() = runTest {
+        openInMemoryTestDriver().use { driver ->
+            val db = catalogueTestDatabase(driver)
+            val handler = AndroidDatabaseHandler(db, driver)
+            val installed = mockk<Source> {
+                every { id } returns 8L
+                every { name } returns "Current name"
+            }
+            val unnamed = mockk<Source> {
+                every { id } returns 10L
+                every { name } returns "  "
+            }
+            val sources = mockk<SourceManager> {
+                every { getAll() } returns listOf(installed, unnamed)
+            }
+            val custom = mockk<GetCustomMangaInfo> {
+                every { titleOverrides() } returns emptyMap()
+            }
+            val catalogue = ManageGroupCatalogue(mockk(), sources, handler, custom, driver)
+            db.sourcesQueries.upsert(7, "en", "Remembered name")
+            db.sourcesQueries.upsert(8, "en", "Previous name")
+            db.sourcesQueries.upsert(9, "", " 9 ")
+            db.sourcesQueries.upsert(10, "en", "Saved valid name")
+            db.sourcesQueries.upsert(11, "", "   ")
+            db.manga_cross_source_linkQueries.upsert(7, "/stored", "left", "Twin", 1, 1)
+            db.manga_cross_source_linkQueries.upsert(8, "/installed", "right", "Twin", 1, 1)
+            db.manga_cross_source_linkQueries.upsert(9, "/unknown", "left", "Other edition", 1, 1)
+            db.manga_cross_source_group_primaryQueries.upsert("left", 7, "/stored", 1)
+
+            val directory = catalogue.directory()
+            val left = directory.byId.getValue("left")
+            val right = directory.byId.getValue("right")
+            assertEquals("Remembered name", left.primary.sourceName)
+            assertEquals("Remembered name", left.caption(masked = false).primarySource)
+            assertEquals("Current name", right.caption(masked = false).primarySource)
+            assertEquals(EvaluationModeFormatter.sourceLabel(7L), left.caption(masked = true).primarySource)
+            assertEquals(EvaluationModeFormatter.sourceLabel(8L), right.caption(masked = true).primarySource)
+            assertEquals(left, catalogue.window(directory.inputs, term = "Twin").byId.getValue("left"))
+            verify(exactly = 1) { sources.getAll() }
+
+            val repo = TasteRepositoryImpl(handler)
+            val links = GetCrossSourceMangaLinks(repo)
+            val detail = requireNotNull(catalogue.detail("left", links, GetCrossSourceGroupPrimary(repo)))
+            assertEquals(listOf("Remembered name", null), detail.members.map { it.managedEdition().sourceName })
+            assertEquals(
+                mapOf(7L to "Remembered name", 8L to "Current name", 10L to "Saved valid name"),
+                sources.managedSourceNames(handler),
+            )
+        }
+    }
+
     @Test
     fun `destination review binds every focused Android query slot on the transaction connection`() = runTest {
         openInMemoryTestDriver().use { driver ->
@@ -182,6 +254,7 @@ class ManageGroupCatalogueTest {
             manga(102, "Twin")
             manga(103, "Twin")
             manga(201, "Candidate")
+            db.sourcesQueries.upsert(7, "en", "Saved source name")
             db.manga_cross_source_linkQueries.upsert(7, "/102", "left", "Twin", 1, 1)
             db.manga_cross_source_linkQueries.upsert(7, "/101", "left", "Old title", 1, 1)
             db.manga_cross_source_linkQueries.upsert(7, "/103", "right", "Twin", 1, 1)
@@ -202,7 +275,9 @@ class ManageGroupCatalogueTest {
             assertEquals(GROUP_PAGE_SIZE + 1, right.caption(masked = true).number)
             assertEquals(2, left.preview.count)
             assertEquals(1, left.preview.maskedOrdinal)
-            assertNull(left.preview.cover)
+            assertEquals(101L, left.preview.cover?.mangaId)
+            assertEquals(103L, right.preview.cover?.mangaId)
+            assertNull(index.groups.first().preview.cover)
             val search = catalogue.window(index.inputs, term = "win")
             assertEquals(listOf("left", "right"), search.groups.map { it.groupId })
             val destination = catalogue.window(index.inputs, term = "Twin", exclude = "left").groups.single()
@@ -223,7 +298,26 @@ class ManageGroupCatalogueTest {
             val selected = requireNotNull(catalogue.detail("left", GetCrossSourceMangaLinks(repo), GetCrossSourceGroupPrimary(repo)))
             assertEquals(listOf(101L, 102L), selected.members.map { it.manga?.id })
             assertEquals(listOf(setOf(101L, 102L)), batches.map { it.toSet() })
-            assertEquals(listOf(201L), catalogue.candidates().map { it.manga.id })
+            val candidate = catalogue.candidates().single()
+            assertEquals(201L, candidate.manga.id)
+            assertEquals("Saved source name", candidate.managedEdition().sourceName)
+            driver.execute(
+                null,
+                """
+                INSERT INTO local_tracked_work(id, title, normalized_title, status, created_at, updated_at)
+                VALUES ('tracked', 'Candidate', 'candidate', 'READING', 1, 1)
+                """.trimIndent(),
+                0,
+            )
+            driver.execute(
+                null,
+                """
+                INSERT INTO local_tracked_work_source(work_id, source, url, title, confidence, confirmation, created_at, updated_at)
+                VALUES ('tracked', 7, '/201', 'Candidate', 100, 'USER_CONFIRMED', 1, 1)
+                """.trimIndent(),
+                0,
+            )
+            assertEquals("Saved source name", catalogue.standalone().single().edition.sourceName)
             assertEquals(listOf(setOf(101L, 102L), setOf(201L)), batches.map { it.toSet() })
             coVerify(exactly = 0) { mangas.getFavorites() }
             coVerify(exactly = 0) { mangas.getMangaByUrlAndSourceId(any(), any()) }

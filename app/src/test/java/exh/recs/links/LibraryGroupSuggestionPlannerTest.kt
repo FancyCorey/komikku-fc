@@ -54,6 +54,14 @@ class LibraryGroupSuggestionPlannerTest {
     }
 
     @Test
+    fun `many close matches retain the first four in their original order`() {
+        val groups = (1..12).map { GroupNames("g-$it", "Volume $it", setOf("Tower of God Volume $it")) }
+        val suggestion = LibraryGroupSuggestionPlanner.plan(listOf(manga(1, "Tower of God")), groups).single()
+        assertNull(suggestion.target)
+        assertEquals(groups.take(4).map { it.groupId }, suggestion.alternatives.map { it.groupId })
+    }
+
+    @Test
     fun `the grouping screen hides source names when technical names are hidden`() {
         val screen = java.io.File("src/main/java/exh/recs/links/BulkGroupSuggestionsScreen.kt").readText()
         assertTrue(screen.contains("rememberEvaluationModeEnabled()"))

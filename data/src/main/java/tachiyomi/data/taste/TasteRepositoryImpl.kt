@@ -9,6 +9,7 @@ import tachiyomi.data.Database
 import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.taste.model.CrossSourceGroupChanges
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
+import tachiyomi.domain.taste.model.CrossSourceGroupPrimaryCandidate
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionValue
@@ -389,6 +390,43 @@ class TasteRepositoryImpl(
 
     override suspend fun upsertCrossSourceGroupPrimary(primary: CrossSourceGroupPrimary) =
         restoreCrossSourceGroupState(emptyList(), emptyList(), listOf(primary), emptyList())
+
+    override fun observeLinkedSourceIds(): Flow<List<Long>> = handler.subscribeToList {
+        manga_cross_source_linkQueries.linkedSourceIds()
+    }
+
+    override suspend fun getCrossSourceGroupPrimaryCandidates(sourceId: Long): List<CrossSourceGroupPrimaryCandidate> = handler.awaitList {
+        manga_cross_source_linkQueries.primaryCandidatesBySource(sourceId, ::CrossSourceGroupPrimaryCandidate)
+    }
+
+    override suspend fun failOverCrossSourceGroupPrimary(
+        expected: CrossSourceGroupPrimaryCandidate,
+        replacement: CrossSourceGroupPrimary,
+        stillEligible: () -> Boolean,
+    ): Boolean {
+        val groupId = expected.groupId
+        require(replacement.groupId == groupId && replacement.source != expected.source)
+        var changed = false
+        writeGroupState(primaryKeys = { it.intersect(setOf(groupId)) }) {
+            val current = manga_cross_source_group_primaryQueries.getByGroupId(groupId, crossSourceGroupPrimaryMapper)
+                .executeAsOneOrNull()
+            if (current != expected.stored) return@writeGroupState
+            val links = manga_cross_source_linkQueries
+            if (current == null) {
+                val first = links.firstByGroupId(groupId).executeAsOneOrNull()
+                if (first?.source != expected.source || first.url != expected.url) return@writeGroupState
+            }
+            if (links.getBySourceUrl(expected.source, expected.url).executeAsOneOrNull()?.group_id != groupId ||
+                links.getBySourceUrl(replacement.source, replacement.url).executeAsOneOrNull()?.group_id != groupId ||
+                !stillEligible()
+            ) {
+                return@writeGroupState
+            }
+            manga_cross_source_group_primaryQueries.upsert(groupId, replacement.source, replacement.url, replacement.updatedAt)
+            changed = true
+        }
+        return changed
+    }
 
     override suspend fun deleteCrossSourceGroupPrimary(groupId: String) =
         restoreCrossSourceGroupState(emptyList(), emptyList(), emptyList(), listOf(groupId))

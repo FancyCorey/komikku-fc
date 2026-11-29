@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +28,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +47,7 @@ import androidx.compose.ui.window.DialogProperties
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MangaCoverHide
 import eu.kanade.tachiyomi.R
+import exh.debug.DebugToggles
 import exh.util.rememberEvaluationModeEnabled
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
@@ -184,7 +189,7 @@ internal fun ManageGroupDialog(
                 return@AlertDialog
             }
             when (dialog) {
-                is GroupDialog.Create -> ManageGroupCandidateList(candidates, editionLabels, selected, toggleCandidate)
+                is GroupDialog.Create -> ManageGroupCandidateList(candidates, editionLabels, selected, model.editionRecovery, toggleCandidate)
                 is GroupDialog.Add -> if (reviewingAdd) {
                     if (contextGroup == null) {
                         Text(androidStringResource(R.string.kmk_manage_gone))
@@ -202,7 +207,7 @@ internal fun ManageGroupDialog(
                         item { Text(androidStringResource(R.string.manage_group_sharing)) }
                     }
                 } else {
-                    ManageGroupCandidateList(candidates, editionLabels, selected, toggleCandidate)
+                    ManageGroupCandidateList(candidates, editionLabels, selected, model.editionRecovery, toggleCandidate)
                 }
                 is GroupDialog.Move -> {
                     val source = contextGroup
@@ -210,6 +215,7 @@ internal fun ManageGroupDialog(
                     if (target == null) {
                         ManageGroupDestinationList(
                             androidStringResource(R.string.manage_group_move_choose, edition),
+                            model.editionRecovery,
                             requireNotNull(destinations),
                         ) { chosenGroupId = it.groupId }
                     } else {
@@ -234,6 +240,7 @@ internal fun ManageGroupDialog(
                 is GroupDialog.Merge -> if (target == null) {
                     ManageGroupDestinationList(
                         androidStringResource(R.string.manage_group_merge_choose),
+                        model.editionRecovery,
                         requireNotNull(destinations),
                     ) { chosenGroupId = it.groupId }
                 } else {
@@ -324,14 +331,16 @@ private fun ManageGroupCandidateList(
     candidates: List<LinkGroupCandidate>,
     labels: Map<CrossSourceRecordKey, String>,
     selected: Set<CrossSourceRecordKey>,
+    recovery: GroupEditionRecovery,
     onToggle: (CrossSourceRecordKey) -> Unit,
 ) {
     if (candidates.isEmpty()) {
         Text(androidStringResource(R.string.manage_group_no_versions))
         return
     }
-    val masked = rememberEvaluationModeEnabled()
-    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+    val masked = rememberEvaluationModeEnabled() || DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled
+    val list = rememberLazyListState()
+    LazyColumn(Modifier.heightIn(max = 320.dp), state = list) {
         items(candidates, key = { "${it.manga.source}|${it.manga.url}" }) { candidate ->
             val key = CrossSourceRecordKey(candidate.manga.source, candidate.manga.url)
             val checked = key in selected
@@ -344,7 +353,14 @@ private fun ManageGroupCandidateList(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(checked, onCheckedChange = null)
-                ManageGroupPickerThumbnail(masked) { candidate.manga.asMangaCover() }
+                VisibleEditionThumbnail(
+                    list,
+                    "${key.source}|${key.url}",
+                    candidate.managedEdition(),
+                    candidate.manga.asMangaCover(),
+                    masked,
+                    recovery,
+                )
                 Text(labels.getValue(key), modifier = Modifier.padding(start = MaterialTheme.padding.small))
             }
         }
@@ -354,12 +370,14 @@ private fun ManageGroupCandidateList(
 @Composable
 private fun ManageGroupDestinationList(
     instruction: String,
+    recovery: GroupEditionRecovery,
     window: CatalogueWindow,
     onChoose: (CatalogueName) -> Unit,
 ) {
     val destinations = window.groups
-    val masked = rememberEvaluationModeEnabled()
-    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+    val masked = rememberEvaluationModeEnabled() || DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled
+    val list = rememberLazyListState()
+    LazyColumn(Modifier.heightIn(max = 320.dp), state = list) {
         item { Text(instruction, modifier = Modifier.padding(bottom = MaterialTheme.padding.small)) }
         if (destinations.isEmpty() && !window.hasMore) {
             item { Text(androidStringResource(R.string.manage_group_no_destinations)) }
@@ -376,7 +394,7 @@ private fun ManageGroupDestinationList(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             ) {
-                ManageGroupPickerThumbnail(masked) { preview.cover }
+                VisibleEditionThumbnail(list, group.groupId, group.primary, preview.cover, masked, recovery)
                 Column(Modifier.weight(1f)) {
                     Text(managedGroupLabel(caption))
                     Text(
@@ -392,12 +410,35 @@ private fun ManageGroupDestinationList(
 }
 
 @Composable
-private fun ManageGroupPickerThumbnail(masked: Boolean, cover: () -> DomainMangaCover?) {
+internal fun VisibleEditionThumbnail(
+    list: LazyListState,
+    rowKey: String,
+    edition: ManagedEdition,
+    savedCover: DomainMangaCover?,
+    masked: Boolean,
+    recovery: GroupEditionRecovery,
+    hydrate: Boolean = true,
+) {
+    val visible by remember(list, rowKey) {
+        derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == rowKey } }
+    }
+    var recovered by remember(edition.key, savedCover) { mutableStateOf<DomainMangaCover?>(null) }
+    LaunchedEffect(visible, masked, hydrate, edition.key, savedCover) {
+        if (visible && hydrate && !masked && savedCover?.url.isNullOrBlank() && recovered == null) {
+            recovered = recovery.hydrateCover(edition.key, edition.title, masked = masked)?.asMangaCover()
+        }
+    }
+    ManageGroupThumbnail(masked || !visible) { recovered ?: savedCover }
+}
+
+@Composable
+internal fun ManageGroupThumbnail(masked: Boolean, cover: () -> DomainMangaCover?) {
     val size = Modifier.size(width = 32.dp, height = 46.dp)
-    if (masked) {
+    val image = if (masked) null else cover()
+    if (image == null) {
         MangaCoverHide.Book(modifier = size.clearAndSetSemantics { testTag = "manage-group-neutral-cover" })
     } else {
-        cover()?.let { MangaCover.Book(data = it, modifier = size) }
+        MangaCover.Book(data = image, modifier = size)
     }
 }
 

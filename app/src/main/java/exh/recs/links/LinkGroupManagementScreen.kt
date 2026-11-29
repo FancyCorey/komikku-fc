@@ -47,6 +47,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +72,9 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import exh.debug.DebugToggles
+import kotlinx.coroutines.launch
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -110,6 +114,9 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         var focusGroup by remember { mutableStateOf(false) }
         var focusRow by rememberSaveable { mutableStateOf<String?>(null) }
         var invokingRow by rememberSaveable { mutableStateOf<String?>(null) }
+        val masked = exh.util.rememberEvaluationModeEnabled()
+        var memberSheetKey by rememberSaveable(selectedId) { mutableStateOf<String?>(null) }
+        val hydrateList = dialog == null && memberSheetKey == null && pendingEdits == 0
         val catalogueScroll = rememberLazyListState()
         val groupFocus = remember { FocusRequester() }
         val snapshot = state as? LinkGroupManagementScreenModel.State.Success
@@ -344,6 +351,17 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                 val markerColor = MaterialTheme.colorScheme.primary
                                                 ListItem(
                                                     headlineContent = { Text(managedGroupLabel(catalogueCaption(group))) },
+                                                    leadingContent = {
+                                                        VisibleEditionThumbnail(
+                                                            catalogueScroll,
+                                                            group.groupId,
+                                                            group.primary,
+                                                            group.preview.cover,
+                                                            masked || DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled,
+                                                            model.editionRecovery,
+                                                            hydrate = hydrateList,
+                                                        )
+                                                    },
                                                     supportingContent = { Text(catalogueSubtitle(group, group.preview)) },
                                                     colors = if (active) {
                                                         ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
@@ -383,6 +401,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                     val group = selected
                                     val detailState = androidx.compose.runtime.key(group.groupId) { rememberLazyListState() }
                                     LaunchedEffect(detailState, focusGroup) { if (focusGroup) detailState.scrollToItem(0) }
+                                    val hideArtwork = masked || DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled
                                     val orderedMembers = group.members
                                     val editions = remember(orderedMembers) { orderedMembers.map { it.managedEdition() } }
                                     val labels = managedEditionLabels(editions)
@@ -405,10 +424,19 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                             }
                                         }
                                         items(orderedMembers, key = { "${it.link.source}|${it.link.url}" }) { member ->
+                                            val key = "${member.link.source}|${member.link.url}"
                                             ManageVersionRow(
                                                 labels.getValue(member.managedEdition().key),
                                                 group.primary == member,
                                                 canMove,
+                                                member = member,
+                                                listState = detailState,
+                                                recovery = model.editionRecovery,
+                                                hydrate = hydrateList,
+                                                showActions = memberSheetKey == key,
+                                                setShowActions = { memberSheetKey = if (it) key else null },
+                                                hideArtwork = hideArtwork,
+                                                onOpen = { id -> navigator.push(MangaScreen(id, fromSource = true, inspectExactEdition = true)) },
                                                 onPrimary = {
                                                     if (model.pendingEdits.value == 0) {
                                                         model.setPrimaryVersion(group.groupId, member.link.source, member.link.url) {
@@ -492,7 +520,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
     }
 
     @Composable
-    private fun ConflictDialog(conflicts: List<LinkGroupConflict>, groups: CatalogueRead<List<LinkGroup>>, onSameManga: () -> Unit, onKeepApart: () -> Unit) {
+    private fun ConflictDialog(conflicts: List<LinkGroupConflict>, groups: CatalogueRead<ManagedConflictContext>, onSameManga: () -> Unit, onKeepApart: () -> Unit) {
         AlertDialog(
             onDismissRequest = onKeepApart,
             title = { Text(stringResource(KMR.strings.link_group_conflict_title)) },
@@ -506,7 +534,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                     LazyColumn(Modifier.heightIn(max = 240.dp).padding(top = MaterialTheme.padding.small)) {
                         items(conflicts) { item ->
                             Text(
-                                managedGroupConflictDescription(item, conflicts, groups.value),
+                                managedGroupConflictDescription(item, conflicts, groups.value.groups, groups.value.sourceNames),
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.padding(vertical = MaterialTheme.padding.extraSmall),
                             )
@@ -524,24 +552,83 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         name: String,
         primary: Boolean,
         canMove: Boolean,
+        member: LinkGroupMember,
+        listState: androidx.compose.foundation.lazy.LazyListState,
+        recovery: GroupEditionRecovery,
+        hydrate: Boolean,
+        showActions: Boolean,
+        setShowActions: (Boolean) -> Unit,
+        hideArtwork: Boolean,
+        onOpen: (Long) -> Unit,
         onPrimary: () -> Unit,
         onMove: () -> Unit,
         onRemove: () -> Unit,
     ) {
-        var showActions by rememberSaveable { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        var opening by remember { mutableStateOf(false) }
+        var openError by remember { mutableStateOf<Int?>(null) }
+        val mangaId = member.manga?.id?.takeIf { it >= 0 }
+        val actionsLabel = stringResource(KMR.strings.link_group_management_member_actions, name)
         ListItem(
+            leadingContent = {
+                VisibleEditionThumbnail(
+                    listState,
+                    "${member.link.source}|${member.link.url}",
+                    member.managedEdition(),
+                    member.manga?.asMangaCover(),
+                    hideArtwork,
+                    recovery,
+                    hydrate,
+                )
+            },
             headlineContent = { Text(name) },
-            supportingContent = if (primary) {
+            supportingContent = if (opening) {
+                { Text(androidString(R.string.manage_group_opening)) }
+            } else if (primary) {
                 { Text(stringResource(KMR.strings.linked_version_list_primary_marker), color = MaterialTheme.colorScheme.primary) }
             } else {
                 null
             },
-            trailingContent = { Icon(Icons.Outlined.MoreVert, null) },
-            modifier = Modifier.clickable(role = Role.Button, onClickLabel = stringResource(KMR.strings.link_group_management_member_actions, name)) { showActions = true },
+            trailingContent = {
+                IconButton(enabled = !opening, onClick = {
+                    openError = null
+                    setShowActions(true)
+                }) {
+                    Icon(Icons.Outlined.MoreVert, contentDescription = actionsLabel)
+                }
+            },
+            modifier = Modifier.clickable(
+                role = Role.Button,
+                enabled = !opening,
+                onClickLabel = stringResource(KMR.strings.manage_group_open_manga),
+            ) {
+                if (mangaId != null) {
+                    onOpen(mangaId)
+                } else if (!opening) {
+                    opening = true
+                    scope.launch {
+                        try {
+                            val id = recovery.recover(member.managedEdition().key, member.link.title, member.manga)?.id
+                            if (id != null) {
+                                onOpen(id)
+                            } else {
+                                openError = if (recovery.sourceAvailable(member.link.source)) {
+                                    R.string.manage_group_open_failed
+                                } else {
+                                    R.string.manage_group_source_missing
+                                }
+                                setShowActions(true)
+                            }
+                        } finally {
+                            opening = false
+                        }
+                    }
+                }
+            },
         )
         if (showActions) {
             ModalBottomSheet(
-                onDismissRequest = { showActions = false },
+                onDismissRequest = { setShowActions(false) },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             ) {
                 Column(
@@ -552,12 +639,15 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                         .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 ) {
                     Text(name, style = MaterialTheme.typography.titleLarge)
+                    openError?.let { message ->
+                        Text(androidString(message), style = MaterialTheme.typography.bodyMedium)
+                    }
                     if (!primary) {
                         ListItem(
                             headlineContent = { Text(stringResource(KMR.strings.linked_version_list_set_primary)) },
                             supportingContent = { Text(androidString(R.string.kmk_manage_primary_hint)) },
                             modifier = Modifier.clickable {
-                                showActions = false
+                                setShowActions(false)
                                 onPrimary()
                             },
                         )
@@ -566,7 +656,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                         ListItem(
                             headlineContent = { Text(androidString(R.string.kmk_manage_move)) },
                             modifier = Modifier.clickable {
-                                showActions = false
+                                setShowActions(false)
                                 onMove()
                             },
                         )
@@ -574,11 +664,11 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                     ListItem(
                         headlineContent = { Text(androidString(R.string.kmk_manage_remove), color = MaterialTheme.colorScheme.error) },
                         modifier = Modifier.clickable {
-                            showActions = false
+                            setShowActions(false)
                             onRemove()
                         },
                     )
-                    TextButton(onClick = { showActions = false }, modifier = Modifier.align(Alignment.End)) { Text(stringResource(KMR.strings.link_group_management_cancel)) }
+                    TextButton(onClick = { setShowActions(false) }, modifier = Modifier.align(Alignment.End)) { Text(stringResource(KMR.strings.link_group_management_cancel)) }
                 }
             }
         }

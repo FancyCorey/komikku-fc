@@ -88,7 +88,7 @@ import exh.metadata.metadata.base.TrackerIdMetadata
 import exh.recs.links.GroupJoinResult
 import exh.recs.links.GroupUndoNotice
 import exh.recs.links.PendingGroupTracking
-import exh.recs.links.TrackedMangaGroupActionsScreen
+import exh.recs.links.rememberOpenTrackedMangaGroup
 import exh.recs.links.saveChoice
 import exh.recs.links.suppressAutomaticExactNameJoin
 import exh.recs.links.toGroupUndoNotice
@@ -344,7 +344,7 @@ data class TrackInfoDialogHomeScreen(
                     localDateFormat = dateFormat,
                     localTitle = localRowTitle,
                     onMangaGroupClick = if (state.localWork != null && sourceId != LocalSource.ID) {
-                        { (navigator.parent ?: navigator).push(TrackedMangaGroupActionsScreen(mangaId)) }
+                        rememberOpenTrackedMangaGroup(mangaId, navigator.parent ?: navigator)
                     } else {
                         null
                     },

@@ -3,6 +3,7 @@ package exh.recs.links
 import androidx.compose.runtime.Immutable
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import exh.recs.links.SameNameGroupPlanner.SameNameSet
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
 import exh.recs.matching.GroupJoinConfirmations
 import exh.util.GroupJournalActionType
@@ -14,10 +15,14 @@ import exh.util.GroupUndoOutcome
 import exh.util.GroupUndoService
 import exh.util.RatedLinkKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
@@ -80,6 +85,7 @@ data class LinkGroupMutationResult(
     val conflicts: List<LinkGroupConflict> = emptyList(),
     val stale: Boolean = false,
     internal val memberSetup: GroupJoinResult.Saved? = null,
+    val keptApart: Boolean = false,
 )
 
 internal data class ReviewedDestination(
@@ -109,6 +115,8 @@ enum class LinkGroupSharing { NOT_NEEDED, COMPLETE, INCOMPLETE }
 
 @Immutable
 data class LinkGroupConflict(val pair: CrossSourceIdentityPair, val firstTitle: String, val secondTitle: String)
+
+internal data class ManagedConflictContext(val groups: List<LinkGroup>, val sourceNames: Map<Long, String>)
 // KMK <--
 
 // KMK --> v0.8.0: optional focusedGroupId scopes visible results to a single group. The model still
@@ -132,7 +140,39 @@ class LinkGroupManagementScreenModel(
         exh.recs.matching.GroupTrackingLifecycle(getCrossSourceMangaLinks, getCrossSourceGroupPrimary, joinSynchronizer)
     },
     private val catalogueMode: Boolean = false,
+    private val sameNameMergeRunner: SameNameMergeRunner = SameNameMergeRunner.process,
 ) : StateScreenModel<LinkGroupManagementScreenModel.State>(State.Loading) {
+    private val membershipWrites = LinkGroupMembershipWrites(
+        getCrossSourceMangaLinks,
+        getCrossSourceGroupPrimary,
+        restoreCrossSourceGroupState,
+        mangaRepository,
+        joinSynchronizer,
+        groupConfirmations,
+        sourcePreferences,
+        trackingLifecycle,
+    )
+    val mergeRun = sameNameMergeRunner.run
+
+    internal fun startSameNameMerge(
+        reviewed: List<SameNameSet>,
+        allowNameVariants: Boolean = false,
+        deferred: List<SameNameSet> = emptyList(),
+    ): Boolean {
+        val groups = (state.value as? State.Success)?.allGroups ?: return false
+        return sameNameMergeRunner.start(reviewed, groups, membershipWrites, allowNameVariants, deferred)
+    }
+
+    internal fun mergeReviewedSameNameSet(set: SameNameSet, onResult: (LinkGroupMutationResult) -> Unit) {
+        mutate(onResult) {
+            val groups = (state.value as? State.Success)?.allGroups ?: return@mutate staleChoice()
+            val ids = set.mergeIds
+            val reviewed = groups.filter { it.groupId in ids }.associateBy { it.groupId }
+            membershipWrites.mergeSameNameSet(set, reviewed, allowNameVariants = true)
+        }
+    }
+
+    internal val editionRecovery by lazy { GroupEditionRecovery(repository = { mangaRepository }, sources = { sourceManager }) }
     private val reader by lazy { ManageGroupCatalogue(mangaRepository, sourceManager) }
 
     // KMK <--
@@ -147,8 +187,26 @@ class LinkGroupManagementScreenModel(
         catalogueShown = true
     }
 
+    private val failoverRevision = (sourceManager as? GroupPrimaryFailoverEvents)?.groupPrimaryFailoverRevision
+    private val loadMutex = Mutex()
+    private var loadedFailoverRevision: Long? = null
+
     init {
-        screenModelScope.launch { load() }
+        screenModelScope.launch {
+            val revision = failoverRevision
+            if (revision == null) {
+                loadLatest()
+            } else {
+                revision.collect { loadLatest(it) }
+            }
+        }
+    }
+
+    private suspend fun loadLatest(requestedRevision: Long? = null) = loadMutex.withLock {
+        if (requestedRevision != null && (loadedFailoverRevision ?: -1) >= requestedRevision) return@withLock
+        val revision = failoverRevision?.value
+        load()
+        loadedFailoverRevision = revision
     }
 
     private suspend fun load() {
@@ -159,6 +217,8 @@ class LinkGroupManagementScreenModel(
             }
             val links = getCrossSourceMangaLinks.awaitAll()
             val primaries = getCrossSourceGroupPrimary.awaitAll().associateBy { it.groupId }
+            val names = readManagedSourceNames()
+            fun displaySource(id: Long) = (names[id] ?: fallbackSourceName(id)).orEmpty()
             val members = links.map { link ->
                 val manga = try {
                     mangaRepository.getMangaByUrlAndSourceId(link.url, link.source)
@@ -167,7 +227,7 @@ class LinkGroupManagementScreenModel(
                 } catch (_: Exception) {
                     null
                 }
-                val sourceName = sourceManager.get(link.source)?.name ?: link.source.toString()
+                val sourceName = displaySource(link.source)
                 LinkGroupMember(link, manga, sourceName)
             }
             val membersByGroup = members.groupBy { it.link.groupId }
@@ -183,9 +243,9 @@ class LinkGroupManagementScreenModel(
             val candidates = favorites
                 .filterNot { (it.source to it.url) in groupedKeys }
                 .sortedBy { it.title.lowercase(Locale.ROOT) }
-                .map { manga -> LinkGroupCandidate(manga, sourceManager.get(manga.source)?.name ?: manga.source.toString()) }
+                .map { manga -> LinkGroupCandidate(manga, displaySource(manga.source)) }
             val visibleGroups = focusedGroupId?.let { id -> allGroups.filter { it.groupId == id } } ?: allGroups
-            mutableState.value = State.Success(visibleGroups, allGroups, candidates)
+            mutableState.value = State.Success(visibleGroups, allGroups, candidates, sourceNames = names)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -204,15 +264,29 @@ class LinkGroupManagementScreenModel(
     internal suspend fun standalone() = reader.standalone()
     internal suspend fun groupedIds(ids: List<Long>) = reader.groupedIds(ids)
 
-    internal suspend fun conflictGroups(conflicts: List<LinkGroupConflict>): List<LinkGroup> {
+    private suspend fun readManagedSourceNames(): Map<Long, String> = try {
+        sourceManager.managedSourceNames(Injekt.get())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Names are optional metadata. Keep the group actions usable.
+        emptyMap()
+    }
+
+    internal fun fallbackSourceName(id: Long): String? =
+        sourceManager.get(id)?.name?.displaySourceName(id) ?: sourceManager.cachedManagedSourceName(id)
+
+    internal suspend fun conflictGroups(conflicts: List<LinkGroupConflict>): ManagedConflictContext {
         val keys = conflicts.flatMap { listOf(it.pair.left, it.pair.right) }.distinct()
+        val names = readManagedSourceNames().withCachedSourceNames(keys.map { it.source }.distinct(), ::fallbackSourceName)
         val owners = keys.mapNotNull { getCrossSourceMangaLinks.awaitBySourceUrl(it.source, it.url)?.groupId }.distinct()
-        return owners.mapNotNull { detail(it) }
+        val groups = owners.mapNotNull { reader.detail(it, getCrossSourceMangaLinks, getCrossSourceGroupPrimary, names) }
+        return ManagedConflictContext(groups, names)
     }
 
     fun reload() {
         mutableState.value = State.Loading
-        screenModelScope.launch { load() }
+        screenModelScope.launch { loadLatest() }
     }
 
     /** Adds one currently ungrouped library title to an existing group. */
@@ -253,13 +327,13 @@ class LinkGroupManagementScreenModel(
             }
             val primaries = getCrossSourceGroupPrimary.awaitAll()
             if (manual?.matches(links, primaries) == false) return@mutate staleChoice()
-            conflicts(selected.map { it.key() }, links.filter { it.groupId == groupId }.map { it.key() }, links, selected)
+            membershipWrites.conflicts(selected.map { it.key() }, links.filter { it.groupId == groupId }.map { it.key() }, links, selected)
                 .takeIf { it.isNotEmpty() }?.let { return@mutate LinkGroupMutationResult(false, groupId = groupId, conflicts = it) }
             val now = System.currentTimeMillis()
             val newLinks = selected.map { candidate ->
                 CrossSourceMangaLink(candidate.source, candidate.url, groupId, candidate.title, now, now)
             }
-            val entry = commit(
+            val entry = membershipWrites.commit(
                 actionType = GroupJournalActionType.ADD_MEMBER,
                 linkUpserts = newLinks,
                 linkDeletes = emptyList(),
@@ -272,7 +346,7 @@ class LinkGroupManagementScreenModel(
             if (manual != null) {
                 entry.joinedMember(newLinks.single(), links)
             } else {
-                entry.joined(groupId, newLinks.map { link -> link.source to link.url })
+                entry.joined(joinSynchronizer, groupId, newLinks.map { link -> link.source to link.url })
             }
         }
     }
@@ -286,7 +360,7 @@ class LinkGroupManagementScreenModel(
             if (selected.any { candidate -> links.any { it.source == candidate.source && it.url == candidate.url } }) {
                 return@mutate failed()
             }
-            conflicts(selected.map { it.key() }, emptyList(), links, selected)
+            membershipWrites.conflicts(selected.map { it.key() }, emptyList(), links, selected)
                 .takeIf { it.isNotEmpty() }?.let { return@mutate LinkGroupMutationResult(false, conflicts = it) }
             val groupId = UUID.randomUUID().toString()
             val now = System.currentTimeMillis()
@@ -294,7 +368,7 @@ class LinkGroupManagementScreenModel(
                 CrossSourceMangaLink(candidate.source, candidate.url, groupId, candidate.title, now, now)
             }
             val first = selected.first()
-            commit(
+            membershipWrites.commit(
                 actionType = GroupJournalActionType.ADD_MEMBER,
                 linkUpserts = writes,
                 linkDeletes = emptyList(),
@@ -302,7 +376,7 @@ class LinkGroupManagementScreenModel(
                 primaryDeletes = emptyList(),
                 linksBefore = links,
                 primariesBefore = getCrossSourceGroupPrimary.awaitAll(),
-            ).joined(groupId, writes.map { link -> link.source to link.url })
+            ).joined(joinSynchronizer, groupId, writes.map { link -> link.source to link.url })
         }
     }
 
@@ -329,7 +403,7 @@ class LinkGroupManagementScreenModel(
             if (manual?.matches(links, primaries) == false) return@mutate staleChoice()
             val destinationMembers = links.filter { it.groupId == destinationGroupId }
             if (reviewed?.matches(destinationMembers, primaries.singleOrNull { it.groupId == destinationGroupId }) == false) return@mutate staleChoice()
-            conflicts(listOf(member.key()), destinationMembers.map { it.key() }, links)
+            membershipWrites.conflicts(listOf(member.key()), destinationMembers.map { it.key() }, links)
                 .takeIf { it.isNotEmpty() }?.let { return@mutate LinkGroupMutationResult(false, groupId = destinationGroupId, conflicts = it) }
             val primaryBefore = primaries.associateBy { it.groupId }
             val oldGroupRemaining = links.filter { it.groupId == member.groupId && (it.source != source || it.url != url) }
@@ -350,7 +424,7 @@ class LinkGroupManagementScreenModel(
                 }
             }
             val moved = member.copy(groupId = destinationGroupId, updatedAt = System.currentTimeMillis())
-            val entry = commit(
+            val entry = membershipWrites.commit(
                 actionType = GroupJournalActionType.MOVE_MEMBER,
                 linkUpserts = listOf(moved),
                 linkDeletes = emptyList(),
@@ -362,7 +436,7 @@ class LinkGroupManagementScreenModel(
                 guardedGroups = setOf(member.groupId, destinationGroupId),
                 reviewed = reviewed,
             ) ?: return@mutate staleChoice()
-            if (manual != null) entry.joinedMember(moved, links) else entry.joined(destinationGroupId, listOf(source to url))
+            if (manual != null) entry.joinedMember(moved, links) else entry.joined(joinSynchronizer, destinationGroupId, listOf(source to url))
         }
     }
 
@@ -395,7 +469,7 @@ class LinkGroupManagementScreenModel(
                     )
                 }
             }
-            commit(
+            membershipWrites.commit(
                 actionType = GroupJournalActionType.REMOVE_FROM_GROUP,
                 linkUpserts = emptyList(),
                 linkDeletes = listOf(source to url),
@@ -434,31 +508,10 @@ class LinkGroupManagementScreenModel(
                 return@mutate staleChoice()
             }
             if (sourceMembers.map { it.groupId }.toSet() != sources || destinationMembers.isEmpty()) return@mutate failed()
-            val rejected = conflicts(sourceMembers.map { it.key() }, destinationMembers.map { it.key() }, links)
+            val rejected = membershipWrites.conflicts(sourceMembers.map { it.key() }, destinationMembers.map { it.key() }, links)
             if (rejected.isNotEmpty()) return@mutate LinkGroupMutationResult(false, groupId = destinationGroupId, conflicts = rejected)
             val primaries = getCrossSourceGroupPrimary.awaitAll()
-            val primaryMap = primaries.associateBy { it.groupId }
-            val sourcePrimaries = sources.mapNotNull(primaryMap::get)
-            val sourcePrimary = sourcePrimaries.firstOrNull()
-            val destinationPrimary = primaryMap[destinationGroupId]
-            val destinationPrimaryWrites = if (destinationPrimary == null && sourcePrimary != null) {
-                listOf(CrossSourceGroupPrimary(destinationGroupId, sourcePrimary.source, sourcePrimary.url, System.currentTimeMillis()))
-            } else {
-                emptyList()
-            }
-            val entry = commit(
-                actionType = GroupJournalActionType.MERGE,
-                linkUpserts = sourceMembers.map { it.copy(groupId = destinationGroupId, updatedAt = System.currentTimeMillis()) },
-                linkDeletes = emptyList(),
-                primaryUpserts = destinationPrimaryWrites,
-                primaryDeletes = sourcePrimaries.map { it.groupId },
-                linksBefore = links,
-                primariesBefore = primaries,
-                guardedGroups = if (reviewed == null) emptySet() else sources + destinationGroupId,
-                reviewed = reviewed,
-            )
-            if (entry == null && reviewed != null) return@mutate staleChoice()
-            entry.joined(destinationGroupId, sourceMembers.map { link -> link.source to link.url })
+            membershipWrites.saveMerge(sources, destinationGroupId, links, primaries, reviewed)
         }
     }
 
@@ -471,7 +524,7 @@ class LinkGroupManagementScreenModel(
             val primaries = getCrossSourceGroupPrimary.awaitAll()
             val hasPrimary = primaries.any { it.groupId == groupId }
             val memberKeys = members.map { it.key() }
-            commit(
+            membershipWrites.commit(
                 actionType = GroupJournalActionType.UNGROUP,
                 linkUpserts = emptyList(),
                 linkDeletes = members.map { it.source to it.url },
@@ -544,7 +597,7 @@ class LinkGroupManagementScreenModel(
                 emptyList()
             }
             val members = links.filter { it.groupId == groupId }
-            val outcome = sync(groupId, members.map { it.source to it.url }, actionId = null)
+            val outcome = sync(joinSynchronizer, groupId, members.map { it.source to it.url }, actionId = null)
             load()
             onResult(
                 LinkGroupMutationResult(
@@ -556,35 +609,6 @@ class LinkGroupManagementScreenModel(
             )
         }
     }
-
-    /** Confirms the new members and gives them the group's tracking, rating and tracker entries. Never fails the link itself. */
-    private suspend fun sync(
-        groupId: String,
-        joined: List<Pair<Long, String>>,
-        actionId: String?,
-    ): ConfirmedGroupJoinSynchronizer.JoinOutcome? = try {
-        joinSynchronizer.value.join(groupId, joined, actionId)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        // the link is already saved; the synchronizer logs its own step failures
-        null
-    }
-
-    private fun ConfirmedGroupJoinSynchronizer.JoinOutcome?.sharing() =
-        if (this?.sharingComplete == true) LinkGroupSharing.COMPLETE else LinkGroupSharing.INCOMPLETE
-
-    /** After a join was saved: shares with the new members and says whether that finished. */
-    private suspend fun GroupJournalEntry?.joined(groupId: String, keys: List<Pair<Long, String>>): LinkGroupMutationResult {
-        val entry = this ?: return failed()
-        val outcome = sync(groupId, keys, entry.id)
-        return LinkGroupMutationResult(true, entry.id, groupId, outcome.sharing())
-    }
-
-    private fun GroupJournalEntry?.saved() = this?.let { LinkGroupMutationResult(true, it.id) } ?: failed()
-
-    private fun failed() = LinkGroupMutationResult(false)
-    private fun staleChoice() = LinkGroupMutationResult(false, stale = true)
 
     private suspend fun GroupJournalEntry.joinedMember(
         member: CrossSourceMangaLink,
@@ -633,40 +657,6 @@ class LinkGroupManagementScreenModel(
         }
     }
 
-    /** "Not the same manga" decisions between the titles about to be linked and the group they join. */
-    private suspend fun conflicts(
-        joining: List<CrossSourceRecordKey>,
-        existing: List<CrossSourceRecordKey>,
-        links: List<CrossSourceMangaLink>,
-        extraTitles: List<Manga> = emptyList(),
-    ): List<LinkGroupConflict> {
-        val pairs = groupConfirmations.value.rejectedAmong(joining, existing)
-        return pairs.map { it.toConflict(links, extraTitles) }
-    }
-
-    private fun CrossSourceIdentityPair.toConflict(links: List<CrossSourceMangaLink>, extra: List<Manga> = emptyList()): LinkGroupConflict {
-        fun title(key: CrossSourceRecordKey) = links.firstOrNull { it.source == key.source && it.url == key.url }?.title
-            ?: extra.firstOrNull { it.source == key.source && it.url == key.url }?.title
-            ?: key.url
-        return LinkGroupConflict(this, title(left), title(right))
-    }
-
-    private suspend fun takeBackWhileMembershipLocked(member: CrossSourceRecordKey, formerPeers: List<CrossSourceRecordKey>, actionId: String) =
-        guarded { groupConfirmations.value.reverseBetween(member, formerPeers, actionId) }
-
-    private suspend fun guarded(block: suspend () -> Unit) {
-        try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // the grouping change is saved; a confirmation that could not be taken back stays recorded and is retried next time
-        }
-    }
-
-    private fun CrossSourceMangaLink.key() = CrossSourceRecordKey(source, url)
-    private fun Manga.key() = CrossSourceRecordKey(source, url)
-
     private fun mutate(
         onResult: (LinkGroupMutationResult) -> Unit,
         action: suspend () -> LinkGroupMutationResult,
@@ -687,7 +677,7 @@ class LinkGroupManagementScreenModel(
         screenModelScope.launch {
             try {
                 val result = action()
-                load()
+                loadLatest()
                 onResult(result)
             } finally {
                 mutablePendingEdits.update { it - 1 }
@@ -695,7 +685,166 @@ class LinkGroupManagementScreenModel(
         }
     }
 
-    private suspend fun commit(
+    sealed interface State {
+        data object Loading : State
+        data class Error(val error: Throwable) : State
+
+        @Immutable
+        data class Success(
+            val groups: List<LinkGroup>,
+            val allGroups: List<LinkGroup>,
+            val addCandidates: List<LinkGroupCandidate>,
+            val catalogue: CatalogueDirectory? = null,
+            val sourceNames: Map<Long, String> = emptyMap(),
+        ) : State
+    }
+}
+
+/** Repository operations shared by screen edits and the process-owned batch. Holds no screen state or navigation. */
+internal class LinkGroupMembershipWrites(
+    private val getCrossSourceMangaLinks: GetCrossSourceMangaLinks,
+    private val getCrossSourceGroupPrimary: GetCrossSourceGroupPrimary,
+    private val restoreCrossSourceGroupState: RestoreCrossSourceGroupState,
+    private val mangaRepository: MangaRepository,
+    private val joinSynchronizer: Lazy<ConfirmedGroupJoinSynchronizer>,
+    private val groupConfirmations: Lazy<GroupJoinConfirmations>,
+    private val sourcePreferences: Lazy<eu.kanade.domain.source.service.SourcePreferences>,
+    private val trackingLifecycle: Lazy<exh.recs.matching.GroupTrackingLifecycle>,
+) {
+    suspend fun mergeSameNameSet(
+        set: SameNameSet,
+        reviewed: Map<String, LinkGroup>,
+        allowNameVariants: Boolean,
+    ): LinkGroupMutationResult {
+        val exact = set.sameDisplayTitle
+        if (!exact && !allowNameVariants) return staleChoice()
+        val sources = set.ticked
+        val destination = set.kept.groupId
+        val facts = listOf(set.kept) + set.others.filter { it.groupId in sources }
+        val ids = facts.map { it.groupId }.toSet()
+        val name = LibraryGroupSuggestionPlanner.normalize(set.name)
+        if (name.isEmpty() || sources.isEmpty() || destination in sources || sources.any { it in set.blocked } ||
+            ids != set.mergeIds || facts.size != ids.size
+        ) {
+            return staleChoice()
+        }
+
+        val groups = facts.map { fact ->
+            val group = reviewed[fact.groupId] ?: return staleChoice()
+            if (group.primaryTitle != fact.label ||
+                (exact && LibraryGroupSuggestionPlanner.normalize(fact.label) != name) ||
+                group.links.map { it.key() }.toSet() != fact.members.toSet()
+            ) {
+                return staleChoice()
+            }
+            group
+        }
+        val kept = groups.first()
+        val anchors = kept.links.map { it.key() }
+        val joining = groups.drop(1).flatMap { group -> group.links.map { it.key() } }
+        val links = groups.flatMap { it.links }
+        return saveMerge(
+            sources,
+            destination,
+            links,
+            groups.mapNotNull { it.storedPrimary },
+            keptPrimary = kept.primary?.link?.key(),
+        ) {
+            // Read user decisions at the write boundary, including between two incoming groups.
+            val rejected = conflicts(joining, anchors, links)
+            if (rejected.isNotEmpty()) return@saveMerge LinkGroupMutationResult(false, conflicts = rejected)
+            val apart = sourcePreferences.value.sameNameGroupsKeptApart().get()
+            if (set.isKeptApart(apart)) return@saveMerge LinkGroupMutationResult(false, keptApart = true)
+            for (group in groups) {
+                val leader = group.primary ?: return@saveMerge staleChoice()
+                val manga = mangaRepository.getMangaByUrlAndSourceId(leader.link.url, leader.link.source)
+                if (group.copy(primary = leader.copy(manga = manga)).primaryTitle != group.primaryTitle) return@saveMerge staleChoice()
+                if (!exact) {
+                    // Check the shared name the user saw, including a library or original title on another version.
+                    val stillMatches = group.links.any { link ->
+                        if (LibraryGroupSuggestionPlanner.normalize(link.title) == name) return@any true
+                        val member = if (link == leader.link) manga else mangaRepository.getMangaByUrlAndSourceId(link.url, link.source)
+                        listOfNotNull(member?.title, member?.ogTitle).any { LibraryGroupSuggestionPlanner.normalize(it) == name }
+                    }
+                    if (!stillMatches) return@saveMerge staleChoice()
+                }
+            }
+            null
+        }
+    }
+
+    suspend fun saveMerge(
+        sources: Set<String>,
+        destinationGroupId: String,
+        links: List<CrossSourceMangaLink>,
+        primaries: List<CrossSourceGroupPrimary>,
+        reviewed: ReviewedDestination? = null,
+        keptPrimary: CrossSourceRecordKey? = null,
+        validateLocked: (suspend () -> LinkGroupMutationResult?)? = null,
+    ): LinkGroupMutationResult {
+        val primaryMap = primaries.associateBy { it.groupId }
+        val sourceMembers = links.filter { it.groupId in sources }
+        val sourcePrimaries = sources.mapNotNull(primaryMap::get)
+        val fallbackPrimary = keptPrimary ?: sourcePrimaries.firstOrNull()?.let { CrossSourceRecordKey(it.source, it.url) }
+        val destinationPrimary = primaryMap[destinationGroupId]
+        val destinationPrimaryWrites = if (destinationPrimary == null && fallbackPrimary != null) {
+            listOf(CrossSourceGroupPrimary(destinationGroupId, fallbackPrimary.source, fallbackPrimary.url, System.currentTimeMillis()))
+        } else {
+            emptyList()
+        }
+        var refusal: LinkGroupMutationResult? = null
+        val entry = commit(
+            actionType = GroupJournalActionType.MERGE,
+            linkUpserts = sourceMembers.map { it.copy(groupId = destinationGroupId, updatedAt = System.currentTimeMillis()) },
+            linkDeletes = emptyList(),
+            primaryUpserts = destinationPrimaryWrites,
+            primaryDeletes = sourcePrimaries.map { it.groupId },
+            linksBefore = links,
+            primariesBefore = primaries,
+            guardedGroups = if (reviewed != null || validateLocked != null) sources + destinationGroupId else emptySet(),
+            reviewed = reviewed,
+            canCommitLocked = {
+                refusal = validateLocked?.invoke()
+                refusal == null
+            },
+        )
+        if (entry == null) {
+            return refusal ?: if (reviewed != null || validateLocked != null) staleChoice() else failed()
+        }
+        return try {
+            entry.joined(joinSynchronizer, destinationGroupId, sourceMembers.map { it.source to it.url })
+        } catch (e: CancellationException) {
+            if (validateLocked == null) throw e
+            // Let the runner publish the committed membership before it propagates its own cancellation.
+            LinkGroupMutationResult(true, entry.id, destinationGroupId, LinkGroupSharing.INCOMPLETE)
+        }
+    }
+
+    /** "Not the same manga" decisions between the titles about to be linked and the group they join. */
+    suspend fun conflicts(
+        joining: List<CrossSourceRecordKey>,
+        existing: List<CrossSourceRecordKey>,
+        links: List<CrossSourceMangaLink>,
+        extraTitles: List<Manga> = emptyList(),
+    ): List<LinkGroupConflict> {
+        val pairs = groupConfirmations.value.rejectedAmong(joining, existing)
+        return pairs.map { it.toConflict(links, extraTitles) }
+    }
+
+    private suspend fun takeBackWhileMembershipLocked(member: CrossSourceRecordKey, formerPeers: List<CrossSourceRecordKey>, actionId: String) =
+        guarded { groupConfirmations.value.reverseBetween(member, formerPeers, actionId) }
+
+    private suspend fun guarded(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // the grouping change is saved; a confirmation that could not be taken back stays recorded and is retried next time
+        }
+    }
+
+    suspend fun commit(
         actionType: GroupJournalActionType,
         linkUpserts: List<CrossSourceMangaLink>,
         linkDeletes: List<Pair<Long, String>>,
@@ -706,6 +855,7 @@ class LinkGroupManagementScreenModel(
         formerPeersByMember: Map<CrossSourceRecordKey, List<CrossSourceRecordKey>> = emptyMap(),
         guardedGroups: Set<String> = emptySet(),
         reviewed: ReviewedDestination? = null,
+        canCommitLocked: suspend () -> Boolean = { true },
     ): GroupJournalEntry? {
         val touchedKeys = (
             linkUpserts.map { RatedLinkKey(it.source, it.url) } +
@@ -749,6 +899,7 @@ class LinkGroupManagementScreenModel(
             ) {
                 return@withMembershipLock false
             }
+            if (!canCommitLocked()) return@withMembershipLock false
             if (actionType in setOf(GroupJournalActionType.REMOVE_FROM_GROUP, GroupJournalActionType.MOVE_MEMBER, GroupJournalActionType.UNGROUP)) {
                 trackingLifecycle.value.separate(touchedKeys.map { it.source to it.url }.toSet())
             }
@@ -764,17 +915,54 @@ class LinkGroupManagementScreenModel(
         }
         return entry.takeIf { committed }
     }
-
-    sealed interface State {
-        data object Loading : State
-        data class Error(val error: Throwable) : State
-
-        @Immutable
-        data class Success(
-            val groups: List<LinkGroup>,
-            val allGroups: List<LinkGroup>,
-            val addCandidates: List<LinkGroupCandidate>,
-            val catalogue: CatalogueDirectory? = null,
-        ) : State
-    }
 }
+
+/** Confirms the new members and gives them the group's tracking, rating and tracker entries. Never fails the link itself. */
+private suspend fun sync(
+    joinSynchronizer: Lazy<ConfirmedGroupJoinSynchronizer>,
+    groupId: String,
+    joined: List<Pair<Long, String>>,
+    actionId: String?,
+): ConfirmedGroupJoinSynchronizer.JoinOutcome? = try {
+    joinSynchronizer.value.join(groupId, joined, actionId)
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    // the link is already saved; the synchronizer logs its own step failures
+    null
+}
+
+private fun ConfirmedGroupJoinSynchronizer.JoinOutcome?.sharing() =
+    if (this?.sharingComplete == true) LinkGroupSharing.COMPLETE else LinkGroupSharing.INCOMPLETE
+
+/** After a join was saved: shares with the new members and says whether that finished. */
+private suspend fun GroupJournalEntry?.joined(
+    joinSynchronizer: Lazy<ConfirmedGroupJoinSynchronizer>,
+    groupId: String,
+    keys: List<Pair<Long, String>>,
+): LinkGroupMutationResult {
+    val entry = this ?: return failed()
+    val outcome = try {
+        sync(joinSynchronizer, groupId, keys, entry.id)
+    } catch (_: CancellationException) {
+        // A nested sharing timeout leaves this caller active and the membership already saved.
+        currentCoroutineContext().ensureActive()
+        null
+    }
+    return LinkGroupMutationResult(true, entry.id, groupId, outcome.sharing())
+}
+
+private fun GroupJournalEntry?.saved() = this?.let { LinkGroupMutationResult(true, it.id) } ?: failed()
+
+private fun failed() = LinkGroupMutationResult(false)
+private fun staleChoice() = LinkGroupMutationResult(false, stale = true)
+
+private fun CrossSourceIdentityPair.toConflict(links: List<CrossSourceMangaLink>, extra: List<Manga> = emptyList()): LinkGroupConflict {
+    fun title(key: CrossSourceRecordKey) = links.firstOrNull { it.source == key.source && it.url == key.url }?.title
+        ?: extra.firstOrNull { it.source == key.source && it.url == key.url }?.title
+        ?: key.url
+    return LinkGroupConflict(this, title(left), title(right))
+}
+
+private fun CrossSourceMangaLink.key() = CrossSourceRecordKey(source, url)
+private fun Manga.key() = CrossSourceRecordKey(source, url)

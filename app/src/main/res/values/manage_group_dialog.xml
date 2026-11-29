@@ -41,6 +41,9 @@
     <string name="manage_group_sharing">Versions share ratings and reading progress according to your settings.</string>
     <string name="manage_group_no_destinations">No other groups are available.</string>
     <string name="manage_group_unnamed_group">Untitled group</string>
+    <string name="manage_group_opening">Opening manga…</string>
+    <string name="manage_group_open_failed">Couldn’t open this version. Check your connection and try again.</string>
+    <string name="manage_group_source_missing">This source isn’t available on this device right now.</string>
     <string name="manage_group_unnamed_version">Untitled version</string>
     <string name="manage_group_label_detail">%1$s · %2$s</string>
     <string name="manage_group_primary_reference">%1$s (primary)</string>

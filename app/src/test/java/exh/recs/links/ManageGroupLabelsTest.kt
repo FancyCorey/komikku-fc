@@ -57,6 +57,17 @@ class ManageGroupLabelsTest {
     }
 
     @Test
+    fun `member and candidate labels omit blank names and id placeholders`() {
+        val member = group("group", "Edition", source = 12).members.single()
+        val manga = Manga.create().copy(source = 12, url = member.link.url, ogTitle = "Edition")
+
+        assertNull(member.copy(sourceName = " 12 ").managedEdition().sourceName)
+        assertNull(LinkGroupCandidate(manga, "  ").managedEdition().sourceName)
+        assertEquals("Source 12", member.copy(sourceName = " Source 12 ").managedEdition().sourceName)
+        assertEquals("Source 12", LinkGroupCandidate(manga, " Source 12 ").managedEdition().sourceName)
+    }
+
+    @Test
     fun `identical edition labels have stable ordinals without numbering a unique edition`() {
         val first = ManagedEdition(CrossSourceRecordKey(3, "/private-a"), "Reprint", "Source")
         val second = ManagedEdition(CrossSourceRecordKey(3, "/private-b"), "reprint", "source")

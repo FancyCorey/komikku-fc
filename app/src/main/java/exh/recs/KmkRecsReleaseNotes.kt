@@ -13,7 +13,7 @@ object KmkRecsReleaseNotes {
     val HIGHLIGHTS = listOf(
         "Track locally offers the group a manga belongs to, and can track several manga at once.",
         "Download one scanlator's chapters, and only one copy of each chapter when a series has several scanlators.",
-        "Review groups that use the same name and merge them in one tap.",
+        "Merge matching groups together and follow progress by title.",
         "A For You refresh loads fewer pages, and failed downloads say why.",
         "Extension updates come from the right store, with the latest fixes from Komikku.",
     )
@@ -41,14 +41,14 @@ object KmkRecsReleaseNotes {
 
         ##### New
 
-        - **Manga groups in Library:** Open Manga groups to search your linked titles, including unrated manga. Tap a version to make it primary, move it or remove it. The group menu lets you merge groups or ungroup all versions.
+        - **Manga groups in Library:** Open Manga groups to search your linked titles, including unrated manga. Tap a version's cover or title to open its manga page. Missing covers load as you scroll. A saved link can open through its installed source. Use the three dots to make it primary, move it or remove it. The group menu lets you merge groups or ungroup all versions.
         - **Track locally finds your groups:** For a manga outside **Local** that is not in a group yet, **Track locally** offers the groups it could join. The group with its name is already chosen, several groups with the name are listed without a choice made, close names come after, and a group holding a title you marked Not the same manga cannot be chosen. Add to group joins it and brings the group's local tracking, with Undo. With no matching group, the manga is tracked on its own. If you choose statuses manually, dismissing the prompt leaves that manga unchanged. Track other versions can still add versions later.
         - **Track locally for several manga:** Select manga in For You, the library or a rated list and choose Track locally in More. Tap Choose a group on a row, or review groups with the same name before choosing. Skip leaves that manga out. When only some editions are ready, the tracking button shows how many. Done takes you back.
         - **Download from one scanlator:** When a manga has chapters from several scanlators, its download menu has From one scanlator. Pick a scanlator, Unread or All, and optionally Use only this scanlator for this manga, which sets the scanlator filter. The dialog says what the button will do, and opens again after Use only so you can switch or show every scanlator again.
         - **One copy of each chapter:** Download next and Download unread, on the manga screen and in the library, take each chapter number once when a series has several scanlators: from the scanlator you read most recently, skipping numbers already read, downloaded or queued in any of them. Turn it off under Settings, Downloads, Download one copy of each chapter.
         - **Library exports:** Rotating the screen in the file picker keeps your selection. An empty library explains how to get started. If the list fails to load, tap to retry.
         - **Recommendation bundles:** If several extensions are offered for a missing source, review the choices before installing. If the extension is installed but the source is still unavailable, tap Refresh on that row to check again. Installing a missing source keeps your choices. After an import, you can retry the remaining titles. If a title was added but its categories could not be saved, the summary tells you.
-        - **Groups with the same name:** Manage linked manga versions lists the groups that share a name, when there are any. Each set keeps the group with the most rated versions and ticks the others to merge into it; you can keep another one, untick a group, open it first, or keep the set apart. Undo restores group membership for the whole selection. A pair marked Not the same manga stops the merge. If sharing rating or tracking is incomplete, choose Retry. Track locally lists the group on your rated lists first and says which of several same-name groups is on them.
+        - **Groups with the same name:** Manga groups shows each group’s primary cover. From Tracking, **Manga group** opens the edition's confirmed group directly. Use **Find matching manga** to group library editions. Compare primary covers in **Merge matching groups**. Tap **Merge all matching groups** once to start merging. Each title keeps its own group. Groups marked **Not the same manga** stay separate. Undo restores group membership for the whole selection. Use Retry if sharing stops.
 
         ##### Improve
 

@@ -1,20 +1,30 @@
 package eu.kanade.presentation.track
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.inspector.WindowInspector
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import eu.kanade.presentation.components.AdaptiveSheet
+import eu.kanade.tachiyomi.ui.manga.track.TrackItem
 import eu.kanade.tachiyomi.ui.manga.track.TrackerEntry
+import eu.kanade.test.DummyTracker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -22,8 +32,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import java.io.File
 import java.time.format.DateTimeFormatter
 
 @RunWith(AndroidJUnit4::class)
@@ -33,6 +45,81 @@ class TrackInfoDialogHomeSettingsComposeTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    @Test
+    fun trackingSheetPhoneActions() = checkPhoneSheet("360dp")
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun trackingSheetNarrowPhoneLargeTextActions() = checkPhoneSheet("320dp-large-text")
+
+    private fun checkPhoneSheet(size: String) {
+        val work = LocalTrackedWork(
+            id = "local-work", title = "A Long Manga Title with Several Tracked Editions", normalizedTitle = "a long manga title",
+            status = LocalTrackedWorkStatus.READING, lastChapterSource = null, lastChapterNumber = 126.0, lastChapterUrl = null,
+            lastChapterLabel = null, lastProgressAt = null, createdAt = 1L, updatedAt = 1L,
+        )
+        val track = Track(
+            id = 1L, mangaId = 1L, trackerId = 2L, remoteId = 1L, libraryId = null, title = work.title,
+            lastChapterRead = 126.0, totalChapters = 200, status = 1L, score = 8.0, remoteUrl = "",
+            startDate = 1_735_732_800_000L, finishDate = 0L, private = false,
+        )
+        val entries = TrackerEntry.build(
+            listOf(
+                TrackItem(track, DummyTracker(2L, "Online tracker", supportsReadingDates = true)),
+                TrackItem(null, DummyTracker(3L, "Second tracker")),
+            ),
+            work,
+        )
+        var versions = 0
+        var groups = 0
+        var dismissals = 0
+        composeTestRule.setContent {
+            AdaptiveSheet(onDismissRequest = { dismissals++ }) {
+                TrackInfoDialogHome(
+                    entries = entries, dateFormat = DateTimeFormatter.ISO_LOCAL_DATE,
+                    onStatusClick = {}, onChapterClick = {}, onScoreClick = {}, onStartDateEdit = {}, onEndDateEdit = {},
+                    onNewSearch = {}, onOpenInBrowser = {}, onRemoved = {}, onCopyLink = {}, onTogglePrivate = {}, onLocalClick = {},
+                    onLocalOtherVersionsClick = { versions++ }, onMangaGroupClick = { groups++ },
+                )
+            }
+        }
+        composeTestRule.onNodeWithContentDescription("Online tracker").assertIsDisplayed()
+        fun capture(position: String) = composeTestRule.runOnIdle {
+            val window = WindowInspector.getGlobalWindowViews().last { it.isShown && it.width > 0 && it.height > 0 }
+            val bitmap = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
+            window.draw(Canvas(bitmap))
+            val directory = File("build/reports/roborazzi").apply { mkdirs() }
+            File(directory, "manga-tracking-$size-$position.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        }
+        capture("top")
+        repeat(3) { composeTestRule.onNode(hasScrollAction()).performTouchInput { swipeUp() } }
+        capture("bottom")
+        if (size == "320dp-large-text") {
+            for (label in listOf("Score", "Find a different match", work.title)) {
+                val layouts = mutableListOf<TextLayoutResult>()
+                composeTestRule.onAllNodesWithText(label, useUnmergedTree = true)[0]
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+                val layout = layouts.single()
+                val lastLine = layout.lineCount - 1
+                assertEquals(label, label.length, layout.getLineEnd(lastLine))
+                for (line in 0..lastLine) {
+                    assertTrue(label, !layout.isLineEllipsized(line))
+                    assertTrue("$label left", layout.getLineLeft(line) >= -1f)
+                    assertTrue("$label right: ${layout.getLineRight(line)} of ${layout.size.width}", layout.getLineRight(line) <= layout.size.width + 1f)
+                }
+                assertTrue("$label height", layout.getLineBottom(lastLine) <= layout.size.height + 1f)
+                if (label == "Score") assertEquals(1, layout.lineCount)
+            }
+        }
+        composeTestRule.onNodeWithText("Track other versions").assertIsDisplayed().performTouchInput { click() }
+        composeTestRule.onNodeWithText("Manga group").assertIsDisplayed().performTouchInput { click() }
+        composeTestRule.runOnIdle {
+            assertEquals(1, versions)
+            assertEquals(1, groups)
+            assertEquals(0, dismissals)
+        }
+    }
 
     @Test
     fun untrackedLocalRowExposesSettingsWithoutStartingLocalTracking() {
@@ -83,7 +170,7 @@ class TrackInfoDialogHomeSettingsComposeTest {
             createdAt = 1L,
             updatedAt = 1L,
         )
-        val displayedTitle = "Fixture Pair A · Alpha"
+        val displayedTitle = "Fixture Pair A Ãƒâ€šÃ‚Â· Alpha"
         var versionsClicks = 0
         var statusClicks = 0
         composeTestRule.setContent {

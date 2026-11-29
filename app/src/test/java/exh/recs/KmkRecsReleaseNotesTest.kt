@@ -31,7 +31,13 @@ class KmkRecsReleaseNotesTest {
     fun `current notes explain how to reach manga groups and act on one version`() {
         val current = KmkRecsReleaseNotes.MARKDOWN.substringBefore("## KMK-Recs v0.8.25")
         assertTrue(current.contains("Manga groups in Library"))
-        assertTrue(current.contains("Tap a version to make it primary, move it or remove it"))
+        assertTrue(current.contains("Tap **Merge all matching groups** once to start merging"))
+        assertTrue(publicReleaseNotes.contains("Tap **Merge all matching groups** once to start merging"))
+        assertTrue(current.contains("cover or title to open its manga page"))
+        assertTrue(current.contains("Missing covers load as you scroll"))
+        assertTrue(publicReleaseNotes.contains("another installed version can take its place"))
+        assertTrue(current.contains("Use the three dots to make it primary, move it or remove it"))
+        assertTrue(publicReleaseNotes.contains("compare the primary covers of existing groups"))
     }
 
     private val recommendationStrings = File("../i18n-kmk/src/commonMain/moko-resources/base/strings.xml").readText()

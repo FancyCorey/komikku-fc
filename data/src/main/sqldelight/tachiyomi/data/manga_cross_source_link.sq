@@ -26,6 +26,32 @@ getAll:
 SELECT *
 FROM manga_cross_source_link;
 
+linkedSourceIds:
+SELECT DISTINCT source FROM manga_cross_source_link;
+
+-- Start at the link primary-key index for this source. A group without a stored primary
+-- uses the first link by rowid, as the manage-group catalogue does.
+primaryCandidatesBySource:
+SELECT link.group_id, link.source, link.url, primary_version.updated_at
+FROM manga_cross_source_link AS link
+LEFT JOIN manga_cross_source_group_primary AS primary_version ON primary_version.group_id = link.group_id
+WHERE link.source = :sourceId
+AND (
+    (primary_version.source = link.source AND primary_version.url = link.url)
+    OR (
+        primary_version.group_id IS NULL
+        AND link.rowid = (
+            SELECT first_link.rowid FROM manga_cross_source_link AS first_link
+            WHERE first_link.group_id = link.group_id ORDER BY first_link.rowid LIMIT 1
+        )
+    )
+);
+
+firstByGroupId:
+SELECT * FROM manga_cross_source_link
+WHERE group_id = :groupId
+ORDER BY rowid LIMIT 1;
+
 catalogueMemberIds:
 SELECT l.source, l.url, MIN(m._id) AS manga_id
 FROM manga_cross_source_link AS l

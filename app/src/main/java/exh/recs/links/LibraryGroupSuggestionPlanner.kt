@@ -13,6 +13,9 @@ import java.util.Locale
  */
 object LibraryGroupSuggestionPlanner {
 
+    private val combiningMarks = Regex("\\p{Mn}+")
+    private val nonLettersOrNumbers = Regex("[^\\p{L}\\p{N}]+")
+
     /** Every name a group is known by: its members' titles as saved in the link and as they are in the library. */
     data class GroupNames(val groupId: String, val label: String, val names: Set<String>)
 
@@ -36,8 +39,8 @@ object LibraryGroupSuggestionPlanner {
 
     fun normalize(title: String): String {
         val folded = Normalizer.normalize(title.lowercase(Locale.ROOT), Normalizer.Form.NFKD)
-            .replace(Regex("\\p{Mn}+"), "")
-        return folded.replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().removePrefix("the ").trim()
+            .replace(combiningMarks, "")
+        return folded.replace(nonLettersOrNumbers, " ").trim().removePrefix("the ").trim()
     }
 
     private fun tokens(normalized: String): Set<String> = normalized.split(' ').filter { it.length > 1 }.toSet()
@@ -48,8 +51,8 @@ object LibraryGroupSuggestionPlanner {
         val ta = tokens(a)
         val tb = tokens(b)
         if (ta.size < 2 || tb.size < 2) return false
-        val shared = ta.intersect(tb).size.toDouble()
-        return shared / ta.union(tb).size >= 0.6
+        val shared = ta.count { it in tb }
+        return shared.toDouble() / (ta.size + tb.size - shared) >= 0.6
     }
 
     fun plan(candidates: List<Manga>, groups: List<GroupNames>): List<Suggestion> {
@@ -60,9 +63,11 @@ object LibraryGroupSuggestionPlanner {
             if (names.isEmpty()) return@mapNotNull null
             val exactGroups = normalizedGroups.filter { (_, known) -> names.any { it in known } }.map { it.first }
             val cluster = clusters[normalize(manga.title)].orEmpty()
-            val closeGroups = normalizedGroups
+            val closeGroups = normalizedGroups.asSequence()
                 .filter { (group, known) -> group !in exactGroups && names.any { name -> known.any { close(name, it) } } }
                 .map { it.first }
+                .take(4)
+                .toList()
             fun asTarget(group: GroupNames) = Target.Group(group.groupId, group.label)
             when {
                 exactGroups.size == 1 -> Suggestion(

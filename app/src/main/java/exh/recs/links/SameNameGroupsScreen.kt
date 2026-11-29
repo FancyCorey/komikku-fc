@@ -4,19 +4,32 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,22 +45,36 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.R
+import exh.debug.DebugToggles
 import exh.recs.links.SameNameGroupPlanner.GroupFacts
 import exh.recs.links.SameNameGroupPlanner.SameNameSet
 import exh.recs.matching.GroupTrackingMembershipCoordinator
+import exh.util.GroupUndoJournal
+import exh.util.rememberEvaluationModeEnabled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetMangaTaste
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
@@ -63,6 +90,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 // KMK v0.9.0 -->
 /** What the review needs about each group beyond its links: rated versions, tracking and "Not the same manga" decisions. */
@@ -79,7 +107,7 @@ class SameNameGroupFactsLoader(
         val facts = basicFacts(groups).map { group ->
             group.copy(ratedVersions = group.members.count { (it.source to it.url) in rated })
         }
-        val inSets = SameNameGroupPlanner.sharedNames(facts).values.flatten().toHashSet()
+        val inSets = SameNameGroupPlanner.sharedNames(facts).flatMapTo(HashSet()) { it.second }
         if (inSets.isEmpty()) return Facts(facts, rejected)
 
         val memberKeys = facts.asSequence()
@@ -116,7 +144,7 @@ class SameNameGroupFactsLoader(
         }
 
         /** How many sets the review would list. */
-        fun setCount(groups: List<LinkGroup>): Int = SameNameGroupPlanner.sharedNames(basicFacts(groups)).values.toSet().size
+        fun setCount(groups: List<LinkGroup>): Int = SameNameGroupPlanner.sharedNames(basicFacts(groups)).map { it.second }.distinct().size
     }
 }
 
@@ -137,20 +165,133 @@ class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList())
         androidx.compose.runtime.LaunchedEffect(Unit) {
             if (model.state.value is LinkGroupManagementScreenModel.State.Success) model.reload()
         }
+        val listState = rememberLazyListState()
+        val masked = rememberEvaluationModeEnabled() || DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled
         val preferences = remember { Injekt.get<SourcePreferences>() }
         val keptApartPref = remember { preferences.sameNameGroupsKeptApart() }
         val keptApart by keptApartPref.collectAsState()
         val loader = remember { SameNameGroupFactsLoader() }
-        val selected = remember { mutableStateMapOf<String, Set<String>>() }
-        val keepOverride = remember { mutableStateMapOf<String, String>() }
-        var showKeptApart by remember { mutableStateOf(false) }
-        var working by remember { mutableStateOf(false) }
+        val choices = rememberScreenModel { ReviewChoices() }
+        val selected = choices.selected
+        val keepOverride = choices.keepOverride
+        val titleSelections = choices.titleSelections
+        fun select(set: SameNameSet, keep: String, checked: Set<String>) {
+            selected[set.key] = checked
+            keepOverride[set.key] = keep
+            SameNameGroupPlanner.titleKey(set.others + set.kept)?.let { title ->
+                titleSelections[title] = SameNameGroupPlanner.TitleSelection(keep, checked)
+            }
+        }
+        var showKeptApart by remember { mutableStateOf(true) }
+        var localBusy by choices.busy
+        val run by model.mergeRun.collectAsState()
+        val running = run?.running == true
+        val working = localBusy || running
         var refresh by remember { mutableIntStateOf(0) }
-        var outcome by remember { mutableStateOf<Outcome?>(null) }
+        val feedback = remember(model) { feedbackFor(model.mergeRun) }
+        val outcomes = feedback.rows
 
+        fun record(set: SameNameSet, result: LinkGroupMutationResult) {
+            val destination = set.kept.groupId
+            val prior = outcomes[destination]
+            if (prior != null && (prior.undoNotice == GroupUndoNotice.PENDING || prior.incomplete)) {
+                if (prior.undoNotice == GroupUndoNotice.PENDING) {
+                    outcomes["undo:" + prior.undoId] = prior
+                } else {
+                    outcomes["sharing:$destination"] = prior.copy(undoId = null)
+                }
+            }
+            val previousSharing = outcomes["sharing:$destination"]
+            if (result.succeeded) outcomes.remove("sharing:$destination")
+            val conflict = result.conflicts.firstOrNull()
+            outcomes[destination] = Outcome(
+                groups = set.ticked + destination,
+                merged = if (result.succeeded) set.ticked.size else 0,
+                keptLabel = set.kept.label,
+                destinationId = destination,
+                undoId = result.undoEntryId,
+                refused = conflict?.let { "${it.firstTitle} / ${it.secondTitle}" },
+                incomplete = result.sharing == LinkGroupSharing.INCOMPLETE || (result.succeeded && previousSharing != null),
+                stale = result.stale,
+                keptApart = result.keptApart,
+            )
+            if (result.succeeded && set.ticked.size < set.others.size) {
+                val remaining = set.others.map { it.groupId }.filter { it !in set.ticked } + destination
+                val remainingKey = SameNameGroupPlanner.setKey(remaining)
+                SameNameGroupPlanner.titleKey(set.others + set.kept)?.let { title ->
+                    titleSelections[title] = SameNameGroupPlanner.TitleSelection(destination, emptySet())
+                }
+                selected[remainingKey] = emptySet()
+                keepOverride[remainingKey] = destination
+            }
+        }
+
+        val latest = run
+        androidx.compose.runtime.LaunchedEffect(latest?.id, latest?.running) {
+            if (latest != null && !latest.running) {
+                if (feedback.id != latest.id) {
+                    val retained = GroupUndoJournal.snapshot().mapTo(HashSet()) { it.id }
+                    feedback.rows.toMap().forEach { (id, row) ->
+                        if (row.incomplete || row.undoNotice == GroupUndoNotice.PENDING) {
+                            if (row.undoId !in retained) {
+                                feedback.rows[id] = row.copy(
+                                    undoId = null,
+                                    undoNotice = if (row.undoNotice == GroupUndoNotice.PENDING) GroupUndoNotice.RECOVERY_UNAVAILABLE else row.undoNotice,
+                                )
+                            }
+                        } else {
+                            feedback.rows.remove(id)
+                        }
+                    }
+                    latest.sets.zip(latest.results).forEach { (set, result) -> record(set, result) }
+                    feedback.id = latest.id
+                }
+                if (choices.loadedRun != latest.id) {
+                    choices.loadedRun = latest.id
+                    model.reload()
+                }
+            }
+        }
         Scaffold(topBar = { scroll ->
-            AppBar(title = stringResource(KMR.strings.same_name_groups_title), navigateUp = navigator::pop, scrollBehavior = scroll)
+            AppBar(
+                titleContent = {
+                    val largeText = LocalDensity.current.fontScale >= 1.5f
+                    Text(
+                        if (largeText) stringResource(KMR.strings.same_name_groups_bulk_confirm) else androidStringResource(R.string.manage_group_merge),
+                        style = if (largeText) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                navigateUp = navigator::pop,
+                scrollBehavior = scroll,
+                actions = {
+                    IconButton(onClick = { model.reload() }, enabled = !working && state !is LinkGroupManagementScreenModel.State.Loading) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = stringResource(MR.strings.action_webview_refresh))
+                    }
+                },
+            )
         }) { padding ->
+            if (latest != null && latest.running) {
+                val count = latest.results.size
+                val total = latest.sets.size
+                Column(
+                    Modifier.fillMaxWidth().padding(padding).padding(MaterialTheme.padding.medium)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                ) {
+                    Text(
+                        stringResource(KMR.strings.same_name_groups_progress, (count + 1).coerceAtMost(total), total),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    latest.sets.getOrNull(count)?.takeIf { candidateIds.isEmpty() || candidateIds.containsAll(it.ticked + it.kept.groupId) }?.let {
+                        Text(it.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    LinearProgressIndicator(progress = { count.toFloat() / total }, modifier = Modifier.fillMaxWidth())
+                    Text(stringResource(KMR.strings.same_name_groups_background))
+                }
+                return@Scaffold
+            }
             val success = state as? LinkGroupManagementScreenModel.State.Success
             val facts by key(success?.allGroups, refresh) {
                 produceState<Result<SameNameGroupFactsLoader.Facts>?>(null) {
@@ -178,33 +319,78 @@ class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList())
                 current == null ->
                     Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 else -> {
-                    val plan = remember(current, keptApart, keepOverride.toMap(), selected.toMap()) {
-                        SameNameGroupPlanner.plan(current.groups, current.rejected, keptApart, keepOverride.toMap(), selected.toMap())
+                    val primaryMembers = remember(success?.allGroups) {
+                        success?.allGroups.orEmpty().associate { it.groupId to it.primary }
+                    }
+                    val plan = remember(current, keptApart, keepOverride.toMap(), selected.toMap(), titleSelections.toMap()) {
+                        SameNameGroupPlanner.plan(current.groups, current.rejected, keptApart, keepOverride.toMap(), selected.toMap(), titleSelections.toMap())
                             .let { plan ->
                                 if (candidateIds.isEmpty()) plan else plan.forPicker(candidateIds.toSet())
                             }
                     }
-                    LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-                        item {
-                            Text(
-                                stringResource(KMR.strings.same_name_groups_intro),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
-                            )
-                        }
-                        outcome?.let { result ->
-                            item(key = "outcome") {
+                    val batch = remember(plan, keptApart) { plan.directBatch(keptApart) }
+                    val matching = batch.matches
+                    val unavailable = when {
+                        matching.isNotEmpty() -> null
+                        batch.deferred.isNotEmpty() -> stringResource(KMR.strings.same_name_groups_bulk_overlap)
+                        plan.sets.any { it.ticked.isNotEmpty() && it.isKeptApart(keptApart) } ->
+                            stringResource(KMR.strings.same_name_groups_separate_choice)
+                        plan.sets.any { it.others.size > it.blocked.size } ->
+                            stringResource(KMR.strings.same_name_groups_unchecked)
+                        plan.sets.isNotEmpty() -> stringResource(KMR.strings.same_name_groups_already_separate)
+                        plan.keptApart.isNotEmpty() -> stringResource(KMR.strings.same_name_groups_separate_choice)
+                        else -> stringResource(KMR.strings.same_name_groups_none)
+                    }
+                    val rows = outcomes.toMap().entries
+                        .filter { (_, row) -> candidateIds.isEmpty() || candidateIds.containsAll(row.groups) }
+                        .sortedWith(compareBy<Map.Entry<String, Outcome>> { it.value.cleanSuccess }.thenBy { it.value.keptLabel })
+                    val successful = rows.count { it.value.cleanSuccess }
+                    var showAllResults by remember(latest?.id) { mutableStateOf(false) }
+                    Column(Modifier.fillMaxSize().padding(padding)) {
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
+                            item(key = "review_summary") {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
+                                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                                ) {
+                                    if (localBusy) {
+                                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                        Text(stringResource(KMR.strings.same_name_groups_working))
+                                    } else if (matching.isNotEmpty()) {
+                                        Text(stringResource(KMR.strings.same_name_groups_intro))
+                                    }
+                                    latest?.deferred?.filter { candidateIds.isEmpty() || candidateIds.containsAll(it.mergeIds) }
+                                        ?.takeIf { it.isNotEmpty() }?.let { deferred ->
+                                            Text(stringResource(KMR.strings.same_name_groups_bulk_deferred, deferred.joinToString { it.name }))
+                                        }
+                                    if (rows.isNotEmpty()) {
+                                        Text(
+                                            stringResource(KMR.strings.same_name_groups_result_counts, rows.count { (key, row) -> key == row.destinationId && row.merged > 0 && row.undoNotice?.membershipRestored != true }, rows.count { it.value.merged == 0 }),
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        if (successful > 2) {
+                                            TextButton(onClick = { showAllResults = !showAllResults }) {
+                                                Text(stringResource(if (showAllResults) KMR.strings.same_name_groups_less_results else KMR.strings.same_name_groups_more_results))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            items(rows.filter { !it.value.cleanSuccess || successful <= 2 || showAllResults }, key = { "result_" + it.key }) { (key, result) ->
                                 OutcomeRow(
                                     result,
                                     working,
                                     onUndo = undo@{ id ->
                                         if (working) return@undo
-                                        working = true
-                                        model.undo(id) { undo ->
-                                            working = false
+                                        localBusy = true
+                                        model.undo(id) undoResult@{ undo ->
+                                            localBusy = false
                                             val notice = undo.result.toGroupUndoNotice(result.undoNotice == GroupUndoNotice.PENDING)
-                                            outcome = when {
-                                                notice == GroupUndoNotice.RESTORED -> null
+                                            if (notice == GroupUndoNotice.RESTORED) {
+                                                outcomes.remove(key)
+                                                return@undoResult
+                                            }
+                                            outcomes[key] = when {
                                                 notice.membershipRestored -> result.copy(
                                                     undoId = id.takeIf { notice == GroupUndoNotice.PENDING },
                                                     undoNotice = notice,
@@ -215,97 +401,125 @@ class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList())
                                         }
                                     },
                                     onRetry = {
-                                        working = true
+                                        localBusy = true
                                         model.syncGroup(result.destinationId) { retry ->
-                                            working = false
-                                            outcome = result.copy(incomplete = retry.sharing != LinkGroupSharing.COMPLETE)
+                                            localBusy = false
+                                            if (retry.succeeded && retry.sharing == LinkGroupSharing.COMPLETE && key != result.destinationId) {
+                                                outcomes.remove(key)
+                                            } else {
+                                                outcomes[key] = result.copy(incomplete = !retry.succeeded || retry.sharing != LinkGroupSharing.COMPLETE)
+                                            }
                                         }
                                     },
                                 )
                             }
-                        }
-                        if (plan.sets.isEmpty()) {
-                            item { Text(stringResource(KMR.strings.same_name_groups_none), modifier = Modifier.padding(MaterialTheme.padding.medium)) }
-                        }
-                        items(plan.sets, key = { it.key }) { set ->
-                            val ticked = set.ticked
-                            SetCard(
-                                set = set,
-                                ticked = ticked,
-                                working = working,
-                                onToggle = { groupId, on ->
-                                    selected[set.key] = if (on) ticked + groupId else ticked - groupId
-                                },
-                                onKeep = { groupId ->
-                                    keepOverride[set.key] = groupId
-                                    if (set.key in selected) selected[set.key] = ticked - groupId + set.kept.groupId
-                                },
-                                onOpen = { groupId -> navigator.push(LinkGroupManagementScreen(focusedGroupId = groupId)) },
-                                onKeepApart = {
-                                    scope.launch {
-                                        GroupTrackingMembershipCoordinator.withMembershipLock {
-                                            keptApartPref.set(keptApartPref.get() + set.key)
-                                        }
-                                    }
-                                },
-                                onMerge = {
-                                    working = true
-                                    outcome = null
-                                    model.mergeGroups(ticked.toList(), set.kept.groupId) { result ->
-                                        working = false
-                                        val conflict = result.conflicts.firstOrNull()
-                                        outcome = Outcome(
-                                            merged = if (result.succeeded) ticked.size else 0,
-                                            keptLabel = set.kept.label,
-                                            destinationId = set.kept.groupId,
-                                            undoId = result.undoEntryId,
-                                            refused = conflict?.let { "${it.firstTitle} / ${it.secondTitle}" },
-                                            incomplete = result.sharing == LinkGroupSharing.INCOMPLETE,
-                                        )
-                                        if (result.succeeded && ticked.size < set.others.size) {
-                                            val remaining = set.others.map { it.groupId }.filter { it !in ticked } + set.kept.groupId
-                                            val remainingKey = SameNameGroupPlanner.setKey(remaining)
-                                            selected[remainingKey] = emptySet()
-                                            keepOverride[remainingKey] = set.kept.groupId
-                                        }
-                                        if (conflict != null) refresh++
-                                    }
-                                },
-                            )
-                        }
-                        if (plan.keptApart.isNotEmpty()) {
-                            item(key = "kept_apart") {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        pluralStringResource(KMR.plurals.same_name_groups_kept_apart, plan.keptApart.size, plan.keptApart.size),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TextButton(onClick = { showKeptApart = !showKeptApart }) {
-                                        Text(stringResource(if (showKeptApart) KMR.strings.same_name_groups_hide else KMR.strings.same_name_groups_show))
-                                    }
-                                }
+                            if (plan.sets.isEmpty()) {
+                                item { Text(stringResource(KMR.strings.same_name_groups_none), modifier = Modifier.padding(MaterialTheme.padding.medium)) }
                             }
-                            if (showKeptApart) {
-                                items(plan.keptApart, key = { "apart_" + it.key }) { set ->
+                            plan.sets.forEach { set ->
+                                val ticked = set.ticked
+                                matchingGroupRows(
+                                    set = set,
+                                    listState = listState,
+                                    primaryMembers = primaryMembers,
+                                    recovery = model.editionRecovery,
+                                    masked = masked,
+                                    working = working,
+                                    keptApart = set.isKeptApart(keptApart),
+                                    onToggle = { groupId, on ->
+                                        select(set, set.kept.groupId, if (on) ticked + groupId else ticked - groupId)
+                                    },
+                                    onKeep = { groupId ->
+                                        select(set, groupId, ticked - groupId + set.kept.groupId)
+                                    },
+                                    onOpen = { groupId -> navigator.push(LinkGroupManagementScreen(focusedGroupId = groupId)) },
+                                    onKeepApart = {
+                                        scope.launch {
+                                            GroupTrackingMembershipCoordinator.withMembershipLock {
+                                                keptApartPref.set(keptApartPref.get() + set.key)
+                                            }
+                                        }
+                                    },
+                                    onMerge = {
+                                        localBusy = true
+                                        model.mergeReviewedSameNameSet(set) { result ->
+                                            record(set, result)
+                                            localBusy = false
+                                            if (result.conflicts.isNotEmpty()) refresh++
+                                        }
+                                    },
+                                )
+                            }
+                            if (plan.keptApart.isNotEmpty()) {
+                                item(key = "kept_apart") {
                                     Row(
                                         Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(set.name, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        TextButton(onClick = {
-                                            scope.launch {
-                                                GroupTrackingMembershipCoordinator.withMembershipLock {
-                                                    keptApartPref.set(keptApartPref.get() - set.key)
-                                                }
-                                            }
-                                        }) {
-                                            Text(stringResource(KMR.strings.same_name_groups_review_again))
+                                        Text(
+                                            pluralStringResource(KMR.plurals.same_name_groups_kept_apart, plan.keptApart.size, plan.keptApart.size),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(onClick = { showKeptApart = !showKeptApart }) {
+                                            Text(stringResource(if (showKeptApart) KMR.strings.same_name_groups_hide else KMR.strings.same_name_groups_show))
                                         }
                                     }
+                                }
+                                if (showKeptApart) {
+                                    items(plan.keptApart, key = { "apart_" + it.key }) { record ->
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            val titles = record.groups.map { group ->
+                                                stringResource(KMR.strings.same_name_groups_numbered, group.label, group.number)
+                                            }
+                                            Text(titles.joinToString("\n"), modifier = Modifier.weight(1f))
+                                            TextButton(onClick = {
+                                                scope.launch {
+                                                    GroupTrackingMembershipCoordinator.withMembershipLock {
+                                                        keptApartPref.set(keptApartPref.get() - record.key)
+                                                    }
+                                                }
+                                            }) {
+                                                Text(stringResource(KMR.strings.same_name_groups_review_again))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Surface(tonalElevation = 3.dp) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(
+                                    horizontal = MaterialTheme.padding.medium,
+                                    vertical = MaterialTheme.padding.small,
+                                ),
+                            ) {
+                                if (matching.size > GroupUndoJournal.MAX_ENTRIES) {
+                                    Text(stringResource(KMR.strings.same_name_groups_bulk_undo_limit, GroupUndoJournal.MAX_ENTRIES), style = MaterialTheme.typography.bodySmall)
+                                }
+                                val inlineReason = unavailable != null && (plan.sets.isNotEmpty() || plan.keptApart.isNotEmpty())
+                                if (inlineReason) {
+                                    Text(
+                                        checkNotNull(unavailable),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        if (!model.startSameNameMerge(matching, allowNameVariants = true, deferred = batch.deferred) && model.mergeRun.value?.running != true) {
+                                            model.reload()
+                                        }
+                                    },
+                                    enabled = unavailable == null && !working,
+                                    modifier = Modifier.fillMaxWidth().semantics {
+                                        if (unavailable != null && !inlineReason) stateDescription = unavailable
+                                    },
+                                ) {
+                                    Text(stringResource(KMR.strings.same_name_groups_bulk))
                                 }
                             }
                         }
@@ -315,15 +529,40 @@ class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList())
         }
     }
 
+    /** Survives opening a group to inspect it and navigating back to the review. */
+    private class ReviewChoices : ScreenModel {
+        val selected = mutableStateMapOf<String, Set<String>>()
+        val keepOverride = mutableStateMapOf<String, String>()
+        val titleSelections = mutableStateMapOf<String, SameNameGroupPlanner.TitleSelection>()
+        var loadedRun: String? = null
+        val busy = mutableStateOf(false)
+    }
+
+    /** Keep recovery actions in sync when a finished batch is opened from another screen. */
+    private companion object {
+        private val feedbackByRunner = java.util.WeakHashMap<Any, BulkFeedback>()
+        fun feedbackFor(runner: Any): BulkFeedback = feedbackByRunner.getOrPut(runner) { BulkFeedback() }
+    }
+
+    private class BulkFeedback {
+        var id by mutableStateOf<String?>(null)
+        val rows = mutableStateMapOf<String, Outcome>()
+    }
+
     private data class Outcome(
+        val groups: Set<String>,
         val merged: Int,
         val keptLabel: String,
         val destinationId: String,
         val undoId: String?,
         val refused: String?,
         val incomplete: Boolean,
+        val stale: Boolean,
+        val keptApart: Boolean,
         val undoNotice: GroupUndoNotice? = null,
-    )
+    ) {
+        val cleanSuccess get() = merged > 0 && !incomplete && undoNotice == null
+    }
 
     @Composable
     private fun OutcomeRow(result: Outcome, working: Boolean, onUndo: (String) -> Unit, onRetry: () -> Unit) {
@@ -336,7 +575,10 @@ class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList())
                         modifier = Modifier.weight(1f),
                     )
                     result.undoId?.let { id ->
-                        TextButton(onClick = { onUndo(id) }, enabled = !working) { Text(stringResource(KMR.strings.link_group_management_undo)) }
+                        val description = stringResource(KMR.strings.same_name_groups_undo_for, result.keptLabel)
+                        TextButton(onClick = { onUndo(id) }, enabled = !working, modifier = Modifier.semantics { contentDescription = description }) {
+                            Text(stringResource(KMR.strings.link_group_management_undo))
+                        }
                     }
                 }
             }
@@ -344,11 +586,23 @@ class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList())
                 Text(stringResource(KMR.strings.same_name_groups_refused, it), color = MaterialTheme.colorScheme.error)
             }
             if (result.merged == 0 && result.refused == null) {
-                Text(stringResource(KMR.strings.link_group_management_operation_failed), color = MaterialTheme.colorScheme.error)
+                Text(
+                    if (result.keptApart) {
+                        stringResource(KMR.strings.same_name_groups_kept_apart_result, result.keptLabel)
+                    } else {
+                        stringResource(if (result.stale) KMR.strings.same_name_groups_changed else KMR.strings.same_name_groups_unsaved, result.keptLabel)
+                    },
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
             result.undoNotice?.let { error ->
                 if (error.membershipRestored) {
-                    GroupUndoRecoveryNotice(error, onRetry = { result.undoId?.let(onUndo) }, enabled = !working)
+                    GroupUndoRecoveryNotice(
+                        error,
+                        onRetry = { result.undoId?.let(onUndo) },
+                        enabled = !working && result.undoId != null,
+                        retryDescription = stringResource(KMR.strings.same_name_groups_restore_for, result.keptLabel),
+                    )
                 } else {
                     val message = if (error == GroupUndoNotice.CONFLICT) {
                         KMR.strings.rated_manga_group_undo_conflict
@@ -360,86 +614,152 @@ class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList())
             }
             if (result.incomplete) {
                 Text(stringResource(KMR.strings.link_group_sharing_incomplete), color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = onRetry, enabled = !working) { Text(stringResource(MR.strings.action_retry)) }
+                val description = stringResource(KMR.strings.same_name_groups_retry_for, result.keptLabel)
+                TextButton(onClick = onRetry, enabled = !working, modifier = Modifier.semantics { contentDescription = description }) {
+                    Text(stringResource(MR.strings.action_retry))
+                }
             }
         }
     }
 
-    @Composable
-    private fun SetCard(
+    private fun LazyListScope.matchingGroupRows(
         set: SameNameSet,
-        ticked: Set<String>,
+        listState: LazyListState,
+        primaryMembers: Map<String, LinkGroupMember?>,
+        recovery: GroupEditionRecovery,
+        masked: Boolean,
         working: Boolean,
+        keptApart: Boolean,
         onToggle: (String, Boolean) -> Unit,
         onKeep: (String) -> Unit,
         onOpen: (String) -> Unit,
         onKeepApart: () -> Unit,
         onMerge: () -> Unit,
     ) {
-        Card(Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small)) {
-            Column(Modifier.padding(vertical = MaterialTheme.padding.small)) {
+        val numbers by lazy(LazyThreadSafetyMode.NONE) { groupNumbers(set) }
+        fun rowKey(id: String) = "group_${set.key}_$id"
+        item(key = "heading_${set.key}", contentType = "heading") {
+            SetSection(first = true) {
                 Text(
                     set.name,
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium).semantics { heading() },
                 )
-                GroupLines(
-                    group = set.kept,
-                    setName = set.name,
-                    title = stringResource(KMR.strings.same_name_groups_kept, set.kept.label),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !working) { onOpen(set.kept.groupId) }
-                        .padding(horizontal = MaterialTheme.padding.medium, vertical = 6.dp),
-                )
+            }
+        }
+        val keptKey = rowKey(set.kept.groupId)
+        item(key = keptKey, contentType = "kept") {
+            SetSection {
+                Row(
+                    Modifier.fillMaxWidth().clickable(enabled = !working) { onOpen(set.kept.groupId) }
+                        .heightIn(min = 48.dp).padding(horizontal = MaterialTheme.padding.medium, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GroupThumbnail(listState, keptKey, masked, primaryMembers[set.kept.groupId], recovery)
+                    GroupLines(
+                        group = set.kept,
+                        setName = set.name,
+                        title = stringResource(KMR.strings.same_name_groups_kept, numberedTitle(set.kept, numbers)),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 HorizontalDivider(Modifier.padding(horizontal = MaterialTheme.padding.medium))
-                set.others.forEach { other ->
-                    val blocked = other.groupId in set.blocked
-                    val checked = other.groupId in ticked && !blocked
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .toggleable(value = checked, enabled = !blocked && !working, role = Role.Checkbox) { onToggle(other.groupId, it) }
-                            .padding(start = MaterialTheme.padding.small, end = MaterialTheme.padding.small, top = 2.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Checkbox(checked = checked, onCheckedChange = null, enabled = !blocked && !working, modifier = Modifier.padding(top = 4.dp))
-                        Column(Modifier.weight(1f).padding(start = MaterialTheme.padding.small, top = 4.dp)) {
-                            GroupLines(group = other, setName = set.name, title = other.label)
-                            if (blocked) {
-                                Text(
-                                    stringResource(KMR.strings.same_name_groups_blocked),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
-                                TextButton(onClick = { onOpen(other.groupId) }, enabled = !working) {
-                                    Text(stringResource(KMR.strings.same_name_groups_open_group))
-                                }
-                                TextButton(onClick = { onKeep(other.groupId) }, enabled = !working) {
-                                    Text(stringResource(KMR.strings.same_name_groups_keep_this))
-                                }
-                            }
+            }
+        }
+        items(set.others, key = { rowKey(it.groupId) }, contentType = { "candidate" }) { other ->
+            val blocked = other.groupId in set.blocked
+            val checked = other.groupId in set.ticked && !blocked
+            SetSection {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .toggleable(checked, enabled = !blocked && !working, role = Role.Checkbox) { onToggle(other.groupId, it) }
+                        .heightIn(min = 48.dp).padding(horizontal = MaterialTheme.padding.small, vertical = 4.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Checkbox(
+                        checked = checked,
+                        onCheckedChange = null,
+                        enabled = !blocked && !working,
+                        modifier = Modifier.padding(end = MaterialTheme.padding.small),
+                    )
+                    GroupThumbnail(listState, rowKey(other.groupId), masked, primaryMembers[other.groupId], recovery)
+                    Column(Modifier.weight(1f).padding(start = MaterialTheme.padding.small)) {
+                        GroupLines(group = other, setName = set.name, title = numberedTitle(other, numbers))
+                        if (blocked) {
+                            Text(
+                                stringResource(KMR.strings.same_name_groups_blocked),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
                         }
                     }
                 }
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.small),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                 ) {
-                    TextButton(onClick = onKeepApart, enabled = !working) { Text(stringResource(KMR.strings.same_name_groups_keep_apart)) }
-                    Button(onClick = onMerge, enabled = ticked.any { it !in set.blocked } && !working) {
-                        val count = ticked.count { it !in set.blocked }
-                        Text(pluralStringResource(KMR.plurals.same_name_groups_merge, count, count))
+                    TextButton(onClick = { onOpen(other.groupId) }, enabled = !working) {
+                        Text(stringResource(KMR.strings.same_name_groups_open_group))
+                    }
+                    TextButton(onClick = { onKeep(other.groupId) }, enabled = !working) {
+                        Text(stringResource(KMR.strings.same_name_groups_keep_this))
                     }
                 }
             }
         }
+        item(key = "actions_${set.key}", contentType = "actions") {
+            SetSection(last = true) {
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.small),
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small, Alignment.End),
+                ) {
+                    TextButton(onClick = onKeepApart, enabled = !working) { Text(stringResource(KMR.strings.same_name_groups_keep_apart)) }
+                    Button(onClick = onMerge, enabled = set.ticked.isNotEmpty() && !keptApart && !working) {
+                        Text(pluralStringResource(KMR.plurals.same_name_groups_merge, set.ticked.size, set.ticked.size))
+                    }
+                }
+                if (keptApart) {
+                    Text(
+                        stringResource(KMR.strings.same_name_groups_separate_choice),
+                        modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
     }
+
+    @Composable
+    private fun SetSection(first: Boolean = false, last: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+        val square = CornerSize(0.dp)
+        val shape = when {
+            first -> MaterialTheme.shapes.medium.copy(bottomStart = square, bottomEnd = square)
+            last -> MaterialTheme.shapes.medium.copy(topStart = square, topEnd = square)
+            else -> RectangleShape
+        }
+        val top = if (first) MaterialTheme.padding.small else 0.dp
+        val bottom = if (last) MaterialTheme.padding.small else 0.dp
+        Card(Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium).padding(top = top, bottom = bottom), shape = shape) {
+            Column(Modifier.padding(top = top, bottom = bottom), content = content)
+        }
+    }
+
+    @Composable
+    private fun GroupThumbnail(listState: LazyListState, rowKey: String, masked: Boolean, member: LinkGroupMember?, recovery: GroupEditionRecovery) {
+        if (member == null) {
+            ManageGroupThumbnail(masked) { null }
+        } else {
+            VisibleEditionThumbnail(listState, rowKey, member.managedEdition(), member.manga?.asMangaCover(), masked, recovery)
+        }
+    }
+
+    private fun groupNumbers(set: SameNameSet): Map<String, Int> =
+        SameNameGroupPlanner.groupNumbers(set.others.map { it.groupId } + set.kept.groupId)
+
+    @Composable
+    private fun numberedTitle(group: GroupFacts, numbers: Map<String, Int>) =
+        stringResource(KMR.strings.same_name_groups_numbered, group.label, numbers.getValue(group.groupId))
 
     /** Title, then "N versions · in your rated lists · tracked", then up to two other names. */
     @Composable
@@ -456,15 +776,13 @@ class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList())
             .filter { LibraryGroupSuggestionPlanner.normalize(it) != wanted }
             .take(2)
         Column(modifier) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(facts, style = MaterialTheme.typography.bodySmall, color = muted)
             if (otherNames.isNotEmpty()) {
                 Text(
                     stringResource(KMR.strings.same_name_groups_also, otherNames.joinToString(", ")),
                     style = MaterialTheme.typography.bodySmall,
                     color = muted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
