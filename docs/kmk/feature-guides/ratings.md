@@ -4,7 +4,7 @@ Save how you feel about a manga with Love, Like, Dislike, or Not interested. You
 
 ## Where you find it
 
-On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. The For You menu opens each collection. Choose **Group other versions** in the rating menu to find matching editions. Select the ones you recognize, then tap **Group selected versions**. Your sharing settings decide whether a newly linked edition inherits a rating or reading progress. Grouping alone leaves your library selection as it was.
+On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. The For You menu opens each collection. Choose **Group with other sources** in the rating menu to find matching editions. Select the ones you recognize, then tap **Group selected versions**. Your sharing settings decide whether a newly linked edition inherits a rating or reading progress. Grouping alone leaves your library selection as it was.
 
 <p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="260" alt="Manga page with the Like preference selected"></p>
 <p align="center"><em>The preference button shows the current choice, here Like.</em></p>
@@ -16,7 +16,7 @@ On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. 
 Each manga has one current rating. Choosing Like after Love replaces Love; choosing Not interested replaces the previous rating too. **Clear rating** removes the choice and returns the manga to an unrated state. Not interested has its own collection and visible marker, just like the other choices.
 
 <p align="center"><img src="../visual-guide/not-interested-other-versions.png" width="260" alt="Preference actions with Not interested selected"></p>
-<p align="center"><em>This earlier menu shows Not interested. In v0.9.0 the separate version actions appear under Group other versions.</em></p>
+<p align="center"><em>This earlier menu shows Not interested. In v0.9.0 the separate source actions appear under Group with other sources.</em></p>
 
 Open the Loved, Liked, Disliked, or Not interested collection from For You to review your choices. A manga appears in the collection for its current rating. Linking versions does not merge their chapter lists or make them a single library entry.
 
@@ -24,9 +24,9 @@ Open the Loved, Liked, Disliked, or Not interested collection from For You to re
 
 | Setting | What it does |
 | --- | --- |
-| Rate linked versions together | Setting or clearing a rating can also apply to confirmed versions of the same manga from other sources, including versions outside local tracking. Turn it off when you want to rate them separately. |
+| Rate a group together | Setting or clearing a rating can also apply to confirmed versions of the same manga from other sources, including versions outside local tracking. Turn it off when you want to rate them separately. |
 | Start tracking when you rate a manga | Starts local tracking when you save Love, Like, or Dislike. Not interested does not start tracking this way. This does not turn on updates to outside tracker accounts. |
-| Track linked versions together | Lets other confirmed versions join local tracking when one version is tracked. This is separate from giving those versions the same rating. |
+| Track a group together | Lets other confirmed versions join local tracking when one version is tracked. This is separate from giving those versions the same rating. |
 | Ask for a rating after finishing | Offers a rating after you finish the latest available chapter. You do not have to rate it. |
 | Ask about other versions | After the reader rating prompt, offers a separate choice about giving that rating to other versions. Cancelling that follow-up does not undo the rating you already saved. |
 | Use top-right rating actions | Changes whether rating actions are in the top-right menu or on each rated manga card. |
@@ -38,10 +38,10 @@ The recommendation settings contain the linked-version, prompt, action-placement
 
 These settings do different jobs:
 
-- **Rating sharing:** setting or clearing a rating includes confirmed versions, even those outside local tracking, when **Rate linked versions together** is on.
+- **Rating sharing:** setting or clearing a rating includes confirmed versions, even those outside local tracking, when **Rate a group together** is on.
 - **New confirmations:** a version you newly confirm, including through Best Version, can receive the group's rating with rating sharing on. An existing rating you gave that version is kept. A similar title alone is not confirmation.
 - **Starting tracking:** saving Love, Like, or Dislike can create local tracking when **Start tracking when you rate a manga** is on.
-- **Linking tracking:** **Track linked versions together** can attach other confirmed versions to that record. This attachment alone does not give them the rating you just saved. A later rating action can include them, or you can choose a rating on an individual manga page.
+- **Linking tracking:** **Track a group together** can attach other confirmed versions to that record. This attachment alone does not give them the rating you just saved. A later rating action can include them, or you can choose a rating on an individual manga page.
 
 Turning off linked tracking does not stop the current version from starting local tracking under its separate setting. Turning off automatic creation does not stop an existing tracking record from being shared when linked tracking is on.
 
@@ -49,17 +49,17 @@ Clearing a rating removes the selected rating, including from the eligible track
 
 ## Rate a whole group at once
 
-Open a manga's **Trackers**, then choose **Track other versions** in its **Local tracking** entry. The **Group rating** button above the Track button shows the confirmed group's current rating, or **Not rated**.
+Open a manga's **Trackers**, then choose **Find it on other sources** in its **Local tracking** entry. The **Group rating** button above the Track button shows the confirmed group's current rating, or **Not rated**.
 
-<p align="center"><img src="../visual-guide/v0.8.24/track-other-versions.png" width="260" alt="Track other versions with the Group rating button"></p>
-<p align="center"><em>Track other versions, with Group rating above the Track button.</em></p>
+<p align="center"><img src="../visual-guide/v0.8.24/track-other-versions.png" width="260" alt="Find it on other sources with the Group rating button (earlier layout)"></p>
+<p align="center"><em>Find it on other sources, with Group rating above the Track button (earlier layout).</em></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/group-rating-menu.png" width="260" alt="Group rating choices"></p>
 <p align="center"><em>Choose a rating, or Not rated, for every confirmed version.</em></p>
 
 Select it to choose Love, Like, Dislike, or Not interested, or **Not rated** to clear the rating, for every version you confirmed as the same manga at once. **In v0.8.25** that includes confirmed versions that are not in local tracking; before, only locally tracked ones changed. This includes versions you have not opened yet; versions that are not confirmed are never changed. If existing versions have different ratings, the button uses the most recently updated rating. Loading or saving errors appear on the screen so you can try again.
 
-In v0.8.25, confirming a version through **Best Version** gives it the group's rating when **Rate linked versions together** is on, even if the version is outside local tracking. A rating you set yourself stays in place.
+In v0.8.25, confirming a version through **Best Version** gives it the group's rating when **Rate a group together** is on, even if the version is outside local tracking. A rating you set yourself stays in place.
 
 ## What Action History can restore
 
@@ -72,7 +72,7 @@ Undoing a local rating is not a promise to undo changes on a tracker website, re
 
 ## Linked-version behavior
 
-Linked versions are entries for the same manga from different sources, not different releases of the app. Use **Linked versions** to inspect them and **Manage group** to change the group. Check that the entries really are the same manga before combining them.
+Linked versions are entries for the same manga from different sources, not different releases of the app. Use **View group** to inspect them and **Manage group** to change the group. Check that the entries really are the same manga before combining them.
 
 <p align="center"><img src="../visual-guide/linked-versions-evaluation-mode.png" width="260" alt="Rated collection with linked versions"></p>
 <p align="center"><em>Linked versions in a rated collection.</em></p>

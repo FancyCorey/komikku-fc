@@ -36,8 +36,8 @@ class KmkRecsReleaseNotesTest {
         assertTrue(current.contains("cover or title to open its manga page"))
         assertTrue(current.contains("Missing covers load as you scroll"))
         assertTrue(publicReleaseNotes.contains("another installed version can take its place"))
-        assertTrue(current.contains("Use the three dots to make it primary, move it or remove it"))
-        assertTrue(publicReleaseNotes.contains("compare the primary covers of existing groups"))
+        assertTrue(current.contains("Use the three dots on a source to make it the Main source, move it or remove it"))
+        assertTrue(publicReleaseNotes.contains("compare the Main covers of existing groups"))
     }
 
     private val recommendationStrings = File("../i18n-kmk/src/commonMain/moko-resources/base/strings.xml").readText()
@@ -77,16 +77,20 @@ class KmkRecsReleaseNotesTest {
             "**Download errors say why:**",
             "**Extension stores:**",
             "**Track locally:**",
-            "Return to primary source takes you back to the page you left",
+            "Back to original source takes you back to the page you left",
             "Use a result’s More actions button to clear saved text",
             "**Reader presets:**",
             "**Local tracking numbers:** Paste a score or chapter number",
             "**AniList:** Removing an older tracking link",
             "If a tracker cannot confirm removal",
-            "**Reading schedule:** Undo in Action History restores whether the schedule was enabled, its mode, and its time windows together.",
+            "**Reading schedule:** Undo in Action History restores whether the schedule was enabled, its mode, and its times together.",
             "**For You:**",
             "**Downloads:**",
-            "**Linked versions:**",
+            "**Tracking sheet:**",
+            "**Tidy up:**",
+            "**Main source comes back:**",
+            "**Recommendation Settings in plain words:**",
+            "**Search text in downloads:**",
             "**Google Drive:**",
             "**MangaBaka:**",
             "**Calendar:**",

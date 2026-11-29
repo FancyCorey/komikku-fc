@@ -62,7 +62,7 @@ class OcrResultCardAccessibilityTest {
 
         compose.onNodeWithContentDescription("More actions for Example, Chapter One, Page 1").assertIsDisplayed()
         compose.onNodeWithContentDescription("More actions for Example, Chapter One, Page 2").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Clear OCR for this chapter").performClick()
+        compose.onNodeWithText("Clear searchable text for this chapter").performClick()
         compose.runOnIdle {
             assertEquals(listOf(11L), requestedClear)
             assertEquals(emptyList<Long>(), opened)

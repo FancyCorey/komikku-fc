@@ -118,7 +118,11 @@ class RecommendationTasteTagsSettingsScreen(
                 LazyColumn(state = lazyListState, contentPadding = listContentPadding, modifier = Modifier.weight(1f)) {
                     // KMK v0.8.14: moved in from the retired For You screen -- see class doc.
                     item(key = "rated_header") {
-                        val visibilityLabel = ForYouRatedVisibility.fromPreference(state.ratedMangaVisibility).localizedLabel()
+                        val visibilityLabel = if (state.hideKnownManga) {
+                            stringResource(KMR.strings.rec_hide_known_manga)
+                        } else {
+                            ForYouRatedVisibility.fromPreference(state.ratedMangaVisibility).localizedLabel()
+                        }
                         val ratedSummary = if (state.minChapterCount > 0) {
                             pluralStringResource(KMR.plurals.rec_settings_summary_ratings_known_manga, count = state.minChapterCount, visibilityLabel, state.minChapterCount)
                         } else {
@@ -126,16 +130,17 @@ class RecommendationTasteTagsSettingsScreen(
                         }
                         SectionHeader(stringResource(KMR.strings.rec_settings_ratings_known_manga_header), summary = ratedSummary)
                     }
-                    item(key = "rated_content") {
-                        RatedVisibilityContent(
-                            current = state.ratedMangaVisibility,
-                            onSelect = screenModel::setRatedMangaVisibility,
-                        )
-                    }
                     item(key = "hide_known_manga") {
                         HideKnownMangaRow(
                             enabled = state.hideKnownManga,
                             onToggle = { screenModel.setHideKnownManga(!state.hideKnownManga) },
+                        )
+                    }
+                    item(key = "rated_content") {
+                        RatedVisibilityContent(
+                            current = state.ratedMangaVisibility,
+                            onSelect = screenModel::setRatedMangaVisibility,
+                            coveredByHideKnown = state.hideKnownManga,
                         )
                     }
                     item(key = "min_chapter_count") {
@@ -183,23 +188,8 @@ class RecommendationTasteTagsSettingsScreen(
                     // KMK <--
 
                     item(key = "tag_header") {
-                        val tagCounts = RecommendationSettingsSectionSummaries.tagCounts(state.tagPreferences)
-                        SectionHeader(
-                            stringResource(KMR.strings.taste_settings_tag_prefs),
-                            summary = stringResource(
-                                KMR.strings.rec_settings_summary_tags,
-                                pluralStringResource(
-                                    KMR.plurals.rec_settings_preferred_tag_fragment,
-                                    count = tagCounts.preferred,
-                                    tagCounts.preferred,
-                                ),
-                                pluralStringResource(
-                                    KMR.plurals.rec_settings_blocked_tag_fragment,
-                                    count = tagCounts.blocked,
-                                    tagCounts.blocked,
-                                ),
-                            ),
-                        )
+                        // Each group below shows its own count, so the header needs no summary.
+                        SectionHeader(stringResource(KMR.strings.taste_settings_tag_prefs))
                     }
                     item(key = "tag_content") {
                         TagPreferencesContent(

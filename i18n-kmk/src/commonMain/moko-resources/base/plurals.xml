@@ -54,8 +54,8 @@
         <item quantity="other">Skipped %1$d extensions during this run.</item>
     </plurals>
     <plurals name="source_evaluation_start">
-            <item quantity="one">Start evaluation (%1$d source)</item>
-            <item quantity="other">Start evaluation (%1$d sources)</item>
+            <item quantity="one">Check %1$d source</item>
+            <item quantity="other">Check %1$d sources</item>
         </plurals>
     <plurals name="source_evaluation_strong_fit_count">
             <item quantity="one">%1$d strong-fit source found</item>
@@ -401,14 +401,6 @@
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
     </plurals>
-    <plurals name="rec_settings_preferred_tag_fragment">
-            <item quantity="one">%1$d preferred tag</item>
-            <item quantity="other">%1$d preferred tags</item>
-        </plurals>
-    <plurals name="rec_settings_blocked_tag_fragment">
-            <item quantity="one">%1$d blocked tag</item>
-            <item quantity="other">%1$d blocked tags</item>
-        </plurals>
     <plurals name="rec_source_diagnostics_sample_fragment">
             <item quantity="one">%1$d sample</item>
             <item quantity="other">%1$d samples</item>

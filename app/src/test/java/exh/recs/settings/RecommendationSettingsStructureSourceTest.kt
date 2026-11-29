@@ -99,7 +99,7 @@ class RecommendationSettingsStructureSourceTest {
             "source names must retain a full-width readable line above diagnostic badges",
         )
         assertTrue(
-            sources.contains("val statusLine = buildString") && sources.contains("text = statusLine") &&
+            sources.contains("val statusLine = ") && sources.contains("text = statusLine") &&
                 !sources.contains("rec_for_you_source_evaluated_candidates"),
             "compact source priority status must not be crowded with diagnostic candidate counts",
         )

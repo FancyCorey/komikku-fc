@@ -269,19 +269,31 @@ internal fun HideKnownMangaRow(
 internal fun RatedVisibilityContent(
     current: RatedMangaVisibility,
     onSelect: (RatedMangaVisibility) -> Unit,
+    // KMK: rated manga always count as known, so these chips have no effect while that filter is on.
+    coveredByHideKnown: Boolean = false,
 ) {
     val selectedOption = ForYouRatedVisibility.fromPreference(current)
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = MaterialTheme.padding.medium),
     ) {
-        ForYouRatedVisibility.entries.forEach { option ->
-            FilterChip(
-                selected = selectedOption == option,
-                onClick = { option.preferenceChange(current)?.let(onSelect) },
-                label = { Text(option.localizedLabel()) },
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+            ForYouRatedVisibility.entries.forEach { option ->
+                FilterChip(
+                    selected = selectedOption == option,
+                    onClick = { option.preferenceChange(current)?.let(onSelect) },
+                    enabled = !coveredByHideKnown,
+                    label = { Text(option.localizedLabel()) },
+                )
+            }
+        }
+        if (coveredByHideKnown) {
+            Text(
+                text = stringResource(KMR.strings.rec_rated_visibility_covered_by_known),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = MaterialTheme.padding.small),
             )
         }
     }
@@ -494,7 +506,7 @@ private fun TagPreferenceGroup(
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = when (pref) {
                             TagPreference.PREFER -> MaterialTheme.colorScheme.primaryContainer
-                            TagPreference.DISLIKE -> MaterialTheme.colorScheme.secondaryContainer
+                            TagPreference.DISLIKE -> MaterialTheme.colorScheme.surfaceVariant
                             TagPreference.BLOCK -> MaterialTheme.colorScheme.errorContainer
                             null -> MaterialTheme.colorScheme.surfaceVariant
                         },
@@ -646,6 +658,17 @@ internal fun TagPreferenceDialog(
                         )
                     }
                 }
+                Text(
+                    text = stringResource(
+                        when (preference) {
+                            TagPreference.PREFER -> KMR.strings.taste_pref_prefer_hint
+                            TagPreference.DISLIKE -> KMR.strings.taste_pref_dislike_hint
+                            TagPreference.BLOCK -> KMR.strings.taste_pref_block_hint
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (saveFailed) {
                     Text(
                         text = stringResource(KMR.strings.taste_settings_tag_save_failed),
@@ -1021,9 +1044,11 @@ internal fun ReorderableCollectionItemScope.SourcePriorityItem(
                         RecommendationSourceStatus.HiddenByDuplicateHandling -> stringResource(KMR.strings.rec_source_status_duplicate_hidden)
                     }
                 }
-                val statusLine = buildString {
-                    append("${source.lang.uppercase(Locale.ROOT)} · #$rank · $statusText")
-                }
+                val languageName = eu.kanade.tachiyomi.util.system.LocaleHelper.getSourceDisplayName(
+                    source.lang,
+                    androidx.compose.ui.platform.LocalContext.current,
+                )
+                val statusLine = "$languageName · #$rank · $statusText"
                 // KMK v0.8.17 (Phase C: diagnostic-first For You quality) -- statusText above was
                 // already a correct explanation, just crammed into this one dense line with no way to
                 // see more. Tap it to see the full plain-language explanation instead of lengthening

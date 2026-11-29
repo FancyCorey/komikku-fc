@@ -14,7 +14,7 @@ Open **Settings > Recommendation Settings**, or open For You and select its sett
 | Find new sources | [Trying sources before installing](source-evaluation.md), [suggested sources to install](sources.md), the automatic source check, and (v0.8.25) **Check older results again** with **Update results**, and **Installer and cleanup**. |
 | Try sources before installing | (v0.8.25) The [evaluation page](source-evaluation.md) itself, without going through Find new sources first. It was called Source evaluation before v0.8.25, when it also held Source match, the diagnostics and the reset buttons; those moved to Your taste and Troubleshooting. |
 | Speed and data | Data saving, result limits, extra details, extra pages, and discovery history. |
-| Linked versions and ratings | Rating prompts, tracking linked versions together, same-manga matching, and Best Version previews. |
+| Groups and ratings | Rating prompts, tracking a group together, same-manga matching, and Best Version previews. |
 | Troubleshooting | Source diagnostics and loading problems, Reset and clear, sources skipped by the automatic check, taste diagnostics, and source tag quality. |
 
 <p align="center"><img src="../visual-guide/v0.8.24/recommendation-settings.png" width="260" alt="Recommendation Settings first page listing one entry per feature"></p>
@@ -24,7 +24,7 @@ On a phone, choose an entry to open its page, then press Back to return to the l
 
 ## How the settings are organized
 
-Each page groups related controls under short headings. Settings search finds settings by name or summary and opens their pages. In v0.9.0, search for **linked manga** and choose **Manage linked manga versions** to open group management directly. See [Manage groups you already have](local-tracking.md#manage-groups-you-already-have).
+Each page groups related controls under short headings. Settings search finds settings by name or summary and opens their pages. In v0.9.0, search for **manga groups** (older words such as **linked manga** also work) and choose **Manga groups** to open group management directly. See [Manage groups you already have](local-tracking.md#manage-groups-you-already-have).
 
 ## Your taste
 
@@ -152,11 +152,11 @@ A limit is not a promise that the source will return that many suitable manga.
 
 **Reset For You discovery history** clears remembered discoveries and their search-page progress. Confirm the reset, then refresh For You to discover again from the beginning. This does not clear your ratings, seen-manga history, or source settings.
 
-## Linked versions and ratings
+## Groups and ratings
 
 A linked version is the same manga available from another source. It is not a software update or a different version of the app. These controls can also be found through settings search.
 
-<p align="center"><img src="../visual-guide/v0.8.24/linked-versions-settings.png" width="260" alt="Linked versions and ratings page"></p>
+<p align="center"><img src="../visual-guide/v0.8.24/linked-versions-settings.png" width="260" alt="Groups and ratings page (earlier layout)"></p>
 <p align="center"><em>Rating prompts, linked-version tracking, and same-manga matching.</em></p>
 
 | Setting | What it lets you choose |
@@ -166,8 +166,8 @@ A linked version is the same manga available from another source. It is not a so
 | Use top-right rating actions | Put rating actions in the top-right menu instead of directly on each rated manga card. This changes where you act, not the saved rating. |
 | Ask for a rating after finishing | Offer to rate the manga after you finish its latest available chapter. Declining does not change your rating. |
 | Ask about other versions | After rating a manga, offer to apply the rating to versions on other sources. Cancelling the follow-up keeps the original rating you saved. |
-| Rate linked versions together | Also give your rating to the versions you confirmed as the same manga on other sources (in v0.8.25, whether or not you track them locally). A newly confirmed version receives the group's rating, unless you have already rated that version yourself. Leave this off to rate versions separately. |
-| Track linked versions together | Starting local tracking on one version can also start it on linked versions, and linking an external tracker entry to one version also links it to confirmed versions that do not have one yet. |
+| Rate a group together | Also give your rating to the versions you confirmed as the same manga on other sources (in v0.8.25, whether or not you track them locally). A newly confirmed version receives the group's rating, unless you have already rated that version yourself. Leave this off to rate versions separately. |
+| Track a group together | Starting local tracking on one version can also start it on linked versions, and linking an external tracker entry to one version also links it to confirmed versions that do not have one yet. |
 | Choose reading status automatically | Use chapter progress to choose Plan to read, Reading, or Completed. On hold and Dropped remain choices you can make yourself. |
 | Choose a primary version automatically | When you have not chosen a version yourself, use the most-read linked version for the group's cover and title; equal read counts prefer the earlier rating. Your explicit choice takes precedence. |
 | Review same-manga matches | Check which versions are confirmed as the same manga and which matches were rejected or still need review. |

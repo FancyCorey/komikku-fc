@@ -8,7 +8,7 @@ Jump to [timer and schedule basics](#what-changes-and-what-stays-familiar), [rea
 
 - **Timer:** open the timer action inside the reader.
 - **Schedule:** open it from the timer dialog or **Settings > Reader > Reading schedule**. Turn it on to apply your chosen times.
-- **Completion rating:** configure **Recommendation Settings > Linked versions and ratings**. An eligible rating offer appears after you leave the reader.
+- **Completion rating:** configure **Recommendation Settings > Groups and ratings**. An eligible rating offer appears after you leave the reader.
 - **Jump to last read:** look in the manga toolbar when a valid reading position exists in the displayed chapter list.
 
 ## What changes and what stays familiar
@@ -204,7 +204,7 @@ A preset holds the cropping, page layout, scaling, zoom, background, tap zones a
 
 ## Completion and rating behavior
 
-Under **Recommendation Settings > Linked versions and ratings**, **Ask for a rating after finishing** controls the completion offer. **Ask about other versions** controls the later offer to rate other versions after saving a rating. Neither setting chooses a rating for you.
+Under **Recommendation Settings > Groups and ratings**, **Ask for a rating after finishing** controls the completion offer. **Ask about other sources** controls the later offer to rate other versions after saving a rating. Neither setting chooses a rating for you.
 
 <p align="center"><img src="../visual-guide/reader-completion-preference.png" width="260" alt="Completion rating offer after the final chapter"></p>
 <p align="center"><em>The rating offer after finishing the latest chapter.</em></p>
@@ -213,7 +213,7 @@ The offer is for an unrated manga after reaching the end of its latest available
 
 1. Leave the reader after that completion. The offer does not cover the final page while you are reading.
 2. Choose a rating, or **Not now**/Back to leave without changing one. Love, Like, Dislike, and Not interested are available.
-3. After saving, **Ask about other versions** can offer to find versions to rate, even without a confirmed group. Review and select those versions if you accept. Dismissing this later offer keeps your first rating and does not rate other versions.
+3. After saving, **Ask about other sources** can offer to find versions to rate, even without a confirmed group. Review and select those versions if you accept. Dismissing this later offer keeps your first rating and does not rate other versions.
 
 ## Jump to last read
 
@@ -235,14 +235,14 @@ Open **Settings > Reader > Alternate sources**. The section explains how reading
 <p align="center"><img src="../visual-guide/v0.8.24/reader-alternate-sources.png" width="260" alt="Settings, Reader, Alternate sources section"></p>
 <p align="center"><em>The Alternate sources section in Reader settings.</em></p>
 
-When either applies, **Continue from another source** appears at the end of the chapter, with a one-line note that you can come back from the top bar. The first time you use it, a short explanation, **Read from another source?**, says that you pick the source and the chapter and that **Return to primary source** in the top bar brings you back. Choose **Continue** to go on, or **Not now** to stay where you are.
+When either applies, **Continue from another source** appears at the end of the chapter, with a one-line note that you can come back from the top bar. The first time you use it, a short explanation, **Read from another source?**, says that you pick the source and the chapter and that **Back to original source** in the top bar brings you back. Choose **Continue** to go on, or **Not now** to stay where you are.
 
 ### Switch to another source
 
 1. Open the reader's alternate-source chooser and select an available manga. If the app asks whether it is the same manga, check the title and confirm only when it is correct. The chooser first shows the source you are currently reading from. Use **Search more sources** to look in more of your sources, or **Search another title** if the manga is listed under a different name. Pressing Back in that search returns you to the reader.
 2. In **Choose the matching chapter**, review the suggested chapter. The first chapter with the same number is selected when available. Otherwise, the closest available number is suggested; if two are equally close, the lower number wins. For example, if you are on chapter 5 and the other source has only 4 and 6, it suggests 4.
 3. Check the chapter name and translation-group label when supplied by the source. Several translations may have the same chapter number. You can select a different entry, then choose **Read this chapter**, or **Stay on this source** to cancel.
-4. If the selected chapter fails to open, tap **Retry** to try it again. While you read from the other source, **Return to primary source** in the top bar brings you back to the page you left. While that source pair is active, use **Switch source** in the reader to choose a chapter from the other source. After returning to the primary source, the same action lets you switch back to the alternate source; returning is not the end of the pair.
+4. If the selected chapter fails to open, tap **Retry** to try it again. While you read from the other source, **Back to original source** in the top bar brings you back to the page you left. While that source pair is active, use **Switch source** in the reader to choose a chapter from the other source. After returning to the primary source, the same action lets you switch back to the alternate source; returning is not the end of the pair.
 
 **In v0.8.25:** the chooser also has **Compare versions**. It opens [Best Version](versions.md) above the reader. Each other version offers **Read from this version**, which returns you to the reader to choose a chapter on that source. Nothing is migrated and your library is not changed. Back returns to the reader without picking.
 

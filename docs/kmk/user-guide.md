@@ -62,7 +62,7 @@ Opening a bundle never adds manga automatically. Invalid structure and unresolve
 ## Recommendation settings
 
 1. From For You, select the settings icon, or open **Settings > Recommendation Settings**.
-2. Choose an entry: **Your taste**, **For You feed**, **Focus modes**, **Find new sources**, **Try sources before installing**, **Speed and data**, **Linked versions and ratings**, or **Troubleshooting**. Each row shows its current value.
+2. Choose an entry: **Your taste**, **For You feed**, **Focus modes**, **Find new sources**, **Try sources before installing**, **Speed and data**, **Groups and ratings**, or **Troubleshooting**. Each row shows its current value.
 3. Change a setting with the switches, choices, and dialogs used elsewhere in Komikku.
 4. Return to For You and refresh when asked to reload recommendations.
 
@@ -112,7 +112,7 @@ Action History keeps a limited record in memory, not a permanent backup. Undo is
 1. Open a manga and select **Trackers**.
 2. In **Local tracking**, select the status, chapter, score, or date to change it. The chapter picker supports scrolling and direct entry, including zero and decimal chapter numbers.
 3. Open or refresh a manga to apply its saved local progress to its available chapters.
-4. To keep confirmed copies from other sources caught up, enable **Share progress across linked versions** in **Settings > Tracking**. Select the local tracker title to open **Confirmed versions** and turn **Keep reading progress in sync** off for a version you want to keep separate.
+4. To keep confirmed copies from other sources caught up, enable **Share progress across a group** in **Settings > Tracking**. Select the local tracker title to open **Confirmed versions** and turn **Keep reading progress in sync** off for a version you want to keep separate.
 
 For example, progress at chapter 15 can mark available chapters through the matching point read on another participating version. A confirmed chapter match takes priority; otherwise the app uses the highest available number at or below 15. This does not download pages, make later chapters unread, or send an outside tracker update. If you mark an earlier chapter unread but leave saved progress farther ahead, loading or refreshing can mark it read again. See [Local tracking](feature-guides/local-tracking.md) for matching limits and separate external-tracker settings.
 
@@ -213,7 +213,7 @@ The schedule is off by default. If you open the reader during a restricted time,
 
 ### Completion rating
 
-Enable **Ask for a rating after finishing** under **Recommendation Settings > Linked versions and ratings** for an offer when you leave after reaching the end of the latest chapter. Already-rated manga do not trigger it; reading that chapter again can still qualify if the manga remains unrated. Choose a rating or skip the prompt. **Ask about other versions** controls the later offer to rate other versions; dismissing that offer keeps the rating you already saved.
+Enable **Ask for a rating after finishing** under **Recommendation Settings > Groups and ratings** for an offer when you leave after reaching the end of the latest chapter. Already-rated manga do not trigger it; reading that chapter again can still qualify if the manga remains unrated. Choose a rating or skip the prompt. **Ask about other sources** controls the later offer to rate other versions; dismissing that offer keeps the rating you already saved.
 
 <p align="center"><img src="visual-guide/reader-linked-version-follow-up.png" width="260" alt="Reader follow-up for applying the preference to matching versions"></p>
 <p align="center"><em>Reader follow-up for applying the preference to matching versions.</em></p>
@@ -264,7 +264,7 @@ If an export is incomplete, fails, or is cancelled, the app can offer **Keep** o
 
 See [Searching downloaded pages with OCR](feature-guides/ocr.md) for indexing, cancellation, search, and cleanup.
 
-1. Open **OCR Search Downloads** from the app's search tools.
+1. Open **More > Search text in downloads**.
 2. Choose the current manga or all downloaded manga, then start indexing.
 3. Keep the app available while the background notification reports progress, or cancel the job from the provided action.
 4. Search the recognized text and select a result to return to its manga, chapter, and page context.
@@ -272,8 +272,8 @@ See [Searching downloaded pages with OCR](feature-guides/ocr.md) for indexing, c
 
 Recognition runs on the device. The extracted text stays on the device, is excluded from backup and sync, and can be removed without deleting downloaded pages. It works best with Latin-script text; stylized or non-Latin pages may produce incomplete results.
 
-<p align="center"><img src="visual-guide/ocr-search-downloads.png" width="260" alt="OCR Search Downloads with a real indexed summary and indexing controls"></p>
-<p align="center"><em>OCR Search Downloads with a real indexed summary and indexing controls.</em></p>
+<p align="center"><img src="visual-guide/ocr-search-downloads.png" width="260" alt="Search text in downloads with a summary of searchable pages and its controls"></p>
+<p align="center"><em>Search text in downloads (earlier name: OCR Search Downloads).</em></p>
 
 ## Backup and restore
 
@@ -283,7 +283,7 @@ Backups can include ratings, recommendation choices, linked and preferred versio
 
 Choose the data you need:
 
-- **Taste profile** and **Local tracking** are separate choices. Include both to save linked reading progress.
+- **Ratings, tags and manga groups** and **Local tracking** are separate choices. Include both to save linked reading progress.
 - **App settings** saves recommendation controls stored as preferences.
 - **Sensitive settings** can include tracker sign-in details. This option is off by default; protect any backup that includes it.
 

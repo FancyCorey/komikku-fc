@@ -11,11 +11,11 @@ object KmkRecsReleaseNotes {
      * the changes most people will notice, in plain words, and update it with each version.
      */
     val HIGHLIGHTS = listOf(
+        "Manga groups show each group's sources, rating and progress, and Tidy up finds matches and groups that share a name.",
         "Track locally offers the group a manga belongs to, and can track several manga at once.",
-        "Download one scanlator's chapters, and only one copy of each chapter when a series has several scanlators.",
-        "Merge matching groups together and follow progress by title.",
-        "A For You refresh loads fewer pages, and failed downloads say why.",
-        "Extension updates come from the right store, with the latest fixes from Komikku.",
+        "For You has a simpler toolbar, one card for sources that could not load, and adds exact-name matches to your groups.",
+        "Recommendation Settings, the reader and text search in downloads use plain words throughout.",
+        "Download one scanlator's chapters, only one copy of each chapter, and failed downloads say why.",
     )
 
     /** Projects the retained historical notes into the current public product name. */
@@ -35,38 +35,41 @@ object KmkRecsReleaseNotes {
     val MARKDOWN = """
         ## KMK-Recs v0.9.0
 
-        Track locally that finds your groups, downloads from one scanlator with one copy of each chapter, a review of groups that use the same name, a lighter For You refresh, clearer download errors, and the latest fixes from Komikku.
+        Manga groups and local tracking in plain words, a tidier For You, clearer Recommendation Settings, downloads from one scanlator, clearer download errors, and the latest fixes from Komikku.
 
         #### What's Changed
 
         ##### New
 
-        - **Manga groups in Library:** Open Manga groups to search your linked titles, including unrated manga. Tap a version's cover or title to open its manga page. Missing covers load as you scroll. A saved link can open through its installed source. Use the three dots to make it primary, move it or remove it. The group menu lets you merge groups or ungroup all versions.
-        - **Track locally finds your groups:** For a manga outside **Local** that is not in a group yet, **Track locally** offers the groups it could join. The group with its name is already chosen, several groups with the name are listed without a choice made, close names come after, and a group holding a title you marked Not the same manga cannot be chosen. Add to group joins it and brings the group's local tracking, with Undo. With no matching group, the manga is tracked on its own. If you choose statuses manually, dismissing the prompt leaves that manga unchanged. Track other versions can still add versions later.
-        - **Track locally for several manga:** Select manga in For You, the library or a rated list and choose Track locally in More. Tap Choose a group on a row, or review groups with the same name before choosing. Skip leaves that manga out. When only some editions are ready, the tracking button shows how many. Done takes you back.
-        - **Download from one scanlator:** When a manga has chapters from several scanlators, its download menu has From one scanlator. Pick a scanlator, Unread or All, and optionally Use only this scanlator for this manga, which sets the scanlator filter. The dialog says what the button will do, and opens again after Use only so you can switch or show every scanlator again.
+        - **Manga groups in Library:** A group holds the same manga on several sources. Each row shows how many sources it has, its rating, reading status and chapter. Open a group to see its cover, what its sources share and Open manga. Tap a source's cover or title to open its manga page. Missing covers load as you scroll. Use the three dots on a source to make it the Main source, move it or remove it. The group menu has Share rating and progress again, Merge with another group and Split up group. New group starts one from your library.
+        - **Tidy up:** When there is something to review, a card at the top of Manga groups counts library manga that may belong to a group and groups that share a name. **Find matching manga** never offers names whose numbers differ, shows covers, and lists same names and similar names separately.
+        - **Groups with the same name:** Compare the Main covers of groups that share a name. Tap **Merge all matching groups** once to start merging: it takes groups with exactly the same name and asks first with the count. Groups marked **Not the same manga** stay separate. Undo restores group membership for the whole selection. Groups that only share another name are merged one at a time. Use Retry if sharing stops.
+        - **Track locally finds your groups:** For a manga outside **Local** that is not in a group yet, **Track locally** offers the groups it could join. The group with its name is already chosen, several groups with the name are listed without a choice made, close names come after, and a group holding a title you marked Not the same manga cannot be chosen. Add to group joins it and brings the group's local tracking, with Undo. With no matching group, the manga is tracked on its own. If you choose statuses manually, dismissing the prompt leaves that manga unchanged.
+        - **Track locally for several manga:** Select manga in For You, the library or a rated list and choose Track locally in More. Tap Choose a group on a row, or review groups with the same name before choosing. Skip leaves that manga out. When only some sources are ready, the tracking button shows how many. Done takes you back.
+        - **Download from one scanlator:** When a manga has chapters from several scanlators, its download menu has From one scanlator. Pick a scanlator, Unread or All, and optionally use only that scanlator for this manga, which sets the scanlator filter. The dialog says what the button will do, and opens again afterwards so you can switch or show every scanlator again.
         - **One copy of each chapter:** Download next and Download unread, on the manga screen and in the library, take each chapter number once when a series has several scanlators: from the scanlator you read most recently, skipping numbers already read, downloaded or queued in any of them. Turn it off under Settings, Downloads, Download one copy of each chapter.
         - **Library exports:** Rotating the screen in the file picker keeps your selection. An empty library explains how to get started. If the list fails to load, tap to retry.
         - **Recommendation bundles:** If several extensions are offered for a missing source, review the choices before installing. If the extension is installed but the source is still unavailable, tap Refresh on that row to check again. Installing a missing source keeps your choices. After an import, you can retry the remaining titles. If a title was added but its categories could not be saved, the summary tells you.
-        - **Groups with the same name:** Manga groups shows each group’s primary cover. From Tracking, **Manga group** opens the edition's confirmed group directly. Use **Find matching manga** to group library editions. Compare primary covers in **Merge matching groups**. Tap **Merge all matching groups** once to start merging. Each title keeps its own group. Groups marked **Not the same manga** stay separate. Undo restores group membership for the whole selection. Use Retry if sharing stops.
 
         ##### Improve
 
-        - **Source evaluation:** Run all eligible sources continues through the queue in batches. Update results shows which saved results qualify for reassessment. Find new sources shows progress and lets you stop a run.
-        - **Join groups by exact title:** When you open a manga that matches one eligible group, it can join automatically. Use Undo or turn this off under Linked versions. If more than one group matches, you choose.
-        - **Group other versions:** Choose this action under Rate to group matching editions. Rating and progress follow your sharing settings. In Track other versions, you can also move one edition into another saved group.
-        - **Manga details:** Opening a dialog can reuse the sorted chapter list, and looking up queued downloads takes one pass over the queue.
-        - **Overlapping groups:** Confirming a group selection or Best Version transfer can combine existing groups that share a confirmed edition. Moving a single edition is still available in group management.
-        - **Batch tracking:** In a batch from For You, choose Track other versions on a standalone row, before or after tracking. Returning keeps the other rows as you left them.
+        - **Tracking sheet:** Local tracking shows labelled Status, Chapter, Score, Start date and Finish date under Your progress, saved on this device with no account. Manga group and Find it on other sources explain what they do. Sync with your trackers appears only when a tracker is connected.
         - **Track locally:** If a manga joins a group but tracking setup fails, use Retry setup in the Trackers dialog or on that manga’s row when tracking several manga. You can still undo the join from the Trackers dialog.
-        - **Restore backup:** Only sections containing data can be selected. A taste-only backup offers just Taste profile.
-        - **Ratings and recent reading:** Reading a manga you love gives its tags a stronger boost than reading one you like. Titles marked Dislike or Not interested and their confirmed versions stay out of For You and Top Picks, and add no recent interest.
-        - **For You:** Retry one failed source or all failed sources. Your cards stay available while the other sources finish. Leaving Arrange sources updates the feed when your source choices changed. Clear focus keeps your saved chapter minimum.
-        - **Alternate sources in the reader:** Retry the selected chapter if it fails to open. Return to primary source takes you back to the page you left.
+        - **Group the same manga automatically:** When a manga you open, or one For You finds on a newly added source, has exactly the same name as one of your groups, it joins that group. It is skipped when several groups share the name or you marked them Not the same manga. For You shows one summary with Undo. Turn it off under Recommendation Settings, Groups and ratings.
+        - **Main source comes back:** When a group's Main source stops working, another source takes its place. When the first one works again, it becomes the Main source again, unless you chose a different one in the meantime.
+        - **For You:** The toolbar has Focus and Your ratings; Refresh and Recommendation Settings are in the menu, and pulling down also refreshes. Sources that could not load are named on one card with Retry. Retry one failed source or all failed sources, and your cards stay while the others finish. The side panel is gone, rows show the language name, and the For You tab sits right after Sources. Leaving Arrange sources updates the feed when your source choices changed. Clear focus keeps your saved chapter minimum.
+        - **Recommendation Settings in plain words:** Your taste explains that rated manga are already hidden while Hide manga you already know is on, and that Prefer ranks a tag higher, Avoid ranks it lower and Block hides it. The options under Check automatically appear once it is on. Try sources before installing says what it does, shows a problem once, and its button reads Check sources. Short descriptions replace technical ones throughout.
+        - **Search text in downloads:** The former OCR Search Downloads uses plain words: Make downloads searchable, Pages to read, Read all pages again and Clear searchable text.
+        - **Find best version:** Each possible match has a tick, so you can see which ones will be compared.
+        - **Reading schedule:** Choose Block reading at these times or Only allow reading at these times, then add the times.
+        - **Other sources in the reader:** Retry the selected chapter if it fails to open. Back to original source takes you back to the page you left. Messages say the chapters may not line up instead of using technical terms.
+        - **Backups:** Restore offers only sections that contain data. Ratings, tags and manga groups is its own section, also in Choose what to sync.
+        - **Source checks:** Run all eligible sources continues through the queue in batches. Update results shows which saved results can be checked again, and is greyed out when there is nothing to update. Find new sources shows progress and lets you stop a check.
+        - **Ratings and recent reading:** Reading a manga you love gives its tags a stronger boost than reading one you like. Titles marked Dislike or Not interested and the rest of their group stay out of For You and Top Picks, and add no recent interest.
         - **Reader presets:** Saving with an existing name now asks before replacing settings used by other series.
         - **Downloads:** The queue tells you how many chapters it added and explains when none qualify. Its headings follow Hide technical names in screenshots.
-        - **Linked versions:** Manage group opens the group you were viewing, with its members expanded.
-        - **Taste profile sync.** Turn it on separately on each device. Turning it off keeps existing server copies. Use a file backup to transfer local tracking.
+        - **Manga details:** Opening a dialog can reuse the sorted chapter list, and looking up queued downloads takes one pass over the queue.
+        - **Ratings, tags and manga groups sync:** Turn it on separately on each device. Turning it off keeps existing server copies. Use a file backup to transfer local tracking.
         - **Google Drive:** Data and storage explains when this build cannot sign in or Android cannot open a browser.
         - **MangaBaka:** Cancelling browser sign-in keeps your existing account connected.
         - **Calendar:** Changing language updates the first day of the week in the open calendar. The calendar also remembers the month and list you were viewing when Android recreates the screen.
@@ -82,15 +85,15 @@ object KmkRecsReleaseNotes {
         - **Local tracking numbers:** Paste a score or chapter number using a period or your decimal separator. Invalid entries stay visible so you can correct them before saving.
         - **Local tracking dates:** The tracker sheet and Details show the same dates. You can set the start and finish to the same day.
         - **AniList:** Removing an older tracking link from your AniList now uses the list entry found for that manga. If a tracker cannot confirm removal, the app tells you to check your list there.
-        - **Reading schedule:** Undo in Action History restores whether the schedule was enabled, its mode, and its time windows together.
+        - **Reading schedule:** Undo in Action History restores whether the schedule was enabled, its mode, and its times together.
         - **Sources with the same download folder:** New downloads stay separate by source. Older shared folders stay in place, so a chapter can be missing from Downloaded if the app can't tell which source its file belongs to.
-        - **OCR Search Downloads:** Indexing reports unreadable chapters separately from failed pages. Search results check that the saved page is still available on your device before opening it. Use a result’s More actions button to clear saved text for its chapter or manga.
+        - **Search text in downloads:** Reading pages reports unreadable chapters separately from failed pages. Search results check that the saved page is still available on your device before opening it. Use a result’s More actions button to clear saved text for its chapter or manga.
         - **Local archives.** Fixed a buffering error that could mix up part of a page image. Editing Local manga details keeps the other ComicInfo fields and preserves encryption on the metadata archive.
         - **Crash logs.** Sharing from Advanced settings or the crash screen asks before collecting diagnostic information.
         - **Selected extension export.** The app reports how many extensions were saved and tells you if any were skipped. It warns if an export file may be incomplete.
         - **Rated lists:** Empty and error messages have room beside the settings shortcut.
         - **Update message:** The dialog names the version you installed and links to What's new.
-        - **Saved groups:** If Track other versions finds your selection spans saved groups, deselect versions or choose Merge into group in Manage linked manga versions. Rated lists keep separate same-name groups apart. Restoring an older membership keeps a newer group choice for that version.
+        - **Groups:** If your selection spans saved groups, deselect sources or open Manga groups and choose Merge with another group. Rated lists keep separate same-name groups apart. Restoring an older membership keeps a newer group choice for that source. Two copies with the same name on one source are numbered, for example Source 2.
         - **Local tracking backups:** Each tracker’s sources and chapter progress are saved together, even if you change a group during backup.
         - **Best Version:** Copy and Migrate show what can change for a manga already in your library. Empty notes on the original manga leave the destination’s notes in place.
         - **Suggestions on a manga page:** Fixed missing related titles for sources that have an enhanced version in Komikku.

@@ -154,8 +154,8 @@ class RecommendationDiagnosticsSettingsScreen(
         val itemKeysInOrder = remember(section) {
             listOf(
                 "display_performance_header",
-                "result_budget",
                 "refresh_hint",
+                "result_budget",
                 "versions_quality_header",
                 "same_manga_results_per_source",
                 "same_manga_preselect",
@@ -226,6 +226,19 @@ class RecommendationDiagnosticsSettingsScreen(
                             SectionHeader(stringResource(KMR.strings.rec_settings_display_performance_header))
                         }
                     }
+                    if (section.includes("refresh_hint")) {
+                        item(key = "refresh_hint") {
+                            Text(
+                                text = stringResource(KMR.strings.rec_settings_refresh_hint_short),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(
+                                    horizontal = MaterialTheme.padding.medium,
+                                    vertical = MaterialTheme.padding.extraSmall,
+                                ),
+                            )
+                        }
+                    }
                     if (section.includes("result_budget")) {
                         item(key = "result_budget") {
                             BoundedIntPreferenceRow(
@@ -238,19 +251,6 @@ class RecommendationDiagnosticsSettingsScreen(
                                 max = ForYouResultBudgetPolicy.MAX,
                                 valueLabel = { it.toString() },
                                 onValueChange = screenModel::setResultBudget,
-                            )
-                        }
-                    }
-                    if (section.includes("refresh_hint")) {
-                        item(key = "refresh_hint") {
-                            Text(
-                                text = stringResource(KMR.strings.rec_settings_refresh_hint_short),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(
-                                    horizontal = MaterialTheme.padding.medium,
-                                    vertical = MaterialTheme.padding.extraSmall,
-                                ),
                             )
                         }
                     }

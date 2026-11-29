@@ -55,7 +55,7 @@ class ReaderScheduleDialogEnableSwitchTest {
         setDialog(initialEnabled = false, events = events)
 
         composeTestRule.onNodeWithText("Enable reading schedule").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Off: your times are saved", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Off: your times are kept", substring = true).assertIsDisplayed()
 
         composeTestRule.onNodeWithText("Enable reading schedule").performClick()
         composeTestRule.onNodeWithText("Save").performClick()

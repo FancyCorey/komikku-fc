@@ -53,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -281,6 +282,14 @@ class SourceEvaluationScreen(
             }
         }
         exh.recs.settings.ScrollToAnchorEffect(lazyListState, itemKeysInOrder, anchor)
+        // A notice that loads after the list (screen error, leftover extension, extension list) is added above the
+        // first row; keep a list that is still at the top showing it instead of leaving it scrolled out of view.
+        val topNoticeShown = state.screenError != null || state.leftoverPkgName != null || state.repoUnavailableWarning
+        LaunchedEffect(topNoticeShown) {
+            if (topNoticeShown && anchor == null && lazyListState.firstVisibleItemIndex <= 1) {
+                lazyListState.scrollToItem(0)
+            }
+        }
         // KMK <--
 
         // KMK: settings screens do not host the collection quick-access panel.
@@ -524,8 +533,8 @@ class SourceEvaluationScreen(
                             val ready = state.installerPolicy?.canStart == true
                             val reason = when {
                                 !ready -> KMR.strings.source_evaluation_start_reason_installer
-                                state.candidates.isEmpty() && state.repoUnavailableWarning ->
-                                    KMR.strings.source_evaluation_start_reason_no_repo
+                                // The extension-list card at the top already says why; do not repeat it here.
+                                state.candidates.isEmpty() && state.repoUnavailableWarning -> null
                                 state.candidates.isEmpty() && state.evaluations.isEmpty() ->
                                     KMR.strings.source_evaluation_start_reason_nothing_matches
                                 state.candidates.isEmpty() -> KMR.strings.source_evaluation_start_reason_no_candidates
@@ -3250,14 +3259,18 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateItems(
             modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
         ) {
-            OutlinedButton(onClick = onShowUpdateResults, modifier = Modifier.fillMaxWidth()) {
+            val nothingToUpdate = !state.isLoadingCandidates && state.savedResultsCandidates.isEmpty() &&
+                state.updatedEvaluatedExtensionCount == 0 && state.staleCandidates.isEmpty()
+            OutlinedButton(
+                onClick = onShowUpdateResults,
+                enabled = !nothingToUpdate,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(stringResource(KMR.strings.source_evaluation_update_results_button))
             }
-            if (!state.isLoadingCandidates && state.savedResultsCandidates.isEmpty() &&
-                state.updatedEvaluatedExtensionCount == 0 && state.staleCandidates.isEmpty()
-            ) {
+            if (nothingToUpdate) {
                 Text(
-                    stringResource(KMR.strings.source_evaluation_no_saved_results),
+                    stringResource(KMR.strings.source_evaluation_nothing_to_update),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

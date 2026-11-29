@@ -131,8 +131,8 @@ class AlternateSourceReaderDialogComposeTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Choose an alternate source").assertIsDisplayed()
-        composeTestRule.onNodeWithText("The alternate-source action could not be completed.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Choose another source").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Couldn’t do that. Try again.").assertIsDisplayed()
         composeTestRule.onNodeWithText("Retry").assertIsDisplayed().assertIsEnabled().performClick()
         composeTestRule.onNodeWithText("OK").assertIsNotEnabled()
         assertEquals(1, retryCalls)
@@ -247,7 +247,7 @@ class AlternateSourceReaderDialogComposeTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Some sources could not be checked. Available results are shown.")
+        composeTestRule.onNodeWithText("Some sources couldn’t be checked. Showing the ones that could.")
             .assertIsDisplayed()
         composeTestRule.onNodeWithText("Retry").assertIsDisplayed().assertIsEnabled().performClick()
         assertEquals(1, retryCalls)
@@ -272,7 +272,7 @@ class AlternateSourceReaderDialogComposeTest {
         assertEquals(listOf(secondToken), selections)
 
         composeTestRule.onNodeWithText("Cancel").performClick()
-        composeTestRule.onNodeWithText("Choose an alternate source").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Choose another source").assertDoesNotExist()
         composeTestRule.onNodeWithText("Manga Alpha").assertDoesNotExist()
         composeTestRule.onNodeWithText("Manga Beta").assertDoesNotExist()
         assertEquals(1, dismissCalls)

@@ -1,12 +1,12 @@
 # Search text in downloaded pages
 
-**OCR Search Downloads** reads text from downloaded pages belonging to manga in your library and saves it for searching on your device. Use it to find a phrase inside a page, not just a manga title. OCR means recognizing text in an image; it can misread words or miss them entirely.
+**Search text in downloads** reads text from downloaded pages belonging to manga in your library and saves it for searching on your device. Use it to find a phrase inside a page, not just a manga title. OCR means recognizing text in an image; it can misread words or miss them entirely.
 
 ## Where you find it
 
-Open **More > OCR Search Downloads**. The search field stays above the scrolling results. If you have yet to process any pages, **Make downloads searchable** stays available while you type. Open **Manage OCR index** from the screen's menu to change the page limit, scan again, or clear saved text.
+Open **More > Search text in downloads**. The search field stays above the scrolling results. If you have yet to process any pages, **Make downloads searchable** stays available while you type. Open **Manage OCR index** from the screen's menu to change the page limit, scan again, or clear saved text.
 
-## What OCR Search Downloads is for
+## What Search text in downloads is for
 
 First process your downloads, then enter the words you want to find. Processing can take time, storage, and battery. The current text reader uses Latin-script recognition, so do not expect reliable results for every language, unusual lettering, or low-quality image.
 
@@ -35,7 +35,7 @@ Result cards can show recognized page text, manga and chapter titles, source nam
 
 ## Entry and indexing
 
-1. Open **More > OCR Search Downloads**.
+1. Open **More > Search text in downloads**.
 2. For a first scan, set a page limit and choose **Make downloads searchable**. For a short run, choose 50.
 3. To scan again, open **Manage OCR index**, set the limit, and choose **Index all downloaded manga** or **Force re-index all**.
 4. Read the warning and confirm. Watch the progress on screen or in the notification. **Cancel indexing** is available while the scan runs, and already saved text remains searchable.

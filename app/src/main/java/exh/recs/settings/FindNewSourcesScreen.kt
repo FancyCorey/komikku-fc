@@ -26,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import cafe.adriel.voyager.core.model.rememberNavigatorScreenModel
@@ -108,19 +107,16 @@ class FindNewSourcesScreen(
         }
         var showUpdateResults by rememberSaveable { mutableStateOf(false) }
         val lazyListState = rememberLazyListState()
-        val itemKeysInOrder = remember(evalState) {
-            listOf(
-                "check_my_sources",
-                "suggested_sources",
-                "auto_recheck_header",
-                "auto_recheck_enabled",
-                "auto_recheck_interval",
-                "auto_recheck_unmetered",
-                "auto_recheck_apply",
-                "auto_recheck_battery",
-            ) + sourceEvaluationUpdateKeys(evalState) + sourceEvaluationInstallerKeys(evalState)
+        // The options below Check automatically only appear while it is on, so a search result for one of
+        // them lands on the switch that reveals it.
+        val dependentKeys = AUTO_RECHECK_DEPENDENT_KEYS
+        val itemKeysInOrder = remember(evalState, autoEnabled) {
+            listOf("check_my_sources", "suggested_sources", "auto_recheck_header", "auto_recheck_enabled") +
+                (if (autoEnabled) dependentKeys else emptyList()) +
+                sourceEvaluationUpdateKeys(evalState) + sourceEvaluationInstallerKeys(evalState)
         }
-        ScrollToAnchorEffect(lazyListState, itemKeysInOrder, anchor)
+        val resolvedAnchor = if (!autoEnabled && anchor in dependentKeys) "auto_recheck_enabled" else anchor
+        ScrollToAnchorEffect(lazyListState, itemKeysInOrder, resolvedAnchor)
         SourceEvaluationDialogs(evalState, evalModel, showScreenError = true)
         if (showUpdateResults) {
             SourceEvaluationUpdateResultsDialog(evalState, evalModel, onDismiss = { showUpdateResults = false })
@@ -185,74 +181,52 @@ class FindNewSourcesScreen(
                         },
                     )
                 }
-                item(key = "auto_recheck_interval") {
-                    val every = pluralStringResource(KMR.plurals.rec_auto_recheck_every_days, count = intervalDays, intervalDays)
-                    val nextDue = SourceAutoRecheckPolicy.nextDueMillis(lastRun, intervalDays)
-                    DimmedWhenOff(enabled = autoEnabled) {
+                if (autoEnabled) {
+                    item(key = "auto_recheck_interval") {
+                        val every = pluralStringResource(KMR.plurals.rec_auto_recheck_every_days, count = intervalDays, intervalDays)
+                        val nextDue = SourceAutoRecheckPolicy.nextDueMillis(lastRun, intervalDays)
                         TextPreferenceWidget(
                             title = stringResource(KMR.strings.rec_auto_recheck_interval),
-                            subtitle = when {
-                                !autoEnabled -> stringResource(KMR.strings.rec_auto_recheck_needs_switch)
-                                nextDue == null -> stringResource(KMR.strings.rec_auto_recheck_interval_first, every)
-                                else -> stringResource(
+                            subtitle = if (nextDue == null) {
+                                stringResource(KMR.strings.rec_auto_recheck_interval_first, every)
+                            } else {
+                                stringResource(
                                     KMR.strings.rec_auto_recheck_interval_next,
                                     every,
                                     DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(nextDue)),
                                 )
                             },
-                            onPreferenceClick = if (autoEnabled) ({ showIntervalDialog = true }) else null,
+                            onPreferenceClick = { showIntervalDialog = true },
                         )
                     }
-                }
-                item(key = "auto_recheck_unmetered") {
-                    DimmedWhenOff(enabled = autoEnabled) {
+                    item(key = "auto_recheck_unmetered") {
                         SwitchPreferenceWidget(
                             title = stringResource(KMR.strings.rec_auto_recheck_unmetered),
-                            subtitle = if (autoEnabled) {
-                                stringResource(KMR.strings.rec_auto_recheck_unmetered_summary)
-                            } else {
-                                stringResource(KMR.strings.rec_auto_recheck_needs_switch)
-                            },
+                            subtitle = stringResource(KMR.strings.rec_auto_recheck_unmetered_summary),
                             checked = unmeteredOnly,
                             onCheckedChanged = {
-                                if (autoEnabled) {
-                                    journalled(preferences, "autoRecheckUnmeteredOnly", unmeteredPref, it) {
-                                        SourceAutoRecheckScheduler.sync(appContext, preferences)
-                                    }
+                                journalled(preferences, "autoRecheckUnmeteredOnly", unmeteredPref, it) {
+                                    SourceAutoRecheckScheduler.sync(appContext, preferences)
                                 }
                             },
                         )
                     }
-                }
-                item(key = "auto_recheck_apply") {
-                    DimmedWhenOff(enabled = autoEnabled) {
+                    item(key = "auto_recheck_apply") {
                         SwitchPreferenceWidget(
                             title = stringResource(KMR.strings.rec_auto_recheck_apply),
-                            subtitle = if (autoEnabled) {
-                                stringResource(KMR.strings.rec_auto_recheck_apply_summary)
-                            } else {
-                                stringResource(KMR.strings.rec_auto_recheck_needs_switch)
-                            },
+                            subtitle = stringResource(KMR.strings.rec_auto_recheck_apply_summary),
                             checked = applyToForYou,
-                            onCheckedChanged = { if (autoEnabled) journalled(preferences, "autoRecheckApplyToForYou", applyPref, it) },
+                            onCheckedChanged = { journalled(preferences, "autoRecheckApplyToForYou", applyPref, it) },
                         )
                     }
-                }
-                item(key = "auto_recheck_battery") {
-                    DimmedWhenOff(enabled = autoEnabled) {
+                    item(key = "auto_recheck_battery") {
                         SwitchPreferenceWidget(
                             title = stringResource(KMR.strings.rec_auto_recheck_battery),
-                            subtitle = if (autoEnabled) {
-                                stringResource(KMR.strings.rec_auto_recheck_battery_summary)
-                            } else {
-                                stringResource(KMR.strings.rec_auto_recheck_needs_switch)
-                            },
+                            subtitle = stringResource(KMR.strings.rec_auto_recheck_battery_summary),
                             checked = batteryGuard,
                             onCheckedChanged = {
-                                if (autoEnabled) {
-                                    journalled(preferences, "autoRecheckBatteryGuard", batteryPref, it) {
-                                        SourceAutoRecheckScheduler.sync(appContext, preferences)
-                                    }
+                                journalled(preferences, "autoRecheckBatteryGuard", batteryPref, it) {
+                                    SourceAutoRecheckScheduler.sync(appContext, preferences)
                                 }
                             },
                         )
@@ -307,11 +281,13 @@ internal fun <T> journalled(
     }
 }
 
-/** Dims a row that cannot be used yet. Its summary carries the reason, so the dimming is never the only signal. */
-@Composable
-private fun DimmedWhenOff(enabled: Boolean, content: @Composable () -> Unit) {
-    Column(modifier = Modifier.alpha(if (enabled) 1f else 0.6f)) { content() }
-}
+/** Options that only apply while Check automatically is on; hidden otherwise. */
+private val AUTO_RECHECK_DEPENDENT_KEYS = listOf(
+    "auto_recheck_interval",
+    "auto_recheck_unmetered",
+    "auto_recheck_apply",
+    "auto_recheck_battery",
+)
 
 @Composable
 private fun AutoRecheckIntervalDialog(

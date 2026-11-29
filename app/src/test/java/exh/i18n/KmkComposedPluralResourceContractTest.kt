@@ -159,10 +159,6 @@ class KmkComposedPluralResourceContractTest {
                 listOf(Argument.Literal("2026-08-14"), Argument.Fragment(0), Argument.Fragment(1)),
             ),
             CompositionSpec(
-                "rec_settings_summary_tags",
-                listOf("rec_settings_preferred_tag_fragment", "rec_settings_blocked_tag_fragment"),
-            ),
-            CompositionSpec(
                 "rec_source_metadata_tag_diagnostics_row_summary",
                 listOf(
                     "rec_source_diagnostics_sample_fragment",

@@ -27,7 +27,7 @@ A linked version is the same manga from another source that you have confirmed b
 
 When you open or refresh a manga, the app applies its saved local progress to the chapters available for that version. This also works when checking connected external trackers is turned off.
 
-With **Share progress across linked versions** enabled, participating confirmed versions can also catch up with progress recorded on another version. For example, if you read through chapter 15 on one source, opening or refreshing a linked version can mark its chapters through the matching point as read. This does not send an update to an outside tracker account.
+With **Share progress across a group** enabled, participating confirmed versions can also catch up with progress recorded on another version. For example, if you read through chapter 15 on one source, opening or refreshing a linked version can mark its chapters through the matching point as read. This does not send an update to an outside tracker account.
 
 The app first looks for an available chapter match you confirmed. If there is no match, or its chapter is missing from this source, it uses the highest available chapter number at or below your saved progress.
 
@@ -54,49 +54,47 @@ When local tracking starts, it begins at the chapter you read most recently on a
 
 <img src="../diagrams/local-tracking/linked-record.svg" width="281" alt="Confirm A with B and B with C; all three versions share one local-tracking record.">
 
-### When you add another version
+### When you add another source
 
-**In v0.8.25:** choosing **Track other versions** on a manga screen, adding a title to a group, creating a group, or merging titles into a group can share the group’s saved data without opening each version. The app links existing tracker entries locally. A separate sync can still contact the tracker, and loading missing chapters requires the manga source:
+Choosing **Find it on other sources** in a manga's **Trackers**, adding a manga to a group, creating a group, or merging groups can share the group’s saved data without opening each source. The app links existing tracker entries locally. A separate sync can still contact the tracker, and loading missing chapters requires the manga source:
 
-- Grouping confirms the versions as the same manga. If local tracking sharing is enabled and a version is already tracked, the confirmed versions can join that local record.
-- With **Rate linked versions together** on, a newly joined version without a rating can receive the group’s rating. A rating you already set is kept.
-- An existing tracker entry can be shared with versions that do not have an entry on that service, when **Track linked versions together** is on.
-- Saved progress is applied where the app can match it to available chapters. For newly linked versions with no chapter list, the app tries to fetch chapters in the background and then applies progress. A source error or a missing match can leave progress unset on that version.
+- Grouping confirms the sources as the same manga. If local tracking sharing is enabled and a source is already tracked, the confirmed sources can join that local record.
+- With **Rate a group together** on, a newly joined source without a rating can receive the group’s rating. A rating you already set is kept.
+- An existing tracker entry can be shared with sources that do not have an entry on that service, when **Track a group together** is on.
+- Saved progress is applied where the app can match it to available chapters. For newly linked sources with no chapter list, the app tries to fetch chapters in the background and then applies progress. A source error or a missing match can leave progress unset on that source.
 
-<img src="../diagrams/local-tracking/add-version.svg" width="300" alt="After confirmation, sharing follows your settings. Existing records can be shared, and versions need a chapter match to show saved progress.">
+<img src="../diagrams/local-tracking/add-version.svg" width="300" alt="After confirmation, sharing follows your settings. Existing records can be shared, and sources need a chapter match to show saved progress.">
 
-Opening a manga, using **Track other versions** and refreshing a tracker apply saved progress to that manga’s linked record. Library updates and restores can reconcile records across the library.
+Opening a manga, using **Find it on other sources** and refreshing a tracker apply saved progress to that manga’s linked record. Library updates and restores can reconcile records across the library.
 
-Copying a chapter from another version never changes a status you chose. **On hold** and **Dropped** stay set; only you change them, or reading on this device.
+Copying a chapter from another source never changes a status you chose. **On hold** and **Dropped** stay set; only you change them, or reading on this device.
 
-After a library update, the app also refreshes the tracker of each linked group once when **Sync reading progress from connected trackers** is on, so progress made on any version reaches the others without opening them.
+After a library update, the app also refreshes the tracker of each group once when **Sync reading progress from connected trackers** is on, so progress made on any source reaches the others without opening them.
 
-**In v0.8.25:** when the manga you are on is not in a group yet, **Track other versions** first shows **Already in your groups**: the groups you have with this title or one of its other names, the way **Find matching manga** matches them. **Add here** adds the manga to that group at once, with the group's rating and progress, and ungrouped versions you pick below can join it. A title you marked **Not the same manga** as one in that group is not added, and the screen says so.
+When the manga you are on is not in a group yet, **Find it on other sources** first shows **Already in your groups**: the groups you have with this title or one of its other names, the way **Find matching manga** matches them. **Add here** adds the manga to that group at once, with the group's rating and progress, and ungrouped sources you pick below can join it. A title you marked **Not the same manga** as one in that group is not added, and the screen says so.
 
-**Join groups by exact title** is on by default in **Recommendation settings > Linked versions**. When you open a manga, it can join one saved group with the same title, ignoring case and extra spaces. A group with a chosen primary uses that title. Other groups use their saved editions’ titles. If two groups match, you choose manually. Use **Undo grouping** to remove the membership. A rating or reading progress already shared can remain. A version you kept separate stays separate.
+**Group the same manga automatically** is on by default in **Recommendation Settings > Groups and ratings**. When you open a manga, or For You finds one on a newly added source, it joins the one saved group with exactly the same name, ignoring case and extra spaces. A group with a chosen Main source uses that title. If two or more groups share the name, or you marked them **Not the same manga**, nothing happens and you choose yourself. Use **Undo grouping** to remove the membership. A rating or reading progress already shared can remain. For You shows one summary with **Undo** for everything it grouped.
 
-If you already track a manga on its own, open **Track other versions > Manage linked manga versions**. Choose a saved group and add the manga. If it already belongs to another group, **Move** transfers only the version you choose. You can do this with no search sources enabled.
+If you already track a manga on its own, open **Library → Manga groups**, open a group and choose **Add title**. If the manga already belongs to another group, **Move** transfers only the source you choose. You can do this with no search sources enabled.
 
-Under **Group other versions**, confirming selected editions can combine their existing groups. The origin group keeps its primary when it has one. A saved rejection, a Keep apart choice or editions without a confirmed connection can block the merge. **Move** in group management still transfers a single edition.
-
-**In v0.9.0**, if you select versions from different saved groups, **Track other versions** keeps the selection open. Deselect versions from the other group to continue, or open **Manage linked manga versions** and choose **Merge into group** to combine the groups explicitly.
+If you select sources from different saved groups, **Find it on other sources** keeps the selection open. Deselect sources from the other group to continue, or open **Manga groups** and choose **Merge with another group** to combine the groups explicitly.
 
 ### Track locally with your groups
 
 **In v0.9.0:** choosing **Track locally** on a manga that is not in a group yet first offers the groups it could join.
 
 - The group with the manga's name, or one of its other names, is already chosen. **Add to group** joins it and gives the manga the group's local tracking, with **Undo**.
-- If every edition in two saved groups is linked by confirmed matches, the picker shows one choice. Tracking into that choice combines the groups. Opening the picker alone keeps them as they are.
+- If every source in two saved groups is linked by confirmed matches, the picker shows one choice. Tracking into that choice combines the groups. Opening the picker alone keeps them as they are.
 - When several groups still share the name, you choose which one to join. The group on your rated lists comes first, and each says whether it is **in your rated lists** or **not in your rated lists**.
 - Groups with a close name come after and are never chosen for you. Search finds any group by any of its names.
 - A group holding a title you marked **Not the same manga** as this one cannot be chosen.
-- **On its own** tracks only this manga. **Track locally** uses this option when no group matches. If automatic tracking status is off, pick a status to start. Cancelling leaves this manga unchanged. Use **Track other versions** to add versions later.
+- **On its own** tracks only this manga. **Track locally** uses this option when no group matches. If automatic tracking status is off, pick a status to start. Cancelling leaves this manga unchanged. Use **Find it on other sources** to add sources later.
 
 To track several manga, select them in For You, the library or a rated list, then choose **More > Track locally**.
 
 - Tap **Choose a group** to pick a saved group. If several groups share a name, **Review groups with this name** shows their members before you decide whether to merge.
-- If a manga says **On its own**, tap **Track other versions** to find a match. You can do this before or after tracking it. Your other choices stay in place when you return.
-- Choose **Skip** from a row’s menu to leave that manga out. Tap the tracking button to save the ready editions. When only some are ready, the button shows how many.
+- If a manga says **On its own**, tap **Find it on other sources** to find a match. You can do this before or after tracking it. Your other choices stay in place when you return.
+- Choose **Skip** from a row’s menu to leave that manga out. Tap the tracking button to save the ready sources. When only some are ready, the button shows how many.
 
 Each row shows what happened. If you cancel a status prompt, earlier changes stay saved and the remaining manga wait. Tap **Done** to go back.
 
@@ -104,53 +102,53 @@ If tracking setup stops after a manga joins a group, the membership is already s
 
 ### Manage groups you already have
 
-From a manga's **Tracking** panel, tap **Manga group** to open its confirmed group. For an ungrouped edition, you can choose an existing group or create one.
+A group holds the same manga on several sources. From a manga's **Trackers**, tap **Manga group** to open its group. For a manga that is not in a group, you can choose an existing group or create one.
 
-Open **Library → Manga groups** and search for a title. Each group shows the cover of its primary version when available. If artwork is hidden or missing, use the title and version count to identify it. On a rated list, **More actions → Manage linked manga versions** also opens the catalogue. Select a group to see its versions. On wide screens the catalogue stays beside the selected group.
+Open **Library → Manga groups** and search for a title. Each row shows the group's cover, how many sources it has, its rating, reading status and chapter. If artwork is hidden or missing, use the title and source count to identify it. **New group** starts a group from your library. Select a group to open it. On wide screens the list stays beside the selected group.
 
-- Tap a version's cover or title to open its manga page. Go back to compare another version. Use the three dots beside a version to make it primary, move it, or remove it. If only the link is saved, tapping the row opens that edition through its installed source. Missing covers load as you scroll. If a source is uninstalled, the group can use another installed source as primary. Its original version stays in the group. The primary version supplies the group’s display title and cover.
-- **Add version** sits above the version list. The group menu offers **Share rating and progress**, **Merge into group** and **Ungroup all**. Sharing uses your existing settings.
-- **Move** changes one version. **Merge into group** combines the groups. Check which group stays before confirming. Use the named **Undo** action to reverse your last group edit while it is available.
-- If you marked two titles **Not the same manga**, grouping never overrules it. Adding, moving or merging them asks first: **Confirm same manga** if they are the same after all, **Keep apart** if not, and nothing is linked until you choose. **Share rating and progress** stops for that group until you resolve the mismatch; it does not share with only part of the group.
-- If the sharing action reports a failure, use **Retry**. If progress still has not caught up after a background fetch, open the version to check whether its chapter list is available.
-- **Remove**, **Move**, **Ungroup all** and **Undo** take back the "same manga" confirmation that grouping made. A confirmation you made yourself, or a decision you changed since, is kept.
-- When removing a version splits its local tracker from the group, both trackers keep their saved progress and can advance independently. The removed version keeps its rating, dates and lists, and chapters already marked read stay read. Moving a version first separates it from the old group, then joins it to the new one. **Undo** brings the groups back together using their current progress, including reading done since removal. Versions that still point to the same external tracker entry continue to share progress on that service.
+- The group page shows its cover and title, what its sources share (rating and progress), and **Open manga**. Each source row shows the title and source, and **Main** marks the Main source. When two copies on one source share a name, the second reads **Source 2**.
+- Tap a source's cover or title to open its manga page. Go back to compare another source. Use the three dots beside a source to choose **Use as main**, **Move** or **Remove**. If only the link is saved, tapping the row opens that manga through its installed source. Missing covers load as you scroll. The Main source supplies the group’s title and cover.
+- If the Main source is uninstalled or stops working, another installed source takes its place, and the original stays in the group. When the original works again, it becomes Main again, unless you chose a different Main source in the meantime.
+- **Add title** adds a manga to the group. The group menu offers **Share rating and progress again**, **Merge with another group** and **Split up group**. Sharing uses your existing settings.
+- **Move** changes one source. **Merge with another group** combines the groups. Check which group stays before confirming. Use the named **Undo** action to reverse your last group edit while it is available.
+- If you marked two titles **Not the same manga**, grouping never overrules it. Adding, moving or merging them asks first: **Confirm same manga** if they are the same after all, **Keep apart** if not, and nothing is linked until you choose. **Share rating and progress again** stops for that group until you resolve the mismatch; it does not share with only part of the group.
+- If the sharing action reports a failure, use **Retry**. If progress still has not caught up after a background fetch, open the source to check whether its chapter list is available.
+- **Remove**, **Move**, **Split up group** and **Undo** take back the "same manga" confirmation that grouping made. A confirmation you made yourself, or a decision you changed since, is kept.
+- When removing a source splits its local tracker from the group, both trackers keep their saved progress and can advance independently. The removed source keeps its rating, dates and lists, and chapters already marked read stay read. Moving a source first separates it from the old group, then joins it to the new one. **Undo** brings the groups back together using their current progress, including reading done since removal. Sources that still point to the same external tracker entry continue to share progress on that service.
 
-If an action fails, check which titles are still in the group before retrying. If the group looks right but progress has not caught up, choose **Share rating and progress**.
+If an action fails, check which titles are still in the group before retrying. If the group looks right but progress has not caught up, choose **Share rating and progress again**.
 
-<p align="center"><img src="../visual-guide/v0.8.25/manage-linked-versions.png" width="260" alt="Manage linked manga versions with Group library automatically and Create group at the top, and an open group card with its menu showing Add title, Share rating and progress, Merge into group and Ungroup all"></p>
-<p align="center"><em>The v0.8.25 layout showed actions on each group card. In v0.9.0, select a group to open its actions.</em></p>
+### Tidy up
 
-- **Find matching manga** suggests groups for editions in your library. Exact matches start checked. Tap **Change** to pick a different group, or uncheck a title to leave it alone. Tap **Group selected** to apply your choices. If there are no matches, your existing groups stay as they are.
+When there is something to review, a **Tidy up** card at the top of **Manga groups** shows how many library manga may belong to a group and how many groups share a name. Tap **Review** to start. The card is hidden when there is nothing to review.
 
-<p align="center"><img src="../visual-guide/v0.8.25/group-library-automatically.png" width="260" alt="Group your library listing two same-named titles as a new group, pre-checked, and other titles marked Maybe with a Change action, above a Group selected button"></p>
-<p align="center"><em>Group your library: exact matches are checked, close ones are left for you.</em></p>
+- **Find matching manga** suggests groups for manga in your library. Names whose numbers differ, such as volume 1 and volume 11, are never offered. Covers help you compare. **Same name as a group** lists exact matches, which start checked; **Similar names** lists close ones for you to check. Tap **Change** to pick a different group, or uncheck a title to leave it alone. Tap **Add to groups** to apply your choices. If there are no matches, your existing groups stay as they are.
 
 ### Review groups with the same name
 
-In **Library → Manga groups**, choose **Merge matching groups** to review groups that share a title or an alternate name. A group with no rated manga can appear here even if you have never seen it in a rated list.
+Open **Groups with the same name** from the Tidy up card to review groups that share a title or an alternate name. A group with no rated manga can appear here even if you have never seen it in a rated list.
 
-1. Compare the groups by their primary covers, names, and version counts. Tap **Open group** to see each version and its own cover.
-2. Choose **Keep this** for the group you want to keep. The app initially picks the one with the most rated versions and checks the other eligible groups. Untick any you want to keep separate. If two groups contain versions you marked **Not the same manga**, uncheck one before merging.
-3. To handle several titles at once, tap **Merge all matching groups** at the bottom. Merging starts immediately, using the groups checked on the cards, including matches found by an alternate name. Each title keeps its own group. If two matches compete for the same group, the app shows what it left for you to decide.
-4. To handle just one title, tap **Merge** on its card. If the versions joined but sharing their ratings or tracking stopped, tap **Retry**.
+1. Compare the groups by their Main covers, names, and source counts. Tap **Open group** to see each source and its own cover.
+2. Choose **Keep this** for the group you want to keep. The app initially picks the one with the most rated sources and checks the other eligible groups. Untick any you want to keep separate. If two groups contain sources you marked **Not the same manga**, uncheck one before merging.
+3. To handle several titles at once, tap **Merge all matching groups** at the bottom. It merges only groups whose names are exactly the same, and asks first with the count. Matches found by an alternate name are merged one at a time from their own card. Each title keeps its own group. If two matches compete for the same group, the app shows what it left for you to decide.
+4. To handle just one title, tap **Merge** on its card. If the sources joined but sharing their ratings or tracking stopped, tap **Retry**.
 
 During a bulk merge, the screen shows the current title and how many titles are in the batch. You can leave this screen and return while the app is running. Closing the app completely can stop unfinished work. Reopen the review and use **Refresh** to see what still needs merging. A title can finish merging even if sharing its rating or tracking needs another try.
 
-**Undo** restores the original groups and their primary versions. If you see **Grouping restored** with **Finish restoring groups**, tap it to finish updating the same-manga confirmations and shared ratings or progress. If you have since changed the groups or confirmations, the app keeps those edits. This recovery is available during the same app session.
+**Undo all merges** restores the original groups and their Main sources. If you see **Grouping restored** with **Finish restoring groups**, tap it to finish updating the same-manga confirmations and shared ratings or progress. If you have since changed the groups or confirmations, the app keeps those edits. This recovery is available during the same app session.
 
-If the groups represent different manga, choose **Keep apart** to hide the suggestion. To bring it back, open **Kept apart > Show > Review again**.
+If the groups represent different manga, choose **Keep apart** to hide the suggestion. To bring it back, open the kept-apart list and choose **Review again**.
 
-### Stop sharing with one version
+### Stop sharing with one source
 
-1. Select the manga title in its **Local tracking** entry to open **Confirmed versions**, which lists its confirmed linked versions. Selecting a version there opens its full manga page. **Track other versions**, below the entry, is a separate search for more versions.
-2. Find the version you want to keep separate.
-3. Clear **Keep reading progress in sync** for that version. Select it again to rejoin progress sharing.
+1. Select the manga title in its **Local tracking** entry to open **Confirmed sources**, which lists its confirmed sources. Selecting one there opens its full manga page. **Find it on other sources**, below the entry, is a separate search for more sources.
+2. Find the source you want to keep separate.
+3. Clear **Keep reading progress in sync** for that source. Select it again to rejoin progress sharing.
 
 <p align="center"><img src="../visual-guide/v0.8.24/confirmed-versions.png" width="260" alt="Confirmed versions dialog with Keep reading progress in sync for each version"></p>
-<p align="center"><em>Confirmed versions, each with Keep reading progress in sync.</em></p>
+<p align="center"><em>Confirmed sources, each with Keep reading progress in sync (earlier layout).</em></p>
 
-This changes progress sharing for that version, not your rating, whether the manga is in your library, or an external tracker account.
+This changes progress sharing for that source, not your rating, whether the manga is in your library, or an external tracker account.
 
 ## Change automatic behavior
 
@@ -162,7 +160,7 @@ Open **Settings > Tracking**, or select the settings icon beside the local track
 | Update progress after reading | Sends chapters you read to connected tracking services. This is off by default and separate from local progress sharing. |
 | Update progress when marked as read | Chooses Always, Ask, or Never for sending newer progress when you manually mark chapters read. With Ask, accept the update message to send it; dismissing the message leaves that update unsent. |
 | Start tracking when you rate a manga | Creates local tracking when you rate a manga, so you do not need to start it separately. |
-| Share progress across linked versions | Keeps participating, confirmed copies of the same manga caught up with local progress. |
+| Share progress across a group | Keeps participating, confirmed copies of the same manga caught up with local progress. |
 | Update local progress from trackers | Uses a higher chapter reported by a connected tracker to bring local progress forward. |
 | Sync reading progress from connected trackers | Uses connected trackers' newer progress to mark chapters read, and enables automatic tracker checks when you open a manga. Manual refresh can still upload with this off. |
 | Match progress when chapter numbers differ | Uses reading order when importing tracker progress from a source whose numbering starts later. Turn it off to compare chapter numbers only. |
@@ -180,13 +178,13 @@ With that setting on, opening a manga asks its trackers for progress at most onc
 
 Local tracking still applies saved local progress when external syncing is off or an automatic network check is skipped.
 
-### Versions that share a tracker entry
+### Sources that share a tracker entry
 
 Two versions using the same external tracker entry share its saved record in Komikku FC. When reading, a tracker edit, or a refresh updates that record, the other version's tracker entry follows. Uploads still depend on the relevant settings and a successful tracker request. Changing the entry's private/public setting is shared too.
 
 Mirroring that external tracker record makes no extra network requests. By itself it does not mark another source's chapters read; that happens when you open the manga and apply progress. Local progress sharing, described above, is a separate path.
 
-With **Track linked versions together** on, adding a tracker entry also links it to confirmed versions that do not have one yet.
+With **Track a group together** on, adding a tracker entry also links it to confirmed versions that do not have one yet.
 
 When you add an external tracker, your reading progress and, when there is one, your start date are sent in a single request.
 

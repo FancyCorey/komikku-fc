@@ -22,9 +22,9 @@ In v0.8.25, For You can run up to three extra searches per refresh, one of which
 
 **Use less data on recommendations** reduces optional searching; it does not make recommendations work offline or stop every network request. See [Speed and data](feature-guides/recommendation-settings.md#speed-and-data).
 
-### Taste profile sync in v0.9.0
+### Ratings, tags and manga groups sync in v0.9.0
 
-In the v0.9.0 development build, **Taste profile** starts off on each device. If you enable it in **Choose what to sync**, your configured sync service can receive your manga ratings, tag preferences, linked versions and source-quality choices. Turning it off stops this device from sending or applying taste changes. Copies already on the server stay there.
+In the v0.9.0 development build, **Ratings, tags and manga groups** starts off on each device. If you enable it in **Choose what to sync**, your configured sync service can receive your manga ratings, tag preferences, linked versions and source-quality choices. Turning it off stops this device from sending or applying taste changes. Copies already on the server stay there.
 
 To move your local tracking records to another device, use a [file backup](feature-guides/backups.md).
 

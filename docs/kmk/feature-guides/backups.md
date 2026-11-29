@@ -17,19 +17,19 @@ Check these options before creating the file:
 
 | Option | What it saves |
 | --- | --- |
-| Taste profile | Your manga ratings, tag preferences and alternate tag names, disabled recommendation sources, linked versions, preferred versions, saved For You focus modes, source-quality choices, and saved alternate-source pairs and chapter matches. |
+| Ratings, tags and manga groups | Your manga ratings, tag preferences and alternate tag names, disabled recommendation sources, linked versions, preferred versions, saved For You focus modes, source-quality choices, and saved alternate-source pairs and chapter matches. |
 | Local tracking | Local reading status, last-read chapter, score, dates, lists, linked source entries, and each version's saved progress and choice about sharing progress. |
-| App settings | App preferences, including recommendation controls stored as settings. Select this as well as Taste profile if you want those controls back. |
+| App settings | App preferences, including recommendation controls stored as settings. Select this as well as Ratings, tags and manga groups if you want those controls back. |
 | Source settings | Settings belonging to your installed configurable sources. |
 | Include sensitive settings | Optional private settings such as tracker sign-in details, the SyncYomi API key, and the WebDAV password. This is off by default for backups. Leave it off unless you need those details in the file. |
 
-You can select **Taste profile** by itself to save just that data. Scheduled backups keep older copies until a new backup passes validation.
+You can select **Ratings, tags and manga groups** by itself to save just that data. Scheduled backups keep older copies until a new backup passes validation.
 
-For a backup of linked reading progress, include **Taste profile** and **Local tracking**, along with the library and chapter data you want to keep. These are separate choices: saving ratings does not automatically save local tracking. A backup does not undo changes on a tracker website or other outside service.
+For a backup of linked reading progress, include **Ratings, tags and manga groups** and **Local tracking**, along with the library and chapter data you want to keep. These are separate choices: saving ratings does not automatically save local tracking. A backup does not undo changes on a tracker website or other outside service.
 
 ## Choose what to sync
 
-In **Settings → Data and storage → Sync → Choose what to sync**, **Taste profile** is off until you enable it on this device. Turn it on to sync ratings, tag choices, linked and preferred versions, source-quality signals, and saved alternate-source pairs and chapter matches. Turning it off stops sending changes from this device and stops applying incoming taste data here. When sync rewrites a backup it has read, it keeps the taste data already on the server.
+In **Settings → Data and storage → Sync → Choose what to sync**, **Ratings, tags and manga groups** is off until you enable it on this device. Turn it on to sync ratings, tag choices, linked and preferred versions, source-quality signals, and saved alternate-source pairs and chapter matches. Turning it off stops sending changes from this device and stops applying incoming taste data here. When sync rewrites a backup it has read, it keeps the taste data already on the server.
 
 Use a file backup to transfer **Local tracking**, saved For You focus modes, and seen manga keys. The **Tracking** sync option still covers the tracker entries saved with your library.
 
@@ -38,7 +38,7 @@ With **SyncYomi v1**, let the first device finish its initial sync before starti
 ## Restore and check the result
 
 1. Create a fresh backup of your current data before restoring over it.
-2. Choose a backup you trust. In v0.9.0, the app checks which sections contain data. Leave checked the sections you want to restore. For a file containing only your taste profile, only **Taste profile** is available.
+2. Choose a backup you trust. In v0.9.0, the app checks which sections contain data. Leave checked the sections you want to restore. For a file containing only ratings, tags and groups, only **Ratings, tags and manga groups** is available.
 3. Read the completion message. If it reports errors, open the error report to see which parts need attention, including settings that could not be applied.
 4. Check your library, ratings, linked and preferred versions, and local chapter progress before retrying anything.
 
