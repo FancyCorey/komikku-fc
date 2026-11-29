@@ -104,22 +104,27 @@ data object BrowseTab : Tab {
 
         // SY -->
         // KMK --> build tab list dynamically so Migrate and For You can be hidden independently
-        val tabs = buildList {
+        // KMK v0.9.0: For You sits right after Sources so a phone shows it without scrolling the tab row. Tabs are keyed so
+        // showExtension() and showForYou() find their page whatever is hidden or moved.
+        val keyedTabs = buildList {
             if (feedTabInFront && !hideFeedTab) {
-                add(feedTab(feedScreenModel, bulkFavoriteScreenModel))
+                add(BROWSE_TAB_FEED to feedTab(feedScreenModel, bulkFavoriteScreenModel))
             }
-            add(sourcesTab())
-            if (!hideFeedTab && !feedTabInFront) {
-                add(feedTab(feedScreenModel, bulkFavoriteScreenModel))
-            }
-            add(extensionsTab(extensionsScreenModel))
-            if (!hideMigrateTab) {
-                add(migrateSourceTab())
-            }
+            add(BROWSE_TAB_SOURCES to sourcesTab())
             if (!hideForYouTab) {
-                add(personalRecommendationsTab())
+                add(BROWSE_TAB_FOR_YOU to personalRecommendationsTab())
             }
-        }.toImmutableList()
+            if (!hideFeedTab && !feedTabInFront) {
+                add(BROWSE_TAB_FEED to feedTab(feedScreenModel, bulkFavoriteScreenModel))
+            }
+            add(BROWSE_TAB_EXTENSIONS to extensionsTab(extensionsScreenModel))
+            if (!hideMigrateTab) {
+                add(BROWSE_TAB_MIGRATE to migrateSourceTab())
+            }
+        }
+        val tabs = keyedTabs.map { it.second }.toImmutableList()
+        val extensionsIndex = keyedTabs.indexOfFirst { it.first == BROWSE_TAB_EXTENSIONS }
+        val forYouIndex = keyedTabs.indexOfFirst { it.first == BROWSE_TAB_FOR_YOU }
         // KMK <--
         // SY <--
 
@@ -136,12 +141,10 @@ data object BrowseTab : Tab {
             bulkFavoriteScreenModel = bulkFavoriteScreenModel,
             // KMK <--
         )
-        LaunchedEffect(Unit) {
+        LaunchedEffect(extensionsIndex) {
             switchToExtensionTabChannel.receiveAsFlow()
-                // KMK --> extensions index: always after Sources (and Feed if visible and not in front)
-                // hideFeedTab → [Sources, Extensions, ...] → index 1
-                // else        → [Feed?, Sources, Feed?, Extensions, ...] → index 2
-                .collectLatest { state.scrollToPage(if (hideFeedTab) 1 else 2) }
+                // KMK --> the Extensions page wherever it sits
+                .collectLatest { if (extensionsIndex >= 0) state.scrollToPage(extensionsIndex) }
             // KMK <--
         }
 
@@ -149,12 +152,10 @@ data object BrowseTab : Tab {
         // (Feed if visible), Extensions, (Migrate if visible), then For You last (unless hidden, in
         // which case the tab doesn't exist and showForYou() below is a no-op since the page index
         // computed here would be out of range and scrollToPage would simply have nothing extra to do).
-        LaunchedEffect(Unit) {
+        LaunchedEffect(forYouIndex) {
             switchToForYouTabChannel.receiveAsFlow()
                 .collectLatest {
-                    if (!hideForYouTab) {
-                        state.scrollToPage(tabs.size - 1)
-                    }
+                    if (forYouIndex >= 0) state.scrollToPage(forYouIndex)
                 }
         }
 
@@ -169,3 +170,11 @@ data object BrowseTab : Tab {
         }
     }
 }
+
+// KMK v0.9.0 -->
+private const val BROWSE_TAB_FEED = "feed"
+private const val BROWSE_TAB_SOURCES = "sources"
+private const val BROWSE_TAB_FOR_YOU = "for_you"
+private const val BROWSE_TAB_EXTENSIONS = "extensions"
+private const val BROWSE_TAB_MIGRATE = "migrate"
+// KMK <--

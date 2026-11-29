@@ -78,14 +78,14 @@ class RecommendationSettingsSearchIndexTest {
     @Test
     fun `linked manga group and same name queries open the real group management destination`() {
         val group = RecommendationSettingsSearchIndex.manageLinkGroups(
-            title = "Manage linked manga versions",
+            title = "Manga groups",
             summary = "View saved groups and manage their members.",
-            category = "Linked versions and ratings",
+            category = "Groups and ratings",
         )
         val review = RecommendationSettingsSearchIndex.identityReview(
             title = "Review same-manga matches",
-            summary = "Review which versions from different sources are treated as the same manga.",
-            category = "Linked versions and ratings",
+            summary = "Review which manga on different sources are treated as the same manga.",
+            category = "Groups and ratings",
         )
         val preview = entry(
             "group_preview_budget",
@@ -437,7 +437,7 @@ class RecommendationSettingsSearchIndexTest {
         ).copy(anchor = "recommendation_languages_content"),
         entry(
             "diagnostics_same_manga",
-            "Find other versions",
+            "Find on other sources",
             category = "Management and diagnostics",
             synonyms = listOf("same manga matching", "find other versions"),
         ).copy(anchor = "same_manga_results_per_source"),

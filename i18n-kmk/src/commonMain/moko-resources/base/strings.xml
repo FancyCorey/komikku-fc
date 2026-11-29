@@ -140,7 +140,7 @@
     <string name="pref_auto_sync_local_tracking_from_trackers_summary">When a tracker shows that you have read farther, update local progress to the same chapter.</string>
     <string name="pref_auto_create_local_tracking_from_rating">Start tracking when you rate a manga</string>
     <string name="pref_auto_create_local_tracking_from_rating_summary">Rating a manga also starts local tracking so the app can remember your chapter progress.</string>
-    <string name="pref_auto_inherit_local_progress">Share progress across linked versions</string>
+    <string name="pref_auto_inherit_local_progress">Share progress across a group</string>
     <string name="pref_auto_inherit_local_progress_summary">When you link the same manga from different sources, keep the read chapter the same on each one. This does not change your tracker accounts.</string>
     <string name="pref_match_tracker_progress_by_reading_order">Match progress when chapter numbers differ</string>
     <string name="pref_match_tracker_progress_by_reading_order_summary">When importing progress from a tracker, use reading order if this source starts at a later chapter number. Turn this off to use chapter numbers only.</string>
@@ -268,9 +268,9 @@
     <string name="source_evaluation_update_results_updated_desc">Check again the results whose extension has been updated.</string>
     <string name="source_evaluation_update_results_outdated_desc">Check again the results that are marked out of date.</string>
     <!-- KMK v0.8.25 Best Version from the reader -->
-    <string name="alternate_source_reader_compare_versions">Compare versions</string>
-    <string name="best_version_read_from_here_action">Read from this version</string>
-    <string name="best_version_pick_for_reader_hint">Compare the versions, then choose the one to continue reading from. Nothing is migrated and your library is not changed.</string>
+    <string name="alternate_source_reader_compare_versions">Compare sources</string>
+    <string name="best_version_read_from_here_action">Read from this source</string>
+    <string name="best_version_pick_for_reader_hint">Compare the sources, then choose the one to continue reading from. Nothing is migrated and your library is not changed.</string>
     <string name="source_evaluation_two_checks_try_title">Try sources before installing</string>
     <string name="source_evaluation_two_checks_try_body">Evaluation may install extensions to see how their manga fit your taste. You may need to remove them afterward. Use Update results under Find new sources after your ratings or an extension change.</string>
     <string name="source_evaluation_two_checks_installed_title">Check the sources you use</string>
@@ -430,13 +430,13 @@
     <string name="rec_preview_for_you_empty_hint">Refresh For You once to preview recent results here.</string>
     <string name="rec_top_picks_partial">Showing results so far — For You is still loading more sources.</string>
     <string name="rec_top_picks_empty">No Top Picks available yet. Refresh For You to load recommendations.</string>
-    <string name="rec_match_title_love">Love other versions</string>
-    <string name="rec_match_title_like">Like other versions</string>
-    <string name="rec_match_title_group">Group other versions</string>
-    <string name="rec_match_apply_group">Group selected versions</string>
-    <string name="rec_match_apply_group_explanation">Grouping confirms the selected versions are the same manga. If any selected version belongs to another group, its other versions will be included too. Sharing follows your linked version settings.</string>
+    <string name="rec_match_title_love">Love it on other sources</string>
+    <string name="rec_match_title_like">Like it on other sources</string>
+    <string name="rec_match_title_group">Group with other sources</string>
+    <string name="rec_match_apply_group">Group selected sources</string>
+    <string name="rec_match_apply_group_explanation">Grouping confirms the selected sources are the same manga. If any selected source belongs to another group, its other sources will be included too. Sharing follows your linked source settings.</string>
     <string name="rec_match_group_kept_apart">You chose to keep these groups apart. Review Groups with the same name before combining them.</string>
-    <string name="rec_match_title_dislike">Dislike other versions</string>
+    <string name="rec_match_title_dislike">Dislike it on other sources</string>
 
 
 
@@ -735,10 +735,10 @@
     <!-- KMK -->
     <!-- KMK -->
     <!-- KMK -->
-    <!-- KMK --> <string name="eval_undo_summary_group_primary">Changed the primary version</string>
-    <string name="eval_undo_summary_identity_confirmed">Confirmed two versions as the same manga</string>
-    <string name="eval_undo_summary_identity_rejected">Marked two versions as different manga</string>
-    <string name="eval_undo_summary_identity_cleared">Cleared a version identity decision</string>
+    <!-- KMK --> <string name="eval_undo_summary_group_primary">Changed a group\'s main source</string>
+    <string name="eval_undo_summary_identity_confirmed">Confirmed two sources as the same manga</string>
+    <string name="eval_undo_summary_identity_rejected">Marked two sources as different manga</string>
+    <string name="eval_undo_summary_identity_cleared">Cleared a same-manga decision</string>
     <string name="eval_undo_summary_bridge_created">Created an alternate reading route</string>
     <string name="eval_undo_summary_bridge_updated">Updated an alternate reading route</string>
     <string name="eval_undo_summary_bridge_corrected">Corrected an alternate chapter mapping</string>
@@ -805,9 +805,9 @@
     <!-- KMK --> <string name="migration_list_item_failed_retryable">Couldn\'t finish -- tap Migrate or Copy to retry</string>
     <!-- KMK --> <string name="migration_list_item_in_progress">Migrating…</string>
     <!-- KMK v0.8.17-fix1: single-selection rate-other-versions continuation after Love/Like/Dislike -->
-    <!-- KMK --> <string name="rec_for_you_rate_other_versions_prompt">Rate other versions of this manga too?</string>
-    <!-- KMK --> <string name="rec_for_you_rate_other_versions_action">Rate other versions</string>
-    <!-- KMK --> <string name="rec_match_title_seen">Not interested in other versions</string>
+    <!-- KMK --> <string name="rec_for_you_rate_other_versions_prompt">Rate this manga on its other sources too?</string>
+    <!-- KMK --> <string name="rec_for_you_rate_other_versions_action">Rate other sources</string>
+    <!-- KMK --> <string name="rec_match_title_seen">Not interested on other sources</string>
     <!-- KMK -->
     <!-- KMK --> <string name="rec_match_applying_seen">Marking as not interested…</string>
     <!-- v0.6.20: source reassessment UI -->
@@ -878,7 +878,7 @@
     <!-- v0.7.0: Phase 1 – manage dismissed source suggestions -->
     <!-- KMK --> <string name="rec_clear_dismissed_suggestions">Clear dismissed suggestions</string>
     <!-- v0.7.0: Phase 3 – Favorite other versions -->
-    <!-- KMK --> <string name="rec_match_title_favorite">Favorite other versions</string>
+    <!-- KMK --> <string name="rec_match_title_favorite">Add other sources to library</string>
     <!-- KMK -->
     <!-- KMK --> <string name="rec_match_applying_favorite">Favoriting…</string>
     <!-- v0.7.1: invalid route mode safe error state -->
@@ -977,8 +977,8 @@
     <!-- KMK v0.8.14: shortened version of the refresh hint kept under Management and diagnostics' Display and performance section -->
     <!-- KMK v0.8.14 --> <string name="rec_settings_refresh_hint_short">Refresh recommendations after changing ratings, tags, source order, or filters.</string>
     <!-- KMK v0.8.14 --> <string name="rec_settings_display_performance_header">Display and performance</string>
-    <!-- KMK v0.8.14 --> <string name="rec_settings_versions_quality_header">Ratings, versions, and quality</string>
-    <!-- KMK v0.8.14 --> <string name="rec_settings_versions_quality_summary">Choose rating prompts, linked versions, and preview quality.</string>
+    <!-- KMK v0.8.14 --> <string name="rec_settings_versions_quality_header">Ratings, groups, and quality</string>
+    <!-- KMK v0.8.14 --> <string name="rec_settings_versions_quality_summary">Choose rating prompts, groups, and preview quality.</string>
     <!-- KMK v0.7.14: Loved Manga sort modes -->
     <!-- KMK --> <string name="loved_manga_sort_recent">Most recent</string>
     <!-- KMK --> <string name="loved_manga_sort_oldest">Oldest first</string>
@@ -1032,13 +1032,13 @@
     <!-- KMK SEC-01 v0.7.16 --> <string name="source_evaluation_leftover_uninstall">Uninstall leftover extension</string>
     <!-- KMK v0.7.8: same-manga matching settings -->
     <!-- KMK v0.8.14: renamed from "Same manga matching" to plain user-facing wording -->
-    <!-- KMK --> <string name="same_manga_matching_settings_header">Find other versions</string>
+    <!-- KMK --> <string name="same_manga_matching_settings_header">Find on other sources</string>
     <!-- KMK v0.8.11 --> <string name="best_version_settings_header">Best Version preview</string>
     <!-- KMK v0.8.11 --> <string name="rec_source_preference_preferred_badge">Preferred</string>
     <!-- KMK v0.8.11 --> <string name="source_quality_marked_poor_badge">Marked poor quality</string>
     <!-- KMK v0.8.11 --> <string name="source_quality_marked_explicit_badge">Marked too explicit</string>
     <!-- KMK --> <string name="same_manga_match_results_per_source_title">Results per source</string>
-    <!-- KMK --> <string name="same_manga_match_results_per_source_summary">Choose how many possible matches to show from each source when the app looks for other versions. This does not change normal search.</string>
+    <!-- KMK --> <string name="same_manga_match_results_per_source_summary">Choose how many possible matches to show from each source when the app looks for other sources. This does not change normal search.</string>
     <!-- KMK --> <string name="same_manga_match_preselect_title">Select matches by default</string>
     <!-- KMK v0.8.21-fix2: default selection is explicit and reversible. --> <string name="same_manga_match_preselect_summary">Choose which possible matches are selected for you when the results open.</string>
     <string name="same_manga_match_preselect_all">All matches</string>
@@ -1050,25 +1050,25 @@
     <string name="rated_manga_action_placement_summary">Choose whether rating actions appear in the top-right menu or directly on each rated manga card.</string>
     <string name="rated_manga_actions_in_selection">Actions after selecting manga</string>
     <string name="rated_manga_actions_on_cards">Actions on each manga card</string>
-    <string name="chapter_completion_rating_other_versions_prompt_title">Ask about other versions</string>
-    <string name="chapter_completion_rating_other_versions_prompt_summary">After you rate a manga, ask whether you want to give the same rating to versions from other sources.</string>
-    <string name="confirmed_tracked_version_rating_propagation_title">Rate linked versions together</string>
-    <string name="confirmed_tracked_version_rating_propagation_summary">When you rate one version, also give that rating to the versions you confirmed as the same manga on other sources.</string>
-    <string name="confirmed_tracked_version_local_tracking_propagation_title">Track linked versions together</string>
-    <string name="confirmed_tracked_version_local_tracking_propagation_summary">When you start tracking one version, locally or with a tracker such as AniList, also track its linked versions from other sources with the same entry.</string>
+    <string name="chapter_completion_rating_other_versions_prompt_title">Ask about other sources</string>
+    <string name="chapter_completion_rating_other_versions_prompt_summary">After you rate a manga, ask whether to give the same rating to it on other sources.</string>
+    <string name="confirmed_tracked_version_rating_propagation_title">Rate a group together</string>
+    <string name="confirmed_tracked_version_rating_propagation_summary">When you rate a manga, give the same rating to its other sources in the group.</string>
+    <string name="confirmed_tracked_version_local_tracking_propagation_title">Track a group together</string>
+    <string name="confirmed_tracked_version_local_tracking_propagation_summary">When you start tracking a manga, locally or with a tracker such as AniList, track its other sources in the group with the same entry.</string>
     <string name="automatic_local_tracking_status_inference_title">Choose reading status automatically</string>
     <string name="automatic_local_tracking_status_inference_summary">Set Plan to read, Reading, or Completed from your chapter progress. You can still choose On hold or Dropped yourself.</string>
-    <string name="automatic_rated_group_primary_title">Choose a primary version automatically</string>
-    <string name="automatic_rated_group_primary_summary">When you have not chosen one, show the linked version you have read most. If none have been read, show the one you rated first.</string>
+    <string name="automatic_rated_group_primary_title">Choose the main source automatically</string>
+    <string name="automatic_rated_group_primary_summary">When you haven\'t chosen one, show the source you\'ve read most. If none have been read, show the one you rated first.</string>
     <string name="identity_review_title">Review same-manga matches</string>
-    <string name="identity_review_summary">Review which versions from different sources are treated as the same manga.</string>
+    <string name="identity_review_summary">Review which manga on different sources are treated as the same manga.</string>
     <string name="identity_review_confirmed">Confirmed</string>
     <string name="identity_review_rejected">Rejected</string>
     <string name="identity_review_legacy">Legacy</string>
     <string name="identity_review_needs_review">Needs review</string>
-    <string name="identity_review_empty">No version pairs in this section.</string>
-    <string name="identity_review_version_one">Version 1</string>
-    <string name="identity_review_version_two">Version 2</string>
+    <string name="identity_review_empty">Nothing to review in this section.</string>
+    <string name="identity_review_version_one">Source 1</string>
+    <string name="identity_review_version_two">Source 2</string>
     <string name="identity_review_source_unavailable">Unavailable source</string>
     <string name="identity_review_confirm">Confirm same manga</string>
     <string name="identity_review_reject">Not the same manga</string>
@@ -1333,7 +1333,7 @@
     <!-- KMK --> <string name="rec_data_saving_never">Never</string>
     <!-- KMK --> <string name="rec_data_saving_never_description">Never trim; use the discovery effort setting as chosen.</string>
     <!-- KMK --> <string name="rec_recent_reading">Use recent reading</string>
-    <!-- KMK --> <string name="rec_recent_reading_summary">Boost recent tags (Love over Like). Skip blocked/disliked tags. For You always hides Dislike, Not interested and their confirmed versions.</string>
+    <!-- KMK --> <string name="rec_recent_reading_summary">Boost recent tags (Love over Like). Skip blocked/disliked tags. For You always hides Dislike, Not interested and the rest of their group.</string>
     <!-- KMK --> <string name="rec_recent_reading_window">Recent reading window</string>
     <!-- KMK --> <string name="rec_recent_reading_min_chapters">Minimum chapters counted</string>
     <!-- KMK --> <string name="rec_recent_reading_min_chapters_summary">When measuring how much of a manga you read, it counts as at least this many chapters long, so very short manga do not outweigh everything else.</string>
@@ -1348,24 +1348,24 @@
     <string name="quality_signal_history_delete_failed">Couldn’t remove the Best Version history. Try again.</string>
     <!-- KMK --> <string name="quality_signal_history_delete_all_button">Clear all history</string>
     <!-- KMK --> <string name="quality_signal_history_delete_all_title">Clear Best Version history?</string>
-    <!-- KMK --> <string name="quality_signal_history_delete_all_message">This removes all stored Best Version decisions. It does not affect ratings, library entries, or links between manga versions from different sources.</string>
+    <!-- KMK --> <string name="quality_signal_history_delete_all_message">This removes all stored Best Version decisions. It does not affect ratings, library entries, or manga groups.</string>
     <!-- KMK --> <string name="quality_signal_history_record_count">%1$d decision(s)</string>
 
     <!-- KMK v0.7.29: A1 — last-checked timestamp in source priority item -->
     <!-- KMK --> <string name="rec_source_last_checked">Last checked: %1$s</string>
 
     <!-- KMK v0.7.30: B — cross-source link group management -->
-    <!-- KMK --> <string name="link_group_management_title">Manage linked manga versions</string>
-    <!-- KMK --> <string name="link_group_management_empty">No linked versions yet. Versions are linked when you mark "Same manga" across sources.</string>
-    <string name="link_group_management_no_other_destinations">No other saved groups to move this version to</string>
-    <!-- KMK --> <string name="link_group_management_error">Could not load linked manga versions.</string>
+    <!-- KMK --> <string name="link_group_management_title">Manga groups</string>
+    <!-- KMK --> <string name="link_group_management_empty">No groups yet. A group keeps the same manga from different sources together, with one rating and one reading progress.</string>
+    <string name="link_group_management_no_other_destinations">There\'s no other group to move this manga to</string>
+    <!-- KMK --> <string name="link_group_management_error">Couldn\'t load your manga groups.</string>
     <!-- KMK --> <string name="link_group_management_delete_group">Remove entire link group</string>
     <!-- KMK --> <string name="link_group_management_remove_link">Remove</string>
-    <!-- KMK --> <string name="link_group_management_create_group">Create group</string>
+    <!-- KMK --> <string name="link_group_management_create_group">New group</string>
     <!-- KMK --> <string name="link_group_management_add_to_group">Add title</string>
-    <!-- KMK --> <string name="link_group_management_merge_groups">Merge into group</string>
+    <!-- KMK --> <string name="link_group_management_merge_groups">Merge with another group</string>
     <!-- KMK --> <string name="link_group_management_move_member">Move</string>
-    <!-- KMK --> <string name="link_group_management_ungroup">Ungroup all</string>
+    <!-- KMK --> <string name="link_group_management_ungroup">Split up group</string>
     <!-- KMK --> <string name="link_group_management_ungroup_confirm">Remove every title from this group?</string>
     <!-- KMK --> <string name="link_group_management_undo">Undo</string>
     <!-- KMK --> <string name="link_group_management_done">Done</string>
@@ -1390,7 +1390,7 @@
     <!-- KMK v0.8.25 --> <string name="rec_exploration_summary">Adds a few cards from a search for a title you loved and a few from tags that sit next to your favorites. Uses up to three extra searches per refresh, and is skipped while saving data.</string>
     <!-- KMK v0.8.25 --> <string name="rec_row_includes_because_loved">Includes picks like a title you loved</string>
     <!-- KMK v0.8.25 --> <string name="rec_row_includes_something_different">Includes something different</string>
-    <!-- KMK v0.8.25 --> <string name="link_group_management_sync">Share rating and progress</string>
+    <!-- KMK v0.8.25 --> <string name="link_group_management_sync">Share rating and progress again</string>
     <!-- KMK v0.8.25 --> <string name="link_group_sharing_incomplete">Linked. Sharing the rating and progress did not finish.</string>
     <!-- KMK v0.8.25 --> <string name="link_group_sharing_complete">Rating and progress shared.</string>
     <!-- KMK v0.8.25 --> <string name="link_group_conflict_title">Marked as not the same manga</string>
@@ -1403,27 +1403,27 @@
     <!-- KMK v0.8.25 --> <string name="link_group_management_member_actions">Actions for %1$s</string>
     <!-- KMK v0.8.25 --> <string name="rec_match_existing_groups_header">Already in your groups</string>
     <!-- KMK v0.8.25 --> <string name="rec_match_existing_group_add">Add here</string>
-    <!-- KMK v0.8.25 --> <string name="rec_match_existing_group_joined">Added to %1$s. Versions you pick below join it too.</string>
-    <string name="rec_match_merge_required">These versions belong to different groups. Deselect versions from the other group, or open Manage linked manga versions and choose Merge into group.</string>
-    <string name="rec_match_legacy_review">Some versions in this group have no confirmed connection to your selection. Review the group before sharing.</string>
-    <string name="rec_match_group_changed">Group membership changed. Review the current groups before adding this version.</string>
-    <string name="best_version_group_review_required">The linked groups changed, are kept apart, or still need identity confirmation. Review the groups before trying again.</string>
-    <string name="rec_match_group_conflict">This selection includes versions marked as different manga. Review their identity decisions before continuing.</string>
-    <string name="rec_match_group_partial">Versions linked. Sharing did not finish.</string>
+    <!-- KMK v0.8.25 --> <string name="rec_match_existing_group_joined">Added to %1$s. Sources you pick below join it too.</string>
+    <string name="rec_match_merge_required">These sources belong to different groups. Deselect sources from the other group, or open Manga groups and choose Merge with another group.</string>
+    <string name="rec_match_legacy_review">Some sources in this group have no confirmed connection to your selection. Review the group before sharing.</string>
+    <string name="rec_match_group_changed">Group membership changed. Review the current groups before adding this source.</string>
+    <string name="best_version_group_review_required">These groups changed, are kept apart, or still need confirming as the same manga. Review them before trying again.</string>
+    <string name="rec_match_group_conflict">This selection includes sources marked as different manga. Review their identity decisions before continuing.</string>
+    <string name="rec_match_group_partial">Sources linked. Sharing did not finish.</string>
     <!-- KMK v0.8.25 --> <string name="rec_match_existing_group_rejected">You marked this as not the same manga as a title in %1$s, so it was not added.</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_open">Find matching manga</string>
-    <!-- KMK v0.8.25 --> <string name="bulk_group_title">Find matching manga</string>
-    <!-- KMK v0.8.25 --> <string name="bulk_group_intro">Select the versions that belong together, then tap Group selected.</string>
-    <!-- KMK v0.8.25 --> <string name="bulk_group_row_joins">Joins “%1$s”</string>
-    <!-- KMK v0.8.25 --> <string name="bulk_group_row_new">New group with %1$s</string>
-    <!-- KMK v0.8.25 --> <string name="bulk_group_row_choose">Pick the right group</string>
-    <!-- KMK v0.8.25 --> <string name="bulk_group_row_maybe">Maybe “%1$s”</string>
+    <!-- KMK v0.8.25 --> <string name="bulk_group_title">Add library manga to groups</string>
+    <!-- KMK v0.8.25 --> <string name="bulk_group_intro">These library manga have the same or a similar name as one of your groups. Check the ones that belong, then add them.</string>
+    <!-- KMK v0.8.25 --> <string name="bulk_group_row_joins">Add to “%1$s”</string>
+    <!-- KMK v0.8.25 --> <string name="bulk_group_row_new">Start a group with %1$s</string>
+    <!-- KMK v0.8.25 --> <string name="bulk_group_row_choose">Several groups match. Tap Change to choose.</string>
+    <!-- KMK v0.8.25 --> <string name="bulk_group_row_maybe">Similar to “%1$s”</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_change">Change</string>
-    <!-- KMK v0.8.25 --> <string name="bulk_group_apply">Group selected (%1$d)</string>
-    <!-- KMK v0.8.25 --> <string name="bulk_group_none">No matching manga found in your library.</string>
+    <!-- KMK v0.8.25 --> <string name="bulk_group_apply">Add to groups (%1$d)</string>
+    <!-- KMK v0.8.25 --> <string name="bulk_group_none">None of your library manga match a group by name.</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_dialog_title">Choose a group</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_search">Search groups</string>
-    <!-- KMK v0.8.25 --> <string name="bulk_group_skip">Do not group this title</string>
+    <!-- KMK v0.8.25 --> <string name="bulk_group_skip">Leave this manga out</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_done">Grouped %1$d.</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_partial">Grouped %1$d. Some titles could not be grouped.</string>
     <string name="bulk_group_sharing_incomplete">Some sharing is incomplete. Open the group to retry.</string>
@@ -1508,31 +1508,31 @@
     <!-- KMK --> <string name="rated_manga_menu_section_group">Group</string>
     <!-- KMK --> <string name="rated_manga_action_see_recommendations">See recommendations</string>
     <!-- KMK --> <string name="rated_manga_action_see_group_recommendations">See group recommendations</string>
-    <!-- KMK --> <string name="rated_manga_action_find_other_versions">Find other versions</string>
+    <!-- KMK --> <string name="rated_manga_action_find_other_versions">Find on other sources</string>
     <!-- KMK --> <string name="rated_manga_action_change_rating">Change rating</string>
     <!-- KMK --> <string name="rated_manga_action_clear_rating">Clear rating</string>
     <!-- KMK --> <string name="rated_manga_action_mark_not_interested">Mark not interested</string>
-    <!-- KMK --> <string name="rated_manga_action_favorite_other_versions">Add versions to library</string>
+    <!-- KMK --> <string name="rated_manga_action_favorite_other_versions">Add other sources to library</string>
     <!-- KMK --> <string name="rated_manga_action_manage_group">Manage group</string>
-    <!-- KMK --> <string name="rated_manga_action_view_linked_versions">View linked versions</string>
-    <!-- KMK --> <string name="rated_manga_action_set_primary_version">Set as primary version</string>
+    <!-- KMK --> <string name="rated_manga_action_view_linked_versions">View group</string>
+    <!-- KMK --> <string name="rated_manga_action_set_primary_version">Use as main</string>
     <!-- KMK --> <string name="rated_manga_action_select_all_in_group">Select all in group</string>
     <!-- KMK --> <string name="rated_manga_action_merge_selected_into_group">Merge selected</string>
     <!-- KMK --> <string name="rated_manga_action_remove_from_group">Remove from group</string>
-    <!-- KMK --> <string name="rated_manga_action_ungroup">Ungroup</string>
+    <!-- KMK --> <string name="rated_manga_action_ungroup">Split up group</string>
     <!-- KMK --> <string name="rated_manga_selection_bar_change">Change</string>
     <!-- KMK --> <string name="rated_manga_selection_bar_clear">Clear</string>
     <!-- KMK --> <string name="rated_manga_selection_bar_group">Group</string>
     <!-- KMK --> <string name="rated_manga_selection_bar_more">More</string>
     <!-- KMK -->
     <!-- KMK -->
-    <!-- KMK --> <string name="rated_manga_confirm_ungroup">Delete this group's version links? Ratings are not affected.</string>
+    <!-- KMK --> <string name="rated_manga_confirm_ungroup">Split up this group? Ratings are not affected.</string>
     <!-- KMK -->
     <!-- KMK v0.8.11 -->
-    <!-- KMK v0.8.11 --> <string name="rated_manga_merge_failed">Could not group the selected versions. Try again.</string>
+    <!-- KMK v0.8.11 --> <string name="rated_manga_merge_failed">Couldn\'t group the selected manga. Try again.</string>
     <!-- KMK v0.8.20: group-action result/Undo feedback, Evaluation Mode only; Undo shown only when the action was journaled -->
     <!-- KMK v0.8.20 -->
-    <!-- KMK v0.8.20 --> <string name="rated_manga_ungroup_success">Deleted this group's version links</string>
+    <!-- KMK v0.8.20 --> <string name="rated_manga_ungroup_success">Group split up</string>
     <!-- KMK v0.8.20 --> <string name="rated_manga_group_undo_restored">Grouping restored</string>
     <!-- KMK v0.8.20 --> <string name="rated_manga_group_undo_conflict">Could not undo -- the grouping changed since this action</string>
     <!-- KMK v0.8.20 --> <string name="rated_manga_group_undo_failed">Could not undo this action</string>
@@ -1552,21 +1552,21 @@
     <!-- KMK HR-2026-08-26-RATED-COLLECTIONS-AND-BEST-VERSION-CORRECTIONS (C2/E1): compact switcher between the four rated collections without backing out to For You -->
     <!-- KMK --> <string name="rated_manga_switch_collection">Switch rated collection</string>
     <!-- KMK --> <string name="rated_manga_switch_collection_current">%1$s (current)</string>
-    <!-- KMK --> <string name="linked_version_list_title">Linked versions</string>
-    <!-- KMK --> <string name="linked_version_list_empty">No linked versions found.</string>
-    <!-- KMK --> <string name="linked_version_list_error">Could not load linked versions.</string>
+    <!-- KMK --> <string name="linked_version_list_title">Group</string>
+    <!-- KMK --> <string name="linked_version_list_empty">This group has no other sources.</string>
+    <!-- KMK --> <string name="linked_version_list_error">Couldn\'t load this group.</string>
     <!-- KMK --> <string name="linked_version_list_installed">Installed</string>
     <!-- KMK --> <string name="linked_version_list_missing">Source not installed</string>
-    <!-- KMK --> <string name="linked_version_list_primary_marker">Primary</string>
-    <!-- KMK --> <string name="linked_version_list_set_primary">Set as primary</string>
+    <!-- KMK --> <string name="linked_version_list_primary_marker">Main</string>
+    <!-- KMK --> <string name="linked_version_list_set_primary">Use as main</string>
     <!-- KMK --> <string name="linked_version_list_remove">Remove from group</string>
     <!-- KMK --> <string name="linked_version_list_open">Open</string>
-    <!-- KMK --> <string name="linked_version_list_ungroup">Ungroup</string>
+    <!-- KMK --> <string name="linked_version_list_ungroup">Split up group</string>
     <!-- KMK --> <string name="linked_version_list_updated">Updated %1$s</string>
     <!-- KMK v0.8.1-fix1: confirmation before removing a linked version; primary-version discoverability hint -->
-    <!-- KMK --> <string name="linked_version_list_confirm_remove">Remove this version from the group? This does not clear its rating, favorite, history, or manga data.</string>
+    <!-- KMK --> <string name="linked_version_list_confirm_remove">Remove this source from the group? This does not clear its rating, favorite, history, or manga data.</string>
     <!-- KMK --> <string name="linked_version_list_confirm_remove_titled">Remove \"%1$s\" from the group? This does not clear its rating, favorite, history, or manga data.</string>
-    <!-- KMK --> <string name="linked_version_list_primary_hint">Tap the star to choose which version controls the cover and title shown in the rated list.</string>
+    <!-- KMK --> <string name="linked_version_list_primary_hint">Tap the star to choose whose cover and title the rated list shows.</string>
     <!-- KMK v0.8.1-fix1: Source Evaluation catalogue-evidence expandable details -->
     <!-- KMK -->
     <!-- KMK --> <string name="source_evaluation_catalogue_sample_sources">Catalogue samples: %1$d Popular, %2$d Latest</string>
@@ -1637,13 +1637,13 @@
 
     <!-- KMK v0.8.8: chapter-completion rating prompt -->
     <!-- KMK --> <string name="chapter_completion_rating_title">Rate this manga?</string>
-    <!-- KMK --> <string name="chapter_completion_rating_group_offer_title">Rate other versions too?</string>
-    <!-- KMK --> <string name="chapter_completion_rating_group_offer_message">This manga has confirmed other versions on different sources. Would you like to rate them the same way?</string>
+    <!-- KMK --> <string name="chapter_completion_rating_group_offer_title">Rate its other sources too?</string>
+    <!-- KMK --> <string name="chapter_completion_rating_group_offer_message">This manga is in a group with other sources. Give them the same rating?</string>
     <!-- KMK v0.8.17-fix1: honest wording for when no confirmed cross-source group exists yet; this
          offer now launches the same live search either way, so the message must not claim confirmed
          versions exist when they don't. -->
-    <!-- KMK --> <string name="chapter_completion_rating_search_offer_title">Rate other versions too?</string>
-    <!-- KMK --> <string name="chapter_completion_rating_search_offer_message">Search for other versions of this manga on different sources to rate them the same way?</string>
+    <!-- KMK --> <string name="chapter_completion_rating_search_offer_title">Rate it on other sources too?</string>
+    <!-- KMK --> <string name="chapter_completion_rating_search_offer_message">Search other sources for this manga and give it the same rating?</string>
 
     <!-- KMK v0.8.8: Recommendation Settings index screen -->
     <!-- KMK v0.8.14: For You and Matching and versions retired as top-level destinations; their
@@ -1652,8 +1652,8 @@
     <!-- KMK v0.8.13-fix1 --> <string name="rec_settings_index_for_you_summary">What appears on For You: visibility, results, and refresh</string>
     <!-- KMK v0.8.13-fix1 --> <string name="rec_settings_index_source_priority_summary">Choose languages, source order, and source preferences</string>
     <!-- KMK --> <string name="rec_settings_index_source_priority">Source priority</string>
-    <!-- KMK v0.8.12 --> <string name="rec_settings_index_matching_versions">Other versions and Best Version</string>
-    <!-- KMK v0.8.12 --> <string name="rec_settings_index_matching_versions_summary">Choose how the app finds other source versions and compares them</string>
+    <!-- KMK v0.8.12 --> <string name="rec_settings_index_matching_versions">Other sources and Best Version</string>
+    <!-- KMK v0.8.12 --> <string name="rec_settings_index_matching_versions_summary">Choose how the app finds the same manga on other sources and compares them</string>
     <!-- KMK --> <string name="rec_settings_index_taste_tags">Taste and tags</string>
     <!-- KMK --> <string name="rec_settings_index_evaluation">Source evaluation</string>
     <!-- KMK --> <string name="rec_settings_index_discovery">Sources to Try</string>
@@ -1674,7 +1674,7 @@
     <!-- Keep index summaries short and goal-oriented. -->
     <string name="rec_settings_index_discovery_summary">Install source suggestions based on your taste.</string>
     <!-- Keep index summaries short and goal-oriented. -->
-    <string name="rec_settings_index_management_summary">Language, other-version, source-quality, storage, and troubleshooting options.</string>
+    <string name="rec_settings_index_management_summary">Language, other sources, source quality, storage, and troubleshooting options.</string>
     <!-- KMK v0.8.14 --> <string name="rec_settings_index_taste_filters">Taste and Filters</string>
     <!-- Keep index summaries short and goal-oriented. -->
     <!-- KMK v0.8.14 --> <string name="rec_settings_index_taste_filters_summary">Ratings, hidden manga, minimum chapters, and tag preferences.</string>
@@ -1875,26 +1875,26 @@
     <!-- KMK --> <string name="alternate_source_reader_sources_count">%1$d sources</string>
     <!-- KMK --> <string name="alternate_source_reader_continue_title">Continue reading from</string>
     <!-- KMK --> <string name="alternate_source_reader_next_and_latest">Next: Chapter %1$s · Latest: Chapter %2$s</string>
-    <!-- KMK --> <string name="alternate_source_reader_error_next_gone">This version no longer has a chapter after the one you finished.</string>
+    <!-- KMK --> <string name="alternate_source_reader_error_next_gone">This source no longer has a chapter after the one you finished.</string>
     <!-- KMK --> <string name="alternate_source_reader_search_in_app">Search another title</string>
     <!-- KMK --> <string name="alternate_source_reader_generic_source">Alternate source %1$d</string>
     <!-- KMK --> <string name="alternate_source_reader_generic_chapter">Alternate chapter %1$d</string>
     <!-- KMK --> <string name="alternate_source_reader_confirm_pair_title">Confirm the same manga?</string>
-    <!-- KMK --> <string name="alternate_source_reader_confirm_pair_message">Confirm that the selected title is another version of the manga you are reading.</string>
+    <!-- KMK --> <string name="alternate_source_reader_confirm_pair_message">Confirm that the selected title is the manga you are reading, on another source.</string>
     <!-- KMK --> <string name="alternate_source_reader_confirm_provisional_title">Use this provisional match?</string>
-    <!-- KMK --> <string name="alternate_source_reader_confirm_provisional_message">The chapter alignment may be uncertain. You can correct it or return to the primary source at any time.</string>
+    <!-- KMK --> <string name="alternate_source_reader_confirm_provisional_message">The chapter alignment may be uncertain. You can correct it or go back to the original source at any time.</string>
     <!-- KMK --> <string name="alternate_source_reader_confirm_skip_title">Mark this alternate chapter as not matching?</string>
     <!-- KMK --> <string name="alternate_source_reader_confirm_skip_message">The current chapter will remain open while you choose another match.</string>
     <!-- KMK --> <string name="alternate_source_reader_resolving_entry">Opening the alternate chapter…</string>
     <!-- KMK --> <string name="alternate_source_reader_resolving_correction">Updating the chapter mapping…</string>
     <!-- KMK --> <string name="alternate_source_reader_resolving_return">Switching source…</string>
-    <!-- KMK --> <string name="alternate_source_reader_return">Return to primary source</string>
+    <!-- KMK --> <string name="alternate_source_reader_return">Back to original source</string>
     <!-- KMK --> <string name="alternate_source_reader_correct">Correct chapter mapping</string>
     <!-- KMK --> <string name="alternate_source_reader_skip">This chapter is not the match</string>
     <!-- KMK --> <string name="alternate_source_reader_uncertain_notice">Chapter alignment is uncertain. Return or correct the mapping from the reader menu if needed.</string>
     <!-- KMK --> <string name="alternate_source_reader_corrected_notice">Chapter mapping updated.</string>
     <!-- KMK --> <string name="alternate_source_reader_skipped_notice">Chapter marked as not matching.</string>
-    <!-- KMK --> <string name="alternate_source_reader_returned_notice">Returned to the primary source.</string>
+    <!-- KMK --> <string name="alternate_source_reader_returned_notice">Back on the original source.</string>
     <!-- KMK --> <string name="alternate_source_reader_session_ended_notice">The alternate-source reading session has ended.</string>
     <!-- KMK --> <string name="alternate_source_reader_error_route_unavailable">The requested chapter is unavailable.</string>
     <!-- KMK --> <string name="alternate_source_reader_error_route_changed">The reader changed while this request was open. Review the alternatives again.</string>
@@ -1939,12 +1939,12 @@
     <!-- KMK v0.9.0 --> <string name="group_picker_matches_one">Matches this title</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_matches_many">Groups with this name</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_review_same_name">Review groups with this name</string>
-    <string name="group_picker_combines_confirmed">Tracking here combines saved groups whose versions are confirmed matches.</string>
+    <string name="group_picker_combines_confirmed">Tracking here combines saved groups whose sources are confirmed matches.</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_close">Close names</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_results">Groups</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_on_its_own">Track on its own</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_add">Add to group</string>
-    <!-- KMK v0.9.0 --> <string name="group_picker_find_other_versions">Find other versions</string>
+    <!-- KMK v0.9.0 --> <string name="group_picker_find_other_versions">Find on other sources</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_also_known">also “%1$s”</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_rejected">You marked this as not the same manga</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_added">Added to %1$s</string>
@@ -1957,7 +1957,7 @@
     <!-- KMK v0.9.0 --> <string name="track_locally_already_in">Already in %1$s</string>
     <string name="track_locally_setup_incomplete">Added to the group. Tracking setup is incomplete.</string>
     <string name="track_locally_retry_setup">Retry setup</string>
-    <string name="track_locally_group_unavailable">The selected group is no longer available. You can track this version on its own.</string>
+    <string name="track_locally_group_unavailable">That group is gone. You can still track this manga on its own.</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_state_added">Added</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_state_tracked">Tracked</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_state_skipped">Skipped</string>
@@ -1977,15 +1977,15 @@
     <string name="local_tracking_dates_pending">Dates are updated automatically</string>
     <string name="local_tracking_score_error">Enter a score from 1 to 100.</string>
     <string name="local_tracking_date_order_error">The finish date cannot be before the start date.</string>
-    <string name="local_tracking_reconcile">Reconcile with external trackers</string>
-    <string name="local_tracking_other_versions">Track other versions</string>
+    <string name="local_tracking_reconcile">Sync with your trackers</string>
+    <string name="local_tracking_other_versions">Find it on other sources</string>
     <string name="local_tracking_group_rating_button">Group rating: %1$s</string>
     <string name="local_tracking_group_rating_not_rated">Not rated</string>
     <string name="local_tracking_group_rating_loading">Loading group rating…</string>
     <string name="local_tracking_group_rating_failed">Couldn't load or update the group rating. Try again.</string>
-    <string name="local_tracking_confirmed_versions">Confirmed versions</string>
-    <string name="local_tracking_no_confirmed_versions">No confirmed versions.</string>
-    <string name="local_tracking_view_versions">View tracked versions</string>
+    <string name="local_tracking_confirmed_versions">Confirmed sources</string>
+    <string name="local_tracking_no_confirmed_versions">No confirmed sources.</string>
+    <string name="local_tracking_view_versions">View this manga\'s sources</string>
     <string name="local_tracking_source_title">%1$s · %2$s</string>
     <string name="local_tracking_work_title">Work title: %1$s</string>
     <string name="local_tracking_share_progress_with_version">Keep reading progress in sync</string>
@@ -2007,7 +2007,7 @@
     <string name="rec_hub_for_you_feed">For You feed</string>
     <string name="rec_hub_find_sources">Find new sources</string>
     <string name="rec_hub_speed_data">Speed and data</string>
-    <string name="rec_hub_linked_versions">Linked versions and ratings</string>
+    <string name="rec_hub_linked_versions">Groups and ratings</string>
     <string name="rec_hub_troubleshooting">Troubleshooting</string>
     <string name="rec_hub_taste_summary">Recent reading %1$s, %2$s</string>
     <string name="rec_hub_on">on</string>
@@ -2016,11 +2016,11 @@
     <string name="rec_hub_data_saving_auto">Automatic</string>
     <string name="rec_hub_data_saving_always">Always</string>
     <string name="rec_hub_data_saving_never">Never</string>
-    <string name="rec_hub_linked_versions_summary">Rating prompts, tracking linked versions together, and Best Version</string>
+    <string name="rec_hub_linked_versions_summary">Rating prompts, tracking a group together, and Best Version</string>
     <string name="rec_hub_troubleshooting_summary">Issues, diagnostics and history</string>
     <string name="rec_hub_focus_modes_link_summary">Saved focus modes for the For You page</string>
-    <string name="rec_hub_linked_versions_link">Rating prompts and linked versions</string>
-    <string name="rec_hub_linked_versions_link_summary">Rate and track versions of a manga together</string>
+    <string name="rec_hub_linked_versions_link">Rating prompts and groups</string>
+    <string name="rec_hub_linked_versions_link_summary">Rate and track a manga on all its sources together</string>
     <string name="rec_hub_find_sources_summary">Check your sources against your taste</string>
     <string name="rec_hub_check_sources">Try sources before installing</string>
     <!-- KMK v0.8.25 --> <string name="rec_hub_check_sources_short">Try before installing</string>
@@ -2056,7 +2056,7 @@
     <string name="rec_auto_recheck_apply_summary">For You skips a source only when its latest check found no usable picks and For You itself has shown nothing from it in several recent refreshes. Your own source order and choices are never changed.</string>
     <string name="rec_hub_skipped_row_title">Skipped on For You</string>
     <string name="rec_hub_skipped_row_summary">%1$s. Their latest check and recent For You refreshes both found nothing usable. Turn off Use results on For You in Find new sources to include them again.</string>
-    <string name="rec_settings_search_category_more">Speed, versions and troubleshooting</string>
+    <string name="rec_settings_search_category_more">Speed, sources and troubleshooting</string>
     <string name="source_evaluation_start_reason_no_repo">No extension list is available yet. Check your extension repositories in Browse.</string>
     <string name="source_evaluation_start_reason_nothing_matches">No available source matches your languages and content settings. Check Languages on Your taste.</string>
     <!-- KMK v0.8.24: generic source failure outside For You (global search, browse, other lists) -->
@@ -2069,19 +2069,19 @@
     <string name="alternate_source_reader_stay_here">Stay on this source</string>
     <!-- KMK v0.8.24 alternate sources: settings and first-use explanation -->
     <string name="alternate_source_settings_header">Alternate sources</string>
-    <string name="alternate_source_settings_info">When chapters are missing here, or this source has no next chapter, you can keep reading from another version of the same manga. A Continue from another source button appears at the end of the chapter. While you read elsewhere, Return to primary source in the top bar brings you back.</string>
+    <string name="alternate_source_settings_info">When chapters are missing here, or this source has no next chapter, you can keep reading from another source of the same manga. A Continue from another source button appears at the end of the chapter. While you read elsewhere, Back to original source in the top bar brings you back.</string>
     <string name="alternate_source_offer_gaps">Offer when chapters are missing</string>
     <string name="alternate_source_offer_gaps_summary">Show the button when chapters are skipped between this chapter and the next</string>
     <string name="alternate_source_offer_end">Offer when this source has no next chapter</string>
     <string name="alternate_source_offer_end_summary">Show the button at the last chapter this source has</string>
-    <string name="alternate_source_gap_hint">Reads the missing part from another version of this manga. You can come back any time from the top bar.</string>
+    <string name="alternate_source_gap_hint">Reads the missing part from another source of this manga. You can come back any time from the top bar.</string>
     <string name="alternate_source_intro_title">Read from another source?</string>
-    <string name="alternate_source_intro_message">Komikku FC will look for other versions of this manga that have the missing part. You pick the source and the chapter. Return to primary source in the top bar brings you back here at any time.
+    <string name="alternate_source_intro_message">Komikku FC will look for other sources of this manga that have the missing part. You pick the source and the chapter. Back to original source in the top bar brings you back here at any time.
 
 You can choose when this is offered in Settings, Reader, Alternate sources.</string>
     <string name="alternate_source_intro_continue">Continue</string>
     <string name="alternate_source_intro_not_now">Not now</string>
-    <string name="rec_hub_best_version_summary">How Best Version compares versions, and its history</string>
+    <string name="rec_hub_best_version_summary">How Best Version compares sources, and its history</string>
     <string name="rec_hub_focus_modes">Focus modes</string>
     <string name="rec_hub_best_version">Best Version</string>
     <!-- KMK v0.8.24 For You looser matches -->
@@ -2142,7 +2142,7 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="download_from_scanlator_showing_only">This manga shows only %1$s</string>
     <!-- KMK v0.9.0 --> <string name="download_from_scanlator_show_all">Show all scanlators</string>
     <!-- KMK v0.9.0 --> <string name="download_showing_all_scanlators">Showing all scanlators</string>
-    <!-- KMK v0.9.0 --> <string name="same_name_groups_title">Merge matching groups</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_title">Groups with the same name</string>
     <string name="same_name_groups_numbered">%1$s (Group %2$d)</string>
     <string name="same_name_groups_bulk">Merge all matching groups</string>
     <string name="same_name_groups_restore_for">Finish restoring groups for %1$s</string>
@@ -2155,7 +2155,7 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <string name="same_name_groups_kept_apart_result">%1$s stayed separate because you chose Keep apart.</string>
     <string name="same_name_groups_separate_choice">You chose to keep some of these groups apart.</string>
     <string name="same_name_groups_unchecked">Check the groups you want to merge.</string>
-    <string name="same_name_groups_already_separate">The remaining versions are marked as different manga.</string>
+    <string name="same_name_groups_already_separate">The remaining sources are marked as different manga.</string>
     <string name="same_name_groups_more_results">Show merged titles</string>
     <string name="same_name_groups_less_results">Hide merged titles</string>
     <string name="same_name_groups_bulk_overlap">These matches share groups. Use Merge on the match you want.</string>
@@ -2172,8 +2172,8 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="same_name_groups_also">Also called %1$s</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_keep_this">Keep this</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_blocked">You marked a title here as not the same manga</string>
-    <string name="automatic_exact_name_group_join_title">Join groups by exact title</string>
-    <string name="automatic_exact_name_group_join_summary">When you open a manga, add it to a group only if exactly one group matches its title. Match the primary version when set, or any version in a group without one. Sharing follows your linked version settings. Undo removes the version from the group. Ratings and reading progress already shared may remain.</string>
+    <string name="automatic_exact_name_group_join_title">Group the same manga automatically</string>
+    <string name="automatic_exact_name_group_join_summary">When a manga you open, or one For You finds on a newly added source, has exactly the same name as one of your groups, add it to that group. Skipped when several groups share the name or you marked them Not the same manga. You can undo each time.</string>
     <string name="automatic_exact_name_group_join_added">Added to %1$s by exact title. Shared ratings and reading progress may remain after undo.</string>
     <string name="automatic_exact_name_group_join_undo">Undo grouping</string>
     <string name="automatic_exact_name_group_join_undo_pending">Removed from the group. Some follow-up changes are still pending.</string>
@@ -2186,6 +2186,26 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="same_name_groups_review_again">Review again</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_open_group">Open group</string>
     <string name="sync_settings_apply_immediately">Changes apply immediately.</string>
-    <string name="sync_taste_profile_explanation">Sync ratings, tag choices and linked versions on this device. Turning this off leaves copies already on the server.</string>
+    <string name="sync_taste_profile_explanation">Sync ratings, tag choices and manga groups on this device. Turning this off leaves copies already on the server.</string>
     <string name="sync_local_tracking_file_backup">Use a file backup to transfer Local tracking.</string>
+    <!-- KMK v0.9.0 --> <string name="group_tidy_title">Tidy up</string>
+    <!-- KMK v0.9.0 --> <string name="group_tidy_matches_summary">Same name as a group you have</string>
+    <!-- KMK v0.9.0 --> <string name="group_tidy_possible_summary">Similar names. Check them before grouping.</string>
+    <!-- KMK v0.9.0 --> <string name="group_tidy_same_name_summary">Duplicate groups you can merge</string>
+    <!-- KMK v0.9.0 --> <string name="group_tidy_review">Review</string>
+    <!-- KMK v0.9.0 --> <string name="group_open_manga">Open manga</string>
+    <!-- KMK v0.9.0 --> <string name="group_main_source">Main</string>
+    <!-- KMK v0.9.0 --> <string name="group_main_source_hint">Its title and cover represent the group</string>
+    <!-- KMK v0.9.0 --> <string name="local_tracking_header">Your progress</string>
+    <!-- KMK v0.9.0 --> <string name="local_tracking_header_summary">Saved on this device. No account needed.</string>
+    <!-- KMK v0.9.0 --> <string name="local_tracking_start_summary">Keep your reading status and chapter on this device. No account needed.</string>
+    <!-- KMK v0.9.0 --> <string name="local_tracking_group_summary">The same manga on other sources, sharing this progress</string>
+    <!-- KMK v0.9.0 --> <string name="local_tracking_other_versions_summary">Search other sources for this manga and add them to its group</string>
+    <!-- KMK v0.9.0 --> <string name="track_detail_status">Status</string>
+    <!-- KMK v0.9.0 --> <string name="track_detail_chapter">Chapter</string>
+    <!-- KMK v0.9.0 --> <string name="track_detail_add">Add</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_bulk_confirm_message">On each card, the ticked groups move into the group you kept. Only groups with exactly the same name are included. You can undo the whole batch afterwards.</string>
+    <!-- KMK v0.9.0 --> <string name="bulk_group_section_same">Same name as a group</string>
+    <!-- KMK v0.9.0 --> <string name="bulk_group_section_similar">Similar names. Check before adding.</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_title_short">Same names</string>
 </resources>

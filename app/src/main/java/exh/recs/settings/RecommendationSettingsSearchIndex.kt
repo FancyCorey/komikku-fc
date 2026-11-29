@@ -70,7 +70,11 @@ object RecommendationSettingsSearchIndex {
         title = title,
         summary = summary,
         category = category,
-        synonyms = listOf("group", "group manga", "ungroup", "manga groups", "link manga", "unlink manga", "same-name groups", "merge groups"),
+        // KMK v0.9.0: the screen was renamed from "Manage linked manga versions"; the old words still find it
+        synonyms = listOf(
+            "group", "group manga", "ungroup", "manga groups", "link manga", "linked manga", "linked versions",
+            "unlink manga", "same-name groups", "merge groups", "split group",
+        ),
         destination = LinkGroupManagementScreen(),
         showCategoryWithSummary = true,
     )

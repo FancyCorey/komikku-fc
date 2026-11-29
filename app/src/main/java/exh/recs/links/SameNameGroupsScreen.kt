@@ -257,7 +257,8 @@ class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList())
                 titleContent = {
                     val largeText = LocalDensity.current.fontScale >= 1.5f
                     Text(
-                        if (largeText) stringResource(KMR.strings.same_name_groups_bulk_confirm) else androidStringResource(R.string.manage_group_merge),
+                        // KMK v0.9.0: a short title keeps the whole name visible at large text sizes
+                        stringResource(if (largeText) KMR.strings.same_name_groups_title_short else KMR.strings.same_name_groups_title),
                         style = if (largeText) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -329,9 +330,13 @@ class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList())
                             }
                     }
                     val batch = remember(plan, keptApart) { plan.directBatch(keptApart) }
-                    val matching = batch.matches
+                    // KMK v0.9.0: the one-tap merge takes only titles whose groups have exactly the same name; a match through another
+                    // name is merged on its own card, where the reader sees which names connect the groups
+                    val matching = batch.matches.filter { it.sameDisplayTitle }
+                    val aliasOnly = batch.matches.size - matching.size
                     val unavailable = when {
                         matching.isNotEmpty() -> null
+                        aliasOnly > 0 -> pluralStringResource(KMR.plurals.same_name_groups_alias_only, aliasOnly, aliasOnly)
                         batch.deferred.isNotEmpty() -> stringResource(KMR.strings.same_name_groups_bulk_overlap)
                         plan.sets.any { it.ticked.isNotEmpty() && it.isKeptApart(keptApart) } ->
                             stringResource(KMR.strings.same_name_groups_separate_choice)
@@ -500,6 +505,42 @@ class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList())
                                 if (matching.size > GroupUndoJournal.MAX_ENTRIES) {
                                     Text(stringResource(KMR.strings.same_name_groups_bulk_undo_limit, GroupUndoJournal.MAX_ENTRIES), style = MaterialTheme.typography.bodySmall)
                                 }
+                                if (matching.isNotEmpty() && aliasOnly > 0) {
+                                    Text(
+                                        pluralStringResource(KMR.plurals.same_name_groups_alias_only, aliasOnly, aliasOnly),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                // KMK v0.9.0: the whole batch can be taken back in one step
+                                val batchUndo = latest?.takeIf { !it.running }?.results?.mapNotNull { it.undoEntryId }.orEmpty()
+                                    .filter { id -> outcomes.values.any { it.undoId == id } }
+                                if (batchUndo.size > 1) {
+                                    TextButton(
+                                        onClick = {
+                                            localBusy = true
+                                            fun undoNext(ids: List<String>) {
+                                                val id = ids.firstOrNull()
+                                                if (id == null) {
+                                                    localBusy = false
+                                                    model.reload()
+                                                    return
+                                                }
+                                                model.undo(id) { undo ->
+                                                    if (undo.result == exh.util.GroupUndoResult.RESTORED) {
+                                                        outcomes.keys.filter { outcomes[it]?.undoId == id }.forEach { outcomes.remove(it) }
+                                                    }
+                                                    undoNext(ids.drop(1))
+                                                }
+                                            }
+                                            // newest first, the way the merges can be taken back without conflicts
+                                            undoNext(batchUndo.asReversed())
+                                        },
+                                        enabled = !working,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(pluralStringResource(KMR.plurals.same_name_groups_undo_all, batchUndo.size, batchUndo.size))
+                                    }
+                                }
                                 val inlineReason = unavailable != null && (plan.sets.isNotEmpty() || plan.keptApart.isNotEmpty())
                                 if (inlineReason) {
                                     Text(
@@ -508,18 +549,42 @@ class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList())
                                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                     )
                                 }
+                                var confirmBulk by remember { mutableStateOf(false) }
                                 Button(
-                                    onClick = {
-                                        if (!model.startSameNameMerge(matching, allowNameVariants = true, deferred = batch.deferred) && model.mergeRun.value?.running != true) {
-                                            model.reload()
-                                        }
-                                    },
+                                    onClick = { confirmBulk = true },
                                     enabled = unavailable == null && !working,
                                     modifier = Modifier.fillMaxWidth().semantics {
                                         if (unavailable != null && !inlineReason) stateDescription = unavailable
                                     },
                                 ) {
-                                    Text(stringResource(KMR.strings.same_name_groups_bulk))
+                                    Text(
+                                        if (matching.isEmpty()) {
+                                            stringResource(KMR.strings.same_name_groups_bulk)
+                                        } else {
+                                            pluralStringResource(KMR.plurals.same_name_groups_bulk_count, matching.size, matching.size)
+                                        },
+                                    )
+                                }
+                                // KMK v0.9.0: merging many groups at once always asks first and says how to take it back
+                                if (confirmBulk) {
+                                    androidx.compose.material3.AlertDialog(
+                                        onDismissRequest = { confirmBulk = false },
+                                        title = { Text(pluralStringResource(KMR.plurals.same_name_groups_bulk_confirm_title, matching.size, matching.size)) },
+                                        text = { Text(stringResource(KMR.strings.same_name_groups_bulk_confirm_message)) },
+                                        confirmButton = {
+                                            TextButton(onClick = {
+                                                confirmBulk = false
+                                                if (!model.startSameNameMerge(matching, allowNameVariants = false, deferred = batch.deferred) &&
+                                                    model.mergeRun.value?.running != true
+                                                ) {
+                                                    model.reload()
+                                                }
+                                            }) { Text(stringResource(KMR.strings.same_name_groups_bulk_confirm)) }
+                                        },
+                                        dismissButton = {
+                                            TextButton(onClick = { confirmBulk = false }) { Text(stringResource(MR.strings.action_cancel)) }
+                                        },
+                                    )
                                 }
                             }
                         }

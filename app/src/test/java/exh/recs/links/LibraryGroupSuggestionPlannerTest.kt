@@ -45,6 +45,16 @@ class LibraryGroupSuggestionPlannerTest {
     }
 
     @Test
+    fun `names with different numbers are never offered as possible matches`() {
+        val eleven = GroupNames("g-11", "Fixture Manga 11", setOf("Fixture Manga 11"))
+        val volumeFive = GroupNames("g-v5", "Tower of God Volume 5", setOf("Tower of God Volume 5"))
+        assertTrue(LibraryGroupSuggestionPlanner.plan(listOf(manga(1, "Fixture Manga 0")), listOf(eleven)).isEmpty())
+        assertTrue(LibraryGroupSuggestionPlanner.plan(listOf(manga(2, "Tower of God Volume 3")), listOf(volumeFive)).isEmpty())
+        // the same number with extra words is still a possible match
+        assertEquals("g-11", LibraryGroupSuggestionPlanner.plan(listOf(manga(3, "Fixture Manga 11 (Colored)")), listOf(eleven)).single().alternatives.firstOrNull()?.groupId)
+    }
+
+    @Test
     fun `a title matching two different groups makes the user choose`() {
         val other = GroupNames("g-other", "Other", setOf("Tower of God"))
         val s = LibraryGroupSuggestionPlanner.plan(listOf(manga(1, "Tower of God")), listOf(tower, other)).single()

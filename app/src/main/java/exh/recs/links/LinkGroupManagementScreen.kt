@@ -23,11 +23,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -141,6 +144,23 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         }
         val selectedName = (selectedNameRead as? CatalogueRead.Loaded)?.value
         val canMove = selectedName?.hasDestinations == true
+        // KMK v0.9.0: what the Tidy up card offers, counted in the background whenever the groups are read again
+        var tidy by remember { mutableStateOf<ManageGroupTidyCounts?>(null) }
+        // counting failed: the card still offers both reviews, without numbers
+        var tidyUnknown by remember { mutableStateOf(false) }
+        if (focusedGroupId == null) {
+            LaunchedEffect(catalogue) {
+                if (catalogue == null) return@LaunchedEffect
+                try {
+                    tidy = model.tidyCounts()
+                    tidyUnknown = false
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    tidyUnknown = true
+                }
+            }
+        }
 
         fun back() {
             if (focusedGroupId == null && selectedId != null) {
@@ -200,6 +220,15 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                 },
                 scrollBehavior = scroll,
             )
+        }, floatingActionButton = {
+            // KMK v0.9.0: a new group starts from the list, not from a text link above it
+            if (focusedGroupId == null && selectedId == null && catalogue != null) {
+                ExtendedFloatingActionButton(
+                    text = { Text(stringResource(KMR.strings.link_group_management_create_group)) },
+                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                    onClick = { dialog = GroupDialog.Create },
+                )
+            }
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 val notices: @Composable () -> Unit = {
@@ -316,6 +345,14 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                             if (restore.value && window.hasMore) window.next() else focusRow = null
                                         }
                                     }
+                                    // KMK v0.9.0: the Tidy up card is counted after the list shows. A list still at its top
+                                    // scrolls up to reveal it, instead of keeping the first group at the top with the card hidden above.
+                                    val showTidy = focusedGroupId == null && (tidyUnknown || tidy?.isEmpty == false)
+                                    LaunchedEffect(showTidy) {
+                                        if (showTidy && catalogueScroll.firstVisibleItemIndex == 1 && catalogueScroll.firstVisibleItemScrollOffset == 0) {
+                                            catalogueScroll.scrollToItem(0)
+                                        }
+                                    }
                                     Column(if (twoPane) Modifier.width(320.dp) else Modifier.fillMaxWidth()) {
                                         OutlinedTextField(
                                             value = query,
@@ -324,14 +361,18 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                             label = { Text(androidString(R.string.kmk_manage_search)) },
                                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                                         )
-                                        LazyColumn(state = catalogueScroll) {
-                                            item {
-                                                TextButton(onClick = { dialog = GroupDialog.Create }) {
-                                                    Text(stringResource(KMR.strings.link_group_management_create_group))
-                                                }
-                                                TextButton(onClick = { navigator.push(BulkGroupSuggestionsScreen()) }) { Text(stringResource(KMR.strings.bulk_group_open)) }
-                                                TextButton(onClick = { navigator.push(SameNameGroupsScreen()) }) {
-                                                    Text(stringResource(KMR.strings.same_name_groups_title))
+                                        LazyColumn(
+                                            state = catalogueScroll,
+                                            // room for the New group button over the last row
+                                            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp),
+                                        ) {
+                                            item(key = "tidy") {
+                                                if (showTidy) {
+                                                    TidyUpCard(
+                                                        tidy.takeUnless { tidyUnknown },
+                                                        onMatches = { navigator.push(BulkGroupSuggestionsScreen()) },
+                                                        onSameName = { navigator.push(SameNameGroupsScreen()) },
+                                                    )
                                                 }
                                             }
                                             if (matches.isEmpty() && !window.hasMore && standalone.hasNoMatches(query)) {
@@ -362,7 +403,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                             hydrate = hydrateList,
                                                         )
                                                     },
-                                                    supportingContent = { Text(catalogueSubtitle(group, group.preview)) },
+                                                    supportingContent = { Text(groupRowSummary(group.preview)) },
                                                     colors = if (active) {
                                                         ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                                                     } else {
@@ -413,20 +454,41 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                     focusGroup = false
                                                 }
                                             }
-                                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                                                Text(managedGroupLabel(catalogueCaption(selectedName)), Modifier.focusRequester(groupFocus).focusable().semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                                                Text(androidString(R.string.kmk_manage_count, orderedMembers.size), style = MaterialTheme.typography.bodySmall)
-                                            }
+                                            // KMK v0.9.0: the group at a glance: what it is, what its sources share, and the way to read it
+                                            val openId = group.primary?.manga?.id?.takeIf { it >= 0 }
+                                                ?: orderedMembers.firstNotNullOfOrNull { member -> member.manga?.id?.takeIf { it >= 0 } }
+                                            GroupHeader(
+                                                title = managedGroupLabel(catalogueCaption(selectedName)),
+                                                cover = selectedName.preview.cover.takeUnless { hideArtwork },
+                                                shared = groupSharedState(selectedName.preview),
+                                                sources = orderedMembers.size,
+                                                titleModifier = Modifier.focusRequester(groupFocus).focusable().semantics { heading() },
+                                                onOpen = openId?.let { id -> { navigator.push(MangaScreen(id)) } },
+                                            )
                                             HorizontalDivider()
                                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Text(androidString(R.string.kmk_manage_versions), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                                                TextButton(onClick = { dialog = GroupDialog.Add(group.groupId) }) { Text(androidString(R.string.kmk_manage_add)) }
+                                                Text(androidString(R.string.kmk_manage_versions), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+                                                TextButton(onClick = { dialog = GroupDialog.Add(group.groupId) }) {
+                                                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
+                                                    Text(androidString(R.string.kmk_manage_add))
+                                                }
                                             }
                                         }
                                         items(orderedMembers, key = { "${it.link.source}|${it.link.url}" }) { member ->
                                             val key = "${member.link.source}|${member.link.url}"
+                                            val label = labels.getValue(member.managedEdition().key)
+                                            val rowTitle = member.managedEdition().title ?: androidString(R.string.manage_group_unnamed_version)
                                             ManageVersionRow(
-                                                labels.getValue(member.managedEdition().key),
+                                                label,
+                                                title = rowTitle,
+                                                // the label's detail keeps "Source 2" when two copies share a source and name
+                                                sourceLabel = label.removePrefix(androidString(R.string.manage_group_label_detail, rowTitle, ""))
+                                                    .takeIf { it != label && it.isNotBlank() }
+                                                    ?: if (masked) {
+                                                        exh.util.EvaluationModeFormatter.sourceLabel(member.link.source)
+                                                    } else {
+                                                        member.sourceName.ifBlank { member.link.source.toString() }
+                                                    },
                                                 group.primary == member,
                                                 canMove,
                                                 member = member,
@@ -550,6 +612,8 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
     @Composable
     private fun ManageVersionRow(
         name: String,
+        title: String,
+        sourceLabel: String,
         primary: Boolean,
         canMove: Boolean,
         member: LinkGroupMember,
@@ -581,13 +645,16 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                     hydrate,
                 )
             },
-            headlineContent = { Text(name) },
-            supportingContent = if (opening) {
-                { Text(androidString(R.string.manage_group_opening)) }
-            } else if (primary) {
-                { Text(stringResource(KMR.strings.linked_version_list_primary_marker), color = MaterialTheme.colorScheme.primary) }
-            } else {
-                null
+            headlineContent = { Text(title, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+            supportingContent = {
+                if (opening) {
+                    Text(androidString(R.string.manage_group_opening))
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(sourceLabel, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (primary) MainSourceBadge(Modifier.padding(start = 8.dp))
+                    }
+                }
             },
             trailingContent = {
                 IconButton(enabled = !opening, onClick = {
@@ -689,6 +756,111 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
 }
 
 private val DIALOG_LIST_MAX_HEIGHT = 360.dp
+
+// KMK v0.9.0 -->
+/** The source whose title and cover represent the group. */
+@Composable
+internal fun MainSourceBadge(modifier: Modifier = Modifier) {
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = MaterialTheme.shapes.small,
+        modifier = modifier,
+    ) {
+        Text(
+            stringResource(KMR.strings.group_main_source),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+/** The top of a group: cover, title, what its sources share, and Open manga. */
+@Composable
+private fun GroupHeader(
+    title: String,
+    cover: tachiyomi.domain.manga.model.MangaCover?,
+    shared: String,
+    sources: Int,
+    titleModifier: Modifier,
+    onOpen: (() -> Unit)?,
+) {
+    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
+        MangaCover.Book(data = cover, modifier = Modifier.width(72.dp))
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Text(title, titleModifier, style = MaterialTheme.typography.titleLarge)
+            if (shared.isNotEmpty()) {
+                Text(shared, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            Text(
+                pluralStringResource(KMR.plurals.group_shared_by_sources, sources, sources),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            if (onOpen != null) {
+                androidx.compose.material3.FilledTonalButton(onClick = onOpen, modifier = Modifier.padding(top = 8.dp)) {
+                    Text(stringResource(KMR.strings.group_open_manga))
+                }
+            }
+        }
+    }
+}
+
+/** Library manga that match a group, and groups that share a name: shown only when there is something to review. */
+@Composable
+private fun TidyUpCard(counts: ManageGroupTidyCounts?, onMatches: () -> Unit, onSameName: () -> Unit) {
+    androidx.compose.material3.Card(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Text(
+            stringResource(KMR.strings.group_tidy_title),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp).semantics { heading() },
+        )
+        if (counts == null) {
+            TidyRow(Icons.Outlined.Add, stringResource(KMR.strings.bulk_group_open), stringResource(KMR.strings.group_tidy_matches_summary), onMatches)
+            TidyRow(Icons.Outlined.ContentCopy, stringResource(KMR.strings.same_name_groups_title), stringResource(KMR.strings.group_tidy_same_name_summary), onSameName)
+            androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
+            return@Card
+        }
+        if (counts.libraryMatches > 0) {
+            val sure = counts.sureMatches > 0
+            TidyRow(
+                icon = Icons.Outlined.Add,
+                title = if (sure) {
+                    pluralStringResource(KMR.plurals.group_tidy_matches, counts.sureMatches, counts.sureMatches)
+                } else {
+                    pluralStringResource(KMR.plurals.group_tidy_possible, counts.possibleMatches, counts.possibleMatches)
+                },
+                summary = stringResource(if (sure) KMR.strings.group_tidy_matches_summary else KMR.strings.group_tidy_possible_summary),
+                onClick = onMatches,
+            )
+        }
+        if (counts.sameNameSets > 0) {
+            TidyRow(
+                icon = Icons.Outlined.ContentCopy,
+                title = pluralStringResource(KMR.plurals.group_tidy_same_name, counts.sameNameSets, counts.sameNameSets),
+                summary = stringResource(KMR.strings.group_tidy_same_name_summary),
+                onClick = onSameName,
+            )
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun TidyRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, summary: String, onClick: () -> Unit) {
+    ListItem(
+        leadingContent = { Icon(icon, contentDescription = null) },
+        headlineContent = { Text(title) },
+        supportingContent = { Text(summary) },
+        trailingContent = { Text(stringResource(KMR.strings.group_tidy_review), color = MaterialTheme.colorScheme.primary) },
+        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+    )
+}
+// KMK <--
 
 /** KMK v0.8.25: one destination group per row, with its cover and name; the chosen one is marked and announced as selected. */
 @Composable

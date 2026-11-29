@@ -49,7 +49,7 @@ class TrackLocallyOtherVersionsComposeTest {
             }
         }
 
-        val action = compose.onNodeWithText("Track other versions")
+        val action = compose.onNodeWithText("Find it on other sources")
         action.assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
         compose.runOnIdle {
             assertEquals(listOf(1L), opened)

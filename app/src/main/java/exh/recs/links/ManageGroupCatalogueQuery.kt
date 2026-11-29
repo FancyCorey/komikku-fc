@@ -143,7 +143,13 @@ SELECT s.group_id, s.label, s.primary_title, s.source, s.url, s.mid, s.source_na
     CASE WHEN EXISTS(SELECT 1 FROM manga_cross_source_link l WHERE l.group_id < s.group_id)
            OR EXISTS(SELECT 1 FROM manga_cross_source_link l WHERE l.group_id > s.group_id) THEN 2 ELSE 1 END AS group_threshold,
     s.collides, s.shared_source_name, s.shared_source_id, s.includes_title, s.versions, s.ordinal, s.masked_ordinal,
-    cover.thumbnail_url, cover.cover_last_modified, s.favorite_flag, s.sort_key
+    cover.thumbnail_url, cover.cover_last_modified, s.favorite_flag, s.sort_key,
+    (SELECT t.rating FROM manga_cross_source_link r JOIN manga_taste t ON t.source = r.source AND t.url = r.url
+     WHERE r.group_id = s.group_id ORDER BY t.updated_at DESC LIMIT 1) AS group_rating,
+    (SELECT w.status FROM manga_cross_source_link r JOIN local_tracked_work_source ws ON ws.source = r.source AND ws.url = r.url
+     JOIN local_tracked_work w ON w.id = ws.work_id WHERE r.group_id = s.group_id ORDER BY w.updated_at DESC LIMIT 1) AS group_status,
+    (SELECT w.last_chapter_number FROM manga_cross_source_link r JOIN local_tracked_work_source ws ON ws.source = r.source AND ws.url = r.url
+     JOIN local_tracked_work w ON w.id = ws.work_id WHERE r.group_id = s.group_id ORDER BY w.updated_at DESC LIMIT 1) AS group_chapter
 FROM summaries s LEFT JOIN mangas cover ON ?4 != 1 AND cover._id = s.mid
 ORDER BY s.sort_key, s.group_id
 """
@@ -329,7 +335,17 @@ internal fun SqlDriver.readCatalogueWindow(
                             hasDestinations = requireNotNull(cursor.getLong(8)) > 1,
                             title = cursor.getString(1),
                             primary = edition,
-                            preview = CataloguePreview(requireNotNull(cursor.getLong(13)).toInt(), cursor.getLong(14)?.toInt(), cursor.getLong(15)?.toInt(), cover),
+                            preview = CataloguePreview(
+                                requireNotNull(cursor.getLong(13)).toInt(),
+                                cursor.getLong(14)?.toInt(),
+                                cursor.getLong(15)?.toInt(),
+                                cover,
+                                rating = cursor.getLong(20)?.toInt(),
+                                status = cursor.getString(21)?.let { status ->
+                                    tachiyomi.domain.tracker.model.LocalTrackedWorkStatus.entries.firstOrNull { it.name == status }
+                                },
+                                chapter = cursor.getDouble(22),
+                            ),
                             rank = requireNotNull(cursor.getLong(7)).toInt(),
                             collides = cursor.getLong(9) == 1L,
                             sharedSourceName = cursor.getLong(10) == 1L,

@@ -280,19 +280,19 @@ class GroupingJourneysComposeTest {
         }
 
         targets.forEach { target -> compose.onNode(hasText(target.title) and hasClickAction()).performClick() }
-        compose.onNodeWithText("Track 2 other versions").assertIsEnabled().performClick()
-        val refusal = "These versions belong to different groups."
+        compose.onNodeWithText("Track 2 other sources").assertIsEnabled().performClick()
+        val refusal = "These sources belong to different groups."
         waitFor(refusal, substring = true)
         compose.onNodeWithText(refusal, substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Manage linked manga versions").assertIsEnabled().assertIsDisplayed()
-        compose.onNodeWithText("Track other versions").assertIsDisplayed()
+        compose.onNodeWithText("Manga groups").assertIsEnabled().assertIsDisplayed()
+        compose.onNodeWithText("Find it on other sources").assertIsDisplayed()
         assertEquals(before.toSet(), runBlocking { links.awaitAll() }.toSet())
         assertTrue(runBlocking { decisions.awaitAll() }.isEmpty())
         verify { listOf(rating, update, categories, tracking) wasNot Called }
     }
 
     @Test
-    fun oneTapMergesIndependentTitleAndAliasSetsWithSeparateUndoActions() {
+    fun bulkMergeAsksFirstMergesExactTitlesAndLeavesAliasMatchesForTheirCards() {
         val firstPair = seedLinks()
         val otherEditions = listOf(
             CrossSourceMangaLink(3L, "/$tag/c", "c-$tag", "Another title", 3L, 3L),
@@ -302,19 +302,19 @@ class GroupingJourneysComposeTest {
         runBlocking { repo.upsertCrossSourceMangaLinks(otherEditions) }
         mountSameNameGroups()
 
-        val action = "Merge all matching groups"
+        val action = "Merge 1 matching title"
         waitFor(action)
         assertEquals((firstPair + otherEditions).toSet(), runBlocking { links.awaitAll() }.toSet())
+        compose.onNodeWithText("1 match uses another name. Merge it on its own card.").assertIsDisplayed()
         compose.onNodeWithText("Undo").assertDoesNotExist()
-        compose.onNodeWithText(action).assertIsEnabled().performClick()
-        compose.onNode(isDialog()).assertDoesNotExist()
+        confirmBulkMerge(action)
         val undoButtons = compose.onAllNodes(hasText("Undo") and hasClickAction())
-        compose.waitUntil(timeoutMillis = 5_000) { undoButtons.fetchSemanticsNodes().size == 2 }
+        compose.waitUntil(timeoutMillis = 5_000) { undoButtons.fetchSemanticsNodes().size == 1 }
         undoButtons[0].assertIsDisplayed().assertIsEnabled()
-        undoButtons[1].assertIsDisplayed().assertIsEnabled()
 
+        // only the exact-title pair merged; the alias match keeps its two groups until merged on its own card
         val expected = (firstPair + otherEditions).associate { link ->
-            (link.source to link.url) to if (link in firstPair) firstPair.first().groupId else otherEditions.first().groupId
+            (link.source to link.url) to if (link in firstPair) firstPair.first().groupId else link.groupId
         }
         val merged = runBlocking { links.awaitAll() }
         assertEquals(expected.size, merged.size)
@@ -322,7 +322,7 @@ class GroupingJourneysComposeTest {
     }
 
     @Test
-    fun oneTapMergesOnlyTheCheckedTitleVariants() {
+    fun cardMergesOnlyTheCheckedTitleVariants() {
         val editions = listOf(
             CrossSourceMangaLink(1L, "/$tag/a", "a-$tag", "Shared title", 1L, 1L),
             CrossSourceMangaLink(2L, "/$tag/b", "b-$tag", "The Shared title", 2L, 2L),
@@ -339,9 +339,9 @@ class GroupingJourneysComposeTest {
         compose.onNode(thirdEdition).assertIsOn().performClick()
         compose.onNode(thirdEdition).assertIsOff()
         list.performScrollToNode(hasText("Merge 1"))
-        compose.onNodeWithText("Merge 1").assertIsDisplayed().assertIsEnabled()
-        compose.onNodeWithText(action).assertIsEnabled().performClick()
-        compose.onNode(isDialog()).assertDoesNotExist()
+        // name variants are not part of the one-tap merge; the card merges them
+        compose.onNodeWithText(action).assertIsNotEnabled()
+        compose.onNodeWithText("Merge 1").assertIsDisplayed().assertIsEnabled().performClick()
         waitFor("Titles merged: 1 / Still separate: 0")
         val actual = runBlocking { links.awaitAll() }.associate { it.url to it.groupId }
         assertEquals(editions.associate { it.url to if (it == editions[1]) editions.first().groupId else it.groupId }, actual)
@@ -441,7 +441,7 @@ class GroupingJourneysComposeTest {
             waitFor(lastLabel)
             last.assertIsDisplayed().assertIsOff()
             compose.onNodeWithText("Merge 78").assertIsEnabled()
-            compose.onNodeWithText("Merge all matching groups").assertIsDisplayed().assertIsEnabled()
+            compose.onNodeWithText("Merge 1 matching title").assertIsDisplayed().assertIsEnabled()
             assertEquals(entries.toSet(), runBlocking { links.awaitAll() }.toSet())
         }
     }
@@ -494,7 +494,7 @@ class GroupingJourneysComposeTest {
         compose.onNodeWithText("Same displayed title (Group 1)\nSame displayed title (Group 3)").assertIsDisplayed()
         compose.onNodeWithText("Review again").assertIsDisplayed().performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodes(hasText(action) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasText("Merge 1 matching title") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(setOf(otherDecision), preferences.sameNameGroupsKeptApart().get())
         assertEquals((pair + third).toSet(), runBlocking { links.awaitAll() }.toSet())
@@ -542,7 +542,7 @@ class GroupingJourneysComposeTest {
         val refresh = compose.onNodeWithContentDescription("Refresh")
         refresh.assertIsDisplayed().assertHasClickAction().assertIsEnabled().performClick()
 
-        val action = "Merge all matching groups"
+        val action = "Merge 2 matching titles"
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodes(hasText(action) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
@@ -553,15 +553,15 @@ class GroupingJourneysComposeTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertTrue("Full merge action label should fit", !layouts.single().hasVisualOverflow)
         val toolbarTitle = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText("Merge", useUnmergedTree = true)
+        compose.onNodeWithText("Same names", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(toolbarTitle) }
         capturePhone("same-name-review-320dp")
         val measuredTitle = toolbarTitle.single()
         // A fractional glyph advance may round beyond the integer layout width. Check what the reader sees.
         assertEquals(1, measuredTitle.lineCount)
-        assertEquals("Merge".length, measuredTitle.getLineEnd(0, visibleEnd = true))
+        assertEquals("Same names".length, measuredTitle.getLineEnd(0, visibleEnd = true))
         assertTrue("The entire toolbar title must be visible", !measuredTitle.isLineEllipsized(0) && !measuredTitle.didOverflowHeight)
-        assertTrue("The final glyph must fit the toolbar", measuredTitle.getBoundingBox("Merge".lastIndex).right <= measuredTitle.size.width + 1f)
+        assertTrue("The final glyph must fit the toolbar", measuredTitle.getBoundingBox("Same names".lastIndex).right <= measuredTitle.size.width + 1f)
         val reviewList = compose.onNode(hasScrollAction())
         val firstTitle = compose.onNodeWithText("Another title")
         firstTitle.assertIsDisplayed()
@@ -571,6 +571,7 @@ class GroupingJourneysComposeTest {
         firstTitle.assertIsNotDisplayed()
         try {
             mergeAll.assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
+            compose.onNode(hasText("Merge") and hasAnyAncestor(isDialog())).performClick()
             compose.onNode(isDialog()).assertDoesNotExist()
             compose.waitUntil(timeoutMillis = 5_000) { firstStarted.isCompleted }
             assertActiveMerge("Merging title 1 of 2", "Another title")
@@ -606,16 +607,23 @@ class GroupingJourneysComposeTest {
                 }
             }
         }
-        val action = "Merge all matching groups"
+        val action = "Merge 2 matching titles"
         waitFor(action)
-        compose.onNodeWithText(action).performClick()
-        compose.onNode(isDialog()).assertDoesNotExist()
+        confirmBulkMerge(action)
         waitFor("Titles merged: 1 / Still separate: 1")
         compose.onNodeWithText("Same displayed title stayed separate because you chose Keep apart.").assertIsDisplayed()
         capturePhone("same-name-results-320dp")
         val actual = runBlocking { links.awaitAll() }.associate { it.url to it.groupId }
         separate.forEach { assertEquals(it.groupId, actual[it.url]) }
         merged.forEach { assertEquals(merged.first().groupId, actual[it.url]) }
+    }
+
+    /** The one-tap merge asks first; this confirms it. */
+    private fun confirmBulkMerge(label: String) {
+        compose.onNodeWithText(label).assertIsEnabled().performClick()
+        compose.onNode(isDialog()).assertIsDisplayed()
+        compose.onNode(hasText("Merge") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNode(isDialog()).assertDoesNotExist()
     }
 
     private class SameNameReviewCaller(private val newModel: () -> LinkGroupManagementScreenModel) : Screen {

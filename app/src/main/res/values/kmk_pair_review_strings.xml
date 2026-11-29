@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="kmk_linked_versions_groups_summary">View saved groups and manage their members.</string>
-    <string name="kmk_pair_review_confirmed_empty">No confirmed version pairs. Saved groups can exist without a confirmed pair.</string>
-    <string name="kmk_pair_review_load_failed">Could not load version pairs.</string>
+    <string name="kmk_pair_review_confirmed_empty">No confirmed matches. Saved groups can exist without one.</string>
+    <string name="kmk_pair_review_load_failed">Couldn\'t load matches.</string>
     <string name="kmk_pair_review_previous">Previous</string>
     <string name="kmk_pair_review_next">Next</string>
     <string name="kmk_pair_review_page">Page %1$d</string>

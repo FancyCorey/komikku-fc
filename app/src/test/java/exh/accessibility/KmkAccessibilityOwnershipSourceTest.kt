@@ -33,7 +33,9 @@ class KmkAccessibilityOwnershipSourceTest {
 
         assertTrue(manager.contains("OverflowMenu(stringResource(KMR.strings.link_group_management_group_actions))"))
         assertTrue(manager.contains("contentDescription = description"))
-        assertTrue(manager.contains("onClickLabel = stringResource(KMR.strings.link_group_management_member_actions, name)"))
+        assertTrue(manager.contains("val actionsLabel = stringResource(KMR.strings.link_group_management_member_actions, name)"))
+        assertTrue(manager.contains("contentDescription = actionsLabel"))
+        assertTrue(manager.contains("onClickLabel = stringResource(KMR.strings.manage_group_open_manga)"))
         assertTrue(manager.contains("Modifier.semantics { liveRegion = LiveRegionMode.Polite }"))
     }
 

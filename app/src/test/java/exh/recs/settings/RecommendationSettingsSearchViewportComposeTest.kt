@@ -45,7 +45,7 @@ class RecommendationSettingsSearchViewportComposeTest {
     private var density = 1f
     private val entries = listOf(
         entry("Review same-manga matches"),
-        entry("Manage linked manga versions", summary = "Group versions of the same manga."),
+        entry("Manga groups", summary = "Keep the same manga from different sources together."),
     ) + (1..8).map { entry("Other same result $it") }
 
     @Test
@@ -81,10 +81,10 @@ class RecommendationSettingsSearchViewportComposeTest {
         compose.runOnIdle { query.value = "same result" }
         compose.onNodeWithText("Other same result 1").assertIsDisplayed()
 
-        compose.runOnIdle { query.value = "linked manga" }
-        compose.onNodeWithText("Manage linked manga versions").assertIsDisplayed()
+        compose.runOnIdle { query.value = "manga groups" }
+        compose.onNodeWithText("Manga groups").assertIsDisplayed()
         compose.runOnIdle { query.value = "" }
-        compose.onNodeWithText("Manage linked manga versions").assertDoesNotExist()
+        compose.onNodeWithText("Manga groups").assertDoesNotExist()
         compose.runOnIdle { query.value = "s" }
         compose.waitForIdle()
         compose.runOnIdle { query.value = "same" }

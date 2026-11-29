@@ -45,26 +45,48 @@ object LibraryGroupSuggestionPlanner {
 
     private fun tokens(normalized: String): Set<String> = normalized.split(' ').filter { it.length > 1 }.toSet()
 
-    internal fun close(a: String, b: String): Boolean {
-        if (a.isEmpty() || b.isEmpty() || a == b) return false
-        if (minOf(a.length, b.length) >= 6 && (a.contains(b) || b.contains(a))) return true
-        val ta = tokens(a)
-        val tb = tokens(b)
-        if (ta.size < 2 || tb.size < 2) return false
-        val shared = ta.count { it in tb }
-        return shared.toDouble() / (ta.size + tb.size - shared) >= 0.6
+    private val numberPattern = Regex("\\p{N}+")
+
+    /** A normalized name with its numbers and words worked out once, so comparing many names stays quick. */
+    internal class NameFeatures(val text: String) {
+        val numbers: Set<String> = numberPattern.findAll(text).map { it.value.trimStart('0').ifEmpty { "0" } }.toSet()
+        val tokens: Set<String> = tokens(text)
+    }
+
+    internal fun close(a: String, b: String): Boolean = close(NameFeatures(a), NameFeatures(b))
+
+    private fun close(a: NameFeatures, b: NameFeatures): Boolean {
+        if (a.text.isEmpty() || b.text.isEmpty() || a.text == b.text) return false
+        // KMK v0.9.0: when both names carry numbers, different numbers mean different works ("Manga 0" and "Manga 11",
+        // "Volume 3" and "Volume 5"). A name without a number can still be a possible match for a numbered one.
+        if (a.numbers.isNotEmpty() && b.numbers.isNotEmpty() && a.numbers != b.numbers) return false
+        if (minOf(a.text.length, b.text.length) >= 6 && (a.text.contains(b.text) || b.text.contains(a.text))) return true
+        if (a.tokens.size < 2 || b.tokens.size < 2) return false
+        val shared = a.tokens.count { it in b.tokens }
+        return shared.toDouble() / (a.tokens.size + b.tokens.size - shared) >= 0.6
     }
 
     fun plan(candidates: List<Manga>, groups: List<GroupNames>): List<Suggestion> {
-        val normalizedGroups = groups.map { group -> group to group.names.map(::normalize).filter { it.isNotEmpty() }.toSet() }
+        // KMK v0.9.0: names are prepared once and exact names are looked up, instead of re-reading every group name for
+        // every library title; the matching rules are unchanged
+        val normalizedGroups = groups.map { group ->
+            group to group.names.map(::normalize).filter { it.isNotEmpty() }.distinct().map(::NameFeatures)
+        }
+        val groupsByExactName = HashMap<String, MutableList<GroupNames>>()
+        normalizedGroups.forEach { (group, known) ->
+            known.forEach { name -> groupsByExactName.getOrPut(name.text) { mutableListOf() }.let { if (group !in it) it += group } }
+        }
         val clusters = candidates.groupBy { normalize(it.title) }.filterKeys { it.isNotEmpty() }
         val suggestions = candidates.mapNotNull { manga ->
             val names = setOf(normalize(manga.title), normalize(manga.ogTitle)).filter { it.isNotEmpty() }
             if (names.isEmpty()) return@mapNotNull null
-            val exactGroups = normalizedGroups.filter { (_, known) -> names.any { it in known } }.map { it.first }
+            val exactIds = names.flatMap { groupsByExactName[it].orEmpty() }.mapTo(HashSet()) { it.groupId }
+            // in group order, as before
+            val exactGroups = if (exactIds.isEmpty()) emptyList() else normalizedGroups.map { it.first }.filter { it.groupId in exactIds }
             val cluster = clusters[normalize(manga.title)].orEmpty()
+            val nameFeatures = names.map(::NameFeatures)
             val closeGroups = normalizedGroups.asSequence()
-                .filter { (group, known) -> group !in exactGroups && names.any { name -> known.any { close(name, it) } } }
+                .filter { (group, known) -> group.groupId !in exactIds && nameFeatures.any { name -> known.any { close(name, it) } } }
                 .map { it.first }
                 .take(4)
                 .toList()

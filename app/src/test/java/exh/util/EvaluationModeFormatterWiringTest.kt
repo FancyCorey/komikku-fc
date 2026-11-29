@@ -40,7 +40,7 @@ class EvaluationModeFormatterWiringTest {
         assertTrue(labels.contains("copy(sourceName = EvaluationModeFormatter.sourceLabel(it.key.source))"))
         assertTrue(labels.contains("if (masked) EvaluationModeFormatter.sourceLabel(edition.key.source) else edition.sourceName"))
         assertTrue(group.contains("val labels = managedEditionLabels(editions)"))
-        assertTrue(group.filterNot(Char::isWhitespace).contains("ManageVersionRow(labels.getValue(member.managedEdition().key)"))
+        assertTrue(group.filterNot(Char::isWhitespace).contains("vallabel=labels.getValue(member.managedEdition().key)"))
         val list = File("src/main/java/exh/recs/links/LinkedVersionListScreen.kt").readText()
         assertTrue(list.contains("val hideSourceNames = exh.util.rememberEvaluationModeEnabled()"))
         assertTrue(list.contains("if (hideSourceNames) {"))

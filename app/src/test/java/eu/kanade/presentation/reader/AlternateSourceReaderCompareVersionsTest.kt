@@ -71,10 +71,10 @@ class AlternateSourceReaderCompareVersionsTest {
         var calls = 0
         setChooser(onCompareVersions = { calls++ })
 
-        composeTestRule.onNodeWithText("Compare versions").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Compare sources").assertIsDisplayed()
         composeTestRule.onNodeWithText("Search another title").assertIsDisplayed()
         composeTestRule.onNodeWithText("Search more sources").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Compare versions").performClick()
+        composeTestRule.onNodeWithText("Compare sources").performClick()
 
         assertEquals(1, calls)
     }
@@ -83,6 +83,6 @@ class AlternateSourceReaderCompareVersionsTest {
     fun `without a callback the chooser has no Compare versions button`() {
         setChooser(onCompareVersions = null)
 
-        assertEquals(0, composeTestRule.onAllNodes(hasText("Compare versions")).fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodes(hasText("Compare sources")).fetchSemanticsNodes().size)
     }
 }

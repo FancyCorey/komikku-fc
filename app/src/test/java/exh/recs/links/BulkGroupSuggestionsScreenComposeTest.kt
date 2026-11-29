@@ -102,7 +102,7 @@ class BulkGroupSuggestionsScreenComposeTest {
         compose.onNodeWithText(INTRO).assertIsDisplayed()
         compose.onNodeWithText("Suggestion row").assertIsDisplayed()
         compose.onNodeWithText(EMPTY).assertDoesNotExist()
-        val apply = compose.onNodeWithText("Group selected (1)")
+        val apply = compose.onNodeWithText("Add to groups (1)")
         apply.assertIsDisplayed().assertIsNotEnabled()
         compose.runOnIdle { working.value = false }
         apply.assertIsEnabled().performClick()
@@ -117,7 +117,7 @@ class BulkGroupSuggestionsScreenComposeTest {
         compose.onNodeWithText(EMPTY).assertIsDisplayed()
         compose.onNodeWithText(INTRO).assertDoesNotExist()
         compose.onNodeWithText("Suggestion row").assertDoesNotExist()
-        compose.onNodeWithText("Group selected", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Add to groups (", substring = true).assertDoesNotExist()
         compose.onAllNodes(hasClickAction()).assertCountEquals(0)
     }
 
@@ -132,7 +132,7 @@ class BulkGroupSuggestionsScreenComposeTest {
     }
 
     private companion object {
-        const val EMPTY = "No matching manga found in your library."
-        const val INTRO = "Select the versions that belong together, then tap Group selected."
+        const val EMPTY = "None of your library manga match a group by name."
+        const val INTRO = "These library manga have the same or a similar name as one of your groups. Check the ones that belong, then add them."
     }
 }

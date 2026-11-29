@@ -27,12 +27,12 @@ class ActionHistoryGroupSummaryRobolectricTest {
         assertRegistrySummary(
             action = GroupJournalActionType.ADD_MEMBER,
             count = 1,
-            expected = "1 version added to a group",
+            expected = "1 source added to a group",
         )
         assertRegistrySummary(
             action = GroupJournalActionType.ADD_MEMBER,
             count = 2,
-            expected = "2 versions added to a group",
+            expected = "2 sources added to a group",
         )
     }
 
@@ -41,12 +41,12 @@ class ActionHistoryGroupSummaryRobolectricTest {
         assertRegistrySummary(
             action = GroupJournalActionType.MOVE_MEMBER,
             count = 1,
-            expected = "1 version moved to another group",
+            expected = "1 source moved to another group",
         )
         assertRegistrySummary(
             action = GroupJournalActionType.MOVE_MEMBER,
             count = 2,
-            expected = "2 versions moved to another group",
+            expected = "2 sources moved to another group",
         )
     }
 
@@ -55,12 +55,12 @@ class ActionHistoryGroupSummaryRobolectricTest {
         assertRegistrySummary(
             action = GroupJournalActionType.MERGE,
             count = 1,
-            expected = "1 version merged into a group",
+            expected = "1 source merged into a group",
         )
         assertRegistrySummary(
             action = GroupJournalActionType.MERGE,
             count = 2,
-            expected = "2 versions merged into a group",
+            expected = "2 sources merged into a group",
         )
     }
 
@@ -69,22 +69,22 @@ class ActionHistoryGroupSummaryRobolectricTest {
         assertRegistrySummary(
             action = GroupJournalActionType.REMOVE_FROM_GROUP,
             count = 1,
-            expected = "1 version removed from a group",
+            expected = "1 source removed from a group",
         )
         assertRegistrySummary(
             action = GroupJournalActionType.REMOVE_FROM_GROUP,
             count = 2,
-            expected = "2 versions removed from a group",
+            expected = "2 sources removed from a group",
         )
         assertRegistrySummary(
             action = GroupJournalActionType.UNGROUP,
             count = 1,
-            expected = "1 version ungrouped",
+            expected = "1 source taken out of its group",
         )
         assertRegistrySummary(
             action = GroupJournalActionType.UNGROUP,
             count = 2,
-            expected = "2 versions ungrouped",
+            expected = "2 sources taken out of their group",
         )
     }
 

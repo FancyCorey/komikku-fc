@@ -64,8 +64,8 @@ class BestVersionFromReaderSourceTest {
     fun `the chooser shows Compare versions only when the reader provides it, and the wording says nothing is migrated`() {
         assertTrue(dialog.contains("onCompareVersions: (() -> Unit)? = null"))
         assertTrue(dialog.contains("compareAction = onCompareVersions"))
-        assertTrue(strings.contains("name=\"alternate_source_reader_compare_versions\">Compare versions<"))
-        assertTrue(strings.contains("name=\"best_version_read_from_here_action\">Read from this version<"))
+        assertTrue(strings.contains("name=\"alternate_source_reader_compare_versions\">Compare sources<"))
+        assertTrue(strings.contains("name=\"best_version_read_from_here_action\">Read from this source<"))
         assertTrue(strings.substringAfter("best_version_pick_for_reader_hint\">").substringBefore("</string>").contains("Nothing is migrated"))
     }
 }

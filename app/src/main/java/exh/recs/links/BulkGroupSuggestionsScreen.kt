@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -31,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -144,15 +147,31 @@ class BulkGroupSuggestionsScreen : Screen() {
                             }
                         },
                     ) {
-                        items(suggestions, key = { it.manga.id }) { suggestion ->
-                            SuggestionRow(
-                                suggestion = suggestion,
-                                sourceName = sourceNames[suggestion.manga.id].orEmpty(),
-                                target = targetOf(suggestion),
-                                checked = isChecked(suggestion),
-                                onToggle = { accepted[suggestion.manga.id] = it },
-                                onChange = { changing = suggestion },
-                            )
+                        // KMK v0.9.0: sure matches first, then the similar names the reader should check
+                        val (sure, similar) = suggestions.partition { it.confidence == Confidence.EXACT }
+                        for ((heading, part) in listOf(KMR.strings.bulk_group_section_same to sure, KMR.strings.bulk_group_section_similar to similar)) {
+                            if (part.isEmpty()) continue
+                            item(key = "heading-${heading.resourceId}") {
+                                Text(
+                                    stringResource(heading),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small)
+                                        .semantics { heading() },
+                                )
+                            }
+                            items(part, key = { it.manga.id }) { suggestion ->
+                                SuggestionRow(
+                                    suggestion = suggestion,
+                                    sourceName = sourceNames[suggestion.manga.id].orEmpty(),
+                                    target = targetOf(suggestion),
+                                    checked = isChecked(suggestion),
+                                    masked = hideNames,
+                                    onToggle = { accepted[suggestion.manga.id] = it },
+                                    onChange = { changing = suggestion },
+                                )
+                            }
                         }
                     }
 
@@ -183,6 +202,7 @@ class BulkGroupSuggestionsScreen : Screen() {
         sourceName: String,
         target: Target?,
         checked: Boolean,
+        masked: Boolean,
         onToggle: (Boolean) -> Unit,
         onChange: () -> Unit,
     ) {
@@ -195,6 +215,11 @@ class BulkGroupSuggestionsScreen : Screen() {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Checkbox(checked = checked, onCheckedChange = null, enabled = target != null)
+            // KMK v0.9.0: the cover lets the reader confirm the match at a glance
+            eu.kanade.presentation.manga.components.MangaCover.Book(
+                data = suggestion.manga.takeUnless { masked }?.let { tachiyomi.domain.manga.model.MangaCover(it.id, it.source, it.favorite, it.thumbnailUrl, it.coverLastModified) },
+                modifier = Modifier.width(40.dp),
+            )
             Column(Modifier.weight(1f)) {
                 Text(suggestion.manga.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
                 Text(sourceName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -22,6 +22,7 @@ import exh.log.xLogD
 import exh.recs.ForYouDebugFixture
 import exh.recs.links.CrossSourcePrimaryFailover
 import exh.recs.links.GroupPrimaryFailoverEvents
+import exh.recs.links.PreferenceDisplacedGroupPrimaries
 import exh.recs.links.PrimarySourceAvailability
 import exh.recs.links.groupPrimaryDiscoveryReady
 import exh.source.BlacklistedSources
@@ -191,7 +192,16 @@ class AndroidSourceManager(
         if (tasteRepository != null) {
             scope.launch {
                 try {
-                    observeGroupPrimaryAvailability(CrossSourcePrimaryFailover(tasteRepository.value))
+                    observeGroupPrimaryAvailability(
+                        CrossSourcePrimaryFailover(
+                            tasteRepository.value,
+                            // KMK v0.9.0: switch back to the chosen main when its source returns
+                            PreferenceDisplacedGroupPrimaries(
+                                read = { sourcePreferences.groupPrimaryDisplaced().get() },
+                                write = { sourcePreferences.groupPrimaryDisplaced().set(it) },
+                            ),
+                        ),
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

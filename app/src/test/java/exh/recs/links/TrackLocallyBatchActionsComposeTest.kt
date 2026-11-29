@@ -167,7 +167,7 @@ class TrackLocallyBatchActionsComposeTest {
 
         val done = compose.onNodeWithText("Done")
         done.assertDoesNotExist()
-        compose.onNodeWithText("Track 1 edition").assertIsEnabled()
+        compose.onNodeWithText("Track 1 manga").assertIsEnabled()
         compose.onNodeWithContentDescription("Navigate up").performClick()
         compose.onNodeWithText("Leave without tracking?").assertIsDisplayed()
         compose.onNodeWithText("Stay").performClick()
@@ -209,14 +209,14 @@ class TrackLocallyBatchActionsComposeTest {
         openBatch(state)
 
         compose.onNodeWithText("Track all").assertDoesNotExist()
-        compose.onNodeWithText("Track 1 edition").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithText("Track 1 manga").assertIsDisplayed().assertIsEnabled()
 
         compose.runOnIdle {
             val retryable = row(3L, TrackLocallyResult.FAILED)
             val unresolved = row(4L, TrackLocallyResult.NEEDS_GROUP).copy(target = TrackLocallyTarget.ChooseGroup)
             state.value = state.value.copy(rows = listOf(skipped, ready, retryable, unresolved))
         }
-        compose.onNodeWithText("Track 2 editions").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithText("Track 2 manga").assertIsDisplayed().assertIsEnabled()
     }
 
     @Test

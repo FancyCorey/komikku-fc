@@ -54,7 +54,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -69,6 +71,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.domain.manga.model.toDomainManga
+import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
@@ -583,6 +586,50 @@ class BrowsePersonalRecommendationsScreenModel(
     fun refresh() {
         requestLoad(forceRefresh = true)
     }
+
+    // KMK v0.9.0 -->
+    /** One title For You found that joined its group by its exact name. */
+    data class AutoGrouped(val title: String, val entryId: String)
+
+    private val exactNameJoin by lazy { exh.recs.links.AutomaticExactNameGroupJoin() }
+    private val autoGroupedNow = MutableStateFlow<List<AutoGrouped>>(emptyList())
+
+    /** Titles joined to their groups since the summary was last shown. The screen shows one summary and clears it. */
+    val autoGrouped: kotlinx.coroutines.flow.StateFlow<List<AutoGrouped>> = autoGroupedNow.asStateFlow()
+
+    fun autoGroupedShown() {
+        autoGroupedNow.value = emptyList()
+    }
+
+    /** Takes every listed join back, newest first, and stops those titles from joining again automatically. */
+    fun undoAutoGrouped(joined: List<AutoGrouped>) {
+        screenModelScope.launchIO {
+            joined.asReversed().forEach { entry ->
+                try {
+                    exactNameJoin.undo(entry.entryId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    logcat(LogPriority.WARN) { "An automatic group join could not be undone" }
+                }
+            }
+        }
+    }
+
+    private suspend fun autoGroupCandidates(source: Source, candidates: List<Manga>) {
+        val joined = try {
+            exactNameJoin.onCandidatesFound(candidates)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            logcat(LogPriority.WARN) { "Automatic grouping of For You titles did not finish" }
+            emptyList()
+        }
+        if (joined.isNotEmpty()) {
+            autoGroupedNow.update { it + joined.map { AutoGrouped(it.title, it.entryId) } }
+        }
+    }
+    // KMK <--
 
     fun retryFailedSourcesOrRefresh() {
         val state = mutableState.value
@@ -2582,6 +2629,8 @@ class BrowsePersonalRecommendationsScreenModel(
         val smangaByUrl = rawSMangas.associateBy { it.url }
         val raw = rawSMangas.map { it.toDomainManga(source.id) }
         val rawLocalized = networkToLocalManga(raw)
+        // KMK v0.9.0: the same manga from a newly added source joins its group first, so it counts as known below
+        autoGroupCandidates(source, rawLocalized)
         val chapterCounts = if (minChapterCount > 0 && rawLocalized.isNotEmpty()) {
             try {
                 knownChapterCounts(rawLocalized.map { it.id })

@@ -114,6 +114,18 @@ AND (
     OR M._id IN (SELECT DISTINCT C.manga_id FROM chapters C WHERE C.read = 1 OR C.last_page_read != 0)
     OR M._id IN (SELECT DISTINCT C2.manga_id FROM chapters C2 JOIN history H ON H.chapter_id = C2._id WHERE H.last_read > 0)
     OR M._id IN (SELECT T.manga_id FROM manga_taste T WHERE T.manga_id = M._id)
+    -- KMK v0.9.0: the same manga on another source is known when a member of its group is
+    OR EXISTS (
+        SELECT 1 FROM manga_cross_source_link L
+        JOIN manga_cross_source_link L2 ON L2.group_id = L.group_id AND (L2.source != L.source OR L2.url != L.url)
+        JOIN mangas M2 ON M2.url = L2.url AND M2.source = L2.source
+        WHERE L.source = M.source AND L.url = M.url
+        AND (
+            M2.favorite = 1
+            OR EXISTS (SELECT 1 FROM manga_taste T2 WHERE T2.manga_id = M2._id)
+            OR EXISTS (SELECT 1 FROM chapters C3 WHERE C3.manga_id = M2._id AND (C3.read = 1 OR C3.last_page_read != 0))
+        )
+    )
 );
 -- KMK <--
 

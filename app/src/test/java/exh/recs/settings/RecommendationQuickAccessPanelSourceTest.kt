@@ -27,16 +27,18 @@ class RecommendationQuickAccessPanelSourceTest {
     }
 
     @Test
-    fun `For You content reserves the edge handle touch area`() {
+    fun `For You has no edge panel over its cards and every state fills the page`() {
         val text = Files.readAllLines(
             Path.of("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt"),
         ).joinToString("\n")
         val content = text.substringAfter("fun PersonalRecommendationsContent(")
 
-        assertTrue(
-            text.contains(".padding(end = exh.recs.settings.EdgeQuickAccessPanelLayoutPolicy.MIN_TOUCH_TARGET_DP.dp)"),
-            "For You cards must not extend beneath the fixed edge quick-access handle",
+        // KMK v0.9.0: the side panel covered the last cover on a phone; Recommendation settings is in the For You menu
+        assertFalse(
+            text.contains("RecommendationSettingsQuickAccessPanel("),
+            "For You must not draw the edge quick-access panel over its cards",
         )
+        assertFalse(text.contains("EdgeQuickAccessPanelLayoutPolicy.MIN_TOUCH_TARGET_DP"), "No space is reserved for a panel that is gone")
         assertEquals(
             5,
             Regex("modifier = modifier\\.fillMaxSize\\(\\)").findAll(content).count(),

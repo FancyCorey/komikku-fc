@@ -67,10 +67,31 @@ internal class AutomaticExactNameGroupJoin(
 
     suspend fun onMangaOpened(mangaId: Long): Joined? {
         if (!preferences.automaticExactNameGroupJoinEnabled().get()) return null
+        return join(mangaId, requireDetails = true)
+    }
+
+    /**
+     * KMK v0.9.0: titles a refresh found (For You, a new source). Each one whose name exactly matches one group joins it, under the
+     * same rules as opening it, so the same manga from a newly added source stops showing up as new. Group titles are read once.
+     */
+    suspend fun onCandidatesFound(candidates: List<tachiyomi.domain.manga.model.Manga>): List<Joined> {
+        if (candidates.isEmpty() || !preferences.automaticExactNameGroupJoinEnabled().get()) return emptyList()
+        val titles = groupTitles()
+        if (titles.isEmpty()) return emptyList()
+        val exclusions = preferences.automaticExactNameGroupJoinExclusions().get()
+        return candidates.asSequence()
+            .filter { it.id > 0 && it.source > 0L && it.url.isNotBlank() }
+            .distinctBy { it.source to it.url }
+            .filter { autoJoinKey(it.source, it.url) !in exclusions && uniqueExactGroup(it.title, titles) != null }
+            .toList()
+            .mapNotNull { join(it.id, requireDetails = false) }
+    }
+
+    private suspend fun join(mangaId: Long, requireDetails: Boolean): Joined? {
         val (saved, title) = GroupTrackingMembershipCoordinator.withMembershipLock {
             if (!preferences.automaticExactNameGroupJoinEnabled().get()) return@withMembershipLock null
             val manga = getManga.await(mangaId) ?: return@withMembershipLock null
-            if (!manga.initialized || manga.source <= 0L || manga.url.isBlank()) return@withMembershipLock null
+            if ((requireDetails && !manga.initialized) || manga.source <= 0L || manga.url.isBlank()) return@withMembershipLock null
             if (autoJoinKey(manga.source, manga.url) in preferences.automaticExactNameGroupJoinExclusions().get()) return@withMembershipLock null
             if (links.awaitBySourceUrl(manga.source, manga.url) != null) return@withMembershipLock null
             val (groupId, groupTitle) = uniqueExactGroup(manga.title, groupTitles()) ?: return@withMembershipLock null

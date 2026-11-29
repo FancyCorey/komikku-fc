@@ -112,7 +112,7 @@ class TrackInfoDialogHomeSettingsComposeTest {
                 if (label == "Score") assertEquals(1, layout.lineCount)
             }
         }
-        composeTestRule.onNodeWithText("Track other versions").assertIsDisplayed().performTouchInput { click() }
+        composeTestRule.onNodeWithText("Find it on other sources").assertIsDisplayed().performTouchInput { click() }
         composeTestRule.onNodeWithText("Manga group").assertIsDisplayed().performTouchInput { click() }
         composeTestRule.runOnIdle {
             assertEquals(1, versions)
@@ -193,12 +193,14 @@ class TrackInfoDialogHomeSettingsComposeTest {
             )
         }
 
-        val title = composeTestRule.onNodeWithText(displayedTitle)
+        // KMK v0.9.0: the header says what this is ("Your progress"); the manga's own title is already on the screen behind it
+        val title = composeTestRule.onNodeWithText("Your progress")
         val status = composeTestRule.onNodeWithText("Reading")
         title.assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
         status.assertIsDisplayed().assertHasClickAction()
         composeTestRule.onNodeWithText(work.title).assertDoesNotExist()
-        assertEquals("View tracked versions", title.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        composeTestRule.onNodeWithText(displayedTitle).assertDoesNotExist()
+        assertEquals("View this manga's sources", title.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
 
         fun assertClicks(versions: Int, statuses: Int) {
             composeTestRule.runOnIdle {

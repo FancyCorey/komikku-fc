@@ -11,9 +11,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -127,7 +129,8 @@ class ForYouRetryComposeTest {
                 sourceOrder = state.sourceOrder.add(second).add(third),
             )
         }
-        scrollTo("Retry failed sources").performClick()
+        compose.onNode(hasScrollAction() and !hasAnyAncestor(hasScrollAction())).performScrollToNode(hasContentDescription("Retry failed sources"))
+        compose.onNodeWithContentDescription("Retry failed sources").performClick()
         compose.runOnIdle {
             assertEquals(listOf(setOf(second.id, third.id) to 7L), batchRequests)
             assertEquals(0, refreshes)

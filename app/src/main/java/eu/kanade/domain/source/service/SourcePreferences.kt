@@ -67,6 +67,12 @@ class SourcePreferences(
         emptySet(),
     )
 
+    // KMK v0.9.0: the main source a failover replaced, per group, so it can come back when its source returns
+    internal fun groupPrimaryDisplaced() = preferenceStore.getStringSet(
+        Preference.appStateKey("group_primary_displaced"),
+        emptySet(),
+    )
+
     fun trustedExtensions() = preferenceStore.getStringSet(
         Preference.appStateKey("trusted_extensions"),
         emptySet(),

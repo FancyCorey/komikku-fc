@@ -96,7 +96,16 @@ class CatalogueDirectory internal constructor(
     internal val byId = groups.associateBy { it.groupId }
 }
 
-internal data class CataloguePreview(val count: Int, val ordinal: Int?, val maskedOrdinal: Int?, val cover: MangaCover?)
+internal data class CataloguePreview(
+    val count: Int,
+    val ordinal: Int?,
+    val maskedOrdinal: Int?,
+    val cover: MangaCover?,
+    // KMK v0.9.0: what the group shares, shown on its row and at the top of the group
+    val rating: Int? = null,
+    val status: tachiyomi.domain.tracker.model.LocalTrackedWorkStatus? = null,
+    val chapter: Double? = null,
+)
 
 internal class ManageGroupCatalogue(
     private val mangas: MangaRepository,

@@ -22,16 +22,16 @@
             <item quantity="other">Shown: %1$d matches</item>
         </plurals>
     <plurals name="rec_match_apply_love">
-            <item quantity="one">Apply Love to %1$d version</item>
-            <item quantity="other">Apply Love to %1$d versions</item>
+            <item quantity="one">Apply Love to %1$d source</item>
+            <item quantity="other">Apply Love to %1$d sources</item>
         </plurals>
     <plurals name="rec_match_apply_like">
-            <item quantity="one">Apply Like to %1$d version</item>
-            <item quantity="other">Apply Like to %1$d versions</item>
+            <item quantity="one">Apply Like to %1$d source</item>
+            <item quantity="other">Apply Like to %1$d sources</item>
         </plurals>
     <plurals name="rec_match_apply_dislike">
-            <item quantity="one">Apply Dislike to %1$d version</item>
-            <item quantity="other">Apply Dislike to %1$d versions</item>
+            <item quantity="one">Apply Dislike to %1$d source</item>
+            <item quantity="other">Apply Dislike to %1$d sources</item>
         </plurals>
     <plurals name="extension_uninstall_selected_message">
             <item quantity="one">This will uninstall %1$d extension. Android may ask you to confirm the uninstall.</item>
@@ -166,24 +166,24 @@
             <item quantity="other">%1$d manga from this group could not be fully restored</item>
         </plurals>
     <plurals name="eval_undo_summary_group_merge">
-            <item quantity="one">%1$d version merged into a group</item>
-            <item quantity="other">%1$d versions merged into a group</item>
+            <item quantity="one">%1$d source merged into a group</item>
+            <item quantity="other">%1$d sources merged into a group</item>
         </plurals>
     <plurals name="eval_undo_summary_group_remove">
-            <item quantity="one">%1$d version removed from a group</item>
-            <item quantity="other">%1$d versions removed from a group</item>
+            <item quantity="one">%1$d source removed from a group</item>
+            <item quantity="other">%1$d sources removed from a group</item>
         </plurals>
     <plurals name="eval_undo_summary_group_ungroup">
-            <item quantity="one">%1$d version ungrouped</item>
-            <item quantity="other">%1$d versions ungrouped</item>
+            <item quantity="one">%1$d source taken out of its group</item>
+            <item quantity="other">%1$d sources taken out of their group</item>
         </plurals>
     <plurals name="eval_undo_summary_group_add">
-            <item quantity="one">%1$d version added to a group</item>
-            <item quantity="other">%1$d versions added to a group</item>
+            <item quantity="one">%1$d source added to a group</item>
+            <item quantity="other">%1$d sources added to a group</item>
         </plurals>
     <plurals name="eval_undo_summary_group_move">
-            <item quantity="one">%1$d version moved to another group</item>
-            <item quantity="other">%1$d versions moved to another group</item>
+            <item quantity="one">%1$d source moved to another group</item>
+            <item quantity="other">%1$d sources moved to another group</item>
         </plurals>
     <plurals name="eval_undo_summary_library_favorite">
             <item quantity="one">%1$d manga added to library</item>
@@ -198,8 +198,8 @@
             <item quantity="other">Categories changed for %1$d manga</item>
         </plurals>
     <plurals name="rec_match_apply_seen">
-            <item quantity="one">Mark %1$d version as not interested</item>
-            <item quantity="other">Mark %1$d versions as not interested</item>
+            <item quantity="one">Mark %1$d source as not interested</item>
+            <item quantity="other">Mark %1$d sources as not interested</item>
         </plurals>
     <plurals name="source_evaluation_reassessment_recommended">
             <item quantity="one">%1$d new rating since last source evaluation. Reassessment is recommended.</item>
@@ -214,8 +214,8 @@
             <item quantity="other">Favorite %1$d manga</item>
         </plurals>
     <plurals name="local_tracking_apply_other_versions">
-            <item quantity="one">Track %1$d other version</item>
-            <item quantity="other">Track %1$d other versions</item>
+            <item quantity="one">Track %1$d other source</item>
+            <item quantity="other">Track %1$d other sources</item>
         </plurals>
     <plurals name="source_evaluation_updated_extensions_notice">
             <item quantity="one">%1$d evaluated extension has an update. You can reassess it to refresh its source quality score.</item>
@@ -298,24 +298,24 @@
             <item quantity="other">%1$d sources were skipped — checking non-installed sources requires the Private installer. Switch Source Evaluation to Private mode, or check only already-installed sources.</item>
         </plurals>
     <plurals name="rated_manga_confirm_clear_rating">
-            <item quantity="one">Clear rating for %1$d manga? This does not delete the manga, favorites, history, or version links.</item>
-            <item quantity="other">Clear ratings for %1$d manga? This does not delete the manga, favorites, history, or version links.</item>
+            <item quantity="one">Clear rating for %1$d manga? This does not delete the manga, favorites, history, or groups.</item>
+            <item quantity="other">Clear ratings for %1$d manga? This does not delete the manga, favorites, history, or groups.</item>
         </plurals>
     <plurals name="rated_manga_confirm_remove_from_group">
-            <item quantity="one">Remove %1$d version from its group? Ratings are not affected.</item>
-            <item quantity="other">Remove %1$d versions from their groups? Ratings are not affected.</item>
+            <item quantity="one">Remove %1$d manga from its group? Ratings are not affected.</item>
+            <item quantity="other">Remove %1$d manga from their groups? Ratings are not affected.</item>
         </plurals>
     <plurals name="rated_manga_confirm_merge">
-            <item quantity="one">Merge %1$d selected version into one group?</item>
-            <item quantity="other">Merge %1$d selected versions into one group?</item>
+            <item quantity="one">Put %1$d selected manga into one group?</item>
+            <item quantity="other">Put %1$d selected manga into one group?</item>
         </plurals>
     <plurals name="rated_manga_merge_success">
-            <item quantity="one">Grouped %1$d selected version</item>
-            <item quantity="other">Grouped %1$d selected versions</item>
+            <item quantity="one">Grouped %1$d selected manga</item>
+            <item quantity="other">Grouped %1$d selected manga</item>
         </plurals>
     <plurals name="rated_manga_remove_from_group_success">
-            <item quantity="one">Removed %1$d version from its group</item>
-            <item quantity="other">Removed %1$d versions from their groups</item>
+            <item quantity="one">Removed %1$d manga from its group</item>
+            <item quantity="other">Removed %1$d manga from their groups</item>
         </plurals>
     <plurals name="rated_manga_confirm_not_interested">
             <item quantity="one">Mark %1$d manga as not interested? This is a mild signal, not as strong as Dislike.</item>
@@ -494,20 +494,20 @@
             <item quantity="other">Partial: %1$d of %2$d words</item>
         </plurals>
     <plurals name="reader_presets_scope_linked">
-            <item quantity="one">Also applies to its %1$d linked version</item>
-            <item quantity="other">Also applies to its %1$d linked versions</item>
+            <item quantity="one">Also applies to %1$d other source in its group</item>
+            <item quantity="other">Also applies to %1$d other sources in its group</item>
         </plurals>
     <plurals name="track_locally_track_editions">
-            <item quantity="one">Track %1$d edition</item>
-            <item quantity="other">Track %1$d editions</item>
+            <item quantity="one">Track %1$d manga</item>
+            <item quantity="other">Track %1$d manga</item>
         </plurals>
     <plurals name="track_locally_leave_message">
             <item quantity="one">Your tracking choice for this title has not been applied.</item>
             <item quantity="other">Your tracking choices for these %1$d titles have not been applied.</item>
         </plurals>
     <plurals name="link_group_management_source_count">
-            <item quantity="one">%1$d version</item>
-            <item quantity="other">%1$d versions</item>
+            <item quantity="one">%1$d source</item>
+            <item quantity="other">%1$d sources</item>
         </plurals>
     <plurals name="source_quality_hidden_mark_count">
             <item quantity="one">%1$d hidden source-quality mark</item>
@@ -526,8 +526,8 @@
             <item quantity="other">%1$d windows configured</item>
         </plurals>
     <plurals name="loved_manga_versions">
-            <item quantity="one">%1$d version</item>
-            <item quantity="other">%1$d versions</item>
+            <item quantity="one">%1$d source</item>
+            <item quantity="other">%1$d sources</item>
         </plurals>
     <!-- KMK v0.8.24 recommendation settings hub -->
     <plurals name="rec_hub_sources_count">
@@ -587,8 +587,8 @@
         <item quantity="other">Groups with the same name (%d)</item>
     </plurals>
     <plurals name="same_name_groups_versions">
-        <item quantity="one">%d version</item>
-        <item quantity="other">%d versions</item>
+        <item quantity="one">%d source</item>
+        <item quantity="other">%d sources</item>
     </plurals>
     <plurals name="same_name_groups_merge">
         <item quantity="one">Merge %d</item>
@@ -603,7 +603,50 @@
         <item quantity="other">Kept apart (%d)</item>
     </plurals>
     <plurals name="local_tracking_shared_work_title">
-        <item quantity="one">%1$s · Shared across %2$d version</item>
-        <item quantity="other">%1$s · Shared across %2$d versions</item>
+        <item quantity="one">%1$s · Shared across %2$d source</item>
+        <item quantity="other">%1$s · Shared across %2$d sources</item>
+    </plurals>
+    <!-- KMK v0.9.0 -->
+    <plurals name="group_tidy_matches">
+        <item quantity="one">%d library manga matches a group</item>
+        <item quantity="other">%d library manga match a group</item>
+    </plurals>
+    <plurals name="group_tidy_possible">
+        <item quantity="one">%d library manga may belong to a group</item>
+        <item quantity="other">%d library manga may belong to a group</item>
+    </plurals>
+    <plurals name="group_tidy_same_name">
+        <item quantity="one">%d name is used by more than one group</item>
+        <item quantity="other">%d names are used by more than one group</item>
+    </plurals>
+    <plurals name="group_shared_by_sources">
+        <item quantity="one">This rating and progress belong to %d source.</item>
+        <item quantity="other">All %d sources share this rating and progress.</item>
+    </plurals>
+    <!-- KMK v0.9.0 -->
+    <plurals name="same_name_groups_bulk_count">
+        <item quantity="one">Merge %d matching title</item>
+        <item quantity="other">Merge %d matching titles</item>
+    </plurals>
+    <plurals name="same_name_groups_bulk_confirm_title">
+        <item quantity="one">Merge groups for %d title?</item>
+        <item quantity="other">Merge groups for %d titles?</item>
+    </plurals>
+    <plurals name="same_name_groups_alias_only">
+        <item quantity="one">%d match uses another name. Merge it on its own card.</item>
+        <item quantity="other">%d matches use another name. Merge those on their own cards.</item>
+    </plurals>
+    <plurals name="same_name_groups_undo_all">
+        <item quantity="one">Undo %d merge</item>
+        <item quantity="other">Undo all %d merges</item>
+    </plurals>
+    <!-- KMK v0.9.0 -->
+    <plurals name="for_you_auto_grouped">
+        <item quantity="one">%d manga joined its group</item>
+        <item quantity="other">%d manga joined their groups</item>
+    </plurals>
+    <plurals name="for_you_auto_grouped_names_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
     </plurals>
 </resources>

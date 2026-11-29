@@ -26,6 +26,31 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource as resource
 
+// KMK v0.9.0 -->
+/** "Love · Reading · Chapter 45": what every source in the group shares. Empty when the group has neither. */
+@Composable
+internal fun groupSharedState(preview: CataloguePreview): String = listOfNotNull(
+    when (preview.rating) {
+        tachiyomi.domain.taste.model.MangaRating.LOVE.value -> resource(KMR.strings.rated_manga_rating_love)
+        tachiyomi.domain.taste.model.MangaRating.LIKE.value -> resource(KMR.strings.rated_manga_rating_like)
+        tachiyomi.domain.taste.model.MangaRating.DISLIKE.value -> resource(KMR.strings.rated_manga_rating_dislike)
+        tachiyomi.domain.taste.model.MangaRating.NOT_INTERESTED.value -> resource(KMR.strings.rated_manga_rating_not_interested)
+        else -> null
+    },
+    preview.status?.let { resource(eu.kanade.domain.track.model.LocalTrackingActionPolicy.statusLabel(it)) },
+    preview.chapter?.takeIf { it > 0.0 }?.let {
+        resource(MR.strings.display_mode_chapter, eu.kanade.presentation.util.formatChapterNumber(it))
+    },
+).joinToString(" · ")
+
+/** The Manga groups row: "4 sources · Love · Reading · Chapter 45". */
+@Composable
+internal fun groupRowSummary(preview: CataloguePreview): String = listOf(
+    pluralStringResource(KMR.plurals.link_group_management_source_count, preview.count, preview.count),
+    groupSharedState(preview),
+).filter { it.isNotEmpty() }.joinToString(" · ")
+// KMK <--
+
 internal sealed interface CatalogueRead<out T> {
     data object Loading : CatalogueRead<Nothing>
     data class Loaded<T>(val value: T) : CatalogueRead<T>

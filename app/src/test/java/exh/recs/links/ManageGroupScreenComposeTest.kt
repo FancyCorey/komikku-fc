@@ -224,7 +224,7 @@ class ManageGroupScreenComposeTest {
         val origin = hasText("Group paged-41") and hasClickAction()
         waitFor(origin)
         compose.onNode(origin).performClick()
-        waitFor(hasText("Versions: 2"))
+        waitFor(hasText("All 2 sources share this rating and progress."))
         compose.onNodeWithContentDescription("Navigate up").performClick()
         waitFor(origin)
         compose.onNode(origin).assertIsDisplayed()
@@ -253,7 +253,7 @@ class ManageGroupScreenComposeTest {
         compose.onNodeWithText("Manage group").assertIsDisplayed()
         compose.onNode(hasText(primary.title) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             .assertIsDisplayed()
-        compose.onNodeWithText("Versions: 2").assertIsDisplayed()
+        compose.onNodeWithText("All 2 sources share this rating and progress.").assertIsDisplayed()
         compose.onNode(editionRow).assertIsDisplayed()
         compose.onNodeWithContentDescription("Navigate up").performClick()
         waitFor(groupRow)
@@ -306,7 +306,7 @@ class ManageGroupScreenComposeTest {
 
         compose.onNodeWithContentDescription("Actions for $label").performClick()
         compose.onNode(hasText(label) and !hasClickAction()).assertIsDisplayed()
-        compose.onNodeWithText("Set as primary").assertIsDisplayed()
+        compose.onNodeWithText("Use as main").assertIsDisplayed()
         compose.onNodeWithText("Remove from group").assertIsDisplayed()
         compose.onNodeWithText("Manga details are unavailable on this device.").assertDoesNotExist()
         compose.runOnIdle { assertEquals(groupStack, navigator.items) }
@@ -414,15 +414,15 @@ class ManageGroupScreenComposeTest {
         val groupActions = androidx.compose.ui.test.hasContentDescription("Group actions") and hasClickAction()
         waitFor(groupActions)
         compose.onNode(groupActions).performClick()
-        compose.onNodeWithText("Ungroup all").performClick()
-        compose.onNodeWithText("Ungroup all versions?").assertIsDisplayed()
+        compose.onNodeWithText("Split up group").performClick()
+        compose.onNodeWithText("Split up this group?").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(originalLinks, persistedLinks())
 
         val member = compose.onNode(editionRow)
         val semantics = member.fetchSemanticsNode().config
         assertEquals(Role.Button, semantics[SemanticsProperties.Role])
-        val displayedLabel = semantics[SemanticsProperties.Text].single().text
+        val displayedLabel = rowLabel(semantics[SemanticsProperties.Text].map { it.text })
         assertEquals(edition.title + " · " + editionSourceName, displayedLabel)
         assertEquals("Open manga", semantics[SemanticsActions.OnClick].label)
         compose.onNodeWithContentDescription("Actions for $displayedLabel").performClick()
@@ -509,17 +509,17 @@ class ManageGroupScreenComposeTest {
             // Keep the underlying catalogue filtered to the edition without artwork for the four picker checks.
             compose.onNode(hasSetTextAction()).performTextReplacement(primary.title)
             waitFor(hasText(primary.title) and hasClickAction())
-            compose.onNodeWithText("Create group").performClick()
+            compose.onNodeWithText("New group", useUnmergedTree = true).performClick()
             checkPicker(candidate)
             compose.onNode(hasText(primary.title) and hasClickAction() and !hasSetTextAction()).performClick()
-            waitFor(hasText("Add version") and hasClickAction())
-            compose.onNodeWithText("Add version").performClick()
+            waitFor(hasText("Add a source") and hasClickAction())
+            compose.onNodeWithText("Add a source").performClick()
             checkPicker(candidate)
             openEditionActions(editionRow)
             compose.onNodeWithText("Move to another group").performClick()
             checkPicker(destination)
             compose.onNodeWithContentDescription("Group actions").performClick()
-            compose.onNodeWithText("Merge into group").performClick()
+            compose.onNodeWithText("Merge with another group").performClick()
             checkPicker(destination)
         }
     }
@@ -548,8 +548,8 @@ class ManageGroupScreenComposeTest {
 
         val title = primary.title
         val masked = EvaluationModeFormatter.sourceLabel(primary.source)
-        val primaryCue = "$masked · Version 1"
-        val secondEdition = "$title · $masked · Version 2"
+        val primaryCue = "$masked · Source 1"
+        val secondEdition = "$title · $masked · Source 2"
         val from = "$title · Includes ${edition.title}"
         val destination = "$title · Includes ${otherGroup.title}"
         // The full catalogue sorts the UUID first, then neutral-a, neutral-b, and other.
@@ -563,41 +563,41 @@ class ManageGroupScreenComposeTest {
 
         mount(focusedGroupId = groupId)
         compose.onNodeWithText("Open focused group").performClick()
-        waitFor(hasText("$masked · Version 2", substring = true) and hasClickAction())
+        waitFor(hasText("$masked · Source 2", substring = true) and hasClickAction())
         compose.onNodeWithText(from).assertIsDisplayed()
         compose.onNode(hasText(primaryCue, substring = true) and hasClickAction()).assertIsDisplayed()
         compose.onNodeWithText("Shared source", substring = true).assertDoesNotExist()
-        openEditionActions(hasText("$masked · Version 2", substring = true) and hasClickAction())
+        openEditionActions(hasText("$masked · Source 2", substring = true) and hasClickAction())
         compose.onNodeWithText("Move to another group").performClick()
         compose.onNodeWithText("Choose a group for $secondEdition.").assertIsDisplayed()
-        val maskedPrimary = hasText("$masked (primary)", substring = true)
+        val maskedPrimary = hasText("$masked (main)", substring = true)
         compose.onNode(hasText(destination) and maskedPrimary and hasClickAction()).assertIsDisplayed()
         compose.onNode(hasText(neutralA) and maskedPrimary and hasClickAction()).assertIsDisplayed()
         compose.onNode(hasText(neutralB) and maskedPrimary and hasClickAction()).performClick()
 
-        waitFor(hasText("Move version") and hasClickAction())
-        compose.onNodeWithText("Move version?").assertIsDisplayed()
-        val fromReference = "$from · $primaryCue (primary)"
+        waitFor(hasText("Move") and hasClickAction())
+        compose.onNodeWithText("Move to another group?").assertIsDisplayed()
+        val fromReference = "$from · $primaryCue (main)"
         compose.onNodeWithText(
             listOf(
-                "Version: $secondEdition",
-                "From group: $fromReference",
-                "To group: $neutralB · $masked (primary)",
+                "Manga: $secondEdition",
+                "From: $fromReference",
+                "To: $neutralB · $masked (main)",
             ).joinToString("\n"),
         ).assertIsDisplayed()
         captureGroupScreen("manage-group-move-review")
         compose.onNodeWithText("Cancel").performClick()
-        compose.onNodeWithText("Move version?").assertDoesNotExist()
+        compose.onNodeWithText("Move to another group?").assertDoesNotExist()
         assertUnchanged()
 
         compose.onNodeWithContentDescription("Group actions").performClick()
-        compose.onNodeWithText("Merge into group").performClick()
+        compose.onNodeWithText("Merge with another group").performClick()
         compose.onNode(hasText(destination) and maskedPrimary and hasClickAction()).performClick()
         waitFor(hasText("Merge groups") and hasClickAction())
         compose.onNodeWithText("Merge groups?").assertIsDisplayed()
         compose.onNodeWithText("From: $fromReference").assertIsDisplayed()
-        compose.onNodeWithText("Group that stays: $destination · $masked (primary)").assertIsDisplayed()
-        compose.onNodeWithText("The resulting group will have 5 versions.").assertIsDisplayed()
+        compose.onNodeWithText("Group that stays: $destination · $masked (main)").assertIsDisplayed()
+        compose.onNodeWithText("The group will have 5 sources.").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Merge groups?").assertDoesNotExist()
         assertUnchanged()
@@ -622,12 +622,12 @@ class ManageGroupScreenComposeTest {
         waitFor(pickerRow)
         runBlocking { repo.upsertCrossSourceGroupPrimary(changed) }
         compose.onNode(pickerRow).performClick()
-        waitFor(hasText("To group: ${alternate.title}", substring = true))
-        compose.onNodeWithText("Move version?").assertIsDisplayed()
+        waitFor(hasText("To: ${alternate.title}", substring = true))
+        compose.onNodeWithText("Move to another group?").assertIsDisplayed()
         assertEquals(originalLinks + alternate, persistedLinks())
         assertEquals(listOf(changed), runBlocking { repo.getAllCrossSourceGroupPrimaries() })
         runBlocking { repo.upsertCrossSourceGroupPrimary(original) }
-        compose.onNodeWithText("Move version").performClick()
+        compose.onNodeWithText("Move").performClick()
 
         waitFor(hasText("The change could not be saved."))
         assertEquals(originalLinks + alternate, persistedLinks())
@@ -651,9 +651,9 @@ class ManageGroupScreenComposeTest {
         fun reviewMerge() {
             waitFor(editionRow)
             compose.onNodeWithContentDescription("Group actions").performClick()
-            compose.onNodeWithText("Merge into group").performClick()
+            compose.onNodeWithText("Merge with another group").performClick()
             chooseDestination(otherGroup.title)
-            waitFor(hasText("The resulting group will have 4 versions."))
+            waitFor(hasText("The group will have 4 sources."))
         }
 
         reviewMerge()
@@ -692,23 +692,26 @@ class ManageGroupScreenComposeTest {
         compose.onNodeWithText("Open focused group").performClick()
         waitFor(editionRow)
         compose.onNodeWithContentDescription("Group actions").performClick()
-        compose.onNodeWithText("Merge into group").performClick()
+        compose.onNodeWithText("Merge with another group").performClick()
         compose.onNode(
-            hasText(otherGroup.title) and hasText("$keptPrimary (primary)", substring = true) and hasClickAction(),
+            hasText(otherGroup.title) and hasText("$keptPrimary (main)", substring = true) and hasClickAction(),
         ).performClick()
         waitFor(hasText("Merge groups") and hasClickAction())
         compose.onNodeWithText("Merge groups?").assertIsDisplayed()
-        compose.onNodeWithText("From: ${primary.title} · $fromPrimary (primary)").assertIsDisplayed()
-        compose.onNodeWithText("Group that stays: ${otherGroup.title} · $keptPrimary (primary)").assertIsDisplayed()
+        compose.onNodeWithText("From: ${primary.title} · $fromPrimary (main)").assertIsDisplayed()
+        compose.onNodeWithText("Group that stays: ${otherGroup.title} · $keptPrimary (main)").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Merge groups?").assertDoesNotExist()
         assertEquals(originalLinks, persistedLinks())
     }
 
     private fun openEditionActions(row: SemanticsMatcher) {
-        val label = compose.onNode(row).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        val label = rowLabel(compose.onNode(row).fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text })
         compose.onNodeWithContentDescription("Actions for $label").performClick()
     }
+
+    /** A source row shows the title, then the source (with its number when needed), then the Main badge. */
+    private fun rowLabel(texts: List<String>): String = texts.filter { it != "Main" }.joinToString(" · ")
 
     private fun savedManga(link: CrossSourceMangaLink, id: Long) = Manga.create().copy(
         id = id,

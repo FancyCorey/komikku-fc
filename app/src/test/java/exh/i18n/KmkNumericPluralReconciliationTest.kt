@@ -141,6 +141,11 @@ class KmkNumericPluralReconciliationTest {
             "rec_source_failure_keeps_failing",
             "rec_suggestion_install_selected",
             "rec_suggestion_install_visible",
+            // KMK v0.9.0: same-name review progress, results, numbering and the undo capacity are fixed formats
+            "same_name_groups_bulk_undo_limit",
+            "same_name_groups_numbered",
+            "same_name_groups_progress",
+            "same_name_groups_result_counts",
             "source_evaluation_catalogue_row_subtitle",
             "source_evaluation_catalogue_sample_sources",
             "source_evaluation_hidden_installed",

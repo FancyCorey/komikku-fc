@@ -139,13 +139,13 @@ enum class GroupUndoResult {
 data class GroupUndoOutcome(val result: GroupUndoResult, val actionType: GroupJournalActionType? = null)
 
 /**
- * Bounded, thread-safe, in-memory journal for [GroupJournalEntry]. Capacity is intentionally smaller
- * than [EvaluationModeUndoJournal.MAX_ENTRIES] (10 vs 20) because a group entry is a whole operation
- * (potentially many rows), not a single manga action -- 10 recent group operations is already a
- * generous manual-test-session budget.
+ * Bounded, thread-safe, in-memory journal for [GroupJournalEntry].
+ *
+ * KMK v0.9.0: large enough to keep a whole same-name merge batch (one entry per merged title, a few hundred at most) so the
+ * batch can be undone in one step. An entry holds only the link and primary snapshots of the rows it touched.
  */
 object GroupUndoJournal {
-    const val MAX_ENTRIES = 10
+    const val MAX_ENTRIES = 300
 
     private val lock = Any()
     private val entries = ArrayDeque<GroupJournalEntry>()

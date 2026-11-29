@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <plurals name="kmk_for_you_source_failure_summary">
-        <item quantity="one">No titles loaded. %d source failed.</item>
-        <item quantity="other">No titles loaded. %d sources failed.</item>
+        <item quantity="one">Nothing to show yet. %d source couldn\'t load.</item>
+        <item quantity="other">Nothing to show yet. %d sources couldn\'t load.</item>
     </plurals>
     <plurals name="kmk_for_you_partial_source_failure_summary">
-        <item quantity="one">%d source failed.</item>
-        <item quantity="other">%d sources failed.</item>
+        <item quantity="one">%d source couldn\'t load</item>
+        <item quantity="other">%d sources couldn\'t load</item>
     </plurals>
     <string name="kmk_for_you_retry_failed_sources">Retry failed sources</string>
     <string name="kmk_for_you_source_retry_queued">Retry queued…</string>
@@ -15,4 +15,8 @@
     <string name="kmk_for_you_source_selection_load_failed">Couldn’t read your source choices.</string>
     <string name="kmk_for_you_source_saving">Saving source changes…</string>
     <string name="kmk_for_you_source_save_failed">Couldn’t save this change. Try the switch again.</string>
+    <plurals name="kmk_for_you_failed_source_names_more">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
 </resources>

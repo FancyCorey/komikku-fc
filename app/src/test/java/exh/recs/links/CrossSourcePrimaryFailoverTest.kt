@@ -198,6 +198,88 @@ class CrossSourcePrimaryFailoverTest {
         }
     }
 
+    // KMK v0.9.0 -->
+    private class MemoryDisplaced : DisplacedGroupPrimaries {
+        var values = emptySet<String>()
+        val store = PreferenceDisplacedGroupPrimaries({ values }, { values = it })
+        override fun all() = store.all()
+        override fun put(entry: DisplacedGroupPrimary) = store.put(entry)
+        override fun remove(groupId: String) = store.remove(groupId)
+    }
+
+    private suspend fun pass(failover: CrossSourcePrimaryFailover, absent: Set<Long>) {
+        failover.reconcile(failover.linkedSourceIds.first()) { source ->
+            if (source in absent) PrimarySourceAvailability.ABSENT else PrimarySourceAvailability.AVAILABLE
+        }
+    }
+
+    @Test
+    fun `the chosen main comes back when its source returns, through a chain of failovers`() = runTest {
+        withRepository { repository ->
+            repository.upsertCrossSourceMangaLinks(listOf(original, alternate, third))
+            repository.upsertCrossSourceGroupPrimary(saved)
+            val memory = MemoryDisplaced()
+            val failover = CrossSourcePrimaryFailover(repository, memory)
+
+            pass(failover, absent = setOf(original.source))
+            assertEquals(alternate.url, repository.getCrossSourceGroupPrimary("group")?.url)
+            pass(failover, absent = setOf(original.source, alternate.source))
+            assertEquals(third.url, repository.getCrossSourceGroupPrimary("group")?.url)
+            assertEquals(original.url, memory.all().single().url)
+
+            pass(failover, absent = emptySet())
+            assertEquals(original.url, repository.getCrossSourceGroupPrimary("group")?.url)
+            assertEquals(emptyList<DisplacedGroupPrimary>(), memory.all())
+            assertEquals(setOf(original, alternate, third), repository.getCrossSourceMangaLinksByGroupId("group").toSet())
+        }
+    }
+
+    @Test
+    fun `a main the user chose while the source was gone is kept when it returns`() = runTest {
+        withRepository { repository ->
+            repository.upsertCrossSourceMangaLinks(listOf(original, alternate, third))
+            repository.upsertCrossSourceGroupPrimary(saved)
+            val memory = MemoryDisplaced()
+            val failover = CrossSourcePrimaryFailover(repository, memory)
+
+            pass(failover, absent = setOf(original.source))
+            val manual = CrossSourceGroupPrimary("group", third.source, third.url, System.currentTimeMillis() + 1_000)
+            repository.upsertCrossSourceGroupPrimary(manual)
+
+            pass(failover, absent = emptySet())
+            assertEquals(manual, repository.getCrossSourceGroupPrimary("group"))
+            assertEquals(emptyList<DisplacedGroupPrimary>(), memory.all())
+        }
+    }
+
+    @Test
+    fun `a returning source that left the group does not become main again`() = runTest {
+        withRepository { repository ->
+            repository.upsertCrossSourceMangaLinks(listOf(original, alternate))
+            repository.upsertCrossSourceGroupPrimary(saved)
+            val memory = MemoryDisplaced()
+            val failover = CrossSourcePrimaryFailover(repository, memory)
+
+            pass(failover, absent = setOf(original.source))
+            repository.upsertCrossSourceMangaLinks(listOf(original.copy(groupId = "elsewhere")))
+
+            pass(failover, absent = emptySet())
+            assertEquals(alternate.url, repository.getCrossSourceGroupPrimary("group")?.url)
+            assertEquals(emptyList<DisplacedGroupPrimary>(), memory.all())
+        }
+    }
+
+    @Test
+    fun `a corrupt remembered entry is dropped on its own`() {
+        val memory = MemoryDisplaced()
+        memory.values = setOf("broken")
+        memory.put(DisplacedGroupPrimary("g", 1, "/a", 2, "/b", 3))
+        assertEquals(listOf(DisplacedGroupPrimary("g", 1, "/a", 2, "/b", 3)), memory.all())
+        memory.remove("g")
+        assertEquals(setOf("broken"), memory.values)
+    }
+    // KMK <--
+
     private fun availabilityForRestoredGroup(source: Long) =
         if (source == original.source) PrimarySourceAvailability.ABSENT else PrimarySourceAvailability.AVAILABLE
 

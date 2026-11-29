@@ -254,6 +254,10 @@ class LinkGroupManagementScreenModel(
     }
 
     internal suspend fun detail(id: String) = reader.detail(id, getCrossSourceMangaLinks, getCrossSourceGroupPrimary)
+
+    // KMK v0.9.0: what the Tidy up card offers, read with this screen's own repositories
+    internal suspend fun tidyCounts(): ManageGroupTidyCounts =
+        ManageGroupTidyCountsLoader(getCrossSourceMangaLinks, mangaRepository, sourcePreferences.value).load()
     internal suspend fun reviewDestination(directory: CatalogueDirectory, id: String) =
         reader.reviewDestination(directory.inputs, id, getCrossSourceMangaLinks)
 

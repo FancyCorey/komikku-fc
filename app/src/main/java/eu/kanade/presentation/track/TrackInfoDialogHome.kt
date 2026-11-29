@@ -25,9 +25,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -124,6 +127,8 @@ fun TrackInfoDialogHome(
                     onReconcileClick = onLocalReconcileClick,
                     onOtherVersionsClick = onLocalOtherVersionsClick.takeIf { showLocalOtherVersions },
                     onSettingsClick = onLocalSettingsClick,
+                    hasExternalTrackers = entries.any { it is TrackerEntry.External && it.item.track != null },
+                    onGroupClick = onMangaGroupClick,
                 )
                 is TrackerEntry.External -> ExternalTrackerRow(
                     item = entry.item,
@@ -139,11 +144,6 @@ fun TrackInfoDialogHome(
                     onCopyLink = onCopyLink,
                     onTogglePrivate = onTogglePrivate,
                 )
-            }
-        }
-        onMangaGroupClick?.let { openGroupActions ->
-            TextButton(onClick = openGroupActions) {
-                Text(androidx.compose.ui.res.stringResource(R.string.tracking_manga_groups_heading))
             }
         }
     }
@@ -230,6 +230,9 @@ private fun LocalTrackerInfoItem(
     onReconcileClick: () -> Unit,
     onOtherVersionsClick: (() -> Unit)?,
     onSettingsClick: () -> Unit,
+    // KMK v0.9.0: reconciling only means something when an external tracker is connected
+    hasExternalTrackers: Boolean = true,
+    onGroupClick: (() -> Unit)? = null,
 ) {
     if (work == null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -238,13 +241,25 @@ private fun LocalTrackerInfoItem(
                 contentDescription = null,
                 modifier = Modifier.size(40.dp),
             )
-            TextButton(
-                onClick = onClick,
+            // KMK v0.9.0: say what local tracking is before the reader starts it
+            Column(
                 modifier = Modifier
-                    .padding(start = 16.dp)
-                    .weight(1f),
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+                    .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.Center,
             ) {
-                Text(stringResource(KMR.strings.track_locally))
+                Text(
+                    stringResource(KMR.strings.track_locally),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    stringResource(KMR.strings.local_tracking_start_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             LocalTrackerSettingsButton(onSettingsClick)
         }
@@ -270,14 +285,11 @@ private fun LocalTrackerInfoItem(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    text = stringResource(
-                        KMR.strings.local_tracking_status_label,
-                        stringResource(LocalTrackingActionPolicy.statusLabel(work.status)),
-                    ),
+                    text = stringResource(KMR.strings.local_tracking_header),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    text = title ?: work.title,
+                    text = stringResource(KMR.strings.local_tracking_header_summary),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -298,20 +310,55 @@ private fun LocalTrackerInfoItem(
             showScore = true,
             showDates = true,
         )
-        TextButton(
-            onClick = onReconcileClick,
-            modifier = Modifier.align(Alignment.End),
-        ) {
-            Text(stringResource(KMR.strings.local_tracking_reconcile))
+        // KMK v0.9.0: the group and other sources are part of this manga's progress, so they sit with it as rows
+        if (onGroupClick != null) {
+            LocalTrackingLinkRow(
+                icon = Icons.Outlined.CollectionsBookmark,
+                title = androidx.compose.ui.res.stringResource(R.string.tracking_manga_groups_heading),
+                summary = stringResource(KMR.strings.local_tracking_group_summary),
+                onClick = onGroupClick,
+            )
         }
         if (onOtherVersionsClick != null) {
-            TextButton(
+            LocalTrackingLinkRow(
+                icon = Icons.Outlined.Search,
+                title = stringResource(KMR.strings.local_tracking_other_versions),
+                summary = stringResource(KMR.strings.local_tracking_other_versions_summary),
                 onClick = onOtherVersionsClick,
+            )
+        }
+        if (hasExternalTrackers) {
+            TextButton(
+                onClick = onReconcileClick,
                 modifier = Modifier.align(Alignment.End),
             ) {
-                Text(stringResource(KMR.strings.local_tracking_other_versions))
+                Text(stringResource(KMR.strings.local_tracking_reconcile))
             }
         }
+    }
+}
+
+@Composable
+private fun LocalTrackingLinkRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    summary: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.padding(horizontal = 8.dp))
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
     }
 }
 
@@ -349,18 +396,20 @@ private fun TrackDetailsPanel(
             .clip(RoundedCornerShape(6.dp)),
     ) {
         Column {
+            // KMK v0.9.0: every value says what it is; an empty one invites the reader to add it
+            val add = stringResource(KMR.strings.track_detail_add)
             val values = buildList {
-                add(TrackerDetail(status, onStatusClick))
-                add(TrackerDetail(chapters, onChaptersClick, "-"))
-                if (showScore) add(TrackerDetail(score, onScoreClick, stringResource(MR.strings.score)))
+                add(TrackerDetail(status, onStatusClick, label = stringResource(KMR.strings.track_detail_status)))
+                add(TrackerDetail(chapters, onChaptersClick, "-", label = stringResource(KMR.strings.track_detail_chapter)))
+                if (showScore) add(TrackerDetail(score, onScoreClick, add, label = stringResource(MR.strings.score)))
             }
             TrackDetailsLine(values)
             if (showDates) {
                 HorizontalDivider()
                 TrackDetailsLine(
                     listOf(
-                        TrackerDetail(startDate, onStartDateClick, stringResource(MR.strings.track_started_reading_date)),
-                        TrackerDetail(endDate, onEndDateClick, stringResource(MR.strings.track_finished_reading_date)),
+                        TrackerDetail(startDate, onStartDateClick, add, label = stringResource(MR.strings.track_started_reading_date)),
+                        TrackerDetail(endDate, onEndDateClick, add, label = stringResource(MR.strings.track_finished_reading_date)),
                     ),
                 )
             }
@@ -368,7 +417,12 @@ private fun TrackDetailsPanel(
     }
 }
 
-private data class TrackerDetail(val value: String?, val onClick: (() -> Unit)?, val placeholder: String = "")
+private data class TrackerDetail(
+    val value: String?,
+    val onClick: (() -> Unit)?,
+    val placeholder: String = "",
+    val label: String? = null,
+)
 
 @Composable
 private fun TrackDetailsLine(details: List<TrackerDetail>) {
@@ -514,13 +568,24 @@ private fun TrackDetailsItem(
             .padding(12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = detail.value ?: detail.placeholder,
-            modifier = Modifier.fillMaxWidth(),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (detail.value == null) UNSET_TEXT_ALPHA else 1f),
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            detail.label?.let { label ->
+                Text(
+                    text = label,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = detail.value ?: detail.placeholder,
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (detail.value == null) UNSET_TEXT_ALPHA else 1f),
+            )
+        }
     }
 }
 

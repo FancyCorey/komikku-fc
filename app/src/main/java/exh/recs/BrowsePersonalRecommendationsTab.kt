@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -76,6 +77,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -119,6 +121,7 @@ import tachiyomi.domain.taste.model.normalizeTag
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
@@ -616,11 +619,13 @@ fun Screen.personalRecommendationsTab(): TabContent {
         // now grouped under one "Rated manga" menu, and Export moved to the overflow menu; Refresh
         // and Settings remain the two always-visible primary actions. No action was removed or
         // hidden behind long-press -- every destination is still one or two taps away.
+        // KMK v0.9.0: two icons a reader recognises (Focus, Your ratings); Refresh (also pull down) and Settings in the menu
         actions = persistentListOf(
             AppBar.Action(
-                title = stringResource(MR.strings.action_webview_refresh),
-                icon = Icons.Outlined.Refresh,
-                onClick = screenModel::refresh,
+                title = stringResource(KMR.strings.rec_for_you_focus),
+                icon = Icons.Outlined.FilterList,
+                iconTint = if (focusCriteria.isActive) MaterialTheme.colorScheme.active else LocalContentColor.current,
+                onClick = { focusDialogOpen = true },
             ),
             AppBar.ActionCompose(
                 title = stringResource(KMR.strings.rec_rated_manga_menu),
@@ -676,23 +681,14 @@ fun Screen.personalRecommendationsTab(): TabContent {
                     }
                 }
             },
-            AppBar.Action(
+            AppBar.OverflowAction(
+                title = stringResource(MR.strings.action_webview_refresh),
+                onClick = screenModel::refresh,
+            ),
+            AppBar.OverflowAction(
                 title = stringResource(KMR.strings.taste_settings_title),
-                icon = Icons.Outlined.Settings,
                 // KMK v0.8.8: entry point is now the concise settings index, not the single big screen directly.
                 onClick = { navigator.push(RecommendationSettingsIndexScreen) },
-            ),
-            // KMK v0.8.21-fix4: R4/AUG-14 correction -- Focus Recommendations is the page-level
-            // control for the entire For You page (reorders every section/lane, not a niche
-            // setting), so it must be an always-visible primary action, not buried in the overflow
-            // menu. Promoted out of AppBar.OverflowAction below. Active-state tinting mirrors the
-            // exact same established pattern this app already uses for Library/Updates/History's
-            // filter icons (iconTint = MaterialTheme.colorScheme.active when a filter is active).
-            AppBar.Action(
-                title = stringResource(KMR.strings.rec_for_you_focus),
-                icon = Icons.Outlined.FilterList,
-                iconTint = if (focusCriteria.isActive) MaterialTheme.colorScheme.active else LocalContentColor.current,
-                onClick = { focusDialogOpen = true },
             ),
             // KMK v0.8.25: arrange the For You sources on the page itself
             AppBar.OverflowAction(
@@ -756,9 +752,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
                     PersonalRecommendationsContent(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(end = exh.recs.settings.EdgeQuickAccessPanelLayoutPolicy.MIN_TOUCH_TARGET_DP.dp),
+                        modifier = Modifier.fillMaxSize(),
                         state = state,
                         focusCriteria = focusCriteria,
                         showBroaderResults = showBroaderResults,
@@ -893,16 +887,23 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         // KMK <--
                         contentPadding = contentPadding,
                     )
-                    // KMK --> v0.8.19: this panel now jumps to Recommendation Settings sections
-                    // (its originally-stated purpose) instead of switching between For You/Loved/
-                    // Liked/Disliked, which the top tabs already cover.
-                    exh.recs.settings.RecommendationSettingsQuickAccessPanel(
-                        current = null,
-                        onNavigate = { destination ->
-                            navigator.push(destination.toScreen())
-                        },
-                    )
-                    // KMK <--
+                    // KMK v0.9.0: the side panel over the covers is gone; Recommendation settings is in the menu.
+                    // One quiet summary when a refresh put the same manga from other sources into their groups
+                    val autoGrouped by screenModel.autoGrouped.collectAsState()
+                    if (autoGrouped.isNotEmpty() && !state.isLoading) {
+                        AutoGroupedNotice(
+                            joined = autoGrouped,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(contentPadding)
+                                .padding(16.dp),
+                            onUndo = {
+                                screenModel.undoAutoGrouped(autoGrouped)
+                                screenModel.autoGroupedShown()
+                            },
+                            onDismiss = screenModel::autoGroupedShown,
+                        )
+                    }
                 }
             }
         },
@@ -1185,23 +1186,53 @@ internal fun PersonalRecommendationsContent(
                                     } else {
                                         R.plurals.kmk_for_you_partial_source_failure_summary
                                     }
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        Text(
-                                            androidPluralStringResource(
-                                                summary,
-                                                failedSourceCount,
-                                                failedSourceCount,
-                                            ),
-                                            style = MaterialTheme.typography.bodyMedium,
+                                    // KMK v0.9.0: a card that names the sources, with Retry beside it
+                                    val hideNames = exh.util.rememberEvaluationModeEnabled()
+                                    val failedNames = state.items.keys
+                                        .filter { it.id in failedSourceIds }
+                                        .map { if (hideNames) exh.util.EvaluationModeFormatter.sourceLabel(it.id) else it.name }
+                                    val namesLine = when {
+                                        failedNames.isEmpty() -> null
+                                        failedNames.size <= 2 -> failedNames.joinToString(", ")
+                                        else -> androidPluralStringResource(
+                                            R.plurals.kmk_for_you_failed_source_names_more,
+                                            failedNames.size - 2,
+                                            failedNames.take(2).joinToString(", "),
+                                            failedNames.size - 2,
                                         )
-                                        TextButton(
-                                            onClick = { onRetryFailedSources(retryableSourceIds, displayedGeneration) },
-                                            enabled = retryableSourceIds.isNotEmpty(),
+                                    }
+                                    androidx.compose.material3.Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Text(androidStringResource(R.string.kmk_for_you_retry_failed_sources))
+                                            Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                                Text(
+                                                    androidPluralStringResource(summary, failedSourceCount, failedSourceCount),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                )
+                                                namesLine?.let {
+                                                    Text(
+                                                        it,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                            val retryAllLabel = androidStringResource(R.string.kmk_for_you_retry_failed_sources)
+                                            TextButton(
+                                                onClick = { onRetryFailedSources(retryableSourceIds, displayedGeneration) },
+                                                enabled = retryableSourceIds.isNotEmpty(),
+                                                // a screen reader hears which Retry this is
+                                                modifier = Modifier.semantics { contentDescription = retryAllLabel },
+                                            ) {
+                                                Text(stringResource(MR.strings.action_retry))
+                                            }
                                         }
                                     }
                                 }
@@ -1271,10 +1302,10 @@ internal fun PersonalRecommendationsContent(
                                         },
                                         // KMK <--
                                         subtitle = buildList {
-                                            if (reason != null) {
+                                            // KMK v0.9.0: a row repeats the matched tags only when they differ from Top Picks'
+                                            val topPicksReason = (combinedOriginal as? PersonalRecommendationResult.Success)?.reason
+                                            if (reason != null && reason != topPicksReason) {
                                                 add(stringResource(KMR.strings.taste_matched_tags, reason))
-                                            } else {
-                                                add(source.lang.uppercase(Locale.ROOT))
                                             }
                                             // KMK v0.8.24: say why a weaker row is there
                                             if ((original as? PersonalRecommendationResult.Success)?.isLooser == true) {
@@ -1285,6 +1316,8 @@ internal fun PersonalRecommendationsContent(
                                                 if (success.hasBecauseLoved) add(stringResource(KMR.strings.rec_row_includes_because_loved))
                                                 if (success.hasSomethingDifferent) add(stringResource(KMR.strings.rec_row_includes_something_different))
                                             }
+                                            // KMK v0.9.0: the language name, as on the Sources tab, not its code
+                                            if (isEmpty()) add(eu.kanade.tachiyomi.util.system.LocaleHelper.getSourceDisplayName(source.lang, LocalContext.current))
                                         }.joinToString(" • "),
                                         onClick = { onClickSource(source) },
                                         // KMK --> v0.7.5: long-press to export source row
@@ -1571,6 +1604,47 @@ private fun ForYouActionButton(
 // scoped implementation work. Until one is adopted, the Evaluation Mode Undo Journal
 // (`EvaluationModeActionHistoryScreen`) remains the supported recovery surface for these actions;
 // this Tab's inline feedback intentionally does not claim to provide Undo.
+// KMK v0.9.0 -->
+/** "3 manga joined their groups: Overgeared, Solo Leveling and 1 more" with Undo; closes by itself after a few seconds. */
+@Composable
+private fun AutoGroupedNotice(
+    joined: List<BrowsePersonalRecommendationsScreenModel.AutoGrouped>,
+    modifier: Modifier,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    LaunchedEffect(joined) {
+        kotlinx.coroutines.delay(10_000)
+        onDismiss()
+    }
+    val names = joined.map { it.title }.distinct()
+    val shown = names.take(2).joinToString(", ")
+    val more = names.size - 2
+    androidx.compose.material3.Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        tonalElevation = 6.dp,
+    ) {
+        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = pluralStringResource(KMR.plurals.for_you_auto_grouped, joined.size, joined.size) + "\n" +
+                    if (more > 0) pluralStringResource(KMR.plurals.for_you_auto_grouped_names_more, more, shown, more) else shown,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+            )
+            TextButton(onClick = onUndo) {
+                Text(stringResource(MR.strings.action_undo), color = MaterialTheme.colorScheme.inversePrimary)
+            }
+            androidx.compose.material3.IconButton(onClick = onDismiss) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.Close, contentDescription = stringResource(MR.strings.action_close))
+            }
+        }
+    }
+}
+// KMK <--
+
 private fun showBulkActionFeedback(context: android.content.Context, action: BulkTasteActionType, outcome: BulkTasteOutcome) {
     val message = bulkTasteActionMessage(context, action, outcome) ?: return
     context.toast(message)

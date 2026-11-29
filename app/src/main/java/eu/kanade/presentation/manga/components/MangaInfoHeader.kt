@@ -1188,6 +1188,8 @@ private fun RowScope.MangaActionButton(
             }
         },
         onLongClick = onLongClick,
+        // KMK: five buttons share a phone's width; narrow side padding keeps "Not interested" from breaking mid-word
+        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
@@ -1202,6 +1204,8 @@ private fun RowScope.MangaActionButton(
                 color = color,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
