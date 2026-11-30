@@ -223,7 +223,11 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                         fun merge() {
                             model.mergeGroups(others.map { it.groupId }, keep.groupId) { result ->
                                 handle(result, ::merge)
-                                if (result.succeeded) picked = emptyList()
+                                if (result.succeeded) {
+                                    picked = emptyList()
+                                    // The list reloads after the merge; return to the group that was kept instead of the top
+                                    focusRow = keep.groupId
+                                }
                             }
                         }
                         merge()
@@ -409,6 +413,8 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                             if (catalogueScroll.layoutInfo.visibleItemsInfo.none { it.key == anchor }) {
                                                 catalogueScroll.scrollToItem(anchorIndex / columns + 1)
                                             }
+                                            // Grid tiles do not take focus the way list rows do, so the scroll is the whole job
+                                            if (gridView) focusRow = null
                                         } else if (restore is CatalogueRead.Loaded) {
                                             if (restore.value && window.hasMore) window.next() else focusRow = null
                                         }
