@@ -302,6 +302,13 @@ android {
                 }
             }
         }
+        // KMK: the performance fixture generator and seeder exist only in src/debug (and benchmarkSeed), so their
+        // unit tests compile only for those builds; release-like unit test runs such as testReleaseUnitTest leave them out.
+        tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+            if (name.endsWith("UnitTestKotlin") && name != "compileDebugUnitTestKotlin" && name != "compileBenchmarkSeedUnitTestKotlin") {
+                exclude(listOf("exh/perf/PerformanceFixtureGeneratorTest.kt", "exh/perf/PerformanceFixtureSeederTest.kt"))
+            }
+        }
         // KMK --> R-026: expose migration .sqm files as test classpath resources
         getByName("test").resources.srcDirs("../data/src/main/sqldelight/tachiyomi/migrations")
         // KMK <--
