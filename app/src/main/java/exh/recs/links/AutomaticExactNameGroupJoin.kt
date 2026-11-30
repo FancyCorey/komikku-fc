@@ -63,7 +63,8 @@ internal class AutomaticExactNameGroupJoin(
         }
     },
 ) {
-    data class Joined(val title: String, val entryId: String)
+    /** [title] is the name of the group the manga joined; [groupId] lets a notice open that group. */
+    data class Joined(val title: String, val entryId: String, val groupId: String? = null)
 
     suspend fun onMangaOpened(mangaId: Long): Joined? {
         if (!preferences.automaticExactNameGroupJoinEnabled().get()) return null
@@ -88,7 +89,7 @@ internal class AutomaticExactNameGroupJoin(
     }
 
     private suspend fun join(mangaId: Long, requireDetails: Boolean): Joined? {
-        val (saved, title) = GroupTrackingMembershipCoordinator.withMembershipLock {
+        val (saved, title, joinedGroupId) = GroupTrackingMembershipCoordinator.withMembershipLock {
             if (!preferences.automaticExactNameGroupJoinEnabled().get()) return@withMembershipLock null
             val manga = getManga.await(mangaId) ?: return@withMembershipLock null
             if ((requireDetails && !manga.initialized) || manga.source <= 0L || manga.url.isBlank()) return@withMembershipLock null
@@ -102,7 +103,7 @@ internal class AutomaticExactNameGroupJoin(
             val keys = members.map { it.source to it.url } + (manga.source to manga.url)
             if (!canShareTracking(keys)) return@withMembershipLock null
             val link = join.saveLocked(manga, groupId, automatic = true) as? GroupJoinResult.Saved ?: return@withMembershipLock null
-            link to groupTitle
+            Triple(link, groupTitle, groupId)
         } ?: return null
 
         val result = join.resume(saved, loadChapters = false) {
@@ -111,7 +112,7 @@ internal class AutomaticExactNameGroupJoin(
         }
         val current = result is GroupJoinResult.Added ||
             GroupTrackingMembershipCoordinator.withMembershipLock { join.isCurrentLocked(saved) }
-        return if (current) Joined(title, saved.entryId) else null
+        return if (current) Joined(title, saved.entryId, joinedGroupId) else null
     }
 
     private suspend fun canShareTracking(keys: List<Pair<Long, String>>): Boolean =

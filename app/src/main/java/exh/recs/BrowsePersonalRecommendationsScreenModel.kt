@@ -589,7 +589,7 @@ class BrowsePersonalRecommendationsScreenModel(
 
     // KMK v0.9.0 -->
     /** One title For You found that joined its group by its exact name. */
-    data class AutoGrouped(val title: String, val entryId: String)
+    data class AutoGrouped(val title: String, val entryId: String, val groupId: String? = null)
 
     private val exactNameJoin by lazy { exh.recs.links.AutomaticExactNameGroupJoin() }
     private val autoGroupedNow = MutableStateFlow<List<AutoGrouped>>(emptyList())
@@ -626,7 +626,7 @@ class BrowsePersonalRecommendationsScreenModel(
             emptyList()
         }
         if (joined.isNotEmpty()) {
-            autoGroupedNow.update { it + joined.map { AutoGrouped(it.title, it.entryId) } }
+            autoGroupedNow.update { it + joined.map { AutoGrouped(it.title, it.entryId, it.groupId) } }
         }
     }
     // KMK <--

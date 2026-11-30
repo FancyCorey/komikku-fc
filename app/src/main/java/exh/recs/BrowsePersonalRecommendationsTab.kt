@@ -903,6 +903,10 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                 screenModel.autoGroupedShown()
                             },
                             onDismiss = screenModel::autoGroupedShown,
+                            onOpenGroup = { groupId ->
+                                screenModel.autoGroupedShown()
+                                navigator.push(exh.recs.links.LinkGroupManagementScreen(focusedGroupId = groupId))
+                            },
                         )
                     }
                 }
@@ -1627,19 +1631,21 @@ private fun ForYouActionButton(
 // KMK v0.9.0 -->
 /** "3 manga joined their groups: Overgeared, Solo Leveling and 1 more" with Undo; closes by itself after a few seconds. */
 @Composable
-private fun AutoGroupedNotice(
+internal fun AutoGroupedNotice(
     joined: List<BrowsePersonalRecommendationsScreenModel.AutoGrouped>,
     modifier: Modifier,
     onUndo: () -> Unit,
     onDismiss: () -> Unit,
+    onOpenGroup: (String) -> Unit,
 ) {
     LaunchedEffect(joined) {
         kotlinx.coroutines.delay(10_000)
         onDismiss()
     }
-    val names = joined.map { it.title }.distinct()
-    val shown = names.take(2).joinToString(", ")
-    val more = names.size - 2
+    // Each group by name; tapping one opens it, and Back returns here
+    val groups = joined.distinctBy { it.groupId ?: it.title }
+    val shownGroups = groups.take(3)
+    val more = groups.size - shownGroups.size
     androidx.compose.material3.Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -1648,12 +1654,37 @@ private fun AutoGroupedNotice(
         tonalElevation = 6.dp,
     ) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = pluralStringResource(KMR.plurals.for_you_auto_grouped, joined.size, joined.size) + "\n" +
-                    if (more > 0) pluralStringResource(KMR.plurals.for_you_auto_grouped_names_more, more, shown, more) else shown,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
-            )
+            Column(Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
+                Text(
+                    text = pluralStringResource(KMR.plurals.for_you_auto_grouped, joined.size, joined.size),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                shownGroups.forEach { group ->
+                    val groupId = group.groupId
+                    Text(
+                        text = stringResource(KMR.strings.for_you_auto_grouped_into, group.title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (groupId != null) MaterialTheme.colorScheme.inversePrimary else androidx.compose.ui.graphics.Color.Unspecified,
+                        textDecoration = if (groupId != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,
+                        modifier = if (groupId != null) {
+                            Modifier
+                                .clickable(
+                                    role = androidx.compose.ui.semantics.Role.Button,
+                                    onClickLabel = stringResource(KMR.strings.for_you_auto_grouped_open),
+                                ) { onOpenGroup(groupId) }
+                                .padding(vertical = 6.dp)
+                        } else {
+                            Modifier.padding(vertical = 6.dp)
+                        },
+                    )
+                }
+                if (more > 0) {
+                    Text(
+                        text = stringResource(KMR.strings.for_you_auto_grouped_more, more),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
             TextButton(onClick = onUndo) {
                 Text(stringResource(MR.strings.action_undo), color = MaterialTheme.colorScheme.inversePrimary)
             }

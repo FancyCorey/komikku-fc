@@ -2197,6 +2197,9 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <string name="sync_taste_profile_explanation">Sync ratings, tag choices and manga groups on this device. Turning this off leaves copies already on the server.</string>
     <string name="sync_local_tracking_file_backup">Use a file backup to transfer Local tracking.</string>
     <!-- KMK v0.9.0 --> <string name="group_tidy_title">Tidy up</string>
+    <!-- KMK v0.9.0 --> <string name="for_you_auto_grouped_into">Added to %1$s</string>
+    <!-- KMK v0.9.0 --> <string name="for_you_auto_grouped_open">Open group</string>
+    <!-- KMK v0.9.0 --> <string name="for_you_auto_grouped_more">and %1$s more</string>
     <!-- KMK v0.9.0 --> <string name="manga_groups_select">Select</string>
     <!-- KMK v0.9.0 --> <string name="manga_groups_merge_keep">Choose the group that stays. The others move into it.</string>
     <!-- KMK v0.9.0 --> <string name="manga_groups_view_grid">Show as grid</string>

@@ -637,8 +637,4 @@
         <item quantity="one">%d manga joined its group</item>
         <item quantity="other">%d manga joined their groups</item>
     </plurals>
-    <plurals name="for_you_auto_grouped_names_more">
-        <item quantity="one">%1$s and %2$d more</item>
-        <item quantity="other">%1$s and %2$d more</item>
-    </plurals>
 </resources>
