@@ -238,11 +238,11 @@
     <!-- KMK v0.8.25 Source evaluation: two pages and what each check is for -->
     <string name="source_evaluation_page_check">Check sources</string>
     <string name="source_evaluation_diagnostics_copy_summary">Copy this report so you can share it or keep it.</string>
-    <string name="source_evaluation_view_warning_summary">Read again what trying sources before installing does.</string>
+    <string name="source_evaluation_view_warning_summary">Read again what checking new sources does.</string>
     <!-- KMK v0.8.25 Source evaluation split: Source match, Source diagnostics, Reset and clear -->
     <string name="source_match_title">Source match</string>
     <string name="rec_hub_source_match_summary">Check how well the sources you use match your taste. Never installs anything.</string>
-    <string name="source_match_empty">Nothing to check yet. Source match uses the results of Try sources before installing, so run that once first.</string>
+    <string name="source_match_empty">Nothing to check yet. Source match uses the results of Check new sources, so run that once first.</string>
     <string name="rec_hub_source_diagnostics_title">Source diagnostics</string>
     <string name="rec_hub_source_diagnostics_summary">Sources that crashed or were blocked, loading problems, and a report you can copy.</string>
     <string name="reset_and_clear_header">Reset and clear</string>
@@ -253,12 +253,12 @@
     <string name="reset_clear_not_interested_title">Clear Not interested titles</string>
     <string name="reset_clear_not_interested_summary">Titles you marked Not interested can show up in For You again. Your ratings are not changed.</string>
     <string name="reset_ratings_baseline_title">Reset the ratings baseline</string>
-    <string name="reset_ratings_baseline_summary">Try sources before installing stops suggesting a re-check until your ratings change by 100 again.</string>
+    <string name="reset_ratings_baseline_summary">Check new sources stops suggesting a re-check until your ratings change by 100 again.</string>
     <string name="reset_confirm_undo">This can’t be undone.</string>
     <string name="reset_confirm_action">Reset</string>
     <string name="source_evaluation_run_all">Run all eligible sources</string>
     <string name="source_evaluation_run_all_empty">No eligible sources remain in this queue.</string>
-    <!-- KMK --> <string name="source_evaluation_nothing_to_update">Nothing to update yet. Sources you check with Try sources before installing appear here.</string>
+    <!-- KMK --> <string name="source_evaluation_nothing_to_update">Nothing to update yet. Sources checked by Check new sources appear here.</string>
     <string name="source_evaluation_no_saved_results">No saved results match the current eligibility settings.</string>
     <string name="source_evaluation_completed_with_warnings">Check finished with problems</string>
     <string name="source_evaluation_full_run_no_results">No results could be saved.</string>
@@ -272,7 +272,7 @@
     <string name="alternate_source_reader_compare_versions">Compare sources</string>
     <string name="best_version_read_from_here_action">Read from this source</string>
     <string name="best_version_pick_for_reader_hint">Compare the sources, then choose the one to continue reading from. Nothing is migrated and your library is not changed.</string>
-    <string name="source_evaluation_two_checks_try_title">Try sources before installing</string>
+    <string name="source_evaluation_two_checks_try_title">Check new sources against your taste</string>
     <string name="source_evaluation_two_checks_try_body">Komikku installs each source for a moment, looks at its manga and shows how well it fits your taste. You may need to remove extensions afterward.</string>
     <string name="source_evaluation_two_checks_installed_title">Check the sources you use</string>
     <string name="source_evaluation_two_checks_installed_body">The For You search check tests whether For You\'s searches work on the sources you already have installed. The automatic check, under Find new sources, does this part and never installs anything.</string>
@@ -471,7 +471,7 @@
     <string name="rec_suggestion_reason_language_match">Matches your recommendation language</string>
     <string name="rec_suggestion_reason_same_repo">Same repo as your installed sources</string>
     <string name="rec_suggestion_reason_similar_source">Similar to your installed sources</string>
-    <string name="rec_suggestion_reason_needs_testing">Install to test with For You</string>
+    <string name="rec_suggestion_reason_needs_testing">Not checked against your taste yet</string>
     <string name="rec_suggestion_reason_user_liked">You liked this source</string>
     <string name="rec_source_preference_like">Like</string>
     <string name="rec_source_preference_dislike">Dislike</string>
@@ -625,7 +625,7 @@
     <!-- KMK --> <string name="source_evaluation_sort_for_you_compatibility">For You compatibility</string>
     <!-- KMK --> <string name="source_evaluation_sort_explicit_risk">Explicit risk</string>
     <!-- KMK --> <string name="source_evaluation_clear_confirm_title">Clear all source check results?</string>
-    <!-- KMK --> <string name="source_evaluation_clear_confirm_message">This clears saved results from Try sources before installing only. Your library, ratings, preferences and installed extensions are not affected.</string>
+    <!-- KMK --> <string name="source_evaluation_clear_confirm_message">This clears saved results from Check new sources only. Your library, ratings, preferences and installed extensions are not affected.</string>
     <!-- KMK --> <string name="source_evaluation_clear_confirm">Clear</string>
     <!-- KMK v0.6.16 -->
     <!-- KMK --> <string name="source_evaluation_screen_error_title">Source evaluation error</string>
@@ -1020,9 +1020,9 @@
     <!-- KMK --> <string name="source_recommendation_quality_job_notification_title">Checking For You search compatibility</string>
     <!-- KMK --> <string name="source_recommendation_quality_job_completed">For You search compatibility check complete</string>
     <!-- KMK --> <string name="source_evaluation_job_conflict_evaluation_running">Trying sources is already running. Wait for it to finish before checking Source match.</string>
-    <!-- KMK --> <string name="source_evaluation_job_conflict_quality_running">A Source match check is already running. Wait for it to finish before trying sources.</string>
+    <!-- KMK --> <string name="source_evaluation_job_conflict_quality_running">A Source match check is already running. Wait for it to finish before checking new sources.</string>
     <!-- KMK v0.7.11: source evaluation hardening -->
-    <!-- KMK --> <string name="source_evaluation_consent_title">Try sources before installing</string>
+    <!-- KMK --> <string name="source_evaluation_consent_title">Check new sources against your taste</string>
     <!-- KMK --> <string name="source_evaluation_consent_message">To see how well a source fits your taste, Komikku briefly installs its extension, looks at some of its manga, scores them and then removes the extension again.
 
 Private installer (recommended): installs and removes silently.
@@ -1368,10 +1368,10 @@ You can read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK --> <string name="rec_source_last_checked">Last checked: %1$s</string>
 
     <!-- KMK v0.7.30: B — cross-source link group management -->
-    <!-- KMK --> <string name="link_group_management_title">Manga groups</string>
+    <!-- KMK --> <string name="link_group_management_title">Tracked manga groups</string>
     <!-- KMK --> <string name="link_group_management_empty">No groups yet. A group keeps the same manga from different sources together, with one rating and one reading progress.</string>
     <string name="link_group_management_no_other_destinations">There\'s no other group to move this manga to</string>
-    <!-- KMK --> <string name="link_group_management_error">Couldn\'t load your manga groups.</string>
+    <!-- KMK --> <string name="link_group_management_error">Couldn\'t load your tracked manga groups.</string>
     <!-- KMK --> <string name="link_group_management_delete_group">Remove entire link group</string>
     <!-- KMK --> <string name="link_group_management_remove_link">Remove</string>
     <!-- KMK --> <string name="link_group_management_create_group">New group</string>
@@ -1521,7 +1521,7 @@ You can read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK --> <string name="rated_manga_menu_section_group">Group</string>
     <!-- KMK --> <string name="rated_manga_action_see_recommendations">See recommendations</string>
     <!-- KMK --> <string name="rated_manga_action_see_group_recommendations">See group recommendations</string>
-    <!-- KMK --> <string name="rated_manga_action_find_other_versions">Find on other sources</string>
+    <!-- KMK --> <string name="rated_manga_action_find_other_versions">Track on other sources</string>
     <!-- KMK --> <string name="rated_manga_action_change_rating">Change rating</string>
     <!-- KMK --> <string name="rated_manga_action_clear_rating">Clear rating</string>
     <!-- KMK --> <string name="rated_manga_action_mark_not_interested">Mark not interested</string>
@@ -1855,7 +1855,7 @@ You can read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK v0.8.20-fix1: count-based per-source metadata/tag diagnostics. -->
     <!-- KMK --> <string name="rec_source_metadata_tag_diagnostics_header">Source details and tag checks</string>
     <!-- KMK -->
-    <!-- KMK --> <string name="rec_source_metadata_tag_diagnostics_no_data">No source data is available yet. Try sources before installing to collect it.</string>
+    <!-- KMK --> <string name="rec_source_metadata_tag_diagnostics_no_data">No source data is available yet. Run Check new sources to collect it.</string>
     <!-- KMK --> <string name="rec_source_metadata_tag_diagnostics_row_summary">%1$s, %2$s, %3$s, %4$s</string>
     <!-- KMK --> <string name="rec_source_metadata_tag_diagnostics_show_details">Show details</string>
     <!-- KMK --> <string name="rec_source_metadata_tag_diagnostics_hide_details">Hide details</string>
@@ -1956,7 +1956,7 @@ You can read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_results">Groups</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_on_its_own">Track on its own</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_add">Add to group</string>
-    <!-- KMK v0.9.0 --> <string name="group_picker_find_other_versions">Find on other sources</string>
+    <!-- KMK v0.9.0 --> <string name="group_picker_find_other_versions">Track on other sources</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_also_known">also “%1$s”</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_rejected">You marked this as not the same manga</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_added">Added to %1$s</string>
@@ -1988,7 +1988,7 @@ You can read this again under Recommendation Settings, Troubleshooting.</string>
     <string name="local_tracking_score_error">Enter a score from 1 to 100.</string>
     <string name="local_tracking_date_order_error">The finish date cannot be before the start date.</string>
     <string name="local_tracking_reconcile">Sync with your trackers</string>
-    <string name="local_tracking_other_versions">Find it on other sources</string>
+    <string name="local_tracking_other_versions">Track it on other sources</string>
     <string name="local_tracking_group_rating_button">Group rating: %1$s</string>
     <string name="local_tracking_group_rating_not_rated">Not rated</string>
     <string name="local_tracking_group_rating_loading">Loading group rating…</string>
@@ -2032,8 +2032,8 @@ You can read this again under Recommendation Settings, Troubleshooting.</string>
     <string name="rec_hub_linked_versions_link">Rating prompts and groups</string>
     <string name="rec_hub_linked_versions_link_summary">Rate and track a manga on all its sources together</string>
     <string name="rec_hub_find_sources_summary">Suggested sources and automatic checks</string>
-    <string name="rec_hub_check_sources">Try sources before installing</string>
-    <!-- KMK v0.8.25 --> <string name="rec_hub_check_sources_short">Try before installing</string>
+    <string name="rec_hub_check_sources">Check new sources against your taste</string>
+    <!-- KMK v0.8.25 --> <string name="rec_hub_check_sources_short">Check new sources</string>
     <string name="rec_hub_check_sources_summary">See how sources you have not installed fit your taste. You may need to remove extensions afterward.</string>
     <string name="rec_hub_suggested_sources">Suggested for you</string>
     <string name="rec_hub_suggested_sources_summary">Install sources that match your taste</string>
@@ -2217,7 +2217,7 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="local_tracking_header_summary">Saved on this device. No account needed.</string>
     <!-- KMK v0.9.0 --> <string name="local_tracking_start_summary">Keep your reading status and chapter on this device. No account needed.</string>
     <!-- KMK v0.9.0 --> <string name="local_tracking_group_summary">The same manga on other sources, sharing this progress</string>
-    <!-- KMK v0.9.0 --> <string name="local_tracking_other_versions_summary">Search other sources for this manga and add them to its group</string>
+    <!-- KMK v0.9.0 --> <string name="local_tracking_other_versions_summary">Search other sources for this manga and track them in one group</string>
     <!-- KMK v0.9.0 --> <string name="track_detail_status">Status</string>
     <!-- KMK v0.9.0 --> <string name="track_detail_chapter">Chapter</string>
     <!-- KMK v0.9.0 --> <string name="track_detail_add">Add</string>

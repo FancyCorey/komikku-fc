@@ -49,10 +49,10 @@ Clearing a rating removes the selected rating, including from the eligible track
 
 ## Rate a whole group at once
 
-Open a manga's **Trackers**, then choose **Find it on other sources** in its **Local tracking** entry. The **Group rating** button above the Track button shows the confirmed group's current rating, or **Not rated**.
+Open a manga's **Trackers**, then choose **Track it on other sources** in its **Local tracking** entry. The **Group rating** button above the Track button shows the confirmed group's current rating, or **Not rated**.
 
-<p align="center"><img src="../visual-guide/v0.8.24/track-other-versions.png" width="260" alt="Find it on other sources with the Group rating button (earlier layout)"></p>
-<p align="center"><em>Find it on other sources, with Group rating above the Track button (earlier layout).</em></p>
+<p align="center"><img src="../visual-guide/v0.8.24/track-other-versions.png" width="260" alt="Track it on other sources with the Group rating button (earlier layout)"></p>
+<p align="center"><em>Track it on other sources, with Group rating above the Track button (earlier layout).</em></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/group-rating-menu.png" width="260" alt="Group rating choices"></p>
 <p align="center"><em>Choose a rating, or Not rated, for every confirmed version.</em></p>

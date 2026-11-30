@@ -1,5 +1,5 @@
 <resources>
-    <string name="kmk_manage_catalogue">Manga groups</string>
+    <string name="kmk_manage_catalogue">Tracked manga groups</string>
     <string name="kmk_manage_search">Search groups</string>
     <string name="kmk_manage_open_group">Open group</string>
     <string name="kmk_manage_grid_chapter">Ch. %1$s</string>

@@ -11,7 +11,7 @@ object KmkRecsReleaseNotes {
      * the changes most people will notice, in plain words, and update it with each version.
      */
     val HIGHLIGHTS = listOf(
-        "Manga groups show each group's sources, rating and progress, and Tidy up finds matches and groups that share a name.",
+        "Tracked manga groups show each group's sources, rating and progress, and Tidy up finds matches and groups that share a name.",
         "Track locally offers the group a manga belongs to, and can track several manga at once.",
         "For You has a simpler toolbar, one card for sources that could not load, and adds exact-name matches to your groups.",
         "Recommendation Settings, the reader and text search in downloads use plain words throughout.",
@@ -35,13 +35,13 @@ object KmkRecsReleaseNotes {
     val MARKDOWN = """
         ## KMK-Recs v0.9.0
 
-        Manga groups and local tracking in plain words, a tidier For You, clearer Recommendation Settings, downloads from one scanlator, clearer download errors, and the latest fixes from Komikku.
+        Tracked manga groups and local tracking in plain words, a tidier For You, clearer Recommendation Settings, downloads from one scanlator, clearer download errors, and the latest fixes from Komikku.
 
         #### What's Changed
 
         ##### New
 
-        - **Manga groups in Library:** A group holds the same manga on several sources. Groups show as a cover grid like the library, or as a list, with filters for Reading, Plan to read, Completed and Love. Long-press groups to select them and choose Merge; the group with the most sources stays unless you pick another. Each list row shows how many sources it has, its rating, reading status and chapter. Open a group to see its cover, what its sources share and Open manga. Tap a source's cover or title to open its manga page. Missing covers load as you scroll. Use the three dots on a source to make it the Main source, move it or remove it. The group menu has Share rating and progress again, Merge with another group and Split up group. New group starts one from your library.
+        - **Tracked manga groups in Library:** A group holds the same manga on several sources. Groups show as a cover grid like the library, or as a list, with filters for Reading, Plan to read, Completed and Love. Long-press groups to select them and choose Merge; the group with the most sources stays unless you pick another. Each list row shows how many sources it has, its rating, reading status and chapter. Open a group to see its cover, what its sources share and Open manga. Tap a source's cover or title to open its manga page. Missing covers load as you scroll. Use the three dots on a source to make it the Main source, move it or remove it. The group menu has Share rating and progress again, Merge with another group and Split up group. New group starts one from your library.
         - **Tidy up:** When there is something to review, a card at the top of Manga groups counts library manga that may belong to a group and groups that share a name. **Find matching manga** never offers names whose numbers differ, shows covers, and lists same names and similar names separately.
         - **Groups with the same name:** Compare the Main covers of groups that share a name. Tap **Merge all matching groups** once to start merging: it takes groups with exactly the same name and asks first with the count. Groups marked **Not the same manga** stay separate. Undo restores group membership for the whole selection. Groups that only share another name are merged one at a time. Use Retry if sharing stops.
         - **Track locally finds your groups:** For a manga outside **Local** that is not in a group yet, **Track locally** offers the groups it could join. The group with its name is already chosen, several groups with the name are listed without a choice made, close names come after, and a group holding a title you marked Not the same manga cannot be chosen. Add to group joins it and brings the group's local tracking, with Undo. With no matching group, the manga is tracked on its own. If you choose statuses manually, dismissing the prompt leaves that manga unchanged.
@@ -53,7 +53,7 @@ object KmkRecsReleaseNotes {
 
         ##### Improve
 
-        - **Tracking sheet:** Local tracking shows labelled Status, Chapter, Score, Start date and Finish date under Your progress, saved on this device with no account. Manga group and Find it on other sources explain what they do. Sync with your trackers appears only when a tracker is connected.
+        - **Tracking sheet:** Local tracking shows labelled Status, Chapter, Score, Start date and Finish date under Your progress, saved on this device with no account. Manga group and Track it on other sources explain what they do. Sync with your trackers appears only when a tracker is connected.
         - **Track locally:** If a manga joins a group but tracking setup fails, use Retry setup in the Trackers dialog or on that manga’s row when tracking several manga. You can still undo the join from the Trackers dialog.
         - **Group the same manga automatically:** When a manga you open, or one For You finds on a newly added source, has exactly the same name as one of your groups, it joins that group. It is skipped when several groups share the name or you marked them Not the same manga. For You shows one summary with Undo that names each group; tap a group's name to open it, and Back returns to For You. Turn it off under Recommendation Settings, Groups and ratings.
         - **Group covers:** A group shows its Main source's cover, or the next source's when the Main has none or its picture fails to load.
@@ -62,7 +62,7 @@ object KmkRecsReleaseNotes {
         - **Site checks:** When a site asks for a browser check, Find best version and recommendations say so instead of reporting no network.
         - **Main source comes back:** When a group's Main source stops working, another source takes its place. When the first one works again, it becomes the Main source again, unless you chose a different one in the meantime.
         - **For You:** The toolbar has Focus and Your ratings; Refresh and Recommendation Settings are in the menu, and pulling down also refreshes. Sources that could not load are named on one card with Retry. Retry one failed source or all failed sources, and your cards stay while the others finish. The side panel is gone, rows show the language name, and the For You tab sits right after Sources. Leaving Arrange sources updates the feed when your source choices changed. Clear focus keeps your saved chapter minimum.
-        - **Recommendation Settings in plain words:** Your taste explains that rated manga are already hidden while Hide manga you already know is on, and that Prefer ranks a tag higher, Avoid ranks it lower and Block hides it. The options under Check automatically appear once it is on. Try sources before installing says what it does, shows a problem once, and its button reads Check sources. Short descriptions replace technical ones throughout.
+        - **Recommendation Settings in plain words:** Your taste explains that rated manga are already hidden while Hide manga you already know is on, and that Prefer ranks a tag higher, Avoid ranks it lower and Block hides it. The options under Check automatically appear once it is on. Check new sources against your taste says what it does, shows a problem once, and its button reads Check sources. Short descriptions replace technical ones throughout. Names now say what the app does for you: Check new sources against your taste (was Try sources before installing), Track it on other sources (was Find it on other sources) and Tracked manga groups in Library.
         - **Search text in downloads:** The former OCR Search Downloads uses plain words: Make downloads searchable, Pages to read, Read all pages again and Clear searchable text.
         - **Find best version:** Each possible match has a tick, so you can see which ones will be compared.
         - **Reading schedule:** Choose Block reading at these times or Only allow reading at these times, then add the times.

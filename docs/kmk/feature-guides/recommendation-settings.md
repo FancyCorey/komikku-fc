@@ -12,7 +12,7 @@ Open **Settings > Recommendation Settings**, or open For You and select its sett
 | For You feed | Showing the For You tab, looser matches, the For You preview, new-release exploration, repeat display, and source order. |
 | Focus modes | Saved Focus modes used by For You's Focus control. |
 | Find new sources | [Trying sources before installing](source-evaluation.md), [suggested sources to install](sources.md), the automatic source check, and (v0.8.25) **Check older results again** with **Update results**, and **Installer and cleanup**. |
-| Try sources before installing | (v0.8.25) The [evaluation page](source-evaluation.md) itself, without going through Find new sources first. It was called Source evaluation before v0.8.25, when it also held Source match, the diagnostics and the reset buttons; those moved to Your taste and Troubleshooting. |
+| Check new sources against your taste | (v0.9.0; Try sources before installing in v0.8.25) The [evaluation page](source-evaluation.md) itself, without going through Find new sources first. It was called Source evaluation before v0.8.25, when it also held Source match, the diagnostics and the reset buttons; those moved to Your taste and Troubleshooting. |
 | Speed and data | Data saving, result limits, extra details, extra pages, and discovery history. |
 | Groups and ratings | Rating prompts, tracking a group together, same-manga matching, and Best Version previews. |
 | Troubleshooting | Source diagnostics and loading problems, Reset and clear, sources skipped by the automatic check, taste diagnostics, and source tag quality. |
@@ -24,7 +24,7 @@ On a phone, choose an entry to open its page, then press Back to return to the l
 
 ## How the settings are organized
 
-Each page groups related controls under short headings. Settings search finds settings by name or summary and opens their pages. In v0.9.0, search for **manga groups** (older words such as **linked manga** also work) and choose **Manga groups** to open group management directly. See [Manage groups you already have](local-tracking.md#manage-groups-you-already-have).
+Each page groups related controls under short headings. Settings search finds settings by name or summary and opens their pages. In v0.9.0, search for **tracked manga groups** (older words such as **linked manga** also work) and choose **Manga groups** to open group management directly. See [Manage groups you already have](local-tracking.md#manage-groups-you-already-have).
 
 ## Your taste
 
@@ -94,7 +94,7 @@ Saved **Focus modes** can be renamed, deleted, and moved up or down here. They a
 
 This page contains three things:
 
-- **Try sources before installing** (called Source evaluation before v0.8.25) checks whether sources can give useful recommendations. Some checks temporarily install extensions; see [Source evaluation](source-evaluation.md) before starting.
+- **Check new sources against your taste** (called Try sources before installing in v0.8.25, and Source evaluation before that) checks whether sources can give useful recommendations. Some checks temporarily install extensions; see [Source evaluation](source-evaluation.md) before starting.
 - **Suggested for you** opens Sources to Try, which suggests extensions to install. See [Sources](sources.md).
 - **Automatic check** re-checks your installed sources on a schedule.
 

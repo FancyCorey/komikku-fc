@@ -56,7 +56,7 @@ When local tracking starts, it begins at the chapter you read most recently on a
 
 ### When you add another source
 
-Choosing **Find it on other sources** in a manga's **Trackers**, adding a manga to a group, creating a group, or merging groups can share the group’s saved data without opening each source. The app links existing tracker entries locally. A separate sync can still contact the tracker, and loading missing chapters requires the manga source:
+Choosing **Track it on other sources** in a manga's **Trackers**, adding a manga to a group, creating a group, or merging groups can share the group’s saved data without opening each source. The app links existing tracker entries locally. A separate sync can still contact the tracker, and loading missing chapters requires the manga source:
 
 - Grouping confirms the sources as the same manga. If local tracking sharing is enabled and a source is already tracked, the confirmed sources can join that local record.
 - With **Rate a group together** on, a newly joined source without a rating can receive the group’s rating. A rating you already set is kept.
@@ -65,19 +65,19 @@ Choosing **Find it on other sources** in a manga's **Trackers**, adding a manga 
 
 <img src="../diagrams/local-tracking/add-version.svg" width="300" alt="After confirmation, sharing follows your settings. Existing records can be shared, and sources need a chapter match to show saved progress.">
 
-Opening a manga, using **Find it on other sources** and refreshing a tracker apply saved progress to that manga’s linked record. Library updates and restores can reconcile records across the library.
+Opening a manga, using **Track it on other sources** and refreshing a tracker apply saved progress to that manga’s linked record. Library updates and restores can reconcile records across the library.
 
 Copying a chapter from another source never changes a status you chose. **On hold** and **Dropped** stay set; only you change them, or reading on this device.
 
 After a library update, the app also refreshes the tracker of each group once when **Sync reading progress from connected trackers** is on, so progress made on any source reaches the others without opening them.
 
-When the manga you are on is not in a group yet, **Find it on other sources** first shows **Already in your groups**: the groups you have with this title or one of its other names, the way **Find matching manga** matches them. **Add here** adds the manga to that group at once, with the group's rating and progress, and ungrouped sources you pick below can join it. A title you marked **Not the same manga** as one in that group is not added, and the screen says so.
+When the manga you are on is not in a group yet, **Track it on other sources** first shows **Already in your groups**: the groups you have with this title or one of its other names, the way **Find matching manga** matches them. **Add here** adds the manga to that group at once, with the group's rating and progress, and ungrouped sources you pick below can join it. A title you marked **Not the same manga** as one in that group is not added, and the screen says so.
 
 **Group the same manga automatically** is on by default in **Recommendation Settings > Groups and ratings**. When you open a manga, or For You finds one on a newly added source, it joins the one saved group with exactly the same name, ignoring case and extra spaces. A group with a chosen Main source uses that title. If two or more groups share the name, or you marked them **Not the same manga**, nothing happens and you choose yourself. Use **Undo grouping** to remove the membership. A rating or reading progress already shared can remain. For You shows one summary with **Undo** for everything it grouped.
 
-If you already track a manga on its own, open **Library → Manga groups**, open a group and choose **Add title**. If the manga already belongs to another group, **Move** transfers only the source you choose. You can do this with no search sources enabled.
+If you already track a manga on its own, open **Library → Tracked manga groups**, open a group and choose **Add title**. If the manga already belongs to another group, **Move** transfers only the source you choose. You can do this with no search sources enabled.
 
-If you select sources from different saved groups, **Find it on other sources** keeps the selection open. Deselect sources from the other group to continue, or open **Manga groups** and choose **Merge with another group** to combine the groups explicitly.
+If you select sources from different saved groups, **Track it on other sources** keeps the selection open. Deselect sources from the other group to continue, or open **Tracked manga groups** and choose **Merge with another group** to combine the groups explicitly.
 
 ### Track locally with your groups
 
@@ -88,12 +88,12 @@ If you select sources from different saved groups, **Find it on other sources** 
 - When several groups still share the name, you choose which one to join. The group on your rated lists comes first, and each says whether it is **in your rated lists** or **not in your rated lists**.
 - Groups with a close name come after and are never chosen for you. Search finds any group by any of its names.
 - A group holding a title you marked **Not the same manga** as this one cannot be chosen.
-- **On its own** tracks only this manga. **Track locally** uses this option when no group matches. If automatic tracking status is off, pick a status to start. Cancelling leaves this manga unchanged. Use **Find it on other sources** to add sources later.
+- **On its own** tracks only this manga. **Track locally** uses this option when no group matches. If automatic tracking status is off, pick a status to start. Cancelling leaves this manga unchanged. Use **Track it on other sources** to add sources later.
 
 To track several manga, select them in For You, the library or a rated list, then choose **More > Track locally**.
 
 - Tap **Choose a group** to pick a saved group. If several groups share a name, **Review groups with this name** shows their members before you decide whether to merge.
-- If a manga says **On its own**, tap **Find it on other sources** to find a match. You can do this before or after tracking it. Your other choices stay in place when you return.
+- If a manga says **On its own**, tap **Track it on other sources** to find a match. You can do this before or after tracking it. Your other choices stay in place when you return.
 - Choose **Skip** from a row’s menu to leave that manga out. Tap the tracking button to save the ready sources. When only some are ready, the button shows how many.
 
 Each row shows what happened. If you cancel a status prompt, earlier changes stay saved and the remaining manga wait. Tap **Done** to go back.
@@ -104,7 +104,7 @@ If tracking setup stops after a manga joins a group, the membership is already s
 
 A group holds the same manga on several sources. From a manga's **Trackers**, tap **Manga group** to open its group. For a manga that is not in a group, you can choose an existing group or create one.
 
-Open **Library → Manga groups** and search for a title. Groups show as a cover grid, like the library, with the number of sources and your chapter on each cover; the button at the top switches to a list, where each row also shows the rating and reading status. Use the filters under the search box to show only **Reading**, **Plan to read**, **Completed** or **Love**. To merge groups, long-press one, tap the others, then choose **Merge**: the group with the most sources stays unless you pick another, and **Undo merge** reverses it. If artwork is hidden or missing, use the title and source count to identify it. **New group** starts a group from your library. Select a group to open it. On wide screens the list stays beside the selected group.
+Open **Library → Tracked manga groups** and search for a title. Groups show as a cover grid, like the library, with the number of sources and your chapter on each cover; the button at the top switches to a list, where each row also shows the rating and reading status. Use the filters under the search box to show only **Reading**, **Plan to read**, **Completed** or **Love**. To merge groups, long-press one, tap the others, then choose **Merge**: the group with the most sources stays unless you pick another, and **Undo merge** reverses it. If artwork is hidden or missing, use the title and source count to identify it. **New group** starts a group from your library. Select a group to open it. On wide screens the list stays beside the selected group.
 
 - The group page shows its cover and title, what its sources share (rating and progress), and **Open manga**. Each source row shows the title and source, and **Main** marks the Main source. When two copies on one source share a name, the second reads **Source 2**.
 - Tap a source's cover or title to open its manga page. Go back to compare another source. Use the three dots beside a source to choose **Use as main**, **Move** or **Remove**. If only the link is saved, tapping the row opens that manga through its installed source. Missing covers load as you scroll. The Main source supplies the group’s title and cover.
@@ -121,7 +121,7 @@ If an action fails, check which titles are still in the group before retrying. I
 
 ### Tidy up
 
-When there is something to review, a **Tidy up** card at the top of **Manga groups** shows how many library manga may belong to a group and how many groups share a name. Tap **Review** to start. The card is hidden when there is nothing to review.
+When there is something to review, a **Tidy up** card at the top of **Tracked manga groups** shows how many library manga may belong to a group and how many groups share a name. Tap **Review** to start. The card is hidden when there is nothing to review.
 
 - **Find matching manga** suggests groups for manga in your library. Names whose numbers differ, such as volume 1 and volume 11, are never offered. Covers help you compare. **Same name as a group** lists exact matches, which start checked; **Similar names** lists close ones for you to check. Tap **Change** to pick a different group, or uncheck a title to leave it alone. Tap **Add to groups** to apply your choices. If there are no matches, your existing groups stay as they are.
 
@@ -142,7 +142,7 @@ If the groups represent different manga, choose **Keep apart** to hide the sugge
 
 ### Stop sharing with one source
 
-1. Select the manga title in its **Local tracking** entry to open **Confirmed sources**, which lists its confirmed sources. Selecting one there opens its full manga page. **Find it on other sources**, below the entry, is a separate search for more sources.
+1. Select the manga title in its **Local tracking** entry to open **Confirmed sources**, which lists its confirmed sources. Selecting one there opens its full manga page. **Track it on other sources**, below the entry, is a separate search for more sources.
 2. Find the source you want to keep separate.
 3. Clear **Keep reading progress in sync** for that source. Select it again to rejoin progress sharing.
 

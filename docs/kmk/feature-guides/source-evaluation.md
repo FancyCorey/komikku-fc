@@ -8,7 +8,7 @@ In v0.8.25, the checks and their controls are grouped by what you need to do.
 
 | Job | Where it is |
 | --- | --- |
-| Try sources you have not installed | **Recommendation Settings > Find new sources > Try sources before installing**, also a row on the Recommendation Settings list and an item in the For You menu. It holds the run options, **Start**, progress and past results. |
+| Check sources you have not installed against your taste | **Recommendation Settings > Find new sources > Check new sources against your taste** (Try sources before installing in v0.8.25), also a row on the Recommendation Settings list and an item in the For You menu. It holds the run options, **Start**, progress and past results. |
 | Installer and cleanup, and **Update results** (check older results again) | On **Recommendation Settings > Find new sources** itself, below the automatic check. They used to be at the bottom of the evaluation page. |
 | Check the sources you already use (**Source match**) | At the bottom of **Recommendation Settings > Your taste**. |
 | Diagnostics and **Reset and clear** | **Recommendation Settings > Troubleshooting**, at the top and directly below. |

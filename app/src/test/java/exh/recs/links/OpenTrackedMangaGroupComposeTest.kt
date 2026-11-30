@@ -90,11 +90,11 @@ class OpenTrackedMangaGroupComposeTest {
         coVerify(exactly = 0) { getManga.await(any<Long>()) }
         coVerify(exactly = 0) { getLinks.awaitBySourceUrl(any(), any()) }
 
-        compose.onNodeWithText("Manga groups").performClick()
+        compose.onNodeWithText("Tracked manga groups").performClick()
         assertDestination(LinkGroupManagementScreen::class.java, "focusedGroupId", membership.groupId)
 
         pressBack()
-        compose.onNodeWithText("Manga groups").assertIsDisplayed()
+        compose.onNodeWithText("Tracked manga groups").assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf(home, tracking), navigator.items) }
     }
 
@@ -104,7 +104,7 @@ class OpenTrackedMangaGroupComposeTest {
         coEvery { getLinks.awaitBySourceUrl(manga.source, manga.url) } returns null
 
         openTracking()
-        compose.onNodeWithText("Manga groups").performClick()
+        compose.onNodeWithText("Tracked manga groups").performClick()
 
         assertDestination(TrackedMangaGroupActionsScreen::class.java, "mangaId", manga.id)
     }
@@ -114,7 +114,7 @@ class OpenTrackedMangaGroupComposeTest {
         coEvery { getManga.await(manga.id) } returns null
 
         openTracking()
-        compose.onNodeWithText("Manga groups").performClick()
+        compose.onNodeWithText("Tracked manga groups").performClick()
 
         assertDestination(TrackedMangaGroupActionsScreen::class.java, "mangaId", manga.id)
         coVerify(exactly = 0) { getLinks.awaitBySourceUrl(any(), any()) }
@@ -126,7 +126,7 @@ class OpenTrackedMangaGroupComposeTest {
         coEvery { getLinks.awaitBySourceUrl(manga.source, manga.url) } throws IllegalStateException("Lookup failed")
 
         openTracking()
-        compose.onNodeWithText("Manga groups").performClick()
+        compose.onNodeWithText("Tracked manga groups").performClick()
 
         assertDestination(TrackedMangaGroupActionsScreen::class.java, "mangaId", manga.id)
     }
@@ -142,7 +142,7 @@ class OpenTrackedMangaGroupComposeTest {
         }
 
         openTracking()
-        compose.onNodeWithText("Manga groups").performSemanticsAction(SemanticsActions.OnClick) { click ->
+        compose.onNodeWithText("Tracked manga groups").performSemanticsAction(SemanticsActions.OnClick) { click ->
             click()
             click()
         }
@@ -170,7 +170,7 @@ class OpenTrackedMangaGroupComposeTest {
         }
 
         openTracking()
-        compose.onNodeWithText("Manga groups").performClick()
+        compose.onNodeWithText("Tracked manga groups").performClick()
         compose.waitUntil(timeoutMillis = 5_000) { lookupStarted.isCompleted }
 
         pressBack()
@@ -192,7 +192,7 @@ class OpenTrackedMangaGroupComposeTest {
                     home -> TextButton(onClick = { stack.push(tracking) }) { Text("Tracking") }
                     tracking -> {
                         val openGroups = rememberOpenTrackedMangaGroup(manga.id, stack)
-                        TextButton(onClick = openGroups) { Text("Manga groups") }
+                        TextButton(onClick = openGroups) { Text("Tracked manga groups") }
                     }
                     // The real destination stays on the stack. Its content would start unrelated screen models.
                     else -> Text("Group destination")
@@ -200,7 +200,7 @@ class OpenTrackedMangaGroupComposeTest {
             }
         }
         compose.onNodeWithText("Tracking").performClick()
-        compose.onNodeWithText("Manga groups").assertIsDisplayed()
+        compose.onNodeWithText("Tracked manga groups").assertIsDisplayed()
     }
 
     private fun pressBack() {

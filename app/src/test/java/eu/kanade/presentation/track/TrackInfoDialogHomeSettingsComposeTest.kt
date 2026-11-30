@@ -112,7 +112,7 @@ class TrackInfoDialogHomeSettingsComposeTest {
                 if (label == "Score") assertEquals(1, layout.lineCount)
             }
         }
-        composeTestRule.onNodeWithText("Find it on other sources").assertIsDisplayed().performTouchInput { click() }
+        composeTestRule.onNodeWithText("Track it on other sources").assertIsDisplayed().performTouchInput { click() }
         composeTestRule.onNodeWithText("Manga group").assertIsDisplayed().performTouchInput { click() }
         composeTestRule.runOnIdle {
             assertEquals(1, versions)

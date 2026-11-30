@@ -262,7 +262,7 @@ class ManageGroupScreenComposeTest {
         compose.onNodeWithContentDescription("Navigate up").performClick()
         waitFor(groupRow)
 
-        compose.onNodeWithText("Manga groups").assertIsDisplayed()
+        compose.onNodeWithText("Tracked manga groups").assertIsDisplayed()
         compose.onNode(hasSetTextAction() and hasText(edition.title)).assertIsDisplayed()
         compose.onNode(groupRow).assertIsDisplayed()
         compose.onNodeWithText(otherGroup.title).assertDoesNotExist()
@@ -279,7 +279,7 @@ class ManageGroupScreenComposeTest {
 
         compose.onNodeWithContentDescription("Navigate up").performClick()
         compose.onNodeWithText("Open focused group").assertIsDisplayed()
-        compose.onNodeWithText("Manga groups").assertDoesNotExist()
+        compose.onNodeWithText("Tracked manga groups").assertDoesNotExist()
     }
 
     @Test

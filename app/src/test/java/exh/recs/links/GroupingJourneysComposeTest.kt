@@ -284,8 +284,8 @@ class GroupingJourneysComposeTest {
         val refusal = "These sources belong to different groups."
         waitFor(refusal, substring = true)
         compose.onNodeWithText(refusal, substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Manga groups").assertIsEnabled().assertIsDisplayed()
-        compose.onNodeWithText("Find it on other sources").assertIsDisplayed()
+        compose.onNodeWithText("Tracked manga groups").assertIsEnabled().assertIsDisplayed()
+        compose.onNodeWithText("Track it on other sources").assertIsDisplayed()
         assertEquals(before.toSet(), runBlocking { links.awaitAll() }.toSet())
         assertTrue(runBlocking { decisions.awaitAll() }.isEmpty())
         verify { listOf(rating, update, categories, tracking) wasNot Called }

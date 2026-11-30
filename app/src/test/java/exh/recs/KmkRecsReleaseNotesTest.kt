@@ -30,7 +30,7 @@ class KmkRecsReleaseNotesTest {
     @Test
     fun `current notes explain how to reach manga groups and act on one version`() {
         val current = KmkRecsReleaseNotes.MARKDOWN.substringBefore("## KMK-Recs v0.8.25")
-        assertTrue(current.contains("Manga groups in Library"))
+        assertTrue(current.contains("Tracked manga groups in Library"))
         assertTrue(current.contains("Tap **Merge all matching groups** once to start merging"))
         assertTrue(publicReleaseNotes.contains("Tap **Merge all matching groups** once to start merging"))
         assertTrue(current.contains("cover or title to open its manga page"))

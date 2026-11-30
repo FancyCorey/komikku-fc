@@ -2892,7 +2892,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceMatchItems(
     state: SourceEvaluationScreenModel.State,
     recQualityQueue: SourceRecommendationQualityQueue.QueueResult,
     screenModel: SourceEvaluationScreenModel,
-    // KMK v0.8.25: opens Try sources before installing, which Source match needs to have run once
+    // KMK v0.8.25: opens Check new sources, which Source match needs to have run once
     onOpenTrySources: (() -> Unit)? = null,
 ) {
     item(key = "source_match_header") {

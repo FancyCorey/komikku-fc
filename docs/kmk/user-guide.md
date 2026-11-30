@@ -4,7 +4,7 @@ Use this guide for the main steps, then follow a feature link when you need more
 
 Jump to:
 
-- **Discover:** [For You](#for-you), [recommendation settings](#recommendation-settings), [trying sources before installing](#trying-sources-before-installing-source-evaluation), [sources to try](#sources-to-try).
+- **Discover:** [For You](#for-you), [recommendation settings](#recommendation-settings), [checking new sources against your taste](#checking-new-sources-against-your-taste-source-evaluation), [sources to try](#sources-to-try).
 - **Rate and track:** [manga preferences](#manga-preferences), [local tracking](#local-tracking), [other versions and Best Version](#find-other-versions-and-best-version).
 - **Read:** [reader controls](#reader-controls), [OCR search](#ocr-search-for-downloads).
 - **Manage and recover:** [name hiding and Action History](#name-hiding-and-action-history), [exports](#export-and-cleanup), [backups](#backup-and-restore), [extensions](#extension-operations), [troubleshooting](#privacy-and-troubleshooting).
@@ -62,7 +62,7 @@ Opening a bundle never adds manga automatically. Invalid structure and unresolve
 ## Recommendation settings
 
 1. From For You, select the settings icon, or open **Settings > Recommendation Settings**.
-2. Choose an entry: **Your taste**, **For You feed**, **Focus modes**, **Find new sources**, **Try sources before installing**, **Speed and data**, **Groups and ratings**, or **Troubleshooting**. Each row shows its current value.
+2. Choose an entry: **Your taste**, **For You feed**, **Focus modes**, **Find new sources**, **Check new sources against your taste**, **Speed and data**, **Groups and ratings**, or **Troubleshooting**. Each row shows its current value.
 3. Change a setting with the switches, choices, and dialogs used elsewhere in Komikku.
 4. Return to For You and refresh when asked to reload recommendations.
 
@@ -116,11 +116,11 @@ Action History keeps a limited record in memory, not a permanent backup. Undo is
 
 For example, progress at chapter 15 can mark available chapters through the matching point read on another participating version. A confirmed chapter match takes priority; otherwise the app uses the highest available number at or below 15. This does not download pages, make later chapters unread, or send an outside tracker update. If you mark an earlier chapter unread but leave saved progress farther ahead, loading or refreshing can mark it read again. See [Local tracking](feature-guides/local-tracking.md) for matching limits and separate external-tracker settings.
 
-## Trying sources before installing (Source evaluation)
+## Checking new sources against your taste (Source evaluation)
 
-In v0.8.25 this page is called **Try sources before installing**. **Source match** moved to the bottom of **Your taste**, and the diagnostics and the reset buttons moved to **Troubleshooting**, so none of them is behind another screen. The steps below are for this page.
+In v0.9.0 this page is called **Check new sources against your taste**: Komikku checks the sources for you, you do not need to try them yourself. In v0.8.25 it was called **Try sources before installing**. **Source match** moved to the bottom of **Your taste**, and the diagnostics and the reset buttons moved to **Troubleshooting**, so none of them is behind another screen. The steps below are for this page.
 
-1. Open **Recommendation Settings** and select **Try sources before installing** (called **Source evaluation** before v0.8.25), or choose it from the For You menu.
+1. Open **Recommendation Settings** and select **Check new sources against your taste** (called **Try sources before installing** in v0.8.25 and **Source evaluation** before that), or choose it from the For You menu.
 2. Under **Sources to check at once**, choose 10 for a short first check, or 25, 50, or 100. The app checks up to that many before pausing for **Continue**.
 3. Under **More setup options**, you can skip sources with saved results or allow the check to try sources marked as sexually explicit. Read [Source evaluation](feature-guides/source-evaluation.md#before-starting-a-check) for these choices and any installer setup.
 4. Select **Start** when the page says it is ready. You can leave this screen while the check runs.

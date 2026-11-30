@@ -60,7 +60,7 @@ class SourceEvaluationPagesSourceTest {
     fun `Your taste shows Source match on the page itself`() {
         assertTrue(taste.contains("sourceMatchItems(evalState, recQualityQueue, evalModel)"))
         assertTrue(taste.contains("SourceEvaluationDialogs(evalState, evalModel)"))
-        // v0.8.25: the only way Your taste leaves for Try sources before installing is the empty state's own button
+        // v0.8.25: the only way Your taste leaves for Check new sources is the empty state's own button
         assertEquals(1, Regex("SourceEvaluationScreen\\(").findAll(taste).count())
         assertTrue(taste.contains("sourceMatchItems(evalState, recQualityQueue, evalModel) {\n                        navigator.push(exh.recs.evaluation.SourceEvaluationScreen())"))
         val match = screen.substringAfter("sourceMatchItems(")
@@ -108,11 +108,11 @@ class SourceEvaluationPagesSourceTest {
 
     @Test
     fun `wording no longer sends people to a screen that does not hold the thing`() {
-        assertTrue(strings.contains("name=\"rec_hub_check_sources\">Try sources before installing<"))
+        assertTrue(strings.contains("name=\"rec_hub_check_sources\">Check new sources against your taste<"))
         listOf("Open Source evaluation to retry", "check Source evaluation for a more detailed error", "Run Source evaluation to collect it")
             .forEach { assertFalse(strings.contains(it), it) }
         val empty = strings.substringAfter("name=\"source_match_empty\">").substringBefore("</string>")
-        assertTrue(empty.contains("uses the results of Try sources before installing"), "the empty state says what is actually missing")
+        assertTrue(empty.contains("uses the results of Check new sources"), "the empty state says what is actually missing")
         // v0.8.25: and gives a button that opens that page, instead of describing where it is
         val match = File("src/main/java/exh/recs/evaluation/SourceEvaluationScreen.kt").readText().substringAfter("item(key = \"source_match_empty\")")
         assertTrue(match.substringBefore("// KMK <--").contains("TextButton(onClick = open) { Text(stringResource(KMR.strings.rec_hub_check_sources)) }"))
@@ -120,7 +120,7 @@ class SourceEvaluationPagesSourceTest {
 
     @Test
     fun `the explainer says what each check is for and that the automatic check never installs`() {
-        assertTrue(strings.contains("""name="source_evaluation_two_checks_try_title">Try sources before installing<"""))
+        assertTrue(strings.contains("""name="source_evaluation_two_checks_try_title">Check new sources against your taste<"""))
         assertTrue(strings.contains("""name="source_evaluation_two_checks_installed_title">Check the sources you use<"""))
         val installedBody = strings.substringAfter("source_evaluation_two_checks_installed_body\">").substringBefore("</string>")
         assertTrue(installedBody.contains("never installs anything"))
