@@ -34,6 +34,9 @@ class ScoringReplayRealRatingsTest {
         ScoringReplayHarness.Variant.WITHOUT_RARITY,
         ScoringReplayHarness.Variant.WITHOUT_SMOOTH_SATURATION,
         ScoringReplayHarness.Variant.WITHOUT_DISLIKE_DAMPING,
+        ScoringReplayHarness.Variant.WITHOUT_CONTRAST,
+        ScoringReplayHarness.Variant.WITHOUT_CLOSE_TO_LOVED,
+        ScoringReplayHarness.Variant.V0_8_25,
     )
 
     private class Tally {

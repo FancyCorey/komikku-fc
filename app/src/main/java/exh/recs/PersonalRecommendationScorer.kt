@@ -24,6 +24,9 @@ import tachiyomi.domain.taste.model.normalizeTag
  * - Tag count (v0.8.25): the three tag components are scaled by [tagCountFactor], so a title carrying many tags cannot
  *   outscore a focused one just by matching more of them. Titles with up to [TAG_COUNT_REFERENCE] tags are unchanged;
  *   source affinity is not scaled.
+ * - Close to a loved title (v0.9.0): when a manga shares at least [CLOSE_TO_LOVED_MIN_SIMILARITY] of its tags with a title
+ *   rated Love, its score is raised to at least neutral and gets up to [CLOSE_TO_LOVED_BOOST], unless one of its tags is
+ *   avoided on purpose. Adding up tags alone can rank such a near-twin low when one of its tags carries Dislike evidence.
  *
  * The score is not normalized to [0,1]; the Browse Recommendations tab uses it only for
  * ordering within a single source row.
@@ -63,7 +66,35 @@ internal object PersonalRecommendationScorer {
         val matchedGroups: List<String>,
         val reasons: List<String>,
         val hasNegativeTasteEvidence: Boolean = false,
+        // KMK v0.9.0: what pulled the score down, and the loved title it is close to, for "Why this?"
+        val loweredBy: List<String> = emptyList(),
+        val closeToLoved: String? = null,
+        val tagCountFactor: Double = 1.0,
     )
+
+    /** KMK v0.9.0: how similar (shared tags over all tags) a manga must be to a loved title to count as close to it. */
+    const val CLOSE_TO_LOVED_MIN_SIMILARITY = 0.6
+
+    /** KMK v0.9.0: the boost at full similarity; about what two strongly liked tags add. */
+    const val CLOSE_TO_LOVED_BOOST = 8.0
+
+    /**
+     * KMK v0.9.0: the loved title sharing the largest part of [groups], with that share, when it reaches
+     * [CLOSE_TO_LOVED_MIN_SIMILARITY]. A title with the same name is the manga itself on another source and does not count.
+     */
+    fun closestLoved(groups: Collection<String>, title: String, profile: TasteProfile): Pair<String, Double>? {
+        if (groups.size < 3 || profile.lovedTitles.isEmpty()) return null
+        val own = groups.toSet()
+        val ownTitle = title.trim()
+        return profile.lovedTitles.asSequence()
+            .filter { ownTitle.isEmpty() || !it.title.equals(ownTitle, ignoreCase = true) }
+            .map { loved ->
+                val shared = loved.groups.count { it in own }
+                loved.title to shared.toDouble() / (loved.groups.size + own.size - shared)
+            }
+            .filter { it.second >= CLOSE_TO_LOVED_MIN_SIMILARITY }
+            .maxByOrNull { it.second }
+    }
 
     fun score(candidate: Manga, profile: TasteProfile, aliasMap: Map<String, String>): ScoredCandidate {
         val genres = candidate.genre ?: emptyList()
@@ -127,26 +158,43 @@ internal object PersonalRecommendationScorer {
         // Source affinity (weak)
         val sourceAffinityScore = profile.sourceAffinity[candidate.source] ?: 0.0
 
-        val totalScore = (explicitScore + learnedScore + recentScore) * tagCountFactor(candidateGroups.size) +
-            sourceAffinityScore
+        val factor = tagCountFactor(candidateGroups.size)
+        var totalScore = (explicitScore + learnedScore + recentScore) * factor + sourceAffinityScore
+
+        // KMK v0.9.0: a manga very close to one you loved is never ranked below neutral, unless you avoid one of its tags
+        val explicitlyAvoided = candidateGroups.any { profile.explicitTagPreferences[it] == TagPreference.DISLIKE.value }
+        val close = if (explicitlyAvoided) null else closestLoved(candidateGroups, candidate.title, profile)
+        if (close != null) {
+            totalScore = totalScore.coerceAtLeast(0.0) + CLOSE_TO_LOVED_BOOST * close.second
+        }
+        val loweredBy = candidateGroups.filter {
+            profile.explicitTagPreferences[it] == TagPreference.DISLIKE.value || (profile.learnedTagWeights[it] ?: 0.0) < 0.0
+        }
 
         // Build human-readable reason strings
         val reasons = buildList {
             if (explicitMatches.isNotEmpty()) add("Preferred tags: ${explicitMatches.joinToString()}")
             if (learnedMatches.isNotEmpty()) add("Liked tags: ${learnedMatches.joinToString()}")
             if (recentMatches.isNotEmpty()) add("Recently read tags: ${recentMatches.joinToString()}")
+            if (close != null) add("Close to a title you loved: ${close.first}")
         }
+        val closeShared = close?.let { (lovedTitle, _) ->
+            profile.lovedTitles.first { it.title == lovedTitle }.groups.filter { it in candidateGroups }
+        }.orEmpty()
 
         return ScoredCandidate(
             manga = candidate,
             score = totalScore,
             blocked = false,
-            matchedGroups = (explicitMatches + learnedMatches + recentMatches).distinct(),
+            matchedGroups = (explicitMatches + learnedMatches + recentMatches + closeShared).distinct(),
             reasons = reasons,
             hasNegativeTasteEvidence = candidateGroups.any {
                 profile.explicitTagPreferences[it] == TagPreference.DISLIKE.value ||
                     (profile.learnedTagWeights[it] ?: 0.0) < 0.0
             },
+            loweredBy = loweredBy,
+            closeToLoved = close?.first,
+            tagCountFactor = factor,
         )
     }
 

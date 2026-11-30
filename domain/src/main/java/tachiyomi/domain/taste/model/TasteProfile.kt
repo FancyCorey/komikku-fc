@@ -21,6 +21,8 @@ data class TasteProfile(
     val recentTagWeights: Map<String, Double> = emptyMap(),
     // KMK v0.8.25: what the user did with each source's titles (Love/Like/Dislike/Not interested)
     val sourceReactions: Map<Long, SourceReactions> = emptyMap(),
+    // KMK v0.9.0: the titles rated Love with their tag groups, so a manga very close to one of them is not ranked down
+    val lovedTitles: List<LovedTitle> = emptyList(),
 ) {
     fun isEmpty(): Boolean =
         learnedTagWeights.isEmpty() && explicitTagPreferences.isEmpty() && blockedGroups.isEmpty() &&
@@ -35,4 +37,6 @@ data class TasteProfile(
         )
     }
 }
+/** KMK v0.9.0: a title rated Love and its tag groups. */
+data class LovedTitle(val title: String, val groups: Set<String>)
 // KMK <--

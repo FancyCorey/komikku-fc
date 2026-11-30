@@ -1,6 +1,7 @@
 package tachiyomi.domain.taste.interactor
 
 import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.taste.model.LovedTitle
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.SourceReactions
 import tachiyomi.domain.taste.model.TagPreference
@@ -44,6 +45,8 @@ class GetTasteProfile(
         // KMK v0.8.25: reaction points per source for the source match, Not interested included
         val reactionPositive = mutableMapOf<Long, Int>()
         val reactionNegative = mutableMapOf<Long, Int>()
+        // KMK v0.9.0
+        val lovedTitles = mutableListOf<LovedTitle>()
 
         // KMK v0.8.24: one batched read instead of one query per rated manga
         val genresById = mangaRepository.genresByMangaId(tastes.map { it.mangaId })
@@ -70,11 +73,15 @@ class GetTasteProfile(
             // Fetch manga genres; skip if manga row was purged
             val genres = genresById[taste.mangaId] ?: continue
 
+            val groups = genres.map { it.toGroupKey() }.toSet()
             ratedTitles += TasteWeighting.RatedTitle(
                 ratingWeight = weight,
                 ratedAtMillis = taste.updatedAt,
-                groups = genres.map { it.toGroupKey() }.toSet(),
+                groups = groups,
             )
+            if (taste.rating == MangaRating.LOVE.value && groups.size >= LOVED_TITLE_MIN_TAGS) {
+                lovedTitles += LovedTitle(taste.title.trim(), groups)
+            }
         }
 
         val learnedTagWeights = TasteWeighting.learnedWeights(ratedTitles, nowMillis())
@@ -104,7 +111,13 @@ class GetTasteProfile(
             sourceReactions = (reactionPositive.keys + reactionNegative.keys).associateWith { sid ->
                 SourceReactions(reactionPositive[sid] ?: 0, reactionNegative[sid] ?: 0)
             },
+            lovedTitles = lovedTitles,
         )
+    }
+
+    companion object {
+        /** KMK v0.9.0: a loved title needs this many tags before closeness to it means anything. */
+        const val LOVED_TITLE_MIN_TAGS = 3
     }
 }
 // KMK <--

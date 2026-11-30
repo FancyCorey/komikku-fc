@@ -2197,6 +2197,13 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <string name="sync_taste_profile_explanation">Sync ratings, tag choices and manga groups on this device. Turning this off leaves copies already on the server.</string>
     <string name="sync_local_tracking_file_backup">Use a file backup to transfer Local tracking.</string>
     <!-- KMK v0.9.0 --> <string name="group_tidy_title">Tidy up</string>
+    <!-- KMK v0.9.0 --> <string name="rec_why_this">Why this?</string>
+    <!-- KMK v0.9.0 --> <string name="rec_why_this_matches">Matches your taste: %1$s</string>
+    <!-- KMK v0.9.0 --> <string name="rec_why_this_no_matches">None of its tags are ones you like yet.</string>
+    <!-- KMK v0.9.0 --> <string name="rec_why_this_close_to_loved">Very close to %1$s, which you loved.</string>
+    <!-- KMK v0.9.0 --> <string name="rec_why_this_lowered_by">Lowered by: %1$s</string>
+    <!-- KMK v0.9.0 --> <string name="rec_why_this_blocked">Hidden because you block: %1$s</string>
+    <!-- KMK v0.9.0 --> <string name="rec_why_this_no_tags">This manga has no tags, so it can't be compared with your taste.</string>
     <!-- KMK v0.9.0 --> <string name="for_you_auto_grouped_into">Added to %1$s</string>
     <!-- KMK v0.9.0 --> <string name="for_you_auto_grouped_open">Open group</string>
     <!-- KMK v0.9.0 --> <string name="for_you_auto_grouped_more">and %1$s more</string>

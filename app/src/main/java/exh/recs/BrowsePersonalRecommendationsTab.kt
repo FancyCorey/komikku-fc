@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.MoreVert
@@ -190,6 +191,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // into the existing CrossExtensionMatchScreen flow without inventing a new grouping mechanism.
     var pendingRateOtherVersions by remember { mutableStateOf<Pair<Long, MangaRating>?>(null) }
     // KMK <--
+    // KMK v0.9.0: "Why this?" for the one selected manga
+    var whyThis by remember { mutableStateOf<PersonalRecommendationScorer.ScoredCandidate?>(null) }
 
     // KMK v0.8.21: applied For You focus is persisted separately from taste, saved modes, backups,
     // sync, exports, and Action History. Dialog edits remain local until Apply or Clear.
@@ -570,6 +573,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // one selected For You manga (see onRateSelected above). Routes into the existing
     // CrossExtensionMatchScreen flow already used by manga detail and Rated Manga; no new grouping
     // system. Closing/declining never undoes the rating already committed in onRateSelected.
+    whyThis?.let { scored -> WhyThisDialog(scored, onDismiss = { whyThis = null }) }
+
     pendingRateOtherVersions?.let { (mangaId, rating) ->
         AlertDialog(
             onDismissRequest = { pendingRateOtherVersions = null },
@@ -864,6 +869,10 @@ fun Screen.personalRecommendationsTab(): TabContent {
                             if (target != null) navigator.push(MangaScreen(target.id, true))
                         },
                         // KMK v0.9.0
+                        onWhyThisSelected = {
+                            val target = selectedManga.values.singleOrNull()
+                            if (target != null) scope.launch { whyThis = ForYouWhyThis().explain(target) }
+                        },
                         onTrackLocallySelected = {
                             val ids = selectedManga.values.map { it.id }
                             selectedManga = ForYouSelectionPolicy.clear()
@@ -982,6 +991,8 @@ internal fun PersonalRecommendationsContent(
     onOpenSelected: () -> Unit = {},
     // KMK v0.9.0
     onTrackLocallySelected: () -> Unit = {},
+    // KMK v0.9.0
+    onWhyThisSelected: () -> Unit = {},
     contentPadding: androidx.compose.foundation.layout.PaddingValues,
 ) {
     val selectionMode = ForYouSelectionPolicy.isSelectionMode(selectedManga)
@@ -1421,6 +1432,7 @@ internal fun PersonalRecommendationsContent(
                             onFindBestVersion = onFindBestVersionSelected,
                             onOpen = onOpenSelected,
                             onTrackLocally = onTrackLocallySelected,
+                            onWhyThis = onWhyThisSelected,
                             isSingleSelection = ForYouSelectionPolicy.isSingleSelection(selectedManga),
                         )
                     }
@@ -1444,6 +1456,8 @@ private fun ForYouSelectionBottomBar(
     // KMK v0.9.0: always in More
     onTrackLocally: () -> Unit,
     isSingleSelection: Boolean,
+    // KMK v0.9.0: one manga only, always in More
+    onWhyThis: () -> Unit = {},
 ) {
     // Keep every selection action directly visible when width permits. Compact layouts move the
     // less-common actions into "More" so the primary actions remain usable without crowding.
@@ -1558,6 +1572,16 @@ private fun ForYouSelectionBottomBar(
                                 )
                             }
                             // KMK v0.9.0
+                            if (isSingleSelection) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(KMR.strings.rec_why_this)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                    onClick = {
+                                        showMore = false
+                                        onWhyThis()
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(KMR.strings.track_locally)) },
                                 leadingIcon = { Icon(Icons.Outlined.Sync, contentDescription = null) },
@@ -1629,7 +1653,44 @@ private fun ForYouActionButton(
 // (`EvaluationModeActionHistoryScreen`) remains the supported recovery surface for these actions;
 // this Tab's inline feedback intentionally does not claim to provide Undo.
 // KMK v0.9.0 -->
-/** "3 manga joined their groups: Overgeared, Solo Leveling and 1 more" with Undo; closes by itself after a few seconds. */
+/** KMK v0.9.0: says what raised and lowered one manga's place in For You, in the words the settings use. */
+@Composable
+internal fun WhyThisDialog(scored: PersonalRecommendationScorer.ScoredCandidate, onDismiss: () -> Unit) {
+    fun List<String>.names() = joinToString(", ") { tag -> tag.replaceFirstChar { it.uppercaseChar() } }
+    val lines = buildList {
+        val tagCount = scored.manga.genre.orEmpty().size
+        when {
+            scored.blocked -> add(stringResource(KMR.strings.rec_why_this_blocked, scored.matchedGroups.names()))
+            tagCount == 0 -> add(stringResource(KMR.strings.rec_why_this_no_tags))
+            else -> {
+                scored.closeToLoved?.let { add(stringResource(KMR.strings.rec_why_this_close_to_loved, it)) }
+                val matches = scored.matchedGroups.filter { it !in scored.loweredBy }
+                add(
+                    if (matches.isEmpty()) {
+                        stringResource(KMR.strings.rec_why_this_no_matches)
+                    } else {
+                        stringResource(KMR.strings.rec_why_this_matches, matches.names())
+                    },
+                )
+                if (scored.loweredBy.isNotEmpty()) add(stringResource(KMR.strings.rec_why_this_lowered_by, scored.loweredBy.names()))
+                if (scored.tagCountFactor < 1.0) add(pluralStringResource(KMR.plurals.rec_why_this_many_tags, tagCount, tagCount))
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(KMR.strings.rec_why_this)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(scored.manga.title.trim(), style = MaterialTheme.typography.titleSmall)
+                lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_ok)) } },
+    )
+}
+
+/** "3 manga joined their groups" with "Added to <group>" links and Undo; closes by itself after a few seconds. */
 @Composable
 internal fun AutoGroupedNotice(
     joined: List<BrowsePersonalRecommendationsScreenModel.AutoGrouped>,

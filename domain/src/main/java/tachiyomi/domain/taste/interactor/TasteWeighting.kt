@@ -35,6 +35,9 @@ object TasteWeighting {
     const val DECAY_FLOOR = 0.3
     const val SINGLE_DISLIKE_FACTOR = 0.5
 
+    /** KMK v0.9.0: the least a disliked tag still counts when it is as common among liked titles as among disliked ones. */
+    const val CONTRAST_FLOOR = 0.25
+
     private const val MONTH_MILLIS = 30L * 24L * 60L * 60L * 1000L
 
     /** Switches for each of the four changes; production always uses [DEFAULT]. They exist so a replay can ablate one at a time. */
@@ -43,6 +46,8 @@ object TasteWeighting {
         val age: Boolean = false,
         val smoothSaturation: Boolean = true,
         val singleDislikeDamping: Boolean = true,
+        // KMK v0.9.0: a Dislike only counts fully against tags that set disliked titles apart from liked ones
+        val contrast: Boolean = true,
     ) {
         companion object {
             val DEFAULT = Options()
@@ -65,6 +70,12 @@ object TasteWeighting {
         val positive = HashMap<String, Double>()
         val negative = HashMap<String, Double>()
         val dislikes = HashMap<String, Int>()
+        val likes = HashMap<String, Int>()
+        for (title in titles) {
+            if (title.ratingWeight > 0.0) for (group in title.groups) likes.merge(group, 1, Int::plus)
+        }
+        val likedTotal = titles.count { it.ratingWeight > 0.0 }
+        val dislikedTotal = titles.count { it.ratingWeight < 0.0 }
         for (title in titles) {
             if (title.ratingWeight == 0.0) continue
             val decayed = title.ratingWeight * if (options.age) ageFactor(title.ratedAtMillis, nowMillis) else 1.0
@@ -82,11 +93,29 @@ object TasteWeighting {
         val result = HashMap<String, Double>()
         for (group in positive.keys + negative.keys) {
             val damped = options.singleDislikeDamping && (dislikes[group] ?: 0) == 1
-            val negativePart = (negative[group] ?: 0.0) * if (damped) SINGLE_DISLIKE_FACTOR else 1.0
+            val contrastFactor = if (options.contrast) {
+                contrastFactor(dislikes[group] ?: 0, dislikedTotal, likes[group] ?: 0, likedTotal)
+            } else {
+                1.0
+            }
+            val negativePart = (negative[group] ?: 0.0) * (if (damped) SINGLE_DISLIKE_FACTOR else 1.0) * contrastFactor
             val raw = (positive[group] ?: 0.0) + negativePart
             result[group] = if (options.smoothSaturation) saturate(raw) else raw.coerceIn(-SOFT_CAP, SOFT_CAP)
         }
         return result
+    }
+
+    /**
+     * KMK v0.9.0: how much of a tag's Dislike evidence to keep. Readers mostly read inside the genres they like, so the titles
+     * they dislike share those genres' tags with the titles they love. Only the part of the tag that is more common among
+     * disliked titles than among liked ones says anything about the Dislike: a tag on 60% of disliked and 80% of liked titles
+     * keeps [CONTRAST_FLOOR]; a tag on 70% of disliked and 5% of liked titles keeps about 93%. With no liked titles it keeps all.
+     */
+    fun contrastFactor(dislikedWithTag: Int, dislikedTotal: Int, likedWithTag: Int, likedTotal: Int): Double {
+        if (dislikedWithTag == 0 || dislikedTotal == 0 || likedTotal == 0) return 1.0
+        val dislikedShare = dislikedWithTag.toDouble() / dislikedTotal
+        val likedShare = likedWithTag.toDouble() / likedTotal
+        return ((dislikedShare - likedShare) / dislikedShare).coerceIn(CONTRAST_FLOOR, 1.0)
     }
 
     fun saturate(raw: Double): Double = SOFT_CAP * tanh(raw / SOFT_CAP)

@@ -3349,6 +3349,8 @@ class BrowsePersonalRecommendationsScreenModel(
         profile.recentTagWeights.entries.sortedBy { it.key }.forEach { update("recent:${it.key}=${it.value}") }
         // KMK <--
         profile.blockedGroups.sorted().forEach { update(it) }
+        // KMK v0.9.0: loved titles feed the close-to-loved boost
+        profile.lovedTitles.map { "${it.title}:${it.groups.sorted()}" }.sorted().forEach { update("loved:$it") }
         profile.sourceAffinity.entries.sortedBy { it.key }.forEach { update("${it.key}=${it.value}") }
         aliasMap.entries.sortedBy { it.key }.forEach { update("${it.key}=${it.value}") }
         disabledSourceIds.sorted().forEach { update(it.toString()) }

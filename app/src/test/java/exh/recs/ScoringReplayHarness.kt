@@ -39,6 +39,11 @@ internal object ScoringReplayHarness {
         WITH_AGE(TasteWeighting.Options(age = true)),
         WITHOUT_SMOOTH_SATURATION(TasteWeighting.Options(smoothSaturation = false)),
         WITHOUT_DISLIKE_DAMPING(TasteWeighting.Options(singleDislikeDamping = false)),
+
+        // KMK v0.9.0
+        WITHOUT_CONTRAST(TasteWeighting.Options(contrast = false)),
+        WITHOUT_CLOSE_TO_LOVED(TasteWeighting.Options.DEFAULT),
+        V0_8_25(TasteWeighting.Options(contrast = false)),
     }
 
     data class Result(val heldOut: Int, val hitAt10: Double, val meanReciprocalRank: Double, val meanRank: Double)
@@ -58,11 +63,26 @@ internal object ScoringReplayHarness {
                 variant.options!!,
             )
         }
+        // KMK v0.9.0: loved titles feed the close-to-loved boost; the older variants and its ablation leave them out
+        val withLoved = variant !in setOf(
+            Variant.LEGACY,
+            Variant.OLD_WEIGHTS_NEW_SCORER,
+            Variant.NEW_WEIGHTS_PLAIN_SUM,
+            Variant.WITHOUT_CLOSE_TO_LOVED,
+            Variant.V0_8_25,
+        )
         return TasteProfile(
             learnedTagWeights = weights,
             explicitTagPreferences = emptyMap(),
             sourceAffinity = emptyMap(),
             blockedGroups = emptySet(),
+            lovedTitles = if (withLoved) {
+                rated.filter { it.loved && it.tags.size >= 3 }.mapIndexed { i, r ->
+                    tachiyomi.domain.taste.model.LovedTitle("loved$i", r.tags.toSet())
+                }
+            } else {
+                emptyList()
+            },
         )
     }
 

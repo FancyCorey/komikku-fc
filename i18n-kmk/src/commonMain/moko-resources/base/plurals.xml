@@ -637,4 +637,9 @@
         <item quantity="one">%d manga joined its group</item>
         <item quantity="other">%d manga joined their groups</item>
     </plurals>
+    <!-- KMK v0.9.0 -->
+    <plurals name="rec_why_this_many_tags">
+        <item quantity="one">It lists %1$d tag, so each one counts a little less.</item>
+        <item quantity="other">It lists %1$d tags, so each one counts a little less.</item>
+    </plurals>
 </resources>
