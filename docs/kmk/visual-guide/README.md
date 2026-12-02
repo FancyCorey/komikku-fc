@@ -53,7 +53,7 @@ Name hiding also hides source names in Browse. The rest of Komikku's navigation 
 
 ## Name hiding and sharing
 
-Name hiding (**Hide technical names in screenshots** under **Settings > Advanced > Developer tools**) replaces source, extension, and selected taste labels with neutral names. It does not change saved manga, requests, identifiers, or actions. Manga titles, artwork, reading context, and some genre suggestions can remain visible. Check the whole screen before sharing it; see [Sharing screenshots and exported files safely](../feature-guides/sharing.md).
+Name hiding (**Hide source names and related labels** under **Settings > Advanced > Developer tools**) replaces source, extension, and selected taste labels with neutral names. It does not change saved manga, requests, identifiers, or actions. Manga titles, artwork, reading context, and some genre suggestions can remain visible. Check the whole screen before sharing it; see [Sharing screenshots and exported files safely](../feature-guides/sharing.md).
 
 ## v0.8.25 illustrations
 
@@ -165,7 +165,7 @@ Source evaluation shows its run options and **Start** first, with a line explain
 <p align="center"><img src="v0.8.24/find-new-sources.png" width="260" alt="Find new sources with Source evaluation, Suggested for you and Automatic check"></p>
 <p align="center"><em>Find new sources with Source evaluation, Suggested for you and Automatic check.</em></p>
 
-**Find new sources** links to Source evaluation and Sources to Try, and holds the automatic check, which is off until you turn it on.
+In 0.9.0, **Find new sources** has **Check new sources against your taste**, **Suggested for you** and **Check automatically**. **Check automatically** is off until you turn it on.
 
 ## Sources to try
 

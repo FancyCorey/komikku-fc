@@ -126,7 +126,7 @@ In v0.9.0 this page is called **Check new sources against your taste**: Komikku 
 4. Select **Start** when the page says it is ready. You can leave this screen while the check runs.
 5. Review completed, skipped, failed, or partial outcomes. Too little information does not prove a source's manga are a poor match. Select **Continue** if more sources are waiting.
 6. Reassess when your tastes or installed extensions change, or when saved results are out of date.
-7. For scheduled checks, turn on **Check automatically** under **Find new sources > Automatic check**.
+7. To repeat For You search checks on a schedule, open **Find new sources** and turn on **Check automatically**. The scheduled check runs only on installed sources with eligible saved evaluations.
 
 <p align="center"><img src="visual-guide/v0.8.24/source-evaluation.png" width="260" alt="Source evaluation with run options and the reason Start is unavailable"></p>
 
@@ -238,7 +238,7 @@ In v0.8.25, **More > About** has two sections. **Komikku FC** has **What's new i
 
 See [Name hiding and exports](feature-guides/sharing.md) for presentation privacy and [Ratings and linked versions](feature-guides/ratings.md) for reversible actions.
 
-Name hiding (**Settings > Advanced > Developer tools > Hide technical names in screenshots**) replaces supported source names and other labels with neutral text. It does not change saved data, actions, source requests, or network behavior. In v0.8.25, download queue headings can still show source names. The v0.9.0 development build hides those headings too, while chapter titles and artwork remain visible. Review the whole screenshot before sharing it.
+Name hiding (**Settings > Advanced > Developer tools > Hide source names and related labels**) replaces supported source names and other labels with neutral text. It does not change saved data, actions, source requests, or network behavior. In v0.8.25, download queue headings can still show source names. The v0.9.0 development build hides those headings too, while chapter titles and artwork remain visible. Review the whole screenshot before sharing it.
 
 <p align="center"><img src="visual-guide/browse-evaluation-mode.png" width="260" alt="Browse with source names replaced by name hiding"></p>
 

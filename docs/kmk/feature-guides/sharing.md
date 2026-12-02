@@ -1,10 +1,10 @@
 # Sharing screenshots and files safely
 
-You can share recommendation lists, export installed extensions, or take screenshots. Check what each contains before sending it to someone else.
+You can share recommendation lists, export installed extensions or a library list, or take screenshots. Before sharing a library list, review the columns you chose and check the CSV for reading details you want to keep private.
 
 ## Hide labels in screenshots
 
-Open **Settings > Advanced** and, under **Developer tools**, turn on **Hide technical names in screenshots**. This guide calls it name hiding. Supported source, extension, repository, and preference-tag labels become neutral labels. These labels can change after restarting the app.
+Open **Settings > Advanced** and, under **Developer tools**, turn on **Hide source names and related labels**. This guide calls it name hiding. Supported source, extension, repository, and preference-tag labels become neutral labels. These labels can change after restarting the app.
 
 <p align="center"><img src="../visual-guide/v0.8.24/hide-names-setting.png" width="360" alt="Hide technical names in screenshots switch turned on"></p>
 <p align="center"><em>Settings, Advanced, Developer tools: Hide technical names in screenshots.</em></p>

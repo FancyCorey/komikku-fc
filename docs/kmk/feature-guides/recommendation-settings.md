@@ -20,7 +20,7 @@ Open **Settings > Recommendation Settings**, or open For You and select its sett
 <p align="center"><img src="../visual-guide/v0.8.24/recommendation-settings.png" width="260" alt="Recommendation Settings first page listing one entry per feature"></p>
 <p align="center"><em>The first page lists one entry per feature, each with its current value.</em></p>
 
-On a phone, choose an entry to open its page, then press Back to return to the list. On a wider screen, the list stays on the left and the chosen page opens beside it. In both layouts, the row for the page you are on keeps a filled icon. **Source evaluation** can also be opened from the For You menu.
+On a phone, choose an entry to open its page, then press Back to return to the list. On a wider screen, the list stays on the left and the chosen page opens beside it. In both layouts, the row for the page you are on keeps a filled icon. The For You menu also has **Check new sources against your taste**.
 
 ## How the settings are organized
 
@@ -54,11 +54,11 @@ In 0.9.0, For You always leaves out titles marked **Dislike** or **Not intereste
 
 Add a genre or tag as **Preferred** to favor matching manga, or as **Blocked** to exclude matches. You can edit or delete your saved choices. Taste suggestions come from your rated manga, and a suggestion is saved as preferred or blocked only when you choose that action. A suggestion is not a setting already applied for you.
 
-**Languages for recommendations** chooses the languages For You can search. Sources to Try also uses them for its suggestions.
+**Languages for recommendations** chooses the languages For You can search. Suggested for you also uses them for its suggestions.
 
 ### Source match
 
-**In v0.8.25:** at the bottom of Your taste, **Source match** checks whether For You's searches work on the sources you use, so you can see how your taste meets your sources in one place. It never installs anything and works on sources that already have a result; if there are none it says so, with a **Try sources before installing** button that opens that page. See [Source match](source-evaluation.md#source-match).
+At the bottom of **Your taste**, **Source match** checks For You searches for sources with eligible saved evaluations. It can temporarily install a missing extension when Private installer is available. If no saved checks are eligible, open **Check new sources against your taste** from the empty state. See [Source match](source-evaluation.md#source-match).
 
 ## For You feed
 
@@ -66,10 +66,10 @@ Add a genre or tag as **Preferred** to favor matching manga, or as **Blocked** t
 | --- | --- |
 | Show For You tab | Shows or hides the For You tab in Browse. While it is hidden, your settings are kept and apply again when you show it. |
 | Show looser matches | When a source returns manga but none of them match your taste, its row can show up to four of them instead of being empty. These rows are labelled "Looser matches: its tags don't match your taste". Blocked tags, dislikes, and ratings still apply, and looser matches never enter Top Picks. It is on by default. |
-| Preview For You | Shows the saved recommendation snapshot. It is not a live source check. |
+| Preview For You | Shows your last For You results without starting a new search. |
 | Explore new releases | Sets how much For You looks beyond your usual source order for newer manga, from Off to a percentage of its searches. |
 | More like what you loved | Adds a few cards from a search for a title you loved and from tags next to your favorites, using up to three extra searches per refresh. Skipped while saving data. It is on by default. See [More like what you loved](recommendations.md#more-like-what-you-loved). |
-| Wait before showing a title again | Moves titles you were recently shown later in the list for the chosen number of days. **Clear repeat history** forgets what was shown. |
+| How long to show repeats less often | For You can move manga lower during this time if you’ve seen them more than once and haven’t opened, saved or rated them. **Clear repeat history** forgets what was shown. |
 | Source order | Enable or disable each source for recommendations and arrange their priority. You can reset the order, or apply a suggested order based on source fit when that action is offered. |
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed.png" width="260" alt="For You feed settings with the looser matches switch"></p>
@@ -81,7 +81,7 @@ Add a genre or tag as **Preferred** to favor matching manga, or as **Blocked** t
 <p align="center"><img src="../visual-guide/v0.8.25/for-you-feed-exploration.png" width="260" alt="For You feed settings with Explore new releases, New-release coverage, and the More like what you loved switch"></p>
 <p align="center"><em>More like what you loved, below the new-release settings (v0.8.25).</em></p>
 
-Each source row shows one-line tags for its current state. **Boosted** is outlined because it is your own choice, while tags such as **Great fit** and **Top Picks** describe results. The number beside **Great fit** describes the source's earlier contribution to Top Picks, not how many manga must appear now. The **Shown** count describes the latest refresh after filters and duplicate handling.
+**Higher priority** identifies sources at the top of your enabled order. **Great fit** describes fit evidence. The **Top Picks** count records past contributions, and **Shown** counts matches in the latest refresh after filters and duplicate handling.
 
 ## Focus modes
 
@@ -95,8 +95,8 @@ Saved **Focus modes** can be renamed, deleted, and moved up or down here. They a
 This page contains three things:
 
 - **Check new sources against your taste** (called Try sources before installing in v0.8.25, and Source evaluation before that) checks whether sources can give useful recommendations. Some checks temporarily install extensions; see [Source evaluation](source-evaluation.md) before starting.
-- **Suggested for you** opens Sources to Try, which suggests extensions to install. See [Sources](sources.md).
-- **Automatic check** re-checks your installed sources on a schedule.
+- **Suggested for you** shows extensions you can choose to install. See [Sources](sources.md).
+- **Check automatically** repeats For You search checks on a schedule.
 
 <p align="center"><img src="../visual-guide/v0.8.24/find-new-sources.png" width="260" alt="Find new sources page with Source evaluation, Suggested for you and Automatic check"></p>
 <p align="center"><em>Find new sources, with the automatic check turned off.</em></p>
@@ -105,9 +105,9 @@ This page contains three things:
 
 | Setting | What it changes |
 | --- | --- |
-| Check automatically | Off by default. When on, it re-checks sources whose evaluation result is missing or out of date. It never installs or removes a source and never changes your source order. |
+| Check automatically | Off by default. Rechecks eligible installed sources with missing or outdated search results, after substantial ratings changes, or after an extension update. It keeps your source order. |
 | How often | Every 7, 14, or 30 days, or a custom number of days from 1 to 90. The default is 14 days. Checking more often can use more data. |
-| Only on unmetered networks | Waits for a connection Android reports as unmetered, usually Wi-Fi. It is on by default. |
+| Only on connections that don’t count data | Waits for a connection Android treats as not counting data, such as most Wi-Fi networks. On by default. |
 | Only when battery is not low | Skips the check while the battery is low. It is on by default. |
 | Use results on For You | For You skips a source only when its latest check found no usable picks and For You has shown nothing from it in at least three recent refreshes. Your source order and choices are never changed. |
 
@@ -134,7 +134,7 @@ While saving data, For You:
 - tries fewer search variations per source;
 - stops once about half the usual number of rows are ready, so sources further down your list may not be searched.
 
-A manga's Recommendations and the library recommendation search look in at most 6 sources instead of 20 and fetch fewer manga details. Your filters stay on, but For You does not make the extra chapter-count requests described above. Titles with unknown chapter counts may therefore remain visible.
+A manga’s Recommendations and the library recommendation search use at most 6 sources instead of 20 and fetch fewer details. During a For You refresh, data saving caps the initial chapter-count check at 20 titles and skips checks triggered by scrolling.
 
 ### Choose result and search limits
 
@@ -205,7 +205,7 @@ Settings are saved automatically; there is no Save button. Return to For You and
 
 ![Open Recommendation Settings, choose a feature, then open its page.](../diagrams/recommendation-settings/navigation.svg)
 
-Each entry opens one page, and Find new sources also links to Source evaluation and Sources to Try. **Search settings** is a separate way to jump directly to a control; it is not another entry.
+Each entry opens one page. **Find new sources** links to **Check new sources against your taste** and **Suggested for you**. **Search settings** is a separate way to jump directly to a control; it is not another entry.
 
 ## Search for a setting
 

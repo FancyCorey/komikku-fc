@@ -4,7 +4,7 @@ Save how you feel about a manga with Love, Like, Dislike, or Not interested. You
 
 ## Where you find it
 
-On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. The For You menu opens each collection. Choose **Group with other sources** in the rating menu to find matching editions. Select the ones you recognize, then tap **Group selected versions**. Your sharing settings decide whether a newly linked edition inherits a rating or reading progress. Grouping alone leaves your library selection as it was.
+On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. The For You menu opens each collection. Choose **Share rating with other sources** in the rating menu to find matching editions. Select the ones you recognize, then tap **Group selected sources**. Your sharing settings decide whether a newly linked edition inherits a rating or reading progress. Grouping alone leaves your library selection as it was.
 
 <p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="260" alt="Manga page with the Like preference selected"></p>
 <p align="center"><em>The preference button shows the current choice, here Like.</em></p>
@@ -16,7 +16,7 @@ On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. 
 Each manga has one current rating. Choosing Like after Love replaces Love; choosing Not interested replaces the previous rating too. **Clear rating** removes the choice and returns the manga to an unrated state. Not interested has its own collection and visible marker, just like the other choices.
 
 <p align="center"><img src="../visual-guide/not-interested-other-versions.png" width="260" alt="Preference actions with Not interested selected"></p>
-<p align="center"><em>This earlier menu shows Not interested. In v0.9.0 the separate source actions appear under Group with other sources.</em></p>
+<p align="center"><em>This earlier menu shows Not interested. In v0.9.0 the separate source actions appear under Share rating with other sources.</em></p>
 
 Open the Loved, Liked, Disliked, or Not interested collection from For You to review your choices. A manga appears in the collection for its current rating. Linking versions does not merge their chapter lists or make them a single library entry.
 
@@ -45,7 +45,7 @@ These settings do different jobs:
 
 Turning off linked tracking does not stop the current version from starting local tracking under its separate setting. Turning off automatic creation does not stop an existing tracking record from being shared when linked tracking is on.
 
-Clearing a rating removes the selected rating, including from the eligible tracked linked versions when rating sharing is on. It does not delete local tracking or erase chapter progress. Versions that have not been confirmed as the same manga still need your explicit selection.
+Clearing a rating also clears it from confirmed versions you track when group rating sharing is on. It does not delete local tracking or erase chapter progress. Versions that have not been confirmed as the same manga still need your explicit selection.
 
 ## Rate a whole group at once
 

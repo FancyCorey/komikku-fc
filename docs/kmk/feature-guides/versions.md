@@ -4,7 +4,7 @@ Find the same manga on other sources, confirm the correct matches, and compare t
 
 ## Where you find it
 
-Open a manga’s rating menu and choose **Group with other sources**. Confirm which results are the same manga. **Find Best Version** lets you compare their chapters and pages before choosing whether to replace your library entry.
+On a manga page, open the rating menu and choose **Share rating with other sources** to find and group matches. To compare chapters and pages, open the manga’s three-dot menu and choose **Find Best Version**.
 
 Find Best Version searches sources available to global search, using your enabled-language and disabled-source settings, and honors your **Results per source** limit. Previously confirmed versions start selected; your title-matching default applies to other results. Your preview sample size and **Avoid first pages in preview** setting control automatic page samples. You can change every selection before confirming the comparison.
 
@@ -14,7 +14,7 @@ The matching screen answers “are these the same manga?” The Best Version scr
 
 | Action | What it changes |
 | --- | --- |
-| Group with other sources | Select and confirm genuine matches to save their links. Your library entry stays where it is. |
+| Share rating with other sources | Select and confirm genuine matches to save their links. Your library entry stays where it is. |
 | Choose chapters | Pick samples covering the same part of the story. Only the comparison changes. |
 | Review previews | Compare pages; each source's temporary preview can succeed or fail separately. |
 | Keep current version | End the comparison without migrating. |
@@ -22,7 +22,7 @@ The matching screen answers “are these the same manga?” The Best Version scr
 
 ## From the reader
 
-**In v0.8.25:** the reader's alternate-source chooser has **Compare versions**, which opens this comparison for the manga you are reading. Each other version shows **Read from this version** instead of Select as best. Choosing it goes back to the reader to pick a chapter on that source. Nothing is migrated, and the comparison does not change your library. **Open in reader** on a comparison card is a preview: it leaves no reading history, no read progress and no tracker update.
+The reader’s alternate-source chooser has **Compare sources**, which opens this comparison for the manga you are reading. Each other version shows **Choose a chapter on this source** instead of Select as best. Choosing it goes back to the reader to pick a chapter on that source. Nothing is migrated, and the comparison does not change your library. On a current comparison card, **Preview chapter** opens a chapter without recording reading history, chapter progress or tracker updates.
 
 <p align="center"><img src="../visual-guide/v0.8.25/best-version-from-reader.png" width="260" alt="Best Version opened from the reader with a note that nothing is migrated"></p>
 <p align="center"><em>Best Version opened from the reader; it says nothing is migrated.</em></p>
@@ -37,11 +37,11 @@ The matching screen answers “are these the same manga?” The Best Version scr
 
 With name hiding enabled, source names appear as neutral labels. Chapter choices and page previews work the same way.
 
-These are older captures and do not show **View in Reader**, which current builds offer on the comparison cards.
+These are older captures and do not show **Preview chapter**, which current builds offer on the comparison cards.
 
 ## Read a chapter before choosing
 
-Choose **View in Reader** on the current version or another version to inspect its selected chapter. This action is available even when the small previews fail. When you start Best Version from a manga page, it opens the full reader. In v0.8.25, when you start the comparison from an already-open reader, it uses a full-screen preview with page navigation and zoom instead. This keeps your original reader and the comparison available when you go back.
+Choose **Preview chapter** on the current version or another version to inspect its selected chapter. This action is available even when the small previews fail. When you start Best Version from a manga page, it opens the full reader. In v0.8.25, when you start the comparison from an already-open reader, it uses a full-screen preview with page navigation and zoom instead. This keeps your original reader and the comparison available when you go back.
 
 Press **Back** to return to the comparison screen. Opening the reader does not select a best version or start migration. In v0.8.24 this counts as ordinary reading and can update progress. In v0.8.25 it is a preview: it leaves your reading history, chapter progress and trackers unchanged. It also leaves the download queue and automatic downloads alone.
 
@@ -63,7 +63,7 @@ Automatic chapter matching helps you find a starting point; it does not guarante
 
 ## Check pages or open the reader
 
-Compare loaded previews or open them full screen. Use **Retry failed previews** to retry the failed versions, or **View in Reader** to inspect the full chapter. If the chapter cannot open there either, read the message and choose another chapter or source. Press Back to return to comparison; see [Read a chapter before choosing](#read-a-chapter-before-choosing).
+Compare loaded previews or open them full screen. Use **Retry failed previews** to retry the failed versions, or **Preview chapter** to inspect the full chapter. If the chapter cannot open there either, read the message and choose another chapter or source. Press Back to return to comparison; see [Read a chapter before choosing](#read-a-chapter-before-choosing).
 
 Each linked version tracks its own preview. If one preview fails, the other comparisons remain visible.
 

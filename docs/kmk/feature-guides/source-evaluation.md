@@ -10,7 +10,8 @@ In v0.8.25, the checks and their controls are grouped by what you need to do.
 | --- | --- |
 | Check sources you have not installed against your taste | **Recommendation Settings > Find new sources > Check new sources against your taste** (Try sources before installing in v0.8.25), also a row on the Recommendation Settings list and an item in the For You menu. It holds the run options, **Start**, progress and past results. |
 | Installer and cleanup, and **Update results** (check older results again) | On **Recommendation Settings > Find new sources** itself, below the automatic check. They used to be at the bottom of the evaluation page. |
-| Check the sources you already use (**Source match**) | At the bottom of **Recommendation Settings > Your taste**. |
+| Check For You searches for sources with saved evaluations (**Source match**) | At the bottom of **Recommendation Settings > Your taste**. |
+| Browse suggested extensions and choose which to install | **Recommendation Settings > Find new sources > Suggested for you**. |
 | Diagnostics and **Reset and clear** | **Recommendation Settings > Troubleshooting**, at the top and directly below. |
 
 Before v0.8.25, Source evaluation also held the installed-source check, installer controls, diagnostics and reset buttons.
@@ -32,10 +33,10 @@ When **Start** cannot be used, a line under it says why:
 
 | Message | What to do |
 | --- | --- |
-| Start is unavailable until an extension installer is ready. See Installer below. | Set up the installer in the Installer section. |
-| Nothing to evaluate yet: every available source already has a result. | Use reassessment under **Check older results again**, or install more sources. |
+| Start is unavailable until an extension installer is ready. Set one up under Find new sources, Installer and cleanup. | Set up the installer under **Find new sources > Installer and cleanup**. |
+| There are no new sources to check with your current settings. Choose Update results to check saved results again. | Open **Find new sources > Check older results again > Update results**. |
 | No extension list is available yet. Check your extension repositories in Browse. | Add or refresh an extension repository. |
-| No available source matches your languages and content settings. Check Languages on Your taste. | Change the recommendation languages or content options. |
+| No sources match your current settings. Check your languages, content filters and available extensions. | Check **Your taste** and your extension repositories. |
 
 ## Update results
 
@@ -52,11 +53,11 @@ When **Start** cannot be used, a line under it says why:
 <p align="center"><em>The Update results choices.</em></p>
 
 <p align="center"><img src="../visual-guide/v0.8.25/try-sources-page.png" width="260" alt="Try sources before installing with run options, Start and past results"></p>
-<p align="center"><em>Try sources before installing now holds only the run and its results.</em></p>
+<p align="center"><em>Check new sources against your taste holds only the run and its results (shown in v0.8.25, when it was called Try sources before installing).</em></p>
 
 ## Source match
 
-**In v0.8.25:** this is the check of the sources you already use. It tests whether For You's searches work on them, and it never installs anything. It sits at the bottom of **Your taste**, because it is about how your taste meets your sources. It works on sources that already have a result from **Try sources before installing**; if there are none it says so, with a button that opens **Try sources before installing**. That page's title bar reads **Try before installing** on a phone.
+**Source match** is at the bottom of **Your taste**. It tests whether For You searches find manga that fit your taste, using sources with eligible saved evaluations. It probes installed extensions directly and can temporarily install a missing extension when Private installer is available. If there are no saved checks that Source match can use, choose **Check new sources against your taste**.
 
 <p align="center"><img src="../visual-guide/v0.8.25/your-taste-source-match.png" width="260" alt="Your taste scrolled to its Source match section"></p>
 <p align="center"><em>Source match at the bottom of Your taste.</em></p>
@@ -67,7 +68,7 @@ When a source's search works but most of its results come without genres, the ch
 
 ## What an evaluation means
 
-An evaluation samples a source's popular and recent manga and compares their available details with your preferences. Search compatibility is checked separately. It is not a permanent judgment about the source, a complete inspection of its catalogue, or a promise about how many recommendations you will see.
+An evaluation samples popular and recent manga and compares their tags with your preferences. **New matches** counts fitting manga in the sample that you haven’t already saved, rated, or read. **Already known** counts works the app could identify in your library, ratings, or reading history. **Sample coverage** tells you how many titles had tags. The For You search check has its own sample.
 
 ## Before starting a check
 
@@ -100,14 +101,14 @@ Reassessment uses the same installer, warnings, and cleanup as a normal check.
 
 ## Automatic check
 
-**Recommendation Settings > Find new sources > Automatic check** can re-check your sources on a schedule. It is off until you turn it on. Once on, it re-checks only sources whose result is missing or out of date, every 7, 14, or 30 days, or a custom number of days from 1 to 90.
+In **Recommendation Settings > Find new sources**, turn on **Check automatically** to repeat source checks on a schedule. It is off until you turn it on. Choose every 7, 14, or 30 days, or set an interval from 1 to 90 days. The check looks for installed sources with eligible saved evaluations and missing or outdated search results.
 
 <p align="center"><img src="../visual-guide/v0.8.24/find-new-sources.png" width="260" alt="Automatic check settings under Find new sources"></p>
 <p align="center"><em>The automatic check settings are under Find new sources.</em></p>
 
 **In v0.8.25:** it also re-checks when your ratings changed by 100 or more since its last check, or when an extension was updated. The app stores one extra number for this, the count of rated titles at the last check, on your device only.
 
-By default it waits for Wi-Fi and for the battery not to be low. These requirements apply for the whole check, not only when it starts. If they stop being met, the check stops, and a later scheduled check picks up the sources that are still out of date. Turning **Check automatically** off also stops a check it has already started. The automatic check never installs or removes a source and never changes your source order. A check you start yourself on this page is not affected by these settings.
+By default, the check waits for a connection Android treats as not counting data, such as most Wi-Fi networks, and for the battery not to be low. It stops if either requirement changes while it runs. A later check can pick up sources it missed. Turning **Check automatically** off also stops an active check. These settings apply only to scheduled checks, which use installed sources and leave your source order as it is.
 
 With **Use results on For You** on, For You skips a source only when two things are both true:
 
@@ -184,7 +185,7 @@ If a source-loading warning appears under Source diagnostics, open **Details**. 
 
 | Action | What it does |
 | --- | --- |
-| Retry | Forgets the temporary failure recorded for this source so the next request can try again. It does not update or repair the extension. |
+| Allow next load attempt | Clears the temporary failure so the next request can try this source again. |
 | Update | Requests an available update for an installed extension. Follow any Android installation prompts and check the outcome. |
 | Reinstall | Requests installation of the extension version currently available. This is not a promise that the failure will be fixed. |
 | Uninstall | Requests removal of the installed extension. Check Extensions afterwards to confirm removal. |
@@ -199,7 +200,7 @@ Expand **Safety diagnostics** when it appears, then select the quarantined or bl
 - **Quarantined Extensions** were set aside after a suspected fatal crash during evaluation. Future evaluations skip them, but quarantine does not uninstall them or prevent their use elsewhere in the app. Remove a crashing installed extension from Extensions rather than assuming this list protects ordinary browsing and reading.
 - **Blocked Extensions** have a saved restriction against loading their code in the app. An installed extension remains installed until you uninstall it from Extensions or Android Settings.
 
-In the quarantined list, **Remove** clears one saved quarantine entry; it does not uninstall the extension. **Clear quarantine** asks for confirmation before clearing the saved quarantine list. Only retry a previously crashing extension if you have reason to believe the problem has changed.
+For an extension the app stopped checking, **Allow future checks** clears the saved restriction. **Clear quarantine** asks before clearing the whole list. Try a previously crashing extension again only after its problem has been fixed.
 
 In the blocked list, **Allow again** appears for entries that can be removed. It clears that extension's saved load restriction. **Allow all** asks for confirmation before clearing saved load restrictions. Neither action installs an extension, removes evaluation quarantine, or proves that an extension is now safe. Restrictions built into the app are separate and cannot be removed by clearing these saved lists. A newer-version notice is a reason to investigate an update, not proof that the crash has been fixed.
 

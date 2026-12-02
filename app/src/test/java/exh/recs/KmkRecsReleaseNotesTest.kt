@@ -31,6 +31,13 @@ class KmkRecsReleaseNotesTest {
     fun `current notes explain how to reach manga groups and act on one version`() {
         val current = KmkRecsReleaseNotes.MARKDOWN.substringBefore("## KMK-Recs v0.8.25")
         assertTrue(current.contains("Tracked manga groups in Library"))
+        assertTrue(current.contains("has exactly the same title as one of your groups"))
+        assertTrue(current.contains("Check automatically runs those search checks again on installed sources only"))
+        assertTrue(current.contains("Suggested for you lets you choose which extensions to install"))
+        assertTrue(current.contains("Focus keeps the edition that matches your filter"))
+        assertTrue(current.contains("Review group takes you to that group"))
+        assertTrue(current.contains("whether Popular returned titles, came back empty, or failed to load"))
+        assertTrue(publicReleaseNotes.contains("manga you already know, and sample coverage"))
         assertTrue(current.contains("Tap **Merge all matching groups** once to start merging"))
         assertTrue(publicReleaseNotes.contains("Tap **Merge all matching groups** once to start merging"))
         assertTrue(current.contains("cover or title to open its manga page"))
@@ -77,7 +84,7 @@ class KmkRecsReleaseNotesTest {
             "**Download errors say why:**",
             "**Extension stores:**",
             "**Track locally:**",
-            "Back to original source takes you back to the page you left",
+            "If a chapter can’t be matched, choose it from the list",
             "Use a result’s More actions button to clear saved text",
             "**Reader presets:**",
             "**Local tracking numbers:** Paste a score or chapter number",

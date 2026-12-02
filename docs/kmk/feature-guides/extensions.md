@@ -4,7 +4,7 @@ Extensions connect Komikku FC to manga sources. Install only extensions you trus
 
 ## Where you find it
 
-Open **Browse > Extensions** to install, update, trust, remove, or export extensions. [Sources to Try](sources.md) suggests extensions you do not have yet.
+Open **Browse > Extensions** to install, update, trust, remove, or export extensions. [Suggested for you](sources.md) suggests extensions you do not have yet.
 
 <p align="center"><img src="../visual-guide/browse-evaluation-mode.png" width="260" alt="Browse with installed sources"></p>
 <p align="center"><em>Installed sources in Browse.</em></p>
@@ -22,7 +22,7 @@ The installer controls how the extension is added. Private installation keeps it
 
 Confirmation prompts depend on the method and permissions. A missing prompt does not by itself mean an operation failed.
 
-The installer choice inside **Source evaluation** applies to that evaluation, not this general preference. Changing either installer choice does not install an extension by itself. See [Source evaluation](source-evaluation.md) for its installation and cleanup warnings.
+Set the installer for source checks under **Recommendation Settings > Find new sources > Installer and cleanup**. Changing either installer choice does not install an extension. See [Check new sources against your taste](source-evaluation.md) for cleanup warnings.
 
 - **Install or update:** get the selected extension using your installer choice. Read permission, trust, and compatibility warnings.
 - **Trust:** allow an untrusted installed extension to load. Check its origin first; this is not a safety guarantee.
@@ -57,6 +57,6 @@ Development builds can offer **Keep** or **Remove** after a successful export. T
 
 ## Continue to Source evaluation
 
-Sources to Try does not install a suggestion until you choose to do so. A suggestion is not a guarantee about its content, availability, or quality. After a successful installation, review its sources and choose [Source evaluation](source-evaluation.md) separately to check recommendation fit.
+**Suggested for you** lets you choose which extensions to install. To check manga from an extension before installing it yourself, open [Check new sources against your taste](source-evaluation.md). After installing, you can check its For You searches in [Source match](source-evaluation.md#source-match) if it has an eligible saved evaluation.
 
 Keep your extension list private unless you intend to share it: names and repositories can identify your reading setup.

@@ -4,7 +4,7 @@ For You suggests manga from your chosen installed sources. It combines matches f
 
 ## Where you find it
 
-Open **Browse**, then select **For You**. The page shows topic shortcuts and a **Focus** control. Below them are recommendation rows for the sources that are eligible under the current settings. The page menu also opens [Source evaluation](source-evaluation.md) and [Recommendation Settings](recommendation-settings.md).
+Open **Browse**, then select **For You**. The page shows topic shortcuts and a **Focus** control. Below them are recommendation rows for the sources that are eligible under the current settings. The page menu also opens [Check new sources against your taste](source-evaluation.md) and [Recommendation Settings](recommendation-settings.md).
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-rows.png" width="260" alt="For You rows with matching tags and neutral source labels"></p>
 <p align="center"><em>For You with name hiding on: each row is one source.</em></p>
@@ -17,7 +17,9 @@ Your taste comes from ratings and preferred and blocked tags. **Use recent readi
 
 When repeat rotation is enabled, the page remembers manga shown in recent results. A manga shown more than once within your chosen time window can move lower instead of disappearing. That effect fades as the last showing gets older and ends when it falls outside the window. Manga saved in your library, rated, tracked, or with another recorded interaction are exempt. The app does not treat a lack of interaction as a dislike.
 
-With **Hide manga you already know** on, each refresh filters out titles you have since rated, added to your library, or started reading, including titles remembered from earlier refreshes.
+With **Hide manga you already know** on, each refresh filters out titles you have since rated, added to your library, or started reading, including titles remembered from earlier refreshes. Confirmed editions can count as the same work. If the app only finds a matching title, open the manga to review the possible group.
+
+On the For You page, select a card and choose **More → Why this?** to see what helped place that pick. A focused row can show a different edition when that edition matches the filter.
 
 ## What you see on the page
 
@@ -64,7 +66,7 @@ A failed row explains what happened and what you can try.
 | --- | --- |
 | Check your connection, then try again. | The device could not reach the site, or the connection timed out. |
 | The site wants a browser check. Open it once, then try again. | The site asked for a browser check, such as a Cloudflare page. **Open site** opens it in the in-app browser. |
-| The site is having problems. Try again later. | The site was overloaded, returned a server error, or was too slow for this refresh. |
+| The source took too long or returned an error. Try again later. | The site was overloaded, returned a server error, or was too slow for this refresh. |
 | This extension may need an update. | The extension did not work with this version of the app. |
 | This source could not load. Try again or open it in WebView. | Any other error. Opening the source in WebView can show what the site is doing. |
 
@@ -72,7 +74,7 @@ A failed row explains what happened and what you can try.
 <p align="center"><em>Failed rows: the likely cause, extension notes, and the actions that apply.</em></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-check-source.png" width="260" alt="Check source result saying the source does not work when browsing either"></p>
-<p align="center"><em>After Check source: the source does not work when browsing either.</em></p>
+<p align="center"><em>The v0.8.24 layout after a failed Popular check.</em></p>
 
 The row offers these actions when they apply:
 
@@ -80,18 +82,17 @@ The row offers these actions when they apply:
 | --- | --- |
 | Try again | Available on failed rows; searches that source again. |
 | Open site | Offered for a browser check. Complete it in the in-app browser, return, then try again. |
-| Check source | Offered after failures in most recent refreshes. Tests the source's Popular page once to see whether normal browsing works. |
+| Check source | Offered after failures in most recent refreshes. Loads the source’s Popular page once. |
 | Manage extension | Offered when an update is available, the repository no longer offers the extension, or Check source finds it broken. Open its page to update or remove it. |
 | Don't use in For You | Offered after repeated failures or a failed Check source. Disables recommendations from it without uninstalling it or hiding it in Browse. Turn it back on under **For You feed**. |
 
-**Check source** distinguishes two situations:
+**Check source** reports what happened on Popular:
 
-- **It works when browsing.** Only For You's searches fail, so you can stop using the source in For You and keep reading from it.
-- **It doesn't work when browsing either.** Update or remove its extension, or stop using it in For You.
+- **Returned titles.** You can try browsing the source even when For You searches fail.
+- **Returned no titles.** Try other pages in the source if you want to check whether it still has manga.
+- **Failed to load.** Check for an extension update or choose **Don’t use in For You**.
 
 A note also appears when the extension has an update available or is no longer offered by its repository, which can mean the source stopped working. For a source that failed in most of its recent refreshes, the row also says how often, for example "This source failed in 17 of its last 17 refreshes".
-
-<img src="../diagrams/recommendations/failed-source.svg" width="460" alt="Read a failed source's hint. If it keeps failing, use Check source when offered: keep browsing a working source, or manage a broken extension. Either can be disabled in For You separately.">
 
 ## Minimum chapter count
 
@@ -100,7 +101,7 @@ A note also appears when the extension has an update available or is no longer o
 <p align="center"><img src="../visual-guide/v0.8.24/your-taste.png" width="260" alt="Minimum chapter count set to 40 under Your taste"></p>
 <p align="center"><em>Minimum chapter count under Your taste.</em></p>
 
-Titles that could not be checked yet stay visible; an unknown count is not treated as zero chapters. The check does not run while For You is saving data.
+Titles with an unknown count stay visible until the app checks them. While saving data, For You limits the initial check and skips extra checks as you scroll.
 
 ## Saving data
 
@@ -120,7 +121,7 @@ A manga's Recommendations and the library recommendation search look in at most 
 
 ## Focus on what you want now
 
-**Focus** narrows For You to a few tags for the moment without changing your saved taste. The **Minimum chapter count** row (Off, 5, 10, 20, 30 or 50) uses the same setting as under **Your taste**. In v0.9.0, **Apply** saves a changed minimum and **Clear focus** keeps your saved minimum. Open Focus and choose tags.
+**Focus** narrows For You to your selected tags. **Apply** also saves the **Minimum chapter count** to **Your taste** if you changed it. **Clear focus** clears the active tags and keeps your saved minimum. **Save as…** saves the tag selection and match rule as a mode.
 
 - Tap a tag once to include it, a second time to exclude it, and a third time to clear it.
 - When you include at least two tags, **Match All** and **Match Any** appear below the search field. **Match All** shows only manga that have every included tag. **Match Any** shows manga that have at least one of them.
@@ -144,7 +145,7 @@ Tags are grouped so the list stays short enough to scan:
 
 Searching shows every matching tag unfolded. The same tag from different sources appears once: numbered copies such as Adventure (157) and Adventure 27 are one Adventure tag. A plural spelling such as Monsters joins Monster when your sources use both.
 
-While a focus is active, **Show broader results** temporarily shows everything again without clearing your choice.
+While a focus is active, **Show broader results** temporarily removes the Focus filter without clearing your choice.
 
 With at least one tag included or excluded, use **Save as…** beside **Apply** to name and save the selection. It stays available when the tag search finds no matches. Rename, reorder, or delete saved modes under **Recommendation Settings > Focus modes**.
 

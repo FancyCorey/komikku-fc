@@ -42,7 +42,7 @@ With **SyncYomi v1**, let the first device finish its initial sync before starti
 3. Read the completion message. If it reports errors, open the error report to see which parts need attention, including settings that could not be applied.
 4. Check your library, ratings, linked and preferred versions, and local chapter progress before retrying anything.
 
-Cancelling stops the remaining work; it does not undo entries already restored. Older backups cannot restore fields they never saved. You may need to reinstall a source extension or sign in again.
+Cancelling stops the remaining work and keeps entries already restored. Check the result notification for errors, then review the affected sections before retrying. You may need to reinstall a source extension or sign in again. A backup can restore only fields it saved.
 
 ## Protect your backup
 

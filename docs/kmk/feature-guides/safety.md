@@ -35,10 +35,11 @@ Undo checks the value affected by that action before restoring it. If that value
 | Undo result | What to do |
 | --- | --- |
 | Restored | The supported value was put back. Check the item if you expected other changes too. |
-| Conflict or unavailable | The app has not replaced the current choice. Check it and change it directly if needed. |
+| Conflict or unavailable | One or more items could not be restored. Check what was restored and review the remaining items. |
+| Partly restored | Some items were restored. Check the remaining items before trying another action. |
 | Failed | Check the item and message before retrying. Do not assume it was restored. |
 
-If no Undo action is offered, change the item directly when appropriate. Action History is temporary, not a permanent recovery record.
+Some rows offer a follow-up such as Re-download or Migrate back. A follow-up starts a new action. If the row only shows View only, change the item directly when appropriate. Clearing Action history removes its rows and the recovery options they offer.
 
 Undoing a chapter's read or bookmark change does not undo reading history or tracker progress. Keep a [backup](backups.md) for recovery across installations; do not rely on Action history as a complete record of your library.
 

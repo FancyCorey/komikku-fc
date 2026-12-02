@@ -1,8 +1,8 @@
 # Find and choose recommendation sources
 
-A source is a website or service whose manga you can browse through an installed extension. **Sources to Try** suggests extensions you have not installed. The source list in **For You feed** controls which installed sources contribute recommendations and their priority.
+A source is a website or service whose manga you can browse through an installed extension. **Suggested for you** shows extensions you have not installed. The source list in **For You feed** controls which installed sources contribute recommendations and their priority.
 
-Open **Recommendation Settings**, then choose **Find new sources > Suggested for you** for Sources to Try, or **For You feed** for the source list.
+Open **Recommendation Settings**, then choose **Find new sources > Suggested for you** for extension suggestions, or **For You feed** for the source list.
 
 ## Find a source to try
 
@@ -42,7 +42,7 @@ Installation follows your configured extension installation method. Complete any
 
 Cancellation does not guarantee that completed installs were reversed. A failed or cancelled attempt can offer Retry; do not assume every selected extension was installed.
 
-After installation, use [Source evaluation](source-evaluation.md) to check suitability and **For You feed** to check whether the source is enabled for recommendations. Installation alone does not guarantee useful matches. See [Extensions](extensions.md) for installation methods, trust, and removal.
+After installation, open **For You feed** to see whether the source is enabled. If it has an eligible saved check, use [Source match](source-evaluation.md#source-match) under **Your taste** to check its For You searches. See [Extensions](extensions.md) for installation and trust.
 
 ## Set the priority of installed sources
 
@@ -55,7 +55,7 @@ Refresh For You after changing enabled sources or their order.
 
 A higher-priority source is considered earlier. It does not bypass your manga filters or guarantee more results. A source can have a strong fit rating but show few manga after chapter, taste, or other filters. Fit and the number currently shown describe different things.
 
-Each row shows one-line tags such as **Boosted**, **Great fit**, and **Top Picks**. Boosted is outlined because it is your own choice; the others describe results. The page also contains looser-match, exploration, and repeat-display controls. See [Recommendation settings](recommendation-settings.md) and [Recommendations](recommendations.md) for their effects. The For You preview shows a saved recommendation snapshot; it is not a live source check.
+The **Higher priority** badge identifies sources at the top of your enabled order. **Great fit** describes fit evidence, and the **Top Picks** count records past contributions. **Preview For You** shows your last saved results. See [Recommendation Settings](recommendation-settings.md) and [Recommendations](recommendations.md).
 
 ## Filter manga within a source
 
@@ -71,10 +71,10 @@ Recommendation searches use a source's selector only when its label identifies a
 | --- | --- |
 | Like, Dislike, or neutral | Your recommendation preference for the source. |
 | Poor quality or explicit-content mark | A separate source-quality choice. Clear the mark to return that choice to neutral. |
-| Dismiss | Hides the suggestion from Sources to Try. |
+| Dismiss | Hides the suggestion from Suggested for you. |
 | For You source switch | Enables or disables an installed source for recommendations. |
 
-In Sources to Try, **Clear dismissed suggestions** makes dismissed items eligible to appear again if their other conditions still allow them. It does not install them. **Clear all quality marks**, when offered, clears saved quality marks; it does not clear every dislike, dismissal, or disabled-source choice.
+In **Suggested for you**, **Clear dismissed suggestions** makes dismissed items eligible to appear again if their other conditions still allow them. It does not install them. **Clear all quality marks**, when offered, clears saved quality marks; it does not clear every dislike, dismissal, or disabled-source choice.
 
 Changing a preference does not remove an extension or erase manga already in your library. Content marks and filters cannot guarantee that every explicit title will be detected.
 

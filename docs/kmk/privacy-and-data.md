@@ -55,7 +55,7 @@ Selected backup options can save ratings, recommendation preferences, links, sou
 
 Restoring a backup does not undo tracker updates already sent, uninstall extensions, restore the clipboard, or replace a full device backup.
 
-Exports use Android's file chooser. If an export fails, cleanup targets only the file that operation created—not other files in the folder.
+Exports use Android’s file chooser. After a failed export, Komikku can offer to remove the file it created when it can identify that file. If the result is unknown, check the file before sharing it or exporting again.
 
 ## Before sharing a screenshot or file
 
