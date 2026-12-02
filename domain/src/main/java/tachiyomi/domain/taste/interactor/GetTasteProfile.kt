@@ -1,15 +1,35 @@
 package tachiyomi.domain.taste.interactor
 
 import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.LovedTitle
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.SourceReactions
+import tachiyomi.domain.taste.model.TagAlias
 import tachiyomi.domain.taste.model.TagPreference
 import tachiyomi.domain.taste.model.TasteProfile
 import tachiyomi.domain.taste.model.normalizeTag
 import tachiyomi.domain.taste.repository.TasteRepository
 
 // KMK -->
+// Only unambiguous spelling/wording variants can affect scoring and hard Blocks.
+private val recommendationTagAliases = mapOf(
+    "science fiction" to "sci fi",
+    "fantacy" to "fantasy",
+)
+
+fun buildRecommendationTagAliasMap(savedAliases: List<TagAlias>): Map<String, String> =
+    recommendationTagAliases + savedAliases
+        .filter { it.normalizedAlias.isNotBlank() && it.groupKey.isNotBlank() }
+        .associate { it.normalizedAlias to it.groupKey }
+
+/** Resolves a raw tag. Saved group keys are opaque and kept as stored. */
+fun resolveRecommendationTagGroup(tag: String, aliasMap: Map<String, String>): String? {
+    val normalized = tag.normalizeTag()
+    if (normalized.isEmpty()) return null
+    return aliasMap[normalized]?.takeUnless { it.isBlank() } ?: recommendationTagAliases[normalized] ?: normalized
+}
+
 class GetTasteProfile(
     private val tasteRepository: TasteRepository,
     private val mangaRepository: MangaRepository,
@@ -28,15 +48,7 @@ class GetTasteProfile(
     suspend fun await(): TasteProfile {
         val tastes = tasteRepository.getAllMangaTastes()
         val tagTastes = tasteRepository.getAllTagTastes()
-        val aliases = tasteRepository.getAllTagAliases()
-
-        // normalizedAlias -> groupKey fast lookup
-        val aliasToGroup: Map<String, String> = aliases.associate { it.normalizedAlias to it.groupKey }
-
-        fun String.toGroupKey(): String {
-            val normalized = normalizeTag()
-            return aliasToGroup[normalized] ?: normalized
-        }
+        val aliasToGroup = buildRecommendationTagAliasMap(tasteRepository.getAllTagAliases())
 
         // Collect the rated titles with their tag groups; the arithmetic lives in TasteWeighting
         val ratedTitles = mutableListOf<TasteWeighting.RatedTitle>()
@@ -73,22 +85,31 @@ class GetTasteProfile(
             // Fetch manga genres; skip if manga row was purged
             val genres = genresById[taste.mangaId] ?: continue
 
-            val groups = genres.map { it.toGroupKey() }.toSet()
+            val groups = genres.mapNotNull { resolveRecommendationTagGroup(it, aliasToGroup) }.toSet()
             ratedTitles += TasteWeighting.RatedTitle(
                 ratingWeight = weight,
                 ratedAtMillis = taste.updatedAt,
                 groups = groups,
             )
             if (taste.rating == MangaRating.LOVE.value && groups.size >= LOVED_TITLE_MIN_TAGS) {
-                lovedTitles += LovedTitle(taste.title.trim(), groups)
+                lovedTitles += LovedTitle(
+                    title = taste.title.trim(),
+                    groups = groups,
+                    recordKey = taste.url.takeIf { taste.source != -1L && it.isNotBlank() }
+                        ?.let { CrossSourceRecordKey(taste.source, it) },
+                    mangaId = taste.mangaId.takeIf { it > 0L },
+                )
             }
         }
 
         val learnedTagWeights = TasteWeighting.learnedWeights(ratedTitles, nowMillis())
 
-        // Explicit tag preferences (from tag_taste table)
-        val explicitTagPreferences: Map<String, Int> = tagTastes.associate { tt ->
-            tt.normalizedTag.toGroupKey() to tt.preference
+        // Canonical aliases can combine saved preferences. Block (-2) wins over Avoid (-1), then Prefer (+1).
+        val explicitTagPreferences = mutableMapOf<String, Int>()
+        for (tagTaste in tagTastes) {
+            val preference = TagPreference.fromValue(tagTaste.preference) ?: continue
+            val group = resolveRecommendationTagGroup(tagTaste.normalizedTag, aliasToGroup) ?: continue
+            explicitTagPreferences.merge(group, preference.value) { current, incoming -> minOf(current, incoming) }
         }
 
         // Source affinity: weak signal (+0.1 per net positive rating)
@@ -97,11 +118,7 @@ class GetTasteProfile(
             ((sourcePositive[sid] ?: 0) - (sourceNegative[sid] ?: 0)).toDouble() * 0.1
         }
 
-        // Blocked groups: explicit tag preference == BLOCK (-2)
-        val blockedGroups: Set<String> = tagTastes
-            .filter { it.preference == TagPreference.BLOCK.value }
-            .map { it.normalizedTag.toGroupKey() }
-            .toSet()
+        val blockedGroups = explicitTagPreferences.filterValues { it == TagPreference.BLOCK.value }.keys
 
         return TasteProfile(
             learnedTagWeights = learnedTagWeights,

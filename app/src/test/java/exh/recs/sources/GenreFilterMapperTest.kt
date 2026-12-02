@@ -303,14 +303,88 @@ class GenreFilterMapperTest {
     }
 
     @Test
-    fun `built-in synonym matches blocked filter label for exclusion`() {
-        // Source uses "Yaoi"; user blocks "boys love" (normalized key)
+    fun `hard exclusions use canonical aliases and leave broad search hints alone`() {
         val yaoiFilter = triState("Yaoi")
-        val filterList = FilterList(group("Genre", listOf(yaoiFilter)))
+        val scienceFilter = triState("Science Fiction")
+        val filterList = FilterList(group("Genre", listOf(yaoiFilter, scienceFilter)))
 
-        GenreFilterMapper.buildSearch(filterList, emptyList(), blockedGenres = listOf("boys love"))
+        GenreFilterMapper.buildSearch(filterList, emptyList(), blockedGenres = listOf("boys love", "sci fi"))
 
-        assertEquals(Filter.TriState.STATE_EXCLUDE, yaoiFilter.state)
+        assertEquals(Filter.TriState.STATE_IGNORE, yaoiFilter.state)
+        assertEquals(Filter.TriState.STATE_EXCLUDE, scienceFilter.state)
+    }
+
+    @Test
+    fun `effective aliases match exact scoring groups without expanding text fallback`() {
+        val related = triState("Wuxia")
+        val aliased = triState("Sword Arts")
+        val filters = FilterList(group("Genre", listOf(related, aliased)))
+        val aliases = mapOf("sword arts" to "martial arts")
+
+        val params = GenreFilterMapper.buildSearch(filters, listOf("martial arts"), aliasMap = aliases)
+        val text = GenreFilterMapper.buildSearch(
+            FilterList(),
+            listOf("martial arts"),
+            aliasCandidates = mapOf("martial arts" to listOf("Wuxia")),
+            forceTextOnly = true,
+            aliasMap = aliases,
+        )
+
+        assertEquals(Filter.TriState.STATE_IGNORE, related.state)
+        assertEquals(Filter.TriState.STATE_INCLUDE, aliased.state)
+        assertEquals("", params.textQuery)
+        assertEquals("martial arts", text.textQuery)
+    }
+
+    @Test
+    fun `an opaque blocked group vetoes its saved alias in filters and text`() {
+        val aliased = triState("Sword Arts")
+        val filters = FilterList(group("Genre", listOf(aliased)))
+        val aliases = mapOf("sword arts" to "combat_styles")
+
+        val params = GenreFilterMapper.buildSearch(
+            filters,
+            listOf("Sword Arts", "!!!"),
+            blockedGenres = listOf("combat_styles"),
+            aliasMap = aliases,
+        )
+        val text = GenreFilterMapper.buildSearch(
+            FilterList(),
+            listOf("Sword Arts", "!!!"),
+            forceTextOnly = true,
+            blockedGenres = listOf("combat_styles"),
+            aliasMap = aliases,
+        )
+
+        assertEquals(Filter.TriState.STATE_EXCLUDE, aliased.state)
+        assertEquals("", params.textQuery)
+        assertEquals("", text.textQuery)
+    }
+
+    @Test
+    fun `saved alias overrides the built in spelling for both directions`() {
+        val scienceFilter = triState("Science Fiction")
+        val filters = FilterList(group("Genre", listOf(scienceFilter)))
+
+        val aliases = mapOf("science fiction" to "space fiction")
+        val blocked = GenreFilterMapper.buildSearch(filters, emptyList(), blockedGenres = listOf("sci fi"), aliasMap = aliases)
+        assertEquals(Filter.TriState.STATE_IGNORE, scienceFilter.state)
+        assertEquals("", blocked.textQuery)
+
+        val unmatched = GenreFilterMapper.buildSearch(filters, listOf("sci fi"), aliasMap = aliases)
+        assertEquals(Filter.TriState.STATE_IGNORE, scienceFilter.state)
+        assertEquals("sci fi", unmatched.textQuery)
+
+        val matched = GenreFilterMapper.buildSearch(filters, listOf("space fiction"), aliasMap = aliases)
+        assertEquals(Filter.TriState.STATE_INCLUDE, scienceFilter.state)
+        assertEquals("", matched.textQuery)
+    }
+
+    @Test
+    fun `a canonical alias adds no new legacy text hint`() {
+        val params = GenreFilterMapper.buildSearch(FilterList(), listOf("Science Fiction"), forceTextOnly = true)
+
+        assertEquals("Science Fiction", params.textQuery)
     }
 
     @Test

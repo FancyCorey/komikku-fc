@@ -167,7 +167,7 @@ internal class RecommendationCandidateEnricher(
          * True when the manga's details were never fetched and its list entry came without tags. KMK v0.9.0: scoring only reads
          * the tags, so an entry that already has them is not fetched again.
          */
-        fun Manga.needsEnrichment(): Boolean = !initialized && genre.isNullOrEmpty()
+        fun Manga.needsEnrichment(): Boolean = !initialized && genre.orEmpty().count(String::isNotBlank) <= 1
     }
 }
 // KMK <--

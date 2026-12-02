@@ -59,6 +59,22 @@ internal object RecommendationSourceOrdering {
         return ordered + appended
     }
 
+    /** Refill eligible positions only. Stable sorting preserves the reader's order within ties. */
+    fun suggest(
+        orderedIds: List<Long>,
+        eligibleIds: Set<Long>,
+        measuredScores: Map<Long, Double>,
+        history: Map<Long, SourceFitStats>,
+    ): List<Long> {
+        val sorted = orderedIds.filter { it in eligibleIds }.sortedWith(
+            compareByDescending<Long> { measuredScores[it] ?: 0.0 }
+                .thenByDescending { id ->
+                    if ((measuredScores[id] ?: 0.0) > 0.0) 0 else history[id]?.fitLabel?.fitScore ?: -1
+                },
+        ).iterator()
+        return orderedIds.map { if (it in eligibleIds) sorted.next() else it }
+    }
+
     /** Returns the ids of the first [BOOSTED_SOURCE_COUNT] sources (the boosted set). */
     fun boostedSourceIds(orderedEnabledSources: List<Source>): Set<Long> =
         orderedEnabledSources.take(BOOSTED_SOURCE_COUNT).map { it.id }.toSet()

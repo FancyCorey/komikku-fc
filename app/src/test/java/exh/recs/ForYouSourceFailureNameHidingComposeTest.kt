@@ -19,6 +19,7 @@ import exh.util.FakePreferenceStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -59,7 +60,7 @@ class ForYouSourceFailureNameHidingComposeTest {
         Injekt.addSingleton(preferences)
         val source = testSource()
         val maskedName = EvaluationModeFormatter.sourceLabel(source.id)
-        var stopCalls = 0
+        val stopReplies = mutableListOf<(Boolean) -> Unit>()
         composeTestRule.setContent {
             MaterialTheme {
                 ForYouSourceFailureActions(
@@ -69,7 +70,7 @@ class ForYouSourceFailureNameHidingComposeTest {
                     extensionHasUpdate = false,
                     check = null,
                     onRetry = {},
-                    onStopUsing = { stopCalls++ },
+                    onStopUsing = { stopReplies += it },
                     onCheck = {},
                     onManageExtension = null,
                 )
@@ -78,8 +79,12 @@ class ForYouSourceFailureNameHidingComposeTest {
 
         composeTestRule.onNodeWithText("Don't use in For You").performClick()
         composeTestRule.runOnIdle {
+            assertEquals(1, stopReplies.size)
+            assertNull(ShadowToast.getTextOfLatestToast())
+            stopReplies.single()(true)
+        }
+        composeTestRule.runOnIdle {
             val confirmation = ShadowToast.getTextOfLatestToast().toString()
-            assertEquals(1, stopCalls)
             assertTrue("Expected the masked name in the test confirmation: $confirmation", confirmation.contains(maskedName))
             assertFalse(confirmation.contains(source.name))
             preferences.evaluationMode().set(false)
@@ -87,8 +92,20 @@ class ForYouSourceFailureNameHidingComposeTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Don't use in For You").performClick()
         composeTestRule.runOnIdle {
-            assertEquals(2, stopCalls)
+            assertEquals(2, stopReplies.size)
+            stopReplies.last()(true)
+        }
+        composeTestRule.runOnIdle {
             assertTrue(ShadowToast.getTextOfLatestToast().toString().contains(source.name))
+        }
+
+        composeTestRule.onNodeWithText("Don't use in For You").performClick()
+        composeTestRule.runOnIdle {
+            assertEquals(3, stopReplies.size)
+            stopReplies.last()(false)
+        }
+        composeTestRule.runOnIdle {
+            assertEquals("Couldn’t turn this source off in For You. Try again.", ShadowToast.getTextOfLatestToast().toString())
         }
     }
 

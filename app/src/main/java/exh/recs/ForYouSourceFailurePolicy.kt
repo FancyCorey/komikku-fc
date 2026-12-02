@@ -19,7 +19,7 @@ object ForYouSourceFailurePolicy {
      * Result of "Check source": one load of the source's Popular page, outside For You's searches. [WORKS] means the
      * source is fine for browsing and only For You's searches fail; [BROKEN] means it does not work at all.
      */
-    enum class Check { CHECKING, WORKS, BROKEN }
+    enum class Check { CHECKING, WORKS, EMPTY, BROKEN }
 
     /** Provisional: how long "Check source" waits for the Popular page. */
     const val CHECK_TIMEOUT_MS = 20_000L

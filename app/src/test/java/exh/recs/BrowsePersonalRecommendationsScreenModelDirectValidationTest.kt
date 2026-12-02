@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
+import exh.recs.evaluation.SourceAutoRecheckPolicy
 import exh.recs.matching.ConfirmedMangaGroupTargets
 import exh.recs.sources.GenreFilterMapper
 import exh.util.FakePreferenceStore
@@ -148,6 +149,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         getRecentReadingTagWeights: GetRecentReadingTagWeights? = null,
         isNetworkConstrained: () -> Boolean = { false },
         getSourceRecommendationFit: tachiyomi.domain.taste.interactor.GetSourceRecommendationFit? = null,
+        installedSourceIdentities: Map<Long, SourceAutoRecheckPolicy.InstalledSourceIdentity> = emptyMap(),
         upsertDiscovery: UpsertRecommendationDiscoveryProgress = mockk(relaxed = true),
         preferences: SourcePreferences = SourcePreferences(FakePreferenceStore()),
         naturalObservationSink: ((String) -> Unit)? = null,
@@ -170,6 +172,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                 getRecentReadingTagWeights = getRecentReadingTagWeights,
                 isNetworkConstrained = isNetworkConstrained,
                 getSourceRecommendationFit = getSourceRecommendationFit,
+                readInstalledSourceIdentities = { installedSourceIdentities },
                 getTagAliases = getTagAliases,
                 getDisabledSources = getDisabledSources,
                 sourceManager = sourceManager,
@@ -734,8 +737,10 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                 val accumulator = BrowsePersonalRecommendationsScreenModel::class.java
                     .getDeclaredField("combinedAccumulator").apply { isAccessible = true }
                     .get(model) as CombinedPicksAccumulator
-                accumulator.add(listOf(candidate(7L, 901L, "/checkpoint")), 7L)
+                val pick = candidate(7L, 901L, "/checkpoint").copy(matchedGroups = listOf("action"))
+                accumulator.add(listOf(pick), 7L)
                 val newerPicks = accumulator.rank(emptySet(), 50)
+                assertEquals(listOf(pick), newerPicks)
                 val continuation = delayed!!
                 delayed = null
                 continuation.resume(Unit)
@@ -1227,7 +1232,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                                 initialized = true
                             },
                         ),
-                        false,
+                        page == 1,
                     )
                 }
             }
@@ -1292,7 +1297,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                         SourceFitStats(
                             sourceId = it.id, runCount = 5, shownCount = 0, noMatchCount = 5, filteredOutCount = 0, errorCount = 0,
                             hiddenByDuplicateCount = 0, totalVisibleCandidates = 0, lastSuccessAt = 0L, lastErrorAt = 0L,
-                            updatedAt = 0L, recentRunCount = 5, recentShownCount = 0,
+                            updatedAt = 500L, recentRunCount = 5, recentShownCount = 0, windowStartAt = 500L,
                         )
                     },
                 ),
@@ -1310,6 +1315,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             preferences = preferences,
             isNetworkConstrained = { constrained },
             getSourceRecommendationFit = fitReader,
+            installedSourceIdentities = fixture.sources.associate { it.id to SourceAutoRecheckPolicy.InstalledSourceIdentity("pkg", "sig", 1L) },
             getMemory = memory,
             getDisabledSources = disabled,
         )
@@ -1323,12 +1329,20 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
     // KMK --> v0.8.24: automatic check results acting on For You
     private fun noMatchesFit(sourceId: Long) = tachiyomi.domain.taste.model.SourceRecommendationFit(
         fitKey = "fit$sourceId", evaluationKey = "eval$sourceId", sourceId = sourceId, extensionPkgName = "pkg", signatureHash = "sig",
-        extensionName = "ext", sourceName = "Queue Source $sourceId", lang = "en", evaluatedAt = 0, queryCount = 3,
+        extensionName = "ext", sourceName = "Queue Source $sourceId", lang = "en", evaluatedAt = 700L, queryCount = 3,
         querySuccessCount = 3, rawResultCount = 0, visibleCandidateCount = 0, filteredOutCount = 0, blockedTagCandidateCount = 0,
         matchedGroupCount = 0, topPicksContribution = 0, noMatchesCount = 3, errorCount = 0, avgCandidateScore = 0.0,
         recommendationQualityScore = 0.0, verdict = tachiyomi.domain.taste.model.RecommendationQualityVerdict.NO_MATCHES,
-        reasonsJson = "[]", errorMessage = null,
+        reasonsJson = SourceAutoRecheckPolicy.fitReasonsJson(emptyList(), 1L), errorMessage = null,
     )
+
+    @Test
+    fun `a saved check for an older version leaves the current For You source available`() = runTest {
+        val fixture = queueFixture(count = 5)
+        val older = noMatchesFit(3L).copy(reasonsJson = SourceAutoRecheckPolicy.fitReasonsJson(emptyList(), 0L))
+        refreshQueue(fixture, fits = listOf(older), autoCheck = true)
+        assertEquals((1L..5L).toSet(), fixture.started.keys)
+    }
 
     @Test
     fun `with the automatic check on, For You skips a source its check found unusable`() = runTest {
@@ -1867,9 +1881,17 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
 
     // KMK v0.8.24: "Check source" on a failing row tells a source that only fails in For You from a broken one
     @Test
-    fun `check source reports works when its Popular page loads and broken when it fails`() = runTest {
+    fun `check source distinguishes Popular titles, an empty page and a failure`() = runTest {
         val working = mockk<Source>(relaxed = true).also {
             every { it.id } returns -9_101L
+            val title = SManga.create().apply {
+                this.title = "Available manga"
+                url = "/available"
+            }
+            coEvery { it.getPopularManga(1) } returns MangasPage(listOf(title), false)
+        }
+        val empty = mockk<Source>(relaxed = true).also {
+            every { it.id } returns -9_103L
             coEvery { it.getPopularManga(1) } returns MangasPage(emptyList(), false)
         }
         val broken = mockk<Source>(relaxed = true).also {
@@ -1880,10 +1902,12 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         val model = buildHarness().model
 
         model.checkSource(working)
+        model.checkSource(empty)
         model.checkSource(broken)
         advanceUntilIdle()
 
         assertEquals(ForYouSourceFailurePolicy.Check.WORKS, model.state.value.sourceChecks[-9_101L])
+        assertEquals(ForYouSourceFailurePolicy.Check.EMPTY, model.state.value.sourceChecks[-9_103L])
         assertEquals(ForYouSourceFailurePolicy.Check.BROKEN, model.state.value.sourceChecks[-9_102L])
     }
 
@@ -2074,6 +2098,33 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         coVerify(exactly = 2) { recordExposure.await(any(), any(), any()) }
         assertEquals(setOf(11L to "/same", 22L to "/same"), keys.captured.toSet())
         coVerify(exactly = 2) { recordExposure.await(any(), any(), 1_000L) }
+    }
+
+    @Test
+    fun `Focus keeps the matching edition and leaves namesakes without identity evidence separate`() {
+        val a = mockk<Source>(relaxed = true)
+        val b = mockk<Source>(relaxed = true)
+        every { a.id } returns 11L
+        every { b.id } returns 22L
+
+        val first = candidate(11L, 1L, "/a", "青い花").let {
+            it.copy(manga = it.manga.copy(ogAuthor = "Shared author", ogGenre = listOf("Action")), score = 10.0)
+        }
+        val focused = candidate(22L, 2L, "/b", "青い花").let {
+            it.copy(manga = it.manga.copy(ogAuthor = "Shared author", ogGenre = listOf("Romance")))
+        }
+        val separate = candidate(11L, 3L, "/other", "青い花").let {
+            it.copy(manga = it.manga.copy(ogAuthor = "Different author", ogGenre = listOf("Romance")))
+        }
+        val state = BrowsePersonalRecommendationsScreenModel.State(
+            items = persistentMapOf(
+                a to PersonalRecommendationResult.Success(listOf(first, separate)),
+                b to PersonalRecommendationResult.Success(listOf(focused)),
+            ),
+        )
+        val focus = RecommendationFocusPolicy.FocusCriteria(include = setOf("Romance"))
+        val cards = state.dedupedItems(focus).values.filterIsInstance<PersonalRecommendationResult.Success>().flatMap { it.result }
+        assertEquals(setOf(focused, separate), cards.toSet())
     }
 
     @Test

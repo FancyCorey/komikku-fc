@@ -14,8 +14,14 @@ class RecommendationCatalogueFallbackPolicyTest {
     }
 
     @Test
-    fun `a source that already produced raw results is FilteredOut, not offered the fallback`() {
+    fun `raw results do not add a fallback in the data saving route`() {
         assertFalse(RecommendationCatalogueFallbackPolicy.shouldAttempt(hadRawResults = true, hadError = false))
+    }
+
+    @Test
+    fun `filtered hits can trigger one Popular recovery on the ordinary route`() {
+        assertTrue(RecommendationCatalogueFallbackPolicy.shouldAttempt(true, false, allowAfterFilteredSearch = true))
+        assertFalse(RecommendationCatalogueFallbackPolicy.shouldAttempt(true, true, allowAfterFilteredSearch = true))
     }
 
     @Test

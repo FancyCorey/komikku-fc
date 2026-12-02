@@ -31,6 +31,7 @@ object RecommendationDiscoveryPlanner {
 
     /** Maximum additional discovery pages probed per source per refresh (page 1 is separate). */
     const val MAX_NEW_PAGES_PER_SOURCE_REFRESH = 1
+    private const val LAST_PAGE_TTL_MS = 24L * 60 * 60 * 1000
 
     /** Maximum new candidates processed per source per discovery page. */
     const val MAX_NEW_CANDIDATES_PER_DISCOVERY_PAGE = 20
@@ -73,8 +74,14 @@ object RecommendationDiscoveryPlanner {
         }
 
         // No pending retry: advance to a NEW page past the frontier, bounded by the cap.
-        val maxEvaluated = progressRecords.maxOf { it.page }
-        val nextPage = maxEvaluated + 1
+        val frontier = progressRecords.maxBy { it.page }
+        if (frontier.status == RecommendationDiscoveryProgress.STATUS_LAST_PAGE &&
+            nowMs - frontier.evaluatedAt in 0 until LAST_PAGE_TTL_MS
+        ) {
+            return null
+        }
+        // Recheck an older terminal page so a catalogue that has grown can advance again.
+        val nextPage = if (frontier.status == RecommendationDiscoveryProgress.STATUS_LAST_PAGE) frontier.page else frontier.page + 1
         return if (nextPage > MAX_DISCOVERY_PAGE_PER_SOURCE_QUERY) null else nextPage
     }
 

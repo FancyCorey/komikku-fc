@@ -145,6 +145,26 @@ class RecommendationLatestLaneCompositionTest {
     }
 
     @Test
+    fun `exploration cannot spend a slot reserved for a core result`() {
+        val input = listOf(
+            rec(1L, RecommendationDiscoveryLane.LATEST_CATALOGUE),
+            rec(2L, RecommendationDiscoveryLane.SOMETHING_DIFFERENT),
+            rec(3L, RecommendationDiscoveryLane.PERSONALIZED),
+        )
+        val result = RecommendationLatestBudgetPolicy.enforcePersonalizedMajority(input, limit = 2)
+        assertEquals(listOf(1L, 3L), result.map { it.manga.id })
+    }
+
+    @Test
+    fun `the configured Latest quota applies to mixed rows and zero also disables rescue`() {
+        val latest = (1L..4L).map { rec(it, RecommendationDiscoveryLane.LATEST_CATALOGUE) }
+        val core = (5L..7L).map { rec(it, RecommendationDiscoveryLane.PERSONALIZED) }
+        assertEquals(1, RecommendationLatestBudgetPolicy.enforcePersonalizedMajority(latest + core, 5, latestSlots = 1).latestCount())
+        assertEquals(4, RecommendationLatestBudgetPolicy.enforcePersonalizedMajority(latest, 5, latestSlots = 1).latestCount())
+        assertTrue(RecommendationLatestBudgetPolicy.enforcePersonalizedMajority(latest, 5, latestSlots = 0).isEmpty())
+    }
+
+    @Test
     fun `Popular fallback counts as non-Latest and can hold the majority on its own`() {
         val merged = mergeOf(
             listOf(

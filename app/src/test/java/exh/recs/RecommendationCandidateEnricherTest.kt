@@ -16,7 +16,8 @@ class RecommendationCandidateEnricherTest {
     fun `a list entry that already has tags is not fetched again`() {
         assertTrue(Manga.create().copy(initialized = false, ogGenre = null).needsEnrichment())
         assertTrue(Manga.create().copy(initialized = false, ogGenre = emptyList()).needsEnrichment())
-        assertFalse(Manga.create().copy(initialized = false, ogGenre = listOf("Action")).needsEnrichment())
+        assertTrue(Manga.create().copy(initialized = false, ogGenre = listOf("Action")).needsEnrichment())
+        assertFalse(Manga.create().copy(initialized = false, ogGenre = listOf("Action", "Romance")).needsEnrichment())
         assertFalse(Manga.create().copy(initialized = true, ogGenre = null).needsEnrichment())
     }
 

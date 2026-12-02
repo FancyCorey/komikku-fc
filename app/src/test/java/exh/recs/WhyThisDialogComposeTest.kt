@@ -25,17 +25,24 @@ class WhyThisDialogComposeTest {
     @Test
     fun explainsMatchesLoweredTagsAndTheLovedTitle() {
         val tags = listOf("action", "martial arts", "murim", "school", "revenge", "comedy", "drama", "shounen", "academy", "magic")
-        val scored = PersonalRecommendationScorer.ScoredCandidate(
-            manga = Manga.create().copy(ogTitle = "Murim Academy ", ogGenre = tags),
+        val score = ForYouScoreSnapshot(
             score = 9.0,
-            blocked = false,
             matchedGroups = listOf("action", "murim", "martial arts"),
-            reasons = emptyList(),
-            loweredBy = listOf("martial arts"),
-            closeToLoved = "Nano Machine",
+            canonicalTagCount = tags.size,
             tagCountFactor = 0.7,
+            closeToLoved = "Nano Machine",
+            loweredBy = listOf("martial arts"),
+            blocked = false,
         )
-        compose.setContent { MaterialTheme { WhyThisDialog(scored, onDismiss = {}) } }
+        val card = PersonalRecommendation(
+            manga = Manga.create().copy(ogTitle = "Murim Academy ", ogGenre = tags),
+            score = score.score,
+            matchedGroups = score.matchedGroups,
+            scoreSnapshot = score,
+            sourcePlacement = ForYouSourcePlacement(score, scorePosition = 4, exposurePosition = 1, rowPosition = 1),
+            topPicksPlacement = ForYouTopPicksPlacement(occurrenceBonus = 0.3, boostedSourceBonus = 0.2),
+        )
+        compose.setContent { MaterialTheme { WhyThisDialog(card, onDismiss = {}) } }
 
         compose.onNodeWithText("Why this?").assertIsDisplayed()
         compose.onNodeWithText("Murim Academy").assertIsDisplayed()
@@ -43,5 +50,7 @@ class WhyThisDialogComposeTest {
         compose.onNodeWithText("Matches your taste: Action, Murim").assertIsDisplayed()
         compose.onNodeWithText("Lowered by: Martial arts").assertIsDisplayed()
         compose.onNodeWithText("It lists 10 tags, so each one counts a little less.").assertIsDisplayed()
+        compose.onNodeWithText("Appeared in results from more than one source.").assertIsDisplayed()
+        compose.onNodeWithText("Moved up in the source row based on what For You has shown before.").assertDoesNotExist()
     }
 }

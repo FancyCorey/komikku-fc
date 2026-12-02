@@ -22,7 +22,7 @@ import eu.kanade.tachiyomi.util.export.SafExportCoordinator
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.toast
-import exh.recs.RecommendationCandidateEnricher.Companion.needsEnrichment
+import exh.recs.evaluation.SourceAutoRecheckPolicy
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
 import exh.recs.memory.RecommendationCandidateMemoryEntry
@@ -80,6 +80,8 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.ClearRecommendationCache
 import tachiyomi.domain.taste.interactor.GetChapterCountsByMangaIds
+import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
+import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.GetDisabledRecommendationSources
 import tachiyomi.domain.taste.interactor.GetKnownRecommendationMangaIds
 import tachiyomi.domain.taste.interactor.GetMangaTaste
@@ -92,6 +94,9 @@ import tachiyomi.domain.taste.interactor.PruneRecommendationCandidateMemory
 import tachiyomi.domain.taste.interactor.UpsertRecommendationCache
 import tachiyomi.domain.taste.interactor.UpsertRecommendationCandidateMemory
 import tachiyomi.domain.taste.interactor.UpsertRecommendationDiscoveryProgress
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
+import tachiyomi.domain.taste.model.CrossSourceIdentityPair
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
 import tachiyomi.domain.taste.model.RatedMangaVisibility
@@ -105,10 +110,10 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import xyz.nulldev.ts.api.http.serializer.FilterSerializer
 import java.security.MessageDigest
-import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.EmptyCoroutineContext
+import tachiyomi.core.common.i18n.stringResource as contextStringResource
 
 data class PersonalRecommendation(
     val manga: Manga,
@@ -124,7 +129,37 @@ data class PersonalRecommendation(
     // KMK <--
     // KMK v0.8.24: a looser match (see ForYouLooserMatchPolicy); never part of Top Picks
     val looser: Boolean = false,
+    val scoreSnapshot: ForYouScoreSnapshot? = null,
+    val sourcePlacement: ForYouSourcePlacement? = null,
+    val topPicksPlacement: ForYouTopPicksPlacement? = null,
 )
+
+data class ForYouTopPicksPlacement(val occurrenceBonus: Double, val boostedSourceBonus: Double)
+
+private fun CombinedPicksAccumulator.rankForDisplay(boosted: Set<Long>, cap: Int): List<PersonalRecommendation> =
+    rankWithPlacement(boosted, cap).map { placement ->
+        placement.recommendation.copy(
+            topPicksPlacement = ForYouTopPicksPlacement(placement.occurrenceBonus, placement.boostedSourceBonus),
+        )
+    }
+
+data class ForYouVersionSeparations(
+    private val rejected: Set<CrossSourceIdentityPair> = emptySet(),
+    private val groupByManga: Map<CrossSourceRecordKey, String> = emptyMap(),
+    private val keptApart: Map<String, Set<String>> = emptyMap(),
+    private val metadataMergingAllowed: Boolean = true,
+) {
+    internal fun canMerge(left: Manga, right: Manga): Boolean {
+        if (!metadataMergingAllowed) return false
+        if (rejected.isEmpty() && keptApart.isEmpty()) return true
+        val first = CrossSourceRecordKey(left.source, left.url)
+        val second = CrossSourceRecordKey(right.source, right.url)
+        if (CrossSourceIdentityDecisionPolicy.canonicalPair(first, second) in rejected) return false
+        val leftGroup = groupByManga[first] ?: return true
+        val rightGroup = groupByManga[second] ?: return true
+        return rightGroup !in keptApart[leftGroup].orEmpty()
+    }
+}
 
 sealed interface PersonalRecommendationResult {
     data object Loading : PersonalRecommendationResult
@@ -247,13 +282,6 @@ internal fun reconcileSourceOrder(
 }
 // KMK <--
 
-private fun normalizedTitleKey(title: String): String =
-    title.lowercase(Locale.ROOT)
-        .replace(Regex("""\([^)]*\)|\[[^\]]*\]"""), "")
-        .replace(Regex("[^a-z0-9]"), " ")
-        .trim()
-        .replace(Regex("\\s+"), " ")
-
 class BrowsePersonalRecommendationsScreenModel(
     // KMK --> v0.7.25: connectivity check before starting For You queries
     private val context: Context = Injekt.get<Application>(),
@@ -283,6 +311,10 @@ class BrowsePersonalRecommendationsScreenModel(
     private val isNetworkConstrained: () -> Boolean = { false },
     // v0.8.24 automatic check results acting on For You: explicit and nullable (the production tab passes it).
     private val getSourceRecommendationFit: tachiyomi.domain.taste.interactor.GetSourceRecommendationFit? = null,
+    private val readInstalledSourceIdentities: () -> Map<Long, SourceAutoRecheckPolicy.InstalledSourceIdentity> = {
+        val extensions = Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().installedExtensionsFlow.value
+        SourceAutoRecheckPolicy.installedSourceIdentities(extensions)
+    },
     // KMK <--
     private val getTagAliases: GetTagAliases = Injekt.get(),
     private val getDisabledSources: GetDisabledRecommendationSources = Injekt.get(),
@@ -449,7 +481,9 @@ class BrowsePersonalRecommendationsScreenModel(
 
     // Top Picks accumulator — guarded by accumulatorLock for concurrent source updates
     private val accumulatorLock = Any()
-    private val combinedAccumulator = CombinedPicksAccumulator()
+    private val combinedAccumulator = CombinedPicksAccumulator { left, right ->
+        mutableState.value.versionSeparations.canMerge(left, right)
+    }
 
     /**
      * Rejects late results from a superseded refresh before they can mutate the shared accumulator
@@ -589,10 +623,18 @@ class BrowsePersonalRecommendationsScreenModel(
 
     // KMK v0.9.0 -->
     /** One title For You found that joined its group by its exact name. */
-    data class AutoGrouped(val title: String, val entryId: String, val groupId: String? = null)
+    data class AutoGrouped(
+        val title: String,
+        val entryId: String,
+        val groupId: String? = null,
+        val recoveryPending: Boolean = false,
+        val undoFailed: Boolean = false,
+    )
 
     private val exactNameJoin by lazy { exh.recs.links.AutomaticExactNameGroupJoin() }
     private val autoGroupedNow = MutableStateFlow<List<AutoGrouped>>(emptyList())
+    private val autoGroupUndoRunning = MutableStateFlow(false)
+    val autoGroupUndoInProgress = autoGroupUndoRunning.asStateFlow()
 
     /** Titles joined to their groups since the summary was last shown. The screen shows one summary and clears it. */
     val autoGrouped: kotlinx.coroutines.flow.StateFlow<List<AutoGrouped>> = autoGroupedNow.asStateFlow()
@@ -601,22 +643,50 @@ class BrowsePersonalRecommendationsScreenModel(
         autoGroupedNow.value = emptyList()
     }
 
-    /** Takes every listed join back, newest first, and stops those titles from joining again automatically. */
+    /** The journal owns restoration and keeps any pending follow-up available for a retry. */
     fun undoAutoGrouped(joined: List<AutoGrouped>) {
-        screenModelScope.launchIO {
-            joined.asReversed().forEach { entry ->
-                try {
-                    exactNameJoin.undo(entry.entryId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    logcat(LogPriority.WARN) { "An automatic group join could not be undone" }
+        if (!autoGroupUndoRunning.compareAndSet(false, true)) return
+        screenModelScope.launch {
+            try {
+                val results = withContext(coroutineDispatcher) {
+                    joined.asReversed().associateWith { entry ->
+                        try {
+                            exactNameJoin.undo(entry.entryId).result
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            logcat(LogPriority.WARN) { "An automatic group join could not be undone" }
+                            exh.util.GroupUndoResult.FAILED
+                        }
+                    }
                 }
+                autoGroupedNow.update { current ->
+                    current.mapNotNull { entry ->
+                        when (results[entry]) {
+                            null -> entry
+                            exh.util.GroupUndoResult.MEMBERSHIP_RESTORED -> entry.copy(recoveryPending = true, undoFailed = false)
+                            exh.util.GroupUndoResult.FAILED -> entry.takeUnless { it.recoveryPending }?.copy(undoFailed = true)
+                            else -> null
+                        }
+                    }
+                }
+                val undone = results.count { it.value == exh.util.GroupUndoResult.RESTORED }
+                val pending = results.count { it.value == exh.util.GroupUndoResult.MEMBERSHIP_RESTORED }
+                val failed = results.size - undone - pending
+                val message = when {
+                    undone == results.size -> context.contextStringResource(KMR.strings.for_you_auto_group_undone)
+                    pending == results.size -> context.contextStringResource(KMR.strings.automatic_exact_name_group_join_undo_pending)
+                    failed == results.size -> context.contextStringResource(KMR.strings.rated_manga_group_undo_failed)
+                    else -> context.contextStringResource(KMR.strings.for_you_auto_group_undo_status, undone, pending, failed)
+                }
+                context.toast(message)
+            } finally {
+                autoGroupUndoRunning.value = false
             }
         }
     }
 
-    private suspend fun autoGroupCandidates(source: Source, candidates: List<Manga>) {
+    private suspend fun autoGroupCandidates(candidates: List<Manga>) {
         val joined = try {
             exactNameJoin.onCandidatesFound(candidates)
         } catch (e: CancellationException) {
@@ -674,10 +744,20 @@ class BrowsePersonalRecommendationsScreenModel(
      * extension stays installed and enabled), recorded in Action History so it can be undone. The row leaves the page now;
      * later refreshes skip the source.
      */
-    fun stopUsingSourceInForYou(sourceId: Long, onDone: () -> Unit = {}) {
+    fun stopUsingSourceInForYou(sourceId: Long, onDone: (Boolean) -> Unit) {
         screenModelScope.launch {
             val setSourceEnabled = Injekt.get<tachiyomi.domain.taste.interactor.SetRecommendationSourceEnabled>()
-            val wasEnabled = sourceId !in getDisabledSources.await()
+            val wasEnabled = try {
+                val enabled = sourceId !in getDisabledSources.await()
+                setSourceEnabled.await(sourceId, enabled = false)
+                enabled
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN) { "Could not turn off a For You source: ${e::class.simpleName}" }
+                onDone(false)
+                return@launch
+            }
             val entry = exh.util.PreferenceUndoEntry(
                 id = exh.util.PreferenceUndoEntry.newId(),
                 timestamp = System.currentTimeMillis(),
@@ -688,13 +768,11 @@ class BrowsePersonalRecommendationsScreenModel(
                 readCurrent = { sourceId !in getDisabledSources.await() },
                 restore = { enabled -> setSourceEnabled.await(sourceId, enabled) },
             )
-            // same order as the For You feed switch: change, then journal
-            setSourceEnabled.await(sourceId, enabled = false)
             exh.util.PreferenceUndoJournal.record(entry)
             mutableState.update { state ->
                 state.copy(items = state.items.mutate { map -> map.keys.filter { it.id == sourceId }.forEach(map::remove) })
             }
-            onDone()
+            onDone(true)
         }
     }
     // KMK <--
@@ -708,19 +786,28 @@ class BrowsePersonalRecommendationsScreenModel(
         if (mutableState.value.sourceChecks[source.id] == ForYouSourceFailurePolicy.Check.CHECKING) return
         mutableState.update { it.copy(sourceChecks = it.sourceChecks.put(source.id, ForYouSourceFailurePolicy.Check.CHECKING)) }
         screenModelScope.launch {
-            val works = try {
-                withTimeoutOrNull(ForYouSourceFailurePolicy.CHECK_TIMEOUT_MS) {
-                    SourceRuntime.run(source, SourceRuntimeOperation.Popular, coroutineDispatcher) {
+            val check = try {
+                val popular = withTimeoutOrNull(ForYouSourceFailurePolicy.CHECK_TIMEOUT_MS) {
+                    SourceRuntime.run(
+                        source,
+                        SourceRuntimeOperation.Popular,
+                        coroutineDispatcher,
+                        bypassSuppression = true,
+                    ) {
                         getPopularManga(1)
                     }.getOrThrowSourceRuntimeException()
-                    true
-                } ?: false
+                }
+                when {
+                    popular == null -> ForYouSourceFailurePolicy.Check.BROKEN
+                    popular.mangas.none { RecommendationCatalogueLanePolicy.isUsableEntry(it.url, it.title) } ->
+                        ForYouSourceFailurePolicy.Check.EMPTY
+                    else -> ForYouSourceFailurePolicy.Check.WORKS
+                }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Throwable) {
-                false
+            } catch (e: Exception) {
+                ForYouSourceFailurePolicy.Check.BROKEN
             }
-            val check = if (works) ForYouSourceFailurePolicy.Check.WORKS else ForYouSourceFailurePolicy.Check.BROKEN
             mutableState.update { it.copy(sourceChecks = it.sourceChecks.put(source.id, check)) }
         }
     }
@@ -793,7 +880,12 @@ class BrowsePersonalRecommendationsScreenModel(
      */
     fun recordVisibleExposure() = recordVisibleExposure(mutableState.value)
 
-    internal fun recordVisibleExposure(state: State) {
+    private fun recordVisibleExposure(state: State) = recordVisibleExposure(
+        state,
+        state.dedupedItems().values.filterIsInstance<PersonalRecommendationResult.Success>().flatMap { it.result },
+    )
+
+    internal fun recordVisibleExposure(state: State, cards: List<PersonalRecommendation>) {
         if (state.resultGeneration != mutableState.value.resultGeneration) return
         val generation = state.resultGeneration
         val shouldRecord = RecommendationExposureCapturePolicy.shouldRecord(
@@ -807,23 +899,14 @@ class BrowsePersonalRecommendationsScreenModel(
         if (!shouldRecord) return
         lastExposureRecordedGeneration = generation
 
-        val dedupedMap = state.dedupedItems()
-        val keys = mutableListOf<Pair<Long, String>>()
-        val mangaIds = mutableMapOf<Pair<Long, String>, Long?>()
-        dedupedMap.forEach { (source, result) ->
-            if (result is PersonalRecommendationResult.Success) {
-                result.result.forEach { rec ->
-                    val key = source.id to rec.manga.url
-                    keys += key
-                    mangaIds[key] = rec.manga.id.takeIf { it != 0L }
-                }
-            }
+        val mangaIds = cards.associate { rec ->
+            (rec.manga.source to rec.manga.url) to rec.manga.id.takeIf { it > 0L }
         }
-        if (keys.isEmpty()) return
+        if (mangaIds.isEmpty()) return
 
         screenModelScope.launch {
             try {
-                recordRecommendationExposure.await(keys, mangaIds, clock())
+                recordRecommendationExposure.await(mangaIds.keys.toList(), mangaIds, clock())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -836,26 +919,56 @@ class BrowsePersonalRecommendationsScreenModel(
 
     // KMK --> v0.8.24
     // Fail-open: any problem reading results means nothing is skipped.
-    private suspend fun loadCheckSkippedSourceIds(): Set<Long> {
-        val reader = getSourceRecommendationFit ?: return emptySet()
+    private data class AutomaticSourceCheck(val skipped: Set<Long> = emptySet(), val recovery: Set<Long> = emptySet())
+
+    private suspend fun loadAutomaticSourceCheck(): AutomaticSourceCheck {
+        val reader = getSourceRecommendationFit ?: return AutomaticSourceCheck()
         if (!sourcePreferences.recommendationAutoRecheckEnabled().get() ||
             !sourcePreferences.recommendationAutoRecheckApplyToForYou().get()
         ) {
-            return emptySet()
+            return AutomaticSourceCheck()
         }
         return try {
-            exh.recs.evaluation.SourceAutoRecheckPolicy.skippedSourceIds(
-                reader.awaitAll(),
-                SourceFitStatsStore.parse(sourcePreferences.recommendationSourceFitStats().get()),
-                System.currentTimeMillis(),
+            val installed = readInstalledSourceIdentities()
+            val fits = reader.awaitAll()
+            val history = SourceFitStatsStore.parse(sourcePreferences.recommendationSourceFitStats().get())
+            val now = clock()
+            AutomaticSourceCheck(
+                SourceAutoRecheckPolicy.skippedSourceIds(fits, history, now, installed),
+                SourceAutoRecheckPolicy.recoverySourceIds(fits, history, now, installed),
             )
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            emptySet()
+            AutomaticSourceCheck()
         }
     }
     // KMK <--
+
+    private suspend fun loadVersionSeparations(): ForYouVersionSeparations = withContext(coroutineDispatcher) {
+        val decisions = runCatching { Injekt.get<GetCrossSourceIdentityDecisions>() }.getOrNull()
+            ?: return@withContext ForYouVersionSeparations()
+        try {
+            val rejected = decisions.awaitAll().filter(CrossSourceIdentityDecisionPolicy::isCurrentRejection)
+                .mapTo(mutableSetOf()) { it.pair }
+            val separated = sourcePreferences.sameNameGroupsKeptApart().get().map { it.split(',').toSet() }
+            val groups = buildMap<String, MutableSet<String>> {
+                separated.forEach { ids -> ids.forEach { id -> getOrPut(id, ::mutableSetOf).addAll(ids - id) } }
+            }
+            val groupByManga = if (groups.isEmpty()) {
+                emptyMap()
+            } else {
+                Injekt.get<GetCrossSourceMangaLinks>().awaitAll().filter { it.groupId in groups }
+                    .associate { CrossSourceRecordKey(it.source, it.url) to it.groupId }
+            }
+            ForYouVersionSeparations(rejected, groupByManga, groups)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Keep both cards when saved identity decisions could not be loaded.
+            ForYouVersionSeparations(metadataMergingAllowed = false)
+        }
+    }
 
     private suspend fun load(
         forceRefresh: Boolean,
@@ -906,7 +1019,7 @@ class BrowsePersonalRecommendationsScreenModel(
         val tagAliases = getTagAliases.awaitAll()
         ForYouStartupTrace.mark("tag_aliases_loaded")
         currentCoroutineContext().ensureActive()
-        val aliasMap = tagAliases.associate { it.normalizedAlias to it.groupKey }
+        val aliasMap = tachiyomi.domain.taste.interactor.buildRecommendationTagAliasMap(tagAliases)
         val recentReading = getRecentReadingTagWeights
         val profile = if (recentReading != null && fixtureMode == ForYouDebugFixtureMode.OFF) {
             baseProfile.copy(recentTagWeights = recentReading.await(baseProfile, aliasMap))
@@ -933,7 +1046,7 @@ class BrowsePersonalRecommendationsScreenModel(
             return
         }
 
-        val groupToAliases = tagAliases.groupBy({ it.groupKey }) { it.normalizedAlias }
+        val groupToAliases = aliasMap.entries.groupBy({ it.value }) { it.key }
         val disabledSourceIds = getDisabledSources.await().toSet()
         currentCoroutineContext().ensureActive()
         // KMK -->
@@ -1001,8 +1114,24 @@ class BrowsePersonalRecommendationsScreenModel(
         // KMK <--
 
         ForYouStartupTrace.mark("sources_selected")
-        // Boosted sources are fixed: always the top BOOSTED_SOURCE_COUNT eligible sources
-        val boostedSourceIds = orderedEnabledSources.take(BOOSTED_SOURCE_COUNT).map { it.id }.toSet()
+        val sourceCheck = loadAutomaticSourceCheck()
+        currentCoroutineContext().ensureActive()
+        val eligibleSources = exh.recs.evaluation.SourceAutoRecheckPolicy.withoutSkipped(
+            orderedEnabledSources,
+            sourceCheck.skipped - retryOnly.orEmpty(),
+            Source::id,
+        )
+        // The user's first eligible sources keep priority. Recovery only changes scheduling.
+        val boostedSourceIds = RecommendationSourceOrdering.boostedSourceIds(eligibleSources)
+        val versionSeparations = loadVersionSeparations()
+        currentCoroutineContext().ensureActive()
+        mutableState.update {
+            if (it.resultGeneration == refreshGeneration) {
+                it.copy(versionSeparations = versionSeparations, boostedSources = boostedSourceIds)
+            } else {
+                it
+            }
+        }
 
         val completedSourceResults = linkedMapOf<Long, Pair<Source, List<PersonalRecommendation>>>()
         val retryCombined: Pair<PersonalRecommendationResult?, PersonalRecommendationResult?>?
@@ -1018,7 +1147,7 @@ class BrowsePersonalRecommendationsScreenModel(
                     }
                 }
             }
-            val detailRanked = combinedAccumulator.rank(boostedSourceIds, TOP_PICKS_DETAIL_CAP)
+            val detailRanked = combinedAccumulator.rankForDisplay(boostedSourceIds, TOP_PICKS_DETAIL_CAP)
             val rowRanked = detailRanked.take(TOP_PICKS_ROW_CAP)
             retryCombined = if (retryOnly == null) {
                 null
@@ -1163,11 +1292,10 @@ class BrowsePersonalRecommendationsScreenModel(
                 var usefulCount = 0
                 val refreshFocus = activeFocusCriteria.value
 
-                // KMK --> v0.8.24: with the automatic check on, sources its latest results marked unusable are skipped
-                val checkSkippedIds = loadCheckSkippedSourceIds()
-                // KMK <--
+                // Give one due source a recovery attempt out of the existing request allowance.
+                val recovery = if (retryOnly == null) eligibleSources.firstOrNull { it.id in sourceCheck.recovery } else null
                 val candidateSources = selectRecommendationCandidates(
-                    sources = exh.recs.evaluation.SourceAutoRecheckPolicy.withoutSkipped(orderedEnabledSources, checkSkippedIds, Source::id),
+                    sources = if (recovery == null) eligibleSources else listOf(recovery) + eligibleSources.filter { it.id != recovery.id },
                     retrySourceIds = retryOnly,
                     maxAttempts = MAX_SOURCE_ATTEMPTS,
                     sourceId = Source::id,
@@ -1345,11 +1473,7 @@ class BrowsePersonalRecommendationsScreenModel(
                         synchronized(strategyMap) { strategyMap.remove(outcome.source.id) }
                     }
                     allStatuses[outcome.source.id] = outcome.status
-                    if (outcome.isUseful) {
-                        val result = outcome.result as? PersonalRecommendationResult.Success
-                        val focused = result?.let { RecommendationFocusPolicy.apply(it.result, refreshFocus, focusAliasMap) }
-                        if (focused !is RecommendationFocusPolicy.Outcome.Filtered || focused.matched.isNotEmpty()) usefulCount++
-                    }
+                    if (outcome.isUseful) usefulCount++
                     updateItem(
                         refreshGeneration,
                         outcome.source,
@@ -1359,7 +1483,12 @@ class BrowsePersonalRecommendationsScreenModel(
                         sourcePriority,
                         observation = outcome.observation,
                     )
-                    if (usefulCount >= visibleRowCap) {
+                    if (
+                        usefulCount >= visibleRowCap &&
+                        mutableState.value.dedupedItems(refreshFocus).values.count {
+                            it is PersonalRecommendationResult.Success && !it.isEmpty && !it.isLooser
+                        } >= visibleRowCap
+                    ) {
                         enoughRows.set(true)
                         workers.forEach { it.cancel() }
                         // KMK v0.8.24: sources stopped mid-search never report; without this their Loading rows stayed,
@@ -1528,6 +1657,12 @@ class BrowsePersonalRecommendationsScreenModel(
             )
             if (cached != null) {
                 ForYouRefreshTelemetry.cacheHit(refreshGeneration, cached.size)
+                val rememberedLanes = remembered.associateBy { it.sourceId to it.url }
+                val cachedWithProvenance = cached.map { rec ->
+                    val stored = rememberedLanes[rec.manga.source to rec.manga.url]
+                    val lane = RecommendationDiscoveryLane.fromStorageKey(stored?.queryStrategy)
+                    if (lane == null) rec else rec.copy(lane = lane)
+                }
                 // KMK --> v0.7.38: merge cached page-1 results with remembered candidates from all pages
                 val displayLimit = ForYouResultBudgetPolicy.resolve(resultBudget, isBoosted) // KMK v0.8.2
                 val resolvedMemory = resolveMemoryEntries(remembered)
@@ -1560,28 +1695,45 @@ class BrowsePersonalRecommendationsScreenModel(
                 }
                 // KMK <--
                 // KMK --> v0.7.40 Deliverable A: always merge so cache and memory compete for slots
+                val cacheExposure = buildExposureRerankContext(
+                    source.id,
+                    cachedWithProvenance + resolvedMemory.map { PersonalRecommendation(it.first, 0.0, emptyList()) },
+                    tasteByKey,
+                )
+                val latestSlots = latestDisplaySlots(displayLimit, dataSaving)
+                val explorationSlots = explorationDisplaySlots(displayLimit, dataSaving)
+                val placements = mutableMapOf<Long, ForYouSourcePlacement>()
                 val merged = RecommendationCandidateMemoryRanker.merge(
-                    resolvedMemory, cached, profile, aliasMap,
+                    resolvedMemory, cachedWithProvenance, profile, aliasMap,
                     tasteByKey, visibility, seenKeys, knownIdsForFilter, displayLimit,
                     // KMK --> v0.7.41: apply min-chapter policy in the merge too
                     minChapterCount, chapterCountsForFilter,
                     // KMK <--
-                    allowNeutralLatest = allowsNeutralLatest(displayLimit),
-                )
+                    exposureByKey = cacheExposure.exposureByKey,
+                    interactions = cacheExposure.interactions,
+                    exposureNow = cacheExposure.now,
+                    exposureWindowDays = cacheExposure.windowDays,
+                    allowNeutralLatest = latestSlots > 0,
+                    allowNeutralExploration = explorationSlots > 0,
+                    latestSlots = latestSlots,
+                    explorationSlots = explorationSlots,
+                    onPlacement = { rec, placement -> placements[rec.manga.id] = placement },
+                ).map { it.withPlacement(placements[it.manga.id]) }
                 // KMK <--
-                val status = RecommendationSourceRunStatus(
-                    sourceId = source.id,
-                    status = if (merged.isNotEmpty()) RecommendationSourceStatus.Shown else RecommendationSourceStatus.NoMatches,
-                    visibleCount = merged.size,
-                    evaluatedCount = progressRecords.sumOf { it.rawCount }.coerceAtLeast(0),
-                )
-                return SourceSearchOutcome(
-                    source = source,
-                    result = PersonalRecommendationResult.Success(merged),
-                    successfulStrategy = null,
-                    status = status,
-                    isUseful = merged.isNotEmpty(),
-                )
+                if (merged.isNotEmpty()) {
+                    return SourceSearchOutcome(
+                        source = source,
+                        result = PersonalRecommendationResult.Success(merged),
+                        successfulStrategy = null,
+                        status = RecommendationSourceRunStatus(
+                            sourceId = source.id,
+                            status = RecommendationSourceStatus.Shown,
+                            visibleCount = merged.size,
+                            evaluatedCount = progressRecords.sumOf { it.rawCount }.coerceAtLeast(0),
+                        ),
+                        isUseful = true,
+                    )
+                }
             }
         }
 
@@ -1630,7 +1782,6 @@ class BrowsePersonalRecommendationsScreenModel(
             bypassSourceFailureSuppression = bypassSourceFailureSuppression,
             dataSaving = dataSaving,
             remembered = remembered,
-            progressRecords = progressRecords,
             displayLimit = displayLimit,
             enrichLimit = enrichLimit,
             rawCap = rawCap,
@@ -1667,6 +1818,8 @@ class BrowsePersonalRecommendationsScreenModel(
             source, queryKey, fingerprint, topTags, profile, aliasMap, tasteByKey, visibility,
             seenKeys, hideKnownManga, minChapterCount, enrichLimit, displayLimit, rawCap,
             remembered, hadRawResults, lastError,
+            allowAfterFilteredSearch = !dataSaving,
+            dataSaving = dataSaving,
         )
         if (fallback.outcome != null) return fallback.outcome
         hadRawResults = fallback.hadRawResults
@@ -1687,6 +1840,8 @@ class BrowsePersonalRecommendationsScreenModel(
      * exceeding Android's compiler instruction limit while preserving the existing per-source
      * cancellation and recoverable-error boundaries.
      */
+    private data class LaterPageAllowance(var pages: Int, var candidates: Int)
+
     private data class PersonalizedPlanAttemptResult(
         val outcome: SourceSearchOutcome?,
         val hadRawResults: Boolean,
@@ -1717,7 +1872,6 @@ class BrowsePersonalRecommendationsScreenModel(
         bypassSourceFailureSuppression: Boolean,
         dataSaving: Boolean,
         remembered: List<RecommendationCandidateMemoryEntry>,
-        progressRecords: List<RecommendationDiscoveryProgress>,
         displayLimit: Int,
         enrichLimit: Int,
         rawCap: Int,
@@ -1726,6 +1880,20 @@ class BrowsePersonalRecommendationsScreenModel(
     ): PersonalizedPlanSearchOutcome {
         var lastError: Throwable? = null
         var hadRawResults = false
+        val admitted = linkedMapOf<Pair<Long, String>, PersonalRecommendation>()
+        val contributions = mutableListOf<ForYouNaturalRequestObservation.Contribution>()
+        val additionalPages = if (dataSaving) {
+            0
+        } else {
+            exh.recs.memory.DiscoveryEffortLevel.resolve(sourcePreferences.recommendationDiscoveryEffortLevel().get())
+                .additionalPagesPerRefresh
+        }
+        val discoveryAllowance = LaterPageAllowance(
+            pages = additionalPages,
+            candidates = exh.recs.memory.RecommendationDiscoveryCandidateBudgetPolicy.resolve(
+                sourcePreferences.recommendationDiscoveryCandidateBudget().get(),
+            ),
+        )
 
         // KMK --> v0.8.24: while saving data a source gets at most a couple of query strategies (the best-known
         // one first), instead of retrying with every remaining strategy
@@ -1765,16 +1933,18 @@ class BrowsePersonalRecommendationsScreenModel(
                 resultBudget = resultBudget,
                 latestBudgetState = latestBudgetState,
                 refreshGeneration = refreshGeneration,
-                bypassSourceFailureSuppression = bypassSourceFailureSuppression,
+                bypassSourceFailureSuppression = bypassSourceFailureSuppression && index == 0,
                 dataSaving = dataSaving,
                 remembered = remembered,
-                progressRecords = progressRecords,
                 displayLimit = displayLimit,
                 enrichLimit = enrichLimit,
                 rawCap = rawCap,
                 minUseful = minUseful,
                 plan = plan,
                 isLastPlan = index == effectivePlans.lastIndex,
+                admitted = admitted,
+                contributions = contributions,
+                discoveryAllowance = discoveryAllowance,
             )
             hadRawResults = hadRawResults || attempt.hadRawResults
             lastError = attempt.lastError
@@ -1788,8 +1958,29 @@ class BrowsePersonalRecommendationsScreenModel(
             if (attempt.shouldContinue) continue
         }
 
+        val partial = if (admitted.isEmpty()) {
+            emptyList()
+        } else {
+            val exposure = buildExposureRerankContext(source.id, admitted.values.toList(), tasteByKey)
+            mergeFreshAndRememberedCandidates(
+                remembered, admitted.values.toList(), profile, aliasMap, tasteByKey, visibility, seenKeys,
+                emptySet(), displayLimit, minChapterCount, hideKnownManga, exposure, dataSaving,
+            )
+        }
+        if (partial.isNotEmpty()) {
+            saveQualifiedSlate(source.id, queryKey, fingerprint, partial, null)
+        }
         return PersonalizedPlanSearchOutcome(
-            outcome = null,
+            outcome = partial.takeIf { it.isNotEmpty() }?.let {
+                SourceSearchOutcome(
+                    source,
+                    PersonalRecommendationResult.Success(it),
+                    null,
+                    RecommendationSourceRunStatus(source.id, RecommendationSourceStatus.Shown, visibleCount = it.size),
+                    true,
+                    observation = contributions.toList(),
+                )
+            },
             hadRawResults = hadRawResults,
             lastError = lastError,
         )
@@ -1818,13 +2009,15 @@ class BrowsePersonalRecommendationsScreenModel(
         bypassSourceFailureSuppression: Boolean,
         dataSaving: Boolean,
         remembered: List<RecommendationCandidateMemoryEntry>,
-        progressRecords: List<RecommendationDiscoveryProgress>,
         displayLimit: Int,
         enrichLimit: Int,
         rawCap: Int,
         minUseful: Int,
         plan: RecommendationQueryPlan,
         isLastPlan: Boolean,
+        admitted: MutableMap<Pair<Long, String>, PersonalRecommendation>,
+        contributions: MutableList<ForYouNaturalRequestObservation.Contribution>,
+        discoveryAllowance: LaterPageAllowance,
     ): PersonalizedPlanAttemptResult {
         var lastError: Throwable? = null
         var hadRawResults = false
@@ -1878,6 +2071,7 @@ class BrowsePersonalRecommendationsScreenModel(
                 plan.forceTextOnly,
                 // KMK --> v0.7.0: Phase 7 — push blocked tags as exclusion filters
                 blockedGenres = profile.blockedGroups.toList(),
+                aliasMap = aliasMap,
                 // KMK <--
             )
 
@@ -1909,11 +2103,23 @@ class BrowsePersonalRecommendationsScreenModel(
             // catch(Error) below. A genuinely fatal error or CancellationException still
             // propagates directly out of SourceRuntime.run() itself, before ever reaching this
             // line.
-            val observationQuery = if (naturalObservationEnabled()) {
-                plan.type.name + ":" + searchParams.textQuery + ":" +
-                    serializeRecommendationFilters(searchParams.filters, filterSerializer)
+            val concreteQuery = plan.type.name + ":" + searchParams.textQuery + ":" +
+                serializeRecommendationFilters(searchParams.filters, filterSerializer)
+            val observationQuery = if (naturalObservationEnabled()) concreteQuery else ""
+            val pageCursorDigest = MessageDigest.getInstance("SHA-256").digest(concreteQuery.toByteArray()).joinToString("") {
+                "%02x".format(it)
+            }
+            val discoveryKey = "$queryKey:pages:$pageCursorDigest"
+            var currentProgressRecords = if (discoveryAllowance.pages == 0) {
+                emptyList()
             } else {
-                ""
+                try {
+                    progressStore.progressRecords(source.id, discoveryKey)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
             }
             val pageRequest = naturalObservation.requestStart(
                 refreshGeneration,
@@ -1935,29 +2141,18 @@ class BrowsePersonalRecommendationsScreenModel(
 
             // KMK v0.8.13: extracted -- identical raw-manga-to-scored-recommendations pipeline
             // used by both this plan loop and the catalogue fallback (see processRawCandidates).
+            val discoveryEnabled = discoveryAllowance.pages > 0 && discoveryAllowance.candidates > 0 &&
+                page.hasNextPage &&
+                (currentProgressRecords.isEmpty() || RecommendationDiscoveryPlanner.nextPageToProbe(currentProgressRecords, clock()) != null)
+            val pageOneEnrichLimit = if (discoveryEnabled) enrichLimit - enrichLimit / 2 else enrichLimit
             val processed = processRawCandidates(
                 source, rawSMangas, tasteByKey, visibility, seenKeys, minChapterCount,
-                hideKnownManga, enrichLimit, displayLimit, profile, aliasMap,
+                hideKnownManga, pageOneEnrichLimit, displayLimit, profile, aliasMap,
             )
             val localized = processed.localized
             val knownIds = processed.knownIds
             val scoredCount = processed.scoredCount
             val recommendations = processed.recommendations
-
-            if (recommendations.size < minUseful && !isLastPlan) {
-                lastError = null
-                return PersonalizedPlanAttemptResult(
-                    outcome = null,
-                    hadRawResults = hadRawResults,
-                    lastError = null,
-                    shouldContinue = true,
-                )
-            }
-
-            val reason = recommendations.flatMap { it.matchedGroups }
-                .distinct().take(MAX_REASON_TAGS).joinToString(", ").ifBlank { null }
-            val writtenCache = saveToCache(source.id, queryKey, fingerprint, recommendations.map { it.manga }, recommendations.map { it.score }, reason)
-            naturalObservation.rememberCache(cacheKey(source.id, queryKey), fingerprint, pageRequest, writtenCache, writtenCache.expiresAt)
 
             // KMK --> v0.7.38: upsert page-1 results to memory + try additional page
             // memoryStore.upsertBatch already rethrows CancellationException and swallows
@@ -1977,8 +2172,24 @@ class BrowsePersonalRecommendationsScreenModel(
                 throw e
             } catch (e: Exception) {
             }
-            // KMK --> v0.7.39: record page-1 progress so the planner can advance to page 2
-            var currentProgressRecords = progressRecords
+            for (recommendation in recommendations) {
+                val key = recommendation.manga.source to recommendation.manga.url
+                admitted.merge(key, recommendation) { previous, current ->
+                    if (current.score > previous.score) current else previous
+                }
+            }
+            pageRequest?.let {
+                contributions += ForYouNaturalRequestObservation.Contribution(
+                    it,
+                    recommendations.map { rec -> rec.manga.source to rec.manga.url }.toSet(),
+                )
+            }
+            // Retain short results for the next strategy. When a viable later page is available,
+            // let this strategy use the reserved enrichment allowance before moving on.
+            val underfilled = admitted.size < minUseful && !isLastPlan
+            if (underfilled && (!discoveryEnabled || rawSMangas.isEmpty())) {
+                return PersonalizedPlanAttemptResult(null, hadRawResults, null, shouldContinue = true)
+            }
             try {
                 progressStore.recordProgress(
                     sourceId = source.id,
@@ -2007,7 +2218,7 @@ class BrowsePersonalRecommendationsScreenModel(
                     .plus(
                         RecommendationDiscoveryProgress(
                             sourceId = source.id,
-                            querySignature = queryKey,
+                            querySignature = discoveryKey,
                             queryTagsJson = topTags.joinToString(","),
                             queryStrategy = plan.type.name,
                             page = 1,
@@ -2032,37 +2243,12 @@ class BrowsePersonalRecommendationsScreenModel(
             }
             // KMK <--
 
-            // KMK v0.8.13: do not probe additional pages for a query that already proved it
-            // returns nothing raw on page 1 -- see RecommendationAdditionalPagePolicy's KDoc for
-            // the confirmed source TEXT_ONLY_TOP_TAGS page-crawl evidence this prevents.
-            // KMK --> EC-04 2026-09-01: configurable discovery-effort policy. Probes up to
-            // discoveryEffortLevel.additionalPagesPerRefresh pages THIS refresh --
-            // DiscoveryEffortLevel.STANDARD's value of 1 reproduces the exact pre-existing
-            // single-probe behavior byte-for-byte (same single discoverAdditionalPage call,
-            // same single upsertBatch call), so existing users see no behavior change unless
-            // they explicitly change the setting. Each iteration after the first re-derives
-            // progressRecords from progressStore so the loop reacts to the REAL outcome the
-            // previous iteration's discoverAdditionalPage just wrote (success/empty/error/
-            // backoff/cap) via that function's own nextPageToProbe() call -- no separate
-            // early-stop check is needed here: a page with nothing left to probe simply returns
-            // (emptyList(), 0), which this loop treats as "stop early." discoverAdditionalPage
-            // itself is completely unchanged.
-            val discoveryEffortLevel = if (dataSaving) {
-                exh.recs.memory.DiscoveryEffortLevel.OFF
-            } else {
-                exh.recs.memory.DiscoveryEffortLevel.resolve(
-                    sourcePreferences.recommendationDiscoveryEffortLevel().get(),
-                )
-            }
-            var remainingCandidateBudget = exh.recs.memory.RecommendationDiscoveryCandidateBudgetPolicy.resolve(
-                sourcePreferences.recommendationDiscoveryCandidateBudget().get(),
-            )
+            // A refresh shares one page and candidate allowance across this source's strategies.
+            // Recheck the request's frontier after each page to respect backoff and the last page.
             val additionalPageResults = mutableListOf<PersonalRecommendation>()
             val additionalContributions = mutableListOf<ForYouNaturalRequestObservation.Contribution>()
-            var lastAdditionalPage = 0
             if (
-                discoveryEffortLevel.additionalPagesPerRefresh > 0 &&
-                remainingCandidateBudget > 0 &&
+                discoveryEnabled &&
                 RecommendationAdditionalPagePolicy.shouldDiscoverAdditionalPage(
                     planType = plan.type,
                     pageOneRawCount = rawSMangas.size,
@@ -2072,7 +2258,7 @@ class BrowsePersonalRecommendationsScreenModel(
             ) {
                 val plannedPages = RecommendationDiscoveryPlanner.planAdditionalPages(
                     progressRecords = currentProgressRecords,
-                    maxAdditionalPages = discoveryEffortLevel.additionalPagesPerRefresh,
+                    maxAdditionalPages = discoveryAllowance.pages,
                     nowMs = clock(),
                 )
                 for ((iteration, plannedPage) in plannedPages.withIndex()) {
@@ -2088,7 +2274,7 @@ class BrowsePersonalRecommendationsScreenModel(
                     val additionalPage = discoverAdditionalPageObserved(
                         source = source,
                         progressRecords = currentProgressRecords,
-                        queryKey = queryKey,
+                        queryKey = discoveryKey,
                         topTags = topTags,
                         fingerprint = fingerprint,
                         queryStrategy = plan.type.name,
@@ -2102,15 +2288,16 @@ class BrowsePersonalRecommendationsScreenModel(
                         // KMK --> v0.7.41 follow-up
                         hideKnownManga = hideKnownManga,
                         // KMK <--
-                        candidateBudget = remainingCandidateBudget,
+                        candidateBudget = discoveryAllowance.candidates,
                         refreshGeneration = refreshGeneration,
                         observationQuery = observationQuery,
+                        enrichLimit = enrichLimit,
                     )
                     val (pageResults, probedPage, consumedCandidateCount) = additionalPage
                     additionalPage.observation?.let(additionalContributions::add)
                     if (probedPage == 0) break
-                    lastAdditionalPage = probedPage
-                    remainingCandidateBudget -= consumedCandidateCount
+                    discoveryAllowance.pages--
+                    discoveryAllowance.candidates -= consumedCandidateCount
                     if (pageResults.isNotEmpty()) {
                         additionalPageResults += pageResults
                         // memoryStore.upsertBatch already rethrows CancellationException and
@@ -2135,10 +2322,11 @@ class BrowsePersonalRecommendationsScreenModel(
                     // probing planned pages after the bound is exhausted; a zero budget would
                     // otherwise still create a page probe with no candidates to process. The
                     // check follows the memory upsert so the final allowed page is retained.
-                    if (remainingCandidateBudget <= 0) break
+                    if (discoveryAllowance.candidates <= 0 || !additionalPage.mayAdvance) break
                     if (iteration + 1 < plannedPages.size) {
                         currentProgressRecords = try {
-                            progressStore.progressRecords(source.id, queryKey)
+                            val pageOne = currentProgressRecords.filter { it.page == 1 }
+                            pageOne + progressStore.progressRecords(source.id, discoveryKey).filter { it.page > 1 }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -2147,7 +2335,11 @@ class BrowsePersonalRecommendationsScreenModel(
                     }
                 }
             }
-            val additionalResults = additionalPageResults.toList() to lastAdditionalPage
+            for (rec in additionalPageResults) admitted.putIfAbsent(rec.manga.source to rec.manga.url, rec)
+            contributions.addAll(additionalContributions)
+            if (underfilled && admitted.size < minUseful) {
+                return PersonalizedPlanAttemptResult(null, hadRawResults, null, shouldContinue = true)
+            }
             // KMK <--
             try {
                 memoryStore.pruneIfNeeded(source.id)
@@ -2158,10 +2350,8 @@ class BrowsePersonalRecommendationsScreenModel(
 
             // KMK v0.8.13: extracted -- identical remembered+fresh merge pipeline used by both
             // this plan loop and the catalogue fallback (see mergeFreshAndRememberedCandidates).
-            // additionalResults.first is already known-filtered inside discoverAdditionalPage
-            // (same hide-known context as page one), so knownIds (page-1) is sufficient for the
-            // merge; no redundant DB round-trip is needed.
-            val allNew = recommendations + additionalResults.first
+            // Every admitted page competes in the same merge and final visibility check.
+            val allNew = admitted.values.toList()
             // Bounded additive
             // Latest augmentation -- see tryAdditiveLatestAugmentation's KDoc for why this is the
             // structural fix for "Latest does not run when personalized results already exist".
@@ -2192,6 +2382,7 @@ class BrowsePersonalRecommendationsScreenModel(
             val mergedRecommendations = mergeFreshAndRememberedCandidates(
                 remembered, candidatePool, profile, aliasMap, tasteByKey, visibility, seenKeys,
                 knownIds, displayLimit, minChapterCount, hideKnownManga, exposureContext,
+                dataSaving = dataSaving,
             )
 
             // KMK v0.8.24: nothing to show yet. Previously the last search step returned its empty result here, so the
@@ -2206,6 +2397,10 @@ class BrowsePersonalRecommendationsScreenModel(
                 )
             }
 
+            val singleQueryResult = contributions.size == 1 && mergedRecommendations.all { shown ->
+                recommendations.any { it.manga.id == shown.manga.id }
+            }
+            saveQualifiedSlate(source.id, queryKey, fingerprint, mergedRecommendations, pageRequest.takeIf { singleQueryResult })
             val status = RecommendationSourceRunStatus(
                 sourceId = source.id,
                 status = if (mergedRecommendations.isNotEmpty()) {
@@ -2228,17 +2423,13 @@ class BrowsePersonalRecommendationsScreenModel(
                     // actually produced a visible result. Previously this was set unconditionally
                     // once the last plan in the chain was reached, so a source could get "locked"
                     // onto a strategy that produced zero results just because it was tried last.
-                    successfulStrategy = plan.type.takeIf { mergedRecommendations.isNotEmpty() },
+                    successfulStrategy = plan.type.takeIf {
+                        recommendations.any { current -> mergedRecommendations.any { it.manga.id == current.manga.id } }
+                    },
                     // KMK <--
                     status = status,
                     isUseful = mergedRecommendations.isNotEmpty(),
-                    observation = buildNaturalContributions(
-                        pageRequest,
-                        recommendations,
-                        additionalContributions,
-                        resolvedRememberedKeys = remembered.map { it.sourceId to it.url }.toSet(),
-                        latestKeys = latestAdditive.map { it.manga.source to it.manga.url }.toSet(),
-                    ),
+                    observation = contributions.toList(),
                 ),
                 hadRawResults = hadRawResults,
                 lastError = lastError,
@@ -2364,9 +2555,12 @@ class BrowsePersonalRecommendationsScreenModel(
             )
             if (processed.recommendations.isEmpty()) return CatalogueFallbackOutcome(null, rawFound)
 
+            val fallbackResults = processed.recommendations.map { it.copy(lane = RecommendationDiscoveryLane.LATEST_CATALOGUE) }
+            val exposure = buildExposureRerankContext(source.id, fallbackResults, tasteByKey)
             val mergedRecommendations = mergeFreshAndRememberedCandidates(
-                remembered, processed.recommendations, profile, aliasMap, tasteByKey,
-                visibility, seenKeys, processed.knownIds, displayLimit, minChapterCount, hideKnownManga,
+                remembered, fallbackResults, profile, aliasMap, tasteByKey,
+                visibility, seenKeys, processed.knownIds, displayLimit, minChapterCount, hideKnownManga, exposure,
+                dataSaving = false,
             )
             if (mergedRecommendations.isEmpty()) return CatalogueFallbackOutcome(null, rawFound)
 
@@ -2381,7 +2575,7 @@ class BrowsePersonalRecommendationsScreenModel(
                     queryStrategy = RecommendationDiscoveryLane.LATEST_CATALOGUE.storageKey,
                     page = RecommendationCatalogueLanePolicy.LATEST_PAGE,
                     profileFingerprint = fingerprint,
-                    recommendations = mergedRecommendations,
+                    recommendations = fallbackResults,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -2629,8 +2823,8 @@ class BrowsePersonalRecommendationsScreenModel(
         val smangaByUrl = rawSMangas.associateBy { it.url }
         val raw = rawSMangas.map { it.toDomainManga(source.id) }
         val rawLocalized = networkToLocalManga(raw)
-        // KMK v0.9.0: the same manga from a newly added source joins its group first, so it counts as known below
-        autoGroupCandidates(source, rawLocalized)
+        // Saved same-work confirmations can admit a version to its group before Hide Known is applied.
+        autoGroupCandidates(rawLocalized)
         val chapterCounts = if (minChapterCount > 0 && rawLocalized.isNotEmpty()) {
             try {
                 knownChapterCounts(rawLocalized.map { it.id })
@@ -2674,7 +2868,9 @@ class BrowsePersonalRecommendationsScreenModel(
             displayLimit,
             allowNeutralCandidates = allowNeutralCandidates,
         )
-        val recommendations = scored.map { sc -> PersonalRecommendation(sc.manga, sc.score, sc.matchedGroups) }
+        val recommendations = scored.map { sc ->
+            PersonalRecommendation(sc.manga, sc.score, sc.matchedGroups, scoreSnapshot = ForYouWhyThis.snapshot(sc, aliasMap, profile))
+        }
         return ProcessedRawCandidates(saved, knownIds, scored.size, recommendations)
     }
 
@@ -2700,6 +2896,7 @@ class BrowsePersonalRecommendationsScreenModel(
         // Optional exposure-aware
         // reordering, forwarded to RecommendationCandidateMemoryRanker.merge. Defaults to a no-op.
         exposureContext: ExposureRerankContext = ExposureRerankContext.NONE,
+        dataSaving: Boolean = false,
     ): List<PersonalRecommendation> {
         val resolvedMemory = resolveMemoryEntries(remembered)
         // KMK --> v0.8.24 B4: [knownIds] only covers this refresh's fresh page-one candidates, but the merge also
@@ -2733,6 +2930,9 @@ class BrowsePersonalRecommendationsScreenModel(
             emptyMap()
         }
         // Always merge so extra-page/fallback candidates compete for display even when memory is empty.
+        val latestSlots = latestDisplaySlots(displayLimit, dataSaving)
+        val explorationSlots = explorationDisplaySlots(displayLimit, dataSaving)
+        val placements = mutableMapOf<Long, ForYouSourcePlacement>()
         return RecommendationCandidateMemoryRanker.merge(
             resolvedMemory, newResults, profile, aliasMap,
             tasteByKey, visibility, seenKeys, mergeKnownIds, displayLimit,
@@ -2741,10 +2941,16 @@ class BrowsePersonalRecommendationsScreenModel(
             exposureContext.interactions,
             exposureContext.now,
             exposureContext.windowDays,
-            allowNeutralLatest = allowsNeutralLatest(displayLimit),
-            allowNeutralExploration = sourcePreferences.recommendationExplorationEnabled().get(),
-        )
+            allowNeutralLatest = latestSlots > 0,
+            allowNeutralExploration = explorationSlots > 0,
+            latestSlots = latestSlots,
+            explorationSlots = explorationSlots,
+            onPlacement = { rec, placement -> placements[rec.manga.id] = placement },
+        ).map { it.withPlacement(placements[it.manga.id]) }
     }
+
+    private fun PersonalRecommendation.withPlacement(placement: ForYouSourcePlacement?): PersonalRecommendation =
+        if (placement == null) this else copy(scoreSnapshot = placement.score, sourcePlacement = placement)
 
     // KMK v0.8.25 -->
     private suspend fun buildExplorationPlan(
@@ -2860,12 +3066,19 @@ class BrowsePersonalRecommendationsScreenModel(
     }
     // KMK <--
 
-    private fun allowsNeutralLatest(displayLimit: Int): Boolean =
+    private fun latestDisplaySlots(displayLimit: Int, dataSaving: Boolean): Int =
         RecommendationLatestBudgetPolicy.resolveAdditiveSlotsPerSource(
-            enabled = sourcePreferences.recommendationLatestExplorationEnabled().get(),
+            enabled = !dataSaving && sourcePreferences.recommendationLatestExplorationEnabled().get(),
             displayLimit = displayLimit,
             configuredPercent = sourcePreferences.recommendationLatestExplorationPercent().get(),
-        ) > 0
+        )
+
+    private fun explorationDisplaySlots(displayLimit: Int, dataSaving: Boolean): Int =
+        if (dataSaving || !sourcePreferences.recommendationExplorationEnabled().get()) {
+            0
+        } else {
+            RecommendationExplorationPlanner.slots(displayLimit)
+        }
 
     /** Bundles the optional exposure-reranking inputs for [mergeFreshAndRememberedCandidates]. */
     private data class ExposureRerankContext(
@@ -3043,8 +3256,10 @@ class BrowsePersonalRecommendationsScreenModel(
         remembered: List<RecommendationCandidateMemoryEntry>,
         hadRawResults: Boolean,
         lastError: Throwable?,
+        allowAfterFilteredSearch: Boolean = false,
+        dataSaving: Boolean = false,
     ): CatalogueFallbackOutcome {
-        if (!RecommendationCatalogueFallbackPolicy.shouldAttempt(hadRawResults, lastError != null) ||
+        if (!RecommendationCatalogueFallbackPolicy.shouldAttempt(hadRawResults, lastError != null, allowAfterFilteredSearch) ||
             !currentCoroutineContext().isActive
         ) {
             return CatalogueFallbackOutcome(null, hadRawResults)
@@ -3064,9 +3279,12 @@ class BrowsePersonalRecommendationsScreenModel(
             )
             if (processed.recommendations.isEmpty()) return CatalogueFallbackOutcome(null, rawFound)
 
+            val fallbackResults = processed.recommendations.map { it.copy(lane = RecommendationDiscoveryLane.POPULAR_CATALOGUE) }
+            val exposure = buildExposureRerankContext(source.id, fallbackResults, tasteByKey)
             val mergedRecommendations = mergeFreshAndRememberedCandidates(
-                remembered, processed.recommendations, profile, aliasMap, tasteByKey,
-                visibility, seenKeys, processed.knownIds, displayLimit, minChapterCount, hideKnownManga,
+                remembered, fallbackResults, profile, aliasMap, tasteByKey,
+                visibility, seenKeys, processed.knownIds, displayLimit, minChapterCount, hideKnownManga, exposure,
+                dataSaving = dataSaving,
             )
             if (mergedRecommendations.isEmpty()) return CatalogueFallbackOutcome(null, rawFound)
 
@@ -3088,7 +3306,7 @@ class BrowsePersonalRecommendationsScreenModel(
                     queryStrategy = RecommendationCatalogueFallbackPolicy.QUERY_STRATEGY,
                     page = 1,
                     profileFingerprint = fingerprint,
-                    recommendations = mergedRecommendations,
+                    recommendations = fallbackResults,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -3340,7 +3558,7 @@ class BrowsePersonalRecommendationsScreenModel(
     ): String {
         val digest = MessageDigest.getInstance("SHA-256")
         fun update(s: String) = digest.update(s.toByteArray())
-        update("personal_v3")
+        update("personal_v4")
         RecommendationSourceFilter.normalizeLanguages(languages).sorted().forEach { update("lang:$it") }
         topTags.sorted().forEach { update(it) }
         profile.explicitTagPreferences.entries.sortedBy { it.key }.forEach { update("${it.key}=${it.value}") }
@@ -3418,10 +3636,10 @@ class BrowsePersonalRecommendationsScreenModel(
             } catch (e: Exception) {
                 null
             } ?: continue
-            val genres = manga.genre ?: continue
-            for (genre in genres) {
-                val normalized = genre.normalizeTag()
-                val group = aliasMap[normalized] ?: normalized
+            val groups = manga.genre.orEmpty().mapNotNull { genre ->
+                tachiyomi.domain.taste.interactor.resolveRecommendationTagGroup(genre, aliasMap)
+            }.toSet()
+            for (group in groups) {
                 penalty[group] = (penalty[group] ?: 0.0) + NOT_INTERESTED_WEIGHT
             }
         }
@@ -3483,24 +3701,30 @@ class BrowsePersonalRecommendationsScreenModel(
         val page: Int,
         val consumedCandidates: Int,
         val observation: ForYouNaturalRequestObservation.Contribution? = null,
+        val mayAdvance: Boolean = true,
     )
 
-    private fun buildNaturalContributions(
-        pageRequest: ForYouNaturalRequestObservation.Request?,
-        pageOne: List<PersonalRecommendation>,
-        additional: List<ForYouNaturalRequestObservation.Contribution>,
-        resolvedRememberedKeys: Set<Pair<Long, String>>,
-        latestKeys: Set<Pair<Long, String>>,
-    ): List<ForYouNaturalRequestObservation.Contribution> {
-        if (pageRequest == null) return emptyList()
-        val pageOneKeys = pageOne.map { it.manga.source to it.manga.url }.toSet()
-        val occupied = (pageOneKeys + resolvedRememberedKeys + latestKeys).toMutableSet()
-        return listOf(ForYouNaturalRequestObservation.Contribution(pageRequest, pageOneKeys)) +
-            additional.map { contribution ->
-                val unique = contribution.candidateKeys - occupied
-                occupied.addAll(contribution.candidateKeys)
-                contribution.copy(candidateKeys = unique)
+    private suspend fun saveQualifiedSlate(
+        sourceId: Long,
+        queryKey: String,
+        fingerprint: String,
+        cards: List<PersonalRecommendation>,
+        request: ForYouNaturalRequestObservation.Request?,
+    ) {
+        val reasons = cards.flatMap { it.matchedGroups }.distinct().take(MAX_REASON_TAGS).joinToString(", ").ifBlank { null }
+        val cacheKey = cacheKey(sourceId, queryKey)
+        try {
+            val written = saveToCache(sourceId, queryKey, fingerprint, cards.map { it.manga }, cards.map { it.score }, reasons)
+            if (request == null) {
+                naturalObservation.forgetCache(cacheKey)
+            } else {
+                naturalObservation.rememberCache(cacheKey, fingerprint, request, written, written.expiresAt)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            logcat(LogPriority.WARN) { "Could not cache the For You source row" }
+        }
     }
 
     private suspend fun runObservedPersonalizedSearch(
@@ -3592,6 +3816,7 @@ class BrowsePersonalRecommendationsScreenModel(
         candidateBudget: Int,
         refreshGeneration: Long,
         observationQuery: String,
+        enrichLimit: Int = 0,
         // KMK <--
     ): AdditionalPageResult {
         // KMK --> v0.7.40: planner now classifies retryable vs permanent failures
@@ -3656,8 +3881,12 @@ class BrowsePersonalRecommendationsScreenModel(
 
                 rawCount = rawSMangas.size
                 if (rawSMangas.isEmpty()) {
-                    progressStatus = RecommendationDiscoveryProgress.STATUS_EMPTY
-                    return@innerRun AdditionalPageResult(emptyList(), nextPage, 0)
+                    progressStatus = if (pageResult.hasNextPage) {
+                        RecommendationDiscoveryProgress.STATUS_EMPTY
+                    } else {
+                        RecommendationDiscoveryProgress.STATUS_LAST_PAGE
+                    }
+                    return@innerRun AdditionalPageResult(emptyList(), nextPage, 0, mayAdvance = pageResult.hasNextPage)
                 }
 
                 val raw = rawSMangas.map { it.toDomainManga(source.id) }
@@ -3704,22 +3933,26 @@ class BrowsePersonalRecommendationsScreenModel(
                 localizedCount = localized.size
                 filteredCount = rawCount - localizedCount
 
+                val enriched = enricher.enrich(source, localized, rawSMangas.associateBy { it.url }, enrichLimit)
                 val scored = PersonalRecommendationScorer.rankCandidates(
-                    localized,
+                    enriched,
                     profile,
                     aliasMap,
                     rawSMangas.size,
                 )
                 scoredCount = scored.size
 
-                val results = scored.map { PersonalRecommendation(it.manga, it.score, it.matchedGroups) }
+                val results = scored.map {
+                    PersonalRecommendation(it.manga, it.score, it.matchedGroups, scoreSnapshot = ForYouWhyThis.snapshot(it, aliasMap, profile))
+                }
                 visibleCount = results.size
                 progressStatus = when {
+                    !pageResult.hasNextPage -> RecommendationDiscoveryProgress.STATUS_LAST_PAGE
                     results.isNotEmpty() -> RecommendationDiscoveryProgress.STATUS_SUCCESS
                     rawCount > 0 -> RecommendationDiscoveryProgress.STATUS_FILTERED
                     else -> RecommendationDiscoveryProgress.STATUS_EMPTY
                 }
-                AdditionalPageResult(results, nextPage, rawSMangas.size)
+                AdditionalPageResult(results, nextPage, rawSMangas.size, mayAdvance = pageResult.hasNextPage)
             }
         } catch (e: CancellationException) {
             // Cancellation is never recorded as a failed retry — rethrow before any progress write.
@@ -4074,7 +4307,7 @@ class BrowsePersonalRecommendationsScreenModel(
                     completedSourceResults.entries.withIndex()
                         .sortedWith(compareBy({ sourcePriority[it.value.key] ?: Int.MAX_VALUE }, { it.index }))
                         .forEach { (_, entry) -> combinedAccumulator.add(entry.value.second, entry.key) }
-                    val detailRanked = combinedAccumulator.rank(currentBoostedSourceIds, TOP_PICKS_DETAIL_CAP)
+                    val detailRanked = combinedAccumulator.rankForDisplay(currentBoostedSourceIds, TOP_PICKS_DETAIL_CAP)
                     val rowRanked = detailRanked.take(TOP_PICKS_ROW_CAP)
                     Pair(
                         if (rowRanked.isEmpty()) null else PersonalRecommendationResult.Success(rowRanked),
@@ -4144,7 +4377,7 @@ class BrowsePersonalRecommendationsScreenModel(
                 .withIndex()
                 .sortedWith(compareBy({ sourcePriority[it.value.key] ?: Int.MAX_VALUE }, { it.index }))
                 .forEach { (_, entry) -> combinedAccumulator.add(entry.value.second, entry.key) }
-            val detailRanked = combinedAccumulator.rank(currentBoostedSourceIds, TOP_PICKS_DETAIL_CAP)
+            val detailRanked = combinedAccumulator.rankForDisplay(currentBoostedSourceIds, TOP_PICKS_DETAIL_CAP)
             val rowRanked = detailRanked.take(TOP_PICKS_ROW_CAP)
             Pair(
                 if (rowRanked.isEmpty()) null else PersonalRecommendationResult.Success(rowRanked),
@@ -4287,6 +4520,8 @@ class BrowsePersonalRecommendationsScreenModel(
         val focusKnownGroups: Set<String> = emptySet(),
         // KMK v0.8.24: the user's strongest liked tags, listed first in Focus
         val focusPreferredGroups: Set<String> = emptySet(),
+        val versionSeparations: ForYouVersionSeparations = ForYouVersionSeparations(),
+        val boostedSources: Set<Long> = emptySet(),
     ) {
         internal fun settled(): State = copy(
             isLoading = false,
@@ -4311,22 +4546,54 @@ class BrowsePersonalRecommendationsScreenModel(
         val progress: Int = items.count { it.value !is PersonalRecommendationResult.Loading }
         val total: Int = items.size
 
-        fun dedupedItems(): PersistentMap<Source, PersonalRecommendationResult> {
-            val winner = mutableMapOf<String, PersonalRecommendation>()
-            items.values.forEach { result ->
-                if (result is PersonalRecommendationResult.Success) {
-                    result.result.forEach { rec ->
-                        val key = normalizedTitleKey(rec.manga.title)
-                        val current = winner[key]
-                        if (current == null || isBetterRec(rec, current)) winner[key] = rec
-                    }
+        internal fun focusedTopPicks(
+            focus: RecommendationFocusPolicy.FocusCriteria,
+            detail: Boolean = false,
+        ): PersonalRecommendationResult.Success? {
+            val accumulator = CombinedPicksAccumulator(versionSeparations::canMerge)
+            sourceOrder.forEach { source ->
+                val filtered = RecommendationFocusPresentationPolicy.apply(items[source], focus, focusAliasMap).filtered
+                if (filtered is PersonalRecommendationResult.Success) accumulator.add(filtered.result, source.id)
+            }
+            val cap = if (detail) TOP_PICKS_DETAIL_CAP else TOP_PICKS_ROW_CAP
+            return PersonalRecommendationResult.Success(accumulator.rankForDisplay(boostedSources, cap))
+        }
+
+        internal fun dedupedItems(
+            focus: RecommendationFocusPolicy.FocusCriteria = RecommendationFocusPolicy.FocusCriteria.EMPTY,
+        ): PersistentMap<Source, PersonalRecommendationResult> {
+            val eligibleRows = items.mapValues { (_, result) ->
+                RecommendationFocusPresentationPolicy.apply(result, focus, focusAliasMap).filtered ?: result
+            }
+            val candidates = eligibleRows.values.filterIsInstance<PersonalRecommendationResult.Success>()
+                .flatMap { it.result }
+            val selectedBySource = mutableMapOf<Pair<Long, String>, PersonalRecommendation>()
+            val selectedWorks = mutableMapOf<String, MutableList<Manga>>()
+            candidates.sortedWith { a, b ->
+                when {
+                    a.looser != b.looser -> a.looser.compareTo(b.looser)
+                    isBetterRec(a, b) -> -1
+                    isBetterRec(b, a) -> 1
+                    else -> 0
+                }
+            }.forEach { rec ->
+                val sourceKey = rec.manga.source to rec.manga.url
+                val workKeys = CombinedPicksAccumulator.conservativeWorkKeys(rec.manga)
+                val duplicates = workKeys.any { key ->
+                    selectedWorks[key].orEmpty().any { versionSeparations.canMerge(rec.manga, it) }
+                }
+                if (!duplicates && sourceKey !in selectedBySource) {
+                    selectedBySource[sourceKey] = rec
+                    workKeys.forEach { selectedWorks.getOrPut(it, ::mutableListOf).add(rec.manga) }
                 }
             }
-            return items.mapValues { (_, result) ->
+            val emitted = mutableSetOf<Pair<Long, String>>()
+            return eligibleRows.mapValues { (_, result) ->
                 if (result is PersonalRecommendationResult.Success) {
                     PersonalRecommendationResult.Success(
                         result.result.filter { rec ->
-                            winner[normalizedTitleKey(rec.manga.title)] === rec
+                            val key = rec.manga.source to rec.manga.url
+                            selectedBySource[key] === rec && emitted.add(key)
                         },
                     )
                 } else {
@@ -4342,7 +4609,6 @@ class BrowsePersonalRecommendationsScreenModel(
 
         /** KMK v0.8.25: how long the same loved title stays the one the exploration search asks about. */
         private const val EXPLORATION_ROTATION_MS = 10L * 60 * 1000
-        private const val BOOSTED_SOURCE_COUNT = 3
         private const val SOURCE_BATCH_SIZE = 5
         // KMK v0.8.2: replaced by ForYouResultBudgetPolicy.resolve(configuredValue, isBoosted) —
         // the visible-card budget per row is now user-configurable (SourcePreferences

@@ -274,7 +274,9 @@ class BrowsePersonalRecommendationsFocusAliasTest {
 
     @Test
     fun `every RecommendationFocusPresentationPolicy apply call site in the Tab passes state focusAliasMap`() {
-        val text = source("app/src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt")
+        // KMK v0.9.0: Focus for source rows and Top Picks is applied by the screen model's State, so check both owners.
+        val text = source("app/src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt") +
+            source("app/src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt")
         val callSites = Regex("RecommendationFocusPresentationPolicy\\.apply\\(([^)]*)\\)").findAll(text).toList()
         assertTrue(callSites.isNotEmpty(), "expected at least one RecommendationFocusPresentationPolicy.apply(...) call site")
         callSites.forEach { match ->

@@ -2,10 +2,15 @@ package exh.recs.memory
 
 // KMK --> v0.7.38: For You candidate discovery memory
 import exh.recs.CandidateVisibility
+import exh.recs.ForYouSourcePlacement
+import exh.recs.ForYouWhyThis
 import exh.recs.MangaTasteKey
 import exh.recs.PersonalRecommendation
 import exh.recs.PersonalRecommendationScorer
 import exh.recs.RecommendationCandidateVisibilityPolicy
+import exh.recs.RecommendationDiscoveryLane
+import exh.recs.RecommendationExplorationPlanner
+import exh.recs.RecommendationLatestBudgetPolicy
 import exh.recs.SeenMangaKey
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.model.MangaTaste
@@ -67,22 +72,32 @@ object RecommendationCandidateMemoryRanker {
         allowNeutralLatest: Boolean = false,
         // KMK v0.8.25: the exploration lanes may carry no taste evidence yet, by design
         allowNeutralExploration: Boolean = false,
+        latestSlots: Int = RecommendationLatestBudgetPolicy.MAX_ADDITIVE_SLOTS_PER_SOURCE,
+        explorationSlots: Int = RecommendationExplorationPlanner.slots(limit),
+        // The results cache has no lane column. A matching memory entry can recover known provenance.
+        restoreCachedLanes: Boolean = false,
+        onPlacement: ((PersonalRecommendation, ForYouSourcePlacement) -> Unit)? = null,
     ): List<PersonalRecommendation> {
         // Build deduped candidate set: local id → (manga, source, lane)
-        val candidateById = mutableMapOf<Long, Triple<Manga, Long, exh.recs.RecommendationDiscoveryLane>>()
+        val candidateById = mutableMapOf<Long, Triple<Manga, Long, RecommendationDiscoveryLane>>()
 
         for ((manga, entry) in remembered) {
             if (manga.id == 0L) continue
             // A remembered row's lane is recovered from the free-form queryStrategy column it was
             // written with; an unknown/legacy/missing value is PERSONALIZED, never Latest.
-            val lane = exh.recs.RecommendationDiscoveryLane.fromStorageKey(entry.queryStrategy)
-                ?: exh.recs.RecommendationDiscoveryLane.PERSONALIZED
+            val lane = RecommendationDiscoveryLane.fromStorageKey(entry.queryStrategy)
+                ?: RecommendationDiscoveryLane.PERSONALIZED
             candidateById[manga.id] = Triple(manga, entry.sourceId, lane)
         }
         for (rec in newResults) {
-            if (rec.manga.id == 0L) continue
-            // A fresh result supersedes a remembered row for the same manga, including its lane.
-            candidateById[rec.manga.id] = Triple(rec.manga, rec.manga.source, rec.lane)
+            if (rec.manga.id == 0L || rec.looser) continue
+            val rememberedLane = candidateById[rec.manga.id]?.third
+            val lane = if (restoreCachedLanes && rec.lane == RecommendationDiscoveryLane.PERSONALIZED) {
+                rememberedLane ?: rec.lane
+            } else {
+                rec.lane
+            }
+            candidateById[rec.manga.id] = Triple(rec.manga, rec.manga.source, lane)
         }
 
         // Score and filter all unique candidates. Visibility is decided by the single shared policy
@@ -90,6 +105,7 @@ object RecommendationCandidateMemoryRanker {
         // Retains each accepted candidate's originating source id so exposure identity stays
         // (sourceId, url) rather than collapsing to url.
         val sourceIdByMangaId = HashMap<Long, Long>(candidateById.size)
+        val scoreByMangaId = if (onPlacement != null) mutableMapOf<Long, PersonalRecommendationScorer.ScoredCandidate>() else null
         val scored = candidateById.values.mapNotNull { (manga, candidateSourceId, lane) ->
             val visible = RecommendationCandidateVisibilityPolicy.evaluate(
                 manga = manga,
@@ -103,23 +119,17 @@ object RecommendationCandidateMemoryRanker {
             if (!visible) return@mapNotNull null
 
             val result = PersonalRecommendationScorer.score(manga, profile, aliasMap)
-            // KMK v0.8.13: require positive taste evidence, the same gate
-            // PersonalRecommendationScorer.rankCandidates() applies by default -- confirmed on a live
-            // device: memory rows existed with a positive score and empty/null matchedGroups, purely
-            // from source affinity. Without this, a stale memory row created under the old looser
-            // rule (or a manga whose only positive signal is source affinity) could keep competing
-            // for display forever, since memory rows are never deleted, only re-filtered here on
-            // every merge.
-            // Preserve bounded Latest exploration through rescoring, including zero-score metadata gaps.
-            val neutralLatest = (
-                (allowNeutralLatest && lane == exh.recs.RecommendationDiscoveryLane.LATEST_CATALOGUE) ||
+            // Match fresh ranking's source-row gate. Source affinity alone is insufficient except
+            // for enabled exploration lanes, which can carry a neutral result.
+            val allowNeutral = (
+                (allowNeutralLatest && lane == RecommendationDiscoveryLane.LATEST_CATALOGUE) ||
                     (allowNeutralExploration && lane.isExploration)
                 ) &&
                 result.score >= 0.0 && !result.hasNegativeTasteEvidence
-            val positiveMatch = result.score > 0.0 && result.matchedGroups.isNotEmpty()
-            if (result.blocked || (!positiveMatch && !neutralLatest)) return@mapNotNull null
+            if (result.blocked || (result.matchedGroups.isEmpty() && !allowNeutral)) return@mapNotNull null
 
             sourceIdByMangaId[manga.id] = candidateSourceId
+            scoreByMangaId?.put(manga.id, result)
             PersonalRecommendation(
                 manga = manga,
                 score = result.score,
@@ -150,10 +160,24 @@ object RecommendationCandidateMemoryRanker {
                 },
             )
         }
-        // The cap itself now enforces the
-        // personalized-majority invariant on the realised per-lane counts, instead of relying on the
-        // input quota arithmetic (which does not hold when the personalized lane is sparse).
-        return exh.recs.RecommendationLatestBudgetPolicy.enforcePersonalizedMajority(reranked, limit)
+        val placed = RecommendationLatestBudgetPolicy.enforcePersonalizedMajority(reranked, limit, latestSlots, explorationSlots)
+        if (onPlacement != null && scoreByMangaId != null) {
+            val scorePositions = ordered.withIndex().associate { (index, rec) -> rec.manga.id to index + 1 }
+            val exposurePositions = reranked.withIndex().associate { (index, rec) -> rec.manga.id to index + 1 }
+            placed.forEachIndexed { index, rec ->
+                val id = rec.manga.id
+                onPlacement(
+                    rec,
+                    ForYouSourcePlacement(
+                        score = ForYouWhyThis.snapshot(scoreByMangaId.getValue(id), aliasMap, profile),
+                        scorePosition = scorePositions.getValue(id),
+                        exposurePosition = exposurePositions.getValue(id),
+                        rowPosition = index + 1,
+                    ),
+                )
+            }
+        }
+        return placed
     }
 }
 // KMK <--

@@ -1,7 +1,9 @@
 package exh.recs.memory
 
 // KMK --> v0.7.38: For You candidate discovery memory ranker tests
+import exh.recs.ForYouSourcePlacement
 import exh.recs.PersonalRecommendation
+import exh.recs.RecommendationDiscoveryLane
 import exh.recs.TestInjektSupport
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -73,6 +75,69 @@ class RecommendationCandidateMemoryRankerTest {
     private val emptyAliasMap = emptyMap<String, String>()
     private val emptyTasteByKey = emptyMap<exh.recs.MangaTasteKey, MangaTaste>()
     private val defaultVisibility = RatedMangaVisibility.HIDE_DISLIKED_ONLY
+
+    @Test
+    fun `fresh and remembered exploration share final slots and report the actual placed score`() {
+        val known = manga(110L, genres = listOf("Swordplay", "Action", "Horror", "Tragedy"))
+        val remembered = manga(111L)
+        val fresh = manga(112L)
+        val placements = mutableMapOf<Long, ForYouSourcePlacement>()
+        val result = RecommendationCandidateMemoryRanker.merge(
+            remembered = listOf(
+                remembered to memEntry(1L, remembered.url, remembered.id).copy(
+                    queryStrategy = RecommendationDiscoveryLane.BECAUSE_LOVED.storageKey,
+                ),
+            ),
+            newResults = listOf(
+                rec(known),
+                rec(fresh).copy(lane = RecommendationDiscoveryLane.SOMETHING_DIFFERENT),
+            ),
+            profile = TasteProfile.EMPTY.copy(
+                learnedTagWeights = mapOf("action" to 1.0, "horror" to -1.5, "tragedy" to -5.0),
+                recentTagWeights = mapOf("horror" to 1.0),
+            ),
+            aliasMap = mapOf("swordplay" to "action"),
+            tasteByKey = emptyTasteByKey,
+            visibility = defaultVisibility,
+            seenKeys = emptySet(),
+            knownIds = emptySet(),
+            limit = 5,
+            allowNeutralExploration = true,
+            onPlacement = { recommendation, placement -> placements[recommendation.manga.id] = placement },
+        )
+
+        assertEquals(listOf(111L, 110L), result.map { it.manga.id })
+        assertEquals(RecommendationDiscoveryLane.BECAUSE_LOVED, result.first().lane)
+        assertEquals(setOf(110L, 111L), placements.keys)
+        val placement = placements.getValue(110L)
+        assertEquals(result.last().score, placement.score.score)
+        assertEquals(3, placement.score.canonicalTagCount)
+        assertEquals(listOf("tragedy"), placement.score.loweredBy)
+        assertEquals(2, placement.rowPosition)
+        assertEquals(3, placement.exposurePosition)
+    }
+
+    @Test
+    fun `a cache hit uses known lane provenance without changing fresh precedence`() {
+        val candidate = actionManga(113L)
+        val entry = memEntry(1L, candidate.url, candidate.id).copy(
+            queryStrategy = RecommendationDiscoveryLane.LATEST_CATALOGUE.storageKey,
+        )
+        fun merge(restoreCachedLanes: Boolean) = RecommendationCandidateMemoryRanker.merge(
+            remembered = listOf(candidate to entry),
+            newResults = listOf(rec(candidate)),
+            profile = TasteProfile.EMPTY.copy(learnedTagWeights = mapOf("action" to 2.0)),
+            aliasMap = emptyAliasMap,
+            tasteByKey = emptyTasteByKey,
+            visibility = defaultVisibility,
+            seenKeys = emptySet(),
+            knownIds = emptySet(),
+            limit = 5,
+            restoreCachedLanes = restoreCachedLanes,
+        ).single()
+        assertEquals(RecommendationDiscoveryLane.PERSONALIZED, merge(false).lane)
+        assertEquals(RecommendationDiscoveryLane.LATEST_CATALOGUE, merge(true).lane)
+    }
 
     private fun merge(
         remembered: List<Pair<Manga, RecommendationCandidateMemoryEntry>> = emptyList(),

@@ -27,6 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import tachiyomi.domain.taste.model.TasteProfile
 import tachiyomi.i18n.kmk.KMR
@@ -235,13 +237,21 @@ private fun FocusChip(group: String, included: Boolean, excluded: Boolean, onCli
         selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
         selectedLeadingIconColor = MaterialTheme.colorScheme.onErrorContainer,
     )
+    val selectionState = stringResource(
+        when {
+            included -> KMR.strings.wording_focus_included
+            excluded -> KMR.strings.wording_focus_excluded
+            else -> KMR.strings.wording_focus_not_selected
+        },
+    )
     FilterChip(
         selected = included || excluded,
+        modifier = Modifier.semantics { stateDescription = selectionState },
         onClick = onClick,
         label = { Text(group.toFocusDisplayLabel()) },
         leadingIcon = when {
-            included -> ({ Icon(Icons.Outlined.Check, contentDescription = stringResource(KMR.strings.rec_for_you_focus_include)) })
-            excluded -> ({ Icon(Icons.Outlined.Remove, contentDescription = stringResource(KMR.strings.rec_for_you_focus_exclude)) })
+            included -> ({ Icon(Icons.Outlined.Check, contentDescription = null) })
+            excluded -> ({ Icon(Icons.Outlined.Remove, contentDescription = null) })
             else -> null
         },
         colors = if (excluded) excludedColors else FilterChipDefaults.filterChipColors(),

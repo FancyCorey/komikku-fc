@@ -72,6 +72,9 @@ class PersonalRecommendationScorerRecentReadingTest {
                 emptyMap(),
             )
             assertTrue(both.score >= older.score, "recent weight $recent lowered the score: ${both.score} < ${older.score}")
+            if (both.score == older.score) {
+                assertFalse(both.reasons.any { it.startsWith("Recently read tags") })
+            }
         }
     }
 

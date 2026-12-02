@@ -1,29 +1,63 @@
 package exh.recs
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import tachiyomi.domain.manga.interactor.GetManga
-import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.taste.interactor.GetTagAliases
-import tachiyomi.domain.taste.interactor.GetTasteProfile
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
+import tachiyomi.domain.taste.interactor.resolveRecommendationTagGroup
+import tachiyomi.domain.taste.model.TagPreference
+import tachiyomi.domain.taste.model.TasteProfile
 
 // KMK v0.9.0 -->
-/** "Why this?": scores one For You manga against the current taste so the dialog can say what raised and lowered it. */
-internal class ForYouWhyThis(
-    private val getTasteProfile: GetTasteProfile = Injekt.get(),
-    private val getTagAliases: GetTagAliases = Injekt.get(),
-    private val getManga: GetManga = Injekt.get(),
-    private val getRecentReadingTagWeights: GetRecentReadingTagWeights? = runCatching { Injekt.get<GetRecentReadingTagWeights>() }.getOrNull(),
-) {
-    suspend fun explain(manga: Manga): PersonalRecommendationScorer.ScoredCandidate = withContext(Dispatchers.IO) {
-        val withTags = if (manga.genre.isNullOrEmpty() && manga.id > 0) getManga.await(manga.id) ?: manga else manga
-        val baseProfile = getTasteProfile.await()
-        val aliasMap = getTagAliases.awaitAll().associate { it.normalizedAlias to it.groupKey }
-        val profile = getRecentReadingTagWeights?.let { baseProfile.copy(recentTagWeights = it.await(baseProfile, aliasMap)) }
-            ?: baseProfile
-        PersonalRecommendationScorer.score(withTags, profile, aliasMap)
+data class ForYouScoreSnapshot(
+    val score: Double,
+    val matchedGroups: List<String>,
+    val canonicalTagCount: Int,
+    val tagCountFactor: Double,
+    val closeToLoved: String?,
+    val loweredBy: List<String>,
+    val blocked: Boolean,
+)
+
+data class ForYouSourcePlacement(
+    val score: ForYouScoreSnapshot,
+    val scorePosition: Int,
+    val exposurePosition: Int,
+    val rowPosition: Int,
+)
+
+/** Captures the score that placed the selected card. */
+internal object ForYouWhyThis {
+    /** Build from the exact scoring result and alias map used to place the card. */
+    fun snapshot(
+        scored: PersonalRecommendationScorer.ScoredCandidate,
+        aliasMap: Map<String, String>,
+        profile: TasteProfile,
+    ): ForYouScoreSnapshot {
+        val canonicalTagCount = scored.manga.genre.orEmpty()
+            .mapNotNull { resolveRecommendationTagGroup(it, aliasMap) }
+            .toSet()
+            .size
+        fun explicitContribution(group: String): Double = when (profile.explicitTagPreferences[group]) {
+            TagPreference.PREFER.value -> 3.0
+            TagPreference.DISLIKE.value -> -2.0
+            else -> 0.0
+        }
+        val loweredBy = scored.loweredBy.filter { group ->
+            val learned = profile.learnedTagWeights[group] ?: 0.0
+            val recent = profile.recentTagWeights[group] ?: 0.0
+            val recentIncrement = if (recent > 0.0 && profile.explicitTagPreferences[group] != TagPreference.DISLIKE.value) {
+                PersonalRecommendationScorer.recentContribution(learned, recent)
+            } else {
+                0.0
+            }
+            explicitContribution(group) + learned + recentIncrement < 0.0
+        }
+        return ForYouScoreSnapshot(
+            score = scored.score,
+            matchedGroups = scored.matchedGroups,
+            canonicalTagCount = canonicalTagCount,
+            tagCountFactor = scored.tagCountFactor,
+            closeToLoved = scored.closeToLoved,
+            loweredBy = loweredBy,
+            blocked = scored.blocked,
+        )
     }
 }
 // KMK <--

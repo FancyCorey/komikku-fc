@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -115,7 +117,6 @@ import exh.recs.settings.toScreen
 import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.launch
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.model.MangaRating
@@ -154,7 +155,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
     val rawState by screenModel.state.collectAsState()
     val (exclusionRead, retryExclusions) = rememberForYouCandidateExclusions()
     val exclusions = exclusionRead.keys
-    val state = remember(rawState, exclusions) { rawState.forYouDisplayState(exclusions) }
+    // KMK v0.9.0: identity keys; structural equality here compared every card on each update
+    val state = remember(IdentityKey(rawState), IdentityKey(exclusions)) { rawState.forYouDisplayState(exclusions) }
     val scope = rememberCoroutineScope()
 
     // Recommendation settings and nested recommendation screens update shared preferences while
@@ -192,7 +194,11 @@ fun Screen.personalRecommendationsTab(): TabContent {
     var pendingRateOtherVersions by remember { mutableStateOf<Pair<Long, MangaRating>?>(null) }
     // KMK <--
     // KMK v0.9.0: "Why this?" for the one selected manga
-    var whyThis by remember { mutableStateOf<PersonalRecommendationScorer.ScoredCandidate?>(null) }
+    var whyThis by remember { mutableStateOf<PersonalRecommendation?>(null) }
+    var selectedRecommendationCards by remember { mutableStateOf<Map<MangaIdentityKey, PersonalRecommendation>>(emptyMap()) }
+    LaunchedEffect(selectedManga.keys) {
+        selectedRecommendationCards = selectedRecommendationCards.filterKeys { it in selectedManga }
+    }
 
     // KMK v0.8.21: applied For You focus is persisted separately from taste, saved modes, backups,
     // sync, exports, and Action History. Dialog edits remain local until Apply or Clear.
@@ -224,30 +230,14 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // built-in synonym list know about, from BrowsePersonalRecommendationsScreenModel.refresh's
     // buildFocusKnownGroups -- not limited to what happens to be visible right now). Deterministic
     // ordering: alphabetical by canonical (normalizeTag()'d) key, via toSortedSet().
-    val focusOptions = remember(state.resultGeneration, state.items, state.focusKnownGroups, state.focusAliasMap) {
-        val loadedGroups = state.items.values
-            .asSequence()
-            .filterIsInstance<PersonalRecommendationResult.Success>()
-            .flatMap { it.result.asSequence() }
-            .flatMap { it.manga.genre.orEmpty().asSequence() }
-            .map { canonicalFocusGroup(it, state.focusAliasMap) }
-        (loadedGroups + state.focusKnownGroups.asSequence().map { canonicalFocusGroup(it, state.focusAliasMap) })
-            .filter { it.isNotBlank() }
-            .toSortedSet()
-            .toList()
-    }
+    // KMK v0.9.0: Focus tags, deduplicated rows and focused Top Picks are built off the main thread (ForYouDerived)
+    val derived by rememberForYouDerived(state, focusCriteria)
+    val focusOptions = derived.focusOptions
     val visibleFocusOptions = remember(focusOptions, focusSearchQuery, state.focusAliasMap) {
         filterFocusGroups(focusOptions, focusSearchQuery, state.focusAliasMap)
     }
     // KMK v0.8.24: tags in what For You is showing now, and the picker sections built from them
-    val focusShownNow = remember(state.items, state.focusAliasMap) {
-        state.items.values.asSequence()
-            .filterIsInstance<PersonalRecommendationResult.Success>()
-            .flatMap { it.result.asSequence() }
-            .flatMap { it.manga.genre.orEmpty().asSequence() }
-            .map { canonicalFocusGroup(it, state.focusAliasMap) }
-            .toSet()
-    }
+    val focusShownNow = derived.focusShownNow
     val focusLayout = remember(visibleFocusOptions, state.focusPreferredGroups, focusShownNow, focusInclude, focusExclude) {
         FocusPickerLayout.build(visibleFocusOptions, state.focusPreferredGroups, focusShownNow, focusInclude + focusExclude)
     }
@@ -625,13 +615,20 @@ fun Screen.personalRecommendationsTab(): TabContent {
         // now grouped under one "Rated manga" menu, and Export moved to the overflow menu; Refresh
         // and Settings remain the two always-visible primary actions. No action was removed or
         // hidden behind long-press -- every destination is still one or two taps away.
-        // KMK v0.9.0: two icons a reader recognises (Focus, Your ratings); Refresh (also pull down) and Settings in the menu
+        // KMK v0.9.0: three icons a reader recognises (Focus, Settings, Your ratings); Refresh (also pull down) in the menu
         actions = persistentListOf(
             AppBar.Action(
                 title = stringResource(KMR.strings.rec_for_you_focus),
                 icon = Icons.Outlined.FilterList,
                 iconTint = if (focusCriteria.isActive) MaterialTheme.colorScheme.active else LocalContentColor.current,
                 onClick = { focusDialogOpen = true },
+            ),
+            // KMK v0.9.0: Recommendation Settings is one tap away, as a gear beside Focus
+            AppBar.Action(
+                title = stringResource(KMR.strings.taste_settings_title),
+                icon = Icons.Outlined.Settings,
+                // KMK v0.8.8: entry point is now the concise settings index, not the single big screen directly.
+                onClick = { navigator.push(RecommendationSettingsIndexScreen) },
             ),
             AppBar.ActionCompose(
                 title = stringResource(KMR.strings.rec_rated_manga_menu),
@@ -690,11 +687,6 @@ fun Screen.personalRecommendationsTab(): TabContent {
             AppBar.OverflowAction(
                 title = stringResource(MR.strings.action_webview_refresh),
                 onClick = screenModel::refresh,
-            ),
-            AppBar.OverflowAction(
-                title = stringResource(KMR.strings.taste_settings_title),
-                // KMK v0.8.8: entry point is now the concise settings index, not the single big screen directly.
-                onClick = { navigator.push(RecommendationSettingsIndexScreen) },
             ),
             // KMK v0.8.25: arrange the For You sources on the page itself
             AppBar.OverflowAction(
@@ -758,6 +750,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
                     PersonalRecommendationsContent(
+                        derived = derived,
                         modifier = Modifier.fillMaxSize(),
                         state = state,
                         focusCriteria = focusCriteria,
@@ -765,7 +758,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         onShowBroaderResults = { showBroaderResults = true },
                         onShowFilteredOnly = { showBroaderResults = false },
                         getManga = { manga -> screenModel.getManga(manga, state.resultGeneration) },
-                        onVisibleResultsRendered = { screenModel.recordVisibleExposure(state) },
+                        onVisibleResultsRendered = { screenModel.recordVisibleExposure(state, it) },
                         onClickItem = { manga -> navigator.push(MangaScreen(manga.id, true)) },
                         onClickSource = { source ->
                             val ctx = state.searchContexts[source.id]
@@ -779,8 +772,11 @@ fun Screen.personalRecommendationsTab(): TabContent {
                             )
                         },
                         onClickTopPicks = {
-                            val presentation = RecommendationFocusPresentationPolicy.apply(state.combinedDetailResult, focusCriteria, state.focusAliasMap)
-                            val detail = if (showBroaderResults) presentation.broader else presentation.filtered
+                            val detail = if (showBroaderResults || !focusCriteria.isActive) {
+                                state.combinedDetailResult
+                            } else {
+                                state.focusedTopPicks(focusCriteria, detail = true)
+                            }
                             if (detail is PersonalRecommendationResult.Success && detail.result.isNotEmpty()) {
                                 val isPartial = state.isLoading
                                 navigator.push(TopPicksScreen(ArrayList(detail.result.map { it.manga.id }), isPartial))
@@ -816,6 +812,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         // KMK <--
                         // KMK v0.8.16: For You long-press selection mode
                         selectedManga = selectedManga,
+                        onSelectedRecommendation = { key, card -> selectedRecommendationCards = selectedRecommendationCards + (key to card) },
                         onLongClickManga = { manga ->
                             val key = MangaIdentityKey(manga.source, manga.url)
                             selectedManga = ForYouSelectionPolicy.longPress(selectedManga, key, manga)
@@ -871,7 +868,10 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         // KMK v0.9.0
                         onWhyThisSelected = {
                             val target = selectedManga.values.singleOrNull()
-                            if (target != null) scope.launch { whyThis = ForYouWhyThis().explain(target) }
+                            if (target != null) {
+                                whyThis = selectedManga.keys.singleOrNull()?.let(selectedRecommendationCards::get)
+                                    ?: PersonalRecommendation(target, 0.0, emptyList())
+                            }
                         },
                         onTrackLocallySelected = {
                             val ids = selectedManga.values.map { it.id }
@@ -881,7 +881,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         onRetrySource = screenModel::retrySource,
                         onRetryFailedSources = screenModel::retryFailedSources,
                         // KMK v0.8.24
-                        onStopUsingSource = { source -> screenModel.stopUsingSourceInForYou(source.id) },
+                        onStopUsingSource = { source, onDone -> screenModel.stopUsingSourceInForYou(source.id, onDone) },
                         onCheckSource = screenModel::checkSource,
                         onManageExtension = { pkgName ->
                             navigator.push(eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsScreen(pkgName))
@@ -900,6 +900,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                     // KMK v0.9.0: the side panel over the covers is gone; Recommendation settings is in the menu.
                     // One quiet summary when a refresh put the same manga from other sources into their groups
                     val autoGrouped by screenModel.autoGrouped.collectAsState()
+                    val undoInProgress by screenModel.autoGroupUndoInProgress.collectAsState()
                     if (autoGrouped.isNotEmpty() && !state.isLoading) {
                         AutoGroupedNotice(
                             joined = autoGrouped,
@@ -907,9 +908,10 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                 .align(Alignment.BottomCenter)
                                 .padding(contentPadding)
                                 .padding(16.dp),
+                            undoInProgress = undoInProgress,
                             onUndo = {
-                                screenModel.undoAutoGrouped(autoGrouped)
-                                screenModel.autoGroupedShown()
+                                val recovery = autoGrouped.filter { it.recoveryPending }
+                                screenModel.undoAutoGrouped(recovery.ifEmpty { autoGrouped })
                             },
                             onDismiss = screenModel::autoGroupedShown,
                             onOpenGroup = { groupId ->
@@ -951,6 +953,8 @@ internal fun PersonalRecommendationsContent(
     modifier: Modifier = Modifier,
     state: BrowsePersonalRecommendationsScreenModel.State,
     focusCriteria: RecommendationFocusPolicy.FocusCriteria = RecommendationFocusPolicy.FocusCriteria.EMPTY,
+    // KMK v0.9.0: built off the main thread by the tab; callers without one build it here
+    derived: ForYouDerived? = null,
     // KMK v0.8.21-fix5: R4/AUG-14 completion -- transient "Show Broader Results" state, owned by
     // the caller (personalRecommendationsTab) so it survives recomposition the same way
     // focusInclude/focusExclude do, but is never persisted and never mutates focusCriteria itself.
@@ -961,7 +965,7 @@ internal fun PersonalRecommendationsContent(
     // Fired at most once per
     // [BrowsePersonalRecommendationsScreenModel.State.resultGeneration], only once every source has
     // finished and the loaded result is non-empty -- see the LaunchedEffect below.
-    onVisibleResultsRendered: () -> Unit = {},
+    onVisibleResultsRendered: (List<PersonalRecommendation>) -> Unit = {},
     onClickItem: (Manga) -> Unit,
     onClickSource: (Source) -> Unit,
     onClickTopPicks: () -> Unit,
@@ -971,7 +975,7 @@ internal fun PersonalRecommendationsContent(
     onRetrySource: (sourceId: Long, generation: Long) -> Unit,
     onRetryFailedSources: (sourceIds: Set<Long>, generation: Long) -> Unit,
     // KMK v0.8.24: "Don't use in For You", "Check source" and "Manage extension" on a failing source
-    onStopUsingSource: (Source) -> Unit = {},
+    onStopUsingSource: (Source, (Boolean) -> Unit) -> Unit = { _, _ -> },
     onCheckSource: (Source) -> Unit = {},
     onManageExtension: (String) -> Unit = {},
     // Pull-to-refresh and offline recovery intentionally refresh every enabled source.
@@ -980,6 +984,7 @@ internal fun PersonalRecommendationsContent(
     // KMK <--
     // KMK v0.8.16: For You long-press selection mode
     selectedManga: Map<MangaIdentityKey, Manga> = emptyMap(),
+    onSelectedRecommendation: (MangaIdentityKey, PersonalRecommendation) -> Unit = { _, _ -> },
     onLongClickManga: (Manga) -> Unit = {},
     onToggleSelectManga: (Manga) -> Unit = {},
     onCloseSelection: () -> Unit = {},
@@ -1005,7 +1010,12 @@ internal fun PersonalRecommendationsContent(
     val effectiveOnClick: (Manga) -> Unit = { manga ->
         if (selectionMode) onToggleSelectManga(manga) else onClickItem(manga)
     }
-    val effectiveOnLongClick: (Manga) -> Unit = { manga -> onLongClickManga(manga) }
+    fun rememberSelectionCard(manga: Manga, cards: List<PersonalRecommendation>) {
+        val key = MangaIdentityKey(manga.source, manga.url)
+        cards.firstOrNull { it.manga.source == manga.source && it.manga.url == manga.url }?.let {
+            onSelectedRecommendation(key, it)
+        }
+    }
     when {
         // KMK --> v0.7.25: show offline error before loading spinner
         state.loadFailed && state.items.isEmpty() && state.combinedResult == null -> {
@@ -1052,24 +1062,19 @@ internal fun PersonalRecommendationsContent(
             }
         }
         else -> {
-            // KMK v0.8.21-fix5: R4/AUG-14 completion -- direct product correction (2026-08-25).
-            // presentationMap now carries a genuinely filtered result per source (see
-            // RecommendationFocusPolicy's own doc for why the previous rerank-only design was
-            // rejected), plus the untouched pre-filter set for the transient "Show Broader
-            // Results" toggle. `originalDedupedMap` (pre-filter) drives visibility/empty-state
-            // gating so a filter emptying a section never looks indistinguishable from "no data
-            // loaded" -- see the honest per-section empty state below.
-            val originalDedupedMap = state.dedupedItems()
-            val presentationMap = originalDedupedMap.mapValues { (_, result) ->
-                RecommendationFocusPresentationPolicy.apply(result, focusCriteria, state.focusAliasMap)
-            }.toPersistentMap()
-            val effectiveMap = presentationMap.mapValues { (_, presentation) ->
-                if (showBroaderResults) presentation.broader else presentation.filtered
-            }
+            // Deduplicate after Focus filtering so a non-matching edition cannot hide a match.
+            // Keep the broader rows available for the empty state and its Show Broader Results action.
+            val display = derived ?: remember(IdentityKey(state), focusCriteria) { ForYouDerived.build(state, focusCriteria) }
+            val originalDedupedMap = display.originalDeduped
+            val effectiveMap = if (showBroaderResults || !focusCriteria.isActive) originalDedupedMap else display.focusedDeduped
             val visibleOrderedSources = RecommendationSourceOrdering.prioritizeHealthySources(
                 orderedSources = state.sourceOrder.filter { source ->
                     val original = originalDedupedMap[source]
-                    original != null && (original !is PersonalRecommendationResult.Success || !original.isEmpty)
+                    val effective = effectiveMap[source]
+                    effective != null && (
+                        effective !is PersonalRecommendationResult.Success || !effective.isEmpty ||
+                            (original is PersonalRecommendationResult.Success && !original.isEmpty)
+                        )
                 },
                 statuses = state.sourceStatuses,
             )
@@ -1096,12 +1101,21 @@ internal fun PersonalRecommendationsContent(
             // exactly once per refresh, exactly when it transitions to fully loaded; a stale
             // generation's in-flight effect is cancelled automatically when the key changes, and mere
             // recomposition with the same key never re-fires it.
-            LaunchedEffect(state.resultGeneration, allDone) {
-                if (allDone) onVisibleResultsRendered()
-            }
             val combinedOriginal = state.combinedResult
-            val combinedPresentation = RecommendationFocusPresentationPolicy.apply(combinedOriginal, focusCriteria, state.focusAliasMap)
-            val combinedEffective = if (showBroaderResults) combinedPresentation.broader else combinedPresentation.filtered
+            val combinedEffective = if (showBroaderResults || !focusCriteria.isActive) {
+                combinedOriginal
+            } else {
+                display.focusedTopPicks
+            }
+            LaunchedEffect(state.resultGeneration, allDone) {
+                if (allDone) {
+                    val topPicks = (combinedEffective as? PersonalRecommendationResult.Success)?.result.orEmpty()
+                    val sourceCards = visibleOrderedSources.flatMap { source ->
+                        (effectiveMap[source] as? PersonalRecommendationResult.Success)?.result.orEmpty()
+                    }
+                    onVisibleResultsRendered(topPicks + sourceCards)
+                }
+            }
             val hasCombinedOriginal = combinedOriginal is PersonalRecommendationResult.Success && !combinedOriginal.isEmpty
             val hasSourceResults = visibleOrderedSources.any { source ->
                 val result = originalDedupedMap[source]
@@ -1298,7 +1312,7 @@ internal fun PersonalRecommendationsContent(
                             if (hasCombinedOriginal) {
                                 item(key = "top_picks") {
                                     val combinedShown = combinedEffective as? PersonalRecommendationResult.Success
-                                    val subtitle = (combinedOriginal as? PersonalRecommendationResult.Success)?.reason?.let {
+                                    val subtitle = combinedShown?.reason?.let {
                                         stringResource(KMR.strings.rec_top_picks_matched, it)
                                     } ?: stringResource(KMR.strings.rec_top_picks_subtitle)
                                     GlobalSearchResultItem(
@@ -1309,14 +1323,20 @@ internal fun PersonalRecommendationsContent(
                                         // KMK v0.8.21-fix5: an active filter that matches nothing in
                                         // Top Picks gets an honest empty state + "Show Broader
                                         // Results", never a silently-collapsed row.
-                                        if (combinedShown != null && combinedShown.isEmpty && combinedPresentation.isFiltered && !showBroaderResults) {
+                                        if (combinedShown != null && combinedShown.isEmpty && focusCriteria.isActive && !showBroaderResults) {
                                             FocusSectionEmptyState(onShowBroaderResults = onShowBroaderResults)
                                         } else if (combinedShown != null) {
                                             GlobalSearchCardRow(
                                                 titles = combinedShown.result.map { it.manga },
                                                 getManga = getManga,
-                                                onClick = effectiveOnClick,
-                                                onLongClick = effectiveOnLongClick,
+                                                onClick = { manga ->
+                                                    if (selectionMode) rememberSelectionCard(manga, combinedShown.result)
+                                                    effectiveOnClick(manga)
+                                                },
+                                                onLongClick = { manga ->
+                                                    rememberSelectionCard(manga, combinedShown.result)
+                                                    onLongClickManga(manga)
+                                                },
                                                 selection = selectionList,
                                             )
                                         }
@@ -1327,7 +1347,7 @@ internal fun PersonalRecommendationsContent(
                             visibleOrderedSources.forEach { source ->
                                 item(key = source.id) {
                                     val original = originalDedupedMap[source] ?: return@item
-                                    val reason = (original as? PersonalRecommendationResult.Success)?.reason
+                                    val reason = (effectiveMap[source] as? PersonalRecommendationResult.Success)?.reason
                                     GlobalSearchResultItem(
                                         // KMK -->
                                         title = if (evaluationModeEnabled) {
@@ -1343,11 +1363,11 @@ internal fun PersonalRecommendationsContent(
                                                 add(stringResource(KMR.strings.taste_matched_tags, reason))
                                             }
                                             // KMK v0.8.24: say why a weaker row is there
-                                            if ((original as? PersonalRecommendationResult.Success)?.isLooser == true) {
+                                            if ((effectiveMap[source] as? PersonalRecommendationResult.Success)?.isLooser == true) {
                                                 add(stringResource(KMR.strings.rec_looser_matches_row))
                                             }
                                             // KMK v0.8.25: say which exploration cards the row includes
-                                            (original as? PersonalRecommendationResult.Success)?.let { success ->
+                                            (effectiveMap[source] as? PersonalRecommendationResult.Success)?.let { success ->
                                                 if (success.hasBecauseLoved) add(stringResource(KMR.strings.rec_row_includes_because_loved))
                                                 if (success.hasSomethingDifferent) add(stringResource(KMR.strings.rec_row_includes_something_different))
                                             }
@@ -1359,7 +1379,6 @@ internal fun PersonalRecommendationsContent(
                                         onLongClick = onLongClickSource?.let { handler -> { handler(source) } },
                                         // KMK <--
                                     ) {
-                                        val presentation = presentationMap[source]
                                         val effective = effectiveMap[source]
                                         when (original) {
                                             PersonalRecommendationResult.Loading -> {
@@ -1370,14 +1389,20 @@ internal fun PersonalRecommendationsContent(
                                             }
                                             is PersonalRecommendationResult.Success -> {
                                                 val shown = effective as? PersonalRecommendationResult.Success
-                                                if (shown != null && shown.isEmpty && presentation?.isFiltered == true && !showBroaderResults) {
+                                                if (shown != null && shown.isEmpty && focusCriteria.isActive && !showBroaderResults) {
                                                     FocusSectionEmptyState(onShowBroaderResults = onShowBroaderResults)
                                                 } else if (shown != null) {
                                                     GlobalSearchCardRow(
                                                         titles = shown.result.map { it.manga },
                                                         getManga = getManga,
-                                                        onClick = effectiveOnClick,
-                                                        onLongClick = effectiveOnLongClick,
+                                                        onClick = { manga ->
+                                                            if (selectionMode) rememberSelectionCard(manga, shown.result)
+                                                            effectiveOnClick(manga)
+                                                        },
+                                                        onLongClick = { manga ->
+                                                            rememberSelectionCard(manga, shown.result)
+                                                            onLongClickManga(manga)
+                                                        },
                                                         selection = selectionList,
                                                     )
                                                 }
@@ -1404,7 +1429,7 @@ internal fun PersonalRecommendationsContent(
                                                             onRetry = { onRetrySource(source.id, displayedGeneration) },
                                                             retryEnabled = canRetrySources && source.id in retryableSourceIds,
                                                             retryQueued = source.id in state.queuedRetrySourceIds || source.id in state.waitingRetrySourceIds,
-                                                            onStopUsing = { onStopUsingSource(source) },
+                                                            onStopUsing = { onDone -> onStopUsingSource(source, onDone) },
                                                             onCheck = { onCheckSource(source) },
                                                             onManageExtension = extension?.let { ext -> { onManageExtension(ext.pkgName) } },
                                                         )
@@ -1655,11 +1680,28 @@ private fun ForYouActionButton(
 // KMK v0.9.0 -->
 /** KMK v0.9.0: says what raised and lowered one manga's place in For You, in the words the settings use. */
 @Composable
-internal fun WhyThisDialog(scored: PersonalRecommendationScorer.ScoredCandidate, onDismiss: () -> Unit) {
+internal fun WhyThisDialog(card: PersonalRecommendation, onDismiss: () -> Unit) {
+    val scored = card.scoreSnapshot
     fun List<String>.names() = joinToString(", ") { tag -> tag.replaceFirstChar { it.uppercaseChar() } }
     val lines = buildList {
-        val tagCount = scored.manga.genre.orEmpty().size
         when {
+            card.looser -> add(stringResource(KMR.strings.rec_looser_matches_row))
+            card.lane == RecommendationDiscoveryLane.BECAUSE_LOVED -> add(stringResource(KMR.strings.rec_why_this_loved_search))
+            card.lane == RecommendationDiscoveryLane.SOMETHING_DIFFERENT -> add(stringResource(KMR.strings.rec_why_this_variety))
+            card.lane == RecommendationDiscoveryLane.LATEST_CATALOGUE -> add(stringResource(KMR.strings.rec_why_this_latest))
+            card.lane == RecommendationDiscoveryLane.POPULAR_CATALOGUE -> add(stringResource(KMR.strings.rec_why_this_popular))
+        }
+        val placement = card.sourcePlacement
+        val topPicks = card.topPicksPlacement
+        if (topPicks != null) {
+            if (topPicks.occurrenceBonus > 0.0) add(stringResource(KMR.strings.rec_why_this_multiple_sources))
+            if (topPicks.boostedSourceBonus > 0.0) add(stringResource(KMR.strings.rec_why_this_priority_source))
+        } else if (placement != null && placement.exposurePosition < placement.scorePosition) {
+            add(stringResource(KMR.strings.rec_why_this_less_seen))
+        }
+        val tagCount = scored?.canonicalTagCount ?: 0
+        when {
+            scored == null -> if (!card.looser) add(stringResource(KMR.strings.rec_why_this_unavailable))
             scored.blocked -> add(stringResource(KMR.strings.rec_why_this_blocked, scored.matchedGroups.names()))
             tagCount == 0 -> add(stringResource(KMR.strings.rec_why_this_no_tags))
             else -> {
@@ -1681,8 +1723,11 @@ internal fun WhyThisDialog(scored: PersonalRecommendationScorer.ScoredCandidate,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(KMR.strings.rec_why_this)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(scored.manga.title.trim(), style = MaterialTheme.typography.titleSmall)
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(card.manga.title.trim(), style = MaterialTheme.typography.titleSmall)
                 lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
         },
@@ -1698,13 +1743,18 @@ internal fun AutoGroupedNotice(
     onUndo: () -> Unit,
     onDismiss: () -> Unit,
     onOpenGroup: (String) -> Unit,
+    undoInProgress: Boolean = false,
 ) {
-    LaunchedEffect(joined) {
-        kotlinx.coroutines.delay(10_000)
-        onDismiss()
+    val recoveryPending = joined.any { it.recoveryPending }
+    val undoFailed = joined.any { it.undoFailed }
+    LaunchedEffect(joined, undoInProgress) {
+        if (!undoInProgress && !recoveryPending && !undoFailed) {
+            kotlinx.coroutines.delay(10_000)
+            onDismiss()
+        }
     }
-    // Each group by name; tapping one opens it, and Back returns here
-    val groups = joined.distinctBy { it.groupId ?: it.title }
+    val newJoins = if (recoveryPending) emptyList() else joined
+    val groups = newJoins.distinctBy { it.groupId ?: it.title }
     val shownGroups = groups.take(3)
     val more = groups.size - shownGroups.size
     androidx.compose.material3.Surface(
@@ -1717,7 +1767,11 @@ internal fun AutoGroupedNotice(
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
                 Text(
-                    text = pluralStringResource(KMR.plurals.for_you_auto_grouped, joined.size, joined.size),
+                    text = when {
+                        recoveryPending -> stringResource(KMR.strings.automatic_exact_name_group_join_undo_pending)
+                        undoFailed -> stringResource(KMR.strings.rated_manga_group_undo_failed)
+                        else -> pluralStringResource(KMR.plurals.for_you_auto_grouped, newJoins.size, newJoins.size)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 shownGroups.forEach { group ->
@@ -1746,10 +1800,15 @@ internal fun AutoGroupedNotice(
                     )
                 }
             }
-            TextButton(onClick = onUndo) {
-                Text(stringResource(MR.strings.action_undo), color = MaterialTheme.colorScheme.inversePrimary)
+            TextButton(onClick = onUndo, enabled = !undoInProgress) {
+                val label = if (recoveryPending) {
+                    stringResource(KMR.strings.group_undo_recovery_retry)
+                } else {
+                    stringResource(MR.strings.action_undo)
+                }
+                Text(label, color = MaterialTheme.colorScheme.inversePrimary)
             }
-            androidx.compose.material3.IconButton(onClick = onDismiss) {
+            androidx.compose.material3.IconButton(onClick = onDismiss, enabled = !undoInProgress) {
                 Icon(androidx.compose.material.icons.Icons.Outlined.Close, contentDescription = stringResource(MR.strings.action_close))
             }
         }
@@ -1845,7 +1904,7 @@ internal fun ForYouSourceFailureActions(
     extensionHasUpdate: Boolean,
     check: ForYouSourceFailurePolicy.Check?,
     onRetry: () -> Unit,
-    onStopUsing: () -> Unit,
+    onStopUsing: ((Boolean) -> Unit) -> Unit,
     onCheck: () -> Unit,
     onManageExtension: (() -> Unit)?,
     retryEnabled: Boolean = true,
@@ -1868,6 +1927,7 @@ internal fun ForYouSourceFailureActions(
     val checkNote = when (check) {
         ForYouSourceFailurePolicy.Check.CHECKING -> KMR.strings.rec_source_failure_checking
         ForYouSourceFailurePolicy.Check.WORKS -> KMR.strings.rec_source_failure_check_works
+        ForYouSourceFailurePolicy.Check.EMPTY -> KMR.strings.rec_source_failure_check_empty
         ForYouSourceFailurePolicy.Check.BROKEN -> KMR.strings.rec_source_failure_check_broken
         null -> null
     }
@@ -1919,8 +1979,14 @@ internal fun ForYouSourceFailureActions(
             if (advice.keepsFailing || check == ForYouSourceFailurePolicy.Check.BROKEN) {
                 TextButton(
                     onClick = {
-                        onStopUsing()
-                        context.toast(context.contextStringResource(KMR.strings.rec_source_failure_stopped, displaySourceName))
+                        onStopUsing { saved ->
+                            val message = if (saved) {
+                                context.contextStringResource(KMR.strings.rec_source_failure_stopped, displaySourceName)
+                            } else {
+                                context.contextStringResource(KMR.strings.wording_source_stop_failed)
+                            }
+                            context.toast(message)
+                        }
                     },
                 ) { Text(text = stringResource(KMR.strings.rec_source_failure_stop_using)) }
             }

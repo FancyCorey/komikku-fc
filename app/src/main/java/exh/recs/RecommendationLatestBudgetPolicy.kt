@@ -111,69 +111,54 @@ object RecommendationLatestBudgetPolicy {
     // KMK <--
 
     /**
-     * Enforces the personalized-majority invariant on the **final, already-ordered display list**.
-     *
-     * ## Why the input quota alone was not a proof
-     *
-     * [resolveAdditiveSlotsPerSource] bounds how many Latest candidates may *compete*. Its previous
-     * `latestSlots / displayLimit` argument only holds when the personalized lane actually produced a
-     * full row. It does not hold when personalized results are sparse: one personalized result plus
-     * two admitted Latest results yields a row that is 2/3 Latest, i.e. Latest becomes the majority
-     * lane, which the owning proposal forbids. This function closes that hole by deciding the final
-     * composition from the *realised* per-lane counts rather than from the budget arithmetic.
-     *
-     * ## The explicit invariant
-     *
-     * Let `N` be the number of non-Latest (personalized or Popular-fallback) candidates in the output
-     * and `L` the number of Latest candidates. Then:
-     *
-     * - **`L <= N` whenever any non-Latest candidate exists.** Latest can tie but can never outnumber.
-     * - **`L <= [MAX_ADDITIVE_SLOTS_PER_SOURCE]`** always.
-     * - **`N + L <= limit`** always.
-     * - When **no** non-Latest candidate exists at all, Latest keeps its pre-existing rescue role and
-     *   may fill the row -- that path is the original fallback behavior and is deliberately unchanged.
-     *
-     * Relative ordering is preserved exactly: candidates are accepted in the order given (which is
-     * already the scored, reranked order), only skipping those the per-lane allowance cannot admit.
-     * Nothing is reordered here, so this composes safely after the exposure reranker.
+     * Applies source-row quotas after scoring, memory merge and exposure ordering. Because Loved
+     * and Something Different share one quota. In a mixed row with Personalized or Popular
+     * results, each Latest slot needs a matching core slot. A Latest-only rescue may fill the row.
+     * Zero slots disable the corresponding lanes, including Latest rescue.
      */
     fun enforcePersonalizedMajority(
         ordered: List<PersonalRecommendation>,
         limit: Int,
+        latestSlots: Int = MAX_ADDITIVE_SLOTS_PER_SOURCE,
+        explorationSlots: Int = RecommendationExplorationPlanner.slots(limit),
     ): List<PersonalRecommendation> {
         if (limit <= 0) return emptyList()
-        if (ordered.isEmpty()) return ordered
+        val latest = RecommendationDiscoveryLane.LATEST_CATALOGUE
+        val allowedExploration = explorationSlots.coerceIn(0, RecommendationExplorationPlanner.slots(limit))
+        val eligible = ordered.filter { (latestSlots > 0 || it.lane != latest) && (allowedExploration > 0 || !it.lane.isExploration) }
+        if (eligible.all { it.lane == latest }) return eligible.take(limit)
 
-        val latestTotal = ordered.count { it.lane == RecommendationDiscoveryLane.LATEST_CATALOGUE }
-        val nonLatestTotal = ordered.size - latestTotal
-        // Nothing to balance: either no Latest at all, or Latest is acting as the rescue lane because
-        // the personalized/Popular chain produced nothing usable.
-        if (latestTotal == 0 || nonLatestTotal == 0) return ordered.take(limit)
-
-        val total = minOf(limit, ordered.size)
-        // total / 2 is what guarantees L <= N: the remaining slots (ceil(total/2)) always match or
-        // exceed the Latest allowance (floor(total/2)).
-        val allowedLatest = minOf(
-            latestTotal,
-            nonLatestTotal,
-            MAX_ADDITIVE_SLOTS_PER_SOURCE,
-            total / 2,
-        )
-        val allowedNonLatest = minOf(nonLatestTotal, total - allowedLatest)
-
-        val out = ArrayList<PersonalRecommendation>(minOf(total, ordered.size))
+        val coreCount = eligible.count { it.lane != latest && !it.lane.isExploration }
+        val latestCap = latestSlots.coerceIn(0, MAX_ADDITIVE_SLOTS_PER_SOURCE)
+        val latestCount = eligible.count { it.lane == latest }
+        // Preserve the mixed-row Latest allocation even when every core result ranks ahead of it.
+        // Reserve one core slot for each allocated Latest slot.
+        val reservedLatest = minOf(latestCount, latestCap, coreCount, limit / 2)
+        val allowedLatest = if (coreCount == 0) latestCap else reservedLatest
+        val out = ArrayList<PersonalRecommendation>(minOf(limit, eligible.size))
         var latestTaken = 0
-        var nonLatestTaken = 0
-        for (candidate in ordered) {
-            if (candidate.lane == RecommendationDiscoveryLane.LATEST_CATALOGUE) {
-                if (latestTaken < allowedLatest) {
-                    out += candidate
+        var coreTaken = 0
+        var explorationTaken = 0
+        for (candidate in eligible) {
+            if (out.size == limit) break
+            val slotsAfter = limit - out.size - 1
+            val latestNeeded = (reservedLatest - latestTaken).coerceAtLeast(0)
+            val coreNeeded = (reservedLatest - coreTaken).coerceAtLeast(0)
+            when {
+                candidate.lane == latest -> {
+                    if (latestTaken == allowedLatest) continue
                     latestTaken++
                 }
-            } else if (nonLatestTaken < allowedNonLatest) {
-                out += candidate
-                nonLatestTaken++
+                candidate.lane.isExploration -> {
+                    if (explorationTaken == allowedExploration || latestNeeded + coreNeeded > slotsAfter) continue
+                    explorationTaken++
+                }
+                else -> {
+                    if (coreNeeded == 0 && latestNeeded > slotsAfter) continue
+                    coreTaken++
+                }
             }
+            out += candidate
         }
         return out
     }

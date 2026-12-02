@@ -1,9 +1,11 @@
 package exh.recs
 
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.taste.interactor.resolveRecommendationTagGroup
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
+import tachiyomi.domain.taste.model.LovedTitle
 import tachiyomi.domain.taste.model.TagPreference
 import tachiyomi.domain.taste.model.TasteProfile
-import tachiyomi.domain.taste.model.normalizeTag
 
 // KMK -->
 /**
@@ -79,31 +81,38 @@ internal object PersonalRecommendationScorer {
     const val CLOSE_TO_LOVED_BOOST = 8.0
 
     /**
-     * KMK v0.9.0: the loved title sharing the largest part of [groups], with that share, when it reaches
-     * [CLOSE_TO_LOVED_MIN_SIMILARITY]. A title with the same name is the manga itself on another source and does not count.
+     * KMK v0.9.0: the loved title with the highest Jaccard similarity to [own], with that share, when it reaches
+     * [CLOSE_TO_LOVED_MIN_SIMILARITY]. Exclude the candidate itself before comparing overlap.
      */
-    fun closestLoved(groups: Collection<String>, title: String, profile: TasteProfile): Pair<String, Double>? {
-        if (groups.size < 3 || profile.lovedTitles.isEmpty()) return null
-        val own = groups.toSet()
-        val ownTitle = title.trim()
+    private fun closestLoved(own: Set<String>, candidate: Manga, profile: TasteProfile): Pair<LovedTitle, Double>? {
+        if (own.size < 3 || profile.lovedTitles.isEmpty()) return null
+        val ownTitle = candidate.title.trim()
+        val ownKey = candidate.url.takeIf { candidate.source != -1L && it.isNotBlank() }
+            ?.let { CrossSourceRecordKey(candidate.source, it) }
+        val ownId = candidate.id.takeIf { it > 0L }
         return profile.lovedTitles.asSequence()
-            .filter { ownTitle.isEmpty() || !it.title.equals(ownTitle, ignoreCase = true) }
+            .filterNot { loved ->
+                val comparableKey = ownKey != null && loved.recordKey != null
+                val comparableId = ownId != null && loved.mangaId != null
+                when {
+                    comparableKey && ownKey == loved.recordKey -> true
+                    comparableId && ownId == loved.mangaId -> true
+                    comparableKey || comparableId -> false
+                    else -> ownTitle.isNotEmpty() && loved.title.trim().equals(ownTitle, ignoreCase = true)
+                }
+            }
             .map { loved ->
                 val shared = loved.groups.count { it in own }
-                loved.title to shared.toDouble() / (loved.groups.size + own.size - shared)
+                loved to shared.toDouble() / (loved.groups.size + own.size - shared)
             }
             .filter { it.second >= CLOSE_TO_LOVED_MIN_SIMILARITY }
             .maxByOrNull { it.second }
     }
 
     fun score(candidate: Manga, profile: TasteProfile, aliasMap: Map<String, String>): ScoredCandidate {
-        val genres = candidate.genre ?: emptyList()
-
-        // Resolve each genre to a group key
-        val candidateGroups: List<String> = genres.map { genre ->
-            val normalized = genre.normalizeTag()
-            aliasMap[normalized] ?: normalized
-        }.distinct()
+        val candidateGroups = candidate.genre.orEmpty()
+            .mapNotNull { resolveRecommendationTagGroup(it, aliasMap) }
+            .toSet()
 
         // Hard block: if any group is blocked, reject immediately
         val blockedGroup = candidateGroups.firstOrNull { it in profile.blockedGroups }
@@ -146,11 +155,15 @@ internal object PersonalRecommendationScorer {
         // KMK --> v0.8.24: recent-reading weights (positive only; each tag group counted once per candidate)
         var recentScore = 0.0
         val recentMatches = mutableListOf<String>()
-        for (group in candidateGroups.distinct()) {
+        for (group in candidateGroups) {
+            if (profile.explicitTagPreferences[group] == TagPreference.DISLIKE.value) continue
             val weight = profile.recentTagWeights[group] ?: 0.0
             if (weight > 0.0) {
-                recentScore += recentContribution(profile.learnedTagWeights[group] ?: 0.0, weight)
-                recentMatches.add(group)
+                val increment = recentContribution(profile.learnedTagWeights[group] ?: 0.0, weight)
+                if (increment > 0.0) {
+                    recentScore += increment
+                    recentMatches.add(group)
+                }
             }
         }
         // KMK <--
@@ -163,7 +176,7 @@ internal object PersonalRecommendationScorer {
 
         // KMK v0.9.0: a manga very close to one you loved is never ranked below neutral, unless you avoid one of its tags
         val explicitlyAvoided = candidateGroups.any { profile.explicitTagPreferences[it] == TagPreference.DISLIKE.value }
-        val close = if (explicitlyAvoided) null else closestLoved(candidateGroups, candidate.title, profile)
+        val close = if (explicitlyAvoided) null else closestLoved(candidateGroups, candidate, profile)
         if (close != null) {
             totalScore = totalScore.coerceAtLeast(0.0) + CLOSE_TO_LOVED_BOOST * close.second
         }
@@ -176,11 +189,9 @@ internal object PersonalRecommendationScorer {
             if (explicitMatches.isNotEmpty()) add("Preferred tags: ${explicitMatches.joinToString()}")
             if (learnedMatches.isNotEmpty()) add("Liked tags: ${learnedMatches.joinToString()}")
             if (recentMatches.isNotEmpty()) add("Recently read tags: ${recentMatches.joinToString()}")
-            if (close != null) add("Close to a title you loved: ${close.first}")
+            if (close != null) add("Close to a title you loved: ${close.first.title}")
         }
-        val closeShared = close?.let { (lovedTitle, _) ->
-            profile.lovedTitles.first { it.title == lovedTitle }.groups.filter { it in candidateGroups }
-        }.orEmpty()
+        val closeShared = close?.first?.groups?.filter { it in candidateGroups }.orEmpty()
 
         return ScoredCandidate(
             manga = candidate,
@@ -193,7 +204,7 @@ internal object PersonalRecommendationScorer {
                     (profile.learnedTagWeights[it] ?: 0.0) < 0.0
             },
             loweredBy = loweredBy,
-            closeToLoved = close?.first,
+            closeToLoved = close?.first?.title,
             tagCountFactor = factor,
         )
     }
@@ -202,15 +213,9 @@ internal object PersonalRecommendationScorer {
      * Filters blocked candidates and returns the rest sorted by score descending.
      * [limit] caps the result list.
      *
-     * KMK v0.8.13: [requirePositiveTasteEvidence] (default true) additionally requires
-     * [ScoredCandidate.matchedGroups] to be non-empty -- i.e. at least one explicit preferred tag or
-     * positive learned tag weight matched. Source affinity alone is deliberately not positive
-     * evidence: it is meant to boost a candidate that already has taste evidence, not make an
-     * otherwise-unrelated candidate eligible by itself. Confirmed on a live device: candidate-memory
-     * rows existed with a positive score, `matchedGroupsJson = null`, purely from source affinity --
-     * this is the "generic or unrelated manga" symptom the v0.8.13 relevance gate fixes.
-     * [allowNeutralCandidates] admits candidates without positive matches only in the bounded Latest
-     * lane. Negative tag evidence cannot be offset by source affinity in that exploration lane.
+     * [requirePositiveTasteEvidence] requires a positive net score and at least one matched group.
+     * [allowNeutralCandidates] also admits nonnegative scores without negative taste evidence in the
+     * bounded Latest lane. Hard Blocks apply to every lane.
      */
     fun rankCandidates(
         candidates: List<Manga>,
@@ -225,7 +230,7 @@ internal object PersonalRecommendationScorer {
             .filter { !it.blocked }
             .filter {
                 !requirePositiveTasteEvidence ||
-                    it.matchedGroups.isNotEmpty() ||
+                    (it.score > 0.0 && it.matchedGroups.isNotEmpty()) ||
                     (allowNeutralCandidates && it.score >= 0.0 && !it.hasNegativeTasteEvidence)
             }
             .sortedByDescending { it.score }

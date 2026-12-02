@@ -1,11 +1,13 @@
 package exh.recs
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.interactor.TasteWeighting
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.LovedTitle
 import tachiyomi.domain.taste.model.TagPreference
 import tachiyomi.domain.taste.model.TasteProfile
@@ -73,6 +75,98 @@ class PersonalRecommendationScorerLovedAndContrastTest {
             emptyMap(),
         )
         assertNull(itself.closeToLoved)
+    }
+
+    @Test
+    fun `matched groups come from the closest Loved entry when titles collide`() {
+        val closest = LovedTitle("Shared name", setOf("action", "school", "revenge", "murim"))
+        val other = LovedTitle("Shared name", setOf("action", "school", "revenge", "romance"))
+        val candidate = manga("Different name", "action", "school", "revenge", "murim")
+        for (entries in listOf(listOf(other, closest), listOf(closest, other))) {
+            val profile = TasteProfile.EMPTY.copy(lovedTitles = entries)
+            val result = PersonalRecommendationScorer.score(candidate, profile, emptyMap())
+
+            assertEquals("Shared name", result.closeToLoved)
+            assertEquals(closest.groups, result.matchedGroups.toSet())
+            assertEquals(PersonalRecommendationScorer.CLOSE_TO_LOVED_BOOST, result.score, 1e-9)
+        }
+    }
+
+    @Test
+    fun `exact record identity excludes self after renaming and admits a different same-name record`() {
+        val entry = LovedTitle("Loved title", setOf("action", "school", "revenge"), CrossSourceRecordKey(1L, "/shared"))
+        val profile = TasteProfile.EMPTY.copy(lovedTitles = listOf(entry))
+        val sameRecord = manga("Renamed title", "action", "school", "revenge").copy(source = 1L, url = "/shared")
+        val otherSource = sameRecord.copy(ogTitle = entry.title, source = 2L)
+        val otherUrl = sameRecord.copy(ogTitle = entry.title, url = "/other")
+
+        assertNull(PersonalRecommendationScorer.score(sameRecord, profile, emptyMap()).closeToLoved)
+        assertEquals(entry.title, PersonalRecommendationScorer.score(otherSource, profile, emptyMap()).closeToLoved)
+        assertEquals(entry.title, PersonalRecommendationScorer.score(otherUrl, profile, emptyMap()).closeToLoved)
+        assertNull(PersonalRecommendationScorer.score(sameRecord.copy(ogTitle = entry.title, url = ""), profile, emptyMap()).closeToLoved)
+    }
+
+    @Test
+    fun `manga ID excludes self when a source URL is unavailable`() {
+        val entry = LovedTitle("Loved title", setOf("action", "school", "revenge"), mangaId = 12L)
+        val profile = TasteProfile.EMPTY.copy(lovedTitles = listOf(entry))
+        val sameManga = manga("Renamed title", "action", "school", "revenge").copy(id = 12L)
+        val differentManga = sameManga.copy(ogTitle = entry.title, id = 13L)
+
+        assertNull(PersonalRecommendationScorer.score(sameManga, profile, emptyMap()).closeToLoved)
+        assertEquals(entry.title, PersonalRecommendationScorer.score(differentManga, profile, emptyMap()).closeToLoved)
+    }
+
+    @Test
+    fun `blank tags cannot supply the third tag needed for a Loved match`() {
+        val profile = TasteProfile.EMPTY.copy(
+            learnedTagWeights = mapOf("" to 9.0),
+            lovedTitles = listOf(LovedTitle("Loved title", setOf("action", "school", "revenge"))),
+        )
+        val result = PersonalRecommendationScorer.score(manga("Candidate", "action", "school", "!!!"), profile, emptyMap())
+
+        assertNull(result.closeToLoved)
+        assertTrue(result.matchedGroups.isEmpty())
+        assertEquals(0.0, result.score, 1e-9)
+    }
+
+    @Test
+    fun `only conservative aliases extend hard blocks and saved aliases win`() {
+        val profile = TasteProfile.EMPTY.copy(blockedGroups = setOf("sci fi", "martial arts", "boys love", "regression"))
+        val scienceFiction = manga("Candidate", "Science Fiction")
+
+        assertTrue(PersonalRecommendationScorer.score(scienceFiction, profile, emptyMap()).blocked)
+        val savedAlias = PersonalRecommendationScorer.score(
+            scienceFiction,
+            profile,
+            mapOf("science fiction" to "space fiction"),
+        )
+        val relatedTags = PersonalRecommendationScorer.score(
+            manga("Candidate", "Wuxia", "Shounen Ai", "Returner"),
+            profile,
+            emptyMap(),
+        )
+        assertFalse(savedAlias.blocked)
+        assertFalse(relatedTags.blocked)
+    }
+
+    @Test
+    fun `an avoided alias vetoes recent reading and the Loved boost`() {
+        val profile = TasteProfile.EMPTY.copy(
+            explicitTagPreferences = mapOf("sci fi" to TagPreference.DISLIKE.value),
+            recentTagWeights = mapOf("sci fi" to 5.0),
+            lovedTitles = listOf(LovedTitle("Loved title", setOf("action", "school", "sci fi"))),
+        )
+        val result = PersonalRecommendationScorer.score(
+            manga("Candidate", "action", "school", "Sci-Fi", "Science Fiction"),
+            profile,
+            emptyMap(),
+        )
+
+        assertNull(result.closeToLoved)
+        assertTrue(result.matchedGroups.isEmpty())
+        assertEquals(listOf("sci fi"), result.loweredBy)
+        assertEquals(-2.0, result.score, 1e-9)
     }
 
     @Test

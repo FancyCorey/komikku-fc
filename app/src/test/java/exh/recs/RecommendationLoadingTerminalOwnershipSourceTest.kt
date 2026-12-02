@@ -38,7 +38,7 @@ class RecommendationLoadingTerminalOwnershipSourceTest {
         assertTrue(model.contains("lastExposureRecordedGeneration"))
         assertTrue(model.contains("RecommendationExposureCapturePolicy.shouldRecord"))
         assertTrue(tab.contains("LaunchedEffect(state.resultGeneration, allDone)"))
-        assertTrue(tab.contains("if (allDone) onVisibleResultsRendered()"))
+        assertTrue(tab.contains("onVisibleResultsRendered(topPicks + sourceCards)"))
     }
 
     private fun source(path: String): String = File(path).also {

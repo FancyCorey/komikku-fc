@@ -37,6 +37,11 @@ data class TasteProfile(
         )
     }
 }
-/** KMK v0.9.0: a title rated Love and its tag groups. */
-data class LovedTitle(val title: String, val groups: Set<String>)
+/** KMK v0.9.0: a title rated Love, its tag groups, and any exact record identity. */
+data class LovedTitle(
+    val title: String,
+    val groups: Set<String>,
+    val recordKey: CrossSourceRecordKey? = null,
+    val mangaId: Long? = null,
+)
 // KMK <--

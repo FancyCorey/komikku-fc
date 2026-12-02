@@ -35,6 +35,7 @@ data class RecommendationDiscoveryProgress(
         const val STATUS_ERROR = "error"
         const val STATUS_UNSUPPORTED = "unsupported"
         const val STATUS_EXHAUSTED = "exhausted"
+        const val STATUS_LAST_PAGE = "last_page"
 
         // KMK --> v0.7.40: failure_kind values (stored with STATUS_ERROR)
         const val FAILURE_KIND_RETRYABLE = "retryable"

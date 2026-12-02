@@ -11,6 +11,8 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.taste.interactor.GetTasteProfile
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
+import tachiyomi.domain.taste.model.LovedTitle
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
 import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
@@ -131,6 +133,54 @@ class GetTasteProfileTest {
 
         // Should gracefully return an empty profile, not crash
         assertTrue(profile.learnedTagWeights.isEmpty())
+    }
+
+    @Test
+    fun `blank tags contribute no weights preferences or Loved groups`() = runBlocking {
+        val tasteRepo = fakeTasteRepo(
+            mangaTastes = listOf(taste(1, MangaRating.LOVE)),
+            tagTastes = listOf(tagTaste("!!!", TagPreference.BLOCK)),
+        )
+        val mangaRepo = fakeMangaRepo(mapOf(1L to manga(1L, listOf("Action", "Science Fiction", "!!!", " "))))
+        val profile = GetTasteProfile(tasteRepo, mangaRepo).await()
+
+        assertEquals(setOf("action", "sci fi"), profile.learnedTagWeights.keys)
+        assertTrue(profile.lovedTitles.isEmpty())
+        assertTrue(profile.explicitTagPreferences.isEmpty())
+        assertTrue(profile.blockedGroups.isEmpty())
+    }
+
+    @Test
+    fun `aliased preferences keep the strongest choice in either order`() = runBlocking {
+        val mangaRepo = fakeMangaRepo(emptyMap())
+        val prefer = tagTaste("sci fi", TagPreference.PREFER)
+        for (stronger in listOf(TagPreference.DISLIKE, TagPreference.BLOCK)) {
+            val rows = listOf(prefer, tagTaste("science fiction", stronger))
+            for (orderedRows in listOf(rows, rows.reversed())) {
+                val profile = GetTasteProfile(fakeTasteRepo(tagTastes = orderedRows), mangaRepo).await()
+                assertEquals(mapOf("sci fi" to stronger.value), profile.explicitTagPreferences)
+                assertEquals(if (stronger == TagPreference.BLOCK) setOf("sci fi") else emptySet(), profile.blockedGroups)
+            }
+        }
+    }
+
+    @Test
+    fun `Loved entries retain their rating record keys and local IDs`() = runBlocking {
+        val saved = taste(7L, MangaRating.LOVE)
+        val withoutUrl = taste(8L, MangaRating.LOVE).copy(url = "")
+        val tasteRepo = fakeTasteRepo(mangaTastes = listOf(saved, withoutUrl))
+        val tags = listOf("Action", "Adventure", "School")
+        val mangaRepo = fakeMangaRepo(mapOf(7L to manga(7L, tags), 8L to manga(8L, tags)))
+        val learned = GetTasteProfile(tasteRepo, mangaRepo).await()
+        val groups = setOf("action", "adventure", "school")
+
+        assertEquals(
+            listOf(
+                LovedTitle(saved.title, groups, CrossSourceRecordKey(saved.source, saved.url), saved.mangaId),
+                LovedTitle(withoutUrl.title, groups, mangaId = withoutUrl.mangaId),
+            ),
+            learned.lovedTitles,
+        )
     }
 
     // --- Helpers ---

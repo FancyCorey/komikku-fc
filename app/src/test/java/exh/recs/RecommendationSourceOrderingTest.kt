@@ -38,6 +38,22 @@ class RecommendationSourceOrderingTest {
     private val allSources = listOf(s1, s2, s3, s4, s5)
 
     @Test
+    fun `suggested priority leaves excluded slots and unrated ties in place`() {
+        val order = listOf(10L, 99L, 20L, 30L, 40L, 98L)
+        val eligible = setOf(10L, 20L, 30L, 40L)
+
+        assertEquals(
+            listOf(40L, 99L, 20L, 10L, 30L, 98L),
+            RecommendationSourceOrdering.suggest(
+                order,
+                eligible,
+                measuredScores = mapOf(20L to 0.6, 40L to 0.8, 99L to 1.0),
+                history = emptyMap(),
+            ),
+        )
+    }
+
+    @Test
     fun `parse empty string returns empty list`() {
         assertEquals(emptyList<Long>(), RecommendationSourceOrdering.parse(""))
     }
@@ -55,6 +71,32 @@ class RecommendationSourceOrderingTest {
     @Test
     fun `parse removes duplicate ids while preserving order`() {
         assertEquals(listOf(1L, 2L, 3L), RecommendationSourceOrdering.parse("1,2,2,3,1"))
+    }
+
+    @Test
+    fun `suggested priority defaults to the same source's For You history`() {
+        val good = SourceFitStats(
+            sourceId = 30L,
+            runCount = 3,
+            shownCount = 3,
+            noMatchCount = 0,
+            filteredOutCount = 0,
+            errorCount = 0,
+            hiddenByDuplicateCount = 0,
+            totalVisibleCandidates = 12,
+            lastSuccessAt = 10L,
+            lastErrorAt = 0L,
+            updatedAt = 10L,
+        )
+        val order = listOf(10L, 20L, 30L)
+        val result = RecommendationSourceOrdering.suggest(
+            order,
+            order.toSet(),
+            measuredScores = emptyMap(),
+            history = mapOf(good.sourceId to good),
+        )
+
+        assertEquals(listOf(30L, 10L, 20L), result)
     }
 
     @Test

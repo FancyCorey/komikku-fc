@@ -78,6 +78,14 @@ class RecommendationDiscoveryPlannerTest {
     }
 
     @Test
+    fun `a declared last page waits before rechecking that page`() {
+        val page = successRecord(2).copy(status = RecommendationDiscoveryProgress.STATUS_LAST_PAGE)
+        val progress = listOf(successRecord(1), page)
+        assertNull(probe(progress))
+        assertEquals(2, probe(progress, now + 24L * 60 * 60 * 1_000))
+    }
+
+    @Test
     fun `empty page 2 record still causes planner to advance to page 3`() {
         assertEquals(3, probe(listOf(successRecord(1), emptyRecord(2))))
     }

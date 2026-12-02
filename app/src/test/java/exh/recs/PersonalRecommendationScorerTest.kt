@@ -300,6 +300,35 @@ class PersonalRecommendationScorerTest {
     }
 
     @Test
+    fun `nonpositive net scores with a matched group stay out of strict and neutral lanes`() {
+        val candidate = manga(listOf("Action", "Harem"))
+        for (penalty in listOf(-1.0, -2.0)) {
+            val p = profile(learnedTagWeights = mapOf("action" to 1.0, "harem" to penalty))
+            val result = PersonalRecommendationScorer.score(candidate, p, emptyMap())
+            assertEquals(listOf("action"), result.matchedGroups)
+            assertTrue(result.score <= 0.0)
+            assertTrue(PersonalRecommendationScorer.rankCandidates(listOf(candidate), p, emptyMap()).isEmpty())
+            assertTrue(
+                PersonalRecommendationScorer.rankCandidates(
+                    listOf(candidate),
+                    p,
+                    emptyMap(),
+                    allowNeutralCandidates = true,
+                ).isEmpty(),
+            )
+            assertEquals(
+                listOf(result),
+                PersonalRecommendationScorer.rankCandidates(
+                    listOf(candidate),
+                    p,
+                    emptyMap(),
+                    requirePositiveTasteEvidence = false,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `disliked-only negative-only candidate is excluded`() {
         val candidate = manga(listOf("Harem"))
         val p = profile(explicitTagPreferences = mapOf("harem" to TagPreference.DISLIKE.value))

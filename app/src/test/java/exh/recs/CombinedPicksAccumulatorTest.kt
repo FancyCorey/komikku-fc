@@ -2,6 +2,7 @@ package exh.recs
 
 // KMK -->
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -36,7 +37,7 @@ class CombinedPicksAccumulatorTest {
         ogGenre = genres,
     )
 
-    private fun rec(manga: Manga, score: Double, groups: List<String> = emptyList()) =
+    private fun rec(manga: Manga, score: Double, groups: List<String> = listOf("action")) =
         PersonalRecommendation(manga, score, groups)
 
     // --- Basic accumulation ---
@@ -172,14 +173,13 @@ class CombinedPicksAccumulatorTest {
     }
 
     @Test
-    fun `matched groups are merged across occurrences`() {
+    fun `matched groups come from the higher scoring occurrence`() {
         val m = manga(1L)
         acc.add(listOf(rec(m, 1.0, listOf("action"))), sourceId = 10L)
         acc.add(listOf(rec(m, 0.8, listOf("fantasy"))), sourceId = 11L)
 
         val result = acc.rank(emptySet(), cap = 10).first()
-        assertTrue("action" in result.matchedGroups)
-        assertTrue("fantasy" in result.matchedGroups)
+        assertEquals(listOf("action"), result.matchedGroups)
     }
 
     @Test
@@ -275,17 +275,15 @@ class CombinedPicksAccumulatorTest {
     }
 
     @Test
-    fun `merged duplicate keeps best score and merged matched groups`() {
+    fun `merged duplicate keeps the full winning recommendation and reports ranking bonuses`() {
         val m1 = manga(1L, source = 10L, url = "/a", title = "Gate", author = "Sao Dao")
         val m2 = manga(2L, source = 20L, url = "/b", title = "Gate", author = "Sao Dao")
         acc.add(listOf(rec(m1, 0.8, listOf("action"))), sourceId = 10L)
-        acc.add(listOf(rec(m2, 1.5, listOf("fantasy"))), sourceId = 20L)
-
-        val results = acc.rank(emptySet(), cap = 10)
-        assertEquals(1, results.size)
-        assertEquals(1.5, results.first().score, 0.001)
-        assertTrue("action" in results.first().matchedGroups)
-        assertTrue("fantasy" in results.first().matchedGroups)
+        val winner = rec(m2, 1.5, listOf("fantasy")).copy(lane = RecommendationDiscoveryLane.BECAUSE_LOVED)
+        acc.add(listOf(winner), sourceId = 20L)
+        val placement = acc.rankWithPlacement(setOf(10L), cap = 10).single()
+        assertSame(winner, placement.recommendation)
+        assertEquals(2.0, placement.rankingScore, 0.001)
     }
 
     // --- Conservative work-key helper ---
@@ -328,7 +326,7 @@ class CombinedPicksAccumulatorTest {
     @Test
     fun `conservativeWorkKeys produces same author key for same normalized title and author`() {
         val m1 = manga(1L, title = "The Dragon King!", author = "Park Soo-chan")
-        val m2 = manga(2L, title = "the dragon king", author = "park soo chan")
+        val m2 = manga(2L, title = " the  dragon king! ", author = "park soo-chan")
         val k1 = CombinedPicksAccumulator.conservativeWorkKeys(m1).filter { it.contains("|author:") }
         val k2 = CombinedPicksAccumulator.conservativeWorkKeys(m2).filter { it.contains("|author:") }
         assertEquals(k1, k2)
@@ -344,10 +342,63 @@ class CombinedPicksAccumulatorTest {
     }
 
     @Test
-    fun `conservativeWorkKeys does not throw on unusual characters in metadata`() {
-        val m = manga(1L, title = "Title: A Journey (Vol. 1-∞)", author = "Björn Ångström")
-        // Should not throw
-        CombinedPicksAccumulator.conservativeWorkKeys(m)
+    fun `Unicode work keys preserve distinct titles and match canonical equivalents`() {
+        val first = manga(1L, source = 1L, title = "星の旅 Café", author = "山田")
+        val equivalent = manga(2L, source = 2L, title = "星の旅 Cafe\u0301", author = "山田")
+        val other = manga(3L, source = 3L, title = "月の旅 Café", author = "山田")
+        for (manga in listOf(first, equivalent, other)) {
+            acc.add(listOf(rec(manga, 1.0)), manga.source)
+        }
+        assertEquals(setOf(1L, 3L), acc.rank(emptySet(), 10).map { it.manga.id }.toSet())
+    }
+
+    @Test
+    fun `Top Picks excludes looser neutral and negative candidates before merging`() {
+        val candidate = manga(1L)
+        val qualifying = rec(candidate, 1.0)
+        acc.add(
+            listOf(
+                qualifying.copy(looser = true, score = 10.0),
+                qualifying.copy(matchedGroups = emptyList(), score = 9.0, lane = RecommendationDiscoveryLane.LATEST_CATALOGUE),
+                qualifying.copy(manga = manga(2L), score = -1.0),
+                qualifying,
+            ),
+            sourceId = 1L,
+        )
+        val placement = acc.rankWithPlacement(emptySet(), 10).single()
+        assertSame(qualifying, placement.recommendation)
+        assertEquals(0.0, placement.occurrenceBonus)
+    }
+
+    @Test
+    fun `work matching cannot bridge contributors through a merged edition`() {
+        val editions = listOf(
+            manga(1L, source = 1L, title = "Same", author = "A"),
+            manga(2L, source = 2L, title = "Same", author = "A", artist = "B"),
+            manga(3L, source = 3L, title = "Same", artist = "B"),
+        )
+        editions.forEach { acc.add(listOf(rec(it, 1.0)), it.source) }
+        assertEquals(setOf(1L, 3L), acc.rank(emptySet(), 10).map { it.manga.id }.toSet())
+    }
+
+    // KMK v0.9.0: the (?U) flag compiles on the JVM but crashed For You on Android, whose ICU regex rejects it
+    @Test
+    fun `main sources avoid regex flags Android rejects`() {
+        val offenders = java.io.File("src/main/java").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && "(?U)" in it.readText() }
+            .map { it.name }
+            .toList()
+        assertTrue(offenders.isEmpty(), "Unsupported (?U) regex flag in $offenders")
+    }
+
+    @Test
+    fun `titles differing only by a non-breaking space share a work`() {
+        val editions = listOf(
+            manga(1L, source = 1L, title = "Same Title", author = "A"),
+            manga(2L, source = 2L, title = "Same Title", author = "A"),
+        )
+        editions.forEach { acc.add(listOf(rec(it, 1.0)), it.source) }
+        assertEquals(1, acc.rank(emptySet(), 10).size)
     }
 }
 // KMK <--

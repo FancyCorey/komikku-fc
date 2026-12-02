@@ -2,6 +2,7 @@ package exh.recs.sources
 
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
+import tachiyomi.domain.taste.interactor.resolveRecommendationTagGroup
 import tachiyomi.domain.taste.model.normalizeTag
 
 // KMK -->
@@ -16,8 +17,8 @@ import tachiyomi.domain.taste.model.normalizeTag
  * 4. [Filter.AutoComplete] values (appended to state list)
  * 5. Unmatched → appended to [SearchParams.textQuery], space-separated
  *
- * When [aliasCandidates] is provided, each desired genre also tries the alias labels before
- * falling back to text. [BUILT_IN_SYNONYMS] are always checked after user aliases.
+ * With an effective alias map, source labels are matched by their canonical scoring group.
+ * Callers using the default map retain the existing positive search hints.
  *
  * When [forceTextOnly] is true, no filters are mutated and the genres (plus first alias) become
  * the text query — useful for text-only query strategy plans.
@@ -65,8 +66,8 @@ internal object GenreFilterMapper {
     )
 
     /**
-     * @param aliasCandidates maps normalizedGroupKey -> list of alternate label strings to try.
-     *   User aliases (groupKey -> aliases) should be merged with [BUILT_IN_SYNONYMS] by the caller.
+     * @param aliasCandidates alternate search labels by group key.
+     * @param aliasMap effective scoring aliases from buildRecommendationTagAliasMap.
      * @param forceTextOnly skip filter mutation and return a text-only query.
      * @param blockedGenres genres to push as TriState STATE_EXCLUDE when a source supports it.
      *   Post-fetch filtering always remains as the fallback — this is query-time best-effort only.
@@ -78,30 +79,42 @@ internal object GenreFilterMapper {
         aliasCandidates: Map<String, List<String>> = emptyMap(),
         forceTextOnly: Boolean = false,
         blockedGenres: List<String> = emptyList(),
+        aliasMap: Map<String, String> = emptyMap(),
     ): SearchParams {
-        val blockedKeys = blockedGenres.map { it.normalize() }.toSet()
+        val legacyHints = aliasMap.isEmpty()
+        val canonicalKeys = aliasMap.values.toSet()
+
+        // Profile group keys can be opaque. Source labels always go through the raw-tag resolver.
+        fun groupKey(tag: String): String? =
+            if (tag.isNotBlank() && tag in canonicalKeys) tag else resolveRecommendationTagGroup(tag, aliasMap)
+
+        fun hints(group: String): List<String> = aliasCandidates[group].orEmpty() + BUILT_IN_SYNONYMS[group].orEmpty()
+
+        val blockedKeys = blockedGenres.mapNotNull(::groupKey).toSet()
+        val desiredGroups = desiredGenres.mapNotNull { genre ->
+            val group = groupKey(genre)
+            if (group == null || group in blockedKeys) null else genre to group
+        }
         if (forceTextOnly) {
-            // Build text query from desired genres, adding first alias variant where available
-            val text = desiredGenres.filterNot { it.normalize() in blockedKeys }.flatMap { genre ->
-                val normKey = genre.normalize()
-                val extras = (aliasCandidates[normKey].orEmpty() + BUILT_IN_SYNONYMS[normKey].orEmpty())
-                    .take(1)
-                listOf(genre) + extras
+            val text = desiredGroups.flatMap { (genre, group) ->
+                val hintKey = if (legacyHints) genre.normalize() else group
+                val extra = hints(hintKey).firstOrNull()?.takeIf { label ->
+                    val labelGroup = resolveRecommendationTagGroup(label, aliasMap)
+                    labelGroup != null && labelGroup !in blockedKeys && (legacyHints || labelGroup == group)
+                }
+                listOfNotNull(genre, extra)
             }.distinct().take(6).joinToString(" ")
             return SearchParams(filters = filterList, textQuery = text)
         }
 
         val unmapped = mutableListOf<String>()
 
-        for (genre in desiredGenres) {
-            val normKey = genre.normalize()
-            if (normKey in blockedKeys) continue
-            // Build ordered normalized candidate labels: original first, then user aliases, then built-in
-            val candidateNorms = buildList {
-                add(normKey)
-                aliasCandidates[normKey]?.forEach { add(it.normalize()) }
-                BUILT_IN_SYNONYMS[normKey]?.forEach { add(it.normalize()) }
-            }.distinct()
+        for ((genre, group) in desiredGroups) {
+            val hintLabels = if (legacyHints) hints(genre.normalize()).map { it.normalize() }.toSet() else emptySet()
+            fun matches(label: String): Boolean {
+                val labelGroup = resolveRecommendationTagGroup(label, aliasMap) ?: return false
+                return labelGroup !in blockedKeys && (labelGroup == group || label.normalize() in hintLabels)
+            }
 
             var matched = false
 
@@ -110,7 +123,7 @@ internal object GenreFilterMapper {
                     is Filter.Group<*> -> {
                         for (child in filter.state) {
                             when (child) {
-                                is Filter.TriState -> if (child.name.normalize() in candidateNorms) {
+                                is Filter.TriState -> if (matches(child.name)) {
                                     if (child.state == Filter.TriState.STATE_EXCLUDE) {
                                         matched = true
                                         break@outer
@@ -119,7 +132,7 @@ internal object GenreFilterMapper {
                                     matched = true
                                     break@outer
                                 }
-                                is Filter.CheckBox -> if (child.name.normalize() in candidateNorms) {
+                                is Filter.CheckBox -> if (matches(child.name)) {
                                     child.state = true
                                     matched = true
                                     break@outer
@@ -130,7 +143,7 @@ internal object GenreFilterMapper {
                     is Filter.Select<*> -> {
                         val selectName = filter.name.normalize()
                         if (selectName.split(" ").any { it in genreSelectNames }) {
-                            val idx = filter.values.indexOfFirst { it.toString().normalize() in candidateNorms }
+                            val idx = filter.values.indexOfFirst { matches(it.toString()) }
                             if (idx >= 0) {
                                 filter.state = idx
                                 matched = true
@@ -139,7 +152,7 @@ internal object GenreFilterMapper {
                         }
                     }
                     is Filter.AutoComplete -> {
-                        val matchedValue = filter.values.firstOrNull { it.normalize() in candidateNorms }
+                        val matchedValue = filter.values.firstOrNull { matches(it) }
                         if (matchedValue != null && matchedValue !in filter.state) {
                             filter.state = filter.state + matchedValue
                             matched = true
@@ -154,20 +167,13 @@ internal object GenreFilterMapper {
         }
 
         // KMK --> v0.7.0: Phase 7 — push blocked genres as exclusion filters where safe
-        if (!forceTextOnly && blockedGenres.isNotEmpty()) {
-            for (blocked in blockedGenres) {
-                val normKey = blocked.normalize()
-                val candidateNorms = buildList {
-                    add(normKey)
-                    BUILT_IN_SYNONYMS[normKey]?.forEach { add(it.normalize()) }
-                }.distinct()
-                outer@ for (filter in filterList) {
-                    if (filter is Filter.Group<*>) {
-                        for (child in filter.state) {
-                            if (child is Filter.TriState && child.name.normalize() in candidateNorms) {
-                                child.state = Filter.TriState.STATE_EXCLUDE
-                                break@outer
-                            }
+        for (blocked in blockedKeys) {
+            outer@ for (filter in filterList) {
+                if (filter is Filter.Group<*>) {
+                    for (child in filter.state) {
+                        if (child is Filter.TriState && resolveRecommendationTagGroup(child.name, aliasMap) == blocked) {
+                            child.state = Filter.TriState.STATE_EXCLUDE
+                            break@outer
                         }
                     }
                 }

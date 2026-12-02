@@ -18,10 +18,8 @@ package exh.recs
  * was already false in that case, so the existing code correctly reported `NoMatches` for what the
  * *search* attempts found -- but never gave the *catalogue* a chance.
  *
- * A source that already produced at least one raw result (later filtered by rating/known/seen/min-
- * chapter/dedup) is reported as `FilteredOut`, not `NoMatches` -- that case is unaffected and this
- * fallback is not offered for it, since the existing filtered-out result already proves the search
- * itself works and simply had nothing left to show, which is not the bug being addressed here.
+ * The Popular caller also allows this single probe after every search hit was filtered out.
+ * That optional recovery is disabled while saving data. The probe still applies the same filters.
  */
 internal object RecommendationCatalogueFallbackPolicy {
 
@@ -41,6 +39,10 @@ internal object RecommendationCatalogueFallbackPolicy {
      * is skipped in that case since the source itself is already known to be malfunctioning, and a
      * bounded catalogue probe would just risk repeating the same failure.
      */
-    fun shouldAttempt(hadRawResults: Boolean, hadError: Boolean): Boolean = !hadRawResults && !hadError
+    fun shouldAttempt(
+        hadRawResults: Boolean,
+        hadError: Boolean,
+        allowAfterFilteredSearch: Boolean = false,
+    ): Boolean = !hadError && (!hadRawResults || allowAfterFilteredSearch)
 }
 // KMK <--

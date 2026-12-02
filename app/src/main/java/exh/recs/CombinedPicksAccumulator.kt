@@ -2,6 +2,7 @@ package exh.recs
 
 // KMK -->
 import tachiyomi.domain.manga.model.Manga
+import java.text.Normalizer
 import java.util.Locale
 
 /**
@@ -25,62 +26,70 @@ import java.util.Locale
  *
  * This class is not thread-safe; callers must synchronize externally.
  */
-internal class CombinedPicksAccumulator {
+internal class CombinedPicksAccumulator(
+    private val canMergeWorks: (Manga, Manga) -> Boolean = { _, _ -> true },
+) {
 
-    internal data class Bucket(
-        var manga: Manga, // best representative; updated on work-key merge
-        var bestScore: Double,
+    private data class Bucket(
+        var representative: PersonalRecommendation,
         var occurrenceCount: Int,
-        val matchedGroups: MutableSet<String>,
         val sourceIds: MutableSet<Long>,
+        val members: MutableSet<Manga>,
     )
 
-    /** Primary buckets keyed by "source:url". */
-    private val buckets = LinkedHashMap<String, Bucket>()
+    data class Placement(
+        val recommendation: PersonalRecommendation,
+        val occurrenceBonus: Double,
+        val boostedSourceBonus: Double,
+    ) {
+        val rankingScore: Double get() = recommendation.score + occurrenceBonus + boostedSourceBonus
+    }
+
+    private val buckets = LinkedHashMap<Pair<Long, String>, Bucket>()
+    private val identityToPrimaryKey = HashMap<Pair<Long, String>, Pair<Long, String>>()
 
     /**
      * Maps a conservative work-key (exact title + exact author or exact title + exact artist)
      * to the primary bucket key first associated with it. Enables cross-source dedup of
      * confirmed duplicates with shared author OR shared artist.
      */
-    private val workKeyToPrimaryKey = HashMap<String, String>()
+    private val workKeyToPrimaryKey = HashMap<String, Pair<Long, String>>()
 
     fun add(
         recommendations: List<PersonalRecommendation>,
         sourceId: Long,
     ) {
         for (rec in recommendations) {
-            val rawKey = "${rec.manga.source}:${rec.manga.url}"
-            val workKeys = runCatching { conservativeWorkKeys(rec.manga) }.getOrElse { emptySet() }
+            if (!isEligible(rec)) continue
+            val rawKey = rec.manga.source to rec.manga.url
+            val workKeys = conservativeWorkKeys(rec.manga)
+            val matchingKey = workKeys.mapNotNull(workKeyToPrimaryKey::get).distinct().singleOrNull()
+            val effectiveKey = identityToPrimaryKey[rawKey]
+                ?: matchingKey?.takeIf { key -> buckets.getValue(key).members.all { canMergeWorks(it, rec.manga) } }
+                ?: rawKey
 
-            // Find canonical primary key via any matching work key (first match wins)
-            val effectiveKey = workKeys.firstNotNullOfOrNull { wk -> workKeyToPrimaryKey[wk] } ?: rawKey
-
-            // Register all work keys to the canonical key (putIfAbsent so first registration wins)
-            for (wk in workKeys) {
-                workKeyToPrimaryKey.putIfAbsent(wk, effectiveKey)
-            }
-
+            identityToPrimaryKey[rawKey] = effectiveKey
             val existing = buckets[effectiveKey]
             if (existing == null) {
                 buckets[effectiveKey] = Bucket(
-                    manga = rec.manga,
-                    bestScore = rec.score,
+                    representative = rec,
                     occurrenceCount = 1,
-                    matchedGroups = rec.matchedGroups.toMutableSet(),
                     sourceIds = mutableSetOf(sourceId),
+                    members = mutableSetOf(rec.manga),
                 )
+                // Only the initial edition contributes work keys. A merged edition cannot bridge
+                // to another work through an unrelated contributor.
+                workKeys.forEach { workKeyToPrimaryKey.putIfAbsent(it, effectiveKey) }
             } else {
-                if (rec.score > existing.bestScore) {
-                    existing.bestScore = rec.score
-                    // Prefer the entry with the higher score as display representative
-                    existing.manga = rec.manga
-                } else if (rec.score == existing.bestScore && isBetterRepresentative(rec.manga, existing.manga)) {
-                    existing.manga = rec.manga
+                val current = existing.representative
+                if (rec.score > current.score ||
+                    (rec.score == current.score && isBetterRepresentative(rec.manga, current.manga))
+                ) {
+                    existing.representative = rec
                 }
                 existing.occurrenceCount++
-                existing.matchedGroups.addAll(rec.matchedGroups)
                 existing.sourceIds.add(sourceId)
+                existing.members.add(rec.manga)
             }
         }
     }
@@ -89,30 +98,41 @@ internal class CombinedPicksAccumulator {
      * Returns up to [cap] recommendations ranked by combined score.
      * [boostedSourceIds] provides a bonus to candidates that appeared in boosted sources.
      */
-    fun rank(boostedSourceIds: Set<Long>, cap: Int): List<PersonalRecommendation> {
+    fun rank(boostedSourceIds: Set<Long>, cap: Int): List<PersonalRecommendation> =
+        rankWithPlacement(boostedSourceIds, cap).map { it.recommendation }
+
+    fun rankWithPlacement(boostedSourceIds: Set<Long>, cap: Int): List<Placement> {
         return buckets.values
+            .map { bucket ->
+                Placement(
+                    recommendation = bucket.representative,
+                    occurrenceBonus = (bucket.occurrenceCount - 1) * OCCURRENCE_BONUS,
+                    boostedSourceBonus = if (bucket.sourceIds.any { it in boostedSourceIds }) BOOSTED_BONUS else 0.0,
+                )
+            }
             .sortedWith(
-                compareByDescending<Bucket> { b ->
-                    b.bestScore +
-                        (b.occurrenceCount - 1) * OCCURRENCE_BONUS +
-                        if (b.sourceIds.any { it in boostedSourceIds }) BOOSTED_BONUS else 0.0
-                }.thenByDescending { it.occurrenceCount }
-                    .thenByDescending { it.matchedGroups.size }
-                    .thenByDescending { it.bestScore }
-                    .thenBy { it.manga.id },
+                compareByDescending<Placement> { it.rankingScore }
+                    .thenByDescending { it.occurrenceBonus }
+                    .thenByDescending { it.recommendation.matchedGroups.size }
+                    .thenByDescending { it.recommendation.score }
+                    .thenBy { it.recommendation.manga.id },
             )
-            .take(cap)
-            .map { b -> PersonalRecommendation(b.manga, b.bestScore, b.matchedGroups.toList()) }
+            .take(cap.coerceAtLeast(0))
     }
 
     fun clear() {
         buckets.clear()
+        identityToPrimaryKey.clear()
         workKeyToPrimaryKey.clear()
     }
 
     fun isEmpty(): Boolean = buckets.isEmpty()
 
     companion object {
+        /** Top Picks requires positive net taste fit even when a source row can show exploration. */
+        fun isEligible(rec: PersonalRecommendation): Boolean =
+            !rec.looser && rec.score > 0.0 && rec.score.isFinite() && rec.matchedGroups.isNotEmpty()
+
         /** Score bonus added per additional source occurrence beyond the first. */
         const val OCCURRENCE_BONUS = 0.3
 
@@ -131,13 +151,14 @@ internal class CombinedPicksAccumulator {
          * Title-only matches never produce a key.
          */
         internal fun conservativeWorkKeys(manga: Manga): Set<String> {
-            val title = normalizeForDedup(manga.title).ifBlank { return emptySet() }
-            val author = normalizeForDedup(manga.author ?: "")
-            val artist = normalizeForDedup(manga.artist ?: "")
-            val keys = mutableSetOf<String>()
-            if (author.isNotBlank()) keys.add("title:$title|author:$author")
-            if (artist.isNotBlank()) keys.add("title:$title|artist:$artist")
-            return keys
+            val title = normalizeForDedup(manga.title) ?: return emptySet()
+            val author = manga.author?.let(::normalizeForDedup)
+            val artist = manga.artist?.let(::normalizeForDedup)
+            return buildSet {
+                // Length-prefix the title so punctuation within metadata cannot collide with a delimiter.
+                if (author != null) add("title:${title.length}:$title|author:$author")
+                if (artist != null) add("title:${title.length}:$title|artist:$artist")
+            }
         }
 
         /**
@@ -154,11 +175,14 @@ internal class CombinedPicksAccumulator {
             return candidate.id < current.id
         }
 
-        private fun normalizeForDedup(s: String): String =
-            s.lowercase(Locale.ROOT)
-                .replace(Regex("[^a-z0-9]"), " ")
+        // Android's ICU regex rejects the inline Unicode-classes flag. \p{Z} adds the Unicode spaces that \s misses on the JVM.
+        private val whitespace = Regex("[\\s\\p{Z}]+")
+
+        private fun normalizeForDedup(value: String): String? =
+            Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFC)
+                .replace(whitespace, " ")
                 .trim()
-                .replace(Regex("\\s+"), " ")
+                .takeIf { normalized -> normalized.codePoints().anyMatch { Character.isLetterOrDigit(it) } }
     }
 }
 // KMK <--
