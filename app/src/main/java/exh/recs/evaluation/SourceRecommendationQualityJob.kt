@@ -142,8 +142,8 @@ class SourceRecommendationQualityJob(
                 )
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.WARN, e) { "KMK SourceRecommendationQualityJob: automatic target resolution failed" }
+            } catch (_: Exception) {
+                logcat(LogPriority.WARN) { "KMK SourceRecommendationQualityJob: automatic target resolution failed" }
                 return Result.retry()
             }
         } else {
