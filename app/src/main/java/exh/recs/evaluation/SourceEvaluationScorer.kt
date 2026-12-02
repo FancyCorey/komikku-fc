@@ -1,8 +1,13 @@
 package exh.recs.evaluation
 
 import exh.recs.PersonalRecommendationScorer
+import exh.recs.discovery.CATALOGUE_DISCOVERY_SAMPLE_BUDGET
+import exh.recs.discovery.distinctSourceDiscoverySamples
+import exh.recs.discovery.sourceDiscoveryKey
+import exh.recs.discovery.sourceDiscoveryYield
 import exh.source.ExplicitSourceClassifier
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.SourceEvaluation
 import tachiyomi.domain.taste.model.SourceEvaluationKeys
 import tachiyomi.domain.taste.model.SourceEvaluationMetadataConfidence
@@ -107,7 +112,7 @@ object SourceEvaluationScorer {
         tasteProfile: TasteProfile,
         aliasMap: Map<String, String>,
     ): SourceEvaluationCandidateEvidence {
-        val genres = candidate.genre.orEmpty()
+        val genres = candidate.genre.orEmpty().filter { it.isNotBlank() }
         val groups = genres.map { genre ->
             val normalized = genre.normalizeTag()
             aliasMap[normalized] ?: normalized
@@ -118,7 +123,9 @@ object SourceEvaluationScorer {
         val hasExplicitPreferredGroup = groups.any {
             tasteProfile.explicitTagPreferences[it] == TagPreference.PREFER.value
         }
-        val hasLearnedPositiveGroup = groups.any { (tasteProfile.learnedTagWeights[it] ?: 0.0) > 0.0 }
+        val hasLearnedPositiveGroup = groups.any {
+            it !in tasteProfile.explicitTagPreferences && (tasteProfile.learnedTagWeights[it] ?: 0.0) > 0.0
+        }
         val hasNegativeGroup = groups.any {
             tasteProfile.explicitTagPreferences[it] == TagPreference.DISLIKE.value ||
                 tasteProfile.explicitTagPreferences[it] == TagPreference.BLOCK.value ||
@@ -180,9 +187,12 @@ object SourceEvaluationScorer {
         extensionVersionCode: Long? = null,
         extensionApkName: String? = null,
         // KMK <--
+        knownWorkKeys: Set<CrossSourceRecordKey>? = null,
+        successfulRequestCount: Int? = null,
     ): SourceEvaluation {
-        val sampledTitles = catalogueSamples.map { it.title }
-        val sampledTags = catalogueSamples.flatMap { it.genre.orEmpty() }
+        val samples = distinctSourceDiscoverySamples(catalogueSamples, knownWorks = null)
+        val sampledTitles = samples.map { it.title }
+        val sampledTags = samples.flatMap { it.genre.orEmpty().filter { tag -> tag.isNotBlank() } }
         val allTitlesLower = sampledTitles.map { it.lowercase(Locale.ROOT) }
         val allTagsLower = sampledTags.map { it.lowercase(Locale.ROOT) }
 
@@ -201,17 +211,25 @@ object SourceEvaluationScorer {
         val ecchiSignalCount = ecchiFromTitles + ecchiFromTags
 
         // KMK --> v0.7.47: split candidate-level evidence — see SourceEvaluationCandidateEvidence.
-        val evidence = catalogueSamples.map { evidenceFor(it, tasteProfile, aliasMap) }
+        val evidence = samples.associateWith { evidenceFor(it, tasteProfile, aliasMap) }
 
-        val metadataCandidateCount = evidence.count { it.hasMetadata }
-        val positiveCandidateCount = evidence.count {
+        val metadataCandidateCount = evidence.values.count { it.hasMetadata }
+        val positiveCandidates = evidence.filterValues {
             !it.blocked && it.score > 0.0 && (it.hasExplicitPreferredGroup || it.hasLearnedPositiveGroup)
+        }.keys
+        val positiveCandidateCount = positiveCandidates.size
+        val knownCandidateCount = knownWorkKeys?.let { keys -> samples.count { it.sourceDiscoveryKey in keys } }
+        val newMatchCount = knownWorkKeys?.let { keys ->
+            val observedMatches = positiveCandidates.count { it.sourceDiscoveryKey !in keys }
+            observedMatches.takeIf {
+                it > 0 || evidence.none { (manga, flags) -> manga.sourceDiscoveryKey !in keys && !flags.hasMetadata }
+            }
         }
-        val negativeCandidateCount = evidence.count { it.hasNegativeGroup }
-        val blockedCandidateCount = evidence.count { it.blocked }
-        val explicitPreferredGroupHitCount = evidence.count { it.hasExplicitPreferredGroup }
-        val learnedPositiveGroupHitCount = evidence.count { it.hasLearnedPositiveGroup }
-        val adultSignalCandidateCount = evidence.count { it.hasAdultSignal }
+        val negativeCandidateCount = evidence.values.count { it.hasNegativeGroup }
+        val blockedCandidateCount = evidence.values.count { it.blocked }
+        val explicitPreferredGroupHitCount = evidence.values.count { it.hasExplicitPreferredGroup }
+        val learnedPositiveGroupHitCount = evidence.values.count { it.hasLearnedPositiveGroup }
+        val adultSignalCandidateCount = evidence.values.count { it.hasAdultSignal }
 
         // Backward-compatible mirrors (see SourceEvaluation KDoc / migration plan).
         val preferredTagMatchCount = positiveCandidateCount
@@ -223,7 +241,7 @@ object SourceEvaluationScorer {
         // always-0 field for backward-compatible reads of historical rows (see SourceEvaluation KDoc).
         val likedTitleMatchCount = 0
 
-        val sampleCount = catalogueSamples.size
+        val sampleCount = samples.size
 
         // catalogue_metadata_confidence: how much of the *final* (post-enrichment) sampled catalogue
         // evidence had usable tags, tracked independently of the fit score.
@@ -260,6 +278,9 @@ object SourceEvaluationScorer {
         val adultRatio = if (metadataCandidateCount > 0) adultSignalCandidateCount.toDouble() / metadataCandidateCount else 0.0
 
         val fitBase = when {
+            newMatchCount != null ->
+                sourceDiscoveryYield(newMatchCount, metadataCandidateCount, CATALOGUE_DISCOVERY_SAMPLE_BUDGET)
+            successfulRequestCount != null -> 0.0
             positiveCandidateCount >= 8 || positiveRatio >= 0.35 -> 0.85
             positiveCandidateCount >= 4 || positiveRatio >= 0.20 -> 0.70
             positiveCandidateCount >= 2 || positiveRatio >= 0.10 -> 0.55
@@ -313,10 +334,13 @@ object SourceEvaluationScorer {
         // cannot reach a strong verdict purely from broad positive tags. See the tag-enrichment
         // and scoring fix plan for the exact rule order.
         val verdict = when {
-            errorCount > 0 && sampleCount == 0 -> SourceEvaluationVerdict.ERROR
+            errorCount > 0 && sampleCount == 0 && (successfulRequestCount ?: 0) == 0 ->
+                SourceEvaluationVerdict.ERROR
             explicitScore >= 0.5 || (adultRatio >= 0.5 && adultSignalCandidateCount >= 3) ->
                 SourceEvaluationVerdict.EXPLICIT_HEAVY
             ecchiScore >= 0.5 && explicitScore < 0.3 -> SourceEvaluationVerdict.ECCHI_HEAVY
+            successfulRequestCount != null && (sampleCount == 0 || newMatchCount == null) ->
+                SourceEvaluationVerdict.NEEDS_MANUAL_REVIEW
             sampleCount > 0 && metadataConfidence == SourceEvaluationMetadataConfidence.UNKNOWN ->
                 SourceEvaluationVerdict.NEEDS_MANUAL_REVIEW
             metadataConfidence == SourceEvaluationMetadataConfidence.LOW && positiveCandidateCount > 0 ->
@@ -389,6 +413,8 @@ object SourceEvaluationScorer {
             learnedPositiveGroupHitCount = learnedPositiveGroupHitCount,
             blockedCandidateCount = blockedCandidateCount,
             adultSignalCandidateCount = adultSignalCandidateCount,
+            newMatchCount = newMatchCount,
+            knownCandidateCount = knownCandidateCount,
             // KMK <--
         )
     }

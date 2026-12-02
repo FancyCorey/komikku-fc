@@ -132,6 +132,9 @@ internal fun rememberAutoCheckSkippedSourceNames(): State<List<String>> {
                         fits,
                         exh.recs.SourceFitStatsStore.parse(preferences.recommendationSourceFitStats().get()),
                         System.currentTimeMillis(),
+                        exh.recs.evaluation.SourceAutoRecheckPolicy.installedSourceIdentities(
+                            Injekt.get<ExtensionManager>().installedExtensionsFlow.value,
+                        ),
                     )
                     val preferenceStore = exh.recs.sourceprefs.RecommendationSourcePreferenceStore
                     val exclusions = Injekt.get<tachiyomi.domain.taste.interactor.GetDisabledRecommendationSources>().await().toSet() +

@@ -112,21 +112,27 @@ class SourceEvaluationPagesSourceTest {
         listOf("Open Source evaluation to retry", "check Source evaluation for a more detailed error", "Run Source evaluation to collect it")
             .forEach { assertFalse(strings.contains(it), it) }
         val empty = strings.substringAfter("name=\"source_match_empty\">").substringBefore("</string>")
-        assertTrue(empty.contains("uses the results of Check new sources"), "the empty state says what is actually missing")
+        assertTrue(empty.contains("no saved checks that Source match can use"), "the empty state says what is actually missing")
+        assertTrue(empty.contains("Open Check new sources against your taste"))
         // v0.8.25: and gives a button that opens that page, instead of describing where it is
         val match = File("src/main/java/exh/recs/evaluation/SourceEvaluationScreen.kt").readText().substringAfter("item(key = \"source_match_empty\")")
         assertTrue(match.substringBefore("// KMK <--").contains("TextButton(onClick = open) { Text(stringResource(KMR.strings.rec_hub_check_sources)) }"))
     }
 
     @Test
-    fun `the explainer says what each check is for and that the automatic check never installs`() {
+    fun `the explainer distinguishes sampling, search checks, and temporary installation`() {
         assertTrue(strings.contains("""name="source_evaluation_two_checks_try_title">Check new sources against your taste<"""))
-        assertTrue(strings.contains("""name="source_evaluation_two_checks_installed_title">Check the sources you use<"""))
+        assertTrue(strings.contains("""name="source_evaluation_two_checks_installed_title">Check For You searches<"""))
         val installedBody = strings.substringAfter("source_evaluation_two_checks_installed_body\">").substringBefore("</string>")
-        assertTrue(installedBody.contains("never installs anything"))
+        assertTrue(installedBody.contains("sources with saved evaluations"))
+        assertTrue(installedBody.contains("may temporarily install an extension"))
+        val tryBody = strings.substringAfter("source_evaluation_two_checks_try_body\">").substringBefore("</string>")
+        assertTrue(tryBody.contains("temporarily installs an extension"))
+        assertTrue(tryBody.contains("If cleanup fails"))
         val summary = strings.substringAfter("name=\"rec_auto_recheck_summary\">").substringBefore("</string>")
         assertTrue(summary.contains("your ratings have changed a lot"))
         assertTrue(summary.contains("an extension was updated"))
-        assertTrue(summary.contains("Never installs or removes anything"))
+        assertTrue(summary.contains("Recheck installed sources"))
+        assertTrue(summary.contains("never installs or removes extensions"))
     }
 }

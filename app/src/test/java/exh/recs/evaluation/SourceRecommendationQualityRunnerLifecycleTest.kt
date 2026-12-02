@@ -14,6 +14,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -61,6 +62,7 @@ class SourceRecommendationQualityRunnerLifecycleTest {
     init {
         every { manager.availableExtensionsFlow } returns MutableStateFlow(listOf(available))
         every { manager.installedExtensionsFlow } returns installed
+        every { manager.installedExtensionsForSourceRegistration } returns installed
         coEvery { repository.upsert(any()) } returns Unit
     }
 
@@ -83,21 +85,55 @@ class SourceRecommendationQualityRunnerLifecycleTest {
             coEvery { getSearchManga(any(), any(), any()) } returns MangasPage(listOf(manga), false)
         }
         every { evaluation.sourceId } returns 912L
+        every { evaluation.lang } returns "en"
         installed.value = listOf(
             mockk<Extension.Installed> {
                 every { pkgName } returns "test.reader"
                 every { signatureHash } returns "test-signature"
+                every { name } returns "Test Reader Extension"
+                every { versionCode } returns 12L
                 every { sources } returns listOf(source)
             },
         )
         try {
-            runner.start(listOf(evaluation), SourceEvaluationInstallerPolicy.InstallerMode.PRIVATE)
+            runner.start(listOf(evaluation), SourceEvaluationInstallerPolicy.InstallerMode.CURRENT, installedOnly = true)
             awaitStatus(SourceRecommendationQualityQueueState.Status.Completed)
             assertEquals(1, runner.state.value.completedCount)
             coVerify(exactly = 1) {
-                repository.upsert(match { it.querySuccessCount > 0 && it.rawResultCount > 0 && it.errorCount == 0 })
+                repository.upsert(
+                    match {
+                        it.querySuccessCount > 0 && it.rawResultCount > 0 && it.errorCount == 0 &&
+                            it.sourceId == 912L && it.expiresAt != null && it.metadataCandidateCount == 1 &&
+                            it.reasonsJson.contains("\"testedExtensionVersionCode\":12")
+                    },
+                )
             }
             coVerify(atLeast = 1) { source.getSearchManga(any(), any(), any()) }
+            coVerify(exactly = 0) { manager.withTemporaryPrivateExtension<Unit>(any(), any()) }
+        } finally {
+            runner.cancel()
+        }
+    }
+
+    @Test
+    fun `automatic run skips an extension removed before its turn without loading repos or saving an error`() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        coEvery { taste.await() } coAnswers {
+            entered.complete(Unit)
+            resume.await()
+            TasteProfile.EMPTY
+        }
+        installed.value = listOf(mockk(relaxed = true))
+        try {
+            runner.start(listOf(evaluation), SourceEvaluationInstallerPolicy.InstallerMode.CURRENT, installedOnly = true)
+            withTimeout(5_000) { entered.await() }
+            installed.value = emptyList()
+            resume.complete(Unit)
+            awaitStatus(SourceRecommendationQualityQueueState.Status.Completed)
+            assertEquals(1, runner.state.value.nonInstalledSkippedCount)
+            verify(exactly = 0) { manager.availableExtensionsFlow }
+            coVerify(exactly = 0) { repository.upsert(any()) }
             coVerify(exactly = 0) { manager.withTemporaryPrivateExtension<Unit>(any(), any()) }
         } finally {
             runner.cancel()

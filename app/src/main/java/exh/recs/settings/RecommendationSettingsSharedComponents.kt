@@ -140,6 +140,7 @@ import exh.recs.SourceFitLabel
 import exh.recs.SourceFitStats
 import exh.recs.discovery.NonInstalledSourceSuggestion
 import exh.recs.discovery.NonInstalledSuggestionReason
+import exh.recs.discovery.SourceDiscoveryEvidenceText
 import exh.recs.discovery.SourcesToTrySortMode
 import exh.recs.discovery.SuggestionConfidence
 import exh.util.EvaluationModeFormatter
@@ -1290,16 +1291,30 @@ internal fun SourceSuggestionItem(
                         NonInstalledSuggestionReason.EvaluatedEcchiHeavy -> stringResource(KMR.strings.rec_suggestion_reason_evaluated_ecchi_heavy)
                     }
                 }.distinct()
-                // KMK v0.8.10: an empty reason list is shown explicitly as "not enough evidence"
-                // rather than silently rendering nothing, matching the plan's "including 'not enough
-                // evidence' rather than inventing certainty" requirement.
-                Text(
-                    text = reasonTexts.takeIf { it.isNotEmpty() }
-                        ?.joinToString(" · ")
-                        ?: stringResource(KMR.strings.rec_suggestion_insufficient_evidence),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = MaterialTheme.padding.extraSmall),
+                val evidence = suggestion.rankingEvidence
+                if (reasonTexts.isNotEmpty() || (evidence.compatibilityNewMatchCount ?: 0) <= 0) {
+                    Text(
+                        text = reasonTexts.takeIf { it.isNotEmpty() }
+                            ?.joinToString(" · ")
+                            ?: stringResource(KMR.strings.rec_suggestion_insufficient_evidence),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = MaterialTheme.padding.extraSmall),
+                    )
+                }
+                SourceDiscoveryEvidenceText(
+                    sampleCount = evidence.catalogueSampleCount,
+                    taggedCount = evidence.catalogueMetadataCandidateCount,
+                    newMatchCount = evidence.catalogueNewMatchCount,
+                    knownCount = evidence.catalogueKnownCandidateCount,
+                    label = KMR.strings.source_discovery_catalogue_evidence,
+                )
+                SourceDiscoveryEvidenceText(
+                    sampleCount = evidence.compatibilitySampleCount,
+                    taggedCount = evidence.compatibilityMetadataCandidateCount,
+                    newMatchCount = evidence.compatibilityNewMatchCount,
+                    knownCount = evidence.compatibilityKnownCandidateCount,
+                    label = KMR.strings.source_discovery_search_evidence,
                 )
                 // KMK v0.8.11: Install remains the sole always-visible action row; Dismiss,
                 // like/dislike, and quality marks moved into one overflow menu so a card no longer

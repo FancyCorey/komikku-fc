@@ -14,8 +14,6 @@ import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.taste.interactor.GetSourceEvaluations
-import tachiyomi.domain.taste.interactor.GetSourceRecommendationFit
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.concurrent.TimeUnit
@@ -57,11 +55,7 @@ object SourceAutoRecheckScheduler {
         .build()
 }
 
-/**
- * Re-checks sources whose For You compatibility result is missing or out of date, by staging them and starting the same
- * [SourceRecommendationQualityJob] the manual action uses. Installer mode CURRENT means the runner refuses sources that
- * are not installed, so this never installs or removes an extension.
- */
+/** Enqueues a constrained compatibility worker, which resolves its installed targets when it runs. */
 class SourceAutoRecheckWorker(
     private val context: Context,
     workerParams: WorkerParameters,
@@ -71,49 +65,11 @@ class SourceAutoRecheckWorker(
         val preferences = Injekt.get<SourcePreferences>()
         if (!preferences.recommendationAutoRecheckEnabled().get()) return Result.success()
         return try {
-            val evaluations = Injekt.get<GetSourceEvaluations>().awaitAll()
-            val fits = Injekt.get<GetSourceRecommendationFit>().awaitAll().associateBy { it.evaluationKey }
-            val queue = SourceRecommendationQualityQueue.compute(evaluations, fits)
-            // KMK v0.8.25: also re-check sources with a current result when the taste changed a lot or the installed
-            // extension was updated since it was evaluated; the check itself still never installs anything
-            val ratedNow = Injekt.get<tachiyomi.domain.taste.interactor.GetMangaTaste>().awaitAll().size
-            val tasteChanged = SourceAutoRecheckPolicy.tasteChanged(
-                ratedNow = ratedNow,
-                ratedAtLastCheck = preferences.recommendationAutoRecheckRatedCount().get(),
-            )
-            val installed = Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().installedExtensionsFlow.value
-                .map { Triple(it.pkgName, it.signatureHash, it.versionCode) }
-            val targets = SourceAutoRecheckPolicy.targets(
-                missing = queue.missingPromising,
-                outdated = queue.outdatedPromising,
-                checked = queue.checkedPromising,
-                tasteChanged = tasteChanged,
-                updated = { evaluation ->
-                    SourceAutoRecheckPolicy.extensionUpdated(
-                        evaluatedVersionCode = evaluation.extensionVersionCode,
-                        evaluatedPkgName = evaluation.extensionPkgName,
-                        evaluatedSignatureHash = evaluation.signatureHash,
-                        installed = installed,
-                    )
-                },
-            )
-            val skip = SourceAutoRecheckPolicy.skipReason(
-                targetCount = targets.size,
-                evaluationRunning = SourceEvaluationJob.isRunning(context),
-                qualityRunning = SourceRecommendationQualityJob.isRunning(context),
-            )
-            if (skip == null) {
-                SourceRecommendationQualityJobState.pendingTargets = targets
-                SourceRecommendationQualityJobState.activeQueueState.value = SourceRecommendationQualityQueueState(
-                    status = SourceRecommendationQualityQueueState.Status.Running,
-                    totalCount = targets.size,
-                )
+            if (!SourceEvaluationJob.isRunning(context) && !SourceRecommendationQualityJob.isRunning(context)) {
                 SourceRecommendationQualityJob.start(
                     context,
                     SourceEvaluationInstallerPolicy.InstallerMode.CURRENT,
-                    // The check itself, not only this launcher, must wait for Wi-Fi and battery as chosen.
                     automaticConstraints = SourceAutoRecheckScheduler.constraints(preferences),
-                    automaticRatedCount = ratedNow,
                 )
             }
             Result.success()

@@ -1,6 +1,10 @@
 package exh.recs.evaluation
 
 import eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry
+import eu.kanade.tachiyomi.source.model.MangasPage
+import eu.kanade.tachiyomi.source.model.SManga
+import exh.recs.discovery.SourceDiscoveryWork
+import exh.recs.discovery.sourceDiscoveryKey
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -30,6 +34,7 @@ import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaTaste
 import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.taste.model.TagAlias
+import tachiyomi.domain.taste.model.TagPreference
 import tachiyomi.domain.taste.model.TagTaste
 import tachiyomi.domain.taste.model.TasteProfile
 import tachiyomi.domain.taste.repository.TasteRepository
@@ -289,6 +294,7 @@ class SourceRecommendationFitProbeTest {
             queryCount = 1,
             querySuccessCount = 1,
             rawResultCount = 0,
+            noMatchesCount = 1,
             errorCount = 0,
         )
         assertEquals(RecommendationQualityLabel.NO_MATCHES, outcome.label())
@@ -466,6 +472,89 @@ class SourceRecommendationFitProbeTest {
         assertEquals(RecommendationQualityLabel.NO_MATCHES, outcome.label())
         assertEquals(0, outcome.errorCount, "Empty results should not produce errors")
         assertTrue(outcome.queryCount > 0, "At least one query plan should have run")
+    }
+
+    @Test
+    fun `an empty successful response is recorded separately from failed searches`() = runTest {
+        val source = spyk(FakeCatalogueSource())
+        var searches = 0
+        coEvery { source.getSearchManga(any(), any(), any()) } coAnswers {
+            if (searches++ == 0) MangasPage(emptyList(), false) else error("Search failed")
+        }
+        val probe = SourceRecommendationFitProbe(fakeGetTagAliases, UnconfinedTestDispatcher(testScheduler))
+        val profile = TasteProfile.EMPTY.copy(explicitTagPreferences = mapOf("action" to TagPreference.PREFER.value))
+
+        val outcome = probe.probe(source, profile)
+
+        assertEquals(1, outcome.querySuccessCount)
+        assertEquals(1, outcome.noMatchesCount)
+        assertTrue(outcome.errorCount > 0)
+        assertEquals(RecommendationQualityLabel.NO_MATCHES, outcome.label())
+    }
+
+    @Test
+    fun `repeated plans count distinct URLs and exclude known and affinity-only works`() = runTest {
+        fun sampled(url: String, tag: String) = SManga.create().apply {
+            this.url = url
+            title = "Same display title"
+            genre = tag
+        }
+        val source = FakeCatalogueSource(
+            returns = listOf(
+                sampled("/known", "Action"),
+                sampled("/new", "Action"),
+                sampled("/affinity", "Drama"),
+            ),
+        )
+        val probe = SourceRecommendationFitProbe(fakeGetTagAliases, UnconfinedTestDispatcher(testScheduler))
+        val profile = TasteProfile.EMPTY.copy(
+            learnedTagWeights = mapOf("action" to 0.9),
+            sourceAffinity = mapOf(source.id to 0.6),
+        )
+
+        val outcome = probe.probe(source, profile) { samples ->
+            samples.associate { manga ->
+                manga.sourceDiscoveryKey to SourceDiscoveryWork(setOf(manga.sourceDiscoveryKey), manga.url == "/known")
+            }
+        }
+
+        assertTrue(outcome.querySuccessCount > 1)
+        assertEquals(3, outcome.rawResultCount)
+        assertEquals(1, outcome.knownCandidateCount)
+        assertEquals(1, outcome.newMatchCount)
+        assertEquals(1, outcome.filteredOutCount)
+        assertEquals(3, outcome.metadataCandidateCount)
+    }
+
+    @Test
+    fun `unseen tagless search results preserve the known count and leave matches unknown`() = runTest {
+        val source = FakeCatalogueSource(
+            returns = listOf(
+                SManga.create().apply {
+                    url = "/known"
+                    title = "Known"
+                    genre = "Action"
+                },
+                SManga.create().apply {
+                    url = "/unseen"
+                    title = "Unseen"
+                },
+            ),
+        )
+        val probe = SourceRecommendationFitProbe(fakeGetTagAliases, UnconfinedTestDispatcher(testScheduler))
+        val profile = TasteProfile.EMPTY.copy(learnedTagWeights = mapOf("action" to 0.9))
+
+        val outcome = probe.probe(source, profile) { samples ->
+            samples.associate { manga ->
+                manga.sourceDiscoveryKey to SourceDiscoveryWork(setOf(manga.sourceDiscoveryKey), manga.url == "/known")
+            }
+        }
+
+        assertEquals(null, outcome.newMatchCount)
+        assertEquals(1, outcome.knownCandidateCount)
+        assertEquals(1, outcome.metadataCandidateCount)
+        assertEquals(0, outcome.filteredOutCount)
+        assertEquals(RecommendationQualityLabel.TOO_LITTLE_EVIDENCE, outcome.label())
     }
 
     @Test

@@ -19,6 +19,9 @@ data class SourceRecommendationFitProbeOutcome(
     val enrichedCandidateCount: Int = 0,
     /** How many candidates still had no genre after enrichment — limits probe scoring accuracy. */
     val weakMetadataCandidateCount: Int = 0,
+    val newMatchCount: Int? = null,
+    val knownCandidateCount: Int? = null,
+    val metadataCandidateCount: Int? = null,
     // KMK <--
 ) {
 
@@ -37,6 +40,10 @@ data class SourceRecommendationFitProbeOutcome(
         noMatchesCount = noMatchesCount,
         errorCount = errorCount,
         avgCandidateScore = avgCandidateScore,
+        newMatchCount = newMatchCount,
+        metadataCandidateCount = metadataCandidateCount,
+        queryCount = queryCount,
+        querySuccessCount = querySuccessCount,
     )
 
     /**
@@ -46,6 +53,34 @@ data class SourceRecommendationFitProbeOutcome(
     val resultsCarryNoTags: Boolean
         get() = rawResultCount >= MIN_RESULTS_TO_JUDGE_TAGS &&
             weakMetadataCandidateCount * 10 >= rawResultCount * NO_TAGS_SHARE_TENTHS
+
+    internal fun readerReason(label: RecommendationQualityLabel): String? = when (label) {
+        RecommendationQualityLabel.ERROR -> {
+            if (reasons.isNotEmpty()) reasons.take(2).joinToString("; ").take(200) else null
+        }
+        RecommendationQualityLabel.NO_MATCHES -> "Search returned no results for taste profile tags"
+        RecommendationQualityLabel.NO_TAGS ->
+            "Search works, but $weakMetadataCandidateCount of $rawResultCount results carry no genres, " +
+                "so taste cannot be judged"
+
+        RecommendationQualityLabel.WEAK -> {
+            if (knownCandidateCount == rawResultCount) {
+                null
+            } else {
+                buildString {
+                    if (weakMetadataCandidateCount > 0) {
+                        append("$weakMetadataCandidateCount result(s) had no genre even after enrichment")
+                    }
+                    if (blockedTagCandidateCount > 0) {
+                        if (isNotEmpty()) append("; ")
+                        append("$blockedTagCandidateCount blocked by tag filter")
+                    }
+                    if (isEmpty() && (newMatchCount ?: 0) == 0) append("Results did not match taste profile tags")
+                }.take(200).takeIf { it.isNotEmpty() }
+            }
+        }
+        else -> null
+    }
 
     /**
      * Derive a human-readable label for display in Source Evaluation results.
@@ -62,9 +97,18 @@ data class SourceRecommendationFitProbeOutcome(
     fun label(): RecommendationQualityLabel {
         if (queryCount == 0) return RecommendationQualityLabel.TOO_LITTLE_EVIDENCE
         if (errorCount > 0 && querySuccessCount == 0) return RecommendationQualityLabel.ERROR
-        if (rawResultCount == 0) return RecommendationQualityLabel.NO_MATCHES
+        if (rawResultCount == 0) {
+            return if (noMatchesCount > 0) {
+                RecommendationQualityLabel.NO_MATCHES
+            } else {
+                RecommendationQualityLabel.TOO_LITTLE_EVIDENCE
+            }
+        }
         val score = SourceRecommendationFitScorer.score(toScorerOutcome())
         if (resultsCarryNoTags && score < 0.55) return RecommendationQualityLabel.NO_TAGS
+        if (metadataCandidateCount == 0 || (metadataCandidateCount != null && newMatchCount == null)) {
+            return RecommendationQualityLabel.TOO_LITTLE_EVIDENCE
+        }
         return when {
             score >= 0.80 -> RecommendationQualityLabel.GREAT
             score >= 0.55 -> RecommendationQualityLabel.GOOD

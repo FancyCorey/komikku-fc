@@ -26,7 +26,10 @@ CREATE TABLE IF NOT EXISTS source_recommendation_fit (
     error_message TEXT,
     -- KMK --> v0.7.42: staleness parity with source_evaluation (see migration 60)
     evaluation_version INTEGER NOT NULL DEFAULT 0,
-    expires_at INTEGER
+    expires_at INTEGER,
+    new_match_count INTEGER,
+    known_candidate_count INTEGER,
+    metadata_candidate_count INTEGER
     -- KMK <--
 );
 
@@ -55,7 +58,8 @@ INSERT INTO source_recommendation_fit(
     query_success_count, raw_result_count, visible_candidate_count, filtered_out_count,
     blocked_tag_candidate_count, matched_group_count, top_picks_contribution,
     no_matches_count, error_count, avg_candidate_score, recommendation_quality_score,
-    verdict, reasons_json, error_message, evaluation_version, expires_at
+    verdict, reasons_json, error_message, evaluation_version, expires_at,
+    new_match_count, known_candidate_count, metadata_candidate_count
 )
 VALUES (
     :fitKey, :evaluationKey, :sourceId, :extensionPkgName, :signatureHash,
@@ -63,7 +67,8 @@ VALUES (
     :querySuccessCount, :rawResultCount, :visibleCandidateCount, :filteredOutCount,
     :blockedTagCandidateCount, :matchedGroupCount, :topPicksContribution,
     :noMatchesCount, :errorCount, :avgCandidateScore, :recommendationQualityScore,
-    :verdict, :reasonsJson, :errorMessage, :evaluationVersion, :expiresAt
+    :verdict, :reasonsJson, :errorMessage, :evaluationVersion, :expiresAt,
+    :newMatchCount, :knownCandidateCount, :metadataCandidateCount
 )
 ON CONFLICT(fit_key)
 DO UPDATE
@@ -90,7 +95,10 @@ SET
     reasons_json = :reasonsJson,
     error_message = :errorMessage,
     evaluation_version = :evaluationVersion,
-    expires_at = :expiresAt;
+    expires_at = :expiresAt,
+    new_match_count = :newMatchCount,
+    known_candidate_count = :knownCandidateCount,
+    metadata_candidate_count = :metadataCandidateCount;
 
 deleteByKey:
 DELETE FROM source_recommendation_fit

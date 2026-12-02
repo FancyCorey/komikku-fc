@@ -12,6 +12,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkerParameters
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import eu.kanade.tachiyomi.util.system.workManager
@@ -21,6 +22,9 @@ import kotlinx.coroutines.flow.onEach
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.taste.interactor.GetMangaTaste
+import tachiyomi.domain.taste.interactor.GetSourceEvaluations
+import tachiyomi.domain.taste.interactor.GetSourceRecommendationFit
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -113,11 +117,39 @@ class SourceRecommendationQualityJob(
     private val notifier = SourceRecommendationQualityNotifier(context)
 
     override suspend fun doWork(): Result {
-        val targets = SourceRecommendationQualityJobState.pendingTargets
-
-        // KMK v0.8.24: an automatic check that WorkManager stopped (Wi-Fi or battery requirement no longer met) and
-        // later restarts has nothing staged any more; it ends quietly and the next scheduled check picks up what is left.
-        if (targets.isNullOrEmpty() && inputData.getBoolean(KEY_AUTOMATIC, false)) return Result.success()
+        val automatic = inputData.getBoolean(KEY_AUTOMATIC, false)
+        val preferences = if (automatic) Injekt.get<SourcePreferences>() else null
+        val enabled = preferences?.recommendationAutoRecheckEnabled()
+        var ratedCount = -1
+        val targets = if (preferences != null && enabled != null) {
+            if (!enabled.get()) return Result.success()
+            if (SourceEvaluationJob.isRunning(context)) return Result.retry()
+            try {
+                val manager = Injekt.get<ExtensionManager>()
+                val evaluations = Injekt.get<GetSourceEvaluations>().awaitAll()
+                val fits = Injekt.get<GetSourceRecommendationFit>().awaitAll()
+                ratedCount = Injekt.get<GetMangaTaste>().awaitAll().size
+                val tasteChanged = SourceAutoRecheckPolicy.tasteChanged(
+                    ratedNow = ratedCount,
+                    ratedAtLastCheck = preferences.recommendationAutoRecheckRatedCount().get(),
+                )
+                SourceAutoRecheckPolicy.automaticTargets(
+                    evaluations,
+                    fits,
+                    manager.installedExtensionsForSourceRegistration.first(),
+                    tasteChanged,
+                    System.currentTimeMillis(),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "KMK SourceRecommendationQualityJob: automatic target resolution failed" }
+                return Result.retry()
+            }
+        } else {
+            SourceRecommendationQualityJobState.pendingTargets
+        }
+        if (automatic && (targets.isNullOrEmpty() || enabled?.get() != true)) return Result.success()
 
         if (targets.isNullOrEmpty()) {
             logcat(LogPriority.WARN) {
@@ -131,9 +163,10 @@ class SourceRecommendationQualityJob(
         }
 
         setForegroundSafely()
+        if (automatic && enabled?.get() != true) return Result.success()
 
         val runner = SourceRecommendationQualityRunner(context)
-        runner.start(targets, installerModeFromInputData())
+        runner.start(targets, installerModeFromInputData(), installedOnly = automatic)
 
         val result = runSourceRecommendationQualityWork(
             collectUntilTerminal = { onState ->
@@ -145,19 +178,18 @@ class SourceRecommendationQualityJob(
             getState = { SourceRecommendationQualityJobState.activeQueueState.value },
             setState = { SourceRecommendationQualityJobState.activeQueueState.value = it },
             cancelRunner = { runner.cancel() },
-            finallyCleanup = { SourceRecommendationQualityJobState.pendingTargets = null },
+            finallyCleanup = {
+                if (!automatic) SourceRecommendationQualityJobState.pendingTargets = null
+            },
             logUnexpectedError = {
                 logcat(LogPriority.ERROR) { "KMK SourceRecommendationQualityJob: unexpected error" }
             },
         )
-        val baseline = inputData.getInt(KEY_AUTOMATIC_RATED_COUNT, -1)
-        val completed = runner.state.value
-        if (inputData.getBoolean(KEY_AUTOMATIC, false) && shouldRecordAutomaticCheck(baseline, completed)) {
-            val preferences = Injekt.get<SourcePreferences>()
-            if (preferences.recommendationAutoRecheckEnabled().get()) {
-                preferences.recommendationAutoRecheckLastRunMillis().set(System.currentTimeMillis())
-                preferences.recommendationAutoRecheckRatedCount().set(baseline)
-            }
+        if (preferences != null && enabled?.get() == true && runner.recordedProbeCount > 0 &&
+            shouldRecordAutomaticCheck(ratedCount, runner.state.value)
+        ) {
+            preferences.recommendationAutoRecheckLastRunMillis().set(System.currentTimeMillis())
+            preferences.recommendationAutoRecheckRatedCount().set(ratedCount)
         }
         return result
     }
@@ -189,8 +221,7 @@ class SourceRecommendationQualityJob(
 
         // KMK --> v0.8.24: marks a check started by the automatic schedule, so it can be cancelled on its own
         internal const val TAG_AUTOMATIC = "SourceRecommendationQualityJob:automatic"
-        private const val KEY_AUTOMATIC = "automatic"
-        private const val KEY_AUTOMATIC_RATED_COUNT = "automatic_rated_count"
+        internal const val KEY_AUTOMATIC = "automatic"
         // KMK <--
 
         fun isRunning(context: Context): Boolean =
@@ -206,7 +237,6 @@ class SourceRecommendationQualityJob(
             installerMode: SourceEvaluationInstallerPolicy.InstallerMode,
             // KMK v0.8.24
             automaticConstraints: Constraints? = null,
-            automaticRatedCount: Int? = null,
         ) {
             val request = OneTimeWorkRequestBuilder<SourceRecommendationQualityJob>()
                 .addTag(TAG_JOB)
@@ -215,7 +245,6 @@ class SourceRecommendationQualityJob(
                         .putString(KEY_INSTALLER_MODE, installerMode.name)
                         // KMK v0.8.24
                         .putBoolean(KEY_AUTOMATIC, automaticConstraints != null)
-                        .putInt(KEY_AUTOMATIC_RATED_COUNT, automaticRatedCount ?: -1)
                         .build(),
                 )
                 // KMK --> v0.8.24

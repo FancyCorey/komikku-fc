@@ -157,8 +157,9 @@ class SourcesToTrySearchAndSortTest {
         ).copy(
             rankingEvidence = SourcesToTryRankingEvidence(
                 catalogueSampleCount = 1,
-                visibleCandidateCount = 0,
-                filteredOutCount = 5,
+                catalogueMetadataCandidateCount = 1,
+                catalogueNewMatchCount = 0,
+                catalogueKnownCandidateCount = 1,
                 catalogueMetadataConfidence = SourceEvaluationMetadataConfidence.HIGH,
             ),
         )
@@ -169,12 +170,10 @@ class SourcesToTrySearchAndSortTest {
             reasons = listOf(NonInstalledSuggestionReason.EvaluatedWorthTrying),
         ).copy(
             rankingEvidence = SourcesToTryRankingEvidence(
-                catalogueSampleCount = 10,
-                visibleCandidateCount = 8,
-                filteredOutCount = 1,
-                matchedGroupCount = 3,
-                topPicksContribution = 2,
-                recommendationQualityScore = 0.85,
+                catalogueSampleCount = 20,
+                catalogueMetadataCandidateCount = 16,
+                catalogueNewMatchCount = 8,
+                catalogueKnownCandidateCount = 4,
                 catalogueMetadataConfidence = SourceEvaluationMetadataConfidence.HIGH,
             ),
         )

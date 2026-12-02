@@ -85,7 +85,9 @@ object SourceRecommendationQualityDiagnostics {
                     weak++
                 }
                 // KMK v0.8.25: cannot be judged, so it is neither good nor bad
-                CompatibilityDisplayState.NO_TAGS -> checkedCount++
+                CompatibilityDisplayState.NO_TAGS,
+                CompatibilityDisplayState.TOO_LITTLE_EVIDENCE,
+                -> checkedCount++
                 CompatibilityDisplayState.GREAT, CompatibilityDisplayState.GOOD, CompatibilityDisplayState.MIXED -> {
                     checkedCount++
                     good++

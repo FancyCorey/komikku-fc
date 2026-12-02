@@ -125,6 +125,9 @@ data class SourceEvaluation(
     val blockedCandidateCount: Int = 0,
     /** How many final samples contained adult/explicit/BL/GL/smut-like tag or title signals, before hard filtering. */
     val adultSignalCandidateCount: Int = 0,
+    /** Null when the sample has no replayable known-work evidence. */
+    val newMatchCount: Int? = null,
+    val knownCandidateCount: Int? = null,
     // KMK <--
 ) {
     /** Extension-level key (no source id) for fast lookups when source id is unknown. */

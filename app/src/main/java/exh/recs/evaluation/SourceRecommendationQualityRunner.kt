@@ -5,6 +5,8 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,20 +61,25 @@ class SourceRecommendationQualityRunner(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var runJob: Job? = null
+    internal var recordedProbeCount = 0
+        private set
 
     private val _state = MutableStateFlow(SourceRecommendationQualityQueueState())
     val state: StateFlow<SourceRecommendationQualityQueueState> = _state.asStateFlow()
 
-    fun start(targets: List<SourceEvaluation>, installerMode: SourceEvaluationInstallerPolicy.InstallerMode) {
+    fun start(
+        targets: List<SourceEvaluation>,
+        installerMode: SourceEvaluationInstallerPolicy.InstallerMode,
+        installedOnly: Boolean = false,
+    ) {
         if (runJob?.isActive == true) return
         if (targets.isEmpty()) return
 
-        val privateAvailable = BasePreferences.ExtensionInstaller.PRIVATE in
-            basePreferences.extensionInstaller().entries
-        // Temporary probes require private installation so cleanup never opens a system prompt.
-        val installerOverride: BasePreferences.ExtensionInstaller? =
-            if (privateAvailable) BasePreferences.ExtensionInstaller.PRIVATE else null
-        // KMK <--
+        recordedProbeCount = 0
+
+        // The manual route may use the Private installer regardless of the currently selected installer.
+        val privateAvailable = !installedOnly &&
+            BasePreferences.ExtensionInstaller.PRIVATE in basePreferences.extensionInstaller().entries
 
         _state.value = SourceRecommendationQualityQueueState(
             status = SourceRecommendationQualityQueueState.Status.Running,
@@ -83,13 +90,13 @@ class SourceRecommendationQualityRunner(
             try {
                 val tasteProfile = getTasteProfile.await()
                 val probe = SourceRecommendationFitProbe(getTagAliases)
-                val availableExtensions = loadAvailableExtensions()
+                val availableExtensions = if (privateAvailable) loadAvailableExtensions() else emptyList()
 
                 for ((index, evaluation) in targets.withIndex()) {
                     if (_state.value.status == SourceRecommendationQualityQueueState.Status.Cancelling) break
                     _state.update { it.copy(currentSourceName = evaluation.sourceName) }
                     try {
-                        evaluateOne(evaluation, probe, tasteProfile, availableExtensions, installerOverride, privateAvailable)
+                        evaluateOne(evaluation, probe, tasteProfile, availableExtensions, privateAvailable, installedOnly)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -142,9 +149,20 @@ class SourceRecommendationQualityRunner(
         probe: SourceRecommendationFitProbe,
         tasteProfile: TasteProfile,
         availableExtensions: List<Extension.Available>,
-        installerOverride: BasePreferences.ExtensionInstaller?,
         privateAvailable: Boolean,
+        installedOnly: Boolean,
     ) {
+        if (installedOnly) {
+            val installed = extensionManager.installedExtensionsForSourceRegistration.first()
+            val target = SourceAutoRecheckPolicy.resolveInstalledSource(evaluation, installed)
+            if (target == null) {
+                _state.update { it.copy(nonInstalledSkippedCount = it.nonInstalledSkippedCount + 1) }
+                return
+            }
+            probeAndSave(evaluation, target.first, target.second, probe, tasteProfile)
+            return
+        }
+
         // Installed path: probe directly without any install/cleanup
         val installedList = extensionManager.installedExtensionsFlow.value
         val installedResolve = SourceRecommendationQualityInstalledResolver.resolve(evaluation, installedList)
@@ -152,8 +170,7 @@ class SourceRecommendationQualityRunner(
             val alreadyInstalled = installedResolve.extension
             when (val sr = SourceRecommendationQualitySourceResolver.resolve(alreadyInstalled, evaluation)) {
                 is SourceRecommendationQualitySourceResolver.ResolveResult.Found -> {
-                    val outcome = probe.probe(sr.source, tasteProfile)
-                    upsertSourceRecommendationFit.await(buildFitFromOutcome(evaluation, outcome))
+                    probeAndSave(evaluation, alreadyInstalled, sr.source, probe, tasteProfile)
                 }
                 is SourceRecommendationQualitySourceResolver.ResolveResult.Ambiguous -> {
                     writeErrorFit(evaluation, "Source match ambiguous in installed extension: ${sr.reason}")
@@ -226,8 +243,7 @@ class SourceRecommendationQualityRunner(
 
             when (val sr = SourceRecommendationQualitySourceResolver.resolve(installedExt, evaluation)) {
                 is SourceRecommendationQualitySourceResolver.ResolveResult.Found -> {
-                    val outcome = probe.probe(sr.source, tasteProfile)
-                    upsertSourceRecommendationFit.await(buildFitFromOutcome(evaluation, outcome))
+                    probeAndSave(evaluation, installedExt, sr.source, probe, tasteProfile)
                 }
                 is SourceRecommendationQualitySourceResolver.ResolveResult.Ambiguous -> {
                     writeErrorFit(evaluation, "Source match ambiguous after install: ${sr.reason}")
@@ -247,46 +263,40 @@ class SourceRecommendationQualityRunner(
         } catch (_: Exception) {}
     }
 
+    private suspend fun probeAndSave(
+        evaluation: SourceEvaluation,
+        extension: Extension.Installed,
+        source: Source,
+        probe: SourceRecommendationFitProbe,
+        tasteProfile: TasteProfile,
+    ) {
+        if (SourceRuntimeFailureRegistry.isTemporarilyUnavailable(source.id)) return
+        val outcome = probe.probe(source, tasteProfile)
+        upsertSourceRecommendationFit.await(buildFitFromOutcome(evaluation, extension, source, outcome))
+        if (outcome.queryCount > 0) recordedProbeCount++
+    }
+
     private fun buildFitFromOutcome(
         evaluation: SourceEvaluation,
+        extension: Extension.Installed,
+        source: Source,
         outcome: SourceRecommendationFitProbeOutcome,
     ): SourceRecommendationFit {
         val qualityScore = SourceRecommendationFitScorer.score(outcome.toScorerOutcome())
         val label = outcome.label()
         val verdict = RecommendationQualityVerdict.fromSerialized(label.name.lowercase(Locale.ROOT))
-        val probeErrorMessage = when (label) {
-            RecommendationQualityLabel.ERROR -> {
-                if (outcome.reasons.isNotEmpty()) outcome.reasons.take(2).joinToString("; ").take(200) else null
-            }
-            RecommendationQualityLabel.NO_MATCHES -> "Search returned no results for taste profile tags"
-            RecommendationQualityLabel.NO_TAGS ->
-                "Search works, but ${outcome.weakMetadataCandidateCount} of ${outcome.rawResultCount} results carry no genres, " +
-                    "so taste cannot be judged"
-
-            RecommendationQualityLabel.WEAK -> {
-                buildString {
-                    if (outcome.weakMetadataCandidateCount > 0) {
-                        append("${outcome.weakMetadataCandidateCount} result(s) had no genre even after enrichment")
-                    }
-                    if (outcome.blockedTagCandidateCount > 0) {
-                        if (isNotEmpty()) append("; ")
-                        append("${outcome.blockedTagCandidateCount} blocked by tag filter")
-                    }
-                    if (isEmpty()) append("Results did not match taste profile tags")
-                }.take(200)
-            }
-            else -> null
-        }
+        val evaluatedAt = System.currentTimeMillis()
         return SourceRecommendationFit(
             fitKey = SourceRecommendationFit.fitKeyFor(evaluation.evaluationKey),
             evaluationKey = evaluation.evaluationKey,
-            sourceId = evaluation.sourceId,
-            extensionPkgName = evaluation.extensionPkgName,
-            signatureHash = evaluation.signatureHash,
-            extensionName = evaluation.extensionName,
-            sourceName = evaluation.sourceName,
-            lang = evaluation.lang,
-            evaluatedAt = System.currentTimeMillis(),
+            sourceId = source.id,
+            extensionPkgName = extension.pkgName,
+            signatureHash = extension.signatureHash,
+            extensionName = extension.name,
+            sourceName = source.name,
+            lang = source.lang,
+            evaluatedAt = evaluatedAt,
+            expiresAt = evaluatedAt + SourceAutoRecheckPolicy.FIT_TTL_MS,
             queryCount = outcome.queryCount,
             querySuccessCount = outcome.querySuccessCount,
             rawResultCount = outcome.rawResultCount,
@@ -298,10 +308,13 @@ class SourceRecommendationQualityRunner(
             noMatchesCount = outcome.noMatchesCount,
             errorCount = outcome.errorCount,
             avgCandidateScore = outcome.avgCandidateScore,
+            newMatchCount = outcome.newMatchCount,
+            knownCandidateCount = outcome.knownCandidateCount,
+            metadataCandidateCount = outcome.metadataCandidateCount,
             recommendationQualityScore = qualityScore,
             verdict = verdict,
-            reasonsJson = "[${outcome.reasons.joinToString(",") { "\"${it.replace("\"", "\\\"")}\"" }}]",
-            errorMessage = probeErrorMessage,
+            reasonsJson = SourceAutoRecheckPolicy.fitReasonsJson(outcome.reasons, extension.versionCode),
+            errorMessage = outcome.readerReason(label),
         )
     }
 
@@ -330,6 +343,7 @@ class SourceRecommendationQualityRunner(
         verdict = RecommendationQualityVerdict.ERROR,
         reasonsJson = "[]",
         errorMessage = errorMessage,
+        expiresAt = System.currentTimeMillis() + SourceAutoRecheckPolicy.FIT_TTL_MS,
     )
 }
 // KMK <--

@@ -8,8 +8,6 @@ enum class SuggestionConfidence { LOW, MEDIUM }
 
 data class SourcesToTryRankingEvidence(
     val catalogueSampleCount: Int = 0,
-    val noveltyScore: Double = 0.0,
-    val duplicateCoverage: Double = 0.0,
     val catalogueFitScore: Double = 0.0,
     val visibleCandidateCount: Int = 0,
     val filteredOutCount: Int = 0,
@@ -17,6 +15,13 @@ data class SourcesToTryRankingEvidence(
     val topPicksContribution: Int = 0,
     val recommendationQualityScore: Double = 0.0,
     val catalogueMetadataConfidence: SourceEvaluationMetadataConfidence = SourceEvaluationMetadataConfidence.UNKNOWN,
+    val catalogueMetadataCandidateCount: Int = 0,
+    val catalogueNewMatchCount: Int? = null,
+    val catalogueKnownCandidateCount: Int? = null,
+    val compatibilitySampleCount: Int = 0,
+    val compatibilityMetadataCandidateCount: Int? = null,
+    val compatibilityNewMatchCount: Int? = null,
+    val compatibilityKnownCandidateCount: Int? = null,
 )
 
 sealed interface NonInstalledSuggestionReason {

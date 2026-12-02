@@ -22,8 +22,9 @@ enum class CompatibilityDisplayState {
     GOOD,
     MIXED,
     WEAK,
-    /** Current fit verdict is NO_MATCHES or TOO_LITTLE_EVIDENCE — probe ran but found nothing useful. */
+    /** The searches completed without returning candidates. */
     NO_MATCHES,
+    TOO_LITTLE_EVIDENCE,
     /** The search works but its results carry no genres, so taste cannot be judged; never counts against the source. */
     NO_TAGS,
 
@@ -66,9 +67,8 @@ object SourceRecommendationFitDisplayPolicy {
             RecommendationQualityVerdict.GOOD -> CompatibilityDisplayState.GOOD
             RecommendationQualityVerdict.MIXED -> CompatibilityDisplayState.MIXED
             RecommendationQualityVerdict.WEAK -> CompatibilityDisplayState.WEAK
-            RecommendationQualityVerdict.NO_MATCHES,
-            RecommendationQualityVerdict.TOO_LITTLE_EVIDENCE,
-            -> CompatibilityDisplayState.NO_MATCHES
+            RecommendationQualityVerdict.NO_MATCHES -> CompatibilityDisplayState.NO_MATCHES
+            RecommendationQualityVerdict.TOO_LITTLE_EVIDENCE -> CompatibilityDisplayState.TOO_LITTLE_EVIDENCE
             RecommendationQualityVerdict.NO_TAGS -> CompatibilityDisplayState.NO_TAGS
             RecommendationQualityVerdict.ERROR -> CompatibilityDisplayState.ERROR
         }
@@ -87,7 +87,9 @@ object SourceRecommendationFitDisplayPolicy {
         -> 0
         CompatibilityDisplayState.WEAK -> 1
         CompatibilityDisplayState.NO_MATCHES -> 2
-        CompatibilityDisplayState.NO_TAGS -> 2
+        CompatibilityDisplayState.NO_TAGS,
+        CompatibilityDisplayState.TOO_LITTLE_EVIDENCE,
+        -> 2
         CompatibilityDisplayState.ERROR -> 3
         CompatibilityDisplayState.OUTDATED -> 4
         CompatibilityDisplayState.NOT_CHECKED -> 5

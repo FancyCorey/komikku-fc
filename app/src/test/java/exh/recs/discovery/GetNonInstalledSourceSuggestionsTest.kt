@@ -3,6 +3,7 @@ package exh.recs.discovery
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
+import exh.recs.evaluation.SourceAutoRecheckPolicy
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
 import exh.util.FakePreferenceStore
 import io.mockk.coEvery
@@ -131,6 +132,96 @@ class GetNonInstalledSourceSuggestionsTest {
         assertEquals(0, rows.single { it.extension.pkgName == "expired-fit.pkg" }.rankingEvidence.visibleCandidateCount)
     }
 
+    @Test
+    fun `matching older records win over newer rows tested against another APK`() = runTest {
+        val ext = extension("versioned.pkg", 41L, "Versioned Source")
+        val matching = evaluation(ext, 41L, SourceEvaluationKeys.CURRENT_VERSION, null, SourceEvaluationVerdict.WORTH_TRYING)
+        val otherApk = matching.copy(
+            extensionVersionCode = ext.versionCode + 1,
+            evaluatedAt = matching.evaluatedAt + 1,
+            verdict = SourceEvaluationVerdict.REJECTED,
+        )
+        val measured = fit(matching, SourceRecommendationFit.CURRENT_VERSION, null, 12)
+            .copy(newMatchCount = 8, knownCandidateCount = 0, metadataCandidateCount = 12)
+        val mismatch = fit(otherApk, SourceRecommendationFit.CURRENT_VERSION, null, 20)
+            .copy(evaluatedAt = measured.evaluatedAt + 1, newMatchCount = 15, metadataCandidateCount = 20)
+
+        val result = subject(
+            available = MutableStateFlow(listOf(ext)),
+            isDebugBuild = false,
+            fixtureSigner = signer,
+            evaluationRows = listOf(matching, otherApk),
+            fitRows = listOf(measured, mismatch),
+        ).subscribe().first().single()
+
+        assertEquals(8, result.rankingEvidence.compatibilityNewMatchCount)
+        assertEquals(buildDismissalKey(ext.signatureHash, ext.pkgName, 41L), result.dismissalKey)
+    }
+
+    @Test
+    fun `search only admission requires a measured current fit for the offered APK`() = runTest {
+        val ext = extension("search-only.pkg", 42L, "Unrelated Source")
+        val evaluation = evaluation(ext, 42L, SourceEvaluationKeys.CURRENT_VERSION, null, SourceEvaluationVerdict.WEAK)
+        val measured = fit(evaluation, SourceRecommendationFit.CURRENT_VERSION, null, 12)
+            .copy(newMatchCount = 8, knownCandidateCount = 0, metadataCandidateCount = 12)
+
+        suspend fun suggestions(fit: SourceRecommendationFit) = subject(
+            available = MutableStateFlow(listOf(ext)),
+            isDebugBuild = false,
+            fixtureSigner = signer,
+            fitRows = listOf(fit),
+        ).subscribe().first()
+
+        assertEquals(8, suggestions(measured).single().rankingEvidence.compatibilityNewMatchCount)
+        assertTrueEmpty(suggestions(measured.copy(reasonsJson = "[]")))
+        assertTrueEmpty(suggestions(measured.copy(expiresAt = 0L)))
+        assertTrueEmpty(suggestions(measured.copy(newMatchCount = 0)))
+    }
+
+    @Test
+    fun `a versionless legacy rejection still excludes a measured search fit`() = runTest {
+        val ext = extension("legacy-safety.pkg", 43L, "Rejected Source")
+        val evaluation = evaluation(ext, 43L, SourceEvaluationKeys.CURRENT_VERSION, null, SourceEvaluationVerdict.REJECTED)
+        val measured = fit(evaluation, SourceRecommendationFit.CURRENT_VERSION, null, 12)
+            .copy(newMatchCount = 8, knownCandidateCount = 0, metadataCandidateCount = 12)
+
+        val rows = subject(
+            available = MutableStateFlow(listOf(ext)),
+            isDebugBuild = false,
+            fixtureSigner = signer,
+            evaluationRows = listOf(evaluation.copy(extensionVersionCode = null)),
+            fitRows = listOf(measured),
+        ).subscribe().first()
+
+        assertTrueEmpty(rows)
+    }
+
+    @Test
+    fun `installed ranking only uses evidence tested on the installed source and APK`() {
+        val ext = extension("installed.pkg", 44L, "Installed Source")
+        val evaluation = evaluation(ext, 44L, SourceEvaluationKeys.CURRENT_VERSION, null, SourceEvaluationVerdict.WEAK)
+        val measured = fit(evaluation, SourceRecommendationFit.CURRENT_VERSION, null, 12)
+            .copy(newMatchCount = 8, knownCandidateCount = 0, metadataCandidateCount = 12)
+        val identity = SourceAutoRecheckPolicy.InstalledSourceIdentity(ext.pkgName, ext.signatureHash, ext.versionCode)
+
+        assertEquals(
+            setOf(44L),
+            SourceEvidenceSelectionPolicy.installedDiscoveryScores(
+                mapOf(44L to identity),
+                emptyList(),
+                listOf(measured),
+            ).keys,
+        )
+        assertEquals(
+            emptyMap<Long, Double>(),
+            SourceEvidenceSelectionPolicy.installedDiscoveryScores(
+                mapOf(44L to identity.copy(versionCode = ext.versionCode + 1), 45L to identity),
+                emptyList(),
+                listOf(measured),
+            ),
+        )
+    }
+
     private fun subject(
         available: MutableStateFlow<List<Extension.Available>>,
         isDebugBuild: Boolean,
@@ -243,6 +334,7 @@ class GetNonInstalledSourceSuggestionsTest {
         sampledTagsJson = null,
         errorMessage = null,
         catalogueMetadataConfidence = SourceEvaluationMetadataConfidence.HIGH,
+        extensionVersionCode = extension.versionCode,
     )
 
     private fun fit(
@@ -273,7 +365,7 @@ class GetNonInstalledSourceSuggestionsTest {
         avgCandidateScore = 0.9,
         recommendationQualityScore = 0.9,
         verdict = RecommendationQualityVerdict.GREAT,
-        reasonsJson = "[]",
+        reasonsJson = SourceAutoRecheckPolicy.fitReasonsJson(emptyList(), requireNotNull(evaluation.extensionVersionCode)),
         errorMessage = null,
         evaluationVersion = version,
         expiresAt = expiresAt,

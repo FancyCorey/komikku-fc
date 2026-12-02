@@ -134,6 +134,8 @@ class SourceEvaluationRepositoryImpl(
             learnedPositiveGroupHitCount = evaluation.learnedPositiveGroupHitCount.toLong(),
             blockedCandidateCount = evaluation.blockedCandidateCount.toLong(),
             adultSignalCandidateCount = evaluation.adultSignalCandidateCount.toLong(),
+            newMatchCount = evaluation.newMatchCount?.toLong(),
+            knownCandidateCount = evaluation.knownCandidateCount?.toLong(),
             // KMK <--
         )
     }
@@ -192,6 +194,8 @@ private val sourceEvaluationMapper = {
         learnedPositiveGroupHitCount: Long,
         blockedCandidateCount: Long,
         adultSignalCandidateCount: Long,
+        newMatchCount: Long?,
+        knownCandidateCount: Long?,
     // KMK <--
     ->
     SourceEvaluation(
@@ -247,6 +251,8 @@ private val sourceEvaluationMapper = {
         learnedPositiveGroupHitCount = learnedPositiveGroupHitCount.toInt(),
         blockedCandidateCount = blockedCandidateCount.toInt(),
         adultSignalCandidateCount = adultSignalCandidateCount.toInt(),
+        newMatchCount = newMatchCount?.toInt(),
+        knownCandidateCount = knownCandidateCount?.toInt(),
         // KMK <--
     )
 }

@@ -1,8 +1,11 @@
 package exh.recs.discovery
 
 import eu.kanade.tachiyomi.extension.model.Extension
+import exh.recs.evaluation.SourceAutoRecheckPolicy
+import exh.recs.evaluation.SourceRecommendationFitEligibility
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
 import exh.source.ExplicitSourceClassifier
+import tachiyomi.domain.taste.model.RecommendationQualityVerdict
 import tachiyomi.domain.taste.model.SourceEvaluation
 import tachiyomi.domain.taste.model.SourceEvaluationMetadataConfidence
 import tachiyomi.domain.taste.model.SourceEvaluationVerdict
@@ -179,7 +182,7 @@ object NonInstalledSourceSuggestionScorer {
             }
         }
         // KMK <--
-        return scoreFromMetadata(ext, src, name, installedSourceNames, candidateKey, likedKeys)
+        return scoreFromMetadata(ext, src, name, installedSourceNames, candidateKey, likedKeys, fit = fit)
     }
 
     private fun scoreFromMetadata(
@@ -192,8 +195,12 @@ object NonInstalledSourceSuggestionScorer {
         evaluation: SourceEvaluation? = null,
         fit: SourceRecommendationFit? = null,
     ): NonInstalledSourceSuggestion? {
+        val hasTasteSample = (evaluation?.sampleCount ?: 0) > 0 || (fit?.rawResultCount ?: 0) > 0
         if (candidateKey in likedKeys) {
-            val reasons = listOf(NonInstalledSuggestionReason.UserLikedSource, NonInstalledSuggestionReason.NeedsTesting)
+            val reasons = buildList {
+                add(NonInstalledSuggestionReason.UserLikedSource)
+                if (!hasTasteSample) add(NonInstalledSuggestionReason.NeedsTesting)
+            }
             val s = minOf(SCORE_USER_LIKED, SCORE_CAP)
             return NonInstalledSourceSuggestion(extension = ext, source = src, score = s, confidence = SuggestionConfidence.MEDIUM, reasons = reasons, rankingEvidence = rankingEvidenceFor(evaluation, fit))
         }
@@ -204,12 +211,30 @@ object NonInstalledSourceSuggestionScorer {
             reasons += NonInstalledSuggestionReason.SimilarToInstalledSource(matchedName)
         }
 
-        if (!hasMeaningfulEvidence(reasons)) return null
+        val measuredFit = fit?.takeIf {
+            it.signatureHash == ext.signatureHash && it.extensionPkgName == ext.pkgName && it.sourceId == src?.id &&
+                SourceAutoRecheckPolicy.testedExtensionVersion(it) == ext.versionCode &&
+                SourceRecommendationFitEligibility.isFitCurrent(it) &&
+                it.querySuccessCount > 0 && (it.newMatchCount ?: 0) > 0 &&
+                (it.metadataCandidateCount ?: 0) in (it.newMatchCount ?: 0)..it.rawResultCount &&
+                (it.verdict == RecommendationQualityVerdict.GOOD || it.verdict == RecommendationQualityVerdict.GREAT)
+        }
+        if (!hasMeaningfulEvidence(reasons) && measuredFit == null) return null
 
-        reasons += NonInstalledSuggestionReason.NeedsTesting
+        if (!hasTasteSample) reasons += NonInstalledSuggestionReason.NeedsTesting
 
-        val metadataScore = if (isExact) SCORE_EXACT_SOURCE_NAME else SCORE_SIMILAR_SOURCE_NAME
-        val rawScore = if (evaluation == null) metadataScore else evaluatedScore(metadataScore, evaluation, fit)
+        val metadataScore = when {
+            isExact -> SCORE_EXACT_SOURCE_NAME
+            matchedName != null -> SCORE_SIMILAR_SOURCE_NAME
+            else -> 0.0
+        }
+        val rawScore = if (measuredFit != null) {
+            maxOf(metadataScore, measuredFit.recommendationQualityScore)
+        } else if (evaluation == null) {
+            metadataScore
+        } else {
+            evaluatedScore(metadataScore, evaluation, fit)
+        }
         val s = minOf(rawScore, SCORE_CAP)
         val confidence = evaluation?.let(::confidenceFor)
             ?: if (s >= MEDIUM_CONFIDENCE_THRESHOLD) SuggestionConfidence.MEDIUM else SuggestionConfidence.LOW

@@ -1,5 +1,8 @@
 package exh.recs.evaluation
 
+import exh.recs.discovery.COMPATIBILITY_DISCOVERY_SAMPLE_BUDGET
+import exh.recs.discovery.sourceDiscoveryYield
+
 // KMK -->
 /**
  * Pure stateless scorer that computes a recommendation-quality score [0.0, 1.0] for a source
@@ -8,13 +11,8 @@ package exh.recs.evaluation
  * This scorer is intentionally decoupled from the probe execution. It takes an [Outcome]
  * data class representing what the probe observed and returns a single quality score.
  *
- * Scoring notes:
- * - Positive signals: visible candidates, high average score, matched groups, Top Picks hits.
- * - Negative signals: NoMatches results, FilteredOut candidates, blocked-tag candidates, errors.
- * - Score is clamped to [0.0, 1.0].
- *
- * The actual probe execution (querying the temporarily-installed extension and collecting
- * For You results) is deferred and not part of this class.
+ * Current evidence measures distinct new matches, adjusts for tagged sample coverage and
+ * discounts incomplete search attempts. Legacy outcomes retain their original score.
  */
 object SourceRecommendationFitScorer {
 
@@ -35,9 +33,27 @@ object SourceRecommendationFitScorer {
         val errorCount: Int = 0,
         /** Average recommendation score across visible candidates (0.0 if none). */
         val avgCandidateScore: Double = 0.0,
+        val newMatchCount: Int? = null,
+        val metadataCandidateCount: Int? = null,
+        val queryCount: Int = 0,
+        val querySuccessCount: Int = 0,
     )
 
     fun score(outcome: Outcome): Double {
+        val newMatches = outcome.newMatchCount
+        val tagged = outcome.metadataCandidateCount
+        if (newMatches != null && tagged != null) {
+            val completion = if (outcome.queryCount > 0) {
+                (outcome.querySuccessCount.toDouble() / outcome.queryCount).coerceIn(0.0, 1.0)
+            } else {
+                0.0
+            }
+            return sourceDiscoveryYield(newMatches, tagged, COMPATIBILITY_DISCOVERY_SAMPLE_BUDGET) *
+                (0.7 + 0.3 * completion)
+        }
+        if (tagged != null) return 0.0
+
+        // Legacy outcomes predate known-work checks and keep their original scoring contract.
         if (outcome.errorCount > 0 && outcome.visibleCandidateCount == 0) return 0.0
 
         // Positive: visible candidates

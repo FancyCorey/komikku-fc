@@ -13,6 +13,8 @@ import eu.kanade.tachiyomi.source.isRecoverableSourceRuntimeFailure
 import eu.kanade.tachiyomi.source.unwrapSourceRuntimeCause
 import eu.kanade.tachiyomi.util.system.isOnline
 import exh.recs.RecommendationSourceFilter
+import exh.recs.discovery.distinctSourceDiscoverySamples
+import exh.recs.discovery.readSourceDiscoveryWorks
 import exh.source.ExplicitSourceClassifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -576,6 +578,7 @@ class SourceEvaluationRunner(
         var popularCount = 0
         var latestCount = 0
         var errorCount = 0
+        var successfulRequestCount = 0
 
         val sourceLang = (source as? eu.kanade.tachiyomi.source.online.HttpSource)?.lang ?: ext.lang
 
@@ -599,6 +602,7 @@ class SourceEvaluationRunner(
         } else {
             popularResult.fold(
                 onSuccess = { page ->
+                    successfulRequestCount++
                     val items = page.mangas.take(15)
                     popularCount = items.size
                     rawCatalogueItems += items
@@ -626,6 +630,7 @@ class SourceEvaluationRunner(
             } else {
                 latestResult.fold(
                     onSuccess = { page ->
+                        successfulRequestCount++
                         val items = page.mangas.take(10)
                         latestCount = items.size
                         rawCatalogueItems += items
@@ -641,12 +646,19 @@ class SourceEvaluationRunner(
         // fix plan. Sequential, timeout-bounded, cancellation-aware; does not fetch chapters/pages
         // and does not write to the app manga table.
         setPhase(ext.name, source.name, SourceEvaluationQueueState.Phase.EnrichingDetails)
+        val rawSamples = rawCatalogueItems.filter { it.url.isNotBlank() }.groupBy { it.url }
+            .values.map { editions -> editions.maxBy { it.getGenres().orEmpty().size } }
+        val sampleUrls = rawSamples.map { it.url }
         val enrichResult = SourceEvaluationCatalogueEnricher.enrich(
             source = source,
-            rawItems = rawCatalogueItems,
+            rawItems = rawSamples,
             sourceId = source.id,
         )
-        val catalogueSamples = enrichResult.samples
+        val samples = enrichResult.samples.mapIndexed { index, manga -> manga.copy(url = sampleUrls[index]) }
+        val knownWorks = readSourceDiscoveryWorks(samples)
+        val catalogueSamples = distinctSourceDiscoverySamples(samples, knownWorks)
+        val hasSampleEvidence = successfulRequestCount > 0 &&
+            (catalogueSamples.isNotEmpty() || rawCatalogueItems.isEmpty())
         // KMK <--
 
         // Score
@@ -673,10 +685,12 @@ class SourceEvaluationRunner(
             detailEnrichmentSuccessCount = enrichResult.detailSuccesses,
             // KMK <--
             // KMK --> v0.7.4: record extension version for update-reassessment detection
-            extensionVersionName = ext.versionName,
-            extensionVersionCode = ext.versionCode,
+            extensionVersionName = installedExt.versionName,
+            extensionVersionCode = installedExt.versionCode,
             extensionApkName = ext.apkUrl,
             // KMK <--
+            knownWorkKeys = knownWorks?.filterValues { it.known }?.keys?.takeIf { hasSampleEvidence },
+            successfulRequestCount = successfulRequestCount,
         )
 
         // KMK --> v0.7.6: bounded rec-quality probe for eligible sources
@@ -689,6 +703,7 @@ class SourceEvaluationRunner(
                 val qualityScore = SourceRecommendationFitScorer.score(outcome.toScorerOutcome())
                 val label = outcome.label()
                 val verdict = RecommendationQualityVerdict.fromSerialized(label.name.lowercase(Locale.ROOT))
+                val evaluatedAt = System.currentTimeMillis()
                 val fit = SourceRecommendationFit(
                     fitKey = SourceRecommendationFit.fitKeyFor(evaluation.evaluationKey),
                     evaluationKey = evaluation.evaluationKey,
@@ -698,7 +713,8 @@ class SourceEvaluationRunner(
                     extensionName = evaluation.extensionName,
                     sourceName = evaluation.sourceName,
                     lang = evaluation.lang,
-                    evaluatedAt = System.currentTimeMillis(),
+                    evaluatedAt = evaluatedAt,
+                    expiresAt = evaluatedAt + SourceAutoRecheckPolicy.FIT_TTL_MS,
                     queryCount = outcome.queryCount,
                     querySuccessCount = outcome.querySuccessCount,
                     rawResultCount = outcome.rawResultCount,
@@ -710,10 +726,13 @@ class SourceEvaluationRunner(
                     noMatchesCount = outcome.noMatchesCount,
                     errorCount = outcome.errorCount,
                     avgCandidateScore = outcome.avgCandidateScore,
+                    newMatchCount = outcome.newMatchCount,
+                    knownCandidateCount = outcome.knownCandidateCount,
+                    metadataCandidateCount = outcome.metadataCandidateCount,
                     recommendationQualityScore = qualityScore,
                     verdict = verdict,
-                    reasonsJson = "[${outcome.reasons.joinToString(",") { "\"${it.replace("\"", "\\\"")}\"" }}]",
-                    errorMessage = null,
+                    reasonsJson = SourceAutoRecheckPolicy.fitReasonsJson(outcome.reasons, installedExt.versionCode),
+                    errorMessage = outcome.readerReason(label),
                 )
                 upsertSourceRecommendationFit.await(fit)
                 logcat(LogPriority.DEBUG) {

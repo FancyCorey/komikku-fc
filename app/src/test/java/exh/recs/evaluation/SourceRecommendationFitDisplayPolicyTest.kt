@@ -239,9 +239,12 @@ class SourceRecommendationFitDisplayPolicyTest {
     }
 
     @Test
-    fun `current TOO_LITTLE_EVIDENCE fit maps to NO_MATCHES`() {
+    fun `current TOO_LITTLE_EVIDENCE remains separate from a completed empty search`() {
         val e = eval(SourceEvaluationVerdict.STRONG_FIT)
-        assertEquals(CompatibilityDisplayState.NO_MATCHES, resolve(e, fit(RecommendationQualityVerdict.TOO_LITTLE_EVIDENCE)))
+        assertEquals(
+            CompatibilityDisplayState.TOO_LITTLE_EVIDENCE,
+            resolve(e, fit(RecommendationQualityVerdict.TOO_LITTLE_EVIDENCE)),
+        )
     }
 
     @Test
@@ -310,7 +313,7 @@ class SourceRecommendationFitDisplayPolicyTest {
     }
 
     @Test
-    fun `isCurrentOutcome is true only for GREAT GOOD MIXED WEAK NO_MATCHES NO_TAGS ERROR`() {
+    fun `isCurrentOutcome is true only for GREAT GOOD MIXED WEAK NO_MATCHES NO_TAGS TOO_LITTLE_EVIDENCE ERROR`() {
         val expectedCurrent = setOf(
             CompatibilityDisplayState.GREAT,
             CompatibilityDisplayState.GOOD,
@@ -318,6 +321,7 @@ class SourceRecommendationFitDisplayPolicyTest {
             CompatibilityDisplayState.WEAK,
             CompatibilityDisplayState.NO_MATCHES,
             CompatibilityDisplayState.NO_TAGS,
+            CompatibilityDisplayState.TOO_LITTLE_EVIDENCE,
             CompatibilityDisplayState.ERROR,
         )
         for (state in CompatibilityDisplayState.entries) {

@@ -4,6 +4,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import exh.recs.RecommendationSourceFilter
+import exh.recs.evaluation.SourceAutoRecheckPolicy
 import exh.recs.evaluation.SourceEvaluationDisplayPolicy
 import exh.recs.evaluation.SourceRecommendationFitEligibility
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
@@ -15,7 +16,7 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.taste.interactor.GetSourceEvaluations
 import tachiyomi.domain.taste.interactor.GetSourceRecommendationFit
-import tachiyomi.domain.taste.model.SourceEvaluation
+import tachiyomi.domain.taste.model.SourceEvaluationVerdict
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -56,9 +57,7 @@ class GetNonInstalledSourceSuggestions(
             safeEvaluationsFlow,
             qualityDislikedPref.changes(),
         ) { dislikedRaw, evaluationList, qualityDislikedRaw ->
-            val evaluationsByKey: Map<String, SourceEvaluation> =
-                SourceEvidenceSelectionPolicy.latestEvaluations(evaluationList)
-            Triple(dislikedRaw, evaluationsByKey, qualityDislikedRaw)
+            Triple(dislikedRaw, evaluationList, qualityDislikedRaw)
         }
 
         return combine(
@@ -69,24 +68,44 @@ class GetNonInstalledSourceSuggestions(
             dislikedAndEvaluationsFlow,
         ) { (available, installed, untrusted), dismissedRaw, _, likedRaw, (dislikedRaw, evaluations, qualityDislikedRaw) ->
             val fits = try {
-                SourceEvidenceSelectionPolicy.latestFits(getSourceRecommendationFit.awaitAll())
+                getSourceRecommendationFit.awaitAll()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR) { "source recommendation-fit table unavailable; falling back to catalogue evidence" }
-                emptyMap()
+                emptyList()
             }
             val evidenceNow = System.currentTimeMillis()
-            val currentEvaluations = evaluations.filterValues {
-                !SourceEvaluationDisplayPolicy.isStaleForRanking(it, evidenceNow)
-            }
-            val currentFits = fits.filterValues {
-                SourceRecommendationFitEligibility.isFitCurrent(it, evidenceNow)
-            }
             val nsfwEnabled = sourcePreferences.showNsfwSource().get()
-            // KMK -->
             val blockExplicit = sourcePreferences.blockExplicitPornHentaiSources().get()
-            // KMK <--
+            val versionsByKey = available.flatMap { ext ->
+                val ids: List<Long?> = if (ext.sources.isEmpty()) listOf(null) else ext.sources.map { it.id }
+                ids.map { buildDismissalKey(ext.signatureHash, ext.pkgName, it) to ext.versionCode }
+            }.groupBy({ it.first }, { it.second }).mapValues { (_, versions) -> versions.distinct().singleOrNull() }
+            val applicableEvaluations = evaluations.filter { row ->
+                val key = buildDismissalKey(row.signatureHash, row.extensionPkgName, row.sourceId)
+                val availableVersion = versionsByKey[key]
+                val isOfferedVersion = row.extensionVersionCode != null && row.extensionVersionCode == availableVersion
+                val hasLegacySafetyVerdict = row.extensionVersionCode == null && (
+                    row.verdict == SourceEvaluationVerdict.REJECTED ||
+                        (blockExplicit && row.verdict == SourceEvaluationVerdict.EXPLICIT_HEAVY)
+                    )
+                key == row.evaluationKey && key in versionsByKey &&
+                    !SourceEvaluationDisplayPolicy.isStaleForRanking(row, evidenceNow) &&
+                    (isOfferedVersion || hasLegacySafetyVerdict)
+            }
+            val (versioned, legacySafety) = applicableEvaluations.partition { it.extensionVersionCode != null }
+            val currentEvaluations = SourceEvidenceSelectionPolicy.latestEvaluations(legacySafety) +
+                SourceEvidenceSelectionPolicy.latestEvaluations(versioned)
+            val currentFits = SourceEvidenceSelectionPolicy.latestFits(
+                fits.filter { row ->
+                    val key = buildDismissalKey(row.signatureHash, row.extensionPkgName, row.sourceId)
+                    val version = versionsByKey[key]
+                    key == row.evaluationKey && version != null &&
+                        version == SourceAutoRecheckPolicy.testedExtensionVersion(row) &&
+                        SourceRecommendationFitEligibility.isFitCurrent(row, evidenceNow)
+                },
+            )
             val recLanguages = RecommendationSourceFilter.normalizeLanguages(
                 sourcePreferences.recommendationSourceLanguages().get(),
             )

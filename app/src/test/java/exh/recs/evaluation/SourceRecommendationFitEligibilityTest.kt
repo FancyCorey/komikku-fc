@@ -89,6 +89,19 @@ class SourceRecommendationFitEligibilityTest {
     }
 
     @Test
+    fun `known fitting catalogue works can still justify testing search compatibility`() {
+        val evaluation = makeEval(SourceEvaluationVerdict.WEAK).copy(
+            positiveCandidateCount = 5,
+            knownCandidateCount = 5,
+            newMatchCount = 0,
+        )
+        assertEquals(
+            SourceRecommendationFitEligibility.EligibilityResult.ELIGIBLE,
+            SourceRecommendationFitEligibility.check(evaluation),
+        )
+    }
+
+    @Test
     fun `NEUTRAL verdict is INELIGIBLE_VERDICT`() {
         val result = SourceRecommendationFitEligibility.check(makeEval(SourceEvaluationVerdict.NEUTRAL))
         assertEquals(SourceRecommendationFitEligibility.EligibilityResult.INELIGIBLE_VERDICT, result)

@@ -174,6 +174,9 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
             getTasteSuggestions = mockk<GetTasteSuggestions>(relaxed = true),
             getTasteDiagnostics = getTasteDiagnostics,
             getSourceEvaluations = getSourceEvaluations,
+            getSourceRecommendationFit = mockk<tachiyomi.domain.taste.interactor.GetSourceRecommendationFit> {
+                coEvery { awaitAll() } returns emptyList()
+            },
             clearRecommendationExposure = clearRecommendationExposure,
         )
     }

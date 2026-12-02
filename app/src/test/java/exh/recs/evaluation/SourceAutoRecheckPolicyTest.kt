@@ -38,48 +38,6 @@ class SourceAutoRecheckPolicyTest {
         assertEquals(1_000L + TimeUnit.DAYS.toMillis(90), SourceAutoRecheckPolicy.nextDueMillis(1_000L, 500))
     }
 
-    @Test
-    fun `only missing and outdated sources are targeted`() {
-        assertEquals(listOf("a", "b", "c"), SourceAutoRecheckPolicy.targets(listOf("a", "b"), listOf("c")))
-        assertEquals(emptyList<String>(), SourceAutoRecheckPolicy.targets(emptyList<String>(), emptyList<String>()))
-    }
-
-    @Test
-    fun `a run is skipped while another check runs or when nothing needs checking`() {
-        assertEquals(
-            SourceAutoRecheckPolicy.SkipReason.ANOTHER_CHECK_RUNNING,
-            SourceAutoRecheckPolicy.skipReason(5, evaluationRunning = true, qualityRunning = false),
-        )
-        assertEquals(
-            SourceAutoRecheckPolicy.SkipReason.ANOTHER_CHECK_RUNNING,
-            SourceAutoRecheckPolicy.skipReason(5, evaluationRunning = false, qualityRunning = true),
-        )
-        assertEquals(
-            SourceAutoRecheckPolicy.SkipReason.NOTHING_TO_CHECK,
-            SourceAutoRecheckPolicy.skipReason(0, evaluationRunning = false, qualityRunning = false),
-        )
-        assertNull(SourceAutoRecheckPolicy.skipReason(3, evaluationRunning = false, qualityRunning = false))
-    }
-
-    @Test
-    fun `the worker never installs extensions and the scheduler honours the preferences`() {
-        val worker = File("src/main/java/exh/recs/evaluation/SourceAutoRecheck.kt").readText()
-        assertTrue(worker.contains("InstallerMode.CURRENT"), "worker must use the no-install mode")
-        assertFalse(worker.contains("InstallerMode.PRIVATE"))
-        assertFalse(worker.contains("InstallerMode.SHIZUKU"))
-        assertTrue(worker.contains("recommendationAutoRecheckEnabled().get()"))
-        assertTrue(worker.contains("setRequiresBatteryNotLow(preferences.recommendationAutoRecheckBatteryGuard().get())"))
-        assertTrue(worker.contains("NetworkType.UNMETERED"))
-        assertTrue(worker.contains("cancelUniqueWork"), "turning it off cancels the schedule")
-    }
-
-    @Test
-    fun `the runner refuses non-installed sources unless the private installer is chosen`() {
-        val runner = File("src/main/java/exh/recs/evaluation/SourceRecommendationQualityRunner.kt").readText()
-        assertTrue(runner.contains("NON_INSTALLED_REFUSED_KEY"))
-        assertTrue(runner.contains("installerOverride"))
-    }
-
     private fun fit(
         sourceId: Long?,
         verdict: RecommendationQualityVerdict,
@@ -89,16 +47,19 @@ class SourceAutoRecheckPolicyTest {
         expiresAt: Long? = null,
     ) = SourceRecommendationFit(
         fitKey = "k$sourceId", evaluationKey = "e$sourceId", sourceId = sourceId, extensionPkgName = "p", signatureHash = "s",
-        extensionName = "x", sourceName = "n$sourceId", lang = "en", evaluatedAt = 0, queryCount = queries, querySuccessCount = successes,
+        extensionName = "x", sourceName = "n$sourceId", lang = "en", evaluatedAt = 900L, queryCount = queries, querySuccessCount = successes,
         rawResultCount = 0, visibleCandidateCount = 0, filteredOutCount = 0, blockedTagCandidateCount = 0, matchedGroupCount = 0,
-        topPicksContribution = 0, noMatchesCount = 0, errorCount = 0, avgCandidateScore = 0.0, recommendationQualityScore = 0.0,
+        topPicksContribution = 0,
+        noMatchesCount = if (verdict == RecommendationQualityVerdict.NO_MATCHES) 1 else 0,
+        errorCount = if (verdict == RecommendationQualityVerdict.ERROR) 1 else 0,
+        avgCandidateScore = 0.0, recommendationQualityScore = 0.0,
         verdict = verdict, reasonsJson = "[]", errorMessage = null, evaluationVersion = version, expiresAt = expiresAt,
     )
 
     private fun history(sourceId: Long, recentRuns: Int, recentShown: Int) = exh.recs.SourceFitStats(
         sourceId = sourceId, runCount = recentRuns, shownCount = recentShown, noMatchCount = 0, filteredOutCount = 0, errorCount = 0,
         hiddenByDuplicateCount = 0, totalVisibleCandidates = 0, lastSuccessAt = 0L, lastErrorAt = 0L, updatedAt = 0L,
-        recentRunCount = recentRuns, recentShownCount = recentShown,
+        recentRunCount = recentRuns, recentShownCount = recentShown, windowStartAt = 800L,
     )
 
     private val emptyHistory = (1L..9L).associateWith { history(it, recentRuns = 5, recentShown = 0) }
@@ -147,6 +108,56 @@ class SourceAutoRecheckPolicyTest {
     }
 
     @Test
+    fun `newer applicable evidence wins across evaluation keys`() {
+        val installed = mapOf(1L to SourceAutoRecheckPolicy.InstalledSourceIdentity("p", "s", 12L))
+        val evidence = SourceAutoRecheckPolicy.fitReasonsJson(emptyList(), 12L)
+        val bad = fit(1, RecommendationQualityVerdict.NO_MATCHES).copy(reasonsJson = evidence)
+        val good = bad.copy(evaluationKey = "new", evaluatedAt = 950L, verdict = RecommendationQualityVerdict.GOOD)
+        assertEquals(emptySet<Long>(), SourceAutoRecheckPolicy.skippedSourceIds(listOf(bad, good), emptyHistory, 1_000L, installed))
+        val newerLegacy = good.copy(reasonsJson = "[]")
+        assertEquals(emptySet<Long>(), SourceAutoRecheckPolicy.skippedSourceIds(listOf(bad, newerLegacy), emptyHistory, 1_000L, installed))
+        val otherSignature = good.copy(signatureHash = "other")
+        assertEquals(setOf(1L), SourceAutoRecheckPolicy.skippedSourceIds(listOf(bad, otherSignature), emptyHistory, 1_000L, installed))
+        val updated = mapOf(1L to SourceAutoRecheckPolicy.InstalledSourceIdentity("p", "s", 13L))
+        assertEquals(emptySet<Long>(), SourceAutoRecheckPolicy.skippedSourceIds(listOf(bad), emptyHistory, 1_000L, updated))
+    }
+
+    @Test
+    fun `old fit or expired run history cannot keep a source skipped`() {
+        val bad = fit(1, RecommendationQualityVerdict.NO_MATCHES)
+        val recoveryAt = bad.evaluatedAt + SourceAutoRecheckPolicy.RECOVERY_COOLDOWN_MS
+        assertEquals(setOf(1L), SourceAutoRecheckPolicy.skippedSourceIds(listOf(bad), emptyHistory, recoveryAt - 1))
+        assertEquals(emptySet<Long>(), SourceAutoRecheckPolicy.skippedSourceIds(listOf(bad), emptyHistory, recoveryAt))
+        val historyExpiredAt = 800L + SourceAutoRecheckPolicy.FIT_TTL_MS
+        val freshBad = bad.copy(evaluatedAt = historyExpiredAt - 1)
+        assertEquals(emptySet<Long>(), SourceAutoRecheckPolicy.skippedSourceIds(listOf(freshBad), emptyHistory, historyExpiredAt))
+    }
+
+    @Test
+    fun `an eligible recovery opportunity expires after one completed run`() {
+        val bad = fit(1, RecommendationQualityVerdict.NO_MATCHES)
+            .copy(reasonsJson = SourceAutoRecheckPolicy.fitReasonsJson(emptyList(), 12L))
+        val installed = mapOf(1L to SourceAutoRecheckPolicy.InstalledSourceIdentity("p", "s", 12L))
+        val dueAt = bad.evaluatedAt + SourceAutoRecheckPolicy.RECOVERY_COOLDOWN_MS
+        assertEquals(emptySet<Long>(), SourceAutoRecheckPolicy.recoverySourceIds(listOf(bad), emptyHistory, dueAt - 1, installed))
+        assertEquals(setOf(1L), SourceAutoRecheckPolicy.recoverySourceIds(listOf(bad), emptyHistory, dueAt, installed))
+        val checked = mapOf(1L to emptyHistory.getValue(1L).copy(updatedAt = dueAt))
+        assertEquals(emptySet<Long>(), SourceAutoRecheckPolicy.recoverySourceIds(listOf(bad), checked, dueAt, installed))
+    }
+
+    @Test
+    fun `metadata and filters cannot make a source unhealthy`() {
+        val empty = fit(1, RecommendationQualityVerdict.NO_MATCHES)
+        val fits = listOf(
+            empty.copy(sourceId = 2, verdict = RecommendationQualityVerdict.NO_TAGS, rawResultCount = 4),
+            empty.copy(sourceId = 3, verdict = RecommendationQualityVerdict.WEAK, filteredOutCount = 4),
+            empty.copy(sourceId = 4, verdict = RecommendationQualityVerdict.ERROR, errorCount = 1),
+            empty.copy(sourceId = 5, noMatchesCount = 0),
+        )
+        assertEquals(emptySet<Long>(), SourceAutoRecheckPolicy.skippedSourceIds(fits, emptyHistory, 1_000L))
+    }
+
+    @Test
     fun `skipping never leaves For You without a source`() {
         assertEquals(listOf(2L, 3L), SourceAutoRecheckPolicy.withoutSkipped(listOf(1L, 2L, 3L), setOf(1L)) { it })
         assertEquals(listOf(1L, 2L), SourceAutoRecheckPolicy.withoutSkipped(listOf(1L, 2L), setOf(1L, 2L)) { it })
@@ -158,8 +169,11 @@ class SourceAutoRecheckPolicyTest {
         val model = File("src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt").readText()
         assertTrue(model.contains("recommendationAutoRecheckEnabled().get()"))
         assertTrue(model.contains("recommendationAutoRecheckApplyToForYou().get()"))
-        assertTrue(model.contains("SourceAutoRecheckPolicy.withoutSkipped(orderedEnabledSources, checkSkippedIds, Source::id)"))
-        assertTrue(model.substringAfter("private suspend fun loadCheckSkippedSourceIds").substringBefore("searchSource(").contains("emptySet()"))
+        val lookup = model.substringAfter("private suspend fun loadAutomaticSourceCheck").substringBefore("private suspend fun loadVersionSeparations")
+        assertTrue(model.contains("SourceAutoRecheckPolicy.withoutSkipped("))
+        assertTrue(model.contains("sourceCheck.skipped - retryOnly.orEmpty()"))
+        assertTrue(lookup.contains("readInstalledSourceIdentities()"))
+        assertTrue(lookup.substringAfter("catch (e: Exception)").contains("AutomaticSourceCheck()"))
         assertTrue(SourceAutoRecheckPolicy.DEFAULT_APPLY_TO_FOR_YOU)
         assertFalse(SourceAutoRecheckPolicy.DEFAULT_ENABLED)
     }

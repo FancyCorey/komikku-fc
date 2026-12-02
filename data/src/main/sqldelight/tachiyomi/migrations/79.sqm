@@ -1,0 +1,6 @@
+-- Source discovery evidence. Existing rows have no known-work or tagged search coverage counts.
+ALTER TABLE source_evaluation ADD COLUMN new_match_count INTEGER;
+ALTER TABLE source_evaluation ADD COLUMN known_candidate_count INTEGER;
+ALTER TABLE source_recommendation_fit ADD COLUMN new_match_count INTEGER;
+ALTER TABLE source_recommendation_fit ADD COLUMN known_candidate_count INTEGER;
+ALTER TABLE source_recommendation_fit ADD COLUMN metadata_candidate_count INTEGER;

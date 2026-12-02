@@ -2,8 +2,10 @@ package exh.recs.evaluation
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.SourceEvaluationKeys
 import tachiyomi.domain.taste.model.SourceEvaluationMetadataConfidence
 import tachiyomi.domain.taste.model.SourceEvaluationVerdict
@@ -42,6 +44,8 @@ class SourceEvaluationScorerTest {
         latestCount: Int = 0,
         errorCount: Int = 0,
         aliasMap: Map<String, String> = emptyMap(),
+        knownWorkKeys: Set<CrossSourceRecordKey>? = null,
+        successfulRequestCount: Int? = null,
     ) = SourceEvaluationScorer.score(
         extensionName = "Test Extension",
         pkgName = "eu.kanade.test",
@@ -59,6 +63,8 @@ class SourceEvaluationScorerTest {
         errorCount = errorCount,
         tasteProfile = tasteProfile,
         aliasMap = aliasMap,
+        knownWorkKeys = knownWorkKeys,
+        successfulRequestCount = successfulRequestCount,
     )
 
     // ---- Catalogue-only sampling (no search signal) ----
@@ -82,6 +88,59 @@ class SourceEvaluationScorerTest {
         val samples = listOf(manga(listOf("action"), id = 1L), manga(listOf("drama"), id = 2L))
         val result = score(samples)
         assertEquals(2, result.sampleCount)
+    }
+
+    @Test
+    fun `more new matches beat an all-known catalogue despite a lower taste match rate`() {
+        val taste = profile(explicitTagPreferences = mapOf("action" to TagPreference.PREFER.value))
+        val known = (1L..5L).map { manga(listOf("action"), it, title = "Same title") }
+        val new = (6L..25L).map { id ->
+            manga(listOf(if (id <= 18L) "action" else "drama"), id, title = "Same title")
+        }
+        val keys = known.map { CrossSourceRecordKey(it.source, it.url) }.toSet()
+
+        val small = score(known, taste, knownWorkKeys = keys, successfulRequestCount = 2)
+        val large = score(known + new, taste, knownWorkKeys = keys, successfulRequestCount = 2)
+
+        assertEquals(5, small.knownCandidateCount)
+        assertEquals(0, small.newMatchCount)
+        assertEquals(5, large.knownCandidateCount)
+        assertEquals(13, large.newMatchCount)
+        assertEquals(25, large.sampleCount)
+        assertTrue(large.recommendationFitScore > small.recommendationFitScore)
+    }
+
+    @Test
+    fun `a successful empty catalogue request leaves taste unevaluated even when another request failed`() {
+        val result = score(
+            emptyList(),
+            errorCount = 1,
+            knownWorkKeys = emptySet(),
+            successfulRequestCount = 1,
+        )
+
+        assertEquals(SourceEvaluationVerdict.NEEDS_MANUAL_REVIEW, result.verdict)
+        assertEquals(0, result.sampleCount)
+    }
+
+    @Test
+    fun `unseen tagless work leaves a zero-match catalogue inconclusive`() {
+        val known = manga(listOf("action"), 1L)
+        val untagged = manga(listOf(" "), 2L)
+        val nonMatch = manga(listOf("drama"), 3L)
+        val positive = manga(listOf("action"), 4L)
+        val taste = profile(explicitTagPreferences = mapOf("action" to TagPreference.PREFER.value))
+        val keys = setOf(CrossSourceRecordKey(known.source, known.url))
+
+        val incomplete = score(listOf(known, untagged, nonMatch), taste, knownWorkKeys = keys, successfulRequestCount = 1)
+        val partial = score(listOf(known, untagged, positive), taste, knownWorkKeys = keys, successfulRequestCount = 1)
+        val tagged = score(listOf(known, nonMatch), taste, knownWorkKeys = keys, successfulRequestCount = 1)
+
+        assertEquals(null, incomplete.newMatchCount)
+        assertEquals(1, incomplete.knownCandidateCount)
+        assertEquals(SourceEvaluationVerdict.NEEDS_MANUAL_REVIEW, incomplete.verdict)
+        assertEquals(1, partial.newMatchCount)
+        assertEquals(0, tagged.newMatchCount)
     }
 
     // ---- Split evidence counters (v0.7.47) ----

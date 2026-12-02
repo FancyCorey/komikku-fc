@@ -51,7 +51,9 @@ CREATE TABLE source_evaluation (
     explicit_preferred_group_hit_count INTEGER NOT NULL DEFAULT 0,
     learned_positive_group_hit_count INTEGER NOT NULL DEFAULT 0,
     blocked_candidate_count INTEGER NOT NULL DEFAULT 0,
-    adult_signal_candidate_count INTEGER NOT NULL DEFAULT 0
+    adult_signal_candidate_count INTEGER NOT NULL DEFAULT 0,
+    new_match_count INTEGER,
+    known_candidate_count INTEGER
     -- KMK <--
 );
 
@@ -108,7 +110,8 @@ INSERT INTO source_evaluation(
     catalogue_metadata_confidence,
     detail_enrichment_attempt_count, detail_enrichment_success_count, metadata_candidate_count,
     positive_candidate_count, negative_candidate_count, explicit_preferred_group_hit_count,
-    learned_positive_group_hit_count, blocked_candidate_count, adult_signal_candidate_count
+    learned_positive_group_hit_count, blocked_candidate_count, adult_signal_candidate_count,
+    new_match_count, known_candidate_count
 )
 VALUES (
     :evaluationKey, :sourceId, :extensionPkgName, :signatureHash, :extensionName,
@@ -123,7 +126,8 @@ VALUES (
     :catalogueMetadataConfidence,
     :detailEnrichmentAttemptCount, :detailEnrichmentSuccessCount, :metadataCandidateCount,
     :positiveCandidateCount, :negativeCandidateCount, :explicitPreferredGroupHitCount,
-    :learnedPositiveGroupHitCount, :blockedCandidateCount, :adultSignalCandidateCount
+    :learnedPositiveGroupHitCount, :blockedCandidateCount, :adultSignalCandidateCount,
+    :newMatchCount, :knownCandidateCount
 )
 ON CONFLICT(evaluation_key)
 DO UPDATE
@@ -171,7 +175,9 @@ SET
     explicit_preferred_group_hit_count = :explicitPreferredGroupHitCount,
     learned_positive_group_hit_count = :learnedPositiveGroupHitCount,
     blocked_candidate_count = :blockedCandidateCount,
-    adult_signal_candidate_count = :adultSignalCandidateCount
+    adult_signal_candidate_count = :adultSignalCandidateCount,
+    new_match_count = :newMatchCount,
+    known_candidate_count = :knownCandidateCount
 WHERE evaluation_key = :evaluationKey;
 
 deleteByKey:

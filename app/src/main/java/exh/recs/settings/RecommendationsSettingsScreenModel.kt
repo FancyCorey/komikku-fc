@@ -25,6 +25,8 @@ import exh.recs.SourceFitStatsStore
 import exh.recs.discovery.GetNonInstalledSourceSuggestions
 import exh.recs.discovery.NonInstalledSourceSuggestion
 import exh.recs.discovery.NonInstalledSourceSuggestionStore
+import exh.recs.discovery.SourceEvidenceSelectionPolicy
+import exh.recs.evaluation.SourceAutoRecheckPolicy
 import exh.recs.sourceprefs.RecommendationSourcePreference
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
 import exh.util.PackageOperationKind
@@ -70,6 +72,7 @@ import tachiyomi.domain.taste.interactor.ClearRecommendationCandidateMemory
 import tachiyomi.domain.taste.interactor.ClearTagTaste
 import tachiyomi.domain.taste.interactor.GetDisabledRecommendationSources
 import tachiyomi.domain.taste.interactor.GetSourceEvaluations
+import tachiyomi.domain.taste.interactor.GetSourceRecommendationFit
 import tachiyomi.domain.taste.interactor.GetTagTaste
 import tachiyomi.domain.taste.interactor.GetTasteDiagnostics
 import tachiyomi.domain.taste.interactor.GetTasteSuggestions
@@ -79,6 +82,7 @@ import tachiyomi.domain.taste.interactor.TasteDiagnosticsResult
 import tachiyomi.domain.taste.interactor.TasteSuggestionCandidate
 import tachiyomi.domain.taste.interactor.TasteSuggestionResult
 import tachiyomi.domain.taste.model.RatedMangaVisibility
+import tachiyomi.domain.taste.model.SourceRecommendationFit
 import tachiyomi.domain.taste.model.TagPreference
 import tachiyomi.domain.taste.model.TagTaste
 import tachiyomi.domain.taste.model.normalizeTag
@@ -152,6 +156,7 @@ class RecommendationsSettingsScreenModel(
     // KMK <--
     // local-only exposure history clear
     private val clearRecommendationExposure: tachiyomi.domain.taste.interactor.ClearRecommendationExposure = Injekt.get(),
+    private val getSourceRecommendationFit: GetSourceRecommendationFit = Injekt.get(),
 ) : StateScreenModel<RecommendationsSettingsScreenModel.State>(State()) {
 
     // KMK v0.8.25: per-source reaction points, loaded once and attached to the fit stats the screen shows
@@ -437,8 +442,28 @@ class RecommendationsSettingsScreenModel(
         // diagnostics. The settings screen never performs a source request here; it only observes
         // the persisted evaluation rows and refreshes when a new evaluation is written.
         screenModelScope.launch {
-            getSourceEvaluations.subscribeAll().collectLatest { evaluations ->
-                mutableState.update { it.copy(sourceMetadataTagDiagnostics = evaluations.toImmutableList()) }
+            combine(getSourceEvaluations.subscribeAll(), extensionManager.installedExtensionsFlow) { evaluations, installed ->
+                evaluations to SourceAutoRecheckPolicy.installedSourceIdentities(installed)
+            }.collectLatest { (evaluations, installed) ->
+                val fits = try {
+                    getSourceRecommendationFit.awaitAll()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                mutableState.update {
+                    it.copy(
+                        sourceMetadataTagDiagnostics = evaluations.toImmutableList(),
+                        priorityFitSnapshot = fits.toImmutableList(),
+                        priorityInstalledIds = installed.keys.toImmutableSet(),
+                        priorityDiscoveryScores = SourceEvidenceSelectionPolicy.installedDiscoveryScores(
+                            installed,
+                            evaluations,
+                            fits,
+                        ).toPersistentMap(),
+                    )
+                }
             }
         }
 
@@ -1749,17 +1774,23 @@ class RecommendationsSettingsScreenModel(
 
     // KMK --> v0.7.19: apply source order suggested by rolling fit stats
     fun applyFitSuggestedOrder() {
-        val fitStats = state.value.sourceFitStats
-        val sources = state.value.orderedSources
-        val (withData, withoutData) = sources.partition {
-            (fitStats[it.id]?.runCount ?: 0) >= SourceFitStats.MIN_RUNS_FOR_LABEL
-        }
-        val sortedWithData = withData.sortedWith(
-            compareByDescending<Source> {
-                fitStats[it.id]?.fitLabel?.fitScore ?: -1
-            }.thenBy { sources.indexOf(it) },
+        val snapshot = state.value
+        if (!snapshot.sourceSelectionReady) return
+        val installed = SourceAutoRecheckPolicy.installedSourceIdentities(extensionManager.installedExtensionsFlow.value)
+        val eligible = snapshot.priorityEligibleIds(installed.keys)
+        val measured = SourceEvidenceSelectionPolicy.installedDiscoveryScores(
+            installed,
+            snapshot.sourceMetadataTagDiagnostics,
+            snapshot.priorityFitSnapshot,
         )
-        setSourceOrder((sortedWithData + withoutData).map { it.id })
+        if (eligible.count { it in measured || (snapshot.sourceFitStats[it]?.runCount ?: 0) >= SourceFitStats.MIN_RUNS_FOR_LABEL } <
+            MIN_SUGGEST_SOURCES
+        ) {
+            return
+        }
+        val currentOrder = snapshot.orderedSources.map { it.id }
+        val suggestedOrder = RecommendationSourceOrdering.suggest(currentOrder, eligible, measured, snapshot.sourceFitStats)
+        if (suggestedOrder != currentOrder) setSourceOrder(suggestedOrder)
     }
     // KMK <--
 
@@ -1901,6 +1932,9 @@ class RecommendationsSettingsScreenModel(
         val tasteInsightsLoading: Boolean = false,
         /** Latest persisted source-evaluation rows used for metadata/tag coverage diagnostics. */
         val sourceMetadataTagDiagnostics: ImmutableList<tachiyomi.domain.taste.model.SourceEvaluation> = persistentListOf(),
+        val priorityFitSnapshot: ImmutableList<SourceRecommendationFit> = persistentListOf(),
+        val priorityInstalledIds: ImmutableSet<Long> = persistentSetOf(),
+        val priorityDiscoveryScores: ImmutableMap<Long, Double> = persistentMapOf(),
         // KMK <--
         // KMK v0.8.14-fix1: read-only For You preview snapshot -- null when no For You refresh has
         // ever produced a visible result yet. See RecommendationForYouPreviewSnapshotStore.
@@ -1908,8 +1942,16 @@ class RecommendationsSettingsScreenModel(
         // KMK <--
     ) {
         // KMK --> v0.7.19: show the "Suggest priority order" button when enough sources have run history
+        internal fun priorityEligibleIds(installedIds: Set<Long>): Set<Long> {
+            val excluded = disabledSourceIds + savingSourceIds +
+                RecommendationSourcePreferenceStore.installedSourceIds(dislikedSourceKeys + qualityDislikedSourceKeys)
+            return orderedSources.map { it.id }.filterTo(mutableSetOf()) { it in installedIds && it !in excluded }
+        }
+
         val suggestFitOrderAvailable: Boolean
-            get() = sourceFitStats.values.count { it.runCount >= SourceFitStats.MIN_RUNS_FOR_LABEL } >= MIN_SUGGEST_SOURCES
+            get() = sourceSelectionReady && priorityEligibleIds(priorityInstalledIds).count {
+                it in priorityDiscoveryScores || (sourceFitStats[it]?.runCount ?: 0) >= SourceFitStats.MIN_RUNS_FOR_LABEL
+            } >= MIN_SUGGEST_SOURCES
         // KMK <--
     }
 

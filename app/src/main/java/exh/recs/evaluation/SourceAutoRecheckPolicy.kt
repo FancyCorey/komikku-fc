@@ -1,19 +1,20 @@
 package exh.recs.evaluation
 
+import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.source.Source
+import exh.recs.SourceFitStats
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import tachiyomi.domain.taste.model.RecommendationQualityVerdict
+import tachiyomi.domain.taste.model.SourceEvaluation
 import tachiyomi.domain.taste.model.SourceRecommendationFit
 import java.util.concurrent.TimeUnit
 
 // KMK v0.8.24 -->
-/**
- * Pure rules for the optional automatic source re-check (Find new sources > Automatic check).
- *
- * The feature is OFF until the user turns it on. When on, it only re-runs the For You search compatibility check for
- * sources whose result is missing or out of date, and it never installs an extension (the worker always uses the
- * "current installer" mode, under which the runner refuses non-installed sources instead of installing them). It only
- * produces results; it never installs or removes a source or edits the user's source order. When "Use results on For You" is
- * on, For You skips sources whose latest current result shows no usable picks (a separate, visible, reversible layer).
- */
+/** Selection and evidence freshness for installed-only automatic For You compatibility checks. */
 object SourceAutoRecheckPolicy {
 
     const val DEFAULT_ENABLED = false
@@ -37,51 +38,77 @@ object SourceAutoRecheckPolicy {
     fun nextDueMillis(lastRunMillis: Long, intervalDays: Int): Long? =
         if (lastRunMillis <= 0L) null else lastRunMillis + TimeUnit.DAYS.toMillis(coerceIntervalDays(intervalDays).toLong())
 
-    /** Sources that need a check: missing plus out of date. A source with a current result is left alone. */
-    fun <T> targets(missing: List<T>, outdated: List<T>): List<T> = missing + outdated
-
-    /**
-     * v0.8.25: the same size of change as the "reassessment recommended" prompt on the Source evaluation page. The search
-     * check tries queries built from the taste profile, so its results go stale when the ratings change a lot.
-     */
+    /** Matches the reassessment threshold on the Source Evaluation screen. */
     const val TASTE_CHANGE_RATED_THRESHOLD = 100
+    internal const val FIT_TTL_MS = 30L * 24 * 60 * 60 * 1000
+    internal const val RECOVERY_COOLDOWN_MS = 24L * 60 * 60 * 1000
+    private const val TESTED_VERSION_KEY = "testedExtensionVersionCode"
 
-    /** Whether the number of rated manga moved by at least [TASTE_CHANGE_RATED_THRESHOLD] since the last automatic check. */
+    data class InstalledSourceIdentity(val pkgName: String, val signatureHash: String, val versionCode: Long)
+
+    /** Duplicate source IDs are ambiguous and cannot supply evidence for automatic suppression. */
+    fun installedSourceIdentities(extensions: Collection<Extension.Installed>): Map<Long, InstalledSourceIdentity> =
+        extensions.flatMap { extension ->
+            val identity = InstalledSourceIdentity(extension.pkgName, extension.signatureHash, extension.versionCode)
+            extension.sources.map { it.id to identity }
+        }.groupBy({ it.first }, { it.second }).mapNotNull { (sourceId, matches) ->
+            matches.singleOrNull()?.let { sourceId to it }
+        }.toMap()
+
     fun tasteChanged(ratedNow: Int, ratedAtLastCheck: Int): Boolean =
         ratedAtLastCheck > 0 && kotlin.math.abs(ratedNow - ratedAtLastCheck) >= TASTE_CHANGE_RATED_THRESHOLD
 
-    /**
-     * v0.8.25: sources to re-check: the missing and out-of-date ones, plus the ones with a current result when the taste
-     * changed a lot or [updated] says the installed extension is newer than the one that was evaluated. A source with a
-     * current result and neither reason is left alone.
-     */
-    fun <T> targets(
-        missing: List<T>,
-        outdated: List<T>,
-        checked: List<T>,
-        tasteChanged: Boolean,
-        updated: (T) -> Boolean,
-    ): List<T> = missing + outdated + checked.filter { tasteChanged || updated(it) }
+    internal fun resolveInstalledSource(
+        evaluation: SourceEvaluation,
+        installed: Collection<Extension.Installed>,
+    ): Pair<Extension.Installed, Source>? {
+        val extension = installed.singleOrNull {
+            it.pkgName == evaluation.extensionPkgName && it.signatureHash == evaluation.signatureHash
+        } ?: return null
+        val source = if (evaluation.sourceId != null) {
+            extension.sources.singleOrNull { it.id == evaluation.sourceId }
+        } else {
+            val resolved = SourceRecommendationQualitySourceResolver.resolve(extension, evaluation)
+            (resolved as? SourceRecommendationQualitySourceResolver.ResolveResult.Found)?.source
+        } ?: return null
+        return if (source.lang == evaluation.lang) extension to source else null
+    }
 
-    /** Whether the installed extension that provides an evaluated source is newer than the one that was evaluated. */
-    fun extensionUpdated(
-        evaluatedVersionCode: Long?,
-        evaluatedPkgName: String,
-        evaluatedSignatureHash: String,
-        installed: List<Triple<String, String, Long>>,
-    ): Boolean {
-        val stored = evaluatedVersionCode ?: return false
-        return installed.any { (pkg, signature, version) ->
-            pkg == evaluatedPkgName && signature == evaluatedSignatureHash && version > stored
+    internal fun automaticTargets(
+        evaluations: List<SourceEvaluation>,
+        fits: Collection<SourceRecommendationFit>,
+        installed: Collection<Extension.Installed>,
+        tasteChanged: Boolean,
+        nowMillis: Long,
+    ): List<SourceEvaluation> {
+        val installedSources = installedSourceIdentities(installed)
+        val fitsById = fits.groupBy { it.sourceId }
+        val seen = mutableSetOf<Long>()
+        return evaluations.sortedByDescending { it.evaluatedAt }.filter { evaluation ->
+            val source = resolveInstalledSource(evaluation, installed)?.second ?: return@filter false
+            val identity = installedSources[source.id] ?: return@filter false
+            if (!seen.add(source.id) || !SourceRecommendationFitEligibility.isProbeEligible(evaluation)) {
+                return@filter false
+            }
+            val fit = newestApplicableFit(fitsById[source.id].orEmpty(), identity)
+            tasteChanged || fit == null || testedExtensionVersion(fit) != identity.versionCode || !isRecentFit(fit, nowMillis) ||
+                (fit.isSuppressingVerdict() && nowMillis - fit.evaluatedAt >= RECOVERY_COOLDOWN_MS)
         }
     }
 
-    enum class SkipReason { NOTHING_TO_CHECK, ANOTHER_CHECK_RUNNING }
+    // Store the tested version with the probe evidence in its existing JSON payload. Legacy arrays
+    // contain only reason strings and are valid display records, but cannot attest to an installed version.
+    internal fun fitReasonsJson(reasons: List<String>, versionCode: Long): String =
+        JsonArray(reasons.map(::JsonPrimitive) + JsonObject(mapOf(TESTED_VERSION_KEY to JsonPrimitive(versionCode)))).toString()
 
-    fun skipReason(targetCount: Int, evaluationRunning: Boolean, qualityRunning: Boolean): SkipReason? = when {
-        evaluationRunning || qualityRunning -> SkipReason.ANOTHER_CHECK_RUNNING
-        targetCount <= 0 -> SkipReason.NOTHING_TO_CHECK
-        else -> null
+    internal fun testedExtensionVersion(fit: SourceRecommendationFit): Long? {
+        val reasons = try {
+            Json.parseToJsonElement(fit.reasonsJson) as? JsonArray
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        val metadata = reasons?.lastOrNull() as? JsonObject
+        return (metadata?.get(TESTED_VERSION_KEY) as? JsonPrimitive)?.longOrNull
     }
 
     /**
@@ -101,23 +128,74 @@ object SourceAutoRecheckPolicy {
      */
     fun skippedSourceIds(
         fits: Collection<SourceRecommendationFit>,
-        forYouHistory: Map<Long, exh.recs.SourceFitStats>,
+        forYouHistory: Map<Long, SourceFitStats>,
         nowMillis: Long,
-    ): Set<Long> = unusableByCheck(fits, nowMillis).filterTo(mutableSetOf()) { sourceId ->
-        val history = forYouHistory[sourceId] ?: return@filterTo false
-        history.recentRunCount >= MIN_RECENT_FOR_YOU_RUNS_TO_SKIP && history.recentShownCount == 0
-    }
+        installedSources: Map<Long, InstalledSourceIdentity>? = null,
+    ): Set<Long> = recoveryDueTimes(fits, forYouHistory, nowMillis, installedSources)
+        .filterValues { nowMillis < it }.keys
 
-    private fun unusableByCheck(fits: Collection<SourceRecommendationFit>, nowMillis: Long): Set<Long> =
-        fits.asSequence()
-            .filter { it.evaluationVersion == SourceRecommendationFit.CURRENT_VERSION }
-            .filter { it.expiresAt == null || it.expiresAt!! > nowMillis }
-            .filter {
-                it.verdict == RecommendationQualityVerdict.NO_MATCHES ||
-                    (it.verdict == RecommendationQualityVerdict.ERROR && it.querySuccessCount == 0 && it.queryCount > 0)
-            }
-            .mapNotNull { it.sourceId }
-            .toSet()
+    /**
+     * Sources due a recovery attempt. A completed For You run after the cooldown consumes that
+     * fit's recovery opportunity. Callers may prioritize one eligible source within their request budget.
+     */
+    fun recoverySourceIds(
+        fits: Collection<SourceRecommendationFit>,
+        forYouHistory: Map<Long, SourceFitStats>,
+        nowMillis: Long,
+        installedSources: Map<Long, InstalledSourceIdentity>,
+    ): Set<Long> = recoveryDueTimes(fits, forYouHistory, nowMillis, installedSources)
+        .filter { (sourceId, dueAt) -> nowMillis >= dueAt && forYouHistory.getValue(sourceId).updatedAt < dueAt }.keys
+
+    private fun recoveryDueTimes(
+        fits: Collection<SourceRecommendationFit>,
+        forYouHistory: Map<Long, SourceFitStats>,
+        nowMillis: Long,
+        installedSources: Map<Long, InstalledSourceIdentity>?,
+    ): Map<Long, Long> = fits.groupBy { it.sourceId }.mapNotNull { (sourceId, sourceFits) ->
+        if (sourceId == null) return@mapNotNull null
+        val history = forYouHistory[sourceId] ?: return@mapNotNull null
+        if (history.windowStartAt !in 1..nowMillis || nowMillis - history.windowStartAt >= FIT_TTL_MS ||
+            history.recentRunCount < MIN_RECENT_FOR_YOU_RUNS_TO_SKIP || history.recentShownCount > 0
+        ) {
+            return@mapNotNull null
+        }
+        val identity = installedSources?.get(sourceId)
+        if (installedSources != null && identity == null) return@mapNotNull null
+        val fit = newestApplicableFit(sourceFits, identity) ?: return@mapNotNull null
+        if (identity != null && testedExtensionVersion(fit) != identity.versionCode) return@mapNotNull null
+        if (!isRecentFit(fit, nowMillis) || !fit.isSuppressingVerdict()) return@mapNotNull null
+        sourceId to (fit.evaluatedAt + RECOVERY_COOLDOWN_MS)
+    }.toMap()
+
+    private fun newestApplicableFit(
+        fits: List<SourceRecommendationFit>,
+        identity: InstalledSourceIdentity?,
+    ): SourceRecommendationFit? = fits.asSequence()
+        .filter { fit ->
+            if (identity == null) return@filter true
+            if (fit.extensionPkgName != identity.pkgName || fit.signatureHash != identity.signatureHash) return@filter false
+            val testedVersion = testedExtensionVersion(fit)
+            testedVersion == null || testedVersion == identity.versionCode
+        }
+        // Equal-resolution timestamps are possible. Prefer evidence that leaves the source available.
+        .maxWithOrNull(
+            compareBy<SourceRecommendationFit> { it.evaluatedAt }.thenBy { !it.isSuppressingVerdict() },
+        )
+
+    private fun isRecentFit(fit: SourceRecommendationFit, nowMillis: Long): Boolean =
+        fit.evaluationVersion == SourceRecommendationFit.CURRENT_VERSION &&
+            SourceRecommendationFitEligibility.isFitCurrent(fit, nowMillis) &&
+            fit.evaluatedAt in 1..nowMillis && nowMillis - fit.evaluatedAt < FIT_TTL_MS
+
+    private fun SourceRecommendationFit.isSuppressingVerdict(): Boolean = when (verdict) {
+        RecommendationQualityVerdict.NO_MATCHES ->
+            queryCount > 0 && noMatchesCount > 0 &&
+                rawResultCount == 0 && errorCount == 0
+        RecommendationQualityVerdict.ERROR ->
+            queryCount > 0 && errorCount > 0 &&
+                querySuccessCount == 0 && noMatchesCount == 0
+        else -> false
+    }
 
     /** The skip set after eligibility and the all-sources fallback. */
     fun effectiveSkippedSourceIds(eligible: Set<Long>, skipped: Set<Long>): Set<Long> =

@@ -1,9 +1,18 @@
 package exh.recs.evaluation
 
+import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.source.Source
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.taste.model.RecommendationQualityVerdict
+import tachiyomi.domain.taste.model.SourceEvaluation
+import tachiyomi.domain.taste.model.SourceEvaluationKeys
+import tachiyomi.domain.taste.model.SourceEvaluationVerdict
+import tachiyomi.domain.taste.model.SourceRecommendationFit
 import java.io.File
 
 /**
@@ -28,39 +37,63 @@ class SourceAutoRecheckTriggersTest {
     }
 
     @Test
-    fun `current results are left alone unless the taste changed or the extension was updated`() {
-        val missing = listOf("m")
-        val outdated = listOf("o")
-        val checked = listOf("c1", "c2")
-
-        assertEquals(listOf("m", "o"), SourceAutoRecheckPolicy.targets(missing, outdated, checked, false) { false })
-        assertEquals(listOf("m", "o", "c1", "c2"), SourceAutoRecheckPolicy.targets(missing, outdated, checked, true) { false })
-        assertEquals(listOf("m", "o", "c2"), SourceAutoRecheckPolicy.targets(missing, outdated, checked, false) { it == "c2" })
-        assertEquals(emptyList<String>(), SourceAutoRecheckPolicy.targets(emptyList<String>(), emptyList(), checked, false) { false })
-    }
-
-    @Test
-    fun `an updated extension is one that is installed with a higher version than the one evaluated`() {
-        val installed = listOf(Triple("pkg.a", "sigA", 12L), Triple("pkg.b", "sigB", 5L))
-
-        assertTrue(SourceAutoRecheckPolicy.extensionUpdated(10L, "pkg.a", "sigA", installed))
-        assertFalse(SourceAutoRecheckPolicy.extensionUpdated(12L, "pkg.a", "sigA", installed), "same version")
-        assertFalse(SourceAutoRecheckPolicy.extensionUpdated(null, "pkg.a", "sigA", installed), "no recorded version")
-        assertFalse(SourceAutoRecheckPolicy.extensionUpdated(1L, "pkg.a", "other", installed), "a different signature is a different extension")
-        assertFalse(SourceAutoRecheckPolicy.extensionUpdated(1L, "pkg.c", "sigC", installed), "not installed")
-    }
-
-    @Test
-    fun `the worker uses the new triggers and records the rated count, and still cannot install`() {
-        val worker = File("src/main/java/exh/recs/evaluation/SourceAutoRecheck.kt").readText()
-
-        assertTrue(worker.contains("SourceAutoRecheckPolicy.tasteChanged("))
-        assertTrue(worker.contains("checked = queue.checkedPromising"))
-        assertTrue(worker.contains("automaticRatedCount = ratedNow"))
-        assertFalse(worker.contains("recommendationAutoRecheckRatedCount().set("))
-        assertTrue(worker.contains("SourceEvaluationInstallerPolicy.InstallerMode.CURRENT"))
-        assertFalse(worker.contains("InstallerMode.PRIVATE"))
-        assertFalse(worker.contains("InstallerMode.SHIZUKU"))
+    fun `automatic targets use the installed version actually tested across evaluation keys`() {
+        val source = mockk<Source> {
+            every { id } returns 1L
+            every { lang } returns "en"
+        }
+        val installed = mockk<Extension.Installed> {
+            every { pkgName } returns "pkg"
+            every { signatureHash } returns "sig"
+            every { versionCode } returns 12L
+            every { sources } returns listOf(source)
+        }
+        val evaluation = mockk<SourceEvaluation> {
+            every { sourceId } returns 1L
+            every { lang } returns "en"
+            every { extensionPkgName } returns "pkg"
+            every { signatureHash } returns "sig"
+            every { evaluatedAt } returns 10L
+            every { extensionVersionCode } returns 10L
+            every { evaluationVersion } returns SourceEvaluationKeys.CURRENT_VERSION
+            every { verdict } returns SourceEvaluationVerdict.STRONG_FIT
+            every { sampleCount } returns 3
+        }
+        val previous = mockk<SourceRecommendationFit> {
+            every { sourceId } returns 1L
+            every { extensionPkgName } returns "pkg"
+            every { signatureHash } returns "sig"
+            every { evaluatedAt } returns 100L
+            every { evaluationVersion } returns SourceRecommendationFit.CURRENT_VERSION
+            every { expiresAt } returns null
+            every { verdict } returns RecommendationQualityVerdict.GOOD
+        }
+        every { previous.reasonsJson } returns SourceAutoRecheckPolicy.fitReasonsJson(emptyList(), 11L)
+        assertEquals(
+            listOf(evaluation),
+            SourceAutoRecheckPolicy.automaticTargets(listOf(evaluation), listOf(previous), listOf(installed), false, 200L),
+        )
+        every { previous.reasonsJson } returns SourceAutoRecheckPolicy.fitReasonsJson(emptyList(), 12L)
+        assertTrue(
+            SourceAutoRecheckPolicy.automaticTargets(listOf(evaluation), listOf(previous), listOf(installed), false, 200L).isEmpty(),
+        )
+        assertTrue(
+            SourceAutoRecheckPolicy.automaticTargets(listOf(evaluation), emptyList(), emptyList(), true, 200L).isEmpty(),
+        )
+        assertEquals(
+            listOf(evaluation),
+            SourceAutoRecheckPolicy.automaticTargets(listOf(evaluation), listOf(previous), listOf(installed), true, 200L),
+        )
+        assertEquals(
+            listOf(evaluation),
+            SourceAutoRecheckPolicy.automaticTargets(
+                listOf(evaluation),
+                listOf(previous),
+                listOf(installed),
+                false,
+                100L + SourceAutoRecheckPolicy.FIT_TTL_MS,
+            ),
+        )
     }
 
     @Test

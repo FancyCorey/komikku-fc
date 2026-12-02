@@ -7,6 +7,10 @@ import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.SManga
 import exh.recs.PersonalRecommendationScorer
 import exh.recs.RecommendationQueryPlanner
+import exh.recs.discovery.SourceDiscoveryWork
+import exh.recs.discovery.distinctSourceDiscoverySamples
+import exh.recs.discovery.readSourceDiscoveryWorks
+import exh.recs.discovery.sourceDiscoveryKey
 import exh.recs.sources.GenreFilterMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -15,6 +19,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import mihon.domain.manga.model.toDomainManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.interactor.GetTagAliases
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
+import tachiyomi.domain.taste.model.TagPreference
 import tachiyomi.domain.taste.model.TasteProfile
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -36,7 +42,7 @@ import uy.kohesive.injekt.api.get
  * execution error and does not influence source quality scoring.
  *
  * Constraints (all enforced here, no caller setup needed):
- * - At most [RecommendationQueryPlanner.MAX_STRATEGIES_PER_SOURCE] query plans (2).
+ * - At most [RecommendationQueryPlanner.MAX_STRATEGIES_PER_SOURCE] query plans.
  * - Page 1 only — no pagination, no chapter list fetch, no image fetch.
  * - Per-plan search timeout of [PLAN_TIMEOUT_MS] (30 s).
  * - Per-candidate detail enrichment timeout of [ENRICH_TIMEOUT_MS] (10 s).
@@ -44,7 +50,7 @@ import uy.kohesive.injekt.api.get
  * - Errors are recorded in the outcome, not re-thrown to the caller.
  *
  * This probe intentionally does NOT persist results to the DB itself.
- * The caller (SourceEvaluationScreenModel) persists the outcome via the repository.
+ * The evaluation or compatibility runner persists the outcome via the repository.
  */
 class SourceRecommendationFitProbe(
     private val getTagAliases: GetTagAliases = Injekt.get(),
@@ -70,6 +76,12 @@ class SourceRecommendationFitProbe(
     suspend fun probe(
         source: Source,
         tasteProfile: TasteProfile,
+    ): SourceRecommendationFitProbeOutcome = probe(source, tasteProfile, ::readSourceDiscoveryWorks)
+
+    internal suspend fun probe(
+        source: Source,
+        tasteProfile: TasteProfile,
+        readKnownWorks: suspend (List<Manga>) -> Map<CrossSourceRecordKey, SourceDiscoveryWork>?,
     ): SourceRecommendationFitProbeOutcome {
         val topTags = topTags(tasteProfile)
         if (topTags.isEmpty()) {
@@ -96,18 +108,10 @@ class SourceRecommendationFitProbe(
 
         var queryCount = 0
         var querySuccessCount = 0
-        var rawResultCount = 0
-        var visibleCandidateCount = 0
-        var filteredOutCount = 0
-        var blockedTagCandidateCount = 0
-        var matchedGroupCount = 0
         var noMatchesCount = 0
         var errorCount = 0
-        var totalScore = 0.0
-        var enrichedCandidateCount = 0
-        var weakMetadataCandidateCount = 0
         val reasons = mutableListOf<String>()
-        val seenMatchedGroups = mutableSetOf<String>()
+        val rawByUrl = linkedMapOf<String, SManga>()
 
         for (plan in plans) {
             try {
@@ -157,90 +161,22 @@ class SourceRecommendationFitProbe(
                     continue
                 }
 
-                val rawItems = page.mangas.take(RAW_CAP).distinctBy { it.url }
-                rawResultCount += rawItems.size
-
-                if (rawItems.isEmpty()) {
+                querySuccessCount++
+                if (page.mangas.isEmpty()) {
                     noMatchesCount++
-                    reasons.add("Plan ${plan.type.name}: no raw results")
+                    reasons += "Plan ${plan.type.name}: no raw results"
                     continue
                 }
 
-                querySuccessCount++
-
-                // KMK --> v0.7.13: bounded enrichment — fetch manga details for candidates
-                // with no genre metadata so the scorer can see actual tags.
-                // Many extensions omit genre on search results but populate it in getMangaDetails.
-                val smangaByUrl = rawItems.associateBy { it.url }
-                val domainMangas = rawItems.map { it.toDomainManga(source.id) }
-                var enrichedCount = 0
-                var planWeakCount = 0
-                val enrichedMangas = domainMangas.map { manga ->
-                    if (enrichedCount < ENRICH_CAP_PER_RUN && manga.needsProbeEnrichment()) {
-                        val smanga = smangaByUrl[manga.url]
-                        if (smanga != null) {
-                            // KMK --> v0.7.35: force IO dispatcher — getMangaDetails performs network I/O
-                            // KMK v0.8.10-fix4: routed through SourceRuntime instead of runCatching --
-                            // the behavior contract's explicit instruction is that runCatching must not be the
-                            // source boundary because it does not record the failure registry.
-                            val enriched = withTimeoutOrNull(ENRICH_TIMEOUT_MS) {
-                                SourceRuntime.run(source, SourceRuntimeOperation.MangaUpdate, ioDispatcher) {
-                                    getMangaUpdate(
-                                        manga = smanga,
-                                        chapters = emptyList(),
-                                        fetchDetails = true,
-                                        fetchChapters = false,
-                                    ).manga
-                                }.getOrNull()?.toDomainManga(source.id)
-                            }
-                            // KMK <--
-                            if (enriched != null) {
-                                enrichedCount++
-                                return@map enriched
-                            }
-                        }
-                    }
-                    manga
-                }
-                enrichedCandidateCount += enrichedCount
-                // KMK <--
-
-                val planVisibleBefore = visibleCandidateCount
-                for (manga in enrichedMangas) {
-                    // KMK --> v0.7.13: track candidates still lacking genre after enrichment
-                    if (manga.needsProbeEnrichment()) planWeakCount++
-                    // KMK <--
-                    val scored = PersonalRecommendationScorer.score(manga, tasteProfile, aliasMap)
-                    if (scored.blocked) {
-                        blockedTagCandidateCount++
-                        filteredOutCount++
-                        continue
-                    }
-                    if (scored.score <= 0.0) {
-                        filteredOutCount++
-                        continue
-                    }
-                    visibleCandidateCount++
-                    totalScore += scored.score
-                    val newGroups = scored.matchedGroups.filter { it !in seenMatchedGroups }
-                    if (newGroups.isNotEmpty()) {
-                        matchedGroupCount += newGroups.size
-                        seenMatchedGroups += newGroups
+                val sample = page.mangas.take(RAW_CAP)
+                for (raw in sample) {
+                    if (raw.url.isBlank()) continue
+                    val previous = rawByUrl[raw.url]
+                    if (previous == null || previous.getGenres().orEmpty().none { it.isNotBlank() }) {
+                        rawByUrl[raw.url] = raw
                     }
                 }
-                weakMetadataCandidateCount += planWeakCount
-
-                val planVisible = visibleCandidateCount - planVisibleBefore
-                if (planVisible > 0) {
-                    // KMK --> v0.7.13: include enrichment info in reason
-                    val enrichNote = if (enrichedCount > 0) " ($enrichedCount enriched)" else ""
-                    reasons.add("Plan ${plan.type.name}: $planVisible visible$enrichNote")
-                    // KMK <--
-                } else if (planWeakCount == enrichedMangas.size && enrichedMangas.isNotEmpty()) {
-                    // KMK --> v0.7.13: all results had no genre — useful diagnostic
-                    reasons.add("Plan ${plan.type.name}: ${enrichedMangas.size} results, all had no genre metadata")
-                    // KMK <--
-                }
+                reasons += "Plan ${plan.type.name}: ${sample.size} sampled results"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -264,32 +200,73 @@ class SourceRecommendationFitProbe(
             // left to propagate rather than swallowed here.
         }
 
-        val avgCandidateScore = if (visibleCandidateCount > 0) totalScore / visibleCandidateCount else 0.0
+        var enrichmentAttempts = 0
+        var enrichedCandidateCount = 0
+        val sampled = rawByUrl.map { (url, raw) ->
+            val manga = raw.toDomainManga(source.id).copy(url = url)
+            if (!manga.needsProbeEnrichment() || enrichmentAttempts >= ENRICH_CAP_PER_RUN) return@map manga
+
+            enrichmentAttempts++
+            val enriched = withTimeoutOrNull(ENRICH_TIMEOUT_MS) {
+                SourceRuntime.run(source, SourceRuntimeOperation.MangaUpdate, ioDispatcher) {
+                    getMangaUpdate(
+                        manga = raw,
+                        chapters = emptyList(),
+                        fetchDetails = true,
+                        fetchChapters = false,
+                    ).manga
+                }.getOrNull()
+            }
+            if (enriched == null) {
+                manga
+            } else {
+                enrichedCandidateCount++
+                enriched.toDomainManga(source.id).copy(url = url)
+            }
+        }
+        val knownWorks = readKnownWorks(sampled)
+        val distinctSamples = distinctSourceDiscoverySamples(sampled, knownWorks)
+        val hasSampleEvidence = querySuccessCount > 0 &&
+            (distinctSamples.isNotEmpty() || noMatchesCount == querySuccessCount)
+        val knownCandidateCount = knownWorks?.takeIf { hasSampleEvidence }?.let { works ->
+            distinctSamples.count { works.getValue(it.sourceDiscoveryKey).known }
+        }
+        val unseen = distinctSamples.filterNot { knownWorks?.get(it.sourceDiscoveryKey)?.known == true }
+        val scored = unseen.filterNot { it.needsProbeEnrichment() }
+            .map { PersonalRecommendationScorer.score(it, tasteProfile, aliasMap) }
+        val visible = scored.filter { !it.blocked && it.score > 0.0 && it.matchedGroups.isNotEmpty() }
+        val weakMetadataCandidateCount = distinctSamples.count { it.needsProbeEnrichment() }
 
         return SourceRecommendationFitProbeOutcome(
             queryCount = queryCount,
             querySuccessCount = querySuccessCount,
-            rawResultCount = rawResultCount,
-            visibleCandidateCount = visibleCandidateCount,
-            filteredOutCount = filteredOutCount,
-            blockedTagCandidateCount = blockedTagCandidateCount,
-            matchedGroupCount = matchedGroupCount,
-            topPicksContribution = 0, // bounded probe does not compute cross-source Top Picks
+            rawResultCount = distinctSamples.size,
+            visibleCandidateCount = visible.size,
+            filteredOutCount = scored.size - visible.size,
+            blockedTagCandidateCount = scored.count { it.blocked },
+            matchedGroupCount = visible.flatMap { it.matchedGroups }.distinct().size,
             noMatchesCount = noMatchesCount,
             errorCount = errorCount,
-            avgCandidateScore = avgCandidateScore,
+            avgCandidateScore = if (visible.isEmpty()) 0.0 else visible.map { it.score }.average(),
             reasons = reasons,
             enrichedCandidateCount = enrichedCandidateCount,
             weakMetadataCandidateCount = weakMetadataCandidateCount,
+            newMatchCount = knownCandidateCount?.let {
+                visible.size.takeIf { count -> count > 0 || unseen.none { it.needsProbeEnrichment() } }
+            },
+            knownCandidateCount = knownCandidateCount,
+            metadataCandidateCount = distinctSamples.size - weakMetadataCandidateCount,
         )
     }
 
-    private fun topTags(profile: TasteProfile): List<String> =
-        profile.learnedTagWeights.entries
-            .filter { it.value > 0.3 }
+    private fun topTags(profile: TasteProfile): List<String> {
+        val preferred = profile.explicitTagPreferences.filterValues { it == TagPreference.PREFER.value }.keys
+        val learned = profile.learnedTagWeights.entries
+            .filter { it.value > 0.3 && it.key !in profile.explicitTagPreferences }
             .sortedByDescending { it.value }
-            .take(5)
             .map { it.key }
+        return (preferred + learned).filter { it.isNotBlank() && it !in profile.blockedGroups }.take(5)
+    }
 
     private fun buildAliasCandidates(
         topTags: List<String>,
@@ -308,6 +285,6 @@ class SourceRecommendationFitProbe(
 }
 
 // KMK --> v0.7.13: probe-local enrichment check — genre absence is the signal, not initialized flag
-private fun Manga.needsProbeEnrichment(): Boolean = genre.isNullOrEmpty()
+private fun Manga.needsProbeEnrichment(): Boolean = genre.orEmpty().none { it.isNotBlank() }
 // KMK <--
 // KMK <--

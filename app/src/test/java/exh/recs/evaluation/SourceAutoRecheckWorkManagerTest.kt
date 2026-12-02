@@ -4,15 +4,25 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
+import androidx.work.Data
+import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
+import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.util.system.workManager
 import exh.recs.settings.journalled
 import exh.util.FakePreferenceStore
 import exh.util.PreferenceUndoJournal
 import exh.util.PreferenceUndoService
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,6 +33,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import tachiyomi.domain.taste.interactor.GetMangaTaste
+import tachiyomi.domain.taste.interactor.GetSourceEvaluations
+import tachiyomi.domain.taste.interactor.GetSourceRecommendationFit
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.InjektModule
+import uy.kohesive.injekt.api.InjektRegistrar
+import uy.kohesive.injekt.api.addSingletonFactory
 import java.util.concurrent.Executor
 
 // KMK --> v0.8.24: the automatic source check carries its Wi-Fi/battery requirements into the check it starts, and turning
@@ -72,6 +89,40 @@ class SourceAutoRecheckWorkManagerTest {
         assertTrue(job.tags.contains(SourceRecommendationQualityJob.TAG_AUTOMATIC))
         assertEquals(NetworkType.UNMETERED, job.constraints.requiredNetworkType)
         assertTrue(job.constraints.requiresBatteryNotLow())
+    }
+
+    @Test
+    fun `an automatic child checks the current preference and resolves fresh targets without staged work`() = runBlocking {
+        val evaluations = mockk<GetSourceEvaluations> { coEvery { awaitAll() } returns emptyList() }
+        val fits = mockk<GetSourceRecommendationFit> { coEvery { awaitAll() } returns emptyList() }
+        val taste = mockk<GetMangaTaste> { coEvery { awaitAll() } returns emptyList() }
+        val manager = mockk<ExtensionManager> {
+            every { installedExtensionsForSourceRegistration } returns flowOf(emptyList<Extension.Installed>())
+        }
+        Injekt.importModule(object : InjektModule {
+            override fun InjektRegistrar.registerInjectables() {
+                addSingletonFactory { preferences }
+                addSingletonFactory { evaluations }
+                addSingletonFactory { fits }
+                addSingletonFactory { taste }
+                addSingletonFactory { manager }
+            }
+        })
+        val input = Data.Builder().putBoolean(SourceRecommendationQualityJob.KEY_AUTOMATIC, true).build()
+        fun worker() = TestListenableWorkerBuilder.from(context, SourceRecommendationQualityJob::class.java)
+            .setInputData(input)
+            .build()
+
+        SourceRecommendationQualityJobState.reset()
+        preferences.recommendationAutoRecheckEnabled().set(false)
+        assertTrue(worker().doWork() is ListenableWorker.Result.Success)
+        coVerify(exactly = 0) { evaluations.awaitAll() }
+
+        preferences.recommendationAutoRecheckEnabled().set(true)
+        assertTrue(worker().doWork() is ListenableWorker.Result.Success)
+        coVerify(exactly = 1) { evaluations.awaitAll() }
+        coVerify(exactly = 1) { fits.awaitAll() }
+        assertEquals(0L, preferences.recommendationAutoRecheckLastRunMillis().get())
     }
 
     @Test

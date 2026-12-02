@@ -176,11 +176,12 @@ class SourceRecommendationQualityDiagnosticsTest {
     }
 
     @Test
-    fun `TOO_LITTLE_EVIDENCE verdict increments noResultsCount`() {
+    fun `inconclusive compatibility evidence is checked without counting as no results`() {
         val evals = listOf(makeEval("e1", SourceEvaluationVerdict.STRONG_FIT))
         val fits = mapOf("e1" to makeFit("e1", RecommendationQualityVerdict.TOO_LITTLE_EVIDENCE))
         val summary = compute(evals, fits)
-        assertEquals(1, summary.noResultsCount)
+        assertEquals(1, summary.checkedCount)
+        assertEquals(0, summary.noResultsCount)
     }
 
     @Test

@@ -357,7 +357,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             // the title in different casing -- see the shared index-row summary rule above.
             summary = stringResource(KMR.strings.rec_settings_index_discovery_summary),
             category = discovery,
-            synonyms = listOf("install extensions", "sources to try"),
+            synonyms = listOf("suggested for you", "install extensions", "sources to try"),
             destination = RecommendationNonInstalledDiscoverySettingsScreen(),
         ),
         RecommendationSettingsSearchIndex.Entry(
@@ -456,7 +456,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             title = stringResource(KMR.strings.rec_data_saving_title),
             summary = stringResource(KMR.strings.rec_data_saving_summary),
             category = diagnostics,
-            synonyms = listOf("use less data", "data saving", "metered", "slow connection", "mobile data"),
+            synonyms = listOf("use less data", "data saving", "metered", "slow connection", "mobile data", "count data"),
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "data_saving_content"),
             anchor = "data_saving_content",
         ),
@@ -465,7 +465,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             title = stringResource(KMR.strings.rec_auto_recheck),
             summary = stringResource(KMR.strings.rec_auto_recheck_summary),
             category = evaluation,
-            synonyms = listOf("automatic check", "schedule", "re-check sources", "reassess sources", "how often", "use results on for you"),
+            synonyms = listOf("check automatically", "automatic check", "schedule", "re-check sources", "how often", "use results on for you"),
             destination = FindNewSourcesScreen(),
         ),
 

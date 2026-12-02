@@ -58,6 +58,9 @@ class SourceRecommendationFitRepositoryImpl(
                 // KMK --> v0.7.42
                 evaluationVersion = fit.evaluationVersion.toLong(),
                 expiresAt = fit.expiresAt,
+                newMatchCount = fit.newMatchCount?.toLong(),
+                knownCandidateCount = fit.knownCandidateCount?.toLong(),
+                metadataCandidateCount = fit.metadataCandidateCount?.toLong(),
                 // KMK <--
             )
         }
@@ -104,6 +107,9 @@ private val sourceRecommendationFitMapper = {
         // KMK --> v0.7.42
         evaluationVersion: Long,
         expiresAt: Long?,
+        newMatchCount: Long?,
+        knownCandidateCount: Long?,
+        metadataCandidateCount: Long?,
     // KMK <--
     ->
     SourceRecommendationFit(
@@ -134,6 +140,9 @@ private val sourceRecommendationFitMapper = {
         // KMK --> v0.7.42
         evaluationVersion = evaluationVersion.toInt(),
         expiresAt = expiresAt,
+        newMatchCount = newMatchCount?.toInt(),
+        knownCandidateCount = knownCandidateCount?.toInt(),
+        metadataCandidateCount = metadataCandidateCount?.toInt(),
         // KMK <--
     )
 }

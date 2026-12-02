@@ -81,6 +81,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.KmkEmptyStateArtwork
 import eu.kanade.presentation.components.KmkEmptyStateIllustration
 import eu.kanade.presentation.util.Screen
+import exh.recs.discovery.SourceDiscoveryEvidenceText
 import exh.recs.settings.RecommendationSettingsDetailActions
 import exh.recs.settings.RecommendationSettingsSearchScreen
 import exh.recs.settings.SectionHeader
@@ -1905,6 +1906,7 @@ private fun EvaluationResultRow(
                     CompatibilityDisplayState.WEAK -> KMR.strings.source_evaluation_rec_quality_weak
                     CompatibilityDisplayState.NO_MATCHES -> KMR.strings.source_evaluation_rec_quality_no_matches
                     CompatibilityDisplayState.NO_TAGS -> KMR.strings.source_evaluation_rec_quality_no_tags
+                    CompatibilityDisplayState.TOO_LITTLE_EVIDENCE -> KMR.strings.source_evaluation_rec_quality_too_little_evidence
                     CompatibilityDisplayState.ERROR -> KMR.strings.source_evaluation_rec_quality_error
                     CompatibilityDisplayState.NOT_CHECKED,
                     CompatibilityDisplayState.OUTDATED,
@@ -1985,6 +1987,7 @@ private fun EvaluationResultRow(
             // the expanded content for each still renders below, driven by the same hoisted state.
             var expanded by rememberSaveable(evaluation.evaluationKey) { mutableStateOf(false) }
             val evidence = SourceEvaluationEvidenceSummaryPolicy.evidenceFor(evaluation, catalogueDisplayState)
+            val fitEvidence = recFit?.takeIf { compatState.isCurrentOutcome && it.rawResultCount > 0 }
             var evidenceExpanded by rememberSaveable(evaluation.evaluationKey) { mutableStateOf(false) }
             val canInstall = SourceEvaluationRowActionPolicy.canOfferInstall(installEligibility)
             // KMK v0.8.17-fix1: Details/Errors/Install previously mixed a plain `clickable` Row (no
@@ -1995,12 +1998,12 @@ private fun EvaluationResultRow(
             // minimum tap height, and vertical alignment are identical regardless of which action it
             // is. Install eligibility/Details/Errors disclosure behavior is unchanged -- this is a
             // layout-only fix.
-            if (hasDetails || evidence != null || canInstall) {
+            if (hasDetails || evidence != null || fitEvidence != null || canInstall) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                     verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
                 ) {
-                    if (evidence != null) {
+                    if (evidence != null || fitEvidence != null) {
                         SourceEvaluationRowAction(
                             icon = if (evidenceExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                             label = stringResource(
@@ -2092,6 +2095,15 @@ private fun EvaluationResultRow(
             // computed and persisted but never surfaced. Hidden entirely for outdated/error/
             // zero-sample rows via SourceEvaluationEvidenceSummaryPolicy (their counters are stale
             // or nonexistent, not current evidence).
+            if (evidenceExpanded && fitEvidence != null) {
+                SourceDiscoveryEvidenceText(
+                    sampleCount = fitEvidence.rawResultCount,
+                    taggedCount = fitEvidence.metadataCandidateCount,
+                    newMatchCount = fitEvidence.newMatchCount,
+                    knownCount = fitEvidence.knownCandidateCount,
+                    label = KMR.strings.source_discovery_search_evidence,
+                )
+            }
             if (evidence != null) {
                 if (evidenceExpanded) {
                     Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall)) {
@@ -2140,10 +2152,12 @@ private fun EvaluationResultRow(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text(
-                            text = pluralStringResource(KMR.plurals.source_evaluation_metadata_sample_count, count = evidence.sampleCount, evidence.metadataCandidateCount, evidence.sampleCount),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        SourceDiscoveryEvidenceText(
+                            sampleCount = evidence.sampleCount,
+                            taggedCount = evidence.metadataCandidateCount,
+                            newMatchCount = evaluation.newMatchCount,
+                            knownCount = evaluation.knownCandidateCount,
+                            label = KMR.strings.source_discovery_catalogue_evidence,
                         )
                         Text(
                             text = stringResource(

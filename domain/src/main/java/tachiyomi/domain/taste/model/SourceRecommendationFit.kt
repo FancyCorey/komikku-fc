@@ -59,6 +59,11 @@ data class SourceRecommendationFit(
     val evaluationVersion: Int = CURRENT_VERSION,
     val expiresAt: Long? = null,
     // KMK <--
+    /** Null when the sample has no replayable known-work evidence. */
+    val newMatchCount: Int? = null,
+    val knownCandidateCount: Int? = null,
+    /** Null for legacy records that did not record tagged sample coverage. */
+    val metadataCandidateCount: Int? = null,
 ) {
     companion object {
         fun fitKeyFor(evaluationKey: String): String = "$evaluationKey::rec_fit"

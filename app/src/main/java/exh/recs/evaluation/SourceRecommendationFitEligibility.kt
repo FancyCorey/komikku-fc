@@ -74,6 +74,14 @@ object SourceRecommendationFitEligibility {
             if (evaluation.sampleCount >= MIN_SAMPLE_COUNT) EligibilityResult.ELIGIBLE else EligibilityResult.INSUFFICIENT_EVIDENCE
         evaluation.catalogueMetadataConfidence in INCONCLUSIVE_CONFIDENCE ->
             if (evaluation.sampleCount >= MIN_SAMPLE_COUNT_FAIL_OPEN) EligibilityResult.ELIGIBLE else EligibilityResult.INSUFFICIENT_EVIDENCE
+        evaluation.verdict == SourceEvaluationVerdict.NEEDS_MANUAL_REVIEW &&
+            evaluation.knownCandidateCount != null &&
+            evaluation.metadataCandidateCount in 1 until evaluation.sampleCount ->
+            EligibilityResult.ELIGIBLE
+        // A catalogue can surface familiar works that fit the reader while the search still finds new matches.
+        evaluation.verdict == SourceEvaluationVerdict.WEAK && (evaluation.knownCandidateCount ?: 0) > 0 &&
+            evaluation.positiveCandidateCount >= 2 && evaluation.sampleCount >= MIN_SAMPLE_COUNT ->
+            EligibilityResult.ELIGIBLE
         else -> EligibilityResult.INELIGIBLE_VERDICT
     }
 
