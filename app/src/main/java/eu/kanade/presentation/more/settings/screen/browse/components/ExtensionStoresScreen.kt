@@ -78,18 +78,20 @@ fun ExtensionStoresScreen(
     ) { paddingValues ->
         if (state.isEmpty) {
             val context = LocalContext.current
+            // KMK v0.9.0: explain how to add a store and open the in-app guide (was a web page that did not explain stores)
+            val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
             EmptyScreen(
-                MR.strings.extensionStoresScreen_emptyLabel,
+                tachiyomi.i18n.kmk.KMR.strings.extension_stores_empty_kmk,
                 modifier = Modifier.padding(paddingValues),
                 // KMK -->
                 help = {
                     TextButton(
-                        onClick = { context.openInBrowser(REPO_HELP) },
+                        onClick = { navigator?.push(exh.gettingstarted.GettingStartedScreen()) ?: context.openInBrowser(REPO_HELP) },
                         modifier = Modifier.padding(top = MaterialTheme.padding.small),
                     ) {
                         Icon(imageVector = Icons.AutoMirrored.Outlined.Help, contentDescription = null)
                         Spacer(modifier = Modifier.width(MaterialTheme.padding.extraSmall))
-                        Text(text = stringResource(MR.strings.label_help))
+                        Text(text = stringResource(tachiyomi.i18n.kmk.KMR.strings.getting_started_title))
                     }
                 },
                 // KMK <--

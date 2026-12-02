@@ -504,6 +504,9 @@ class SourcePreferences(
 
     fun automaticExactNameGroupJoinEnabled() = preferenceStore.getBoolean("automatic_exact_name_group_join_enabled", true)
 
+    // KMK v0.9.0: the reader hid the Get started card on an empty library
+    fun getStartedCardHidden() = preferenceStore.getBoolean("kmk_get_started_card_hidden", false)
+
     fun automaticExactNameGroupJoinExclusions() = preferenceStore.getStringSet("automatic_exact_name_group_join_exclusions", emptySet())
 
     /** Whether local tracking should infer its initial status from reading facts. Defaults on. */

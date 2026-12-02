@@ -37,6 +37,8 @@ const val ONBOARDING_ACCEPT_BUTTON_TEST_TAG = "onboarding_accept_button"
 fun OnboardingScreen(
     onComplete: () -> Unit,
     onRestoreBackup: () -> Unit,
+    // KMK v0.9.0
+    onShowGuide: (() -> Unit)? = null,
 ) {
     val slideDistance = rememberSlideDistance()
 
@@ -46,7 +48,7 @@ fun OnboardingScreen(
             ThemeStep(),
             StorageStep(),
             PermissionStep(),
-            GuidesStep(onRestoreBackup = onRestoreBackup),
+            GuidesStep(onRestoreBackup = onRestoreBackup, onShowGuide = onShowGuide),
         )
     }
     val isLastStep = currentStep == steps.lastIndex

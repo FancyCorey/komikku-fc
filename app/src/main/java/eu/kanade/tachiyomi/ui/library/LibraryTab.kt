@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -27,6 +29,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -100,6 +103,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
@@ -404,18 +408,42 @@ data object LibraryTab : Tab {
                         LoadingScreen(Modifier.padding(bottomPadding))
                     }
                     state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty -> {
-                        val handler = LocalUriHandler.current
-                        EmptyScreen(
-                            stringRes = MR.strings.information_empty_library,
-                            modifier = Modifier.padding(bottomPadding),
-                            actions = persistentListOf(
-                                EmptyScreenAction(
-                                    stringRes = MR.strings.getting_started_guide,
-                                    icon = Icons.AutoMirrored.Outlined.HelpOutline,
-                                    onClick = { handler.openUri(GETTING_STARTED_URL) },
+                        // KMK v0.9.0 -->: next steps for a new reader, which they can hide; the guide stays one tap away
+                        val (getStartedHidden, hideGetStarted) = exh.gettingstarted.rememberGetStartedHidden()
+                        if (!getStartedHidden) {
+                            androidx.compose.foundation.layout.Column(
+                                modifier = Modifier
+                                    .padding(bottomPadding)
+                                    .fillMaxSize()
+                                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                                    .padding(MaterialTheme.padding.medium),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                exh.gettingstarted.GetStartedCard(
+                                    progress = exh.gettingstarted.rememberGetStartedProgress(),
+                                    onHide = hideGetStarted,
+                                    onOpenStores = {
+                                        navigator.push(eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen())
+                                    },
+                                    onOpenExtensions = { scope.launch { HomeScreen.openTab(HomeScreen.Tab.Browse(toExtensions = true)) } },
+                                    onOpenBrowse = { scope.launch { HomeScreen.openTab(HomeScreen.Tab.Browse()) } },
+                                    onOpenGuide = { navigator.push(exh.gettingstarted.GettingStartedScreen()) },
+                                )
+                            }
+                        } else {
+                            EmptyScreen(
+                                stringRes = MR.strings.information_empty_library,
+                                modifier = Modifier.padding(bottomPadding),
+                                actions = persistentListOf(
+                                    EmptyScreenAction(
+                                        stringRes = KMR.strings.getting_started_title,
+                                        icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                                        onClick = { navigator.push(exh.gettingstarted.GettingStartedScreen()) },
+                                    ),
                                 ),
-                            ),
-                        )
+                            )
+                        }
+                        // KMK <--
                     }
                     else -> {
                         LibraryContent(

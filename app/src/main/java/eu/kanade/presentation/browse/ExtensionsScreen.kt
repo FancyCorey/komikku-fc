@@ -252,6 +252,14 @@ private fun ExtensionContent(
                                 .animateItemFastScroll(),
                             action = action,
                         )
+                        // KMK v0.9.0 -->: a new reader with no extensions learns why and where to start
+                        if (header.textRes == KMR.strings.extensions_page_more && state.items.values.all { it.isEmpty() }) {
+                            exh.gettingstarted.NoExtensionsHelp(
+                                onOpenGuide = { navigator?.push(exh.gettingstarted.GettingStartedScreen()) },
+                                modifier = Modifier.padding(MaterialTheme.padding.medium),
+                            )
+                        }
+                        // KMK <--
                     }
                     is ExtensionUiModel.Header.Text -> {
                         ExtensionHeader(

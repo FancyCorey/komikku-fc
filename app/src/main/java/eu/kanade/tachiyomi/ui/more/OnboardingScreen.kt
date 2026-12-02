@@ -44,6 +44,12 @@ class OnboardingScreen : Screen() {
                 SearchableSettings.highlightKey = restoreSettingKey
                 navigator.push(SettingsScreen(SettingsScreen.Destination.DataAndStorage))
             },
+            // KMK -->
+            onShowGuide = {
+                finishOnboarding()
+                navigator.push(exh.gettingstarted.GettingStartedScreen())
+            },
+            // KMK <--
         )
     }
 }
