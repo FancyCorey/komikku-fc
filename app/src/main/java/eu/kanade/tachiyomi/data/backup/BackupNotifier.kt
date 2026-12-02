@@ -18,6 +18,7 @@ import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.displayablePath
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
@@ -160,11 +161,14 @@ class BackupNotifier(private val context: Context) {
         file: String?,
         sync: Boolean,
     ) {
-        val contentTitle = if (sync) {
-            context.stringResource(MR.strings.library_sync_complete)
-        } else {
-            context.stringResource(MR.strings.restore_completed)
+        // KMK -->
+        val contentTitle = when {
+            sync && errorCount > 0 -> context.stringResource(KMR.strings.wording_sync_with_errors)
+            errorCount > 0 -> context.stringResource(KMR.strings.wording_restore_with_errors)
+            sync -> context.stringResource(MR.strings.library_sync_complete)
+            else -> context.stringResource(MR.strings.restore_completed)
         }
+        // KMK <--
 
         context.cancelNotification(Notifications.ID_RESTORE_PROGRESS)
 

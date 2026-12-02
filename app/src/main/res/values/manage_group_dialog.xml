@@ -6,6 +6,9 @@
     <string name="manage_group_add_version_question">Add this manga?</string>
     <string name="manage_group_add_versions_question">Add these manga?</string>
     <string name="manage_group_add_to">Add to %1$s.</string>
+    <!-- KMK v0.9.0 -->
+    <string name="manage_group_search_other_sources">Search other sources</string>
+    <string name="manage_group_search_other_sources_hint">Not in your library? Search other sources and choose the ones to add to this group.</string>
     <string name="manage_group_no_versions">No manga in your library are waiting for a group.</string>
     <string name="manage_group_move_picker">Move to another group</string>
     <string name="manage_group_move_choose">Choose a group for %1$s.</string>
@@ -29,7 +32,7 @@
     <string name="manage_group_remove">Remove from group</string>
     <string name="manage_group_remove_from">Remove %1$s from %2$s?</string>
     <string name="manage_group_remove_version">Remove %1$s from its group?</string>
-    <string name="manage_group_remove_effect">Its reading progress stays with it and is no longer shared with this group.</string>
+    <string name="manage_group_remove_effect">This source keeps the progress it already has. New ratings and progress in this group won’t be shared with it.</string>
     <string name="manage_group_ungroup_question">Split up this group?</string>
     <plurals name="manage_group_ungroup_count">
         <item quantity="one">Separate the manga in %2$s.</item>
@@ -38,7 +41,7 @@
     <string name="manage_group_ungroup_effect">The group will close. Saved manga stay in your library.</string>
     <string name="manage_group_closes">The current group will close.</string>
     <string name="manage_group_primary_changes">Another source will become the main one.</string>
-    <string name="manage_group_sharing">Sources in a group share ratings and reading progress, as set in your settings.</string>
+    <string name="manage_group_sharing">Confirmed sources can share ratings and reading progress. Your settings control what gets shared.</string>
     <string name="manage_group_no_destinations">No other groups are available.</string>
     <string name="manage_group_unnamed_group">Untitled group</string>
     <string name="manage_group_opening">Opening manga…</string>

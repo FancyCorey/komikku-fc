@@ -100,18 +100,21 @@ fun AlternateSourceReaderDialog(
         is AlternateSourceReaderPresentation.ConfirmPair -> ConfirmationDialog(
             title = stringResource(KMR.strings.alternate_source_reader_confirm_pair_title),
             message = stringResource(KMR.strings.alternate_source_reader_confirm_pair_message),
+            confirmLabel = stringResource(KMR.strings.wording_reader_confirm_manga),
             onDismiss = onDismiss,
             onConfirm = onConfirmPair,
         )
         is AlternateSourceReaderPresentation.ConfirmProvisional -> ConfirmationDialog(
             title = stringResource(KMR.strings.alternate_source_reader_confirm_provisional_title),
             message = stringResource(KMR.strings.alternate_source_reader_confirm_provisional_message),
+            confirmLabel = stringResource(KMR.strings.wording_reader_read_chapter),
             onDismiss = onDismiss,
             onConfirm = onConfirmProvisional,
         )
         AlternateSourceReaderPresentation.ConfirmSkip -> ConfirmationDialog(
             title = stringResource(KMR.strings.alternate_source_reader_confirm_skip_title),
             message = stringResource(KMR.strings.alternate_source_reader_confirm_skip_message),
+            confirmLabel = stringResource(KMR.strings.wording_reader_mark_wrong_match),
             onDismiss = onDismiss,
             onConfirm = onConfirmSkip,
         )
@@ -379,6 +382,7 @@ private fun CandidateRow(
 private fun ConfirmationDialog(
     title: String,
     message: String,
+    confirmLabel: String,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
@@ -388,7 +392,7 @@ private fun ConfirmationDialog(
         text = { Text(message) },
         confirmButton = {
             TextButton(onClick = onConfirm, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text(stringResource(MR.strings.action_ok))
+                Text(confirmLabel)
             }
         },
         dismissButton = {

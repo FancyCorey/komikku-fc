@@ -838,8 +838,8 @@ object SettingsDataScreen : SearchableSettings {
     ) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
-            title = { Text(text = stringResource(SYMR.strings.pref_purge_confirmation_title)) },
-            text = { Text(text = stringResource(SYMR.strings.pref_purge_confirmation_message)) },
+            title = { Text(text = stringResource(KMR.strings.wording_drive_delete_title)) },
+            text = { Text(text = stringResource(KMR.strings.wording_drive_delete_message)) },
             dismissButton = {
                 TextButton(onClick = onDismissRequest) {
                     Text(text = stringResource(MR.strings.action_cancel))
@@ -847,7 +847,7 @@ object SettingsDataScreen : SearchableSettings {
             },
             confirmButton = {
                 TextButton(onClick = onConfirm) {
-                    Text(text = stringResource(MR.strings.action_ok))
+                    Text(text = stringResource(KMR.strings.wording_drive_delete_confirm))
                 }
             },
         )

@@ -223,13 +223,14 @@ fun ReaderScheduleDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        val windowLabel = describeWindow(
+                            window = window,
+                            locale = locale,
+                            wholeDayLabel = wholeDayLabel,
+                            formatTime = { minute -> formatScheduleTime(context, minute) },
+                        )
                         Text(
-                            text = describeWindow(
-                                window = window,
-                                locale = locale,
-                                wholeDayLabel = wholeDayLabel,
-                                formatTime = { minute -> formatScheduleTime(context, minute) },
-                            ),
+                            text = windowLabel,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f),
                         )
@@ -239,13 +240,13 @@ fun ReaderScheduleDialog(
                         IconButton(onClick = { openEditFlow(index) }) {
                             Icon(
                                 imageVector = Icons.Outlined.Edit,
-                                contentDescription = stringResource(MR.strings.action_edit),
+                                contentDescription = stringResource(KMR.strings.wording_schedule_edit, windowLabel),
                             )
                         }
                         IconButton(onClick = { pendingDeleteIndex = index }) {
                             Icon(
                                 imageVector = Icons.Outlined.Delete,
-                                contentDescription = stringResource(MR.strings.action_delete),
+                                contentDescription = stringResource(KMR.strings.wording_schedule_remove, windowLabel),
                             )
                         }
                     }

@@ -13,6 +13,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.track.model.LocalTrackingActionPolicy
 import eu.kanade.tachiyomi.ui.manga.track.LocalTrackingReconciliationPolicy
@@ -21,6 +23,7 @@ import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
+import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -84,11 +87,19 @@ fun LocalTrackingReconciliationDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                    val useTrackerLabel = stringResource(KMR.strings.wording_tracking_use_account, item.tracker.name)
+                    val sendToTrackerLabel = stringResource(KMR.strings.wording_tracking_send_account, item.tracker.name)
                     Row {
-                        TextButton(onClick = { onImport(item) }) {
+                        TextButton(
+                            onClick = { onImport(item) },
+                            modifier = Modifier.semantics { onClick(label = useTrackerLabel, action = null) },
+                        ) {
                             Text(stringResource(KMR.strings.local_tracking_import))
                         }
-                        TextButton(onClick = { onExport(item) }) {
+                        TextButton(
+                            onClick = { onExport(item) },
+                            modifier = Modifier.semantics { onClick(label = sendToTrackerLabel, action = null) },
+                        ) {
                             Text(stringResource(KMR.strings.local_tracking_export))
                         }
                     }
@@ -103,12 +114,24 @@ fun LocalTrackingReconciliationDialog(
     )
 }
 
+// KMK -->
+@Composable
 private fun formatMetadata(
     metadata: LocalTrackedWork.Metadata,
     dateFormat: DateTimeFormatter,
-): String = listOfNotNull(
-    metadata.chapterNumber?.let { "${it.toInt()}" },
-    metadata.score?.let { "score $it" },
-    metadata.startDate?.let { dateFormat.format(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) },
-    metadata.finishDate?.let { dateFormat.format(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) },
-).joinToString(" • ").ifBlank { "-" }
+): String {
+    val numbers = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 12 }
+    return listOfNotNull(
+        metadata.chapterNumber?.let { stringResource(KMR.strings.wording_tracking_chapter, numbers.format(it)) },
+        metadata.score?.let { stringResource(KMR.strings.wording_tracking_score, numbers.format(it)) },
+        metadata.startDate?.let {
+            val date = dateFormat.format(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate())
+            stringResource(KMR.strings.wording_tracking_start_date, date)
+        },
+        metadata.finishDate?.let {
+            val date = dateFormat.format(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate())
+            stringResource(KMR.strings.wording_tracking_finish_date, date)
+        },
+    ).joinToString(" • ").ifBlank { stringResource(KMR.strings.wording_tracking_no_data) }
+}
+// KMK <--

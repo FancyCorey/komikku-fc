@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <plurals name="rec_suggestion_install_success_count">
-        <item quantity="one">%1$d source installed.</item>
-        <item quantity="other">%1$d sources installed.</item>
+        <item quantity="one">%1$d extension installed.</item>
+        <item quantity="other">%1$d extensions installed.</item>
     </plurals>
     <plurals name="rec_suggestion_install_failed_count">
-        <item quantity="one">%1$d source couldn’t be installed.</item>
-        <item quantity="other">%1$d sources couldn’t be installed.</item>
+        <item quantity="one">%1$d extension couldn’t be installed.</item>
+        <item quantity="other">%1$d extensions couldn’t be installed.</item>
     </plurals>
     <plurals name="taste_settings_tag_group_show_n_more">
             <item quantity="one">Show %1$d more</item>
@@ -198,8 +198,8 @@
             <item quantity="other">Categories changed for %1$d manga</item>
         </plurals>
     <plurals name="rec_match_apply_seen">
-            <item quantity="one">Mark %1$d source as not interested</item>
-            <item quantity="other">Mark %1$d sources as not interested</item>
+            <item quantity="one">Mark %1$d manga as Not interested</item>
+            <item quantity="other">Mark %1$d manga as Not interested</item>
         </plurals>
     <plurals name="source_evaluation_reassessment_recommended">
             <item quantity="one">%1$d new rating since last source evaluation. Reassessment is recommended.</item>
@@ -274,8 +274,8 @@
             <item quantity="other">%1$d sources could not be fully updated and remain outdated. They will be retried next time.</item>
         </plurals>
     <plurals name="source_evaluation_complete_cleanup">
-            <item quantity="one">Uninstall %1$d left-behind extension</item>
-            <item quantity="other">Uninstall %1$d left-behind extensions</item>
+            <item quantity="one">Start uninstall for %1$d leftover extension</item>
+            <item quantity="other">Start uninstall for %1$d leftover extensions</item>
         </plurals>
     <plurals name="best_version_pages_loaded">
             <item quantity="one">Prepared %1$d of %2$d preview sample</item>
@@ -294,8 +294,8 @@
             <item quantity="other">%1$d days</item>
         </plurals>
     <plurals name="source_evaluation_rec_quality_private_required_message">
-            <item quantity="one">%1$d source was skipped — checking a non-installed source requires the Private installer. Switch Source Evaluation to Private mode, or check only already-installed sources.</item>
-            <item quantity="other">%1$d sources were skipped — checking non-installed sources requires the Private installer. Switch Source Evaluation to Private mode, or check only already-installed sources.</item>
+            <item quantity="one">%1$d source was skipped. Checking a source you haven’t installed requires the Private installer in this build.</item>
+            <item quantity="other">%1$d sources were skipped. Checking sources you haven’t installed requires the Private installer in this build.</item>
         </plurals>
     <plurals name="rated_manga_confirm_clear_rating">
             <item quantity="one">Clear rating for %1$d manga? This does not delete the manga, favorites, history, or groups.</item>
@@ -321,9 +321,13 @@
             <item quantity="one">Mark %1$d manga as not interested? This is a mild signal, not as strong as Dislike.</item>
             <item quantity="other">Mark %1$d manga as not interested? This is a mild signal, not as strong as Dislike.</item>
         </plurals>
+    <plurals name="source_discovery_new_match_count">
+        <item quantity="one">%1$d new match in %2$d sampled</item>
+        <item quantity="other">%1$d new matches in %2$d sampled</item>
+    </plurals>
     <plurals name="source_evaluation_metadata_sample_count">
-            <item quantity="one">%1$d of %2$d sample had metadata</item>
-            <item quantity="other">%1$d of %2$d samples had metadata</item>
+            <item quantity="one">%1$d of %2$d sample had tags</item>
+            <item quantity="other">%1$d of %2$d samples had tags</item>
         </plurals>
     <plurals name="rec_settings_summary_languages">
             <item quantity="one">%1$d language selected</item>
@@ -478,16 +482,16 @@
             <item quantity="other">%1$d recognized / %2$d processed · %3$d manga · %4$d chapters · ~%5$s</item>
         </plurals>
     <plurals name="ocr_index_status_old_rows">
-            <item quantity="one">%1$d old-version row (clear to reclaim space)</item>
-            <item quantity="other">%1$d old-version rows (clear to reclaim space)</item>
+            <item quantity="one">Clear %1$d older scan result</item>
+            <item quantity="other">Clear %1$d older scan results</item>
         </plurals>
     <plurals name="ocr_match_partial">
             <item quantity="one">Partial: %1$d of %2$d word</item>
             <item quantity="other">Partial: %1$d of %2$d words</item>
         </plurals>
     <plurals name="reader_presets_scope_linked">
-            <item quantity="one">Also applies to %1$d other source in its group</item>
-            <item quantity="other">Also applies to %1$d other sources in its group</item>
+            <item quantity="one">Also applies to %1$d other confirmed version</item>
+            <item quantity="other">Also applies to %1$d other confirmed versions</item>
         </plurals>
     <plurals name="track_locally_track_editions">
             <item quantity="one">Track %1$d manga</item>
@@ -612,8 +616,8 @@
         <item quantity="other">%d names are used by more than one group</item>
     </plurals>
     <plurals name="group_shared_by_sources">
-        <item quantity="one">This rating and progress belong to %d source.</item>
-        <item quantity="other">All %d sources share this rating and progress.</item>
+        <item quantity="one">%d source in this group</item>
+        <item quantity="other">%d sources in this group</item>
     </plurals>
     <!-- KMK v0.9.0 -->
     <plurals name="same_name_groups_bulk_count">
@@ -641,5 +645,27 @@
     <plurals name="rec_why_this_many_tags">
         <item quantity="one">It lists %1$d tag, so each one counts a little less.</item>
         <item quantity="other">It lists %1$d tags, so each one counts a little less.</item>
+    </plurals>
+    <!-- KMK v0.9.0: what Track it on other sources did -->
+    <plurals name="rec_match_auto_added">
+        <item quantity="one">Now tracking %d more source with this manga.</item>
+        <item quantity="other">Now tracking %d more sources with this manga.</item>
+    </plurals>
+    <plurals name="rec_match_auto_other_group">
+        <item quantity="one">%d source is in another group and was left there.</item>
+        <item quantity="other">%d sources are in another group and were left there.</item>
+    </plurals>
+    <plurals name="rec_match_auto_not_same">
+        <item quantity="one">%d source is marked Not the same manga and was skipped.</item>
+        <item quantity="other">%d sources are marked Not the same manga and were skipped.</item>
+    </plurals>
+    <plurals name="rec_match_auto_left_out">
+        <item quantity="one">%d source in the group isn\'t confirmed as the same manga yet, so it won\'t share rating or progress.</item>
+        <item quantity="other">%d sources in the group aren\'t confirmed as the same manga yet, so they won\'t share rating or progress.</item>
+    </plurals>
+    <!-- KMK v0.9.0: Get started card progress, "1 of 3 done" -->
+    <plurals name="get_started_card_progress">
+        <item quantity="one">%1$d of %2$d done</item>
+        <item quantity="other">%1$d of %2$d done</item>
     </plurals>
 </resources>

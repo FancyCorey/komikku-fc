@@ -125,6 +125,7 @@ class KmkDirectPluralResourceContractTest {
             "reading_schedule_window_count",
             "reading_timer_warning_minutes_option",
             "reading_timer_warning_toast",
+            "source_discovery_new_match_count",
             "source_evaluation_blocked_packages_count",
             "source_evaluation_candidates_available",
             "source_evaluation_candidates_evaluated_hidden",

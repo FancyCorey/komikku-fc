@@ -12,10 +12,10 @@
     <string name="tracking_manga_groups_create_description">Group %1$s with %2$s? %1$s will be the main source.</string>
     <string name="tracking_manga_groups_choose_edition">Choose another source to group with %1$s.</string>
     <string name="tracking_manga_groups_share">Rating and progress follow your sharing settings.</string>
-    <string name="tracking_manga_groups_tracked">Tracked manga</string>
+    <string name="tracking_manga_groups_tracked">Locally tracked</string>
     <string name="tracking_manga_groups_no_choices">No other sources or groups to choose from.</string>
     <string name="tracking_manga_groups_no_matches">No matches</string>
     <string name="tracking_manga_groups_unavailable">This manga is unavailable for grouping.</string>
-    <string name="tracking_manga_groups_loading">Loading tracked manga…</string>
-    <string name="tracking_manga_groups_read_failed">Could not load tracked manga.</string>
+    <string name="tracking_manga_groups_loading">Loading locally tracked manga…</string>
+    <string name="tracking_manga_groups_read_failed">Could not load locally tracked manga.</string>
 </resources>

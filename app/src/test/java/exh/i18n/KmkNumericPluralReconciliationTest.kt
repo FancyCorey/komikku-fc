@@ -118,6 +118,8 @@ class KmkNumericPluralReconciliationTest {
             "evaluation_mode_liked_tag_label",
             "evaluation_mode_repo_label",
             "extension_uninstall_selected",
+            // KMK v0.9.0: undo results list three labelled counts, a fixed format
+            "for_you_auto_group_undo_status",
             "local_tracking_export_partial",
             "migration_list_result_partial_message",
             "migration_list_result_partial_message_with_skipped",
@@ -146,6 +148,9 @@ class KmkNumericPluralReconciliationTest {
             "same_name_groups_numbered",
             "same_name_groups_progress",
             "same_name_groups_result_counts",
+            // KMK v0.9.0: source discovery evidence labels a count ("12 sampled", "3 already known")
+            "source_discovery_known_count",
+            "source_discovery_sampled_count",
             "source_evaluation_catalogue_row_subtitle",
             "source_evaluation_catalogue_sample_sources",
             "source_evaluation_hidden_installed",

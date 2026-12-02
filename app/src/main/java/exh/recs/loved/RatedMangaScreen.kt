@@ -781,7 +781,7 @@ internal fun RatedMangaCollectionContent(
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Filled.MoreVert,
-                                                        contentDescription = stringResource(KMR.strings.rated_manga_item_menu),
+                                                        contentDescription = stringResource(KMR.strings.wording_rated_manga_more, item.manga?.title ?: item.taste.title),
                                                         modifier = Modifier.size(16.dp),
                                                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                                     )

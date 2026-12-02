@@ -60,9 +60,9 @@ class DownloadFromScanlatorRecoveryComposeTest {
 
         compose.runOnIdle {
             submitting = false
-            error = "Queued 2 of 4 chapters. Check source availability, then retry the remaining chapters."
+            error = "Queued 2 of 4 chapters. Check the source, then retry the remaining chapters. Your chapter filter hasn’t changed."
         }
-        compose.onNodeWithText("Queued 2 of 4 chapters. Check source availability, then retry the remaining chapters.").assertIsDisplayed()
+        compose.onNodeWithText("Queued 2 of 4 chapters. Check the source, then retry the remaining chapters. Your chapter filter hasn’t changed.").assertIsDisplayed()
         compose.onNodeWithText("Retry").performClick()
         compose.runOnIdle {
             assertEquals(List(2) { Triple("Beta", false, true) }, submissions)

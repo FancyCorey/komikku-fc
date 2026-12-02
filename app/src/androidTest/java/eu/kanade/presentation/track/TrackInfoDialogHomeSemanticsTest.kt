@@ -138,7 +138,7 @@ class TrackInfoDialogHomeSemanticsTest {
             onLocalOtherVersionsClick = { clicks++ },
         )
 
-        composeTestRule.onNodeWithText("Track other versions").assertHasClickAction().performClick()
+        composeTestRule.onNodeWithText("Track it on other sources").assertHasClickAction().performClick()
 
         assert(clicks == 1) { "expected the other-versions action to invoke its callback once" }
     }

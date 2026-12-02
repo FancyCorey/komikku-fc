@@ -531,6 +531,7 @@ private fun TrackInfoItem(
             }
             VerticalDivider()
             TrackInfoItemMenu(
+                trackerName = tracker.name,
                 onOpenInBrowser = onOpenInBrowser,
                 onRemoved = onRemoved,
                 onCopyLink = onCopyLink,
@@ -612,6 +613,7 @@ private fun TrackInfoItemEmpty(
 
 @Composable
 private fun TrackInfoItemMenu(
+    trackerName: String,
     onOpenInBrowser: () -> Unit,
     onRemoved: () -> Unit,
     onCopyLink: () -> Unit,
@@ -623,7 +625,7 @@ private fun TrackInfoItemMenu(
         IconButton(onClick = { expanded = true }) {
             Icon(
                 imageVector = Icons.Default.MoreVert,
-                contentDescription = stringResource(MR.strings.label_more),
+                contentDescription = stringResource(KMR.strings.wording_tracker_more, trackerName),
             )
         }
         DropdownMenu(
