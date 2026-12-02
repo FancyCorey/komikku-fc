@@ -161,19 +161,39 @@ class CrossSourceIdentityDecisionController(
         }
     }
 
-    /** Each unseen legacy member must be reachable from a selected record through existing confirmations. */
-    internal suspend fun selectionCovers(members: List<CrossSourceMangaLink>, selected: Collection<CrossSourceRecordKey>): Boolean {
+    // KMK v0.9.0 -->
+    /** The saved "Not the same manga" pairs among [keys]. */
+    internal suspend fun rejectedPairs(keys: Collection<CrossSourceRecordKey>): List<CrossSourceIdentityPair> {
+        val distinct = keys.distinct()
+        return distinct.indices.flatMap { i ->
+            (0 until i).mapNotNull { j ->
+                CrossSourceIdentityDecisionPolicy.canonicalPair(distinct[i], distinct[j])
+                    .takeIf { CrossSourceIdentityDecisionPolicy.isCurrentRejection(getDecisions.await(it)) }
+            }
+        }
+    }
+
+    /** Members not reachable from any selected record through existing confirmations. */
+    internal suspend fun uncoveredMembers(
+        members: List<CrossSourceMangaLink>,
+        selected: Collection<CrossSourceRecordKey>,
+    ): Set<CrossSourceRecordKey> {
         val remaining = members.mapTo(mutableSetOf()) { it.recordKey() }
         remaining.removeAll(selected.toSet())
-        if (remaining.isEmpty()) return true
+        if (remaining.isEmpty()) return remaining
         val resolver = CrossSourceIdentityAuthorizationResolver(getDecisions)
         for (anchor in selected) {
             val connected = resolver.confirmedGroupMembers(anchor.source, anchor.url, members)
             remaining.removeAll(connected.map { it.recordKey() }.toSet())
-            if (remaining.isEmpty()) return true
+            if (remaining.isEmpty()) break
         }
-        return false
+        return remaining
     }
+    // KMK <--
+
+    /** Each unseen legacy member must be reachable from a selected record through existing confirmations. */
+    internal suspend fun selectionCovers(members: List<CrossSourceMangaLink>, selected: Collection<CrossSourceRecordKey>): Boolean =
+        uncoveredMembers(members, selected).isEmpty()
 
     /** Clears only the exact decisions whose grouping ownership the caller checked. */
     suspend fun clearExpected(

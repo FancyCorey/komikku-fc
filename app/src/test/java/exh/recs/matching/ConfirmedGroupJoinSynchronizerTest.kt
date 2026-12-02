@@ -110,6 +110,25 @@ class ConfirmedGroupJoinSynchronizerTest {
     }
 
     @Test
+    fun `confirmed local join shares without creating identity decisions or fetching chapters`() = runTest {
+        stub()
+        coEvery { identity.hasRejectedPair(any()) } returns false
+        coEvery { identity.selectionCovers(rows, listOf(added.recordKey())) } returns true
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any(), any()) } returns true
+
+        val outcome = synchronizer().resumeConfirmedLocalJoin(
+            "g",
+            added.source to added.url,
+            ConfirmedGroupJoinSynchronizer.JoinProgress(),
+        ) { true }
+
+        assertTrue(outcome.sharingComplete)
+        coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
+        coVerify(exactly = 1) { rating.applyGroupRatingToJoinedMember(rows, added) }
+        assertEquals(listOf("replay"), order)
+    }
+
+    @Test
     fun retryOfTrackedVersionsRequiresTrackingAndSkipsAlreadyCompletedSharingSteps() = runTest {
         stub()
         val model = synchronizer()
@@ -371,6 +390,48 @@ class ConfirmedGroupJoinSynchronizerTest {
         assertTrue(synchronizer().shareConfirmedSelection("g", listOf(added.source to added.url), expected).sharingComplete)
         coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
         coVerify { rating.applyGroupRatingToJoinedMember(rows, added) }
+    }
+
+    // KMK v0.9.0: tablet report "Sharing did not finish" when the unselected member was only a saved link
+    @Test
+    fun `matcher sharing finishes when an unselected member has no manga on this device`() = runTest {
+        stub()
+        coEvery { getManga.await(existing.url, existing.source) } returns null
+        coEvery { getTracks.await(addedToo.id) } returns emptyList()
+        coEvery { identity.hasRejectedPair(any()) } returns false
+        coEvery { identity.selectionCovers(rows, listOf(added.recordKey())) } returns true
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), false, any()) } returns true
+
+        val result = synchronizer().shareConfirmedSelection("g", listOf(added.source to added.url), expected)
+
+        assertTrue(result.sharingComplete)
+        assertFalse(result.membershipChanged)
+        coVerify { getTracks.await(addedToo.id) }
+        coVerify(exactly = 0) { getTracks.await(existing.id) }
+    }
+
+    // KMK v0.9.0
+    @Test
+    fun `matcher sharing skips saved versions the reader left unconfirmed`() = runTest {
+        stub()
+        val shared = rows.filterNot { it.recordKey() == addedToo.recordKey() }
+        val propagated = mutableListOf<List<Manga>>()
+        coEvery { identity.hasRejectedPair(shared.map { it.recordKey() }) } returns false
+        coEvery { identity.selectionCovers(shared, listOf(added.recordKey())) } returns true
+        coEvery { tracking.propagateIfAnyTracked(capture(propagated), any(), false, any()) } returns true
+
+        val result = synchronizer().shareConfirmedSelection(
+            "g",
+            listOf(added.source to added.url),
+            expected,
+            leftOut = setOf(addedToo.recordKey()),
+        )
+
+        assertTrue(result.sharingComplete)
+        assertEquals(listOf(existing, added), propagated.single())
+        coVerify { rating.applyGroupRatingToJoinedMember(shared, added) }
+        coVerify(exactly = 0) { identity.selectionCovers(rows, any()) }
+        coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
     }
 
     @Test

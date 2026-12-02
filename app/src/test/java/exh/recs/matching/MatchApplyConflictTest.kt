@@ -10,6 +10,7 @@ import exh.util.FakePreferenceStore
 import exh.util.FakeTasteRepository
 import io.mockk.Called
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.collections.immutable.persistentMapOf
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.category.interactor.SetMangaCategories
+import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
@@ -41,6 +43,7 @@ import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaRating
+import tachiyomi.domain.taste.repository.TasteRepository
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
@@ -64,10 +67,10 @@ class MatchApplyConflictTest {
             val tracking = mockk<LocalTrackerRepository>()
             val taste = mockk<GetMangaTaste>()
             coEvery { taste.await(target.source, target.url) } returns null
+            // KMK v0.9.0: tracking leaves a source in another group where it is instead of stopping (see the automatic tests).
             val modes = listOf(
                 CrossExtensionMatchMode.Rating(MangaRating.LOVE),
                 CrossExtensionMatchMode.Favorite,
-                CrossExtensionMatchMode.LocalTracking(LocalTrackedWorkStatus.PLANNED),
             )
             for (mode in modes) {
                 val model = matchModel(mode, origin, target, repo, dispatcher, setRating, update, categories, tracking, taste)
@@ -76,6 +79,8 @@ class MatchApplyConflictTest {
                 model.applyRating { closed = true }
                 advanceUntilIdle()
                 assertEquals(MatchGroupFeedback.MERGE_REQUIRED, model.state.value.groupFeedback)
+                assertTrue(model.state.value.needsGroupReview)
+                assertNull(model.state.value.reviewGroupId)
                 assertFalse(closed)
                 assertFalse(model.state.value.isApplying)
                 model.onDispose()
@@ -128,7 +133,7 @@ class MatchApplyConflictTest {
             var shared = false
             val model = matchModel(
                 CrossExtensionMatchMode.Group, origin, target, repo, dispatcher, setRating, update, categories, tracking, taste,
-            ) { groupId, members, expectedMembers ->
+            ) { groupId, members, expectedMembers, _ ->
                 val links = repo.getAllCrossSourceMangaLinks()
                 assertEquals(setOf(origin.source to origin.url, target.source to target.url), members.toSet())
                 assertEquals("z-origin", groupId)
@@ -172,7 +177,7 @@ class MatchApplyConflictTest {
             var attempts = 0
             val model = matchModel(
                 CrossExtensionMatchMode.Group, origin, target, repo, dispatcher, mockk(), mockk(), mockk(), mockk(), mockk(),
-            ) { groupId, receivers, expectedMembers ->
+            ) { groupId, receivers, expectedMembers, _ ->
                 assertEquals("g", groupId)
                 assertEquals(listOf(origin.source to origin.url), receivers)
                 assertEquals(setOf(origin.recordKey(), target.recordKey()), expectedMembers)
@@ -302,7 +307,7 @@ class MatchApplyConflictTest {
             val model = matchModel(
                 CrossExtensionMatchMode.LocalTracking(LocalTrackedWorkStatus.ON_HOLD), origin, target, repo, dispatcher,
                 mockk(), mockk(), mockk(), tracking, mockk(), propagator = realPropagator(repo, tracking), ratingActions = ratings,
-            ) { groupId, _, members ->
+            ) { groupId, _, members, _ ->
                 assertEquals(listOf("mapping", "tracking", "rating"), stages)
                 assertEquals(setOf(origin.recordKey(), target.recordKey()), members)
                 assertEquals(members, repo.getCrossSourceMangaLinksByGroupId(groupId).map { it.recordKey() }.toSet())
@@ -322,6 +327,239 @@ class MatchApplyConflictTest {
             Dispatchers.resetMain()
         }
     }
+
+    // KMK v0.9.0 -->
+    // Track it on other sources never stops at a conflict it can resolve: it tracks what it can, leaves the rest as it is,
+    // says what happened and returns to the manga.
+    private class AutoCase(
+        val origin: Manga,
+        val target: Manga,
+        val sibling: Manga,
+        val other: Manga,
+        val repo: FakeTasteRepository,
+        val tracking: LocalTrackerRepository,
+        val shares: MutableList<Pair<Set<CrossSourceRecordKey>, Set<CrossSourceRecordKey>>>,
+        val summaries: MutableList<CrossExtensionMatchScreenModel.AutomaticTrackSummary>,
+    ) {
+        val decisions = GetCrossSourceIdentityDecisions(repo)
+        val identity = CrossSourceIdentityDecisionController(decisions, ReplaceCrossSourceIdentityDecisions(repo))
+        fun pair(a: Manga, b: Manga) = CrossSourceIdentityDecisionPolicy.canonicalPair(a.recordKey(), b.recordKey())
+        suspend fun groupOf(manga: Manga) = repo.getCrossSourceMangaLinkBySourceUrl(manga.source, manga.url)?.groupId
+    }
+
+    /** The origin is tracked on its own; [target] shares a saved group with two versions nobody confirmed. */
+    private suspend fun autoCase(): AutoCase {
+        val origin = Manga.create().copy(id = 301, source = 71, url = "/origin", ogTitle = "Hero")
+        val target = origin.copy(id = 302, source = 72, url = "/target")
+        val sibling = origin.copy(id = 303, source = 73, url = "/sibling")
+        val other = origin.copy(id = 304, source = 74, url = "/other")
+        val repo = FakeTasteRepository()
+        repo.upsertCrossSourceMangaLinks(listOf(target, sibling, other).map { CrossSourceMangaLink(it.source, it.url, "saved", it.title, 1, 1) })
+        val tracking = mockk<LocalTrackerRepository>(relaxed = true)
+        coEvery { tracking.getWorkIdBySourceUrl(any(), any()) } returns null
+        coEvery { tracking.getWorkIdBySourceUrl(origin.source, origin.url) } returns "work"
+        return AutoCase(origin, target, sibling, other, repo, tracking, mutableListOf(), mutableListOf())
+    }
+
+    private fun AutoCase.model(
+        dispatcher: CoroutineDispatcher,
+        extraTargets: List<Manga> = emptyList(),
+        identityRepo: TasteRepository = repo,
+        sharingResult: Boolean = true,
+    ) = matchModel(
+        CrossExtensionMatchMode.LocalTracking(LocalTrackedWorkStatus.READING), origin, target, repo, dispatcher,
+        mockk(), mockk(), mockk(), tracking, mockk(),
+        ratingActions = mockk(relaxed = true), identityRepo = identityRepo,
+        // Group propagation runs inside the sharing step, which these tests record instead of running.
+        preferences = SourcePreferences(FakePreferenceStore()).also {
+            it.confirmedTrackedVersionLocalTrackingPropagationEnabled().set(false)
+        },
+        notify = { summaries += it },
+        extraTargets = extraTargets,
+    ) { _, _, expected, leftOut ->
+        shares += expected to leftOut
+        ConfirmedGroupJoinSynchronizer.JoinOutcome(sharingResult)
+    }
+
+    private fun runAuto(block: suspend kotlinx.coroutines.test.TestScope.(CoroutineDispatcher) -> Unit) = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            block(dispatcher)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `tracking leaves unconfirmed group sources out of sharing and returns to the manga`() = runAuto { dispatcher ->
+        val case = autoCase()
+        val model = case.model(dispatcher)
+        var closed = false
+        model.applyRating { closed = true }
+        advanceUntilIdle()
+
+        assertTrue(closed)
+        assertEquals("saved", case.groupOf(case.origin))
+        assertTrue(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(case.decisions.await(case.pair(case.origin, case.target))))
+        assertNull(case.decisions.await(case.pair(case.origin, case.sibling)))
+        assertEquals(setOf(case.sibling.recordKey(), case.other.recordKey()), case.shares.single().second)
+        coVerify { case.tracking.upsertSource(match { it.workId == "work" && it.url == case.target.url }) }
+        assertEquals(CrossExtensionMatchScreenModel.AutomaticTrackSummary(false, 1, 0, 0, 2, true), case.summaries.single())
+        model.onDispose()
+    }
+
+    @Test
+    fun `a selected source in another group stays there while the rest is tracked`() = runAuto { dispatcher ->
+        val case = autoCase()
+        val stranger = case.origin.copy(id = 305, source = 75, url = "/stranger")
+        val strangerLink = CrossSourceMangaLink(stranger.source, stranger.url, "elsewhere", stranger.title, 1, 1)
+        case.repo.upsertCrossSourceMangaLinks(listOf(strangerLink))
+        val model = case.model(dispatcher, extraTargets = listOf(stranger))
+        var closed = false
+        model.applyRating { closed = true }
+        advanceUntilIdle()
+
+        assertTrue(closed)
+        assertNull(model.state.value.groupFeedback)
+        assertEquals("saved", case.groupOf(case.origin))
+        assertEquals(strangerLink, case.repo.getCrossSourceMangaLinkBySourceUrl(stranger.source, stranger.url))
+        assertNull(case.decisions.await(case.pair(case.origin, stranger)))
+        assertEquals(1, case.summaries.single().otherGroup)
+        model.onDispose()
+    }
+
+    @Test
+    fun `a selected source marked Not the same manga is skipped and the decision is kept`() = runAuto { dispatcher ->
+        val case = autoCase()
+        val wrong = case.origin.copy(id = 306, source = 76, url = "/wrong")
+        case.identity.mutate(case.pair(case.origin, wrong), CrossSourceIdentityMutation.REJECT)
+        val rejection = case.decisions.await(case.pair(case.origin, wrong))
+        val model = case.model(dispatcher, extraTargets = listOf(wrong))
+        var closed = false
+        model.applyRating { closed = true }
+        advanceUntilIdle()
+
+        assertTrue(closed)
+        assertNull(case.groupOf(wrong))
+        assertEquals(rejection, case.decisions.await(case.pair(case.origin, wrong)))
+        assertEquals("saved", case.groupOf(case.origin))
+        assertEquals(1, case.summaries.single().notSame)
+        model.onDispose()
+    }
+
+    @Test
+    fun `sources already tracked together say so and return`() = runAuto { dispatcher ->
+        val case = autoCase()
+        case.repo.upsertCrossSourceMangaLinks(listOf(CrossSourceMangaLink(case.origin.source, case.origin.url, "saved", case.origin.title, 1, 1)))
+        listOf(case.target, case.sibling, case.other).forEach {
+            case.identity.mutate(case.pair(case.origin, it), CrossSourceIdentityMutation.CONFIRM)
+        }
+        val model = case.model(dispatcher)
+        var closed = false
+        model.applyRating { closed = true }
+        advanceUntilIdle()
+
+        assertTrue(closed)
+        assertNull(model.state.value.groupFeedback)
+        assertEquals(CrossExtensionMatchScreenModel.AutomaticTrackSummary(true, 0, 0, 0, 0, true), case.summaries.single())
+        model.onDispose()
+    }
+
+    @Test
+    fun `sharing that keeps failing is retried once and the reader still returns`() = runAuto { dispatcher ->
+        val case = autoCase()
+        val model = case.model(dispatcher, sharingResult = false)
+        var closed = false
+        model.applyRating { closed = true }
+        advanceUntilIdle()
+
+        assertTrue(closed)
+        assertEquals(2, case.shares.size)
+        assertEquals("saved", case.groupOf(case.origin))
+        assertFalse(case.summaries.single().sharingComplete)
+        model.onDispose()
+    }
+
+    @Test
+    fun `nothing trackable returns with a summary and writes nothing`() = runAuto { dispatcher ->
+        val case = autoCase()
+        case.repo.upsertCrossSourceMangaLinks(listOf(CrossSourceMangaLink(case.origin.source, case.origin.url, "mine", case.origin.title, 1, 1)))
+        val before = case.repo.getAllCrossSourceMangaLinks().toSet()
+        val model = case.model(dispatcher)
+        var closed = false
+        model.applyRating { closed = true }
+        advanceUntilIdle()
+
+        assertTrue(closed)
+        assertEquals(before, case.repo.getAllCrossSourceMangaLinks().toSet())
+        assertTrue(case.decisions.awaitAll().isEmpty())
+        assertTrue(case.shares.isEmpty())
+        coVerify(exactly = 0) { case.tracking.upsertSource(any()) }
+        assertEquals(CrossExtensionMatchScreenModel.AutomaticTrackSummary(false, 0, 1, 0, 0, true), case.summaries.single())
+        model.onDispose()
+    }
+
+    private fun AutoCase.addHereModel(dispatcher: CoroutineDispatcher, identityRepo: TasteRepository = repo) =
+        model(dispatcher, identityRepo = identityRepo).also { model ->
+            @Suppress("UNCHECKED_CAST")
+            val state = StateScreenModel::class.java.getDeclaredField("mutableState").apply { isAccessible = true }
+                .get(model) as MutableStateFlow<CrossExtensionMatchScreenModel.State>
+            state.value = state.value.copy(selectedKeys = emptySet())
+        }
+
+    private fun AutoCase.savedGroup(members: List<Manga> = listOf(target, sibling, other)) =
+        CrossExtensionMatchScreenModel.ExistingGroup("saved", target.title, members.map { it.recordKey() }, true)
+
+    @Test
+    fun `Add here with no selected results joins at once and leaves unconfirmed sources out`() = runAuto { dispatcher ->
+        val case = autoCase()
+        val model = case.addHereModel(dispatcher)
+        model.joinExistingGroup(case.savedGroup())
+        advanceUntilIdle()
+
+        assertEquals("saved", case.groupOf(case.origin))
+        assertEquals(case.target.title, model.state.value.joinedGroupLabel)
+        assertNull(model.state.value.groupFeedback)
+        assertTrue(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(case.decisions.await(case.pair(case.origin, case.target))))
+        assertNull(case.decisions.await(case.pair(case.origin, case.sibling)))
+        assertEquals(setOf(case.sibling.recordKey(), case.other.recordKey()), case.shares.single().second)
+        model.onDispose()
+    }
+
+    @Test
+    fun `Add here saves nothing when the group changed and offers the current groups`() = runAuto { dispatcher ->
+        val case = autoCase()
+        val model = case.addHereModel(dispatcher)
+        model.joinExistingGroup(case.savedGroup(listOf(case.target, case.sibling)))
+        advanceUntilIdle()
+
+        assertEquals(MatchGroupFeedback.STALE, model.state.value.groupFeedback)
+        assertNull(case.groupOf(case.origin))
+        assertTrue(case.decisions.awaitAll().isEmpty())
+        assertTrue(case.shares.isEmpty())
+        model.onDispose()
+    }
+
+    @Test
+    fun `a failed Add here save keeps the screen open and changes nothing`() = runAuto { dispatcher ->
+        val case = autoCase()
+        val failingDecisions = object : TasteRepository by case.repo {
+            override suspend fun replaceCrossSourceIdentityDecisions(
+                replacements: List<tachiyomi.domain.taste.model.CrossSourceIdentityReplacement>,
+            ): Boolean = false
+        }
+        val model = case.addHereModel(dispatcher, identityRepo = failingDecisions)
+        model.joinExistingGroup(case.savedGroup())
+        advanceUntilIdle()
+
+        assertEquals(CrossSourceIdentityMutationResult.FAILED, model.state.value.identityFeedback)
+        assertNull(case.groupOf(case.origin))
+        assertTrue(case.decisions.awaitAll().isEmpty())
+        assertTrue(case.shares.isEmpty())
+        model.onDispose()
+    }
+    // KMK <--
 
     private fun realPropagator(repo: FakeTasteRepository, tracking: LocalTrackerRepository) =
         ConfirmedGroupLocalTrackingPropagator(
@@ -352,17 +590,28 @@ class MatchApplyConflictTest {
         taste: GetMangaTaste,
         propagator: ConfirmedGroupLocalTrackingPropagator = mockk(),
         ratingActions: ConfirmedGroupTasteRatingActions = mockk(),
-        share: suspend (String, List<Pair<Long, String>>, Set<CrossSourceRecordKey>) -> ConfirmedGroupJoinSynchronizer.JoinOutcome =
-            { _, _, _ -> error("Conflict must stop before sharing") },
+        history: GetHistory = mockk(),
+        preferences: SourcePreferences = SourcePreferences(FakePreferenceStore()),
+        identityRepo: TasteRepository = repo,
+        notify: (CrossExtensionMatchScreenModel.AutomaticTrackSummary) -> Unit = {},
+        extraTargets: List<Manga> = emptyList(),
+        share: suspend (
+            String,
+            List<Pair<Long, String>>,
+            Set<CrossSourceRecordKey>,
+            Set<CrossSourceRecordKey>,
+        ) -> ConfirmedGroupJoinSynchronizer.JoinOutcome =
+            { _, _, _, _ -> error("Conflict must stop before sharing") },
     ): CrossExtensionMatchScreenModel {
         val get = mockk<GetManga>()
         coEvery { get.await(origin.id) } returns null
         coEvery { get.await(target.url, target.source) } returns target
+        extraTargets.forEach { extra -> coEvery { get.await(extra.url, extra.source) } returns extra }
         val decisions = GetCrossSourceIdentityDecisions(repo)
         val model = CrossExtensionMatchScreenModel(
             originMangaId = origin.id,
             mode = mode,
-            sourcePreferences = SourcePreferences(FakePreferenceStore()),
+            sourcePreferences = preferences,
             sourceManager = mockk(),
             networkToLocalManga = mockk(),
             dispatcherHandle = DispatcherHandle(dispatcher),
@@ -376,24 +625,25 @@ class MatchApplyConflictTest {
             upsertCrossSourceMangaLinks = UpsertCrossSourceMangaLinks(repo),
             getCrossSourceMangaLinks = GetCrossSourceMangaLinks(repo),
             getCrossSourceIdentityDecisions = decisions,
-            identityController = CrossSourceIdentityDecisionController(decisions, ReplaceCrossSourceIdentityDecisions(repo)),
+            identityController = CrossSourceIdentityDecisionController(decisions, ReplaceCrossSourceIdentityDecisions(identityRepo)),
             localTrackerRepository = tracking,
             confirmedGroupLocalTrackingPropagator = propagator,
             confirmedGroupTasteRatingActions = ratingActions,
-            getHistory = mockk(),
+            getHistory = history,
             getChapter = mockk(),
             shareMatcherGroup = share,
             groupRepository = { repo },
             inGroupTransaction = { it() },
             recordGroupConfirmations = { _, _ -> },
+            notify = notify,
         )
         model.javaClass.getDeclaredField("originManga").apply { isAccessible = true }.set(model, origin)
         @Suppress("UNCHECKED_CAST")
         val state = StateScreenModel::class.java.getDeclaredField("mutableState").apply { isAccessible = true }
             .get(model) as MutableStateFlow<CrossExtensionMatchScreenModel.State>
         state.value = state.value.copy(
-            items = persistentMapOf(mockk<Source>() to MatchItemResult.Success(listOf(target))),
-            selectedKeys = setOf(MangaIdentityKey(target.source, target.url)),
+            items = persistentMapOf(mockk<Source>() to MatchItemResult.Success(listOf(target) + extraTargets)),
+            selectedKeys = (listOf(target) + extraTargets).mapTo(mutableSetOf()) { MangaIdentityKey(it.source, it.url) },
         )
         return model
     }

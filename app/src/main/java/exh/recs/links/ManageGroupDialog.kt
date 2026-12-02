@@ -26,6 +26,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -99,6 +100,8 @@ internal fun ManageGroupDialog(
     contextName: CatalogueName?,
     onDismiss: () -> Unit,
     onResult: (LinkGroupMutationResult, () -> Unit) -> Unit,
+    // KMK v0.9.0: Add a source can also search other sources, for manga that are not in the library
+    onSearchOtherSources: (() -> Unit)? = null,
 ) {
     val sourceId = when (dialog) {
         is GroupDialog.Move -> dialog.member.link.groupId
@@ -244,7 +247,21 @@ internal fun ManageGroupDialog(
                         item { Text(androidStringResource(R.string.manage_group_sharing)) }
                     }
                 } else {
-                    ManageGroupCandidateList(candidates, editionLabels, selected, model.editionRecovery, toggleCandidate)
+                    Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                        ManageGroupCandidateList(candidates, editionLabels, selected, model.editionRecovery, toggleCandidate)
+                        // KMK v0.9.0 -->
+                        if (onSearchOtherSources != null) {
+                            Text(
+                                androidStringResource(R.string.manage_group_search_other_sources_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            OutlinedButton(onClick = onSearchOtherSources, modifier = Modifier.fillMaxWidth()) {
+                                Text(androidStringResource(R.string.manage_group_search_other_sources))
+                            }
+                        }
+                        // KMK <--
+                    }
                 }
                 is GroupDialog.Move -> {
                     val source = contextGroup

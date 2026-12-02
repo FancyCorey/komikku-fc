@@ -49,13 +49,17 @@ import androidx.compose.ui.res.pluralStringResource as androidPluralString
 import androidx.compose.ui.res.stringResource as androidString
 
 // KMK v0.9.0 -->
-/** The status filters above Manga groups, like the library's categories. */
+/** The status and rating filters above Tracked manga groups, like the library's categories. */
 internal enum class GroupListFilter {
     ALL,
     READING,
     PLANNED,
     COMPLETED,
     LOVE,
+    // KMK v0.9.0: every rating can be filtered, not only Love
+    LIKE,
+    DISLIKE,
+    NOT_INTERESTED,
     ;
 
     fun accepts(preview: CataloguePreview): Boolean = when (this) {
@@ -64,6 +68,9 @@ internal enum class GroupListFilter {
         PLANNED -> preview.status == LocalTrackedWorkStatus.PLANNED
         COMPLETED -> preview.status == LocalTrackedWorkStatus.COMPLETED
         LOVE -> preview.rating == MangaRating.LOVE.value
+        LIKE -> preview.rating == MangaRating.LIKE.value
+        DISLIKE -> preview.rating == MangaRating.DISLIKE.value
+        NOT_INTERESTED -> preview.rating == MangaRating.NOT_INTERESTED.value
     }
 }
 
@@ -74,6 +81,9 @@ private fun GroupListFilter.label(): String = when (this) {
     GroupListFilter.PLANNED -> stringResource(LocalTrackingActionPolicy.statusLabel(LocalTrackedWorkStatus.PLANNED))
     GroupListFilter.COMPLETED -> stringResource(LocalTrackingActionPolicy.statusLabel(LocalTrackedWorkStatus.COMPLETED))
     GroupListFilter.LOVE -> stringResource(KMR.strings.taste_love)
+    GroupListFilter.LIKE -> stringResource(KMR.strings.rated_manga_rating_like)
+    GroupListFilter.DISLIKE -> stringResource(KMR.strings.rated_manga_rating_dislike)
+    GroupListFilter.NOT_INTERESTED -> stringResource(KMR.strings.rated_manga_rating_not_interested)
 }
 
 @Composable

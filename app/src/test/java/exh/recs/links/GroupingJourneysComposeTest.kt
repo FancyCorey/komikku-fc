@@ -117,7 +117,6 @@ import tachiyomi.domain.taste.interactor.SetMangaTasteBatch
 import tachiyomi.domain.taste.interactor.UpsertCrossSourceMangaLinks
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
-import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
@@ -233,8 +232,9 @@ class GroupingJourneysComposeTest {
         assertTrue(GroupUndoJournal.snapshot().none { it.id == entryId })
     }
 
+    // KMK v0.9.0: tracking now leaves a source from another group where it is (MatchApplyConflictTest); rating still asks.
     @Test
-    fun trackOtherVersionsRefusesMixedGroupsAndOffersManagement() {
+    fun rateOtherVersionsRefusesMixedGroupsAndOffersManagement() {
         val before = seedLinks()
         val origin = Manga.create().copy(id = 3L, source = 3L, url = "/$tag/origin", ogTitle = "Fixture series")
         val targets = before.mapIndexed { index, link -> manga(link).copy(ogTitle = "Fixture candidate ${index + 1}") }
@@ -250,7 +250,7 @@ class GroupingJourneysComposeTest {
         val rating = mockk<SetMangaTasteBatch>()
         val update = mockk<UpdateManga>()
         val categories = mockk<SetMangaCategories>()
-        val mode = CrossExtensionMatchMode.LocalTracking(LocalTrackedWorkStatus.PLANNED)
+        val mode = CrossExtensionMatchMode.Rating(tachiyomi.domain.taste.model.MangaRating.LOVE)
 
         mount(CrossExtensionMatchScreen.fromMode(origin.id, mode), tag = null) {
             CrossExtensionMatchScreenModel(
@@ -280,12 +280,12 @@ class GroupingJourneysComposeTest {
         }
 
         targets.forEach { target -> compose.onNode(hasText(target.title) and hasClickAction()).performClick() }
-        compose.onNodeWithText("Track 2 other sources").assertIsEnabled().performClick()
+        compose.onNodeWithText("Apply Love to 2 sources").assertIsEnabled().performClick()
         val refusal = "These sources belong to different groups."
         waitFor(refusal, substring = true)
         compose.onNodeWithText(refusal, substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Tracked manga groups").assertIsEnabled().assertIsDisplayed()
-        compose.onNodeWithText("Track it on other sources").assertIsDisplayed()
+        compose.onNodeWithText("Review groups").assertIsEnabled().assertIsDisplayed()
+        compose.onNodeWithText("Love it on other sources").assertIsDisplayed()
         assertEquals(before.toSet(), runBlocking { links.awaitAll() }.toSet())
         assertTrue(runBlocking { decisions.awaitAll() }.isEmpty())
         verify { listOf(rating, update, categories, tracking) wasNot Called }

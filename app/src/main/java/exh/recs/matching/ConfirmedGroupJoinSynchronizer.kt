@@ -111,7 +111,8 @@ class ConfirmedGroupJoinSynchronizer(
         isCurrentLocked: suspend () -> Boolean,
     ): JoinOutcome = synchronize(groupId, listOf(joined), actionId, true, progress, isCurrentLocked = isCurrentLocked)
 
-    internal suspend fun resumeLocalJoin(
+    /** KMK v0.9.0: an automatic join by exact title. Its confirmations belong to [actionId], so Undo takes them back. */
+    internal suspend fun resumeTitleMatchedLocalJoin(
         groupId: String,
         joined: Pair<Long, String>,
         actionId: String,
@@ -121,8 +122,24 @@ class ConfirmedGroupJoinSynchronizer(
         groupId,
         listOf(joined),
         actionId,
-        true,
-        progress,
+        confirmGroup = true,
+        progress = progress,
+        loadChapters = false,
+        isCurrentLocked = isCurrentLocked,
+    )
+
+    /** The automatic join was authorized by existing decisions. Preserve those decisions as written. */
+    internal suspend fun resumeConfirmedLocalJoin(
+        groupId: String,
+        joined: Pair<Long, String>,
+        progress: JoinProgress,
+        isCurrentLocked: suspend () -> Boolean,
+    ): JoinOutcome = synchronize(
+        groupId,
+        listOf(joined),
+        actionId = null,
+        confirmGroup = false,
+        progress = progress,
         loadChapters = false,
         isCurrentLocked = isCurrentLocked,
     )
@@ -214,10 +231,13 @@ class ConfirmedGroupJoinSynchronizer(
         groupId: String,
         joined: Collection<Pair<Long, String>>,
         expectedMembers: Set<CrossSourceRecordKey>,
-    ): JoinOutcome = synchronize(groupId, joined, actionId = null, confirmGroup = false, matcherShare = true) {
-        val members = getCrossSourceMangaLinks.awaitByGroupId(groupId)
+        // KMK v0.9.0: saved versions the reader left unconfirmed stay in the group and receive nothing
+        leftOut: Set<CrossSourceRecordKey> = emptySet(),
+    ): JoinOutcome = synchronize(groupId, joined, actionId = null, confirmGroup = false, matcherShare = true, leftOut = leftOut) {
+        val stored = getCrossSourceMangaLinks.awaitByGroupId(groupId)
+        val members = stored.filterNot { it.recordKey() in leftOut }
         val keys = members.map { it.recordKey() }
-        keys.toSet() == expectedMembers && !identityController.hasRejectedPair(keys) &&
+        stored.mapTo(mutableSetOf()) { it.recordKey() } == expectedMembers && !identityController.hasRejectedPair(keys) &&
             identityController.selectionCovers(members, joined.take(1).map { CrossSourceRecordKey(it.first, it.second) })
     }
 
@@ -231,6 +251,7 @@ class ConfirmedGroupJoinSynchronizer(
         matcherShare: Boolean = false,
         originOnlySetup: Boolean = false,
         trackedVersionsOnly: Boolean = false,
+        leftOut: Set<CrossSourceRecordKey> = emptySet(),
         isCurrentLocked: (suspend () -> Boolean)? = null,
     ): JoinOutcome {
         if (joined.isEmpty()) return JoinOutcome(true)
@@ -283,7 +304,7 @@ class ConfirmedGroupJoinSynchronizer(
                     val byKey = stored.associateBy { it.source to it.url }
                     joinedKeys.map { byKey[it] ?: throw MembershipChanged() }
                 } else {
-                    stored
+                    stored.filterNot { it.recordKey() in leftOut }
                 }
             }
             if (confirmGroup) {
@@ -306,11 +327,16 @@ class ConfirmedGroupJoinSynchronizer(
                     return JoinOutcome(false, membershipChanged = isCurrentLocked != null)
                 }
             }
-            val anchorLink = members.firstOrNull { (it.source to it.url) !in joinedKeys }
-                ?: members.firstOrNull()
-                ?: return JoinOutcome(true)
-            val anchor = anchorLink.toManga() ?: return JoinOutcome(false)
+            if (members.isEmpty()) return JoinOutcome(true)
             val allManga = members.mapNotNull { it.toManga() }
+            // KMK v0.9.0: a member saved only as a link (its source removed, or restored from another device) has no manga
+            // here. Take tracker entries from a member that does, instead of failing the whole share.
+            val anchor = allManga.firstOrNull { (it.source to it.url) !in joinedKeys }
+                ?: allManga.firstOrNull()
+                ?: run {
+                    logcat(LogPriority.WARN) { "KMK group: no member of the group has a manga to share from" }
+                    return JoinOutcome(false)
+                }
             if (trackedVersionsOnly && allManga.size != joinedKeys.size) throw MembershipChanged()
             val sharingMembers = members
 

@@ -5,8 +5,12 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
+import cafe.adriel.voyager.navigator.LocalNavigator
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.util.lang.Hash
+import exh.recs.matching.CrossExtensionMatchMode
+import exh.recs.matching.CrossExtensionMatchScreen
+import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.recs.matching.GroupTrackingMembershipCoordinator
 import exh.util.GroupUndoResult
 import kotlinx.coroutines.CancellationException
@@ -17,7 +21,9 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.manga.interactor.GetCustomMangaInfo
 import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
@@ -54,6 +60,7 @@ internal class AutomaticExactNameGroupJoin(
     private val links: GetCrossSourceMangaLinks = Injekt.get(),
     private val tracker: LocalTrackerRepository = Injekt.get(),
     private val join: GroupJoinAction = GroupJoinAction(),
+    private val identity: Lazy<CrossSourceIdentityAuthorizationResolver> = lazy { CrossSourceIdentityAuthorizationResolver() },
     private val groupTitles: suspend () -> List<Pair<String, String>> = {
         val customTitles = Injekt.get<GetCustomMangaInfo>()
         Injekt.get<DatabaseHandler>().await {
@@ -63,19 +70,22 @@ internal class AutomaticExactNameGroupJoin(
         }
     },
 ) {
-    /** [title] is the name of the group the manga joined; [groupId] lets a notice open that group. */
-    data class Joined(val title: String, val entryId: String, val groupId: String? = null)
+    sealed interface OpenResult
 
-    suspend fun onMangaOpened(mangaId: Long): Joined? {
+    /** [title] is the name of the group the manga joined; [groupId] lets a notice open that group. */
+    data class Joined(val title: String, val entryId: String, val groupId: String? = null) : OpenResult
+
+    data class PossibleVersion(val groupId: String, val title: String) : OpenResult
+
+    private data class Match(val groupId: String, val title: String, val saved: GroupJoinResult.Saved?)
+
+    suspend fun onMangaOpened(mangaId: Long): OpenResult? {
         if (!preferences.automaticExactNameGroupJoinEnabled().get()) return null
         return join(mangaId, requireDetails = true)
     }
 
-    /**
-     * KMK v0.9.0: titles a refresh found (For You, a new source). Each one whose name exactly matches one group joins it, under the
-     * same rules as opening it, so the same manga from a newly added source stops showing up as new. Group titles are read once.
-     */
-    suspend fun onCandidatesFound(candidates: List<tachiyomi.domain.manga.model.Manga>): List<Joined> {
+    /** Fast filter for discovery. Recheck the current title, membership and identity at the write boundary. */
+    suspend fun onCandidatesFound(candidates: List<Manga>): List<Joined> {
         if (candidates.isEmpty() || !preferences.automaticExactNameGroupJoinEnabled().get()) return emptyList()
         val titles = groupTitles()
         if (titles.isEmpty()) return emptyList()
@@ -85,11 +95,11 @@ internal class AutomaticExactNameGroupJoin(
             .distinctBy { it.source to it.url }
             .filter { autoJoinKey(it.source, it.url) !in exclusions && uniqueExactGroup(it.title, titles) != null }
             .toList()
-            .mapNotNull { join(it.id, requireDetails = false) }
+            .mapNotNull { join(it.id, requireDetails = false) as? Joined }
     }
 
-    private suspend fun join(mangaId: Long, requireDetails: Boolean): Joined? {
-        val (saved, title, joinedGroupId) = GroupTrackingMembershipCoordinator.withMembershipLock {
+    private suspend fun join(mangaId: Long, requireDetails: Boolean): OpenResult? {
+        val (groupId, title, saved) = GroupTrackingMembershipCoordinator.withMembershipLock {
             if (!preferences.automaticExactNameGroupJoinEnabled().get()) return@withMembershipLock null
             val manga = getManga.await(mangaId) ?: return@withMembershipLock null
             if ((requireDetails && !manga.initialized) || manga.source <= 0L || manga.url.isBlank()) return@withMembershipLock null
@@ -97,23 +107,50 @@ internal class AutomaticExactNameGroupJoin(
             if (links.awaitBySourceUrl(manga.source, manga.url) != null) return@withMembershipLock null
             val (groupId, groupTitle) = uniqueExactGroup(manga.title, groupTitles()) ?: return@withMembershipLock null
             val members = links.awaitByGroupId(groupId)
-            if (members.size < 2 || members.any { it.source <= 0L || it.source == manga.source }) return@withMembershipLock null
+            if (members.size < 2 || members.any { it.source <= 0L || it.source == manga.source || it.url.isBlank() }) {
+                return@withMembershipLock null
+            }
+            if (isKeptApart(groupId)) return@withMembershipLock null
+            // KMK v0.9.0 (maintainer decision 2026-12-01): an exact title in exactly one group joins it, as before Codex's
+            // stricter rule. A saved Not the same manga or Keep apart still stops it, and every join can be undone.
+            if (join.hasAutomaticJoinRejection(manga, members)) return@withMembershipLock null
 
             // Existing propagation may attach a group work, but an automatic join must never merge independent local records.
             val keys = members.map { it.source to it.url } + (manga.source to manga.url)
             if (!canShareTracking(keys)) return@withMembershipLock null
             val link = join.saveLocked(manga, groupId, automatic = true) as? GroupJoinResult.Saved ?: return@withMembershipLock null
-            Triple(link, groupTitle, groupId)
+            Match(groupId, groupTitle, link)
         } ?: return null
+        if (saved == null) return PossibleVersion(groupId, title)
 
-        val result = join.resume(saved, loadChapters = false) {
-            // The writer and sharing use separate lock acquisitions. Check again before allowing a tracking write.
-            canShareTracking(saved.members.map { it.source to it.url })
-        }
+        // A title-only join confirms the group as part of this join, so Undo takes those confirmations back too.
+        val confirmJoin = !hasConfirmedIdentity(saved.link.source, saved.link.url, saved.members.toList())
+        val result = join.resume(
+            saved,
+            loadChapters = false,
+            canShareLocked = {
+                // Sharing is separately locked. Recheck manual choices before each write.
+                !isKeptApart(groupId) &&
+                    autoJoinKey(saved.link.source, saved.link.url) !in preferences.automaticExactNameGroupJoinExclusions().get() &&
+                    !join.hasAutomaticJoinRejection(saved.link.source, saved.link.url, saved.members.toList()) &&
+                    canShareTracking(saved.members.map { it.source to it.url })
+            },
+            confirmJoin = confirmJoin,
+        )
         val current = result is GroupJoinResult.Added ||
             GroupTrackingMembershipCoordinator.withMembershipLock { join.isCurrentLocked(saved) }
-        return if (current) Joined(title, saved.entryId, joinedGroupId) else null
+        return if (current) Joined(title, saved.entryId, groupId) else null
     }
+
+    private suspend fun hasConfirmedIdentity(source: Long, url: String, members: List<CrossSourceMangaLink>): Boolean =
+        identity.value.confirmedGroupMembers(source, url, members).size == members.size
+
+    // A former peer can disappear or change its name. Keep the saved separation as a veto on unattended placement.
+    private fun isKeptApart(groupId: String): Boolean =
+        preferences.sameNameGroupsKeptApart().get().any { saved ->
+            val groups = saved.split(',')
+            groups.size > 1 && groupId in groups
+        }
 
     private suspend fun canShareTracking(keys: List<Pair<Long, String>>): Boolean =
         keys.mapNotNull { (source, url) -> tracker.getWorkIdBySourceUrl(source, url) }.distinct().size <= 1
@@ -121,17 +158,37 @@ internal class AutomaticExactNameGroupJoin(
     suspend fun undo(entryId: String) = join.undo(entryId) { keys -> preferences.suppressAutomaticExactNameJoin(keys) }
 }
 
+// KMK v0.9.0: manga already asked about in this run of the app
+private val possibleVersionShown: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
 @Composable
 internal fun AutomaticExactNameGroupJoinOnOpen(mangaId: Long, initialized: Boolean, snackbar: SnackbarHostState) {
     val context = LocalContext.current
+    val navigator = LocalNavigator.current
     LaunchedEffect(mangaId, initialized) {
         if (!initialized) return@LaunchedEffect
         try {
-            val (action, joined) = withIOContext {
+            val (action, result) = withIOContext {
                 val action = AutomaticExactNameGroupJoin()
-                val joined = action.onMangaOpened(mangaId) ?: return@withIOContext null
-                action to joined
-            } ?: return@LaunchedEffect
+                action to action.onMangaOpened(mangaId)
+            }
+            val joined = when (result) {
+                is AutomaticExactNameGroupJoin.Joined -> result
+                is AutomaticExactNameGroupJoin.PossibleVersion -> {
+                    // KMK v0.9.0: ask once per manga each time the app runs; Review opens the group choice with Add here
+                    if (navigator == null || !possibleVersionShown.add(mangaId)) return@LaunchedEffect
+                    val response = snackbar.showSnackbar(
+                        message = context.stringResource(KMR.strings.automatic_exact_name_group_possible_version, result.title),
+                        actionLabel = context.stringResource(KMR.strings.automatic_exact_name_group_possible_version_review),
+                        withDismissAction = true,
+                    )
+                    if (response == SnackbarResult.ActionPerformed) {
+                        navigator.push(CrossExtensionMatchScreen.fromMode(mangaId, CrossExtensionMatchMode.Group))
+                    }
+                    return@LaunchedEffect
+                }
+                null -> return@LaunchedEffect
+            }
             val response = snackbar.showSnackbar(
                 message = context.stringResource(KMR.strings.automatic_exact_name_group_join_added, joined.title),
                 actionLabel = context.stringResource(KMR.strings.automatic_exact_name_group_join_undo),
@@ -139,13 +196,13 @@ internal fun AutomaticExactNameGroupJoinOnOpen(mangaId: Long, initialized: Boole
             )
             if (response == SnackbarResult.ActionPerformed) {
                 val message = when (action.undo(joined.entryId).result) {
-                    GroupUndoResult.RESTORED -> null
+                    GroupUndoResult.RESTORED -> KMR.strings.rated_manga_group_undo_restored
                     GroupUndoResult.MEMBERSHIP_RESTORED -> KMR.strings.automatic_exact_name_group_join_undo_pending
                     GroupUndoResult.RECOVERY_CONFLICT -> KMR.strings.group_undo_recovery_conflict
                     GroupUndoResult.CONFLICT -> KMR.strings.rated_manga_group_undo_conflict
                     GroupUndoResult.FAILED -> KMR.strings.rated_manga_group_undo_failed
                 }
-                message?.let { snackbar.showSnackbar(context.stringResource(it)) }
+                snackbar.showSnackbar(context.stringResource(message))
             }
         } catch (e: CancellationException) {
             throw e

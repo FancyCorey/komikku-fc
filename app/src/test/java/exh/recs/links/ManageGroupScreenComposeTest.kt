@@ -28,6 +28,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -228,12 +229,36 @@ class ManageGroupScreenComposeTest {
         val origin = hasText("Group paged-41") and hasClickAction()
         waitFor(origin)
         compose.onNode(origin).performClick()
-        waitFor(hasText("All 2 sources share this rating and progress."))
+        waitFor(hasText("2 sources in this group"))
         compose.onNodeWithContentDescription("Navigate up").performClick()
         waitFor(origin)
         compose.onNode(origin).assertIsDisplayed()
         compose.onNode(hasSetTextAction() and hasText("searchable")).assertIsDisplayed()
         compose.onNodeWithText("Group paged-00").assertDoesNotExist()
+    }
+
+    // KMK v0.9.0: landscape tablets showed half the screen as "Choose a group to see its sources" before any group was open
+    @Test
+    @Config(qualifiers = "en-rUS-w1000dp-h600dp-xxhdpi")
+    fun wideScreenUsesTheFullWidthUntilAGroupIsOpenThenShowsItBeside() {
+        runBlocking {
+            repo.upsertCrossSourceMangaLinks(
+                listOf(
+                    CrossSourceMangaLink(7L, "/wide", "wide", "Wide group", 1L, 1L),
+                    CrossSourceMangaLink(8L, "/wide/other", "wide", "Wide other", 1L, 1L),
+                ),
+            )
+        }
+        mount()
+        val row = hasText("Wide group") and hasClickAction()
+        waitFor(row)
+        compose.onNodeWithText("Choose a group to see its sources.").assertDoesNotExist()
+
+        compose.onNode(row).performClick()
+        waitFor(hasText("2 sources in this group"))
+        // The list stays beside the open group: its row and the group's own header both show the name.
+        compose.onAllNodes(row).onFirst().assertIsDisplayed()
+        org.junit.Assert.assertTrue(compose.onAllNodes(row).fetchSemanticsNodes().size >= 2)
     }
 
     @Test
@@ -257,7 +282,7 @@ class ManageGroupScreenComposeTest {
         compose.onNodeWithText("Manage group").assertIsDisplayed()
         compose.onNode(hasText(primary.title) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             .assertIsDisplayed()
-        compose.onNodeWithText("All 2 sources share this rating and progress.").assertIsDisplayed()
+        compose.onNodeWithText("2 sources in this group").assertIsDisplayed()
         compose.onNode(editionRow).assertIsDisplayed()
         compose.onNodeWithContentDescription("Navigate up").performClick()
         waitFor(groupRow)
@@ -700,9 +725,9 @@ class ManageGroupScreenComposeTest {
         waitFor(editionRow)
         compose.onNodeWithContentDescription("Group actions").performClick()
         compose.onNodeWithText("Merge with another group").performClick()
-        compose.onNode(
-            hasText(otherGroup.title) and hasText("$keptPrimary (main)", substring = true) and hasClickAction(),
-        ).performClick()
+        val destination = hasText(otherGroup.title) and hasText("$keptPrimary (main)", substring = true) and hasClickAction()
+        waitFor(destination)
+        compose.onNode(destination).performClick()
         waitFor(hasText("Merge groups") and hasClickAction())
         compose.onNodeWithText("Merge groups?").assertIsDisplayed()
         compose.onNodeWithText("From: ${primary.title} · $fromPrimary (main)").assertIsDisplayed()

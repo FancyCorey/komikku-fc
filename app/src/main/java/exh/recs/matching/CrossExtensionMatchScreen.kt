@@ -242,7 +242,12 @@ class CrossExtensionMatchScreen(
                                     MatchGroupFeedback.PARTIAL -> KMR.strings.rec_match_group_partial
                                 },
                             ),
-                            color = MaterialTheme.colorScheme.error,
+                            // KMK v0.9.0: unfinished sharing can be retried; it is not an error
+                            color = if (message == MatchGroupFeedback.PARTIAL) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(bottom = MaterialTheme.padding.small),
                         )
@@ -254,9 +259,17 @@ class CrossExtensionMatchScreen(
                                 Text(stringResource(MR.strings.action_retry))
                             }
                         }
-                        if (message == MatchGroupFeedback.REVIEW_REQUIRED || message == MatchGroupFeedback.MERGE_REQUIRED) {
-                            androidx.compose.material3.TextButton(onClick = { navigator.push(exh.recs.links.LinkGroupManagementScreen()) }) {
-                                Text(stringResource(KMR.strings.link_group_management_title))
+                        if (state.needsGroupReview) {
+                            val groupId = state.reviewGroupId.takeIf { message == MatchGroupFeedback.REVIEW_REQUIRED }
+                            TextButton(
+                                onClick = { navigator.push(exh.recs.links.LinkGroupManagementScreen(focusedGroupId = groupId)) },
+                                enabled = !state.isApplying,
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (groupId == null) KMR.strings.rec_match_review_groups else KMR.strings.rec_match_review_group,
+                                    ),
+                                )
                             }
                         }
                     }
@@ -279,7 +292,9 @@ class CrossExtensionMatchScreen(
                             modifier = Modifier.padding(bottom = MaterialTheme.padding.small),
                         )
                     }
-                    if (state.originLoaded && (mode is CrossExtensionMatchMode.LocalTracking || mode == CrossExtensionMatchMode.Group)) {
+                    if (state.originLoaded && !state.needsGroupReview &&
+                        (mode is CrossExtensionMatchMode.LocalTracking || mode == CrossExtensionMatchMode.Group)
+                    ) {
                         TextButton(
                             onClick = {
                                 manualGroupTargets = screenModel.manualGroupingTargets().takeIf { it.isNotEmpty() }
@@ -287,7 +302,12 @@ class CrossExtensionMatchScreen(
                             enabled = !state.isApplying,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(stringResource(KMR.strings.link_group_management_title))
+                            val action = when {
+                                state.selectedKeys.isNotEmpty() -> KMR.strings.rec_match_group_selected
+                                state.manualOriginGrouped -> KMR.strings.rec_match_manage_group
+                                else -> KMR.strings.rec_match_group_manga
+                            }
+                            Text(stringResource(action))
                         }
                     }
                     if (mode == CrossExtensionMatchMode.Group && state.selectedKeys.isNotEmpty() &&

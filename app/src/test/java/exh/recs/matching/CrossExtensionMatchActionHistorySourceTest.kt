@@ -67,9 +67,9 @@ class CrossExtensionMatchActionHistorySourceTest {
     @Test
     fun `rating propagation waits until the newly confirmed group is persisted`() {
         val source = File("src/main/java/exh/recs/matching/CrossExtensionMatchScreenModel.kt").readText()
-        val apply = source.substringAfter("fun applyRating(onComplete: () -> Unit)")
+        val apply = source.substringAfter("private fun apply(onComplete: () -> Unit, choice: GroupConfirmationChoice?)")
             .substringBefore("private suspend fun finishSharing")
-        val links = apply.indexOf("groupWriter.apply(origin, resolvedTargets, targets, onSaved)")
+        val links = apply.indexOf("groupWriter.apply(")
         val gate = apply.indexOf("when (write)")
         val ratingWrite = apply.indexOf("setMangaTasteBatch.awaitWithUndo(")
         val propagation = apply.lastIndexOf("confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked(")

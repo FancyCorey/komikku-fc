@@ -212,11 +212,7 @@ private fun IdentityReviewRow(
                 IconButton(onClick = { menuExpanded = true }, enabled = enabled) {
                     Icon(
                         Icons.Outlined.MoreVert,
-                        contentDescription = if (evaluationMode) {
-                            androidStringResource(R.string.kmk_pair_review_number_actions, position)
-                        } else {
-                            stringResource(KMR.strings.identity_review_inspect)
-                        },
+                        contentDescription = androidStringResource(R.string.kmk_pair_review_number_actions, position),
                     )
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {

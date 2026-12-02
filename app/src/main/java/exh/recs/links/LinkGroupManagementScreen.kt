@@ -374,6 +374,8 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                     val twoPane = maxWidth >= 840.dp
+                    // KMK v0.9.0: split only once a group is open; until then the list uses the full width (landscape report)
+                    val splitView = twoPane && selectedId != null
                     val availableWidth = maxWidth
                     val catalogueVisible = showCatalogue && (twoPane || selectedId == null)
                     val s = state
@@ -396,7 +398,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                 if (catalogueVisible && window != null) {
                                     val matches = window.groups.filter { filter.accepts(it.preview) }
                                     val columns = if (gridView) {
-                                        (((if (twoPane) 320.dp else availableWidth) - 24.dp) / 112.dp).toInt().coerceIn(2, 8)
+                                        (((if (splitView) 320.dp else availableWidth) - 24.dp) / 112.dp).toInt().coerceIn(2, 8)
                                     } else {
                                         1
                                     }
@@ -428,7 +430,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                             catalogueScroll.scrollToItem(0)
                                         }
                                     }
-                                    Column(if (twoPane) Modifier.width(320.dp) else Modifier.fillMaxWidth()) {
+                                    Column(if (splitView) Modifier.width(320.dp) else Modifier.fillMaxWidth()) {
                                         OutlinedTextField(
                                             value = query,
                                             onValueChange = { query = it },
@@ -559,7 +561,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                             }
                                         }
                                     }
-                                    if (twoPane) VerticalDivider()
+                                    if (splitView) VerticalDivider()
                                 }
                                 if (selected != null && catalogue != null && selectedName != null) {
                                     val group = selected
@@ -652,8 +654,8 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                     CatalogueReadNotice(selectedNameRead)
                                 } else if (selectedRead != null && selectedRead !is CatalogueRead.Loaded) {
                                     CatalogueReadNotice(selectedRead)
-                                } else if (selectedId != null || twoPane) {
-                                    Text(androidString(if (selectedId == null) R.string.kmk_manage_choose else R.string.kmk_manage_gone), Modifier.padding(16.dp))
+                                } else if (selectedId != null) {
+                                    Text(androidString(R.string.kmk_manage_gone), Modifier.padding(16.dp))
                                 }
                             }
                         }
@@ -672,32 +674,46 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
             )
         } else {
             dialog?.takeIf { snapshot != null && catalogue != null && (it is GroupDialog.Create || (selected != null && selectedName != null)) }?.let { active ->
-                ManageGroupDialog(active, model, requireNotNull(snapshot), requireNotNull(catalogue), selected, selectedName, onDismiss = { dialog = null }, onResult = { result, repeat ->
-                    if (result.undoEntryId != null) {
-                        undoGroup = selectedId
-                        undoLabel = when (active) {
-                            is GroupDialog.Create -> R.string.kmk_manage_undo_create
-                            is GroupDialog.Add -> R.string.kmk_manage_undo_add
-                            is GroupDialog.Move -> R.string.kmk_manage_undo_move
-                            is GroupDialog.Merge -> R.string.kmk_manage_undo_merge
-                            is GroupDialog.ConfirmRemove -> R.string.kmk_manage_undo_remove
-                            is GroupDialog.ConfirmUngroup -> R.string.kmk_manage_undo_ungroup
+                // KMK v0.9.0: search other sources from a source of this group that is on the device
+                val searchFromId = (active as? GroupDialog.Add)?.let {
+                    selected?.primary?.manga?.id?.takeIf { id -> id >= 0 }
+                        ?: selected?.members?.firstNotNullOfOrNull { member -> member.manga?.id?.takeIf { id -> id >= 0 } }
+                }
+                ManageGroupDialog(
+                    active, model, requireNotNull(snapshot), requireNotNull(catalogue), selected, selectedName, onDismiss = { dialog = null },
+                    onSearchOtherSources = searchFromId?.let { id ->
+                        {
+                            dialog = null
+                            navigator.push(exh.recs.matching.CrossExtensionMatchScreen.fromMode(id, exh.recs.matching.CrossExtensionMatchMode.Group))
                         }
-                    }
-                    handle(result, repeat)
-                    if (result.succeeded && result.conflicts.isEmpty()) {
-                        if (active is GroupDialog.Create || active is GroupDialog.Merge) {
-                            result.groupId?.let {
-                                selectedId = it
-                                focusGroup = true
+                    },
+                    onResult = { result, repeat ->
+                        if (result.undoEntryId != null) {
+                            undoGroup = selectedId
+                            undoLabel = when (active) {
+                                is GroupDialog.Create -> R.string.kmk_manage_undo_create
+                                is GroupDialog.Add -> R.string.kmk_manage_undo_add
+                                is GroupDialog.Move -> R.string.kmk_manage_undo_move
+                                is GroupDialog.Merge -> R.string.kmk_manage_undo_merge
+                                is GroupDialog.ConfirmRemove -> R.string.kmk_manage_undo_remove
+                                is GroupDialog.ConfirmUngroup -> R.string.kmk_manage_undo_ungroup
                             }
                         }
-                        if (active is GroupDialog.ConfirmUngroup) selectedId = null
-                        if (active is GroupDialog.ConfirmRemove && selected?.members?.size == 1) selectedId = null
-                        if (active is GroupDialog.Move && selected?.members?.size == 1) selectedId = result.groupId
-                    }
-                    dialog = null
-                })
+                        handle(result, repeat)
+                        if (result.succeeded && result.conflicts.isEmpty()) {
+                            if (active is GroupDialog.Create || active is GroupDialog.Merge) {
+                                result.groupId?.let {
+                                    selectedId = it
+                                    focusGroup = true
+                                }
+                            }
+                            if (active is GroupDialog.ConfirmUngroup) selectedId = null
+                            if (active is GroupDialog.ConfirmRemove && selected?.members?.size == 1) selectedId = null
+                            if (active is GroupDialog.Move && selected?.members?.size == 1) selectedId = result.groupId
+                        }
+                        dialog = null
+                    },
+                )
             }
         }
         conflict?.let { (pairs, repeat) ->
