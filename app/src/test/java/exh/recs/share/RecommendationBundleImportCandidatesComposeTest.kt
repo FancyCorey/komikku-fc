@@ -173,7 +173,7 @@ class RecommendationBundleImportCandidatesComposeTest {
         compose.runOnIdle { installed.value = listOf(second.installedWithSource().copy(versionCode = second.versionCode - 1)) }
         secondRefresh.assertIsDisplayed()
         assertTrue(PackageOperationJournal.snapshot().isEmpty())
-        compose.onAllNodes(hasText("Resolving")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Checking…")).assertCountEquals(0)
 
         compose.runOnIdle { installed.value = listOf(second.installedWithSource(sourceId = 72L)) }
         compose.onNodeWithText("Installed. The source is still unavailable. Refresh to check again.").assertIsDisplayed()
@@ -188,7 +188,7 @@ class RecommendationBundleImportCandidatesComposeTest {
         secondRefresh.assertDoesNotExist()
         firstInstall.assertDoesNotExist()
         verify(exactly = 0) { manager.installExtension(first) }
-        compose.onAllNodes(hasText("Resolving")).assertCountEquals(3)
+        compose.onAllNodes(hasText("Checking…")).assertCountEquals(3)
         verify(exactly = 3) { manager.installExtension(second) }
         val receipt = PackageOperationJournal.snapshot().single()
         assertEquals(second.signatureHash, receipt.signatureHash)

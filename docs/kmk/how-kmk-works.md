@@ -20,7 +20,7 @@ For You can show saved results when you return to the page. Refreshing asks sour
 
 The app favors matches to your taste when enough are available. New releases can add variety, but still pass through your filters. A title with an unknown chapter count may appear even when you set a minimum. Each row also has a result limit, so passing the filters does not guarantee a place.
 
-**How long to show repeats less often** moves recently repeated suggestions lower in the list. This changes their order, not your library or reading progress. Manga you have interacted with—such as by rating or tracking them—can be exempt when that information is available. See [Recommendations](feature-guides/recommendations.md).
+**Lower repeated picks** moves recently repeated suggestions lower in the list. This changes their order, not your library or reading progress. Manga you have interacted with—such as by rating or tracking them—can be exempt when that information is available. See [Recommendations](feature-guides/recommendations.md).
 
 ## Ratings can change
 

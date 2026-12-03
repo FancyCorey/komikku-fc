@@ -94,52 +94,52 @@
             <item quantity="other">%1$d extensions ready to test</item>
         </plurals>
     <plurals name="source_evaluation_candidates_evaluated_hidden">
-            <item quantity="one">%1$d already-evaluated candidate hidden</item>
-            <item quantity="other">%1$d already-evaluated candidates hidden</item>
+            <item quantity="one">%1$d already-checked extension hidden</item>
+            <item quantity="other">%1$d already-checked extensions hidden</item>
         </plurals>
     <plurals name="source_evaluation_candidates_explicit_hidden">
-            <item quantity="one">%1$d explicit candidate hidden</item>
-            <item quantity="other">%1$d explicit candidates hidden</item>
+            <item quantity="one">%1$d explicit extension hidden</item>
+            <item quantity="other">%1$d explicit extensions hidden</item>
         </plurals>
     <plurals name="source_evaluation_unsafe_sources_count">
             <item quantity="one">%1$d quarantined extension hidden</item>
             <item quantity="other">%1$d quarantined extensions hidden</item>
         </plurals>
     <plurals name="source_evaluation_candidates_unsafe_hidden">
-            <item quantity="one">%1$d quarantined candidate hidden</item>
-            <item quantity="other">%1$d quarantined candidates hidden</item>
+            <item quantity="one">%1$d quarantined extension hidden</item>
+            <item quantity="other">%1$d quarantined extensions hidden</item>
         </plurals>
     <plurals name="source_evaluation_blocked_packages_count">
             <item quantity="one">%1$d extension blocked from loading</item>
             <item quantity="other">%1$d extensions blocked from loading</item>
         </plurals>
     <plurals name="source_evaluation_candidates_unassessed_remaining">
-            <item quantity="one">%1$d unassessed extension remaining</item>
-            <item quantity="other">%1$d unassessed extensions remaining</item>
+            <item quantity="one">%1$d extension not yet checked</item>
+            <item quantity="other">%1$d extensions not yet checked</item>
         </plurals>
     <plurals name="rec_bulk_action_rated_success">
             <item quantity="one">%1$d manga rated %2$s</item>
             <item quantity="other">%1$d manga rated %2$s</item>
         </plurals>
     <plurals name="rec_bulk_action_rated_all_failed">
-            <item quantity="one">Failed to rate %1$d manga %2$s</item>
-            <item quantity="other">Failed to rate %1$d manga %2$s</item>
+            <item quantity="one">Couldn’t rate %1$d manga %2$s</item>
+            <item quantity="other">Couldn’t rate %1$d manga %2$s</item>
         </plurals>
     <plurals name="rec_bulk_action_not_interested_success">
-            <item quantity="one">%1$d manga marked as Not Interested</item>
-            <item quantity="other">%1$d manga marked as Not Interested</item>
+            <item quantity="one">%1$d manga marked as Not interested</item>
+            <item quantity="other">%1$d manga marked as Not interested</item>
         </plurals>
     <plurals name="rec_bulk_action_not_interested_all_failed">
-            <item quantity="one">Failed to mark %1$d manga as Not Interested</item>
-            <item quantity="other">Failed to mark %1$d manga as Not Interested</item>
+            <item quantity="one">Couldn’t mark %1$d manga as Not interested</item>
+            <item quantity="other">Couldn’t mark %1$d manga as Not interested</item>
         </plurals>
     <plurals name="rec_bulk_action_clear_rating_success">
             <item quantity="one">%1$d manga rating cleared</item>
             <item quantity="other">%1$d manga ratings cleared</item>
         </plurals>
     <plurals name="rec_bulk_action_clear_rating_all_failed">
-            <item quantity="one">Failed to clear rating for %1$d manga</item>
-            <item quantity="other">Failed to clear ratings for %1$d manga</item>
+            <item quantity="one">Couldn’t clear the rating for %1$d manga</item>
+            <item quantity="other">Couldn’t clear ratings for %1$d manga</item>
         </plurals>
     <plurals name="eval_undo_summary_rated">
             <item quantity="one">%1$d manga rated %2$s</item>
@@ -150,20 +150,20 @@
             <item quantity="other">%1$d manga ratings cleared</item>
         </plurals>
     <plurals name="eval_undo_summary_not_interested">
-            <item quantity="one">%1$d manga marked Not Interested</item>
-            <item quantity="other">%1$d manga marked Not Interested</item>
+            <item quantity="one">%1$d manga marked Not interested</item>
+            <item quantity="other">%1$d manga marked Not interested</item>
         </plurals>
     <plurals name="eval_undo_restored_group">
             <item quantity="one">%1$d manga restored from this group</item>
             <item quantity="other">%1$d manga restored from this group</item>
         </plurals>
     <plurals name="eval_undo_restored_partial_single">
-            <item quantity="one">Manga restored; %1$d related item could not be fully restored</item>
-            <item quantity="other">Manga restored; %1$d related items could not be fully restored</item>
+            <item quantity="one">Manga restored. %1$d related item couldn’t be fully restored</item>
+            <item quantity="other">Manga restored. %1$d related items couldn’t be fully restored</item>
         </plurals>
     <plurals name="eval_undo_conflict_group">
-            <item quantity="one">%1$d manga from this group could not be fully restored</item>
-            <item quantity="other">%1$d manga from this group could not be fully restored</item>
+            <item quantity="one">%1$d manga from this group couldn’t be fully restored</item>
+            <item quantity="other">%1$d manga from this group couldn’t be fully restored</item>
         </plurals>
     <plurals name="eval_undo_summary_group_merge">
             <item quantity="one">%1$d source merged into a group</item>
@@ -210,8 +210,8 @@
             <item quantity="other">Last evaluated %1$d days ago</item>
         </plurals>
     <plurals name="rec_match_apply_favorite">
-            <item quantity="one">Favorite %1$d manga</item>
-            <item quantity="other">Favorite %1$d manga</item>
+            <item quantity="one">Add %1$d manga to library</item>
+            <item quantity="other">Add %1$d manga to library</item>
         </plurals>
     <plurals name="local_tracking_apply_other_versions">
             <item quantity="one">Track %1$d other source</item>
@@ -242,8 +242,8 @@
             <item quantity="other">%1$d out-of-date sources remain to be checked.</item>
         </plurals>
     <plurals name="source_evaluation_stale_reassess_complete_partial">
-            <item quantity="one">Finished the check. %1$d extension with an out-of-date result could not be checked.</item>
-            <item quantity="other">Finished the check. %1$d extensions with out-of-date results could not be checked.</item>
+            <item quantity="one">Finished the check. %1$d extension with an out-of-date result couldn’t be checked.</item>
+            <item quantity="other">Finished the check. %1$d extensions with out-of-date results couldn’t be checked.</item>
         </plurals>
     <plurals name="rec_suggestions_show_more">
             <item quantity="one">Show %1$d more</item>
@@ -258,20 +258,20 @@
             <item quantity="other">%1$d sources have outdated results</item>
         </plurals>
     <plurals name="source_evaluation_cleanup_prompt_required_warning">
-            <item quantity="one">%1$d extension requires a manual uninstall prompt. Open Browse &gt; Extensions to complete cleanup.</item>
-            <item quantity="other">%1$d extensions require a manual uninstall prompt. Open Browse &gt; Extensions to complete cleanup.</item>
+            <item quantity="one">%1$d extension still needs you to uninstall it. Open Browse &gt; Extensions to remove it.</item>
+            <item quantity="other">%1$d extensions still need you to uninstall them. Open Browse &gt; Extensions to remove them.</item>
         </plurals>
     <plurals name="source_evaluation_cleanup_failed_warning">
-            <item quantity="one">%1$d extension cleanup failed. Check Browse &gt; Extensions.</item>
-            <item quantity="other">%1$d extension cleanups failed. Check Browse &gt; Extensions.</item>
+            <item quantity="one">Couldn’t remove %1$d extension. Check Browse &gt; Extensions.</item>
+            <item quantity="other">Couldn’t remove %1$d extensions. Check Browse &gt; Extensions.</item>
         </plurals>
     <plurals name="source_evaluation_error_count">
-            <item quantity="one">%1$d source encountered an error.</item>
-            <item quantity="other">%1$d sources encountered an error.</item>
+            <item quantity="one">%1$d source had an error.</item>
+            <item quantity="other">%1$d sources had an error.</item>
         </plurals>
     <plurals name="source_evaluation_reconciliation_failed_warning">
-            <item quantity="one">%1$d source could not be fully updated and remains outdated. It will be retried next time.</item>
-            <item quantity="other">%1$d sources could not be fully updated and remain outdated. They will be retried next time.</item>
+            <item quantity="one">%1$d source couldn’t be fully updated and still has outdated results. It will be retried next time.</item>
+            <item quantity="other">%1$d sources couldn’t be fully updated and still have outdated results. They will be retried next time.</item>
         </plurals>
     <plurals name="source_evaluation_complete_cleanup">
             <item quantity="one">Start uninstall for %1$d leftover extension</item>
@@ -282,12 +282,12 @@
             <item quantity="other">Prepared %1$d of %2$d preview samples</item>
         </plurals>
     <plurals name="source_evaluation_detail_enriched_count">
-            <item quantity="one">Enriched %1$d of %2$d sample</item>
-            <item quantity="other">Enriched %1$d of %2$d samples</item>
+            <item quantity="one">Loaded details for %1$d of %2$d samples</item>
+            <item quantity="other">Loaded details for %1$d of %2$d samples</item>
         </plurals>
     <plurals name="source_evaluation_detail_enrichment_failed_count">
-            <item quantity="one">%1$d enrichment call failed or timed out</item>
-            <item quantity="other">%1$d enrichment calls failed or timed out</item>
+            <item quantity="one">Couldn’t load details for %1$d sample</item>
+            <item quantity="other">Couldn’t load details for %1$d samples</item>
         </plurals>
     <plurals name="rec_exposure_window_days">
             <item quantity="one">%1$d day</item>
@@ -366,8 +366,8 @@
             <item quantity="other">%1$d manga restored from this group</item>
         </plurals>
     <plurals name="eval_undo_unresolved_item_fragment">
-            <item quantity="one">%1$d item could not be fully restored</item>
-            <item quantity="other">%1$d items could not be fully restored</item>
+            <item quantity="one">%1$d item couldn’t be fully restored</item>
+            <item quantity="other">%1$d items couldn’t be fully restored</item>
         </plurals>
     <plurals name="extension_export_exported_extension_fragment">
             <item quantity="one">%1$d extension exported</item>
@@ -382,8 +382,8 @@
             <item quantity="other">%1$d manga rated</item>
         </plurals>
     <plurals name="rec_bulk_action_not_interested_manga_fragment">
-            <item quantity="one">%1$d manga marked as Not Interested</item>
-            <item quantity="other">%1$d manga marked as Not Interested</item>
+            <item quantity="one">%1$d manga marked as Not interested</item>
+            <item quantity="other">%1$d manga marked as Not interested</item>
         </plurals>
     <plurals name="rec_bulk_action_cleared_rating_fragment">
             <item quantity="one">%1$d manga rating cleared</item>
@@ -470,8 +470,8 @@
         <item quantity="other">%1$d pages failed during this run.</item>
     </plurals>
     <!-- KMK --> <plurals name="ocr_unreadable_chapters">
-        <item quantity="one">%1$d chapter could not be read.</item>
-        <item quantity="other">%1$d chapters could not be read.</item>
+        <item quantity="one">Couldn’t read %1$d chapter.</item>
+        <item quantity="other">Couldn’t read %1$d chapters.</item>
     </plurals>
     <plurals name="ocr_indexing_progress_v2">
             <item quantity="one">Indexing… %1$d/%2$d page (%3$d with text)</item>

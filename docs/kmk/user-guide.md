@@ -51,7 +51,7 @@ Use **Focus** at the top of For You to narrow the page to a few tags for now: ta
 
 1. Open **Top Picks** from For You to review the strongest combined matches.
 2. Use a manga card's selection action to enter selection mode, then select additional cards to include them. On a touch screen, the selection action may be a press-and-hold gesture.
-3. Apply Love, Like, or Dislike from the selection bar. Open **More** for Not Interested or Clear Rating. With one card selected, version comparison and Open are also available.
+3. Apply Love, Like, or Dislike from the selection bar. Open **More** for Not interested or Clear rating. With one card selected, version comparison and Open are also available.
 4. Read the completion message before leaving selection mode. Supported local changes also appear in Action History.
 
 ### Recommendation bundles
@@ -110,9 +110,9 @@ See [Ratings and linked versions](feature-guides/ratings.md) to manage your choi
 
 1. Open a manga.
 2. Use the preference action to choose **Love**, **Like**, **Dislike**, or **Not interested**.
-3. The main preference button changes to show your choice. Choosing Love, Like, or Dislike while Not Interested is active replaces Not Interested in one saved change.
+3. The main preference button changes to show your choice. Choosing Love, Like, or Dislike while Not interested is active replaces Not interested in one saved change.
 4. Use **Clear rating** or **Undo not interested** to return to neutral.
-5. Open the corresponding Loved, Liked, Disliked, or Not Interested collection from the heart icon in For You to review those entries.
+5. Open the corresponding Loved, Liked, Disliked, or Not interested collection from the heart icon in For You to review those entries.
 
 Supported changes can be reversed from **Settings > Advanced > Action history**, including bulk For You ratings. Name hiding does not need to be on. The short confirmation message after a bulk action does not currently have its own **Undo** button.
 

@@ -768,10 +768,10 @@ class KmkRecsReleaseNotesTest {
     fun `recommendation settings use user goals instead of implementation jargon`() {
         val expectedPlainLabels = listOf(
             "Hide manga you already know",
-            "Extra details per source",
+            "Detail pages per source",
             "Search more pages",
-            "Extra results to check",
-            "Results shown first per source",
+            "Results from extra pages",
+            "Results per source in group recommendations",
             "Review same-manga matches",
         )
         expectedPlainLabels.forEach { label ->

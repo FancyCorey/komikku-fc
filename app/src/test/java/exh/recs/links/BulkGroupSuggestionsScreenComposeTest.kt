@@ -70,7 +70,7 @@ class BulkGroupSuggestionsScreenComposeTest {
 
     @Test
     fun partialResultAlsoRemainsVisibleWithNoSuggestions() {
-        applyLastSuggestion(failed = true, result = "Grouped 1. Some titles could not be grouped.")
+        applyLastSuggestion(failed = true, result = "Grouped 1. Some titles couldn’t be grouped.")
     }
 
     @Test

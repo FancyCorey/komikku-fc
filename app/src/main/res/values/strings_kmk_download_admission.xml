@@ -11,8 +11,8 @@
     <string name="kmk_enqueue_selection_empty">No chapters to queue for this selection.</string>
     <string name="kmk_enqueue_duplicate_empty">Matching chapters are downloaded or already queued.</string>
     <string name="kmk_enqueue_one_copy_empty">No new chapters queued. Matching chapters are already read, downloaded, or queued.</string>
-    <string name="kmk_enqueue_source_empty">No chapters queued. Check source availability.</string>
-    <string name="kmk_enqueue_retry_only">No new chapters queued. Retry requested for failed downloads.</string>
+    <string name="kmk_enqueue_source_empty">No chapters queued. The source may be unavailable. Try again later.</string>
+    <string name="kmk_enqueue_retry_only">No new chapters queued. Failed downloads will be retried.</string>
     <string name="kmk_scanlator_download_partial">Check the source, then retry the remaining chapters. Your chapter filter hasn’t changed.</string>
     <string name="kmk_scanlator_download_failed">Couldn’t finish. Check Downloads for any chapters already queued, then try again.</string>
 </resources>

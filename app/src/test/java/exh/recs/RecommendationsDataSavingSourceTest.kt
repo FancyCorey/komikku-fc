@@ -37,7 +37,7 @@ class RecommendationsDataSavingSourceTest {
         val settings = read("src/main/java/exh/recs/settings/RecommendationSourcePrioritySettingsScreen.kt")
         assertTrue(settings.contains("summary = stringResource(KMR.strings.rec_latest_exploration_summary)"))
         val strings = read("../i18n-kmk/src/commonMain/moko-resources/base/strings.xml")
-        assertTrue(strings.contains("""<string name="rec_latest_exploration_summary">Look for new manga when data saving is off.</string>"""))
+        assertTrue(strings.contains("""<string name="rec_latest_exploration_summary">Check some sources’ latest updates for new manga. Not used while For You is saving data.</string>"""))
     }
 
     @Test

@@ -21,7 +21,7 @@ Open **Recommendation Settings** and choose the check you need.
 ## Start a check
 
 1. Open **Check new sources against your taste**. For a short first check, set **Sources to check at once** to **10**.
-2. To change which sources to try, open **More setup options**. **Skip already-evaluated sources** leaves out sources with saved results. **Include explicit/hentai candidates** adds sources marked as sexually explicit to this check. For You still uses its own content settings.
+2. To change which sources to try, open **More setup options**. **Skip sources already checked** leaves out sources with saved results. **Include explicit and hentai sources** adds sources marked as sexually explicit to this check. For You still uses its own content settings.
 3. In **Find new sources > Installer and cleanup**, review how extensions will be installed and removed. If the installer is already ready, expand **Installer details** to see the mode. Android may ask you to confirm installs or removals.
 4. Back on **Check new sources against your taste**, tap **Check N sources** for one batch. The button shows how many sources it can check in that batch. To check all remaining eligible sources in successive batches, choose the separate **Run all eligible sources** button instead.
 
@@ -68,7 +68,7 @@ Under **Find new sources > Check older results again**, tap **Update results**. 
 
 **In v0.8.25:** a source's **Great fit**, **Good fit** and similar tags on For You also take your own reactions into account: how many of its titles you loved or liked, and how many you disliked or marked Not interested. A handful of reactions never decides anything; with enough of them a Mixed source can show as a Good fit and a Good fit can drop to Mixed. Errors are never changed by reactions.
 
-When a source's search works but most of its results come without genres, the check cannot tell whether it matches your taste. It then says **Cannot judge, results carry no genres** instead of Weak, and the source is not skipped by the automatic check.
+When a source's search works but most of its results come without genres, the check cannot tell whether it matches your taste. It then says **Can’t judge: results have no genres** instead of Weak, and the source is not skipped by the automatic check.
 
 ## What an evaluation means
 
@@ -87,12 +87,12 @@ On a scheduled run, Komikku tests a source if its For You search result is missi
 
 By default, the check waits for a connection Android treats as not counting data, such as most Wi-Fi networks, and for the battery not to be low. It stops if either requirement changes while it runs. A later check can pick up sources it missed. Turning **Check sources automatically** off also stops an active check. These settings apply only to scheduled checks, which use installed sources and leave your source order as it is.
 
-With **Use results on For You** on, For You skips a source only when two things are both true:
+With **Skip sources that find nothing** on, For You skips a source only when two things are both true:
 
 - its latest check found no matches, or every search failed;
 - For You has shown nothing from it in at least three recent refreshes.
 
-**Recommendation Settings > Troubleshooting** lists sources skipped by this setting. Turn **Use results on For You** off to stop this automatic skipping. Your other source choices and content filters still apply. If skipping would leave no sources at all, the app keeps them available.
+**Recommendation Settings > Troubleshooting** lists sources skipped by this setting. Turn **Skip sources that find nothing** off to stop this automatic skipping. Your other source choices and content filters still apply. If skipping would leave no sources at all, the app keeps them available.
 
 ![Automatic check: wait for requirements, check sources, then decide whether For You may skip a source.](../diagrams/source-evaluation/automatic-check.svg)
 
@@ -143,7 +143,7 @@ Sort by Best fit, Newest, Source name, Extension name, For You compatibility, or
 | Forget disliked sources | Sources you told the app not to suggest can be suggested again. Other filters, quality marks, and disabled-source choices can still exclude them. This replaces two older buttons, Reset disliked sources and Clear disliked suggestion sources, which did exactly the same thing. |
 | Show hidden suggestions again | Makes Sources to try suggestions you hid eligible again when their other conditions allow them. It does not install them. |
 | Clear Not interested titles | Titles you marked Not interested can show up in For You again. Your ratings are not changed. |
-| Reset the ratings baseline | Source evaluation stops suggesting a re-check until your ratings change by 100 again. It does not erase your ratings or run a new evaluation. |
+| Reset the recheck reminder | Counts all your ratings as new. With 100 or more ratings and saved results, source checks suggest a recheck again. It does not erase your ratings or run a check. |
 
 None of these actions repairs an unavailable source or guarantees that new recommendations will appear. For the separate discovery-history reset and its scope, see [Recommendation settings](recommendation-settings.md).
 
@@ -160,7 +160,7 @@ If a source-loading warning appears under Source diagnostics, open **Details**. 
 
 | Action | What it does |
 | --- | --- |
-| Allow next load attempt | Clears the temporary failure so the next request can try this source again. |
+| Try loading again | Clears the temporary failure so the next request can try this source again. |
 | Update | Requests an available update for an installed extension. Follow any Android installation prompts and check the outcome. |
 | Reinstall | Requests installation of the extension version currently available. This is not a promise that the failure will be fixed. |
 | Uninstall | Requests removal of the installed extension. Check Extensions afterwards to confirm removal. |
@@ -172,8 +172,8 @@ Not every problem offers every action. Retry does not remove the separate saved 
 
 Expand **Safety diagnostics** when it appears, then select the quarantined or blocked count to see its list. These lists describe different restrictions:
 
-- **Quarantined Extensions** were set aside after a suspected fatal crash during evaluation. Future evaluations skip them, but quarantine does not uninstall them or prevent their use elsewhere in the app. Remove a crashing installed extension from Extensions rather than assuming this list protects ordinary browsing and reading.
-- **Blocked Extensions** have a saved restriction against loading their code in the app. An installed extension remains installed until you uninstall it from Extensions or Android Settings.
+- **Quarantined extensions** were set aside after a suspected fatal crash during evaluation. Future evaluations skip them, but quarantine does not uninstall them or prevent their use elsewhere in the app. Remove a crashing installed extension from Extensions rather than assuming this list protects ordinary browsing and reading.
+- **Blocked extensions** have a saved restriction against loading their code in the app. An installed extension remains installed until you uninstall it from Extensions or Android Settings.
 
 For an extension the app stopped checking, **Allow future checks** clears the saved restriction. **Clear quarantine** asks before clearing the whole list. Try a previously crashing extension again only after its problem has been fixed.
 

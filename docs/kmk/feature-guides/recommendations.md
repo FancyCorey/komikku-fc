@@ -70,7 +70,7 @@ A failed row explains what happened and what you can try.
 | The site wants a browser check. Open it once, then try again. | The site asked for a browser check, such as a Cloudflare page. **Open site** opens it in the in-app browser. |
 | The source took too long or returned an error. Try again later. | The site was overloaded, returned a server error, or was too slow for this refresh. |
 | This extension may need an update. | The extension did not work with this version of the app. |
-| This source could not load. Try again or open it in WebView. | Any other error. Opening the source in WebView can show what the site is doing. |
+| This source couldn’t load. Try again or open it in WebView. | Any other error. Opening the source in WebView can show what the site is doing. |
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-failed-source.png" width="260" alt="Two failed For You rows with hints and actions"></p>
 <p align="center"><em>Failed source rows in the v0.8.24 layout. Use the failure card in v0.9.0 to retry them together.</em></p>
@@ -126,7 +126,7 @@ A manga's Recommendations and the library recommendation search look in at most 
 **Focus** narrows For You to your selected tags. **Apply** also saves the **Minimum chapter count** to **Your taste** if you changed it. **Clear focus** clears the active tags and keeps your saved minimum. **Save as…** saves the tag selection and match rule as a mode.
 
 - Tap a tag once to include it, a second time to exclude it, and a third time to clear it.
-- When you include at least two tags, **Match All** and **Match Any** appear below the search field. **Match All** shows only manga that have every included tag. **Match Any** shows manga that have at least one of them.
+- When you include at least two tags, **Match all** and **Match any** appear below the search field. **Match all** shows only manga that have every included tag. **Match any** shows manga that have at least one of them.
 - An excluded tag removes every manga that has it, whichever match choice you use.
 
 <p align="center"><img src="../visual-guide/v0.8.24/focus-picker.png" width="260" alt="Focus picker with one included and one excluded tag"></p>

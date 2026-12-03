@@ -661,7 +661,7 @@ class ManageGroupScreenComposeTest {
         runBlocking { repo.upsertCrossSourceGroupPrimary(original) }
         compose.onNodeWithText("Move").performClick()
 
-        waitFor(hasText("The change could not be saved."))
+        waitFor(hasText("Couldn’t save the change. Try again."))
         assertEquals(originalLinks + alternate, persistedLinks())
         assertEquals(listOf(original), runBlocking { repo.getAllCrossSourceGroupPrimaries() })
         io.mockk.coVerify(exactly = 0) { tracker.separateSources(any(), any()) }
@@ -695,7 +695,7 @@ class ManageGroupScreenComposeTest {
             repo.restoreCrossSourceGroupState(listOf(after), listOf(before.source to before.url), emptyList(), emptyList())
         }
         compose.onNodeWithText("Merge groups").performClick()
-        waitFor(hasText("The change could not be saved."))
+        waitFor(hasText("Couldn’t save the change. Try again."))
         assertEquals(originalLinks + after, persistedLinks())
         assertEquals(listOf(keptPrimary), runBlocking { repo.getAllCrossSourceGroupPrimaries() })
         compose.onNodeWithText("Undo merge").assertDoesNotExist()

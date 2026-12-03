@@ -41,7 +41,7 @@ The setting does not guarantee that every suggested manga has the requested numb
 
 ### Use recent reading
 
-**Use recent reading** is on by default. It favors tags from manga you read recently, alongside your saved ratings. Choose a **Recent reading window** from 1 to 30 days (7 by default). The more you read with a tag and the more recently you read it, the more the tag can rise. Blocked and disliked tags are not boosted. For equal reading activity, Love gives twice the recent-reading boost of Like before the per-tag limit. Unrated reading still counts. Dislike or Not interested on a manga or a confirmed version prevents that work from contributing recent interest.
+**Use recent reading** is on by default. It favors tags from manga you read recently, alongside your saved ratings. Under **Count reading from the last**, choose 1 to 30 days (7 by default). **Minimum length for recent reading** makes a very short manga count less: one with fewer chapters than this counts as this long. The more you read with a tag and the more recently you read it, the more the tag can rise. Blocked and disliked tags are not boosted. For equal reading activity, Love gives twice the recent-reading boost of Like before the per-tag limit. Unrated reading still counts. Dislike or Not interested on a manga or a confirmed version prevents that work from contributing recent interest.
 
 **Minimum chapters counted** controls how strongly very short manga affect recent-reading suggestions. It ranges from 1 to 50 (3 by default). For example, at 3, reading a one-chapter manga counts as one third of a full read for this calculation, rather than a full read. It does not change your reading progress or hide short manga; **Minimum chapter count** above is the separate filter for that.
 
@@ -69,7 +69,7 @@ At the bottom of **Your taste**, **Source match** checks For You searches for so
 | Preview For You | Shows your last For You results without starting a new search. |
 | Explore new releases | Choose how many sources For You searches for newer manga. For You skips these searches while data saving is active. |
 | More like what you loved | Adds a few cards from a search for a title you loved and from tags next to your favorites, using up to three extra searches per refresh. Skipped while saving data. It is on by default. See [More like what you loved](recommendations.md#more-like-what-you-loved). |
-| How long to show repeats less often | For You can move manga lower during this time if you’ve seen them more than once and haven’t opened, saved or rated them. **Repeat history** lists the manga For You has shown, starting with the ones that may appear lower. Tap **Clear** on a manga, or **Clear all**, to show them normally again. Tap **Undo** to put them back. Your ratings, library and tracking don’t change. |
+| Lower repeated picks | For You moves a manga lower when it has shown it before and you haven’t opened, saved or rated it. **Keep it lower for** sets how many days that lasts. **Repeat history** lists the manga For You has shown, starting with the ones that may appear lower. Tap **Clear** on a manga, or **Clear all**, to show them normally again. Tap **Undo** to put them back. Your ratings, library and tracking don’t change. |
 | Source order | Enable or disable each source for recommendations and arrange their priority. You can reset the order, or apply a suggested order based on source fit when that action is offered. |
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed.png" width="260" alt="For You feed settings with the looser matches switch"></p>
@@ -111,11 +111,11 @@ Use this page to choose or check sources.
 | How often | Every 7, 14, or 30 days, or a custom number of days from 1 to 90. The default is 14 days. Checking more often can use more data. |
 | Only on connections that don’t count data | Waits for a connection Android treats as not counting data, such as most Wi-Fi networks. On by default. |
 | Only when battery is not low | Skips the check while the battery is low. It is on by default. |
-| Use results on For You | For You skips a source only when its latest check found no usable picks and For You has shown nothing from it in at least three recent refreshes. Your source order and choices are never changed. |
+| Skip sources that find nothing | For You skips a source only when its latest check found no usable picks and For You has shown nothing from it in at least three recent refreshes. Your source order and choices are never changed. |
 
 The network and battery requirements apply for the whole check, not only when it starts. If they stop being met partway through, the check stops, and a later scheduled check picks up the sources that are still out of date. Turning **Check sources automatically** off also stops a check it has already started. A check you start yourself from Source evaluation is not affected by these settings.
 
-Look under **Troubleshooting** to see sources skipped by **Use results on For You**. Turn that switch off to stop automatic skipping; your other source choices and content filters still apply. The app also avoids skipping every available source at once.
+Look under **Troubleshooting** to see sources skipped by **Skip sources that find nothing**. Turn that switch off to stop automatic skipping; your other source choices and content filters still apply. The app also avoids skipping every available source at once.
 
 ## Speed and data
 
@@ -145,10 +145,10 @@ A limit is not a promise that the source will return that many suitable manga.
 | Setting | What it changes |
 | --- | --- |
 | Results per source | Limits the manga cards shown in each For You source row. It does not turn off your manga filters. |
-| Results shown first per source | Sets the initial number displayed for each source in group recommendations. Open a source to see more. This is separate from the For You row limit. |
-| Extra details per source | Limits how many results receive additional manga details before ordering. More detail can help ordering, but takes additional time and source requests. |
+| Results per source in group recommendations | Sets the initial number displayed for each source in group recommendations. Open a source to see more. This is separate from the For You row limit. |
+| Detail pages per source | When a manga is missing tags, For You opens its page to read them. This sets how many pages each source can open per refresh. More pages can help ordering, but take more time and source requests. |
 | Search more pages | **Off** checks only the first page. **Standard** checks one additional page per source. **Extended** can check up to three additional pages. More searching can use more data and take longer. |
-| Extra results to check | Limits extra manga checked on additional pages. A value of 0 turns off that extra checking. Raising it does not guarantee more manga will pass your filters. |
+| Results from extra pages | Limits extra manga checked on additional pages. A value of 0 turns off that extra checking. Raising it does not guarantee more manga will pass your filters. |
 
 ### Manage remembered discoveries
 
@@ -178,7 +178,7 @@ See [Ratings](ratings.md) for group actions and [Local tracking](local-tracking.
 
 ### Choose comparison previews
 
-The **Best Version** section sets how Best Version compares versions. **Best version preview pages** sets how many sample pages appear for each source. More samples give you more to compare, but require more image loading. **Avoid first pages in preview** skips the first one or two pages when choosing samples, which can avoid credits, covers, and advertisements.
+The **Best Version** section sets how Best Version compares versions. **Sample pages per source** sets how many sample pages appear for each source. More samples give you more to compare, but require more image loading. **Avoid first pages in preview** skips the first one or two pages when choosing samples, which can avoid credits, covers, and advertisements.
 
 These settings control which sample pages appear. Tap **Preview chapter** to inspect the full chapter even if the sample images fail. Press **Back** to return to the comparison. See [Comparing versions](versions.md).
 
@@ -189,8 +189,8 @@ These settings control which sample pages appear. Tap **Preview chapter** to ins
 | Section | What it shows |
 | --- | --- |
 | Source diagnostics | **In v0.8.25:** at the top of the page itself, not behind another screen. Sources that failed to load since the app started, with **Details** to retry, update, reinstall, uninstall or disable loading; crashed or blocked extensions; **Copy diagnostics**; and **View evaluation warning**. When nothing has failed, the page shows **No issues found**. Before v0.8.25 a **Sources with problems** row opened the Source evaluation page for these. |
-| Reset and clear | **In v0.8.25:** four actions, each with a line saying what it does and a confirmation that names it: Forget disliked sources, Show hidden suggestions again, Clear Not interested titles, and Reset the ratings baseline. See [Reset and clear](source-evaluation.md#reset-and-clear). |
-| Skipped on For You | Sources that **Use results on For You** is currently skipping, and why. This section appears only when the automatic check and that switch are both on. |
+| Reset and clear | **In v0.8.25:** four actions, each with a line saying what it does and a confirmation that names it: Forget disliked sources, Show hidden suggestions again, Clear Not interested titles, and Reset the recheck reminder. See [Reset and clear](source-evaluation.md#reset-and-clear). |
+| Skipped on For You | Sources that **Skip sources that find nothing** is currently skipping, and why. This section appears only when the automatic check and that switch are both on. |
 | Taste diagnostics | How your ratings and tags were turned into a taste profile. |
 | Source details and tag checks | How well each source's tags match the genres For You understands. The first 20 sources are listed straight away, with **Show all** for the rest. |
 

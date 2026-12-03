@@ -17,5 +17,5 @@
     <string name="tracking_manga_groups_no_matches">No matches</string>
     <string name="tracking_manga_groups_unavailable">This manga is unavailable for grouping.</string>
     <string name="tracking_manga_groups_loading">Loading locally tracked manga…</string>
-    <string name="tracking_manga_groups_read_failed">Could not load locally tracked manga.</string>
+    <string name="tracking_manga_groups_read_failed">Couldn’t load locally tracked manga. Try again.</string>
 </resources>
