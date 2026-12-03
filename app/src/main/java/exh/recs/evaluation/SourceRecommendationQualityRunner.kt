@@ -79,7 +79,7 @@ class SourceRecommendationQualityRunner(
 
         // The manual route may use the Private installer regardless of the currently selected installer.
         val privateAvailable = !installedOnly &&
-            BasePreferences.ExtensionInstaller.PRIVATE in basePreferences.extensionInstaller().entries
+            BasePreferences.ExtensionInstaller.PRIVATE in basePreferences.extensionInstaller.entries
 
         _state.value = SourceRecommendationQualityQueueState(
             status = SourceRecommendationQualityQueueState.Status.Running,

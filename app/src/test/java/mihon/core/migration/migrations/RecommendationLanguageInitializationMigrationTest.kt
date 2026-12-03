@@ -95,7 +95,7 @@ class RecommendationLanguageInitializationMigrationTest {
     @Test
     fun `a fresh install snapshots the normalized global source languages`() = runTest {
         markFreshInstall()
-        sourcePreferences.enabledLanguages().set(setOf("en", "ja", "fr"))
+        sourcePreferences.enabledLanguages.set(setOf("en", "ja", "fr"))
 
         assertTrue(runMigration())
 
@@ -105,7 +105,7 @@ class RecommendationLanguageInitializationMigrationTest {
     @Test
     fun `a fresh install normalizes case and blanks in the global languages`() = runTest {
         markFreshInstall()
-        sourcePreferences.enabledLanguages().set(setOf(" EN ", "Ja", "", "   ", "FR"))
+        sourcePreferences.enabledLanguages.set(setOf(" EN ", "Ja", "", "   ", "FR"))
 
         runMigration()
 
@@ -115,7 +115,7 @@ class RecommendationLanguageInitializationMigrationTest {
     @Test
     fun `a fresh install preserves a valid all selection`() = runTest {
         markFreshInstall()
-        sourcePreferences.enabledLanguages().set(setOf("all"))
+        sourcePreferences.enabledLanguages.set(setOf("all"))
 
         runMigration()
 
@@ -125,7 +125,7 @@ class RecommendationLanguageInitializationMigrationTest {
     @Test
     fun `a fresh install with empty global languages falls back to English`() = runTest {
         markFreshInstall()
-        sourcePreferences.enabledLanguages().set(emptySet())
+        sourcePreferences.enabledLanguages.set(emptySet())
 
         runMigration()
 
@@ -135,7 +135,7 @@ class RecommendationLanguageInitializationMigrationTest {
     @Test
     fun `a fresh install with only blank global languages falls back to English`() = runTest {
         markFreshInstall()
-        sourcePreferences.enabledLanguages().set(setOf("", "   ", "\t"))
+        sourcePreferences.enabledLanguages.set(setOf("", "   ", "\t"))
 
         runMigration()
 
@@ -145,7 +145,7 @@ class RecommendationLanguageInitializationMigrationTest {
     @Test
     fun `an unset version-code key is treated as a fresh install`() = runTest {
         // The app-state key does not exist at all on a genuinely new device.
-        sourcePreferences.enabledLanguages().set(setOf("de"))
+        sourcePreferences.enabledLanguages.set(setOf("de"))
 
         runMigration()
 
@@ -158,7 +158,7 @@ class RecommendationLanguageInitializationMigrationTest {
     fun `a legacy upgrade with an absent recommendation key retains English`() = runTest {
         markLegacyUpgradeFrom(120)
         // The legacy user had a wide global catalogue; recommendations must not silently widen.
-        sourcePreferences.enabledLanguages().set(setOf("en", "ja", "ko", "zh"))
+        sourcePreferences.enabledLanguages.set(setOf("en", "ja", "ko", "zh"))
 
         assertTrue(runMigration())
 
@@ -168,7 +168,7 @@ class RecommendationLanguageInitializationMigrationTest {
     @Test
     fun `a legacy upgrade does not widen the catalogue even when global languages are all`() = runTest {
         markLegacyUpgradeFrom(120)
-        sourcePreferences.enabledLanguages().set(setOf("all"))
+        sourcePreferences.enabledLanguages.set(setOf("all"))
 
         runMigration()
 
@@ -183,7 +183,7 @@ class RecommendationLanguageInitializationMigrationTest {
         // reading the value would itself mark the key present in the fake store.
         val declaredDefault = sourcePreferences.recommendationSourceLanguages().defaultValue()
         markLegacyUpgradeFrom(200)
-        sourcePreferences.enabledLanguages().set(setOf("en", "ja"))
+        sourcePreferences.enabledLanguages.set(setOf("en", "ja"))
 
         runMigration()
 
@@ -196,7 +196,7 @@ class RecommendationLanguageInitializationMigrationTest {
     fun `an explicit recommendation choice is never rewritten on a fresh install`() = runTest {
         markFreshInstall()
         sourcePreferences.recommendationSourceLanguages().set(setOf("ja"))
-        sourcePreferences.enabledLanguages().set(setOf("en", "fr", "de"))
+        sourcePreferences.enabledLanguages.set(setOf("en", "fr", "de"))
 
         assertFalse(runMigration())
 
@@ -217,7 +217,7 @@ class RecommendationLanguageInitializationMigrationTest {
     fun `an explicitly stored English choice is preserved and not confused with an absent key`() = runTest {
         markFreshInstall()
         sourcePreferences.recommendationSourceLanguages().set(setOf("en"))
-        sourcePreferences.enabledLanguages().set(setOf("ja", "ko"))
+        sourcePreferences.enabledLanguages.set(setOf("ja", "ko"))
 
         assertFalse(runMigration())
 
@@ -229,7 +229,7 @@ class RecommendationLanguageInitializationMigrationTest {
     fun `an explicitly stored empty selection is still an explicit choice and is not overwritten`() = runTest {
         markFreshInstall()
         sourcePreferences.recommendationSourceLanguages().set(emptySet())
-        sourcePreferences.enabledLanguages().set(setOf("ja"))
+        sourcePreferences.enabledLanguages.set(setOf("ja"))
 
         assertFalse(runMigration())
 
@@ -241,7 +241,7 @@ class RecommendationLanguageInitializationMigrationTest {
     @Test
     fun `running the migration twice does not change the snapshot`() = runTest {
         markFreshInstall()
-        sourcePreferences.enabledLanguages().set(setOf("en", "ja"))
+        sourcePreferences.enabledLanguages.set(setOf("en", "ja"))
 
         assertTrue(runMigration())
         val afterFirst = sourcePreferences.recommendationSourceLanguages().get()
@@ -253,11 +253,11 @@ class RecommendationLanguageInitializationMigrationTest {
     @Test
     fun `a later global-language change never rewrites recommendation languages`() = runTest {
         markFreshInstall()
-        sourcePreferences.enabledLanguages().set(setOf("en"))
+        sourcePreferences.enabledLanguages.set(setOf("en"))
         runMigration()
 
         // User later widens their global catalogue, then the app restarts and migrations run again.
-        sourcePreferences.enabledLanguages().set(setOf("en", "ja", "ko", "zh"))
+        sourcePreferences.enabledLanguages.set(setOf("en", "ja", "ko", "zh"))
         assertFalse(runMigration())
 
         assertEquals(setOf("en"), sourcePreferences.recommendationSourceLanguages().get())
@@ -266,7 +266,7 @@ class RecommendationLanguageInitializationMigrationTest {
     @Test
     fun `a legacy materialization is not re-evaluated as a fresh install on a later upgrade`() = runTest {
         markLegacyUpgradeFrom(100)
-        sourcePreferences.enabledLanguages().set(setOf("en", "ja"))
+        sourcePreferences.enabledLanguages.set(setOf("en", "ja"))
         runMigration()
 
         // Next release: version code advances, migrations run again.
@@ -292,7 +292,7 @@ class RecommendationLanguageInitializationMigrationTest {
     @Test
     fun `a restore that lands after the migration wins over the materialized default`() = runTest {
         markFreshInstall()
-        sourcePreferences.enabledLanguages().set(setOf("en"))
+        sourcePreferences.enabledLanguages.set(setOf("en"))
         runMigration()
 
         // Restore then overwrites, and a subsequent migration pass must not undo it.
@@ -402,7 +402,7 @@ class RecommendationLanguageInitializationMigrationTest {
     @Test
     fun `the real fresh-install strategy executes this migration and snapshots global languages`() =
         runTest {
-            sourcePreferences.enabledLanguages().set(setOf("en", "ko"))
+            sourcePreferences.enabledLanguages.set(setOf("en", "ko"))
             lastVersionCodePreference().set(0)
             val (factory, _) = realStrategyRunner(this)
 
@@ -415,7 +415,7 @@ class RecommendationLanguageInitializationMigrationTest {
 
     @Test
     fun `the real upgrade strategy executes this migration and retains English`() = runTest {
-        sourcePreferences.enabledLanguages().set(setOf("en", "ko"))
+        sourcePreferences.enabledLanguages.set(setOf("en", "ko"))
         lastVersionCodePreference().set(400)
         val (factory, _) = realStrategyRunner(this)
 

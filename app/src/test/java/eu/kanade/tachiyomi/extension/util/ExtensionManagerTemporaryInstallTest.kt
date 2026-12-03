@@ -85,8 +85,8 @@ class ExtensionManagerTemporaryInstallTest {
         }
         val blacklist = mockk<Preference<Boolean>> { every { get() } returns false }
         val preferences = mockk<SourcePreferences>(relaxed = true)
-        every { preferences.enableSourceBlacklist() } returns blacklist
-        every { preferences.enabledLanguages().isSet() } returns false
+        every { preferences.enableSourceBlacklist } returns blacklist
+        every { preferences.enabledLanguages.isSet() } returns false
         manager = ExtensionManager(context, preferences, mockk(relaxed = true))
     }
 

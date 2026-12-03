@@ -103,7 +103,7 @@ class RecommendationBundleLibraryAdderJournalTest {
     private val libraryPreferences = LibraryPreferences(preferenceStore)
 
     private fun buildAdder(): RecommendationBundleLibraryAdder {
-        libraryPreferences.fetchMetadataOnAdd().set(false)
+        libraryPreferences.fetchMetadataOnAdd.set(false)
         return RecommendationBundleLibraryAdder(
             sourceManager = mockk(relaxed = true),
             libraryPreferences = libraryPreferences,

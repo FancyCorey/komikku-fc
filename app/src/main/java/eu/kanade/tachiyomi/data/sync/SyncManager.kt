@@ -150,7 +150,7 @@ class SyncManager(
         )
 
         // Handle sync based on the selected service
-        val syncService = when (val syncService = SyncService.fromInt(syncPreferences.syncService().get())) {
+        val syncService = when (val syncService = SyncService.fromInt(syncPreferences.syncService.get())) {
             SyncService.SYNCYOMI -> {
                 SyncYomiSyncService(
                     context,
@@ -178,7 +178,7 @@ class SyncManager(
 
         val result = syncService?.doSync(syncData, syncOptions.tasteProfile) ?: return
         val restoreOrdinary = result.restoreOrdinary &&
-            (syncPreferences.lastSyncTimestamp().get() != 0L || databaseManga.isEmpty())
+            (syncPreferences.lastSyncTimestamp.get() != 0L || databaseManga.isEmpty())
         val tasteProfile = syncOptions.tasteProfile && syncPreferences.tasteProfileSyncEnabled().get()
         val (filteredFavorites, nonFavorites) = if (restoreOrdinary) {
             filterFavoritesAndNonFavorites(result.backup)
@@ -203,7 +203,7 @@ class SyncManager(
         )
 
         if (!options.canRestore()) {
-            syncPreferences.lastSyncTimestamp().set(Date().time)
+            syncPreferences.lastSyncTimestamp.set(Date().time)
             notifier.showSyncSuccess("Sync completed successfully")
             return
         }
@@ -224,7 +224,7 @@ class SyncManager(
         logcat(LogPriority.DEBUG) { "Sync backup cache prepared" }
         currentCoroutineContext().ensureActive()
         BackupRestoreJob.start(context, backupUri, sync = true, options = options)
-        syncPreferences.lastSyncTimestamp().set(Date().time)
+        syncPreferences.lastSyncTimestamp.set(Date().time)
     }
 
     // KMK -->

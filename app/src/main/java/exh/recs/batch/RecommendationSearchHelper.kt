@@ -88,7 +88,7 @@ class RecommendationSearchHelper(val context: Context) {
     }
 
     private suspend fun search(mangaList: List<Manga>) = coroutineScope {
-        val flags = preferences.recommendationSearchFlags().get()
+        val flags = preferences.recommendationSearchFlags.get()
         // KMK --> v0.8.24 network review: decided once for the whole search
         val dataSaving = try {
             exh.recs.ForYouDataSavingPolicy.isActiveNow(context, preferences.recommendationDataSaving().get())

@@ -60,7 +60,7 @@ internal class ExtensionInstaller(
     private val activeSteps = ConcurrentHashMap<Long, MutableStateFlow<InstallStep>>()
     private val privateInstallMutex = Mutex()
     // KMK <--
-    private val extensionInstaller = basePreferences.extensionInstaller()
+    private val extensionInstaller = basePreferences.extensionInstaller
 
     /**
      * Adds the given extension to the downloads queue and returns an observable containing its

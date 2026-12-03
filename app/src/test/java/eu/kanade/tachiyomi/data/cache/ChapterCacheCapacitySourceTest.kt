@@ -15,7 +15,7 @@ class ChapterCacheCapacitySourceTest {
     fun `cache size changes normalize then resize the live cache in place`() {
         assertTrue(source.contains("ReaderEffectiveResourcePolicy.effectiveCacheSizeBytes"))
         assertTrue(source.contains("ChapterCacheCapacityPolicy.apply(rawCacheSizeMb, diskCache::setMaxSize)"))
-        assertFalse(source.contains("cacheSize().get().toLong()"))
+        assertFalse(source.contains("cacheSize.get().toLong()"))
         assertFalse(source.contains("it.toLong()"))
         assertFalse(source.contains("oldCache.close()"))
         assertFalse(source.contains("private var diskCache"))

@@ -10,7 +10,7 @@ class V0822TrackingSettingsContractTest {
     fun `every v0_8_22 automatic tracking choice remains visible in Tracking settings`() {
         val screen = File("src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTrackingScreen.kt").readText()
         val expectedPreferences = listOf(
-            "autoSyncProgressFromTrackers()",
+            "preference = trackPreferences.autoSyncProgressFromTrackers,",
             "autoSyncLocalTrackingFromTrackers()",
             "autoCreateLocalTrackingFromRating()",
             "autoInheritLocalProgress()",

@@ -23,7 +23,7 @@ class MangaScreenModelManualTrackerRefreshSourceTest {
         val manual = syncTrackersBody.indexOf("else if (manualRefresh)")
         val uploadOnly = syncTrackersBody.indexOf("refreshTrackers(enhancedTrackersOnly = false, uploadOnly = true)")
 
-        assertTrue(syncTrackersBody.contains("autoSyncProgressFromTrackers().get()"))
+        assertTrue(syncTrackersBody.contains("autoSyncProgressFromTrackers.get()"))
         assertTrue(full >= 0 && manual > full && uploadOnly > manual, "setting-on refresh first, then manual upload-only")
     }
 

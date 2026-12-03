@@ -69,8 +69,8 @@ class SyncYomiSyncService(
         reportSyncEvent(SyncEventStatus.SYNC_STARTED)
 
         try {
-            val contentUrl = "${syncPreferences.clientHost().get()}/api/sync/content"
-            val auth = Headers.Builder().add("X-API-Token", syncPreferences.clientAPIKey().get()).build()
+            val contentUrl = "${syncPreferences.clientHost.get()}/api/sync/content"
+            val auth = Headers.Builder().add("X-API-Token", syncPreferences.clientAPIKey.get()).build()
             val remote = pullSyncData(contentUrl, auth)
             val result = transfer(syncData, tasteProfile, remote) { upload, etag ->
                 if (!pushSyncData(upload, etag, contentUrl, auth, tasteProfile)) {
@@ -98,7 +98,7 @@ class SyncYomiSyncService(
 
     private suspend fun pullSyncData(contentUrl: String, auth: Headers): SyncRemoteSnapshot? =
         readHttpSyncSnapshot(
-            lastEtag = syncPreferences.lastSyncEtag().get(),
+            lastEtag = syncPreferences.lastSyncEtag.get(),
             fetch = { etag ->
                 val headers = auth.newBuilder()
                 etag?.let { headers.add("If-None-Match", it) }
@@ -152,7 +152,7 @@ class SyncYomiSyncService(
                 if (response.isSuccessful) {
                     val newETag = response.headers["ETag"]
                         .takeIf { it?.isNotEmpty() == true } ?: throw SyncYomiException("Missing ETag")
-                    syncPreferences.lastSyncEtag().set(newETag)
+                    syncPreferences.lastSyncEtag.set(newETag)
                     logcat(LogPriority.DEBUG) { "SyncYomi sync completed" }
                     return true
                 } else if (response.code == HttpStatus.SC_PRECONDITION_FAILED) {
@@ -171,8 +171,8 @@ class SyncYomiSyncService(
     private suspend fun reportSyncEvent(event: SyncEventStatus, message: String? = null) {
         withContext(NonCancellable) {
             try {
-                val host = syncPreferences.clientHost().get()
-                val apiKey = syncPreferences.clientAPIKey().get()
+                val host = syncPreferences.clientHost.get()
+                val apiKey = syncPreferences.clientAPIKey.get()
                 val url = "$host/api/sync/event"
 
                 val headersBuilder = Headers.Builder().add("X-API-Token", apiKey)

@@ -48,7 +48,7 @@ class PerformanceMeasurementDevicePrepTest {
 
     @Test
     fun markOnboardingComplete() = runBlocking {
-        val committed = Injekt.get<BasePreferences>().shownOnboardingFlow().commit(true)
+        val committed = Injekt.get<BasePreferences>().shownOnboardingFlow.commit(true)
         assertTrue(
             "onboarding-complete preference commit reported failure -- device prep did not " +
                 "durably persist the value before this instrumentation process can exit",

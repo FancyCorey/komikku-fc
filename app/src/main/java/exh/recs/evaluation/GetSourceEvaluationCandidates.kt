@@ -48,7 +48,7 @@ class GetSourceEvaluationCandidates(
         // Combine all relevant preference changes into a single trigger; values are read synchronously below.
         val prefTriggerFlow = combine(
             sourcePreferences.recommendationSourceLanguages().changes(),
-            sourcePreferences.showNsfwSource().changes(),
+            sourcePreferences.showNsfwSource.changes(),
             sourcePreferences.blockExplicitPornHentaiSources().changes(),
             sourcePreferences.dislikedRecommendationSourceKeys().changes(),
             sourcePreferences.dislikedSourceQualityKeys().changes(), // KMK v0.8.1-fix4
@@ -65,7 +65,7 @@ class GetSourceEvaluationCandidates(
             val recLanguages = RecommendationSourceFilter.normalizeLanguages(
                 sourcePreferences.recommendationSourceLanguages().get(),
             )
-            val nsfwEnabled = sourcePreferences.showNsfwSource().get()
+            val nsfwEnabled = sourcePreferences.showNsfwSource.get()
             val blockExplicit = sourcePreferences.blockExplicitPornHentaiSources().get()
             val dislikedKeys = RecommendationSourcePreferenceStore.parse(
                 sourcePreferences.dislikedRecommendationSourceKeys().get(),

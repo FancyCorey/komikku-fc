@@ -76,7 +76,7 @@ class GetNonInstalledSourceSuggestions(
                 emptyList()
             }
             val evidenceNow = System.currentTimeMillis()
-            val nsfwEnabled = sourcePreferences.showNsfwSource().get()
+            val nsfwEnabled = sourcePreferences.showNsfwSource.get()
             val blockExplicit = sourcePreferences.blockExplicitPornHentaiSources().get()
             val versionsByKey = available.flatMap { ext ->
                 val ids: List<Long?> = if (ext.sources.isEmpty()) listOf(null) else ext.sources.map { it.id }

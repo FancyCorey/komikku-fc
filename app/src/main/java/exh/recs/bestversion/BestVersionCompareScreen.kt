@@ -1593,8 +1593,8 @@ private fun FullscreenCandidatePreviewDialog(
     val readerPreferences = remember { Injekt.get<ReaderPreferences>() }
     val readerDisplay = remember {
         BestVersionReaderPreviewPolicy.resolve(
-            defaultReadingModeValue = readerPreferences.defaultReadingMode().get(),
-            webtoonSidePaddingPercent = readerPreferences.webtoonSidePadding().get(),
+            defaultReadingModeValue = readerPreferences.defaultReadingMode.get(),
+            webtoonSidePaddingPercent = readerPreferences.webtoonSidePadding.get(),
         )
     }
 

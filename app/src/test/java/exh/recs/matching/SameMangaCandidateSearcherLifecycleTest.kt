@@ -433,9 +433,9 @@ class SameMangaCandidateSearcherLifecycleTest {
     @Test
     fun `global scope uses normal global sources and does not apply matching result cap`() = runTest {
         val sourcePreferences = mockk<SourcePreferences>(relaxed = true)
-        every { sourcePreferences.enabledLanguages().get() } returns setOf("en", "ja")
-        every { sourcePreferences.disabledSources().get() } returns setOf("4")
-        every { sourcePreferences.pinnedSources().get() } returns setOf("9910020")
+        every { sourcePreferences.enabledLanguages.get() } returns setOf("en", "ja")
+        every { sourcePreferences.disabledSources.get() } returns setOf("4")
+        every { sourcePreferences.pinnedSources.get() } returns setOf("9910020")
         val sourceManager = mockk<SourceManager>()
         val pinned = FakeSource(9_910_020, lang = "en", name = "Pinned") { page(manga("/pinned-a", "Different Alias"), manga("/pinned-b", "Another Title")) }
         val regular = FakeSource(9_910_021, lang = "ja", name = "Japanese") { page(manga("/ja", "別名")) }
@@ -467,9 +467,9 @@ class SameMangaCandidateSearcherLifecycleTest {
     @Test
     fun `bounded global scope uses global sources and honors configured per-source result cap`() = runTest {
         val sourcePreferences = mockk<SourcePreferences>(relaxed = true)
-        every { sourcePreferences.enabledLanguages().get() } returns setOf("en")
-        every { sourcePreferences.disabledSources().get() } returns setOf("9911023")
-        every { sourcePreferences.pinnedSources().get() } returns emptySet()
+        every { sourcePreferences.enabledLanguages.get() } returns setOf("en")
+        every { sourcePreferences.disabledSources.get() } returns setOf("9911023")
+        every { sourcePreferences.pinnedSources.get() } returns emptySet()
         val queries = mutableListOf<String>()
         val enabled = FakeSource(9_911_022) { query ->
             queries += query
@@ -505,9 +505,9 @@ class SameMangaCandidateSearcherLifecycleTest {
     @Test
     fun `bounded global scope retains three candidates per eligible source regardless of identity conflicts`() = runTest {
         val sourcePreferences = mockk<SourcePreferences>(relaxed = true)
-        every { sourcePreferences.enabledLanguages().get() } returns setOf("en")
-        every { sourcePreferences.disabledSources().get() } returns setOf("9911033")
-        every { sourcePreferences.pinnedSources().get() } returns emptySet()
+        every { sourcePreferences.enabledLanguages.get() } returns setOf("en")
+        every { sourcePreferences.disabledSources.get() } returns setOf("9911033")
+        every { sourcePreferences.pinnedSources.get() } returns emptySet()
         val first = FakeSource(9_911_031) {
             page(*(1..4).map { manga("/first-$it", "Unrelated first $it") }.toTypedArray())
         }

@@ -209,7 +209,7 @@ data class BrowseSourceScreen(
         val exclusions = screenModel.forYouExclusionRead?.collectAsState()?.value
         val mangaList = key(exclusions) { screenModel.mangaPagerFlowFlow.collectAsLazyPagingItems() }
 
-        val isHentaiEnabled: Boolean = Injekt.get<ExhPreferences>().isHentaiEnabled().get()
+        val isHentaiEnabled: Boolean = Injekt.get<ExhPreferences>().isHentaiEnabled.get()
         val isConfigurableSource = screenModel.source.anyIs<ConfigurableSource>() ||
             (screenModel.source.isEhBasedSource() && isHentaiEnabled)
         // KMK <--

@@ -234,7 +234,7 @@ class GetNonInstalledSourceSuggestionsTest {
             sourcesToTryFixtureMode().set(SourcesToTryDebugFixtureMode.SUGGESTION_VISIBLE.prefValue)
             recommendationSourceLanguages().set(setOf("en"))
             likedRecommendationSourceKeys().set(RecommendationSourcePreferenceStore.serialize(likedKeys))
-            showNsfwSource().set(true)
+            showNsfwSource.set(true)
             blockExplicitPornHentaiSources().set(false)
         }
         val extensionManager = mockk<ExtensionManager>().also { manager ->

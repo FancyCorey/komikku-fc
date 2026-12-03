@@ -104,7 +104,7 @@ class RecommendationLanguageInitializationMigration(
             .get()
 
         val resolved = if (lastVersionCode == FRESH_INSTALL_VERSION_CODE) {
-            RecommendationSourceFilter.normalizeLanguages(sourcePreferences.enabledLanguages().get())
+            RecommendationSourceFilter.normalizeLanguages(sourcePreferences.enabledLanguages.get())
         } else {
             RecommendationSourceFilter.DefaultLanguages
         }

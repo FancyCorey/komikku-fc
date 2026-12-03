@@ -31,7 +31,7 @@ fun ConfigureExhDialog(run: Boolean, onRunning: () -> Unit) {
 
     LaunchedEffect(run) {
         if (run) {
-            coordinator.request(exhPreferences.exhShowSettingsUploadWarning().get())
+            coordinator.request(exhPreferences.exhShowSettingsUploadWarning.get())
             onRunning()
         }
     }
@@ -46,7 +46,7 @@ fun ConfigureExhDialog(run: Boolean, onRunning: () -> Unit) {
             confirmButton = {
                 TextButton(
                     onClick = {
-                        exhPreferences.exhShowSettingsUploadWarning().set(false)
+                        exhPreferences.exhShowSettingsUploadWarning.set(false)
                         coordinator.confirm()
                     },
                 ) {
@@ -114,7 +114,7 @@ fun RequestExhConfiguration(run: Boolean, onRunning: () -> Unit) {
     val coordinator = remember { Injekt.get<EHConfigurationCoordinator>() }
     LaunchedEffect(run) {
         if (run) {
-            coordinator.request(exhPreferences.exhShowSettingsUploadWarning().get())
+            coordinator.request(exhPreferences.exhShowSettingsUploadWarning.get())
             onRunning()
         }
     }

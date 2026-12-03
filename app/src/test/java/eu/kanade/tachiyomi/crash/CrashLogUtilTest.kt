@@ -29,7 +29,7 @@ class CrashLogUtilTest {
     fun debugInfoDefersExtensionLookupUntilTheFirstExtensionReport() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val preferences = BasePreferences(context, FakePreferenceStore())
-        preferences.installationId().set("diagnostics-test")
+        preferences.installationId.set("diagnostics-test")
         var resolutions = 0
         val originalScope = Injekt
         Injekt = InjektScope(DefaultRegistrar()).apply {

@@ -53,7 +53,7 @@ class SourceRecommendationQualityRunnerLifecycleTest {
     private val runner = SourceRecommendationQualityRunner(
         context = mockk(),
         extensionManager = manager,
-        basePreferences = mockk { every { extensionInstaller() } returns installerPreference },
+        basePreferences = mockk { every { extensionInstaller } returns installerPreference },
         getTasteProfile = taste,
         getTagAliases = aliases,
         upsertSourceRecommendationFit = UpsertSourceRecommendationFit(repository),

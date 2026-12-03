@@ -168,7 +168,7 @@ class UpdateMangaFromRemote(
 
         // if the manga isn't a favorite (or 'update titles' preference is enabled), set its title from source and update in db
         val title = remoteTitle.takeIf {
-            it.isNotEmpty() && (!localManga.favorite || libraryPreferences.updateMangaTitles().get()) &&
+            it.isNotEmpty() && (!localManga.favorite || libraryPreferences.updateMangaTitles.get()) &&
                 (it == localManga.ogTitle || downloadManager.retainMangaDownloadFolder(localManga, it))
         }
 

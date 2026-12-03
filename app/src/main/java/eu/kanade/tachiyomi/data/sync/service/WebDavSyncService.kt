@@ -40,10 +40,10 @@ class WebDavSyncService(
 
     private class WebDavException(message: String?) : Exception(message)
 
-    private val url: String = syncPreferences.webDavUrl().get().trim()
-    private val folder: String = syncPreferences.webDavFolder().get().trim('/')
-    private val username: String = syncPreferences.webDavUsername().get().trim()
-    private val password: String = syncPreferences.webDavPassword().get()
+    private val url: String = syncPreferences.webDavUrl.get().trim()
+    private val folder: String = syncPreferences.webDavFolder.get().trim('/')
+    private val username: String = syncPreferences.webDavUsername.get().trim()
+    private val password: String = syncPreferences.webDavPassword.get()
     private val credentials: String = Credentials.basic(username, password)
 
     private fun buildWebDavFileUrl(fileName: String = "backup.proto"): String {
@@ -133,7 +133,7 @@ class WebDavSyncService(
 
     private suspend fun pullSyncData(): SyncRemoteSnapshot? =
         readHttpSyncSnapshot(
-            lastEtag = syncPreferences.lastSyncEtag().get(),
+            lastEtag = syncPreferences.lastSyncEtag.get(),
             fetch = { etag ->
                 val headers = Headers.Builder().add("Authorization", credentials)
                 etag?.let { headers.add("If-None-Match", it) }
@@ -156,7 +156,7 @@ class WebDavSyncService(
         client.newCall(PUT(buildWebDavFileUrl(), headers.build(), body)).await().use { response ->
             when {
                 response.isSuccessful -> {
-                    syncPreferences.lastSyncEtag().set(response.header("ETag").orEmpty())
+                    syncPreferences.lastSyncEtag.set(response.header("ETag").orEmpty())
                     xLogI("WebDAV sync completed")
                 }
                 response.code == HttpStatus.SC_PRECONDITION_FAILED -> {

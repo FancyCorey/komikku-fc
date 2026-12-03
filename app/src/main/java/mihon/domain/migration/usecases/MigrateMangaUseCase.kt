@@ -94,7 +94,7 @@ class MigrateMangaUseCase(
     ): MigrationOutcome {
         val targetSource = sourceManager.get(target.source) ?: return MigrationOutcome.NotStarted(null)
         val currentSource = sourceManager.get(current.source)
-        val flags = MigrationFlag.forOperation(presetFlags ?: sourcePreferences.migrationFlags().get(), replace)
+        val flags = MigrationFlag.forOperation(presetFlags ?: sourcePreferences.migrationFlags.get(), replace)
         val completedFlags = mutableSetOf<MigrationFlag>()
         // KMK Confirmed Blocker Remediation follow-up Phase 1 2026-07-29: a requested flag whose
         // step was determined not applicable (e.g. CUSTOM_COVER requested but the manga has none) is

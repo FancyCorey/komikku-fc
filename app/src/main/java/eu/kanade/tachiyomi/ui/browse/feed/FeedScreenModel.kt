@@ -190,9 +190,9 @@ open class FeedScreenModel(
     }
 
     private fun getEnabledSources(): ImmutableList<Source> {
-        val languages = sourcePreferences.enabledLanguages().get()
-        val pinnedSources = sourcePreferences.pinnedSources().get()
-        val disabledSources = sourcePreferences.disabledSources().get()
+        val languages = sourcePreferences.enabledLanguages.get()
+        val pinnedSources = sourcePreferences.pinnedSources.get()
+        val disabledSources = sourcePreferences.disabledSources.get()
             .mapNotNull { it.toLongOrNull() }
 
         val list = sourceManager.getVisibleSources()
@@ -266,7 +266,7 @@ open class FeedScreenModel(
     }
 
     // KMK -->
-    private val hideInLibraryFeedItems = sourcePreferences.hideInLibraryFeedItems()
+    private val hideInLibraryFeedItems = sourcePreferences.hideInLibraryFeedItems
     // KMK <--
 
     /**

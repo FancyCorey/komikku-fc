@@ -19,6 +19,7 @@ import logcat.LogPriority
 import okhttp3.Response
 import okio.buffer
 import okio.sink
+import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import java.io.File
@@ -45,11 +46,11 @@ class ChapterCache(
 
     /** Cache class used for cache management.  */
     private val diskCache = setupDiskCache(
-        ReaderEffectiveResourcePolicy.effectiveCacheSizeBytes(readerPreferences.cacheSize().get()),
+        ReaderEffectiveResourcePolicy.effectiveCacheSizeBytes(readerPreferences.cacheSize.get()),
     )
 
     init {
-        readerPreferences.cacheSize().changes()
+        readerPreferences.cacheSize.changes()
             .drop(1)
             .onEach { rawCacheSizeMb ->
                 when (ChapterCacheCapacityPolicy.apply(rawCacheSizeMb, diskCache::setMaxSize)) {
@@ -142,6 +143,13 @@ class ChapterCache(
         }
     }
 
+    // KMK -->
+    /** Persists a detached page-list snapshot after the reader has released its loader. */
+    internal fun savePageListOnRecycle(chapter: Chapter, pages: List<Page>) {
+        scope.launchIO { putPageListToCache(chapter, pages) }
+    }
+    // KMK <--
+
     /**
      * Returns true if image is in cache.
      *
@@ -168,33 +176,36 @@ class ChapterCache(
         return File(diskCache.directory, imageName)
     }
 
+    // KMK -->
     /**
      * Add image to cache.
      *
      * @param imageUrl url of image.
      * @param response http response from page.
+     * @param requireWrite whether this request must replace any existing image.
      * @throws IOException image error.
      */
     @Throws(IOException::class)
-    fun putImageToCache(imageUrl: String, response: Response) {
-        // Initialize editor (edits the values for an entry).
-        var editor: DiskLruCache.Editor? = null
+    fun putImageToCache(imageUrl: String, response: Response, requireWrite: Boolean = false) {
+        response.use {
+            val editor = diskCache.edit(DiskUtil.hashKeyForDisk(imageUrl))
+            if (editor == null) {
+                if (requireWrite || !isImageInCache(imageUrl)) {
+                    throw IOException("Chapter image cache entry is busy")
+                }
+                return
+            }
 
-        try {
-            // Get editor from md5 key.
-            val key = DiskUtil.hashKeyForDisk(imageUrl)
-            editor = diskCache.edit(key) ?: return
-
-            // Get OutputStream and write image with Okio.
-            response.body.source().saveTo(editor.newOutputStream(0))
-
-            diskCache.flush()
-            editor.commit()
-        } finally {
-            response.body.close()
-            editor?.abortUnlessCommitted()
+            try {
+                response.body.source().saveTo(editor.newOutputStream(0))
+                diskCache.flush()
+                editor.commit()
+            } finally {
+                editor.abortUnlessCommitted()
+            }
         }
     }
+    // KMK <--
 
     fun clear(): Int {
         var deletedFiles = 0

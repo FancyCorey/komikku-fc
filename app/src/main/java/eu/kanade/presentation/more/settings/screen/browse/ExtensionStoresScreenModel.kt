@@ -54,7 +54,7 @@ class ExtensionStoresScreenModel(
                             ExtensionStoreScreenState.Loading -> ExtensionStoreScreenState.Success(
                                 stores = stores,
                                 // KMK -->
-                                disabledRepos = sourcePreferences.disabledRepos().get(),
+                                disabledRepos = sourcePreferences.disabledRepos.get(),
                                 // KMK <--
                             )
                             is ExtensionStoreScreenState.Success -> it.copy(stores = stores)
@@ -64,7 +64,7 @@ class ExtensionStoresScreenModel(
         }
 
         // KMK -->
-        sourcePreferences.disabledRepos().changes()
+        sourcePreferences.disabledRepos.changes()
             .onEach { disabledRepos ->
                 mutableState.update {
                     when (it) {
@@ -151,18 +151,18 @@ class ExtensionStoresScreenModel(
 
     // KMK -->
     fun enableStore(indexUrl: String) {
-        val disabledRepos = sourcePreferences.disabledRepos().get()
+        val disabledRepos = sourcePreferences.disabledRepos.get()
         if (indexUrl in disabledRepos) {
-            sourcePreferences.disabledRepos().set(
+            sourcePreferences.disabledRepos.set(
                 disabledRepos.filterNot { it == indexUrl }.toSet(),
             )
         }
     }
 
     fun disableStore(indexUrl: String) {
-        val disabledRepos = sourcePreferences.disabledRepos().get()
+        val disabledRepos = sourcePreferences.disabledRepos.get()
         if (indexUrl !in disabledRepos) {
-            sourcePreferences.disabledRepos().set(
+            sourcePreferences.disabledRepos.set(
                 disabledRepos + indexUrl,
             )
         }

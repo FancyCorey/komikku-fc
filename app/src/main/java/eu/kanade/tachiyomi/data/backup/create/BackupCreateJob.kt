@@ -104,7 +104,7 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
 
         fun setupTask(context: Context, prefInterval: Int? = null) {
             val backupPreferences = Injekt.get<BackupPreferences>()
-            val interval = prefInterval ?: backupPreferences.backupInterval().get()
+            val interval = prefInterval ?: backupPreferences.backupInterval.get()
             if (interval > 0) {
                 val constraints = Constraints(
                     requiresBatteryNotLow = true,
@@ -195,7 +195,7 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
 
         // This
         // project depends on `work-runtime` only, not `work-runtime-ktx` (confirmed via
-        // gradle/androidx.versions.toml), so no Flow-based WorkInfo observation is available -- polls
+        // gradle/libs.versions.toml), so no Flow-based WorkInfo observation is available -- polls
         // the same blocking `getWorkInfoById(id).get()` API `WorkManager.isRunning` already uses
         // elsewhere in this file, wrapped in Dispatchers.IO with a delay() loop. Returns null if
         // WorkManager has no record of [id] at all (e.g. a KEEP-dropped enqueue, see [startNow]'s

@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test
 // CoroutineWorker requires androidx.work's WorkerParameters/WorkDatabase machinery, only
 // available via the androidx.work:work-testing artifact (typically paired with Robolectric for a
 // JVM Context). Neither is a dependency of this project (confirmed absent from
-// gradle/androidx.versions.toml and app/build.gradle.kts before writing this test). Rather than
+// gradle/libs.versions.toml and app/build.gradle.kts before writing this test). Rather than
 // add either dependency just to construct a worker, SourceEvaluationJob.kt now exposes
 // runSourceEvaluationWork(...) -- the exact try/catch/finally control flow doWork() delegates to
 // once candidates/options are resolved, parameterized over the notifier, runner, and

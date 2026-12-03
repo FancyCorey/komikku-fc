@@ -29,7 +29,7 @@ class RelatedMangaForwardingTest {
             val wrapper = EnhancedHttpSource(original, enhanced)
             val seed = manga("Seed")
             for ((enabled, selected, idle) in listOf(Triple(false, original, enhanced), Triple(true, enhanced, original))) {
-                preferences.delegateSources().set(enabled)
+                preferences.delegateSources.set(enabled)
                 original.calls.clear()
                 enhanced.calls.clear()
                 assertEquals(enabled, wrapper.supportsRelatedMangas)
@@ -65,7 +65,7 @@ class RelatedMangaForwardingTest {
     @Test
     fun `delegated orchestration keeps its own search override and honors source opt outs`() = runTest {
         withDelegatePreference { preferences ->
-            preferences.delegateSources().set(true)
+            preferences.delegateSources.set(true)
             val original = RecordingSource("extension", true).also {
                 it.disableRelatedMangas = false
             }

@@ -751,7 +751,7 @@ class SourceEvaluationHostRouteFixtureTest {
             SourceEvaluationScreenModel(
                 context = context,
                 basePreferences = BasePreferences(context, FakePreferenceStore()).apply {
-                    globalInstaller?.let { extensionInstaller().set(it) }
+                    globalInstaller?.let { extensionInstaller.set(it) }
                 },
                 extensionManager = extensionManager,
                 getSourceEvaluations = getEvaluations,

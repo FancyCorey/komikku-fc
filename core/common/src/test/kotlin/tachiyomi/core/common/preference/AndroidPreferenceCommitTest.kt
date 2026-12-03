@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test
  * [android.content.SharedPreferences.Editor.commit] blocks until the write is durably persisted.
  * This is the confirmed root cause of the F2-05.0 defect: `PerformanceMeasurementDevicePrepTest`
  * (an `adb shell am instrument` one-shot device-prep script) called `.set(true)` on
- * `shownOnboardingFlow()`, whose `apply()`-based write was not guaranteed to reach disk before the
+ * `shownOnboardingFlow`, whose `apply()`-based write was not guaranteed to reach disk before the
  * instrumentation process exited, silently losing the preparation write on some runs.
  *
  * `android.content.SharedPreferences` and `SharedPreferences.Editor` are plain interfaces with no

@@ -287,7 +287,7 @@ class Downloader(
         downloaderJob = scope.launch {
             val activeDownloadsFlow = combine(
                 queueState,
-                downloadPreferences.parallelSourceLimit().changes(),
+                downloadPreferences.parallelSourceLimit.changes(),
             ) { a, b -> a to b }.transformLatest { (queue, parallelCount) ->
                 while (true) {
                     val activeDownloads = queue.asSequence()
@@ -519,7 +519,7 @@ class Downloader(
                 reIndexedPages
             }
 
-            val dataSaver = if (sourcePreferences.dataSaverDownloader().get()) {
+            val dataSaver = if (sourcePreferences.dataSaverDownloader.get()) {
                 DataSaver(download.source, sourcePreferences)
             } else {
                 DataSaver.NoOp
@@ -533,7 +533,7 @@ class Downloader(
             download.status = Download.State.DOWNLOADING
 
             // Start downloading images, consider we can have downloaded images already
-            pageList.asFlow().flatMapMerge(concurrency = downloadPreferences.parallelPageLimit().get()) { page ->
+            pageList.asFlow().flatMapMerge(concurrency = downloadPreferences.parallelPageLimit.get()) { page ->
                 flow {
                     // Fetch image URL if necessary
                     if (page.imageUrl.isNullOrEmpty()) {
@@ -573,7 +573,7 @@ class Downloader(
             )
 
             val files = DownloadPublication.completedFiles(tmpDir, pageList.size)
-            val archive = downloadPreferences.saveChaptersAsCBZ().get()
+            val archive = downloadPreferences.saveChaptersAsCBZ.get()
             val publication = DownloadPublication(context)
             val coroutine = currentCoroutineContext()
             val chapter = publication.publish(
@@ -774,7 +774,7 @@ class Downloader(
     }
 
     private fun splitTallImageIfNeeded(page: Page, tmpDir: UniFile) {
-        if (!downloadPreferences.splitTallImages().get()) return
+        if (!downloadPreferences.splitTallImages.get()) return
 
         try {
             val filenamePrefix = "%03d".format(Locale.ENGLISH, page.number)
@@ -796,7 +796,7 @@ class Downloader(
 
     private suspend fun publishChapter(publication: DownloadPublication, target: UniFile, files: List<UniFile>) {
         files.asFlow()
-            .flatMapMerge(concurrency = downloadPreferences.parallelPageLimit().get().coerceIn(1, 15)) { file ->
+            .flatMapMerge(concurrency = downloadPreferences.parallelPageLimit.get().coerceIn(1, 15)) { file ->
                 flow {
                     val out = publication.createNew(target, requireNotNull(file.name), directory = false)
                     file.openInputStream().use { input -> out.openOutputStream().use { output -> input.copyTo(output) } }

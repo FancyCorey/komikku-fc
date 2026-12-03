@@ -33,8 +33,8 @@ object BestVersionReaderPreviewPolicy {
     )
 
     /**
-     * @param defaultReadingModeValue raw value from `ReaderPreferences.defaultReadingMode().get()`.
-     * @param webtoonSidePaddingPercent raw value from `ReaderPreferences.webtoonSidePadding().get()`
+     * @param defaultReadingModeValue raw value from `ReaderPreferences.defaultReadingMode.get()`.
+     * @param webtoonSidePaddingPercent raw value from `ReaderPreferences.webtoonSidePadding.get()`
      *   (a 0-25 percent-of-width value, same range/meaning the reader itself uses).
      */
     fun resolve(defaultReadingModeValue: Int, webtoonSidePaddingPercent: Int): Display {

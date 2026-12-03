@@ -1,5 +1,6 @@
 plugins {
-    id("mihon.android.application")
+    alias(mihonx.plugins.android.application)
+    alias(mihonx.plugins.spotless)
 }
 
 configurations.matching { it.name.endsWith("RuntimeClasspath") }.configureEach {

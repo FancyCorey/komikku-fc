@@ -276,8 +276,8 @@ class MangaScreenModel(
         get() = state.value as? State.Success
 
     // KMK -->
-    val useNewSourceNavigation by uiPreferences.useNewSourceNavigation().asState(screenModelScope)
-    val themeCoverBased = uiPreferences.themeCoverBased().get()
+    val useNewSourceNavigation by uiPreferences.useNewSourceNavigation.asState(screenModelScope)
+    val themeCoverBased = uiPreferences.themeCoverBased.get()
     // KMK <--
 
     val manga: Manga?
@@ -295,14 +295,14 @@ class MangaScreenModel(
     private val filteredChapters: List<ChapterList.Item>?
         get() = successState?.processedChapters
 
-    val chapterSwipeStartAction = libraryPreferences.swipeToEndAction().get()
-    val chapterSwipeEndAction = libraryPreferences.swipeToStartAction().get()
-    private var autoTrackState = trackPreferences.autoUpdateTrackOnMarkRead().get()
+    val chapterSwipeStartAction = libraryPreferences.swipeToEndAction.get()
+    val chapterSwipeEndAction = libraryPreferences.swipeToStartAction.get()
+    private var autoTrackState = trackPreferences.autoUpdateTrackOnMarkRead.get()
 
-    private val skipFiltered by readerPreferences.skipFiltered().asState(screenModelScope)
+    private val skipFiltered by readerPreferences.skipFiltered.asState(screenModelScope)
 
     val isUpdateIntervalEnabled =
-        LibraryPreferences.MANGA_OUTSIDE_RELEASE_PERIOD in libraryPreferences.autoUpdateMangaRestrictions().get()
+        LibraryPreferences.MANGA_OUTSIDE_RELEASE_PERIOD in libraryPreferences.autoUpdateMangaRestrictions.get()
 
     private val selectedPositions: Array<Int> = arrayOf(-1, -1) // first and last selected index in list
     private val selectedChapterIds: HashSet<Long> = HashSet()
@@ -310,7 +310,7 @@ class MangaScreenModel(
     internal var showTrackDialogAfterCategorySelection: Boolean = false
 
     internal val autoOpenTrack: Boolean
-        get() = successState?.hasLoggedInTrackers == true && trackPreferences.trackOnAddingToLibrary().get()
+        get() = successState?.hasLoggedInTrackers == true && trackPreferences.trackOnAddingToLibrary.get()
 
     // EXH -->
     private val updateHelper: EHentaiUpdateHelper by injectLazy()
@@ -561,10 +561,10 @@ class MangaScreenModel(
                     excludedScanlators = getExcludedScanlators.await(mangaId).toImmutableSet(),
                     isRefreshingData = needRefreshInfo || needRefreshChapter,
                     dialog = null,
-                    hideMissingChapters = libraryPreferences.hideMissingChapters().get(),
+                    hideMissingChapters = libraryPreferences.hideMissingChapters.get(),
                     // SY -->
-                    showRecommendationsInOverflow = uiPreferences.recommendsInOverflow().get(),
-                    showMergeInOverflow = uiPreferences.mergeInOverflow().get(),
+                    showRecommendationsInOverflow = uiPreferences.recommendsInOverflow.get(),
+                    showMergeInOverflow = uiPreferences.mergeInOverflow.get(),
                     showMergeWithAnother = smartSearched,
                     mergedData = mergedData,
                     meta = raiseMetadata(meta, source),
@@ -575,8 +575,8 @@ class MangaScreenModel(
                         PagePreviewState.Unused
                     },
                     alwaysShowReadingProgress =
-                    readerPreferences.preserveReadingPosition().get() && manga.isEhBasedManga(),
-                    previewsRowCount = uiPreferences.previewsRowCount().get(),
+                    readerPreferences.preserveReadingPosition.get() && manga.isEhBasedManga(),
+                    previewsRowCount = uiPreferences.previewsRowCount.get(),
                     // SY <--
                     // KMK -->
                     mangaTaste = initialMangaTaste,
@@ -687,7 +687,7 @@ class MangaScreenModel(
     private suspend fun syncTrackers(manualRefresh: Boolean = false) {
         // KMK v0.8.24 network review: an automatic refresh on open is skipped offline and for a manga refreshed in the
         // last few minutes (TrackerOpenRefreshPolicy); a manual pull always refreshes.
-        val autoSync = trackPreferences.autoSyncProgressFromTrackers().get()
+        val autoSync = trackPreferences.autoSyncProgressFromTrackers.get()
         if (autoSync && TrackerOpenRefreshPolicy.claim(mangaId, manualRefresh, online = isOnlineSafely())) {
             refreshTrackers(enhancedTrackersOnly = false)
         } else if (manualRefresh) {
@@ -988,7 +988,7 @@ class MangaScreenModel(
 
                 // Now check if user previously set categories, when available
                 val categories = getCategories()
-                val defaultCategoryId = libraryPreferences.defaultCategory().get().toLong()
+                val defaultCategoryId = libraryPreferences.defaultCategory.get().toLong()
                 val defaultCategory = categories.find { it.id == defaultCategoryId }
                 // KMK Undo Expansion Phase 1: build before either write, commit only after success.
                 val addFavoriteUndoEntry = exh.util.LibraryUndoRecorder.buildFavoriteEntry(sourcePreferences, manga, true)
@@ -1303,7 +1303,7 @@ class MangaScreenModel(
      * Requests an list of related mangas from the source.
      */
     internal suspend fun fetchRelatedMangasFromSource(onDemand: Boolean = false, onFinish: (() -> Unit)? = null) {
-        val expandRelatedMangas = uiPreferences.expandRelatedMangas().get()
+        val expandRelatedMangas = uiPreferences.expandRelatedMangas.get()
         if ((!onDemand && !expandRelatedMangas) || manga?.source == MERGED_SOURCE_ID) return
 
         // start fetching related mangas
@@ -1318,7 +1318,7 @@ class MangaScreenModel(
             }
         }
         val state = successState ?: return
-        val relatedMangasEnabled = sourcePreferences.relatedMangas().get()
+        val relatedMangasEnabled = sourcePreferences.relatedMangas.get()
 
         try {
             if (state.source !is StubSource && relatedMangasEnabled) {
@@ -1405,7 +1405,7 @@ class MangaScreenModel(
         val successState = successState ?: return null
         return successState.chapters.getNextUnread(
             manga = successState.manga,
-            skipDuplicateChapterNumbers = readerPreferences.skipDupe().get(),
+            skipDuplicateChapterNumbers = readerPreferences.skipDupe.get(),
             linePreference = successState.chapterLinePreference,
         )
     }
@@ -1741,7 +1741,7 @@ class MangaScreenModel(
         toggleAllSelection(false)
         if (chapters.isEmpty()) return
         screenModelScope.launchIO {
-            val canJournalReadState = !read || !downloadPreferences.removeAfterMarkedAsRead().get()
+            val canJournalReadState = !read || !downloadPreferences.removeAfterMarkedAsRead.get()
             val undoEntries = if (canJournalReadState) {
                 exh.util.ChapterUndoRecorder.buildReadEntries(sourcePreferences, chapters, read)
             } else {

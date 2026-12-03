@@ -396,7 +396,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             val presets = exh.reader.presets.ReaderPresets()
             val candidate = requireNotNull(current.getManga.await(CANDIDATE_MANGA_ID))
             coEvery { current.getLinks.awaitBySourceUrl(any(), any()) } returns null
-            current.readerPreferences.readerTheme().set(1)
+            current.readerPreferences.readerTheme.set(1)
             presets.saveAs("Origin", mapOf("readerTheme" to "2"))
             presets.saveAs("Candidate", mapOf("readerTheme" to "3"))
             presets.assign(current.originManga, "Origin")
@@ -407,11 +407,11 @@ class ReaderViewModelAlternateSourceGenerationTest {
                 "",
             )
             val pending = pendingPref.get()
-            assertEquals(2, current.readerPreferences.readerTheme().get())
+            assertEquals(2, current.readerPreferences.readerTheme.get())
             coEvery { current.getChaptersByMangaId.await(CANDIDATE_MANGA_ID, any()) } throws IllegalStateException("load failed")
             assertTrue(current.viewModel.openFromIntent(CANDIDATE_MANGA_ID, CANDIDATE_CHAPTER_ID, null).isFailure)
             assertEquals(FIRST_CHAPTER_ID, current.viewModel.currentChapter?.id)
-            assertEquals(2, current.readerPreferences.readerTheme().get())
+            assertEquals(2, current.readerPreferences.readerTheme.get())
             assertEquals(pending, pendingPref.get())
 
             val entered = CompletableDeferred<Unit>()
@@ -421,15 +421,15 @@ class ReaderViewModelAlternateSourceGenerationTest {
             }
             val loading = launch { current.viewModel.openFromIntent(CANDIDATE_MANGA_ID, CANDIDATE_CHAPTER_ID, null) }
             awaitReal(5_000) { entered.await() }
-            assertEquals(2, current.readerPreferences.readerTheme().get())
+            assertEquals(2, current.readerPreferences.readerTheme.get())
             // A newer route cancels the candidate; its cleanup must never overwrite the winner.
             assertTrue(current.viewModel.openFromIntent(MANGA_ID, SECOND_CHAPTER_ID, null).getOrThrow())
             loading.join()
             assertEquals(SECOND_CHAPTER_ID, current.viewModel.currentChapter?.id)
-            assertEquals(2, current.readerPreferences.readerTheme().get())
+            assertEquals(2, current.readerPreferences.readerTheme.get())
             assertEquals(pending, pendingPref.get())
             presets.endSession()
-            assertEquals(1, current.readerPreferences.readerTheme().get())
+            assertEquals(1, current.readerPreferences.readerTheme.get())
         } finally {
             closeRetainedFixture(fixture)
         }
@@ -1710,7 +1710,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
         val tempFileManager = mockk<UniFileTempFileManager>(relaxed = true)
         val getNextChapters = mockk<GetNextChapters>(relaxed = true)
         val downloadPreferences = DownloadPreferences(preferenceStore)
-        downloadPreferences.autoDownloadWhileReading().set(downloadAhead)
+        downloadPreferences.autoDownloadWhileReading.set(downloadAhead)
         val incognitoState = mockk<GetIncognitoState>().also { every { it.await(any()) } returns incognito }
 
         val downloadProvider = mockk<DownloadProvider>(relaxed = true)

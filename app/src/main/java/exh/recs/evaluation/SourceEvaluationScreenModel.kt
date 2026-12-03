@@ -555,7 +555,7 @@ class SourceEvaluationScreenModel(
 
     fun setInstallerMode(mode: SourceEvaluationInstallerPolicy.InstallerMode) {
         // KMK --> v0.6.19: auto-manage Shizuku card visibility when mode changes
-        val currentInstaller = basePreferences.extensionInstaller().get()
+        val currentInstaller = basePreferences.extensionInstaller.get()
         val autoShowShizuku = mode == SourceEvaluationInstallerPolicy.InstallerMode.SHIZUKU ||
             (
                 mode == SourceEvaluationInstallerPolicy.InstallerMode.CURRENT &&
@@ -1657,7 +1657,7 @@ class SourceEvaluationScreenModel(
      */
     fun stopUsingShizukuForEvaluation() {
         val privateAvailable = BasePreferences.ExtensionInstaller.PRIVATE in
-            basePreferences.extensionInstaller().entries
+            basePreferences.extensionInstaller.entries
         val fallback = ShizukuSetupHelper.stopUsingFallbackMode(privateAvailable)
         mutableState.update { it.copy(options = it.options.copy(installerMode = fallback)) }
         refreshInstallerPolicy()
@@ -1829,9 +1829,9 @@ class SourceEvaluationScreenModel(
 
     private fun refreshInstallerPolicy() {
         val mode = state.value.options.installerMode
-        val currentInstaller = basePreferences.extensionInstaller().get()
+        val currentInstaller = basePreferences.extensionInstaller.get()
         val privateAvailable = BasePreferences.ExtensionInstaller.PRIVATE in
-            basePreferences.extensionInstaller().entries
+            basePreferences.extensionInstaller.entries
 
         // KMK --> v0.6.11: read real Shizuku state instead of hardcoded false values
         val shizukuState = readShizukuState()

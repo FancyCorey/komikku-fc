@@ -42,7 +42,7 @@ internal class ExtensionApi {
     suspend fun findExtensions(excludedUrls: Set<String> = emptySet()): FetchedExtensions {
         // KMK <--
         // KMK -->
-        val disabledRepos = sourcePreferences.disabledRepos().get()
+        val disabledRepos = sourcePreferences.disabledRepos.get()
         // KMK <--
         return withIOContext {
             repository.fetchExtensions(
@@ -73,7 +73,7 @@ internal class ExtensionApi {
         // The cache keeps only one candidate per package/signature. Re-fetch after a rejection so a
         // still-enabled mirror can supply its own candidate, even if the rejected one won the cache.
         val extensions = if (fromAvailableExtensionList && rejectedUrls.isEmpty()) {
-            val disabled = sourcePreferences.disabledRepos().get()
+            val disabled = sourcePreferences.disabledRepos.get()
             extensionManager.availableExtensionsFlow.value.filterNot { it.store.indexUrl in disabled }
         } else {
             findExtensions(rejectedUrls).also { lastExtCheck.set(Instant.now().toEpochMilli()) }
@@ -87,7 +87,7 @@ internal class ExtensionApi {
         // KMK <--
 
         // SY -->
-        val blacklistEnabled = sourcePreferences.enableSourceBlacklist().get()
+        val blacklistEnabled = sourcePreferences.enableSourceBlacklist.get()
         // SY <--
 
         val installedExtensions = extensionManager.installedExtensionsSnapshot()
@@ -114,9 +114,9 @@ internal class ExtensionApi {
 
     // SY -->
     private fun Extension.isBlacklisted(
-        blacklistEnabled: Boolean = sourcePreferences.enableSourceBlacklist().get(),
+        blacklistEnabled: Boolean = sourcePreferences.enableSourceBlacklist.get(),
         // KMK -->
-        isHentaiEnabled: Boolean = Injekt.get<ExhPreferences>().isHentaiEnabled().get(),
+        isHentaiEnabled: Boolean = Injekt.get<ExhPreferences>().isHentaiEnabled.get(),
         // KMK <--
     ): Boolean {
         return pkgName in BlacklistedSources.BLACKLISTED_EXTENSIONS &&

@@ -20,8 +20,8 @@ class KmkReleaseNativeToolchainSourceTest {
         val appBuild = File("../app/build.gradle.kts").readText()
         assertTrue(appBuild.contains("com.android.tools.r8.Version.getVersionString()"))
         assertTrue(appBuild.contains("dependsOn(verifyAndroidCompiler)"))
-        val kotlinCatalog = File("../gradle/kotlinx.versions.toml").readText()
-        assertTrue(kotlinCatalog.contains("kotlin_version = \"2.4.20\""))
+        val kotlinCatalog = File("../gradle/libs.versions.toml").readText()
+        assertTrue(kotlinCatalog.contains("kotlin-gradle = \"2.4.20\""))
     }
 
     @Test
@@ -203,9 +203,9 @@ class KmkReleaseNativeToolchainSourceTest {
 
     @Test
     fun `formatting excludes generated native build files`() {
-        val lintConvention = File("../buildSrc/src/main/kotlin/mihon.code.lint.gradle.kts").readText()
+        val lintConvention = File("../gradle/build-logic/src/main/kotlin/PluginSpotless.kt").readText()
 
-        assertTrue(lintConvention.contains("add(\"**/.cxx/**/*.xml\")"))
+        assertTrue(lintConvention.contains("target(\"src/**/*.xml\")"))
     }
 
     @Test
@@ -219,10 +219,13 @@ class KmkReleaseNativeToolchainSourceTest {
 
     @Test
     fun `locale configuration is generated during task execution`() {
-        val generator = File("../buildSrc/src/main/kotlin/mihon/buildlogic/tasks/LocalesConfigTask.kt").readText()
+        val generator = File("../gradle/build-logic/src/main/kotlin/mihon/gradle/tasks/GenerateLocalesConfigTask.kt").readText()
 
-        assertTrue(generator.contains("inputs.files(localeResources)"))
-        assertTrue(generator.contains("outputs.file(outputFile)"))
-        assertTrue(generator.contains("doLast {"))
+        val i18nBuild = File("../i18n/build.gradle.kts").readText()
+        assertTrue(generator.contains("@get:InputFiles"))
+        assertTrue(generator.contains("@get:OutputDirectory"))
+        assertTrue(generator.contains("@TaskAction"))
+        assertTrue(i18nBuild.contains("localeFiles.from("))
+        assertTrue(i18nBuild.contains("addGeneratedSourceDirectory(task) { it.outputDir }"))
     }
 }

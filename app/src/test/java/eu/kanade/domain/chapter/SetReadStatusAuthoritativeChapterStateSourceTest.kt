@@ -57,7 +57,7 @@ class SetReadStatusAuthoritativeChapterStateSourceTest {
 
         coEvery { chapterRepository.getChapterById(authoritative.id) } returns authoritative
         coEvery { chapterRepository.updateAll(any()) } just Runs
-        every { downloadPreferences.removeAfterMarkedAsRead().get() } returns false
+        every { downloadPreferences.removeAfterMarkedAsRead.get() } returns false
 
         val result = eu.kanade.domain.chapter.interactor.SetReadStatus(
             downloadPreferences = downloadPreferences,

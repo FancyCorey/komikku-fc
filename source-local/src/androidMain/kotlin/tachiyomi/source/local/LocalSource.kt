@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
@@ -45,8 +46,14 @@ import tachiyomi.source.local.io.Format
 import tachiyomi.source.local.io.LocalSourceFileSystem
 import tachiyomi.source.local.metadata.fillMetadata
 import uy.kohesive.injekt.injectLazy
+import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.util.UUID
 import kotlin.time.Duration.Companion.days
 import tachiyomi.domain.source.model.Source as DomainSource
 
@@ -61,6 +68,11 @@ class LocalSource(
 
     private val json: Json by injectLazy()
     private val xml: XML by injectLazy()
+
+    // KMK -->
+    private val noXmlLock = Any()
+    private val comicInfoLock = Any()
+    // KMK <--
 
     @Suppress("PrivatePropertyName")
     private val PopularFilters = FilterList(OrderBy.Popular(context))
@@ -157,7 +169,7 @@ class LocalSource(
     }
 
     // SY -->
-    fun updateMangaInfo(manga: SManga) {
+    fun updateMangaInfo(manga: SManga) = synchronized(comicInfoLock) {
         val mangaDirFiles = fileSystem.getFilesInMangaDirectory(manga.url)
         val existingFile = mangaDirFiles
             .firstOrNull { it.name == COMIC_INFO_FILE }
@@ -190,12 +202,14 @@ class LocalSource(
         }
 
         fileSystem.getMangaDirectory(manga.url)?.let {
-            copyComicInfoFile(
-                xml.encodeToString(ComicInfo.serializer(), newComicInfo).byteInputStream(),
+            writeComicInfoFile(
+                xml.encodeToString(ComicInfo.serializer(), newComicInfo).toByteArray(),
                 it,
                 encrypt,
+                replaceExisting = true,
             )
         }
+        Unit
     }
     // SY <--
 
@@ -273,31 +287,89 @@ class LocalSource(
                 }
 
                 // Copy ComicInfo.xml from chapter archive to top level if found
-                noXmlFile == null -> {
+                noXmlFile == null /* KMK --> */ || noXmlFile.length() > 0 /* KMK <-- */ -> {
                     val chapterArchives = mangaDirFiles.filter(Archive::isSupported)
-
-                    val copiedFile = copyComicInfoFileFromChapters(chapterArchives, mangaDir)
-
-                    // SY -->
-                    if (copiedFile != null && copiedFile.name != COMIC_INFO_ARCHIVE) {
-                        setMangaDetailsFromComicInfoFile(copiedFile.openInputStream(), manga)
-                    } else if (copiedFile != null && copiedFile.name == COMIC_INFO_ARCHIVE) {
-                        copiedFile.archiveReader(context).use { archive ->
-                            archive.getInputStream(COMIC_INFO_FILE)?.use { setMangaDetailsFromComicInfoFile(it, manga) }
+                        // KMK -->
+                        // A .noxml listing archives that couldn't be read: only those are left to check
+                        .let { archives ->
+                            if (noXmlFile == null) return@let archives
+                            val unread = try {
+                                noXmlFile.openInputStream().bufferedReader().use { it.readLines() }.toSet()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                logcat(LogPriority.WARN, e) { "Couldn't read ${noXmlFile.uri}, checking every archive" }
+                                return@let archives
+                            }
+                            archives.filter { it.name in unread }
                         }
-                    } // SY <--
-                    else {
-                        // Avoid re-scanning
-                        mangaDir.createFile(".noxml")
+                    // KMK <--
+
+                    val (embedded, unreadable) = findEmbeddedComicInfo(chapterArchives, ::parseComicInfo) { chapter ->
+                        getComicInfoForChapter(chapter) { stream, reader ->
+                            stream.readBytes() to (reader?.encrypted == true)
+                        }
+                    }
+                    if (embedded != null) {
+                        synchronized(comicInfoLock) {
+                            // A user edit may have installed metadata while we were scanning the archives.
+                            if (mangaDir.findFile(COMIC_INFO_FILE) == null && mangaDir.findFile(COMIC_INFO_ARCHIVE) == null) {
+                                writeComicInfoFile(embedded.bytes, mangaDir, embedded.encrypted, replaceExisting = false)
+                                manga.copyFromComicInfo(embedded.metadata)
+                            }
+                        }
+                    } else {
+                        writeNoXmlFile(mangaDir, unreadable)
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Error setting manga details from local metadata for ${manga.title}" }
         }
 
         return@withIOContext manga
     }
+
+    // KMK -->
+    /**
+     * Replaces the .noxml in [mangaDir] with one listing [unreadable], empty when there are none.
+     *
+     * Rewriting it in place isn't safe: some storage providers don't truncate a file opened for writing. So it is
+     * deleted and created again, under a lock and looked up again first, so two refreshes of one entry can't leave a
+     * second copy (".noxml (1)") behind.
+     */
+    private fun writeNoXmlFile(mangaDir: UniFile, unreadable: List<String>) {
+        synchronized(noXmlLock) {
+            mangaDir.findFile(".noxml")?.let { existing ->
+                if (!existing.delete()) {
+                    logcat(LogPriority.WARN) { "Couldn't replace ${existing.uri}" }
+                    return
+                }
+            }
+            val file = mangaDir.createFile(".noxml") ?: return
+            if (unreadable.isNotEmpty()) {
+                // An empty .noxml left by a failed write would stop every later refresh from checking them
+                file.deleteOnFailure {
+                    file.openOutputStream().use { it.write(unreadable.joinToString("\n").toByteArray()) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Deletes a newly created marker if its write fails.
+     */
+    private inline fun UniFile.deleteOnFailure(write: () -> Unit) {
+        try {
+            write()
+        } catch (e: Throwable) {
+            if (!delete()) logcat(LogPriority.WARN) { "Couldn't delete partly written $uri" }
+            throw e
+        }
+    }
+    // KMK <--
 
     private fun <T> getComicInfoForChapter(chapter: UniFile, block: (InputStream, ArchiveReader?) -> T): T? {
         if (chapter.isDirectory) {
@@ -306,43 +378,26 @@ class LocalSource(
             }
         } else {
             return chapter.archiveReader(context).use { reader ->
+                check(reader.wrongPassword != true) { "Incorrect archive password" }
                 reader.getInputStream(COMIC_INFO_FILE)?.use { block(it, /* SY --> */ reader /* SY <-- */) }
             }
         }
     }
 
-    private fun copyComicInfoFileFromChapters(chapterArchives: List<UniFile>, folder: UniFile): UniFile? {
-        for (chapter in chapterArchives) {
-            val file = getComicInfoForChapter(chapter) f@{ stream, /* SY --> */ reader /* SY <-- */ ->
-                return@f copyComicInfoFile(stream, folder, /* SY --> */ reader?.encrypted == true /* SY <-- */)
-            }
-            if (file != null) return file
-        }
-        return null
-    }
-
-    private fun copyComicInfoFile(
-        comicInfoFileStream: InputStream,
+    private fun writeComicInfoFile(
+        bytes: ByteArray,
         folder: UniFile,
-        // SY -->
         encrypt: Boolean,
-        // SY <--
-    ): UniFile? {
-        // SY -->
-        if (encrypt) {
-            val comicInfoArchiveFile = folder.createFile(COMIC_INFO_ARCHIVE)
-            comicInfoArchiveFile?.let { archive ->
-                ZipWriter(context, archive, encrypt = true).use { writer ->
-                    writer.write(comicInfoFileStream.use { it.readBytes() }, COMIC_INFO_FILE)
+        replaceExisting: Boolean,
+    ) {
+        val name = if (encrypt) COMIC_INFO_ARCHIVE else COMIC_INFO_FILE
+        publishLocalComicInfo(folder, name, replaceExisting) { stage ->
+            if (encrypt) {
+                ZipWriter(context, stage, encrypt = true).use { writer ->
+                    writer.write(bytes, COMIC_INFO_FILE)
                 }
-            }
-            return comicInfoArchiveFile
-        } else {
-            // SY <--
-            return folder.createFile(COMIC_INFO_FILE)?.apply {
-                openOutputStream().use { outputStream ->
-                    comicInfoFileStream.use { it.copyTo(outputStream) }
-                }
+            } else {
+                stage.openOutputStream().use { it.write(bytes) }
             }
         }
     }
@@ -384,15 +439,21 @@ class LocalSource(
                         .parseChapterNumber(manga.title, this.name, this.chapter_number.toDouble())
                         .toFloat()
 
-                    val format = Format.valueOf(chapterFile)
-                    if (format is Format.Epub) {
-                        format.file.epubReader(context).use { epub ->
-                            epub.fillMetadata(manga, this)
+                    try {
+                        val format = Format.valueOf(chapterFile)
+                        if (format is Format.Epub) {
+                            format.file.epubReader(context).use { epub ->
+                                epub.fillMetadata(manga, this)
+                            }
+                        } else {
+                            getComicInfoForChapter(chapterFile) { stream, /* SY --> */ _ /* SY <-- */ ->
+                                setChapterDetailsFromComicInfoFile(stream, this)
+                            }
                         }
-                    } else {
-                        getComicInfoForChapter(chapterFile) { stream, /* SY --> */ _ /* SY <-- */ ->
-                            setChapterDetailsFromComicInfoFile(stream, this)
-                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logcat(LogPriority.ERROR, e) { "Failed to read metadata for ${chapterFile.name}" }
                     }
                 }
             }
@@ -489,3 +550,84 @@ fun Manga.isLocal(): Boolean = source == LocalSource.ID
 fun Source.isLocal(): Boolean = id == LocalSource.ID
 
 fun DomainSource.isLocal(): Boolean = id == LocalSource.ID
+
+internal data class EmbeddedComicInfo(val bytes: ByteArray, val metadata: ComicInfo, val encrypted: Boolean)
+
+internal fun findEmbeddedComicInfo(
+    chapters: List<UniFile>,
+    parse: (InputStream) -> ComicInfo,
+    read: (UniFile) -> Pair<ByteArray, Boolean>?,
+): Pair<EmbeddedComicInfo?, List<String>> {
+    val unreadable = mutableListOf<String>()
+    for (chapter in chapters) {
+        try {
+            val (bytes, encrypted) = read(chapter) ?: continue
+            val metadata = bytes.inputStream().use(parse)
+            return EmbeddedComicInfo(bytes, metadata, encrypted) to unreadable
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            chapter.logcat(LogPriority.ERROR, e) { "Failed to read ComicInfo from ${chapter.name}" }
+            chapter.name?.let(unreadable::add)
+        }
+    }
+    return null to unreadable
+}
+
+internal fun publishLocalComicInfo(
+    folder: UniFile,
+    name: String,
+    replaceExisting: Boolean,
+    write: (UniFile) -> Unit,
+) {
+    val stageName = ".comic-info-${UUID.randomUUID()}.tmp"
+    val stage = folder.createFile(stageName) ?: throw IOException("Failed to stage $name")
+    try {
+        if (stage.name != stageName) throw IOException("Storage provider changed the staging name for $name")
+        write(stage)
+        if (UniFile.isFileUri(folder.uri)) {
+            val stagedPath = File(requireNotNull(stage.filePath)).toPath()
+            val target = File(requireNotNull(folder.filePath), name).toPath()
+            if (replaceExisting) {
+                Files.move(stagedPath, target, ATOMIC_MOVE, REPLACE_EXISTING)
+            } else {
+                Files.move(stagedPath, target)
+            }
+        } else {
+            publishLocalComicInfoDocument(folder, stage, name, replaceExisting)
+        }
+    } catch (failure: Throwable) {
+        runCatching { stage.delete() }.exceptionOrNull()?.let(failure::addSuppressed)
+        throw failure
+    }
+}
+
+private fun publishLocalComicInfoDocument(folder: UniFile, stage: UniFile, name: String, replaceExisting: Boolean) {
+    val existing = folder.findFile(name)
+    if (existing != null && (!replaceExisting || !existing.isFile)) {
+        throw IOException("Cannot replace $name")
+    }
+
+    // Document providers have no atomic replace. Keep the old document until the staged write is published.
+    val backupName = "$name.${UUID.randomUUID()}.bak"
+    var backedUp = false
+    try {
+        if (existing != null) {
+            backedUp = existing.renameTo(backupName)
+            if (!backedUp || existing.name != backupName) throw IOException("Failed to back up $name")
+        }
+        if (!stage.renameTo(name) || stage.name != name) throw IOException("Failed to publish $name")
+    } catch (failure: Throwable) {
+        if (backedUp && existing != null) {
+            runCatching {
+                if (!existing.renameTo(name) || existing.name != name) {
+                    throw IOException("Failed to restore $name. Previous metadata is retained as ${existing.name}")
+                }
+            }.exceptionOrNull()?.let(failure::addSuppressed)
+        }
+        throw failure
+    }
+    if (existing != null && !runCatching { existing.delete() }.getOrDefault(false)) {
+        folder.logcat(LogPriority.WARN) { "Couldn't delete ComicInfo backup $backupName" }
+    }
+}

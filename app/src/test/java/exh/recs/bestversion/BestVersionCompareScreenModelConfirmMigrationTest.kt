@@ -369,7 +369,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         val target = libraryTarget(savedNotes = "Keep track of this")
         val flags = setOf(MigrationFlag.CHAPTER, MigrationFlag.NOTES, MigrationFlag.CUSTOM_COVER, MigrationFlag.REMOVE_DOWNLOAD)
         val sourcePreferences = SourcePreferences(FakePreferenceStore())
-        sourcePreferences.migrationFlags().set(flags)
+        sourcePreferences.migrationFlags.set(flags)
         val useCase = mockk<MigrateMangaUseCase>()
         val copyFlags = flags - MigrationFlag.REMOVE_DOWNLOAD
         coEvery {
@@ -383,7 +383,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         assertEquals(flags, confirmation.flagsFor(replace = true))
         assertEquals(copyFlags, confirmation.flagsFor(replace = false))
 
-        sourcePreferences.migrationFlags().set(setOf(MigrationFlag.TRACK))
+        sourcePreferences.migrationFlags.set(setOf(MigrationFlag.TRACK))
         model.confirmMigration(replace = false, confirmation = confirmation)
         advanceUntilIdle()
 
@@ -401,7 +401,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         val key = MangaIdentityKey(oldTarget.source, oldTarget.url)
         val flags = setOf(MigrationFlag.CHAPTER)
         val sourcePreferences = SourcePreferences(FakePreferenceStore())
-        sourcePreferences.migrationFlags().set(flags)
+        sourcePreferences.migrationFlags.set(flags)
         val useCase = mockk<MigrateMangaUseCase>()
         coEvery {
             useCase(current = eq(origin), target = eq(newTarget), replace = false, presetFlags = eq(flags), throttleFunc = any())
@@ -441,7 +441,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
     fun `blank source notes are omitted even if Notes is enabled and the target has a saved note`() = runTest {
         val sourcePreferences = SourcePreferences(FakePreferenceStore())
         val flags = setOf(MigrationFlag.NOTES)
-        sourcePreferences.migrationFlags().set(flags)
+        sourcePreferences.migrationFlags.set(flags)
         val model = buildModel(sourcePreferences = sourcePreferences)
         for (notes in listOf("", " \t\n")) {
             model.seedReadyToMigrate(
@@ -460,7 +460,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
     @Test
     fun `existing target with all options off has a neutral library summary`() = runTest {
         val sourcePreferences = SourcePreferences(FakePreferenceStore())
-        sourcePreferences.migrationFlags().set(emptySet())
+        sourcePreferences.migrationFlags.set(emptySet())
         val model = buildModel(sourcePreferences = sourcePreferences)
         model.seedReadyToMigrate(
             origin = manga(source = 1L, url = "/origin"),
@@ -475,7 +475,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
     @Test
     fun `unsaved target discloses chapter and cover transfer and captures the original date`() = runTest {
         val sourcePreferences = SourcePreferences(FakePreferenceStore())
-        sourcePreferences.migrationFlags().set(setOf(MigrationFlag.CHAPTER, MigrationFlag.CUSTOM_COVER))
+        sourcePreferences.migrationFlags.set(setOf(MigrationFlag.CHAPTER, MigrationFlag.CUSTOM_COVER))
         val origin = manga(source = 1L, url = "/origin").copy(dateAdded = 123L)
         val model = buildModel(sourcePreferences = sourcePreferences, hasCustomCover = { it.id == origin.id })
         model.seedReadyToMigrate(origin = origin, target = manga(source = 2L, url = "/target", id = 99L))

@@ -21,10 +21,10 @@ class BackupSensitivePreferencesTest {
     fun `manual and sync app preference serialization gate legacy secrets on the sensitivity option`() = runTest {
         val store = FakePreferenceStore()
         val sync = SyncPreferences(store)
-        sync.clientAPIKey().set("dummy-sync-key")
-        sync.webDavPassword().set("dummy-webdav-password")
-        sync.googleDriveAccessToken().set("dummy-drive-access")
-        sync.googleDriveRefreshToken().set("dummy-drive-refresh")
+        sync.clientAPIKey.set("dummy-sync-key")
+        sync.webDavPassword.set("dummy-webdav-password")
+        sync.googleDriveAccessToken.set("dummy-drive-access")
+        sync.googleDriveRefreshToken.set("dummy-drive-refresh")
         val tracker = Preference.privateKey("dummy_tracker_token")
         store.getString(tracker).set("dummy-tracker-token")
         store.getString("ordinary_setting").set("ordinary")
@@ -53,12 +53,12 @@ class BackupSensitivePreferencesTest {
         val restored = FakePreferenceStore()
         val restorer = PreferenceRestorer(mockk(relaxed = true), mockk(relaxed = true), restored)
         assertEquals(0, restorer.restorePreferences(optedIn, restored))
-        assertEquals("dummy-sync-key", SyncPreferences(restored).clientAPIKey().get())
-        assertEquals("dummy-webdav-password", SyncPreferences(restored).webDavPassword().get())
+        assertEquals("dummy-sync-key", SyncPreferences(restored).clientAPIKey.get())
+        assertEquals("dummy-webdav-password", SyncPreferences(restored).webDavPassword.get())
         assertEquals("dummy-tracker-token", restored.getString(tracker).get())
         assertEquals("ordinary", restored.getString("ordinary_setting").get())
-        assertEquals("", SyncPreferences(restored).googleDriveAccessToken().get())
-        assertEquals("", SyncPreferences(restored).googleDriveRefreshToken().get())
+        assertEquals("", SyncPreferences(restored).googleDriveAccessToken.get())
+        assertEquals("", SyncPreferences(restored).googleDriveRefreshToken.get())
     }
 
     @Test

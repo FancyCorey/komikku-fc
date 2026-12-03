@@ -1,25 +1,29 @@
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 
 plugins {
-    id("mihon.library")
-    kotlin("multiplatform")
+    alias(mihonx.plugins.kotlin.multiplatform)
+    alias(mihonx.plugins.spotless)
 }
 
 kotlin {
-    androidTarget()
-    sourceSets {
-        val commonMain by getting {
-            dependencies {
-                implementation(projects.sourceApi)
-                api(projects.i18n)
-                // SY -->
-                api(projects.i18nSy)
-                // SY <--
+    android {
+        namespace = "tachiyomi.source.local"
+    }
 
-                implementation(libs.unifile)
-            }
-        }
-        val androidMain by getting {
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
+    @Suppress("UnstableApiUsage")
+    dependencies {
+        implementation(projects.sourceApi)
+        api(projects.i18n)
+        // SY -->
+        api(projects.i18nSy)
+        // SY <--
+
+        implementation(libs.unifile)
+    }
+
+    sourceSets {
+        androidMain {
             dependencies {
                 implementation(projects.core.archive)
                 implementation(projects.core.common)
@@ -28,19 +32,13 @@ kotlin {
                 // Move ChapterRecognition to separate module?
                 implementation(projects.domain)
 
-                implementation(kotlinx.bundles.serialization)
+                implementation(libs.bundles.serialization)
             }
         }
-        // This module
-        // had no test source set at all before this pass. androidUnitTest is the standard Kotlin
-        // Multiplatform Android-target unit test source set name; `mihon.library`'s configureTest()
-        // (buildSrc/src/main/kotlin/mihon/buildlogic/ProjectExtensions.kt) already wires
-        // useJUnitPlatform() for every Test task in every module using that plugin, so no additional
-        // JUnit5 platform configuration is needed here.
         val androidUnitTest by getting {
             dependencies {
                 implementation(libs.bundles.test)
-                implementation(kotlinx.coroutines.test)
+                implementation(libs.kotlinx.coroutines.test)
                 runtimeOnly(libs.junit.platform.launcher)
             }
         }
@@ -56,21 +54,11 @@ kotlin {
 }
 
 android {
-    namespace = "tachiyomi.source.local"
-
     defaultConfig {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles("consumer-rules.pro")
     }
 
-    // The com.hippo.unifile library's
-    // RawFile (the java.io.File-backed UniFile implementation these new JVM unit tests exercise via
-    // UniFile.fromFile) calls android.text.TextUtils.isEmpty(...) internally, which the default
-    // Android JAR stub throws on ("not mocked") rather than executing. Every name this test suite
-    // passes is non-empty, so TextUtils.isEmpty's real behavior would also return false here --
-    // isReturnDefaultValues (returning the stub default, false, for that call) is behaviorally
-    // identical to the real implementation for every case these tests exercise, not a semantic
-    // shortcut around anything under test.
+    // UniFile's RawFile calls TextUtils.isEmpty; these JVM tests pass non-empty names.
     testOptions {
         unitTests.isReturnDefaultValues = true
     }

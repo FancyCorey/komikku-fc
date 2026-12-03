@@ -280,8 +280,8 @@ class GoogleDriveService(private val context: Context) {
      * and setting up the service using the obtained tokens.
      */
     private fun initGoogleDriveService() {
-        val accessToken = syncPreferences.googleDriveAccessToken().get()
-        val refreshToken = syncPreferences.googleDriveRefreshToken().get()
+        val accessToken = syncPreferences.googleDriveAccessToken.get()
+        val refreshToken = syncPreferences.googleDriveRefreshToken.get()
 
         val configurationState = loadClientSecrets().state
         val tokenState = GoogleDriveTokenLifecyclePolicy.initialState(
@@ -345,7 +345,7 @@ class GoogleDriveService(private val context: Context) {
             logUnavailableConfiguration(clientSecretsResult.state)
             return@withIOContext false
         }
-        val refreshToken = syncPreferences.googleDriveRefreshToken().get()
+        val refreshToken = syncPreferences.googleDriveRefreshToken.get()
         if (GoogleDriveTokenLifecyclePolicy.initialState(
                 configurationAvailable = true,
                 refreshTokenPresent = refreshToken.isNotBlank(),
@@ -368,15 +368,15 @@ class GoogleDriveService(private val context: Context) {
             .build()
 
         val tokenStore = object : GoogleDriveTokenStore {
-            override fun refreshToken(): String = syncPreferences.googleDriveRefreshToken().get()
+            override fun refreshToken(): String = syncPreferences.googleDriveRefreshToken.get()
 
             override fun saveAccessToken(accessToken: String) {
-                syncPreferences.googleDriveAccessToken().set(accessToken)
+                syncPreferences.googleDriveAccessToken.set(accessToken)
             }
 
             override fun clearCredentials() {
-                syncPreferences.googleDriveAccessToken().set("")
-                syncPreferences.googleDriveRefreshToken().set("")
+                syncPreferences.googleDriveAccessToken.set("")
+                syncPreferences.googleDriveRefreshToken.set("")
             }
         }
         val state = GoogleDriveTokenRefreshCoordinator.refresh(
@@ -387,7 +387,7 @@ class GoogleDriveService(private val context: Context) {
 
         when (state) {
             GoogleDriveTokenLifecycleState.READY -> {
-                val accessToken = syncPreferences.googleDriveAccessToken().get()
+                val accessToken = syncPreferences.googleDriveAccessToken.get()
                 setupGoogleDriveService(accessToken, refreshToken)
                 driveService != null
             }
@@ -500,8 +500,8 @@ class GoogleDriveService(private val context: Context) {
             val refreshToken = tokenResponse.refreshToken
 
             // Save the tokens to SyncPreferences
-            syncPreferences.googleDriveAccessToken().set(accessToken)
-            syncPreferences.googleDriveRefreshToken().set(refreshToken)
+            syncPreferences.googleDriveAccessToken.set(accessToken)
+            syncPreferences.googleDriveRefreshToken.set(refreshToken)
 
             setupGoogleDriveService(accessToken, refreshToken)
             initGoogleDriveService()

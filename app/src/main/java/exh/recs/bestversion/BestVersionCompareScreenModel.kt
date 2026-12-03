@@ -1346,7 +1346,7 @@ class BestVersionCompareScreenModel(
         val origin = originManga ?: return
         // The search gateway resolves candidates to persisted manga rows before selection.
         val target = state.value.selectedCandidates.find { it.source == key.source && it.url == key.url } ?: return
-        val flags = (migrationPresetFlags ?: sourcePreferences.migrationFlags().get()).toPersistentSet()
+        val flags = (migrationPresetFlags ?: sourcePreferences.migrationFlags.get()).toPersistentSet()
         val selectionStep = state.value.step
         migrationSelectionJob?.cancel()
         mutableState.update { it.copy(selectedBestKey = null, migrationConfirmation = null) }

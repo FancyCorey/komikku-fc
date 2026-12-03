@@ -66,7 +66,7 @@ class DownloadProvider(
     mangaDatabase: () -> Database = { Injekt.get() },
     mangaSqlDriver: () -> SqlDriver = { Injekt.get() },
     private val chapterStatusRoot: () -> UniFile? = {
-        val uri = Injekt.get<StoragePreferences>().baseStorageDirectory().get().toUri()
+        val uri = Injekt.get<StoragePreferences>().baseStorageDirectory.get().toUri()
         // StorageManager.getDownloadsDirectory can create this directory.
         UniFile.fromUri(context, uri)?.findFile("downloads")
     },
@@ -540,7 +540,7 @@ class DownloadProvider(
         val currentRows = sharedTitleClaims.urlsBySource(
             sourceIds,
             titleFolder,
-            libraryPreferences.disallowNonAsciiFilenames().get(),
+            libraryPreferences.disallowNonAsciiFilenames.get(),
         )
         val possible = sourceIds.flatMap { id ->
             val rememberedUrls = claims.titleOwners(id, titleFolder).map { it.url }
@@ -957,7 +957,7 @@ class DownloadProvider(
     fun getSourceDirName(source: Source): String {
         return DiskUtil.buildValidFilename(
             source.toString(),
-            disallowNonAscii = libraryPreferences.disallowNonAsciiFilenames().get(),
+            disallowNonAscii = libraryPreferences.disallowNonAsciiFilenames.get(),
         )
     }
 
@@ -969,7 +969,7 @@ class DownloadProvider(
     fun getMangaDirName(mangaTitle: String): String {
         return DiskUtil.buildValidFilename(
             mangaTitle,
-            disallowNonAscii = libraryPreferences.disallowNonAsciiFilenames().get(),
+            disallowNonAscii = libraryPreferences.disallowNonAsciiFilenames.get(),
         )
     }
 
@@ -984,9 +984,9 @@ class DownloadProvider(
         chapterName: String,
         chapterScanlator: String?,
         chapterUrl: String,
-        disallowNonAsciiFilenames: Boolean = libraryPreferences.disallowNonAsciiFilenames().get(),
+        disallowNonAsciiFilenames: Boolean = libraryPreferences.disallowNonAsciiFilenames.get(),
         // SY -->
-        includeChapterUrlHash: Boolean = downloadPreferences.includeChapterUrlHash().get(),
+        includeChapterUrlHash: Boolean = downloadPreferences.includeChapterUrlHash.get(),
         // SY <--
     ): String {
         var dirName = sanitizeChapterName(chapterName)
@@ -1030,9 +1030,9 @@ class DownloadProvider(
                 chapterName,
                 chapterScanlator,
                 chapterUrl,
-                !libraryPreferences.disallowNonAsciiFilenames().get(),
+                !libraryPreferences.disallowNonAsciiFilenames.get(),
                 // SY -->
-                !downloadPreferences.includeChapterUrlHash().get(),
+                !downloadPreferences.includeChapterUrlHash.get(),
                 // SY <--
             )
 

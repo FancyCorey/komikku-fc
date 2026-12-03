@@ -23,10 +23,10 @@ internal class ArchivePageLoader(
     private val source = AndroidArchiveReaderDataSource(reader)
     private val sessionDelegate = lazy {
         val effective = ReaderEffectiveResourcePolicy.resolve(
-            rawWorkerCount = readerPreferences.readerThreads().get(),
-            rawPreloadSize = readerPreferences.preloadSize().get(),
-            rawCacheSizeMb = readerPreferences.cacheSize().get(),
-            rawArchiveReaderMode = readerPreferences.archiveReaderMode().get(),
+            rawWorkerCount = readerPreferences.readerThreads.get(),
+            rawPreloadSize = readerPreferences.preloadSize.get(),
+            rawCacheSizeMb = readerPreferences.cacheSize.get(),
+            rawArchiveReaderMode = readerPreferences.archiveReaderMode.get(),
         )
         val memoryClassBytes = context.getSystemService(ActivityManager::class.java)?.memoryClass?.toLong()
             ?.times(ArchiveReaderResourcePolicy.MEBIBYTE)

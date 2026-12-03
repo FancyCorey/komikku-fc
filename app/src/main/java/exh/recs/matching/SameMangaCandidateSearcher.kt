@@ -71,7 +71,7 @@ class SameMangaCandidateSearcher(
         val storedOrder = RecommendationSourceOrdering.parse(
             sourcePreferences.recommendationSourceOrder().get(),
         )
-        val disabledSourceIds = sourcePreferences.disabledSources().get()
+        val disabledSourceIds = sourcePreferences.disabledSources.get()
             .mapNotNull { it.toLongOrNull() }.toSet()
         val all = sourceManager.getVisibleSources()
         val filtered = RecommendationSourceFilter.filterForRecommendations(all, recLanguages)
@@ -84,9 +84,9 @@ class SameMangaCandidateSearcher(
      * the recommendation priority list are deliberately not applied here.
      */
     fun getGlobalSearchSources(): List<Source> {
-        val enabledLanguages = sourcePreferences.enabledLanguages().get()
-        val disabledSources = sourcePreferences.disabledSources().get()
-        val pinnedSources = sourcePreferences.pinnedSources().get()
+        val enabledLanguages = sourcePreferences.enabledLanguages.get()
+        val disabledSources = sourcePreferences.disabledSources.get()
+        val pinnedSources = sourcePreferences.pinnedSources.get()
         return sourceManager.getVisibleSources()
             .filter { it.lang in enabledLanguages && "${it.id}" !in disabledSources }
             .sortedWith(

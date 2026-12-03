@@ -177,7 +177,7 @@ internal class MigrateDialogScreenModel(
                 if (applicable) add(it)
             }
         }
-        val selectedFlags = sourcePreference.migrationFlags().get()
+        val selectedFlags = sourcePreference.migrationFlags.get()
         mutableState.update {
             State(
                 current = current,
@@ -211,7 +211,7 @@ internal class MigrateDialogScreenModel(
         val current = state.current ?: return false
         val target = state.target ?: return false
         // KMK -->
-        // sourcePreference.migrationFlags().set(state.selectedFlags)
+        // sourcePreference.migrationFlags.set(state.selectedFlags)
         // KMK <--
         mutableState.update { it.copy(isMigrating = true, errorMessage = null) }
         return when (migrateManga(current, target, replace, /* KMK --> */ state.selectedFlags /* KMK <-- */)) {

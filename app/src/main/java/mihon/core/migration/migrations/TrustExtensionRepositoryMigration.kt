@@ -15,7 +15,7 @@ class TrustExtensionRepositoryMigration : Migration {
     override suspend fun invoke(migrationContext: MigrationContext): Boolean = withIOContext {
         val sourcePreferences = migrationContext.get<SourcePreferences>() ?: return@withIOContext false
         val repository = migrationContext.get<ExtensionStoreRepository>() ?: return@withIOContext false
-        for ((index, source) in sourcePreferences.extensionRepos().get().withIndex()) {
+        for ((index, source) in sourcePreferences.extensionRepos.get().withIndex()) {
             try {
                 repository.insertFromPreference(
                     indexUrl = source.removeSuffix("/index.min.json").removeSuffix("/index.json")
@@ -29,7 +29,7 @@ class TrustExtensionRepositoryMigration : Migration {
                 logcat(LogPriority.ERROR) { "Extension repository migration failed" }
             }
         }
-        sourcePreferences.extensionRepos().delete()
+        sourcePreferences.extensionRepos.delete()
         return@withIOContext true
     }
 }

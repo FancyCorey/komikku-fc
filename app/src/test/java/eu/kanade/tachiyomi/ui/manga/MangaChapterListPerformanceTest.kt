@@ -87,7 +87,7 @@ class MangaChapterListPerformanceTest {
         val state = state()
         assertEquals(listOf(3L, 1L), state.processedChapters.map { it.id })
         val updated = state.copy(dialog = MangaScreenModel.Dialog.TrackSheet).reuseChapterListFrom(state)
-        preferences.downloadedOnly().set(true)
+        preferences.downloadedOnly.set(true)
 
         assertEquals(listOf(1L), updated.processedChapters.map { it.id })
     }

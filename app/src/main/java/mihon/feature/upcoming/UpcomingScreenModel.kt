@@ -96,7 +96,7 @@ class UpcomingScreenModel(
             .toImmutableMap()
     }
 
-    val restriction by lazy { libraryPreferences.autoUpdateMangaRestrictions().get() }
+    val restriction by lazy { libraryPreferences.autoUpdateMangaRestrictions.get() }
 
     data class State(
         val items: ImmutableList<UpcomingUIModel> = persistentListOf(),

@@ -90,7 +90,7 @@ class RecommendationBundleLibraryAdder(
                 return AddResult(manga, Outcome.AddedWithoutCategories)
             }
 
-            if (libraryPreferences.fetchMetadataOnAdd().get()) {
+            if (libraryPreferences.fetchMetadataOnAdd.get()) {
                 try {
                     val source = sourceManager.getOrStub(manga.source)
                     updateMangaFromRemote(
@@ -116,7 +116,7 @@ class RecommendationBundleLibraryAdder(
     }
 
     private suspend fun resolveDefaultCategoryIds(): List<Long> {
-        val defaultCategoryId = libraryPreferences.defaultCategory().get()
+        val defaultCategoryId = libraryPreferences.defaultCategory.get()
         if (defaultCategoryId == 0) return emptyList()
         val allCategories = getCategories.subscribe().firstOrNull().orEmpty()
         val found = allCategories.firstOrNull { it.id == defaultCategoryId.toLong() }

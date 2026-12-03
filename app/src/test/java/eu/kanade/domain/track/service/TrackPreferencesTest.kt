@@ -11,8 +11,8 @@ class TrackPreferencesTest {
     fun `local progress inheritance is enabled by default and durable`() {
         val preferences = TrackPreferences(FakePreferenceStore())
 
-        assertFalse(preferences.autoUpdateTrack().get())
-        assertTrue(preferences.autoSyncProgressFromTrackers().get())
+        assertFalse(preferences.autoUpdateTrack.get())
+        assertTrue(preferences.autoSyncProgressFromTrackers.get())
         assertTrue(preferences.autoSyncLocalTrackingFromTrackers().get())
         assertTrue(preferences.autoCreateLocalTrackingFromRating().get())
         assertTrue(preferences.autoInheritLocalProgress().get())

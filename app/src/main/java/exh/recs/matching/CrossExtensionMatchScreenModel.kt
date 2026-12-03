@@ -605,7 +605,7 @@ class CrossExtensionMatchScreenModel(
                         val allCategories = getCategories.subscribe().firstOrNull()
                             ?.filterNot { it.isSystemCategory }
                             .orEmpty()
-                        val defaultCategoryId = libraryPreferences.defaultCategory().get()
+                        val defaultCategoryId = libraryPreferences.defaultCategory.get()
                         val defaultCategory = allCategories.find { it.id == defaultCategoryId.toLong() }
                         for (manga in targets) {
                             if (manga.favorite) continue

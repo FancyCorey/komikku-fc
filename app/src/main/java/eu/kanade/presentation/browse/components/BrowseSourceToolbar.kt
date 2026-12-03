@@ -67,6 +67,7 @@ fun BrowseSourceToolbar(
             AppBarActions(
                 actions = persistentListOf<AppBar.AppBarAction>().builder()
                     .apply {
+                        // SY -->
                         if (displayMode != null) {
                             add(
                                 AppBar.Action(
@@ -99,7 +100,7 @@ fun BrowseSourceToolbar(
                         } else {
                             add(
                                 AppBar.OverflowAction(
-                                    title = stringResource(MR.strings.action_web_view),
+                                    title = stringResource(MR.strings.action_open_in_web_view),
                                     onClick = onWebViewClick,
                                 ),
                             )

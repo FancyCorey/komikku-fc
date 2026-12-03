@@ -125,10 +125,10 @@ class SourceEvaluationRunner(
         // KMK --> v0.6.13: compute privateAvailable once for diagnostics logging
         val basePrefs = Injekt.get<BasePreferences>()
         val privateAvailable = BasePreferences.ExtensionInstaller.PRIVATE in
-            basePrefs.extensionInstaller().entries
+            basePrefs.extensionInstaller.entries
         // KMK <--
 
-        val currentInstaller = basePrefs.extensionInstaller().get()
+        val currentInstaller = basePrefs.extensionInstaller.get()
         val installerOverride = SourceEvaluationInstallerPolicy.effectiveInstallerOverride(
             mode = options.installerMode,
             currentGlobalInstaller = currentInstaller,
@@ -163,7 +163,7 @@ class SourceEvaluationRunner(
                 _completedCandidateKeys.clear()
                 // KMK <--
                 val tasteProfile = getTasteProfile.await()
-                val nsfwEnabled = sourcePreferences.showNsfwSource().get()
+                val nsfwEnabled = sourcePreferences.showNsfwSource.get()
                 val blockExplicit = sourcePreferences.blockExplicitPornHentaiSources().get()
                 val recLanguages = RecommendationSourceFilter.normalizeLanguages(
                     sourcePreferences.recommendationSourceLanguages().get(),

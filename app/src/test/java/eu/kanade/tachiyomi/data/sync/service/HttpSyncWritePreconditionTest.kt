@@ -87,7 +87,7 @@ class HttpSyncWritePreconditionTest {
         assertNull(service.doSync(local, tasteProfile = false))
         assertEquals(listOf("MKCOL", "GET", "PUT"), methods)
         assertEquals(listOf<Pair<String?, String?>>("*" to null), writes)
-        assertEquals("", preferences.lastSyncEtag().get())
+        assertEquals("", preferences.lastSyncEtag.get())
         assertEquals(competing, decode(stored))
 
         assertNotNull(service.doSync(local, tasteProfile = false))
@@ -98,7 +98,7 @@ class HttpSyncWritePreconditionTest {
         assertEquals(competing.backupMangaTastes, rewritten.backupMangaTastes)
         assertEquals(competing.backupLocalTrackedWorks, rewritten.backupLocalTrackedWorks)
         assertTrue(rewritten.backupPreferences.containsAll(checkNotNull(local.backup).backupPreferences))
-        assertEquals("\"updated\"", preferences.lastSyncEtag().get())
+        assertEquals("\"updated\"", preferences.lastSyncEtag.get())
     }
 
     @Test
@@ -117,7 +117,7 @@ class HttpSyncWritePreconditionTest {
             }
         }
         assertNotNull(service.doSync(local, tasteProfile = false))
-        assertEquals("\"new\"", preferences.lastSyncEtag().get())
+        assertEquals("\"new\"", preferences.lastSyncEtag.get())
     }
 
     @Test
@@ -156,13 +156,13 @@ class HttpSyncWritePreconditionTest {
         assertNull(requests[1].header("If-None-Match"))
         assertNull(requests[2].header("If-Match"))
         assertEquals("*", requests[2].header("If-None-Match"))
-        assertEquals("uuid=first", preferences.lastSyncEtag().get())
+        assertEquals("uuid=first", preferences.lastSyncEtag.get())
     }
 
     @Test
     fun `SyncYomi v1 stops bootstrap when a peer appears on recheck and merges on retry`() = runTest {
         val preferences = syncYomiPreferences()
-        preferences.lastSyncEtag().set("uuid=previous")
+        preferences.lastSyncEtag.set("uuid=previous")
         val remote = Backup(
             backupManga = emptyList(),
             backupMangaTastes = listOf(BackupMangaTaste(source = 19, url = "/peer", rating = 2)),
@@ -186,7 +186,7 @@ class HttpSyncWritePreconditionTest {
         assertEquals(listOf("GET", "GET"), requests.map { it.method })
         assertEquals("uuid=previous", requests[0].header("If-None-Match"))
         assertNull(requests[1].header("If-None-Match"))
-        assertEquals("uuid=previous", preferences.lastSyncEtag().get())
+        assertEquals("uuid=previous", preferences.lastSyncEtag.get())
         assertEquals(remote, decode(stored))
 
         assertNotNull(service.doSync(local, tasteProfile = false))
@@ -216,10 +216,10 @@ class HttpSyncWritePreconditionTest {
         }
 
         assertNotNull(service.doSync(local, tasteProfile = false))
-        assertEquals("uuid=updated", preferences.lastSyncEtag().get())
+        assertEquals("uuid=updated", preferences.lastSyncEtag.get())
         rejected = true
         assertNull(service.doSync(local, tasteProfile = false))
-        assertEquals("uuid=updated", preferences.lastSyncEtag().get())
+        assertEquals("uuid=updated", preferences.lastSyncEtag.get())
         assertEquals(listOf("GET", "PUT", "GET", "PUT"), requests.map { it.method })
         val writes = requests.filter { it.method == "PUT" }
         assertEquals(List(2) { "uuid=server-revision" }, writes.map { it.header("If-Match") })
@@ -227,7 +227,7 @@ class HttpSyncWritePreconditionTest {
     }
 
     private fun syncYomiPreferences() = SyncPreferences(FakePreferenceStore()).apply {
-        clientHost().set("https://sync.invalid")
+        clientHost.set("https://sync.invalid")
     }
 
     private fun syncYomi(preferences: SyncPreferences, handle: (Request) -> Response): SyncYomiSyncService {
@@ -246,10 +246,10 @@ class HttpSyncWritePreconditionTest {
     )
 
     private fun webDavPreferences() = SyncPreferences(FakePreferenceStore()).apply {
-        webDavUrl().set("https://sync.invalid")
-        webDavUsername().set("test")
-        webDavPassword().set("test")
-        webDavFolder().set("backup")
+        webDavUrl.set("https://sync.invalid")
+        webDavUsername.set("test")
+        webDavPassword.set("test")
+        webDavFolder.set("backup")
     }
 
     private fun webDav(preferences: SyncPreferences, handle: (Request) -> Response): WebDavSyncService =

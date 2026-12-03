@@ -199,7 +199,7 @@ class BackupCreator(
                         logcat(LogPriority.WARN) { "Could not remove an older automatic backup" }
                     }
                 }
-            backupPreferences.lastAutoBackupTimestamp().set(Instant.now().toEpochMilli())
+            backupPreferences.lastAutoBackupTimestamp.set(Instant.now().toEpochMilli())
         }
 
         return validatedUri.toString()
