@@ -59,6 +59,35 @@ class RecommendationExposureRepositoryImpl(
             recommendation_exposureQueries.deleteAll()
         }
     }
+
+    // KMK v0.9.0: Repeat history
+    override suspend fun getAll(): List<RecommendationExposure> {
+        return handler.awaitList {
+            recommendation_exposureQueries.getAll(recommendationExposureMapper)
+        }
+    }
+
+    override suspend fun deleteBySourceUrl(sourceId: Long, url: String) {
+        handler.await {
+            recommendation_exposureQueries.deleteBySourceUrl(sourceId, url)
+        }
+    }
+
+    override suspend fun restore(rows: List<RecommendationExposure>) {
+        if (rows.isEmpty()) return
+        handler.await(inTransaction = true) {
+            rows.forEach { row ->
+                recommendation_exposureQueries.restoreExposure(
+                    sourceId = row.sourceId,
+                    url = row.url,
+                    mangaId = row.mangaId,
+                    firstExposedAt = row.firstExposedAt,
+                    lastExposedAt = row.lastExposedAt,
+                    exposureCount = row.exposureCount.toLong(),
+                )
+            }
+        }
+    }
 }
 
 private val recommendationExposureMapper = {

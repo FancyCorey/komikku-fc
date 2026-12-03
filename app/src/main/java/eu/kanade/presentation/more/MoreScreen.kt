@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.CloudOff
@@ -75,6 +76,8 @@ fun MoreScreen(
     onClickDataAndStorage: () -> Unit,
     onClickSettings: () -> Unit,
     onClickAbout: () -> Unit,
+    // KMK v0.9.0: the in-app guide to getting manga, any time
+    onClickGettingStarted: () -> Unit = {},
     onClickBatchAdd: () -> Unit,
     onClickUpdates: () -> Unit,
     onClickHistory: () -> Unit,
@@ -242,6 +245,15 @@ fun MoreScreen(
                     onPreferenceClick = onClickAbout,
                 )
             }
+            // KMK v0.9.0 -->
+            item {
+                TextPreferenceWidget(
+                    title = stringResource(tachiyomi.i18n.kmk.KMR.strings.getting_started_title),
+                    icon = Icons.AutoMirrored.Outlined.MenuBook,
+                    onPreferenceClick = onClickGettingStarted,
+                )
+            }
+            // KMK <--
             item {
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.label_help),

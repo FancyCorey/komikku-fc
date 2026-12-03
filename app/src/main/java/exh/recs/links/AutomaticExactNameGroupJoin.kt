@@ -82,11 +82,11 @@ internal class AutomaticExactNameGroupJoin(
     sealed interface OpenResult
 
     /** [title] is the name of the group the manga joined; [groupId] lets a notice open that group. */
-    data class Joined(val title: String, val entryId: String, val groupId: String? = null) : OpenResult
+    data class Joined(val title: String, val entryId: String, val groupId: String? = null, val mangaId: Long? = null) : OpenResult
 
     data class PossibleVersion(val groupId: String, val title: String) : OpenResult
 
-    private data class Match(val title: String, val saved: GroupJoinResult.Saved)
+    private data class Match(val title: String, val saved: GroupJoinResult.Saved, val mangaId: Long)
 
     suspend fun onMangaOpened(mangaId: Long): OpenResult? {
         if (!preferences.automaticExactNameGroupJoinEnabled().get()) return null
@@ -163,11 +163,11 @@ internal class AutomaticExactNameGroupJoin(
         val keys = members.map { it.source to it.url } + (manga.source to manga.url)
         if (!canShareTracking(keys)) return null
         val saved = join.saveLocked(manga, groupId, automatic = true) as? GroupJoinResult.Saved ?: return null
-        return Match(title, saved)
+        return Match(title, saved, manga.id)
     }
 
     private suspend fun finish(match: Match): Joined? {
-        val (title, saved) = match
+        val (title, saved, mangaId) = match
         val (source, url, groupId) = saved.link
         try {
             // Confirmations made by a title-only join are attached to that join's Undo entry.
@@ -184,7 +184,7 @@ internal class AutomaticExactNameGroupJoin(
                 },
                 confirmJoin = confirmJoin,
             )
-            if (result is GroupJoinResult.Added) return Joined(title, saved.entryId, groupId)
+            if (result is GroupJoinResult.Added) return Joined(title, saved.entryId, groupId, mangaId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -192,7 +192,7 @@ internal class AutomaticExactNameGroupJoin(
         }
         // The journal can still undo a committed link if its sharing was interrupted.
         return GroupTrackingMembershipCoordinator.withMembershipLock {
-            if (links.awaitBySourceUrl(source, url) == saved.link) Joined(title, saved.entryId, groupId) else null
+            if (links.awaitBySourceUrl(source, url) == saved.link) Joined(title, saved.entryId, groupId, mangaId) else null
         }
     }
 

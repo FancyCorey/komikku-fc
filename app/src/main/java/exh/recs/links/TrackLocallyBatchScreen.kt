@@ -22,6 +22,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -148,6 +152,11 @@ object TrackLocallyBatchPolicy {
         !running && !row.matching && row.pendingSetup == null && row.pendingStart == null &&
             row.result != TrackLocallyResult.ADDED && row.result != TrackLocallyResult.TRACKED
 
+    // KMK v0.9.0: a manga already in a group can move to another group or leave it, tracked or not
+    fun canRegroup(row: TrackLocallyRow, busy: Boolean): Boolean =
+        !busy && !row.matching && row.existingGroup != null && row.pendingSetup == null && row.pendingStart == null &&
+            !requiresRecoveryChoice(row)
+
     fun showOtherVersionsInline(row: TrackLocallyRow): Boolean =
         row.manga.source != LocalSource.ID && !row.matching && row.pendingSetup == null && row.pendingStart == null &&
             row.existingGroup == null && row.target == TrackLocallyTarget.OnItsOwn
@@ -173,7 +182,7 @@ object TrackLocallyBatchPolicy {
     }
 }
 
-class TrackLocallyBatchScreenModel(
+class TrackLocallyBatchScreenModel internal constructor(
     private val mangaIds: List<Long>,
     private val getManga: GetManga = Injekt.get(),
     private val sourceManager: SourceManager = Injekt.get(),
@@ -182,7 +191,20 @@ class TrackLocallyBatchScreenModel(
     private val finder: Lazy<GroupMatchFinder> = lazy { GroupMatchFinder() },
     private val joinAction: Lazy<GroupJoinAction> = lazy { GroupJoinAction() },
     private val startLocalTracking: Lazy<StartLocalTracking> = lazy { StartLocalTracking() },
+    private val groupWrites: Lazy<LinkGroupMembershipWrites> = lazy { LinkGroupMembershipWrites.create() },
 ) : StateScreenModel<TrackLocallyBatchScreenModel.State>(State()) {
+
+    // KMK v0.9.0 -->
+    /** The groups a manga already in a group can move to. */
+    @Immutable
+    data class MoveRequest(val mangaId: Long, val matches: GroupMatches)
+
+    enum class GroupEditKind { MOVED, REMOVED, REMOVED_UNTRACKED, CONFLICT, CHANGED, FAILED, UNDO_PENDING, UNDO_FAILED }
+
+    /** What the last group change did, shown once with Undo when it saved. */
+    @Immutable
+    data class GroupEdit(val id: Long, val kind: GroupEditKind, val title: String, val groupLabel: String? = null, val undoEntryId: String? = null)
+    // KMK <--
 
     @Immutable
     data class State(
@@ -192,6 +214,9 @@ class TrackLocallyBatchScreenModel(
         val finishingSetup: Long? = null,
         val preparingOtherVersions: Boolean = false,
         val refreshingGroups: Boolean = false,
+        // KMK v0.9.0: changing the group of a manga already in one
+        val moving: MoveRequest? = null,
+        val groupEdit: GroupEdit? = null,
     ) {
         val matching: Boolean get() = rows.any { it.matching }
         val busy: Boolean get() = running || preparingOtherVersions || statusForManga != null
@@ -545,6 +570,112 @@ class TrackLocallyBatchScreenModel(
         }
     }
 
+    // KMK v0.9.0 -->
+    private var groupEditIds = 0L
+
+    private fun regroupable(mangaId: Long): TrackLocallyRow? {
+        val current = state.value
+        val row = current.rows.firstOrNull { it.manga.id == mangaId } ?: return null
+        if (visitingMangaId != null || current.refreshingGroups || !TrackLocallyBatchPolicy.canRegroup(row, current.busy)) return null
+        return row
+    }
+
+    /** Opens the group picker with the other groups this manga can move to. */
+    fun prepareMove(mangaId: Long) {
+        val row = regroupable(mangaId) ?: return
+        mutableState.update { it.copy(preparingOtherVersions = true) }
+        screenModelScope.launch {
+            val matches = try {
+                finder.value.session()?.findForMove(row.manga)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            mutableState.update { state ->
+                state.copy(
+                    preparingOtherVersions = false,
+                    // nothing is preselected: the user is choosing where it belongs
+                    moving = matches?.let { MoveRequest(mangaId, it.copy(preselected = null)) },
+                    groupEdit = if (matches == null) groupEditOf(GroupEditKind.FAILED, row.manga.title) else state.groupEdit,
+                )
+            }
+        }
+    }
+
+    fun cancelMove() {
+        mutableState.update { it.copy(moving = null) }
+    }
+
+    /** Moves the manga to [destination], or takes it out of its group when [destination] is null. Saved at once, with Undo. */
+    fun moveTo(mangaId: Long, destination: GroupChoice?) {
+        mutableState.update { it.copy(moving = null) }
+        val row = regroupable(mangaId) ?: return
+        val from = row.existingGroup ?: return
+        mutableState.update { it.copy(running = true) }
+        screenModelScope.launch {
+            try {
+                val result = try {
+                    if (destination == null) {
+                        groupWrites.value.ungroupMember(row.manga.source, row.manga.url, expectedGroupId = from.groupId)
+                    } else {
+                        groupWrites.value.moveMember(row.manga.source, row.manga.url, destination.groupId)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    LinkGroupMutationResult(false)
+                }
+                val tracked = row.result == TrackLocallyResult.TRACKED || row.result == TrackLocallyResult.ADDED
+                val edit = when {
+                    result.conflicts.isNotEmpty() -> groupEditOf(GroupEditKind.CONFLICT, row.manga.title)
+                    !result.succeeded && result.stale -> groupEditOf(GroupEditKind.CHANGED, row.manga.title)
+                    !result.succeeded -> groupEditOf(GroupEditKind.FAILED, row.manga.title)
+                    destination != null -> groupEditOf(GroupEditKind.MOVED, row.manga.title, destination.label, result.undoEntryId)
+                    tracked -> groupEditOf(GroupEditKind.REMOVED, row.manga.title, from.label, result.undoEntryId)
+                    else -> groupEditOf(GroupEditKind.REMOVED_UNTRACKED, row.manga.title, from.label, result.undoEntryId)
+                }
+                mutableState.update { it.copy(groupEdit = edit) }
+                refreshBatch()
+            } finally {
+                mutableState.update { it.copy(running = false) }
+            }
+        }
+    }
+
+    fun undoGroupEdit(edit: GroupEdit) {
+        val entryId = edit.undoEntryId ?: return
+        mutableState.update { it.copy(running = true, groupEdit = null) }
+        screenModelScope.launch {
+            try {
+                val result = try {
+                    groupWrites.value.undo(entryId).result
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    exh.util.GroupUndoResult.FAILED
+                }
+                when (result) {
+                    exh.util.GroupUndoResult.RESTORED -> Unit
+                    exh.util.GroupUndoResult.MEMBERSHIP_RESTORED ->
+                        mutableState.update { it.copy(groupEdit = groupEditOf(GroupEditKind.UNDO_PENDING, edit.title)) }
+                    else -> mutableState.update { it.copy(groupEdit = groupEditOf(GroupEditKind.UNDO_FAILED, edit.title)) }
+                }
+                refreshBatch()
+            } finally {
+                mutableState.update { it.copy(running = false) }
+            }
+        }
+    }
+
+    fun groupEditShown(edit: GroupEdit) {
+        mutableState.update { state -> state.copy(groupEdit = state.groupEdit?.takeUnless { it.id == edit.id }) }
+    }
+
+    private fun groupEditOf(kind: GroupEditKind, title: String, groupLabel: String? = null, undoEntryId: String? = null) =
+        GroupEdit(++groupEditIds, kind, title, groupLabel, undoEntryId)
+    // KMK <--
+
     private fun refuse(index: Int, groupId: String) {
         mutableState.update { state ->
             val rows = state.rows.toMutableList()
@@ -584,9 +715,29 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
             }
         }
 
-        Scaffold(topBar = { scroll ->
-            TrackLocallyBatchTopBar(state, key, model::trackAll, scroll) { model.state.value }
-        }) { padding ->
+        // KMK v0.9.0: a group change is saved at once; its result and Undo show here
+        val snackbar = remember { SnackbarHostState() }
+        state.groupEdit?.let { edit ->
+            val message = groupEditMessage(edit)
+            val undo = stringResource(KMR.strings.link_group_management_undo)
+            LaunchedEffect(edit.id) {
+                val result = snackbar.showSnackbar(
+                    message = message,
+                    actionLabel = if (edit.undoEntryId != null) undo else null,
+                    withDismissAction = true,
+                    duration = if (edit.undoEntryId != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                )
+                model.groupEditShown(edit)
+                if (result == SnackbarResult.ActionPerformed) model.undoGroupEdit(edit)
+            }
+        }
+
+        Scaffold(
+            topBar = { scroll ->
+                TrackLocallyBatchTopBar(state, key, model::trackAll, scroll) { model.state.value }
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
             LazyColumn(contentPadding = padding) {
                 itemsIndexed(state.rows, key = { _, row -> row.manga.id }) { index, row ->
                     Column {
@@ -598,6 +749,8 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
                             onOnItsOwn = { model.setTarget(index, TrackLocallyTarget.OnItsOwn) },
                             onFindOtherVersions = { findOtherVersions(row.manga.id) },
                             onSkip = { model.setTarget(index, TrackLocallyTarget.Skip) },
+                            onChangeGroup = { model.prepareMove(row.manga.id) },
+                            onRemoveFromGroup = { model.moveTo(row.manga.id, null) },
                         )
                         BatchOtherVersionsAction(row, busy = state.busy) { findOtherVersions(row.manga.id) }
                         BatchSetupStatus(
@@ -650,6 +803,25 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
             }
         }
 
+        // KMK v0.9.0: the same picker, moving a manga that is already in a group
+        state.moving?.let { request ->
+            val row = state.rows.firstOrNull { it.manga.id == request.mangaId }
+            if (row == null) {
+                model.cancelMove()
+            } else {
+                GroupPickerDialog(
+                    mangaTitle = row.manga.title,
+                    sourceLabel = if (hideNames) exh.util.EvaluationModeFormatter.sourceLabel(row.manga.source) else row.sourceLabel,
+                    matches = request.matches,
+                    onAddToGroup = { model.moveTo(request.mangaId, it) },
+                    onTrackOnItsOwn = { model.moveTo(request.mangaId, null) },
+                    onFindOtherVersions = null,
+                    onDismiss = model::cancelMove,
+                    moving = true,
+                )
+            }
+        }
+
         state.statusForManga?.let { manga ->
             androidx.compose.runtime.key(manga.id) {
                 LocalTrackStatusDialog(
@@ -662,6 +834,20 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
             }
         }
     }
+}
+
+// KMK v0.9.0
+@Composable
+internal fun groupEditMessage(edit: TrackLocallyBatchScreenModel.GroupEdit): String = when (edit.kind) {
+    TrackLocallyBatchScreenModel.GroupEditKind.MOVED -> stringResource(KMR.strings.track_locally_moved, edit.title, edit.groupLabel.orEmpty())
+    TrackLocallyBatchScreenModel.GroupEditKind.REMOVED -> stringResource(KMR.strings.track_locally_removed, edit.title, edit.groupLabel.orEmpty())
+    TrackLocallyBatchScreenModel.GroupEditKind.REMOVED_UNTRACKED ->
+        stringResource(KMR.strings.track_locally_removed_untracked, edit.title, edit.groupLabel.orEmpty())
+    TrackLocallyBatchScreenModel.GroupEditKind.CONFLICT -> stringResource(KMR.strings.track_locally_move_conflict, edit.title)
+    TrackLocallyBatchScreenModel.GroupEditKind.CHANGED -> stringResource(KMR.strings.rec_match_group_changed)
+    TrackLocallyBatchScreenModel.GroupEditKind.FAILED -> stringResource(KMR.strings.track_locally_move_failed, edit.title)
+    TrackLocallyBatchScreenModel.GroupEditKind.UNDO_PENDING -> stringResource(KMR.strings.automatic_exact_name_group_join_undo_pending)
+    TrackLocallyBatchScreenModel.GroupEditKind.UNDO_FAILED -> stringResource(KMR.strings.rated_manga_group_undo_failed)
 }
 
 @Composable
@@ -814,9 +1000,14 @@ private const val BATCH_LABEL_MAX_LINES = 6
 
 /** The destination label opens the same picker as the row menu. */
 @Composable
-internal fun BatchTargetLabel(title: String, canChooseGroup: Boolean, enabled: Boolean, onChooseGroup: () -> Unit) {
+internal fun BatchTargetLabel(
+    title: String,
+    canChooseGroup: Boolean,
+    enabled: Boolean,
+    actionLabel: String = stringResource(KMR.strings.track_locally_choose_group),
+    onChooseGroup: () -> Unit,
+) {
     if (canChooseGroup) {
-        val actionLabel = stringResource(KMR.strings.track_locally_choose_group)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -849,8 +1040,14 @@ internal fun BatchRow(
     onOnItsOwn: () -> Unit,
     onFindOtherVersions: () -> Unit,
     onSkip: () -> Unit,
+    // KMK v0.9.0: for a manga already in a group
+    onChangeGroup: () -> Unit = {},
+    onRemoveFromGroup: () -> Unit = {},
 ) {
     val recoveryChoice = TrackLocallyBatchPolicy.requiresRecoveryChoice(row)
+    val editable = TrackLocallyBatchPolicy.editable(row, running)
+    val regroup = TrackLocallyBatchPolicy.canRegroup(row, running)
+    val moveLabel = androidStringResource(R.string.manage_group_move_picker)
     val canChooseGroup = row.matches?.let { !recoveryChoice || it.all.any { group -> !group.rejected } } == true
     Row(
         Modifier
@@ -898,12 +1095,24 @@ internal fun BatchRow(
                     } ?: (stringResource(KMR.strings.track_locally_on_its_own) to stringResource(KMR.strings.track_locally_no_group))
                 }
                 if (title != null) {
-                    BatchTargetLabel(
-                        title = title,
-                        canChooseGroup = canChooseGroup && row.existingGroup == null && row.target != TrackLocallyTarget.Skip,
-                        enabled = TrackLocallyBatchPolicy.editable(row, running),
-                        onChooseGroup = onChooseGroup,
-                    )
+                    // KMK v0.9.0: "Already in" opens the picker to move the manga to another group or out of it
+                    val inGroup = row.existingGroup != null && !recoveryChoice && row.target != TrackLocallyTarget.Skip
+                    if (inGroup) {
+                        BatchTargetLabel(
+                            title = title,
+                            canChooseGroup = true,
+                            enabled = regroup,
+                            actionLabel = moveLabel,
+                            onChooseGroup = onChangeGroup,
+                        )
+                    } else {
+                        BatchTargetLabel(
+                            title = title,
+                            canChooseGroup = canChooseGroup && row.existingGroup == null && row.target != TrackLocallyTarget.Skip,
+                            enabled = editable,
+                            onChooseGroup = onChooseGroup,
+                        )
+                    }
                 }
                 if ((row.target as? TrackLocallyTarget.Group)?.choice?.overlapMembers?.isNotEmpty() == true) {
                     Text(stringResource(KMR.strings.group_picker_combines_confirmed), style = MaterialTheme.typography.bodySmall)
@@ -930,17 +1139,27 @@ internal fun BatchRow(
         }
         var menu by remember { mutableStateOf(false) }
         Box {
-            IconButton(onClick = { menu = true }, enabled = TrackLocallyBatchPolicy.editable(row, running)) {
+            IconButton(onClick = { menu = true }, enabled = editable || regroup) {
                 Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(KMR.strings.link_group_management_member_actions, row.manga.title))
             }
             DropdownMenu(expanded = menu && !running, onDismissRequest = { menu = false }) {
-                if (canChooseGroup && (!recoveryChoice || row.existingGroup == null)) {
+                if (regroup) {
+                    DropdownMenuItem(text = { Text(moveLabel) }, onClick = {
+                        menu = false
+                        onChangeGroup()
+                    })
+                    DropdownMenuItem(text = { Text(stringResource(KMR.strings.rated_manga_action_remove_from_group)) }, onClick = {
+                        menu = false
+                        onRemoveFromGroup()
+                    })
+                }
+                if (editable && canChooseGroup && (!recoveryChoice || row.existingGroup == null)) {
                     DropdownMenuItem(text = { Text(stringResource(KMR.strings.track_locally_choose_group)) }, onClick = {
                         menu = false
                         onChooseGroup()
                     })
                 }
-                if (row.existingGroup == null) {
+                if (editable && row.existingGroup == null) {
                     DropdownMenuItem(text = { Text(stringResource(KMR.strings.group_picker_on_its_own)) }, onClick = {
                         menu = false
                         onOnItsOwn()
@@ -952,10 +1171,12 @@ internal fun BatchRow(
                         onFindOtherVersions()
                     })
                 }
-                DropdownMenuItem(text = { Text(stringResource(KMR.strings.track_locally_skip)) }, onClick = {
-                    menu = false
-                    onSkip()
-                })
+                if (editable) {
+                    DropdownMenuItem(text = { Text(stringResource(KMR.strings.track_locally_skip)) }, onClick = {
+                        menu = false
+                        onSkip()
+                    })
+                }
             }
         }
     }

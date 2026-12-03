@@ -641,6 +641,11 @@
         <item quantity="other">Undo all %d merges</item>
     </plurals>
     <!-- KMK v0.9.0 -->
+    <!-- KMK v0.9.0 -->
+    <plurals name="rec_repeat_history_shown">
+        <item quantity="one">Shown once · %2$s</item>
+        <item quantity="other">Shown %1$d times · %2$s</item>
+    </plurals>
     <plurals name="for_you_auto_grouped">
         <item quantity="one">%d manga joined its group</item>
         <item quantity="other">%d manga joined their groups</item>

@@ -633,6 +633,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val groupId: String? = null,
         val recoveryPending: Boolean = false,
         val undoFailed: Boolean = false,
+        // KMK v0.9.0: See all opens these manga on the bulk tracking page
+        val mangaId: Long? = null,
     )
 
     private data class AutoGroupRequest(val generation: Long, val cards: List<PersonalRecommendation>)
@@ -732,7 +734,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     emptyList()
                 }
                 if (joined.isNotEmpty()) {
-                    autoGroupedNow.update { current -> current + joined.map { AutoGrouped(it.title, it.entryId, it.groupId) } }
+                    autoGroupedNow.update { current -> current + joined.map { AutoGrouped(it.title, it.entryId, it.groupId, mangaId = it.mangaId) } }
                 }
             }
         }

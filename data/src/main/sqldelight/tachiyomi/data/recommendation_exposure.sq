@@ -54,4 +54,25 @@ WHERE source_id = :sourceId;
 
 deleteAll:
 DELETE FROM recommendation_exposure;
+
+-- KMK v0.9.0: Repeat history lists every row, most repeated first, and clears or restores single rows
+getAll:
+SELECT *
+FROM recommendation_exposure
+ORDER BY exposure_count DESC, last_exposed_at DESC, first_exposed_at ASC, source_id ASC, url ASC;
+
+deleteBySourceUrl:
+DELETE FROM recommendation_exposure
+WHERE source_id = :sourceId AND url = :url;
+
+-- Undo of a clear. A sighting recorded after the clear is kept and added to the restored one.
+restoreExposure:
+INSERT INTO recommendation_exposure(source_id, url, manga_id, first_exposed_at, last_exposed_at, exposure_count)
+VALUES (:sourceId, :url, :mangaId, :firstExposedAt, :lastExposedAt, :exposureCount)
+ON CONFLICT(source_id, url)
+DO UPDATE SET
+    manga_id = coalesce(manga_id, excluded.manga_id),
+    first_exposed_at = min(first_exposed_at, excluded.first_exposed_at),
+    last_exposed_at = max(last_exposed_at, excluded.last_exposed_at),
+    exposure_count = exposure_count + excluded.exposure_count;
 -- KMK <--

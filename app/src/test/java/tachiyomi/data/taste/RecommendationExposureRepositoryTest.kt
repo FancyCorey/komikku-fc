@@ -164,5 +164,47 @@ class RecommendationExposureRepositoryTest {
 
         assertNull(repo.getBySourceUrls(listOf(1L to "/unresolved")).single().mangaId)
     }
+
+    // KMK v0.9.0: Repeat history lists, clears one, and Undo restores without losing newer sightings
+    @Test
+    fun `repeat history lists most repeated first, clears one, and restores it`() = runTest {
+        val repo = RecommendationExposureRepositoryImpl(openHandler())
+        val once = 1L to "/once"
+        val twice = 2L to "/twice"
+        repo.recordExposureBatch(listOf(once, twice), emptyMap(), timestamp = 1000L)
+        repo.recordExposureBatch(listOf(twice), mapOf(twice to 7L), timestamp = 2000L)
+
+        val all = repo.getAll()
+        assertEquals(listOf(twice, once), all.map { it.sourceId to it.url })
+        val removed = all.first()
+
+        repo.deleteBySourceUrl(twice.first, twice.second)
+        assertEquals(listOf(once), repo.getAll().map { it.sourceId to it.url })
+
+        // For You shows it again before the reader taps Undo
+        repo.recordExposureBatch(listOf(twice), emptyMap(), timestamp = 3000L)
+        repo.restore(listOf(removed))
+        val restored = repo.getBySourceUrls(listOf(twice)).single()
+        assertEquals(3, restored.exposureCount)
+        assertEquals(1000L, restored.firstExposedAt)
+        assertEquals(3000L, restored.lastExposedAt)
+        assertEquals(7L, restored.mangaId)
+        assertEquals(once, repo.getBySourceUrls(listOf(once)).single().let { it.sourceId to it.url })
+    }
+
+    // KMK v0.9.0: Undo puts a manga back in the same place when others were shown just as often at the same time
+    @Test
+    fun `repeat history keeps tied manga in the same order after clear and Undo`() = runTest {
+        val repo = RecommendationExposureRepositoryImpl(openHandler())
+        val keys = listOf(1L to "/c", 1L to "/a", 2L to "/b")
+        repo.recordExposureBatch(keys, emptyMap(), timestamp = 1000L)
+        val before = repo.getAll()
+        val first = before.first()
+
+        repo.deleteBySourceUrl(first.sourceId, first.url)
+        repo.restore(listOf(first))
+
+        assertEquals(before, repo.getAll())
+    }
 }
 // KMK <--

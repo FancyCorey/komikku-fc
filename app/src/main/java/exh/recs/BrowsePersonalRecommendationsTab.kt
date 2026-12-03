@@ -920,6 +920,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
                             onOpenGroup = { groupId ->
                                 navigator.push(exh.recs.links.LinkGroupManagementScreen(focusedGroupId = groupId))
                             },
+                            // KMK v0.9.0: the manga that joined, on the bulk tracking page, to change or remove a group
+                            onSeeAll = { ids -> navigator.push(exh.recs.links.TrackLocallyBatchScreen(ids)) },
                         )
                     }
                 }
@@ -1740,6 +1742,7 @@ internal fun AutoGroupedNotice(
     onDismiss: () -> Unit,
     onOpenGroup: (String) -> Unit,
     undoInProgress: Boolean = false,
+    onSeeAll: (List<Long>) -> Unit = {},
 ) {
     val recoveryPending = joined.any { it.recoveryPending }
     val undoFailed = joined.any { it.undoFailed }
@@ -1785,11 +1788,26 @@ internal fun AutoGroupedNotice(
                         },
                     )
                 }
-                if (more > 0) {
-                    Text(
-                        text = stringResource(KMR.strings.for_you_auto_grouped_more, more),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                // KMK v0.9.0: every manga that joined opens on the bulk tracking page, where a wrong group can be changed or removed
+                val joinedIds = newJoins.mapNotNull { it.mangaId }.distinct()
+                if (more > 0 || joinedIds.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (more > 0) {
+                            Text(
+                                text = stringResource(KMR.strings.for_you_auto_grouped_more, more),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        TextButton(
+                            onClick = { onSeeAll(joinedIds) },
+                            enabled = joinedIds.isNotEmpty() && !undoInProgress,
+                        ) {
+                            Text(
+                                stringResource(KMR.strings.for_you_auto_grouped_see_all),
+                                color = MaterialTheme.colorScheme.inversePrimary,
+                            )
+                        }
+                    }
                 }
             }
             TextButton(onClick = onUndo, enabled = !undoInProgress) {

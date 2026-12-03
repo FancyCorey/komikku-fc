@@ -161,6 +161,12 @@ object SettingsBrowseScreen : SearchableSettings {
                             navigator.push(ExtensionStoresScreen())
                         },
                     ),
+                    // KMK v0.9.0: the in-app guide, for anyone who skipped it during setup
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(KMR.strings.getting_started_title),
+                        subtitle = stringResource(KMR.strings.getting_started_settings_summary),
+                        onClick = { navigator.push(exh.gettingstarted.GettingStartedScreen()) },
+                    ),
                 ),
             ),
             Preference.PreferenceGroup(

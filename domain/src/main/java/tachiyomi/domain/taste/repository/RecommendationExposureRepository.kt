@@ -17,5 +17,13 @@ interface RecommendationExposureRepository {
     suspend fun deleteBySource(sourceId: Long)
 
     suspend fun deleteAll()
+
+    // KMK v0.9.0: Repeat history
+    suspend fun getAll(): List<RecommendationExposure>
+
+    suspend fun deleteBySourceUrl(sourceId: Long, url: String)
+
+    /** Puts cleared rows back; a sighting recorded since the clear is added to the restored row. */
+    suspend fun restore(rows: List<RecommendationExposure>)
 }
 // KMK <--

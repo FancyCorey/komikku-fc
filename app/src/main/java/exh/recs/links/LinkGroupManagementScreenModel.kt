@@ -417,47 +417,19 @@ class LinkGroupManagementScreenModel(
         onResult: (LinkGroupMutationResult) -> Unit,
     ) {
         mutate(onResult) {
-            val links = getCrossSourceMangaLinks.awaitAll()
-            val member = links.singleOrNull { it.source == source && it.url == url } ?: return@mutate staleChoice()
-            if (member.groupId == destinationGroupId || links.none { it.groupId == destinationGroupId }) return@mutate staleChoice()
-            val primaries = getCrossSourceGroupPrimary.awaitAll()
-            if (manual?.matches(links, primaries) == false) return@mutate staleChoice()
-            val destinationMembers = links.filter { it.groupId == destinationGroupId }
-            if (reviewed?.matches(destinationMembers, primaries.singleOrNull { it.groupId == destinationGroupId }) == false) return@mutate staleChoice()
-            membershipWrites.conflicts(listOf(member.key()), destinationMembers.map { it.key() }, links)
-                .takeIf { it.isNotEmpty() }?.let { return@mutate LinkGroupMutationResult(false, groupId = destinationGroupId, conflicts = it) }
-            val primaryBefore = primaries.associateBy { it.groupId }
-            val oldGroupRemaining = links.filter { it.groupId == member.groupId && (it.source != source || it.url != url) }
-            val oldPrimary = primaryBefore[member.groupId]
-            val primaryUpserts = mutableListOf<CrossSourceGroupPrimary>()
-            val primaryDeletes = mutableListOf<String>()
-            if (oldPrimary?.source == source && oldPrimary.url == url) {
-                val replacement = oldGroupRemaining.firstOrNull()
-                if (replacement == null) {
-                    primaryDeletes += member.groupId
+            // KMK v0.9.0: the move itself is shared with the bulk tracking page
+            when (
+                val move = membershipWrites.commitMove(source, url, destinationGroupId, reviewed) { links, primaries ->
+                    manual?.matches(links, primaries) != false
+                }
+            ) {
+                is LinkGroupMembershipWrites.Move.Refused -> move.result
+                is LinkGroupMembershipWrites.Move.Saved -> if (manual != null) {
+                    move.entry.joinedMember(move.moved, move.linksBefore)
                 } else {
-                    primaryUpserts += CrossSourceGroupPrimary(
-                        member.groupId,
-                        replacement.source,
-                        replacement.url,
-                        System.currentTimeMillis(),
-                    )
+                    move.entry.joined(joinSynchronizer, destinationGroupId, listOf(source to url))
                 }
             }
-            val moved = member.copy(groupId = destinationGroupId, updatedAt = System.currentTimeMillis())
-            val entry = membershipWrites.commit(
-                actionType = GroupJournalActionType.MOVE_MEMBER,
-                linkUpserts = listOf(moved),
-                linkDeletes = emptyList(),
-                primaryUpserts = primaryUpserts,
-                primaryDeletes = primaryDeletes,
-                linksBefore = links,
-                primariesBefore = primaries,
-                formerPeersByMember = mapOf(member.key() to oldGroupRemaining.map { it.key() }),
-                guardedGroups = setOf(member.groupId, destinationGroupId),
-                reviewed = reviewed,
-            ) ?: return@mutate staleChoice()
-            if (manual != null) entry.joinedMember(moved, links) else entry.joined(joinSynchronizer, destinationGroupId, listOf(source to url))
         }
     }
 
@@ -468,39 +440,7 @@ class LinkGroupManagementScreenModel(
         expectedGroupId: String? = null,
         onResult: (LinkGroupMutationResult) -> Unit = {},
     ) {
-        mutate(onResult) {
-            val links = getCrossSourceMangaLinks.awaitAll()
-            val member = links.singleOrNull { it.source == source && it.url == url } ?: return@mutate failed()
-            if (expectedGroupId != null && member.groupId != expectedGroupId) return@mutate failed()
-            val primaries = getCrossSourceGroupPrimary.awaitAll()
-            val primary = primaries.singleOrNull { it.groupId == member.groupId }
-            val remaining = links.filter { it.groupId == member.groupId && (it.source != source || it.url != url) }
-            val primaryUpserts = mutableListOf<CrossSourceGroupPrimary>()
-            val primaryDeletes = mutableListOf<String>()
-            if (primary?.source == source && primary.url == url) {
-                val replacement = remaining.firstOrNull()
-                if (replacement == null) {
-                    primaryDeletes += member.groupId
-                } else {
-                    primaryUpserts += CrossSourceGroupPrimary(
-                        member.groupId,
-                        replacement.source,
-                        replacement.url,
-                        System.currentTimeMillis(),
-                    )
-                }
-            }
-            membershipWrites.commit(
-                actionType = GroupJournalActionType.REMOVE_FROM_GROUP,
-                linkUpserts = emptyList(),
-                linkDeletes = listOf(source to url),
-                primaryUpserts = primaryUpserts,
-                primaryDeletes = primaryDeletes,
-                linksBefore = links,
-                primariesBefore = primaries,
-                formerPeersByMember = mapOf(member.key() to remaining.map { it.key() }),
-            ).saved()
-        }
+        mutate(onResult) { membershipWrites.ungroupMember(source, url, expectedGroupId) }
     }
 
     /** Explicitly merges the source group into the destination; no other group is read into the write set. */
@@ -732,6 +672,25 @@ internal class LinkGroupMembershipWrites(
     private val sourcePreferences: Lazy<eu.kanade.domain.source.service.SourcePreferences>,
     private val trackingLifecycle: Lazy<exh.recs.matching.GroupTrackingLifecycle>,
 ) {
+    // KMK v0.9.0: the bulk tracking page changes one member's group with the same writes as the group page
+    companion object {
+        fun create(): LinkGroupMembershipWrites {
+            val links: GetCrossSourceMangaLinks = Injekt.get()
+            val primaries: GetCrossSourceGroupPrimary = Injekt.get()
+            val sync = lazy { ConfirmedGroupJoinSynchronizer() }
+            return LinkGroupMembershipWrites(
+                links,
+                primaries,
+                Injekt.get(),
+                Injekt.get(),
+                sync,
+                lazy { GroupJoinConfirmations() },
+                lazy { Injekt.get() },
+                lazy { exh.recs.matching.GroupTrackingLifecycle(links, primaries, sync) },
+            )
+        }
+    }
+
     suspend fun mergeSameNameSet(
         set: SameNameSet,
         reviewed: Map<String, LinkGroup>,
@@ -864,6 +823,112 @@ internal class LinkGroupMembershipWrites(
             // the grouping change is saved; a confirmation that could not be taken back stays recorded and is retried next time
         }
     }
+
+    // KMK v0.9.0 -->
+    /** A move either saved its link (sharing still to run) or was refused with the result to show. */
+    sealed interface Move {
+        data class Refused(val result: LinkGroupMutationResult) : Move
+        data class Saved(val entry: GroupJournalEntry, val moved: CrossSourceMangaLink, val linksBefore: List<CrossSourceMangaLink>) : Move
+    }
+
+    /** Moves exactly one member. Other members of both groups keep their current group IDs. */
+    suspend fun commitMove(
+        source: Long,
+        url: String,
+        destinationGroupId: String,
+        reviewed: ReviewedDestination? = null,
+        canPlace: (List<CrossSourceMangaLink>, List<CrossSourceGroupPrimary>) -> Boolean = { _, _ -> true },
+    ): Move {
+        val links = getCrossSourceMangaLinks.awaitAll()
+        val member = links.singleOrNull { it.source == source && it.url == url } ?: return Move.Refused(staleChoice())
+        if (member.groupId == destinationGroupId || links.none { it.groupId == destinationGroupId }) return Move.Refused(staleChoice())
+        val primaries = getCrossSourceGroupPrimary.awaitAll()
+        if (!canPlace(links, primaries)) return Move.Refused(staleChoice())
+        val destinationMembers = links.filter { it.groupId == destinationGroupId }
+        if (reviewed?.matches(destinationMembers, primaries.singleOrNull { it.groupId == destinationGroupId }) == false) return Move.Refused(staleChoice())
+        conflicts(listOf(member.key()), destinationMembers.map { it.key() }, links)
+            .takeIf { it.isNotEmpty() }?.let { return Move.Refused(LinkGroupMutationResult(false, groupId = destinationGroupId, conflicts = it)) }
+        val primaryBefore = primaries.associateBy { it.groupId }
+        val oldGroupRemaining = links.filter { it.groupId == member.groupId && (it.source != source || it.url != url) }
+        val oldPrimary = primaryBefore[member.groupId]
+        val primaryUpserts = mutableListOf<CrossSourceGroupPrimary>()
+        val primaryDeletes = mutableListOf<String>()
+        if (oldPrimary?.source == source && oldPrimary.url == url) {
+            val replacement = oldGroupRemaining.firstOrNull()
+            if (replacement == null) {
+                primaryDeletes += member.groupId
+            } else {
+                primaryUpserts += CrossSourceGroupPrimary(
+                    member.groupId,
+                    replacement.source,
+                    replacement.url,
+                    System.currentTimeMillis(),
+                )
+            }
+        }
+        val moved = member.copy(groupId = destinationGroupId, updatedAt = System.currentTimeMillis())
+        val entry = commit(
+            actionType = GroupJournalActionType.MOVE_MEMBER,
+            linkUpserts = listOf(moved),
+            linkDeletes = emptyList(),
+            primaryUpserts = primaryUpserts,
+            primaryDeletes = primaryDeletes,
+            linksBefore = links,
+            primariesBefore = primaries,
+            formerPeersByMember = mapOf(member.key() to oldGroupRemaining.map { it.key() }),
+            guardedGroups = setOf(member.groupId, destinationGroupId),
+            reviewed = reviewed,
+        ) ?: return Move.Refused(staleChoice())
+        return Move.Saved(entry, moved, links)
+    }
+
+    /** Moves one member and shares the destination group's tracking, rating and tracker entries with it. */
+    suspend fun moveMember(source: Long, url: String, destinationGroupId: String): LinkGroupMutationResult =
+        when (val move = commitMove(source, url, destinationGroupId)) {
+            is Move.Refused -> move.result
+            is Move.Saved -> move.entry.joined(joinSynchronizer, destinationGroupId, listOf(source to url))
+        }
+
+    /** Removes only the requested member; it never unlinks its former group peers. It keeps its own copy of the tracking. */
+    suspend fun ungroupMember(source: Long, url: String, expectedGroupId: String? = null): LinkGroupMutationResult {
+        val links = getCrossSourceMangaLinks.awaitAll()
+        val member = links.singleOrNull { it.source == source && it.url == url } ?: return failed()
+        if (expectedGroupId != null && member.groupId != expectedGroupId) return failed()
+        val primaries = getCrossSourceGroupPrimary.awaitAll()
+        val primary = primaries.singleOrNull { it.groupId == member.groupId }
+        val remaining = links.filter { it.groupId == member.groupId && (it.source != source || it.url != url) }
+        val primaryUpserts = mutableListOf<CrossSourceGroupPrimary>()
+        val primaryDeletes = mutableListOf<String>()
+        if (primary?.source == source && primary.url == url) {
+            val replacement = remaining.firstOrNull()
+            if (replacement == null) {
+                primaryDeletes += member.groupId
+            } else {
+                primaryUpserts += CrossSourceGroupPrimary(
+                    member.groupId,
+                    replacement.source,
+                    replacement.url,
+                    System.currentTimeMillis(),
+                )
+            }
+        }
+        return commit(
+            actionType = GroupJournalActionType.REMOVE_FROM_GROUP,
+            linkUpserts = emptyList(),
+            linkDeletes = listOf(source to url),
+            primaryUpserts = primaryUpserts,
+            primaryDeletes = primaryDeletes,
+            linksBefore = links,
+            primariesBefore = primaries,
+            formerPeersByMember = mapOf(member.key() to remaining.map { it.key() }),
+        ).saved()
+    }
+
+    suspend fun undo(entryId: String): GroupUndoOutcome =
+        trackingLifecycle.value.undo(entryId, GroupUndoService(), groupConfirmations.value) { keys ->
+            sourcePreferences.value.suppressAutomaticExactNameJoin(keys)
+        }
+    // KMK <--
 
     suspend fun commit(
         actionType: GroupJournalActionType,

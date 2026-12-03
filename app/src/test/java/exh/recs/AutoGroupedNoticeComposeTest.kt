@@ -62,4 +62,42 @@ class AutoGroupedNoticeComposeTest {
         compose.onNodeWithText("5 manga joined their groups").assertDoesNotExist()
         compose.onNodeWithText("Added to Solo Max-Level Newbie").assertDoesNotExist()
     }
+
+    // KMK v0.9.0: See all opens every manga that joined on the bulk tracking page, where a wrong group can be changed
+    @Test
+    fun seeAllOpensEveryJoinedMangaOnTheBulkPage() {
+        val joined = (1..10).map {
+            BrowsePersonalRecommendationsScreenModel.AutoGrouped("Title $it", "e$it", "group-$it", mangaId = it.toLong())
+        }
+        var seeAll: List<Long>? = null
+        compose.setContent {
+            MaterialTheme {
+                AutoGroupedNotice(
+                    joined = joined,
+                    modifier = Modifier,
+                    onUndo = {},
+                    onDismiss = {},
+                    onOpenGroup = {},
+                    onSeeAll = { seeAll = it },
+                )
+            }
+        }
+        compose.onNodeWithText("and 7 more").assertIsDisplayed()
+        compose.onNodeWithText("See all").performClick()
+        compose.runOnIdle { assertEquals((1L..10L).toList(), seeAll) }
+    }
+
+    @Test
+    fun seeAllIsOfferedForAFewJoinsToo() {
+        val joined = listOf(BrowsePersonalRecommendationsScreenModel.AutoGrouped("Nano Machine", "e1", "group-1", mangaId = 7L))
+        var seeAll: List<Long>? = null
+        compose.setContent {
+            MaterialTheme {
+                AutoGroupedNotice(joined = joined, modifier = Modifier, onUndo = {}, onDismiss = {}, onOpenGroup = {}, onSeeAll = { seeAll = it })
+            }
+        }
+        compose.onNodeWithText("and", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("See all").performClick()
+        compose.runOnIdle { assertEquals(listOf(7L), seeAll) }
+    }
 }

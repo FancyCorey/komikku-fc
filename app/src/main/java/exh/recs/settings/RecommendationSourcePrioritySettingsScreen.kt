@@ -279,34 +279,12 @@ class RecommendationSourcePrioritySettingsScreen(
                     // states plainly that only ordering history is removed -- ratings, library, and
                     // tracking are untouched, which matches what clearExposureHistoryNow() actually does.
                     item(key = "exposure_clear") {
-                        var showClearExposureDialog by remember { mutableStateOf(false) }
+                        // KMK v0.9.0: opens the list of what For You has shown, to clear one manga or all, with Undo
                         TextPreferenceWidget(
                             title = stringResource(KMR.strings.rec_exposure_clear),
                             subtitle = stringResource(KMR.strings.rec_exposure_clear_summary),
-                            onPreferenceClick = { showClearExposureDialog = true },
+                            onPreferenceClick = { navigator.push(RepeatHistoryScreen()) },
                         )
-                        if (showClearExposureDialog) {
-                            AlertDialog(
-                                onDismissRequest = { showClearExposureDialog = false },
-                                title = { Text(stringResource(KMR.strings.rec_exposure_clear)) },
-                                text = { Text(stringResource(KMR.strings.rec_exposure_clear_confirm)) },
-                                confirmButton = {
-                                    TextButton(
-                                        onClick = {
-                                            showClearExposureDialog = false
-                                            screenModel.clearExposureHistory()
-                                        },
-                                    ) {
-                                        Text(stringResource(MR.strings.action_ok))
-                                    }
-                                },
-                                dismissButton = {
-                                    TextButton(onClick = { showClearExposureDialog = false }) {
-                                        Text(stringResource(MR.strings.action_cancel))
-                                    }
-                                },
-                            )
-                        }
                     }
                     item(key = "source_header") {
                         // KMK Confirmed Blocker Remediation 2026-07-28: single pure call replaces the

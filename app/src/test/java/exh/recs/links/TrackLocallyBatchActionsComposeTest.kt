@@ -272,4 +272,48 @@ class TrackLocallyBatchActionsComposeTest {
             TextButton(onClick = { navigator.push(next) }) { Text(label) }
         }
     }
+
+    // KMK v0.9.0: a tracked manga in a group can still move to another group or leave it
+    @Test
+    fun trackedMangaInAGroupOffersMoveAndRemove() {
+        val group = GroupChoice("group-1", "Wrong group", listOf("Wrong group"), 2, null, null, false)
+        val tracked = TrackLocallyRow(
+            Manga.create().copy(id = 5, ogTitle = "Nano Machine"),
+            "Source A",
+            matching = false,
+            existingGroup = group,
+            result = TrackLocallyResult.TRACKED,
+        )
+        val calls = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(411.dp)) {
+                    BatchRow(
+                        row = tracked,
+                        running = false,
+                        sourceLabel = "Source A",
+                        onChooseGroup = { calls += "choose" },
+                        onOnItsOwn = { calls += "own" },
+                        onFindOtherVersions = {},
+                        onSkip = { calls += "skip" },
+                        onChangeGroup = { calls += "move" },
+                        onRemoveFromGroup = { calls += "remove" },
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("Tracked").assertIsDisplayed()
+        compose.onNodeWithText("Already in Wrong group").assertHasClickAction().performClick()
+        compose.runOnIdle { assertEquals(listOf("move"), calls) }
+
+        compose.onNodeWithContentDescription("Actions for Nano Machine").assertIsEnabled().performClick()
+        compose.onNodeWithText("Skip").assertDoesNotExist()
+        compose.onNodeWithText("Remove from group").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf("move", "remove"), calls) }
+
+        compose.onNodeWithContentDescription("Actions for Nano Machine").performClick()
+        compose.onNodeWithText("Move to another group").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf("move", "remove", "move"), calls) }
+    }
 }

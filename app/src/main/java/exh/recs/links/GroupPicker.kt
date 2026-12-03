@@ -61,6 +61,8 @@ internal fun GroupPickerDialog(
     onReviewGroups: (() -> Unit)? = null,
     chooseForBatch: Boolean = false,
     initiallyOnItsOwn: Boolean = false,
+    // KMK v0.9.0: a manga already in a group moves to the chosen group, or leaves its group, straight away
+    moving: Boolean = false,
 ) {
     var query by remember { mutableStateOf("") }
     var selected by remember(matches) { mutableStateOf(matches.preselected) }
@@ -76,7 +78,7 @@ internal fun GroupPickerDialog(
     if (!visible) return
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(KMR.strings.track_locally)) },
+        title = { Text(if (moving) androidStringResource(R.string.manage_group_move_picker) else stringResource(KMR.strings.track_locally)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
                 Text(
@@ -143,7 +145,10 @@ internal fun GroupPickerDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(selected = standalone, onClick = null)
-                            Text(stringResource(KMR.strings.group_picker_on_its_own), Modifier.padding(start = MaterialTheme.padding.small))
+                            Text(
+                                stringResource(if (moving) KMR.strings.rated_manga_action_remove_from_group else KMR.strings.group_picker_on_its_own),
+                                Modifier.padding(start = MaterialTheme.padding.small),
+                            )
                         }
                     }
                 }
@@ -155,13 +160,17 @@ internal fun GroupPickerDialog(
                 onClick = { if (chosen != null) onAddToGroup(chosen) else onTrackOnItsOwn() },
             ) {
                 Text(
-                    stringResource(
-                        when {
-                            chooseForBatch -> MR.strings.action_apply
-                            standalone -> MR.strings.action_track
-                            else -> KMR.strings.group_picker_add
-                        },
-                    ),
+                    when {
+                        moving && standalone -> stringResource(KMR.strings.rated_manga_action_remove_from_group)
+                        moving -> androidStringResource(R.string.manage_group_move_version)
+                        else -> stringResource(
+                            when {
+                                chooseForBatch -> MR.strings.action_apply
+                                standalone -> MR.strings.action_track
+                                else -> KMR.strings.group_picker_add
+                            },
+                        )
+                    },
                 )
             }
         },

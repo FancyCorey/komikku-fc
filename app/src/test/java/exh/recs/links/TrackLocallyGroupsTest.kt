@@ -203,6 +203,35 @@ class TrackLocallyGroupsTest {
         assertNull(session.groupOf(manga(9L, "/x", "Hero")))
     }
 
+    // KMK v0.9.0: a manga in the wrong group is offered the other groups, never its own, and Not the same manga still applies
+    @Test
+    fun `a manga already in a group is offered the other groups to move to`() = runTest {
+        val links = listOf(
+            link("wrong", 1L, "/a", "Hero"),
+            link("wrong", 3L, "/c", "Other Hero"),
+            link("right", 2L, "/b", "Hero"),
+            link("refused", 4L, "/d", "Hero"),
+        )
+        val session = finder(
+            links = links,
+            rejected = listOf(CrossSourceIdentityPair(CrossSourceRecordKey(4L, "/d"), CrossSourceRecordKey(1L, "/a"))),
+        ).session()!!
+        val moving = manga(1L, "/a", "Hero")
+
+        assertNull(session.find(moving))
+        val matches = session.findForMove(moving)!!
+        assertEquals(setOf("right", "refused"), matches.all.map { it.groupId }.toSet())
+        assertTrue(matches.exact.single { it.groupId == "refused" }.rejected)
+        assertFalse(matches.exact.single { it.groupId == "right" }.rejected)
+        assertNull(session.findForMove(manga(9L, "/x", "Hero")))
+    }
+
+    @Test
+    fun `a local file in a group can move too`() = runTest {
+        val session = finder(listOf(link("wrong", 0L, "/local", "Hero"), link("right", 2L, "/b", "Hero"))).session()!!
+        assertEquals(listOf("right"), session.findForMove(manga(0L, "/local", "Hero"))!!.all.map { it.groupId })
+    }
+
     @Test
     fun `a refused group is shown as not the same manga and is no longer chosen`() {
         val one = GroupChoice("g1", "Hero", listOf("Hero"), 2, null, null, false)

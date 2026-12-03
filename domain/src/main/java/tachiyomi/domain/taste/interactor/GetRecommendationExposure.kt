@@ -11,5 +11,8 @@ class GetRecommendationExposure(
 
     suspend fun awaitBySource(sourceId: Long): List<RecommendationExposure> =
         repository.getBySource(sourceId)
+
+    // KMK v0.9.0: everything Repeat history shows, most repeated first
+    suspend fun awaitAll(): List<RecommendationExposure> = repository.getAll()
 }
 // KMK <--

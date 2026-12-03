@@ -245,6 +245,17 @@ class GroupMatchFinder(
             val offeredFolds = folded.filter { overlap?.hasRejection(origin, it.overlapMembers.keys) == false }
             val aliased = offeredFolds.flatMapTo(HashSet()) { it.overlapMembers.keys }
             val offered = if (aliased.isEmpty()) choices else choices.filterNot { it.groupId in aliased } + offeredFolds
+            return matches(manga, offered)
+        }
+
+        // KMK v0.9.0: the other groups a manga already in a group can move to, offered and checked the same way
+        suspend fun findForMove(manga: Manga): GroupMatches? {
+            // local files can be grouped too, so they can also move
+            val current = groupOf(manga)?.groupId ?: return null
+            return matches(manga, choices.filter { it.groupId != current })
+        }
+
+        private suspend fun matches(manga: Manga, offered: List<GroupChoice>): GroupMatches {
             val own = setOf(manga.title, manga.ogTitle).map(LibraryGroupSuggestionPlanner::normalize).filter { it.isNotEmpty() }.toSet()
             val exactIds = offered.filter { choice -> names(choice).any { it in own } }.map { it.groupId }.toSet()
             val closeIds = offered.filter { choice ->
