@@ -33,7 +33,7 @@ The order can change as new results arrive and previously shown manga move lower
 
 ## When For You adds manga to your groups
 
-With **Group the same manga automatically** on, For You can add eligible exact-title matches to your [saved manga groups](local-tracking.md#join-a-group-with-add-here). A single notice counts the manga that joined and lists up to three groups. Tap an **Added to** line to open its group. Tap **Undo** to reverse the joins covered by the notice, or close it to keep them. If group membership is restored but some shared changes still need to be undone, use **Finish restoring groups** when offered.
+With **Group the same manga automatically** on, For You can add eligible exact-title matches to your [saved manga groups](local-tracking.md#join-a-group-with-add-here). A single notice counts the manga that joined and lists up to three groups. Tap an **Added to** line to open its group. **See all** opens the [Track locally page](local-tracking.md) with every manga that joined. If one is in the wrong group, tap **Already in** to move it to another group or remove it from the group; that page offers its own **Undo**. On the notice, **Undo** reverses all the joins it covers. Close the notice to keep them. If group membership is restored but some shared changes still need to be undone, use **Finish restoring groups** when offered.
 
 ## Arrange sources on the page
 

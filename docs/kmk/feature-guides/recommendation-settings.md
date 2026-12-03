@@ -69,7 +69,7 @@ At the bottom of **Your taste**, **Source match** checks For You searches for so
 | Preview For You | Shows your last For You results without starting a new search. |
 | Explore new releases | Choose how many sources For You searches for newer manga. For You skips these searches while data saving is active. |
 | More like what you loved | Adds a few cards from a search for a title you loved and from tags next to your favorites, using up to three extra searches per refresh. Skipped while saving data. It is on by default. See [More like what you loved](recommendations.md#more-like-what-you-loved). |
-| How long to show repeats less often | For You can move manga lower during this time if you’ve seen them more than once and haven’t opened, saved or rated them. **Clear repeat history** forgets what was shown. |
+| How long to show repeats less often | For You can move manga lower during this time if you’ve seen them more than once and haven’t opened, saved or rated them. **Repeat history** lists the manga For You has shown, starting with the ones that may appear lower. Tap **Clear** on a manga, or **Clear all**, to show them normally again. Tap **Undo** to put them back. Your ratings, library and tracking don’t change. |
 | Source order | Enable or disable each source for recommendations and arrange their priority. You can reset the order, or apply a suggested order based on source fit when that action is offered. |
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed.png" width="260" alt="For You feed settings with the looser matches switch"></p>

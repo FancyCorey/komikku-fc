@@ -12,7 +12,7 @@ Jump to:
 
 ## Get manga
 
-At the end of setup, tap **Finish and show me how** to open **How to get manga**. In an empty library, tap **How to get manga** on the **Get started** card.
+At the end of setup, tap **Finish and show me how** to open **How to get manga**. In an empty library, tap **How to get manga** on the **Get started** card. You can open it again any time from **More** or from **Settings > Browse**.
 
 1. Tap **Open extension stores** and add a store you trust. Tap **Add** and paste its address, or use **Add repository** on the store’s website.
 2. Tap **Open Extensions** to go to **Browse > Extensions**, then install an extension from that store. Follow any Android prompts.

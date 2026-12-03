@@ -113,6 +113,7 @@ To track several manga, select them in For You, the library or a rated list, the
 - Tap **Choose a group** to pick a saved group. If several groups share a name, **Review groups with this name** shows their members before you decide whether to merge.
 - If a manga says **On its own**, tap **Track it on other sources** to find a match. You can do this before or after tracking it. Your other choices stay in place when you return.
 - Choose **Skip** from a row’s menu to leave that manga out. Tap the tracking button to save the ready sources. When only some are ready, the button shows how many.
+- If a manga is in the wrong group, tap **Already in** or open the row’s menu. Choose **Move to another group** to pick the right one, or **Remove from group** to take it out. This is saved straight away and works whether or not the manga is tracked yet. A manga you remove keeps its tracking on its own. Tap **Undo** to put it back.
 
 Each row shows what happened. If you cancel a status prompt, earlier changes stay saved and the remaining manga wait. Tap **Done** to go back.
 
