@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_tracker_comparison_send_chapter">Your tracker will receive chapter %1$s.</string>
+    <string name="kmk_tracker_comparison_send_score">Your tracker will receive a score of %1$s.</string>
+</resources>

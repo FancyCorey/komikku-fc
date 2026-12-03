@@ -9,7 +9,7 @@ Open **Recommendation Settings**, then choose **Find new sources > Suggested for
 Suggestions use your recommendation languages, content filters, source preferences, and available information about the source. Already-installed and untrusted extensions are not suggested. Dismissed, disliked, and poor-quality-marked suggestions are also excluded.
 
 <p align="center"><img src="../visual-guide/sources-to-try-evaluation-mode.png" width="260" alt="Sources to Try suggestions with neutral labels"></p>
-<p align="center"><em>Sources to Try, sorted by best fit.</em></p>
+<p align="center"><em>An earlier build called this page Sources to Try. In 0.9.0, open Suggested for you.</em></p>
 
 A suggestion is not proof that a source works well or is safe. Some suggestions come from similarities to sources you already use and still need testing. Saved Source evaluation results can help order the list; missing results do not mean that the source passed an evaluation.
 

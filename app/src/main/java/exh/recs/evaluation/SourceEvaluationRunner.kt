@@ -6,6 +6,9 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
+import eu.kanade.tachiyomi.extension.util.ExtensionLoader
+import eu.kanade.tachiyomi.extension.util.InstalledExtensionIdentity
+import eu.kanade.tachiyomi.extension.util.requestSharedExtensionUninstall
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.SourceRuntime
 import eu.kanade.tachiyomi.source.SourceRuntimeOperation
@@ -147,6 +150,8 @@ class SourceEvaluationRunner(
 
         runJob = scope.launch {
             try {
+                // The initial loader must recover a prior process's marker before this run can clear or replace it.
+                extensionManager.awaitInitialization()
                 // KMK --> v0.6.16: crash quarantine — clear any stale probe marker before batch begins
                 try {
                     clearProbeMarker.await()
@@ -312,28 +317,66 @@ class SourceEvaluationRunner(
         val extStartedAt = System.currentTimeMillis()
         // KMK <--
 
+        val privateInstall = installer == BasePreferences.ExtensionInstaller.PRIVATE
         var installedForProbe = false
+        var markerWriteFailed = false
+        var unregisteredSharedInstall: InstalledExtensionIdentity? = null
         suspend fun installAndEvaluate(installation: () -> Flow<InstallStep>): Boolean {
             // Install phase
             setPhase(ext.name, null, SourceEvaluationQueueState.Phase.Downloading)
             // KMK --> v0.6.14: withTimeoutOrNull so install timeout is a local failure, not batch cancel
-            val installResult = withTimeoutOrNull(90_000L) {
-                installAndWait(ext, installation)
+            suspend fun install(): Boolean? = withTimeoutOrNull(90_000L) { installAndWait(ext, installation) }
+
+            suspend fun saveLoadMarker(): Boolean {
+                markerWriteFailed = true
+                setPhase(ext.name, null, SourceEvaluationQueueState.Phase.LoadingSources)
+                val saved = writeProbeMarker(
+                    ext,
+                    null,
+                    null,
+                    ext.lang,
+                    SourceEvaluationQueueState.Phase.LoadingSources,
+                    batchId,
+                    extStartedAt,
+                )
+                markerWriteFailed = !saved
+                return saved
+            }
+
+            val installResult = if (privateInstall) {
+                val installed = install()
+                if (installed == true) saveLoadMarker() else installed
+            } else {
+                TemporaryEvaluationLoadGate.duringInstall(
+                    ext.pkgName,
+                    ext.signatureHash,
+                    ext.versionCode,
+                    install = ::install,
+                    installedIdentity = {
+                        ExtensionLoader.readSharedInstalledIdentity(context, ext.pkgName)?.takeIf {
+                            val firstInstall = it.sharedFirstInstallTime
+                            it.signer == ext.signatureHash && it.versionCode == ext.versionCode &&
+                                firstInstall != null && firstInstall == it.sharedLastUpdateTime && firstInstall >= extStartedAt
+                        }.also { unregisteredSharedInstall = it }
+                    },
+                    saveLoadMarker = ::saveLoadMarker,
+                )
             }
             if (installResult == null) {
                 logcat(LogPriority.INFO) { "KMK SourceEvaluation timeout: install phase exceeded 90000ms" }
                 return recordFailure("Install timed out after 90s")
             }
             if (!installResult) {
-                return recordFailure("Install failed")
+                val reason = if (markerWriteFailed) {
+                    "Could not save source evaluation recovery marker"
+                } else {
+                    "Install failed"
+                }
+                return recordFailure(reason)
             }
             // KMK <--
 
             // Wait for extension manager to expose the installed extension
-            setPhase(ext.name, null, SourceEvaluationQueueState.Phase.LoadingSources)
-            // KMK --> v0.6.16: crash quarantine — write marker before waiting for extension load
-            writeProbeMarker(ext, null, null, ext.lang, SourceEvaluationQueueState.Phase.LoadingSources, batchId, extStartedAt)
-            // KMK <--
             // KMK --> v0.6.14: withTimeoutOrNull so load timeout is a local failure, not batch cancel
             val installedExt = withTimeoutOrNull(20_000L) {
                 extensionManager.installedExtensionsFlow.first { installed ->
@@ -360,7 +403,6 @@ class SourceEvaluationRunner(
                 ?: recordFailure("No catalogue sources found in extension")
         }
 
-        val privateInstall = installer == BasePreferences.ExtensionInstaller.PRIVATE
         var privateCleanupStatus = SourceEvaluationQueueState.CleanupStatus.NotNeeded
         try {
             writeProbeMarker(ext, null, null, ext.lang, SourceEvaluationQueueState.Phase.Downloading, batchId, extStartedAt)
@@ -400,7 +442,12 @@ class SourceEvaluationRunner(
                     privateCleanupStatus
                 } else {
                     writeProbeMarker(ext, null, null, ext.lang, SourceEvaluationQueueState.Phase.Cleanup, batchId, extStartedAt)
-                    cleanupExtension(ext, wasPreExisting = false, options.promptHeavyCleanupAllowed)
+                    cleanupExtension(
+                        ext,
+                        wasPreExisting = false,
+                        options.promptHeavyCleanupAllowed,
+                        unregisteredSharedInstall.takeIf { markerWriteFailed },
+                    )
                 }
                 if (!privateInstall && cleanupStatus in setOf(
                         SourceEvaluationQueueState.CleanupStatus.PromptRequired,
@@ -516,8 +563,8 @@ class SourceEvaluationRunner(
         phase: SourceEvaluationQueueState.Phase,
         batchId: String,
         startedAt: Long,
-    ) {
-        try {
+    ): Boolean {
+        return try {
             upsertProbeMarker.await(
                 SourceEvaluationProbeMarker(
                     evaluationKey = batchId,
@@ -533,10 +580,12 @@ class SourceEvaluationRunner(
                     batchId = batchId,
                 ),
             )
+            true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.WARN) { "KMK SourceEvaluation: failed to write probe marker phase=${phase.name}" }
+            false
         }
     }
     // KMK <--
@@ -755,12 +804,23 @@ class SourceEvaluationRunner(
         ext: Extension.Available,
         wasPreExisting: Boolean,
         promptHeavyCleanupAllowed: Boolean,
+        unregisteredSharedInstall: InstalledExtensionIdentity? = null,
     ): SourceEvaluationQueueState.CleanupStatus {
         setPhaseBackground(ext.name, null, SourceEvaluationQueueState.Phase.Cleanup)
         return try {
             val installedExt = extensionManager.installedExtensionsFlow.value.find {
                 it.pkgName == ext.pkgName && it.signatureHash == ext.signatureHash &&
                     it.versionCode == ext.versionCode && it.isShared
+            }
+
+            if (unregisteredSharedInstall != null) {
+                if (ExtensionLoader.readSharedInstalledIdentity(context, ext.pkgName) != unregisteredSharedInstall) {
+                    return SourceEvaluationQueueState.CleanupStatus.NotNeeded
+                }
+                if (promptHeavyCleanupAllowed) {
+                    requestSharedExtensionUninstall(context, ext.pkgName)
+                }
+                return SourceEvaluationQueueState.CleanupStatus.PromptRequired
             }
 
             val decision = SourceEvaluationCleanupPolicy.cleanupDecision(

@@ -544,6 +544,7 @@ class TrackLocallyGroupsTest {
         val candidate = manga(9L, "/candidate", "Hero").copy(id = 42L, initialized = true)
         val getManga = mockk<GetManga>()
         coEvery { getManga.await(candidate.id) } returns candidate
+        coEvery { getManga.await(any<Collection<Long>>()) } returns listOf(candidate)
         coEvery { f.tracker.getWorkIdBySourceUrl(any(), any()) } returns null
         coEvery { f.synchronizer.resumeTitleMatchedLocalJoin(any(), any(), any(), any(), any()) } returns
             ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
@@ -632,6 +633,7 @@ class TrackLocallyGroupsTest {
         val candidate = manga(9L, "/candidate", "Hero").copy(id = 42L, initialized = true)
         val getManga = mockk<GetManga>()
         coEvery { getManga.await(candidate.id) } returns candidate
+        coEvery { getManga.await(any<Collection<Long>>()) } returns listOf(candidate)
         coEvery { f.tracker.getWorkIdBySourceUrl(any(), any()) } returns null
         val preferences = SourcePreferences(FakePreferenceStore())
         val decisions = FakeTasteRepository()
@@ -656,10 +658,60 @@ class TrackLocallyGroupsTest {
         assertTrue(auto.onCandidatesFound(listOf(candidate)).isEmpty())
         preferences.sameNameGroupsKeptApart().set(emptySet())
 
+        coEvery { getManga.await(candidate.id) } returns candidate.copy(source = peers.first().source)
+        assertNull(auto.onMangaOpened(candidate.id))
+        coEvery { getManga.await(candidate.id) } returns candidate
+
         coEvery { f.tracker.getWorkIdBySourceUrl(1L, "/a") } returns "known-work"
         coEvery { f.tracker.getWorkIdBySourceUrl(candidate.source, candidate.url) } returns "independent-work"
         assertNull(auto.onMangaOpened(candidate.id))
         coVerify(exactly = 0) { f.restore.await(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `settled feed uses persisted titles and limits the work and undo entries in a flood`() = runTest {
+        val names = (1..20).map { "g$it" to "Title $it" }
+        val ambiguous = listOf("ambiguous-a" to "Ambiguous", "ambiguous-b" to "Ambiguous")
+        val peers = (names + ambiguous).flatMapIndexed { index, (group, title) ->
+            listOf(link(group, 1L, "/peer$index", title), link(group, 2L, "/peer$index", title))
+        }
+        val stored = (listOf("Ambiguous") + names.map { it.second }).mapIndexed { index, title ->
+            manga(9L, "/candidate$index", title).copy(id = 100L + index)
+        }
+        val f = join(peers)
+        val getManga = mockk<GetManga>()
+        coEvery { getManga.await(any<Collection<Long>>()) } returns stored
+        coEvery { f.tracker.getWorkIdBySourceUrl(any(), any()) } returns null
+        coEvery { f.synchronizer.resumeTitleMatchedLocalJoin(any(), any(), any(), any(), any()) } returns
+            ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+        val identity = lazy { CrossSourceIdentityAuthorizationResolver(GetCrossSourceIdentityDecisions(FakeTasteRepository())) }
+        val preferences = SourcePreferences(FakePreferenceStore())
+        var snapshots = 0
+        val auto = AutomaticExactNameGroupJoin(preferences, getManga, f.links, f.tracker, f.action, identity) {
+            snapshots++
+            names + ambiguous
+        }
+        val displayed = stored.map { it.copy(ogTitle = "Outdated cached title") }
+
+        preferences.automaticExactNameGroupJoinEnabled().set(false)
+        assertTrue(auto.onCandidatesFound(displayed).isEmpty())
+        assertEquals(0, snapshots)
+        preferences.automaticExactNameGroupJoinEnabled().set(true)
+        assertTrue(auto.onCandidatesFound(displayed, isCurrent = { false }).isEmpty())
+        assertEquals(0, snapshots)
+
+        val joined = auto.onCandidatesFound(displayed + displayed)
+        assertEquals(names.take(FOR_YOU_AUTO_GROUP_LIMIT).map { it.first }, joined.map { it.groupId })
+        assertEquals(1, snapshots)
+        coVerify(exactly = 1) { getManga.await(stored.map { it.id }) }
+        coVerify(exactly = 0) { f.links.awaitAll() }
+        assertNull(f.links.awaitBySourceUrl(stored.first().source, stored.first().url))
+        assertNull(f.links.awaitBySourceUrl(stored.last().source, stored.last().url))
+
+        val original = stored[1]
+        assertEquals(GroupUndoResult.RESTORED, auto.undo(joined.first().entryId).result)
+        assertTrue(auto.onCandidatesFound(listOf(original)).isEmpty())
+        assertNull(f.links.awaitBySourceUrl(original.source, original.url))
     }
 
     private class SingleJoinFixture(

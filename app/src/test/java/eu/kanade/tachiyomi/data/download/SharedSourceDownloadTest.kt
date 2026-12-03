@@ -1068,6 +1068,7 @@ class SharedSourceDownloadTest {
             every { manager.getVisibleOnlineSources() } answers { visibleSources }
             every { manager.getStubSources() } returns emptyList()
             every { manager.isInitialized } returns MutableStateFlow(true)
+            coEvery { manager.awaitInitialization() } returns Unit
         }
         private val storage = mockk<StorageManager> {
             every { getDownloadsDirectory() } returns UniFile.fromFile(downloads)

@@ -15,26 +15,25 @@ getAll:
 SELECT *
 FROM manga_cross_source_group_primary;
 
--- Start from links or primaries, and look up manga by URL in both branches.
+-- A valid explicit primary supplies the group title. Other groups can match any saved edition.
+-- Right after restore or discovery, an edition can have a link title with no initialized manga.
 getLocalGroupTitles:
-SELECT primary_version.group_id, manga._id, manga.title
-FROM manga_cross_source_group_primary AS primary_version
-CROSS JOIN manga_cross_source_link AS link
-CROSS JOIN mangas AS manga INDEXED BY mangas_url_index
-WHERE primary_version.source > 0
-AND link.source = primary_version.source AND link.url = primary_version.url AND link.group_id = primary_version.group_id
-AND manga.source = primary_version.source AND manga.url = primary_version.url AND manga.initialized = 1
-UNION ALL
-SELECT link.group_id, manga._id, manga.title
-FROM manga_cross_source_link AS link
-CROSS JOIN mangas AS manga INDEXED BY mangas_url_index
-WHERE link.source > 0
-AND NOT EXISTS (
-    SELECT 1
+WITH valid_primaries AS (
+    SELECT link.group_id, link.source, link.url
     FROM manga_cross_source_group_primary AS primary_version
-    WHERE primary_version.group_id = link.group_id
+    JOIN manga_cross_source_link AS link ON link.source = primary_version.source AND link.url = primary_version.url
+    WHERE link.group_id = primary_version.group_id
 )
-AND manga.source = link.source AND manga.url = link.url AND manga.initialized = 1;
+SELECT link.group_id, manga._id, link.url, manga.title AS local_title, link.title AS saved_title
+FROM manga_cross_source_link AS link
+LEFT JOIN valid_primaries AS chosen ON chosen.group_id = link.group_id
+LEFT JOIN mangas AS manga ON manga._id = (
+    SELECT MIN(entry._id)
+    FROM mangas AS entry INDEXED BY mangas_url_index
+    WHERE entry.source = link.source AND entry.url = link.url
+)
+WHERE link.source > 0
+AND (chosen.group_id IS NULL OR (chosen.source = link.source AND chosen.url = link.url));
 
 upsert:
 INSERT INTO manga_cross_source_group_primary(group_id, source, url, updated_at)

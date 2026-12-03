@@ -1,6 +1,7 @@
 package exh.recs.links
 
 import eu.kanade.tachiyomi.source.AndroidSourceManager
+import eu.kanade.tachiyomi.source.Source
 import exh.util.EvaluationModeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.buildJsonObject
@@ -11,6 +12,7 @@ import tachiyomi.domain.manga.interactor.GetCustomMangaInfo
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
@@ -24,8 +26,10 @@ import java.util.Locale
 internal const val GROUP_PAGE_SIZE = 32
 
 /** Read persisted names once per snapshot. Installed names take precedence. */
-internal suspend fun SourceManager.managedSourceNames(db: DatabaseHandler): Map<Long, String> {
-    val installed = getAll()
+internal suspend fun SourceManager.managedSourceNames(
+    db: DatabaseHandler,
+    installed: List<Source> = getAll(),
+): Map<Long, String> {
     val persisted = try {
         db.awaitList { sourcesQueries.findAll { id, _, name -> id to name } }
     } catch (e: CancellationException) {
@@ -107,8 +111,8 @@ internal data class CataloguePreview(
     val chapter: Double? = null,
     // KMK v0.9.0: other sources' saved covers, tried in order when [cover] fails to load
     val fallbackCovers: List<MangaCover> = emptyList(),
-    // KMK v0.9.0: other sources to ask for a cover when none has one saved
-    val coverSources: List<tachiyomi.domain.taste.model.CrossSourceRecordKey> = emptyList(),
+    // Installed editions in hydration order, with the Main first when installed.
+    val coverSources: List<CrossSourceRecordKey> = emptyList(),
 )
 
 internal class ManageGroupCatalogue(
@@ -117,6 +121,7 @@ internal class ManageGroupCatalogue(
     private val db: DatabaseHandler = Injekt.get(),
     private val customInfo: GetCustomMangaInfo = Injekt.get(),
     private val driver: app.cash.sqldelight.db.SqlDriver = Injekt.get(),
+    private val customCoverPath: (Long) -> String? = { null },
 ) {
     private fun display(id: Long?, original: String?, favorite: Boolean?) =
         if (favorite == true && id != null) customInfo.get(id)?.title ?: original else original
@@ -124,18 +129,24 @@ internal class ManageGroupCatalogue(
     suspend fun directory(focusedId: String? = null): CatalogueDirectory = withIOContext {
         val overrides = customInfo.titleOverrides()
         val linkedSources = db.awaitList { manga_cross_source_linkQueries.linkedSourceIds() }
-        val sourceNames = sources.managedSourceNames(db).withCachedSourceNames(linkedSources, sources::cachedManagedSourceName)
+        val installed = sources.getAll().filterNot { it is StubSource }
+        val installedIds = installed.mapTo(mutableSetOf()) { it.id }
+        val sourceNames = sources.managedSourceNames(db, installed).withCachedSourceNames(linkedSources, sources::cachedManagedSourceName)
         val inputs = CatalogueInputs(
             overrideWords = overrides.values,
             titles = buildJsonObject { overrides.forEach { (id, title) -> put(id.toString(), title) } }.toString(),
             sources = buildJsonObject {
-                for ((id, name) in sourceNames) {
+                for (id in sourceNames.keys + installedIds) {
+                    val name = sourceNames[id]
                     put(
                         id.toString(),
                         buildJsonObject {
-                            put("name", name)
-                            put("key", name.collisionKey())
-                            put("sort", name.lowercase(Locale.ROOT))
+                            if (id in installedIds) put("installed", true)
+                            if (name != null) {
+                                put("name", name)
+                                put("key", name.collisionKey())
+                                put("sort", name.lowercase(Locale.ROOT))
+                            }
                         },
                     )
                 }
@@ -151,7 +162,7 @@ internal class ManageGroupCatalogue(
         only: String? = null,
         exclude: String? = null,
     ): CatalogueDirectory = db.await(inTransaction = only != null && driver.currentTransaction() == null) {
-        driver.readCatalogueWindow(inputs, term, after, only, exclude, customInfo)
+        driver.readCatalogueWindow(inputs, term, after, only, exclude, customInfo, customCoverPath)
     }
 
     suspend fun reviewDestination(inputs: CatalogueInputs, id: String, links: GetCrossSourceMangaLinks): ReviewedDestination? =

@@ -1,12 +1,16 @@
 package exh.recs.evaluation
 
+import android.app.Application
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
-import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.extension.util.ExtensionLoader
+import eu.kanade.tachiyomi.extension.util.ExtensionStartupLoadBlocks
+import eu.kanade.tachiyomi.extension.util.InstalledExtensionIdentity
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.taste.interactor.ClearSourceEvaluationProbeMarker
@@ -27,18 +31,23 @@ import uy.kohesive.injekt.api.get
  * quarantine. Designed to be called both at app startup (before the user opens Source Evaluation)
  * and as a safety-net fallback when [SourceEvaluationScreenModel] opens.
  *
- * All exceptions are caught internally so callers never need to handle failures.
+ * Ordinary background recovery reports failures. The pre-load path must stop loading on failure.
  */
-class SourceEvaluationStartupRecovery(
+internal class SourceEvaluationStartupRecovery(
     private val getProbeMarker: GetSourceEvaluationProbeMarker = Injekt.get(),
     private val clearProbeMarker: ClearSourceEvaluationProbeMarker = Injekt.get(),
     private val markUnsafe: MarkSourceEvaluationUnsafe = Injekt.get(),
     private val getUnsafeSources: GetSourceEvaluationUnsafeSources = Injekt.get(),
     private val getUnsafePackages: GetUnsafeExtensionPackages = Injekt.get(),
     private val upsertUnsafePackage: UpsertUnsafeExtensionPackage = Injekt.get(),
-    private val extensionManager: ExtensionManager = Injekt.get(),
+    private val extensionManager: ExtensionManager? = null,
     // KMK --> SEC-01 v0.7.16
     private val sourcePreferences: SourcePreferences = Injekt.get(),
+    private val installedIdentity: (String) -> InstalledExtensionIdentity? = {
+        val app = Injekt.get<Application>()
+        ExtensionLoader.readSharedInstalledIdentity(app, it) ?: ExtensionLoader.readInstalledIdentity(app, it)
+    },
+    private val probeRecovery: StartupProbeRecoveryGate = processProbeRecovery,
     // KMK <--
 ) {
 
@@ -57,76 +66,8 @@ class SourceEvaluationStartupRecovery(
      */
     suspend fun run(): Result {
         return try {
-            val now = System.currentTimeMillis()
-            val marker = getProbeMarker.await()
-
-            var markerRecovered = false
-            var markerClearedStale = false
-            var recoveredExtensionName: String? = null
-            var recoveredPhase: String? = null
-
-            when (val decision = SourceEvaluationCrashRecoveryPolicy.decide(marker, now)) {
-                is SourceEvaluationCrashRecoveryPolicy.Decision.MarkUnsafe -> {
-                    markUnsafe.await(
-                        marker = decision.marker,
-                        reason = "Suspected fatal crash (SIGSEGV/stack-overflow) during ${decision.marker.phase} phase",
-                        now = now,
-                    )
-                    clearProbeMarker.await()
-                    markerRecovered = true
-                    recoveredExtensionName = decision.marker.extensionName
-                    recoveredPhase = decision.marker.phase
-                    logcat(LogPriority.WARN) {
-                        "KMK SourceEvaluation startup recovery: quarantined marker" +
-                            " (phase=${decision.marker.phase})"
-                    }
-                    // KMK --> SEC-01 v0.7.16: if extension is still physically installed, record it so the UI can prompt uninstall
-                    val leftover = extensionManager.installedExtensionsFlow.value
-                        .firstOrNull { it.pkgName == decision.marker.extensionPkgName && it.signatureHash == decision.marker.signatureHash }
-                    if (leftover != null) {
-                        SourceEvaluationLeftover.add(
-                            sourcePreferences.sourceEvaluationLeftoverPkg(),
-                            SourceEvaluationLeftover(leftover.pkgName, leftover.signatureHash, leftover.versionCode),
-                        )
-                        logcat(LogPriority.WARN) {
-                            "KMK SourceEvaluation startup recovery: leftover extension detected"
-                        }
-                    }
-                    // KMK <--
-                }
-
-                is SourceEvaluationCrashRecoveryPolicy.Decision.ClearStale -> {
-                    clearProbeMarker.await()
-                    markerClearedStale = true
-                    logcat(LogPriority.INFO) {
-                        "KMK SourceEvaluation startup recovery: cleared stale probe marker" +
-                            " for current evaluation"
-                    }
-                }
-
-                SourceEvaluationCrashRecoveryPolicy.Decision.DoNothing -> {
-                    logcat(LogPriority.DEBUG) {
-                        "KMK SourceEvaluation startup recovery: no probe marker"
-                    }
-                }
-            }
-
-            val seededCount = applyKnownUnsafeSeeds(now)
-
-            logcat(LogPriority.INFO) {
-                "KMK SourceEvaluation startup recovery: complete" +
-                    " markerRecovered=$markerRecovered" +
-                    " markerClearedStale=$markerClearedStale" +
-                    " seededCount=$seededCount"
-            }
-
-            Result(
-                markerRecovered = markerRecovered,
-                markerClearedStale = markerClearedStale,
-                recoveredExtensionName = recoveredExtensionName,
-                recoveredPhase = recoveredPhase,
-                seededUnsafeCount = seededCount,
-            )
+            val recovered = recoverProbeMarker()
+            recovered.copy(seededUnsafeCount = applyKnownUnsafeSeeds(System.currentTimeMillis()))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -135,9 +76,54 @@ class SourceEvaluationStartupRecovery(
         }
     }
 
-    /** Launches [run] on [Dispatchers.IO] in [scope]. Non-blocking; never throws. */
-    fun runAsync(scope: CoroutineScope) {
-        scope.launch(Dispatchers.IO) { run() }
+    internal suspend fun prepareToLoad(): ExtensionStartupLoadBlocks {
+        recoverProbeMarker()
+        return ExtensionStartupLoadBlocks(
+            packages = getUnsafePackages.awaitAll().mapTo(mutableSetOf()) { it.pkgName },
+            crashLeftovers = SourceEvaluationLeftover.parse(sourcePreferences.sourceEvaluationLeftoverPkg().get()),
+        )
+    }
+
+    private suspend fun recoverProbeMarker(): Result = probeRecovery.runOnce {
+        val now = System.currentTimeMillis()
+        when (val decision = SourceEvaluationCrashRecoveryPolicy.decide(getProbeMarker.await(), now)) {
+            is SourceEvaluationCrashRecoveryPolicy.Decision.MarkUnsafe -> {
+                markUnsafe.await(
+                    marker = decision.marker,
+                    reason = "Suspected fatal crash (SIGSEGV/stack-overflow) during ${decision.marker.phase} phase",
+                    now = now,
+                )
+                val leftover = installedIdentity(decision.marker.extensionPkgName)
+                    ?.takeIf { it.signer == decision.marker.signatureHash }
+                if (leftover != null) {
+                    val crashInstall = SourceEvaluationCrashRecoveryPolicy.matchesInterruptedTemporaryInstall(decision.marker, leftover)
+                    withContext(Dispatchers.IO) {
+                        SourceEvaluationLeftover.add(
+                            sourcePreferences.sourceEvaluationLeftoverPkg(),
+                            SourceEvaluationLeftover(
+                                leftover.packageName,
+                                leftover.signer,
+                                leftover.versionCode,
+                                leftover.sharedLastUpdateTime.takeIf { crashInstall },
+                            ),
+                        )
+                    }
+                }
+                clearProbeMarker.await()
+                Result(
+                    markerRecovered = true,
+                    recoveredExtensionName = decision.marker.extensionName,
+                    recoveredPhase = decision.marker.phase,
+                )
+            }
+
+            is SourceEvaluationCrashRecoveryPolicy.Decision.ClearStale -> {
+                clearProbeMarker.await()
+                Result(markerClearedStale = true)
+            }
+
+            SourceEvaluationCrashRecoveryPolicy.Decision.DoNothing -> Result()
+        }
     }
 
     private suspend fun applyKnownUnsafeSeeds(now: Long): Int {
@@ -164,9 +150,6 @@ class SourceEvaluationStartupRecovery(
             }
             emptySet()
         }
-
-        val installed = extensionManager.installedExtensionsFlow.value
-        val available = extensionManager.availableExtensionsFlow.value
 
         var seededCount = 0
         for (seed in SourceEvaluationKnownUnsafeSeeds.ALL_SEEDS) {
@@ -202,7 +185,8 @@ class SourceEvaluationStartupRecovery(
             }
 
             // Step 2: Also write to Source Eval unsafe table if signature hash is available
-            val signatureHash = findSignatureHash(seed.pkgName, installed, available)
+            val signatureHash = installedIdentity(seed.pkgName)?.signer
+                ?: extensionManager?.availableExtensionsFlow?.value?.find { it.pkgName == seed.pkgName }?.signatureHash
             if (signatureHash == null) {
                 logcat(LogPriority.INFO) {
                     "KMK SourceEvaluation startup recovery: SE seed skipped" +
@@ -248,14 +232,20 @@ class SourceEvaluationStartupRecovery(
         return seededCount
     }
 
-    private fun findSignatureHash(
-        pkgName: String,
-        installed: List<Extension.Installed>,
-        available: List<Extension.Available>,
-    ): String? {
-        installed.find { it.pkgName == pkgName }?.let { return it.signatureHash }
-        available.find { it.pkgName == pkgName }?.let { return it.signatureHash }
-        return null
+    private companion object {
+        val processProbeRecovery = StartupProbeRecoveryGate()
     }
+}
+
+/** Only the process's first successful check may interpret a marker as left by a prior process. */
+internal class StartupProbeRecoveryGate {
+    private val mutex = Mutex()
+    private var checked = false
+
+    suspend fun runOnce(recover: suspend () -> SourceEvaluationStartupRecovery.Result): SourceEvaluationStartupRecovery.Result =
+        mutex.withLock {
+            if (checked) return@withLock SourceEvaluationStartupRecovery.Result()
+            recover().also { checked = true }
+        }
 }
 // KMK <--

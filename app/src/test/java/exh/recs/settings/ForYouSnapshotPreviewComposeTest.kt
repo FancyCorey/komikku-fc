@@ -30,7 +30,7 @@ class ForYouSnapshotPreviewComposeTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Refresh For You once to preview recent results here.").assertExists()
+        composeTestRule.onNodeWithText("Refresh For You to see a preview here.").assertExists()
 
         val savedName = "Private snapshot source"
         val sourceId = 51L

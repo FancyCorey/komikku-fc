@@ -63,7 +63,11 @@ class StartLocalTracking(
 ) {
     /** The status a new record starts with, from reading history and the source's status. */
     suspend fun inferStatus(manga: Manga): LocalTrackedWorkStatus {
-        val targets = trackingTargets(manga)
+        val targets = if (localTrackerRepository.isLocalTrackingExcluded(manga.source, manga.url)) {
+            listOf(manga)
+        } else {
+            trackingTargets(manga)
+        }
         val chapterSets = targets.associateWith { getChaptersByMangaId.await(it.id) }
         val hasGenuineProgress = chapterSets.values.flatten().any { it.read || it.lastPageRead > 0L } ||
             targets.any { LocalTrackingHistoryProgressPolicy.resolve(getHistory.await(it.id)) != null }
@@ -84,19 +88,26 @@ class StartLocalTracking(
 
     /** Creates or joins the record for [manga] (and the versions tracked with it); returns those versions. */
     suspend fun create(manga: Manga, status: LocalTrackedWorkStatus): List<Manga> =
-        create(manga, status, trackingTargets(manga), null)
+        create(manga, status, trackingTargets(manga), null) ?: listOf(manga)
 
+    /** A null result means a restart was saved and needs no group or tracker follow-up. */
     private suspend fun create(
         manga: Manga,
         status: LocalTrackedWorkStatus,
         targets: List<Manga>,
         pending: PendingStart?,
-    ): List<Manga> {
+    ): List<Manga>? {
         val now = System.currentTimeMillis()
+        val restarted = GroupTrackingMembershipCoordinator.withMembershipLock {
+            restartIfExcludedLocked(manga, status, pending, now)
+        }
+        if (restarted) return null
         if (manga.source == LocalSource.ID) {
             if (pending?.localSourceSaved != true) {
                 val work = newWork(manga, pending?.newWorkId ?: UUID.randomUUID().toString(), status, seed(targets, now), now)
-                localTrackerRepository.saveStandaloneLocalTracking(work, sourceFor(manga, work.id, now, now))
+                GroupTrackingMembershipCoordinator.withMembershipLock {
+                    localTrackerRepository.saveStandaloneLocalTracking(work, sourceFor(manga, work.id, now, now))
+                }
                 pending?.localSourceSaved = true
             }
             if (pending != null) {
@@ -115,6 +126,23 @@ class StartLocalTracking(
             )
             pending?.preparedSiblings = true
         }
+        return GroupTrackingMembershipCoordinator.withMembershipLock {
+            if (restartIfExcludedLocked(manga, status, pending, now)) return@withMembershipLock null
+            val currentTargets = targets.filter { target ->
+                target.id == manga.id || !localTrackerRepository.isLocalTrackingExcluded(target.source, target.url)
+            }
+            saveTrackingSources(manga, status, currentTargets, pending, now)
+            currentTargets
+        }
+    }
+
+    private suspend fun saveTrackingSources(
+        manga: Manga,
+        status: LocalTrackedWorkStatus,
+        targets: List<Manga>,
+        pending: PendingStart?,
+        now: Long,
+    ) {
         // Seed a newly created shared work from the latest read across the confirmed
         // versions. Reading one version must not lose progress when tracking another.
         // KMK v0.8.24: chapters marked read further than anything with reading history (marked by hand, restored
@@ -158,7 +186,43 @@ class StartLocalTracking(
             localTrackerRepository.upsertSource(sourceFor(target, workId, existingWork?.createdAt ?: now, now))
             pending?.savedSources?.put(key, workId)
         }
-        return targets
+    }
+
+    private suspend fun restartIfExcludedLocked(
+        manga: Manga,
+        status: LocalTrackedWorkStatus,
+        pending: PendingStart?,
+        now: Long,
+    ): Boolean {
+        if (!localTrackerRepository.isLocalTrackingExcluded(manga.source, manga.url)) return false
+        val shared = restartWorkLocked(manga)
+        val workId = saveRestartLocked(manga, status, shared, pending?.newWorkId, now)
+        pending?.restartedWorkId = workId
+        return true
+    }
+
+    private suspend fun restartWorkLocked(manga: Manga): LocalTrackedWork? {
+        if (manga.source == LocalSource.ID || !sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
+            return null
+        }
+        return confirmedGroupLocalTrackingPropagator.singleConfirmedWorkForRestartLocked(manga)
+    }
+
+    private suspend fun saveRestartLocked(
+        manga: Manga,
+        status: LocalTrackedWorkStatus?,
+        shared: LocalTrackedWork?,
+        newWorkId: String?,
+        now: Long,
+    ): String {
+        if (shared != null) {
+            // A status chosen while restarting this edition must not change the sibling's work.
+            localTrackerRepository.upsertSource(sourceFor(manga, shared.id, shared.createdAt, now))
+            return shared.id
+        }
+        val work = newWork(manga, newWorkId ?: UUID.randomUUID().toString(), checkNotNull(status), seed(listOf(manga), now), now)
+        localTrackerRepository.migrateSourceRelationship(sourceFor(manga, work.id, now, now), null, work)
+        return work.id
     }
 
     /** After creating: replays progress for this manga and shares the group with the versions tracked together. */
@@ -168,12 +232,14 @@ class StartLocalTracking(
     }
 
     suspend fun start(manga: Manga, status: LocalTrackedWorkStatus) {
-        val targets = create(manga, status)
+        // A restart only changes this edition. Replaying or importing here could update siblings.
+        val targets = create(manga, status, trackingTargets(manga), null) ?: return
         importCachedTracks(manga)
         finish(manga, targets)
     }
 
     class PendingStart(val status: LocalTrackedWorkStatus) {
+        internal var restartedWorkId: String? = null
         internal val newWorkId = UUID.randomUUID().toString()
         internal var targets: Set<Pair<Long, String>>? = null
         internal val savedSources = mutableMapOf<Pair<Long, String>, String>()
@@ -190,6 +256,9 @@ class StartLocalTracking(
 
     /** A source mapping can exist before importing cached trackers and replaying progress finish. */
     suspend fun resumeStart(manga: Manga, pending: PendingStart): Boolean {
+        pending.restartedWorkId?.let { workId ->
+            return localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url) == workId
+        }
         val targets = trackingTargets(manga)
         val keys = targets.map { it.source to it.url }.toSet()
         if (pending.targets != null && pending.targets != keys) return false
@@ -198,7 +267,7 @@ class StartLocalTracking(
             localTrackerRepository.getWorkIdBySourceUrl(source.first, source.second) == workId
         }
         if (!sameSources()) return false
-        if (pending.savedSources.keys != keys) create(manga, pending.status, targets, pending)
+        if (pending.savedSources.keys != keys && create(manga, pending.status, targets, pending) == null) return true
         if (!pending.importsComplete) {
             val workId = pending.savedSources.getValue(manga.source to manga.url)
             for (item in cachedTrackItems(manga)) {
@@ -240,6 +309,7 @@ class StartLocalTracking(
         internal val existingWorkId: String? = null,
     ) {
         internal val importedTrackers = mutableSetOf<Long>()
+        internal var restartedWorkId: String? = null
     }
 
     enum class BatchSetupResult { NEEDS_STATUS, MEMBERSHIP_CHANGED, COMPLETE }
@@ -254,6 +324,22 @@ class StartLocalTracking(
         var ownsWork = false
         val saved = GroupTrackingMembershipCoordinator.withMembershipLock {
             if (!isCurrentLocked()) return@withMembershipLock BatchSetupResult.MEMBERSHIP_CHANGED
+            setup.restartedWorkId?.let { workId ->
+                return@withMembershipLock if (localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url) == workId) {
+                    BatchSetupResult.COMPLETE
+                } else {
+                    BatchSetupResult.MEMBERSHIP_CHANGED
+                }
+            }
+            if (localTrackerRepository.isLocalTrackingExcluded(manga.source, manga.url)) {
+                val shared = if (!setup.originOnly || setup.existingWorkId != null) restartWorkLocked(manga) else null
+                if (setup.existingWorkId != null && shared?.id != setup.existingWorkId) {
+                    return@withMembershipLock BatchSetupResult.MEMBERSHIP_CHANGED
+                }
+                if (shared == null && status == null) return@withMembershipLock BatchSetupResult.NEEDS_STATUS
+                setup.restartedWorkId = saveRestartLocked(manga, status, shared, setup.workId, System.currentTimeMillis())
+                return@withMembershipLock BatchSetupResult.COMPLETE
+            }
             val targets = if (setup.originOnly) listOf(manga) else trackingTargets(manga)
             val current = targets.associateWith { localTrackerRepository.getWorkIdBySourceUrl(it.source, it.url) }
             val existing = (current.values + setup.existingWorkId).filterNotNull().distinct().mapNotNull { localTrackerRepository.getWork(it) }
@@ -283,7 +369,7 @@ class StartLocalTracking(
             }
             BatchSetupResult.COMPLETE
         }
-        if (saved != BatchSetupResult.COMPLETE) return saved
+        if (saved != BatchSetupResult.COMPLETE || setup.restartedWorkId != null) return saved
         if (ownsWork) {
             for (item in cachedTrackItems(manga)) {
                 val track = item.track ?: continue
@@ -307,7 +393,10 @@ class StartLocalTracking(
         if (manga.source == LocalSource.ID || !sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
             return listOf(manga)
         }
-        return confirmedMangaGroupTargets.await(manga).filterNot { it.source == LocalSource.ID }
+        return confirmedMangaGroupTargets.await(manga).filter { target ->
+            target.source != LocalSource.ID &&
+                (target.id == manga.id || !localTrackerRepository.isLocalTrackingExcluded(target.source, target.url))
+        }
     }
 
     private suspend fun seed(targets: List<Manga>, now: Long): LocalTrackingHistoryProgressPolicy.Seed<Manga>? {

@@ -1,6 +1,14 @@
 # Feature and code map
 
-This page helps contributors move from a visible feature to the code that owns it. It lists each feature's purpose, where to start in the code, and the states to preserve when changing it. These are review cases, not a claim that every case has passed a test. For instructions, use the [user guide](user-guide.md); for behavior and diagrams, use the [feature guides](feature-guides/README.md).
+Find the code behind each feature and the states to check when changing it. For instructions and diagrams, see the [feature guides](feature-guides/README.md).
+
+## [Getting started](feature-guides/extensions.md)
+
+Open **How to get manga** from setup or the empty Library. The Library checklist follows store, extension, and library setup.
+
+**Code:** [Setup guide](../../app/src/main/java/exh/gettingstarted/GettingStartedScreen.kt), [Library checklist](../../app/src/main/java/exh/gettingstarted/GetStartedCard.kt).
+
+**States to preserve:** no store, no extension, empty library, completed step, dismissed checklist.
 
 ## [For You](feature-guides/recommendations.md)
 
@@ -41,6 +49,14 @@ Save status, chapter, score and dates without an external account; share progres
 **Code:** [Record chapter progress](../../app/src/main/java/eu/kanade/domain/track/interactor/RecordLocalTrackedChapterProgress.kt), [Import tracker progress](../../app/src/main/java/eu/kanade/domain/track/interactor/SyncLocalTrackingFromExternal.kt), [Local tracker storage](../../data/src/main/java/tachiyomi/data/tracker/LocalTrackerRepositoryImpl.kt).
 
 **States to preserve:** untracked, planned, reading, on hold, completed, dropped, shared, opted out.
+
+## [Tracked manga groups](feature-guides/local-tracking.md#manage-groups-you-already-have)
+
+Open groups from the Library, choose a main source, and review matching manga or same-name groups before merging.
+
+**Code:** [Group management](../../app/src/main/java/exh/recs/links/LinkGroupManagementScreen.kt), [Same-name groups](../../app/src/main/java/exh/recs/links/SameNameGroupsScreen.kt), [Group actions](../../app/src/main/java/exh/recs/links/TrackedMangaGroupActions.kt).
+
+**States to preserve:** list and detail, filtered results, keep apart, merge confirmation, partial failure, undo.
 
 ## [Source evaluation](feature-guides/source-evaluation.md)
 
@@ -105,6 +121,14 @@ Timer, local schedule, completion prompt, linked-version ratings, jump to last r
 **Code:** [Reader](../../app/src/main/java/eu/kanade/tachiyomi/ui/reader/), [Manga screen model](../../app/src/main/java/eu/kanade/tachiyomi/ui/manga/MangaScreenModel.kt).
 
 **States to preserve:** allowed, restricted, grace, completed, prompt after exit, no read position.
+
+## [Downloads](feature-guides/downloads.md)
+
+Choose chapters from one scanlator, keep one copy per chapter number, and look up finished chapters in the chosen download folder.
+
+**Code:** [Scanlator dialog](../../app/src/main/java/eu/kanade/presentation/manga/components/DownloadFromScanlatorDialog.kt), [Manga download actions](../../app/src/main/java/eu/kanade/tachiyomi/ui/manga/MangaScreenModel.kt), [Download folders](../../app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadProvider.kt).
+
+**States to preserve:** no eligible chapters, queued, partially queued with retry, folder unavailable, older shared folder.
 
 ## [OCR search](feature-guides/ocr.md)
 

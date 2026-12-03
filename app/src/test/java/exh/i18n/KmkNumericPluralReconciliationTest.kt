@@ -104,7 +104,6 @@ class KmkNumericPluralReconciliationTest {
             "alternate_source_reader_generic_source",
             "best_version_preview_page_content_description",
             "best_version_preview_page_indicator",
-            "alternate_source_reader_chapters_ahead",
             "alternate_source_reader_sources_count",
             "track_locally_batch_title",
             "download_failed_http",

@@ -41,7 +41,7 @@ class RecommendationSeedRecoveryComposeTest {
             }
         }
 
-        composeTestRule.onNodeWithText("This manga is no longer available on this device.", substring = true).assertExists()
+        composeTestRule.onNodeWithText("This manga is missing from this device.", substring = true).assertExists()
         composeTestRule.onNodeWithText("Retry").performClick()
         composeTestRule.runOnIdle { assertEquals(1, retryCount) }
     }

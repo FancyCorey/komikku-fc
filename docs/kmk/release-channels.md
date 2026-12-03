@@ -4,7 +4,7 @@ Use a **public release** for everyday reading. **Development builds** are separa
 
 ## Public releases
 
-Public Komikku FC uses the package ID `app.komikku.kmk`. Published releases are signed with the project's public release key and have the updater enabled. See [Update compatibility](release-notes.md#app-updates) if you have an older installation.
+Public Komikku FC uses the package ID `app.komikku.kmk`. Published releases are signed with the project's production signing key and have the updater enabled. See [Update compatibility](release-notes.md#app-updates) if you have an older installation.
 
 A new public release must keep that package ID and signing identity and use a higher Android `versionCode`. The feature version, such as **0.8.24**, is a separate label. For the Android versioning rules, see [Version your app](https://developer.android.com/studio/publish/versioning).
 
@@ -18,7 +18,7 @@ Keep unpublished development history locally or in a private repository if it mu
 
 ## For release maintainers
 
-The [Release build workflow](../../.github/workflows/build_release.yml) builds the `kmkPublicTest` variant, enables the updater, and signs the APKs with the public key. Despite its name, this is the variant used for public releases. A local build uses a debug key unless re-signed; it cannot replace the installed public app.
+The [Release build workflow](../../.github/workflows/build_release.yml) builds the `kmkPublicTest` variant, enables the updater, and signs the APKs with the production signing key. Despite its name, this is the variant used for public releases. A local build uses a debug key unless re-signed; it cannot replace the installed public app.
 
 The workflow checks the tag against the feature version, runs formatting and unit tests, builds the APKs, verifies their package/version/signing identity, and creates a **draft release** with checksums and a release manifest. A draft is not visible to the updater; publishing the reviewed draft makes it available.
 

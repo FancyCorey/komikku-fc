@@ -162,6 +162,34 @@ class GroupEditionRecoveryTest {
     }
 
     @Test
+    fun `missing artwork source skips storage and can fetch once registered`() = runTest {
+        withStore { repository, database ->
+            var installed: Source? = null
+            val sources = mockk<SourceManager> {
+                every { get(key.source) } answers { installed }
+            }
+            var repositoryLookups = 0
+            val helper = GroupEditionRecovery(
+                repository = {
+                    repositoryLookups++
+                    repository
+                },
+                sources = { sources },
+                database = { database },
+                hasCustomArtwork = { false },
+            )
+
+            repeat(2) { assertNull(helper.hydrateCover(key, "Edition", masked = false)) }
+            assertEquals(0, repositoryLookups)
+
+            installed = source
+            coEvery { source.getMangaUpdate(any(), emptyList(), true, false) } returns details()
+            assertEquals(cover, helper.hydrateCover(key, "Edition", masked = false)?.thumbnailUrl)
+            coVerify(exactly = 1) { source.getMangaUpdate(any(), emptyList(), true, false) }
+        }
+    }
+
+    @Test
     fun `recent empty results suppress repeats and new visible rows still fetch after eviction`() = runTest {
         withStore { repository, database ->
             coEvery { source.getMangaUpdate(any(), emptyList(), true, false) } coAnswers {

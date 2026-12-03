@@ -1,5 +1,6 @@
 package exh.recs.settings
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -34,15 +35,42 @@ class SourcesToTryRouteContractTest {
     }
 
     @Test
-    fun `header count follows filtered results while searching`() {
+    fun `count below the toolbar follows filtered results while searching`() {
         val route = readSource("src/main/java/exh/recs/settings/RecommendationNonInstalledDiscoverySettingsScreen.kt")
+        val countRow = route.substringAfter("item(key = \"sources_to_try_header\") {", "")
+            .substringBefore("state.suggestionInstallFeedback?.let")
 
-        assertTrue(route.contains("val displayedSuggestionCount = if (isSearching)"))
-        assertTrue(route.contains("filteredSuggestions.size"))
         assertTrue(
-            route.contains("count = displayedSuggestionCount, displayedSuggestionCount"),
-            "Sources To Try header must use the filtered count during search",
+            Regex(
+                """val displayedSuggestionCount = if \(isSearching\) \{\s*filteredSuggestions\.size\s*\} else \{\s*state\.nonInstalledSuggestions\.size\s*\}""",
+            ).containsMatchIn(route),
+            "Searching counts the filtered results. Collapsing the unfiltered list keeps its total.",
         )
+        assertTrue(
+            Regex(
+                """pluralStringResource\(\s*KMR\.plurals\.rec_settings_summary_sources_to_try,\s*count = displayedSuggestionCount,\s*displayedSuggestionCount,?\s*\)""",
+            ).containsMatchIn(countRow),
+            "The visible count uses displayedSuggestionCount for both the plural and the number.",
+        )
+        val titleKey = "KMR.strings.rec_settings_index_discovery"
+        assertTrue(route.contains("titleContent = { Text(stringResource($titleKey)) }"))
+        assertEquals(1, Regex.fromLiteral(titleKey).findAll(route).count(), "The toolbar owns the only title.")
+    }
+
+    @Test
+    fun `empty suggestions and unmatched searches keep distinct messages`() {
+        val route = readSource("src/main/java/exh/recs/settings/RecommendationNonInstalledDiscoverySettingsScreen.kt")
+        val list = route.substringAfter("LazyColumn(state = lazyListState", "")
+        val noSuggestions = list.substringAfter("if (state.nonInstalledSuggestions.isEmpty()) {", "")
+            .substringBefore("} else {")
+        assertTrue(noSuggestions.contains("item(key = \"sources_to_try_empty\")"))
+        assertTrue(noSuggestions.contains("stringResource(KMR.strings.rec_sources_to_try_empty)"))
+
+        val noMatches = list.substringAfter("if (isSearching && filteredSuggestions.isEmpty()) {", "")
+            .substringBefore("items(")
+        assertTrue(noMatches.contains("item(key = \"sources_to_try_search_empty\")"))
+        assertTrue(noMatches.contains("stringResource(MR.strings.no_results_found)"))
+        assertTrue(noMatches.contains("return@LazyColumn"), "An unmatched search skips suggestion rows and bulk actions.")
     }
 
     @Test

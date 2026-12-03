@@ -4,6 +4,8 @@ import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWork
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkList
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkSource
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkSourceProgress
+import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackingExclusion
+import tachiyomi.domain.tracker.model.LocalTrackerBackupSnapshot
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -11,8 +13,20 @@ import uy.kohesive.injekt.api.get
 class LocalTrackerBackupCreator(
     private val repository: LocalTrackerRepository = Injekt.get(),
 ) {
-    suspend operator fun invoke(): List<BackupLocalTrackedWork> = repository.getBackupSnapshot()
-        .map { (work, sources, sourceProgress, lists) ->
+    internal data class Snapshot(
+        val works: List<BackupLocalTrackedWork> = emptyList(),
+        val exclusions: List<BackupLocalTrackingExclusion> = emptyList(),
+    )
+
+    suspend operator fun invoke(): List<BackupLocalTrackedWork> = repository.getBackupSnapshot().toBackupWorks()
+
+    internal suspend fun capture(): Snapshot {
+        val (works, exclusions) = repository.getBackupData()
+        return Snapshot(works.toBackupWorks(), exclusions.map { (source, url) -> BackupLocalTrackingExclusion(source, url) })
+    }
+
+    private fun List<LocalTrackerBackupSnapshot>.toBackupWorks(): List<BackupLocalTrackedWork> =
+        map { (work, sources, sourceProgress, lists) ->
             BackupLocalTrackedWork(
                 id = work.id,
                 title = work.title,

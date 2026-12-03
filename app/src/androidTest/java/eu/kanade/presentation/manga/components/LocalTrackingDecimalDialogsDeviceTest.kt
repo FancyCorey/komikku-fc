@@ -38,6 +38,7 @@ class LocalTrackingDecimalDialogsDeviceTest {
             LocalTrackDetailsDialog(
                 work = work,
                 dateFormat = DateTimeFormatter.ISO_LOCAL_DATE,
+                focus = LocalTrackDetailsFocus.SCORE,
                 onSave = { score, start, finish ->
                     assertEquals(work.startDate, start)
                     assertEquals(work.finishDate, finish)

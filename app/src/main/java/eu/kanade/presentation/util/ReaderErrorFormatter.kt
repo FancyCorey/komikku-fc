@@ -3,6 +3,7 @@ package eu.kanade.presentation.util
 import android.content.Context
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.source.RecoverableSourceRuntimeException
+import eu.kanade.tachiyomi.source.SourceDiscoveryException
 import eu.kanade.tachiyomi.util.system.isOnline
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.source.model.SourceNotInstalledException
@@ -65,6 +66,7 @@ private fun Throwable.readerRootCause(): Throwable {
     val visited = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
     var current = this
     while (visited.add(current)) {
+        if (current is SourceDiscoveryException) return current
         val next = if (current is RecoverableSourceRuntimeException) {
             current.sourceRuntimeFailure
         } else {

@@ -12,6 +12,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CancellationException
 import okhttp3.Dns
 import okhttp3.OkHttpClient
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
@@ -24,12 +25,13 @@ class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
         const val COMPLETED = 3L
     }
 
-    override val client: OkHttpClient =
+    override val client: OkHttpClient by lazy {
         networkService.client.newBuilder()
             .dns(Dns.SYSTEM) // don't use DNS over HTTPS as it breaks IP addressing
             .build()
+    }
 
-    val api by lazy { KomgaApi(id, client) }
+    private val api by lazy { KomgaApi(id, client) }
 
     override fun getLogo() = R.drawable.brand_komga
 
@@ -63,7 +65,7 @@ class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
             }
         }
 
-        return api.updateProgress(track)
+        return withIOContext { api.updateProgress(track) }
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
@@ -75,7 +77,7 @@ class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
     }
 
     override suspend fun refresh(track: Track): Track {
-        val remoteTrack = api.getTrackSearch(track.tracking_url)
+        val remoteTrack = withIOContext { api.getTrackSearch(track.tracking_url) }
         track.copyPersonalFrom(remoteTrack)
         track.total_chapters = remoteTrack.total_chapters
         return track
@@ -95,7 +97,7 @@ class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
 
     override suspend fun match(manga: Manga): TrackSearch? =
         try {
-            api.getTrackSearch(manga.url)
+            withIOContext { api.getTrackSearch(manga.url) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

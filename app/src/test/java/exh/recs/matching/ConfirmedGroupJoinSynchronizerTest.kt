@@ -166,7 +166,9 @@ class ConfirmedGroupJoinSynchronizerTest {
         val controller = CrossSourceIdentityDecisionController(reader, ReplaceCrossSourceIdentityDecisions(decisions))
         val targets = ConfirmedMangaGroupTargets(links, getManga, CrossSourceIdentityAuthorizationResolver(reader))
         val sharing = synchronizer(controller)
-        val repo = mockk<LocalTrackerRepository>()
+        val repo = mockk<LocalTrackerRepository> {
+            coEvery { isLocalTrackingExcluded(any(), any()) } returns false
+        }
         val track = mockk<Track>()
         coEvery { getTracks.await(a.id) } returns listOf(track)
         val sync = mockk<SyncLocalTrackingFromExternal>()
@@ -364,7 +366,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         coEvery { links.awaitByGroupId("g") } returns rows
         listOf(existing, added, addedToo).forEach { coEvery { getManga.await(it.url, it.source) } returns it }
         coEvery { identity.confirmUnlessRejected(any()) } returns CrossSourceIdentityConfirmOutcome(CrossSourceIdentityMutationResult.APPLIED)
-        coEvery { tracking.propagateIfAnyTracked(any(), any()) } returns true
+        coEvery { tracking.propagateIfAnyTracked(any(), any(), any()) } returns true
         coEvery { getTracks.await(existing.id) } returns emptyList()
     }
 
@@ -377,7 +379,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         val result = synchronizer().shareConfirmedSelection("g", listOf(added.source to added.url), expected)
         assertFalse(result.sharingComplete)
         coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
-        coVerify(exactly = 0) { tracking.propagateIfAnyTracked(any(), any()) }
+        coVerify(exactly = 0) { tracking.propagateIfAnyTracked(any(), any(), any(), any()) }
         assertEquals(0, replays)
     }
 
@@ -389,7 +391,11 @@ class ConfirmedGroupJoinSynchronizerTest {
         coEvery { tracking.propagateIfAnyTracked(any(), any(), false, any()) } returns true
         assertTrue(synchronizer().shareConfirmedSelection("g", listOf(added.source to added.url), expected).sharingComplete)
         coVerify(exactly = 0) { identity.confirmUnlessRejected(any()) }
-        coVerify { rating.applyGroupRatingToJoinedMember(rows, added) }
+        coVerifyOrder {
+            tracking.propagateIfAnyTracked(listOf(existing, added, addedToo), true, false, any())
+            rating.applyGroupRatingToJoinedMember(rows, added)
+        }
+        coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any(), any()) }
     }
 
     // KMK v0.9.0: tablet report "Sharing did not finish" when the unselected member was only a saved link
@@ -472,12 +478,18 @@ class ConfirmedGroupJoinSynchronizerTest {
         stub()
         val ok = synchronizer().onMembersJoined("g", listOf(added.source to added.url, addedToo.source to addedToo.url))
         assertTrue(ok)
+        val confirmedPairs = listOf(
+            CrossSourceIdentityDecisionPolicy.canonicalPair(existing.recordKey(), added.recordKey()),
+            CrossSourceIdentityDecisionPolicy.canonicalPair(existing.recordKey(), addedToo.recordKey()),
+            CrossSourceIdentityDecisionPolicy.canonicalPair(added.recordKey(), addedToo.recordKey()),
+        )
         coVerifyOrder {
-            identity.confirmUnlessRejected(match { it.size == 3 })
-            tracking.propagateIfAnyTracked(any(), any())
+            identity.confirmUnlessRejected(confirmedPairs)
+            tracking.propagateIfAnyTracked(listOf(existing, added, addedToo), true, consolidateExistingWorks = true)
             rating.applyGroupRatingToJoinedMember(rows, added)
             rating.applyGroupRatingToJoinedMember(rows, addedToo)
         }
+        coVerify(exactly = 1) { tracking.propagateIfAnyTracked(any(), any(), any()) }
         coVerify(exactly = 0) { rating.applyGroupRatingToJoinedMember(any(), existing) }
         assertEquals(2, replays, "progress is replayed at once, and again after a version's chapters have loaded")
         assertEquals(listOf("replay", "fetch ${added.id}", "replay"), order, "the quick replay comes first; the slow chapter load comes after")
@@ -500,7 +512,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         coVerify(exactly = 0) { rating.applyGroupRatingToJoinedMember(any(), added) }
         assertFalse(outcome.sharingComplete)
         coVerify(exactly = 0) { rating.applyGroupRatingToJoinedMember(any(), any()) }
-        coVerify(exactly = 0) { tracking.propagateIfAnyTracked(any(), any()) }
+        coVerify(exactly = 0) { tracking.propagateIfAnyTracked(any(), any(), any()) }
         assertEquals(0, replays)
     }
     // KMK <--
@@ -532,10 +544,14 @@ class ConfirmedGroupJoinSynchronizerTest {
     @Test
     fun `a failing step does not stop the later steps`() = runTest {
         stub()
-        coEvery { tracking.propagateIfAnyTracked(any(), any()) } throws IllegalStateException("boom")
+        val members = listOf(existing, added, addedToo)
+        coEvery { tracking.propagateIfAnyTracked(members, true, consolidateExistingWorks = true) } throws IllegalStateException("boom")
         val ok = synchronizer().onMembersJoined("g", listOf(added.source to added.url))
         assertFalse(ok)
-        coVerify { rating.applyGroupRatingToJoinedMember(rows, added) }
+        coVerifyOrder {
+            tracking.propagateIfAnyTracked(members, true, consolidateExistingWorks = true)
+            rating.applyGroupRatingToJoinedMember(rows, added)
+        }
     }
 
     @Test
@@ -571,7 +587,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         val outcome = synchronizer().join("g", listOf(added.source to added.url))
         assertFalse(outcome.sharingComplete)
         assertEquals(listOf(pair), outcome.rejected)
-        coVerify(exactly = 0) { tracking.propagateIfAnyTracked(any(), any()) }
+        coVerify(exactly = 0) { tracking.propagateIfAnyTracked(any(), any(), any()) }
         coVerify(exactly = 0) { rating.applyGroupRatingToJoinedMember(any(), any()) }
         coVerify(exactly = 0) { getTracks.await(any<Long>()) }
         assertEquals(0, replays)
@@ -585,7 +601,7 @@ class ConfirmedGroupJoinSynchronizerTest {
             coEvery { identity.confirmUnlessRejected(any()) } returns CrossSourceIdentityConfirmOutcome(result)
             assertFalse(synchronizer().join("g", listOf(added.source to added.url)).sharingComplete)
         }
-        coVerify(exactly = 0) { tracking.propagateIfAnyTracked(any(), any()) }
+        coVerify(exactly = 0) { tracking.propagateIfAnyTracked(any(), any(), any()) }
         coVerify(exactly = 0) { rating.applyGroupRatingToJoinedMember(any(), any()) }
         coVerify(exactly = 0) { getTracks.await(any<Long>()) }
         assertEquals(0, replays)

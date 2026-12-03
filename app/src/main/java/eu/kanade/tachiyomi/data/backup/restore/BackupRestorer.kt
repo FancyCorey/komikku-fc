@@ -17,7 +17,6 @@ import eu.kanade.tachiyomi.data.backup.models.BackupCrossSourceMangaLink
 import eu.kanade.tachiyomi.data.backup.models.BackupDisabledRecommendationSource
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
 import eu.kanade.tachiyomi.data.backup.models.BackupFeed
-import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWork
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupMangaSourceQualitySignal
 import eu.kanade.tachiyomi.data.backup.models.BackupMangaTaste
@@ -178,7 +177,7 @@ class BackupRestorer(
         if (options.sourceSettings) {
             restoreAmount += 1
         }
-        if (options.localTracker && backup.backupLocalTrackedWorks.isNotEmpty()) {
+        if (options.localTracker && backup.hasLocalTrackingData) {
             restoreAmount += 1
         }
 
@@ -250,8 +249,8 @@ class BackupRestorer(
                     mangaJob = mangaJob,
                 )
             }
-            if (options.localTracker && backup.backupLocalTrackedWorks.isNotEmpty()) {
-                restoreLocalTracker(backup.backupLocalTrackedWorks)
+            if (options.localTracker && backup.hasLocalTrackingData) {
+                restoreLocalTracker(backup)
             }
             // KMK <--
 
@@ -436,9 +435,9 @@ class BackupRestorer(
     }
     // KMK <--
 
-    private fun CoroutineScope.restoreLocalTracker(backupLocalTrackedWorks: List<BackupLocalTrackedWork>) = launch {
+    private fun CoroutineScope.restoreLocalTracker(backup: Backup) = launch {
         ensureActive()
-        localTrackerBackupRestorer.restore(backupLocalTrackedWorks).forEach { error ->
+        localTrackerBackupRestorer.restore(backup.backupLocalTrackedWorks, backup.backupLocalTrackingExclusions).forEach { error ->
             recordError(error)
         }
         recordProgress(context.stringResource(KMR.strings.local_tracker_backup_option))

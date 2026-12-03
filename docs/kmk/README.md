@@ -8,7 +8,7 @@ Komikku FC helps you find manga, compare sources, track reading, and manage your
 - **Looking for one feature?** Choose a [Feature guide](feature-guides/README.md) for its controls, limits, and troubleshooting.
 - **Want to see the screens?** Open the [Visual feature guide](visual-guide/README.md).
 - **Want the bigger picture?** Read [How Komikku FC works](how-kmk-works.md) to see how recommendations, sources, reading, and saved data fit together.
-- **Looking for changes?** See the [Release notes](release-notes.md).
+- **Looking for changes?** See the [release history](release-notes.md) or read what’s coming in [v0.9.0](releases/v0.9.0.md).
 
 ## Privacy and help
 
@@ -24,23 +24,7 @@ Komikku FC helps you find manga, compare sources, track reading, and manage your
 - [Contributing](../../CONTRIBUTING.md): report issues, propose changes, and submit code.
 - [Release channels](release-channels.md): development versus public builds, signing, updates, and release checks.
 - [Diagram sources](diagrams/README.md): edit and render the guide diagrams.
-
-<details>
-<summary>Feature and screenshot reference files</summary>
-
-The [Technical reference](technical-reference/README.md) explains these XML indexes:
-
-- [Feature reference](technical-reference/feature-reference.xml): feature routes, states, privacy rules, and code locations.
-- [v0.8.25 screenshot index](technical-reference/screenshot-manifest-v0.8.25.xml) with development-build illustrations and SHA-256 hashes.
-- [v0.8.24 screenshot index](technical-reference/screenshot-manifest-v0.8.24.xml): illustrations and their SHA-256 file hashes.
-- [v0.8.23 screenshot index](technical-reference/screenshot-manifest-v0.8.23.xml): the What's New illustration, not every workflow in that version.
-- [Earlier screenshot index](technical-reference/screenshot-manifest.xml): older illustrations, their locations, and their limits.
-
-</details>
-
-## How the guides are organized
-
-**Feature guides** explain individual tools, such as [Ratings](feature-guides/ratings.md), [Comparing versions](feature-guides/versions.md), and [Backups](feature-guides/backups.md). The **Visual guide** shows the main screens. Use the **Feature and code map** for implementation files; the **Technical reference** is for maintainers and automated checks.
+- [Technical reference](technical-reference/README.md) for feature routes, source files, and screenshots by version.
 
 ## Important limits
 

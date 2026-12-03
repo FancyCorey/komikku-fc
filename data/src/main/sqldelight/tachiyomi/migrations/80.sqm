@@ -1,0 +1,5 @@
+CREATE TABLE local_tracking_exclusion (
+    source INTEGER NOT NULL,
+    url TEXT NOT NULL,
+    PRIMARY KEY (source, url)
+);

@@ -3,7 +3,7 @@
     <string name="kmk_batch_tracking_finishing_setup">Finishing tracking setup&#8230;</string>
     <string name="kmk_batch_tracking_group_changed">Group setup changed. Review this title before tracking it again.</string>
     <string name="kmk_batch_tracking_retry_title">Retry setup for %1$s</string>
-    <string name="kmk_batch_tracking_leave_incomplete">Your group links are saved. Stay to finish tracking setup. Leaving closes the retry for this selection.</string>
+    <string name="kmk_batch_tracking_leave_incomplete">Your groups are saved. To retry tracking after leaving, select these manga again.</string>
     <string name="kmk_batch_tracking_start_incomplete">Tracking setup is incomplete.</string>
-    <string name="kmk_batch_tracking_leave_partial">Stay to finish tracking setup. Leaving keeps changes already saved and closes the retry for this selection.</string>
+    <string name="kmk_batch_tracking_leave_partial">Saved changes stay. To retry tracking after leaving, select these manga again.</string>
 </resources>

@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.data.backup.restore.restorers
 import eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWork
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkSourceProgress
+import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackingExclusion
+import exh.recs.matching.GroupTrackingMembershipCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -19,9 +21,58 @@ class LocalTrackerBackupRestorer(
     private val repository: LocalTrackerRepository,
     private val recordLocalTrackedChapterProgress: RecordLocalTrackedChapterProgress? = null,
 ) {
-    suspend fun restore(rows: List<BackupLocalTrackedWork>): List<String> {
+    suspend fun restore(
+        rows: List<BackupLocalTrackedWork>,
+        exclusions: List<BackupLocalTrackingExclusion> = emptyList(),
+    ): List<String> {
         val errors = mutableListOf<String>()
+        // Use the same lock as explicit untrack and group attachment. Replay takes the lock itself.
+        val canReplay = GroupTrackingMembershipCoordinator.withMembershipLock {
+            val validExclusions = exclusions.mapNotNullTo(mutableSetOf()) { exclusion ->
+                if (exclusion.source < 0L || exclusion.url.isBlank() || exclusion.url.length > 4096) {
+                    errors += "Local tracking exclusion: invalid source identity"
+                    null
+                } else {
+                    exclusion.source to exclusion.url
+                }
+            }
+            val activeExclusions = try {
+                repository.restoreBackupExclusions(validExclusions)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errors += "Local tracking exclusion restore failed: ${e::class.simpleName}"
+                return@withMembershipLock false
+            }
+            restoreWorks(rows, activeExclusions, errors)
+            true
+        }
+        if (!canReplay || (rows.isEmpty() && exclusions.isNotEmpty())) return errors
+        recordLocalTrackedChapterProgress?.let { interactor ->
+            try {
+                currentCoroutineContext().ensureActive()
+                // Reconciliation writes local chapter flags as well as tracker rows; finish the
+                // local-only replay before honoring cancellation rather than leaving half a replay.
+                withContext(NonCancellable) {
+                    interactor.synchronize()
+                }
+                currentCoroutineContext().ensureActive()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errors += "Local tracker chapter reconciliation failed: ${e::class.simpleName}"
+            }
+        }
+        return errors
+    }
+
+    private suspend fun restoreWorks(
+        rows: List<BackupLocalTrackedWork>,
+        exclusions: Set<Pair<Long, String>>,
+        errors: MutableList<String>,
+    ) {
         rows.forEach { row ->
+            currentCoroutineContext().ensureActive()
             val status = runCatching { LocalTrackedWorkStatus.valueOf(row.status) }.getOrNull()
             if (!isValid(row, status)) {
                 errors += "Local tracker row '${row.id}': invalid payload"
@@ -39,7 +90,9 @@ class LocalTrackerBackupRestorer(
                 )
             }
 
-            val ownershipConflict = row.sources.firstOrNull { source ->
+            val allowedSources = row.sources.filterNot { it.source to it.url in exclusions }
+            if (row.sources.isNotEmpty() && allowedSources.isEmpty()) return@forEach
+            val ownershipConflict = allowedSources.firstOrNull { source ->
                 val owner = repository.getWorkIdBySourceUrl(source.source, source.url)
                 owner != null && owner != row.id
             }
@@ -67,10 +120,11 @@ class LocalTrackerBackupRestorer(
             // A complete row can be newer while an individual child is older (for example after
             // merging backups from two devices). Keep the newest child by its own timestamp, and
             // collapse duplicate backup children deterministically before writing them.
-            val sourcesByKey = row.sources
+            val sourcesByKey = allowedSources
                 .groupBy { it.source to it.url }
                 .mapValues { (_, values) -> values.maxBy { it.updatedAt } }
             val progressByKey = row.sourceProgress
+                .filterNot { it.source to it.url in exclusions }
                 .groupBy { it.source to it.url }
                 .mapValues { (_, values) -> values.maxBy { it.updatedAt } }
             val currentSourcesByKey = previousGraph?.sources.orEmpty().associateBy { it.source to it.url }
@@ -86,6 +140,9 @@ class LocalTrackerBackupRestorer(
                 } ?: true
             }
 
+            val blockedAggregate = row.sources.any {
+                it.source == row.lastChapterSource && it.source to it.url in exclusions
+            }
             try {
                 repository.upsertWork(
                     LocalTrackedWork(
@@ -93,11 +150,11 @@ class LocalTrackerBackupRestorer(
                         title = row.title,
                         normalizedTitle = row.normalizedTitle,
                         status = status!!,
-                        lastChapterSource = row.lastChapterSource.takeIf { isPresentSourceId(it, row.hasLastChapterSource) },
-                        lastChapterNumber = row.lastChapterNumber.takeIf { row.hasLastChapterNumber },
-                        lastChapterUrl = row.lastChapterUrl.takeIf(String::isNotBlank),
-                        lastChapterLabel = row.lastChapterLabel.takeIf(String::isNotBlank),
-                        lastProgressAt = row.lastProgressAt.takeIf { it > 0L },
+                        lastChapterSource = if (blockedAggregate) existing?.lastChapterSource else row.lastChapterSource.takeIf { isPresentSourceId(it, row.hasLastChapterSource) },
+                        lastChapterNumber = if (blockedAggregate) existing?.lastChapterNumber else row.lastChapterNumber.takeIf { row.hasLastChapterNumber },
+                        lastChapterUrl = if (blockedAggregate) existing?.lastChapterUrl else row.lastChapterUrl.takeIf(String::isNotBlank),
+                        lastChapterLabel = if (blockedAggregate) existing?.lastChapterLabel else row.lastChapterLabel.takeIf(String::isNotBlank),
+                        lastProgressAt = if (blockedAggregate) existing?.lastProgressAt else row.lastProgressAt.takeIf { it > 0L },
                         score = if (row.hasScore) normalizeScore(row) else null,
                         startDate = row.startDate.takeIf { row.hasStartDate },
                         finishDate = row.finishDate.takeIf { row.hasFinishDate },
@@ -173,22 +230,6 @@ class LocalTrackerBackupRestorer(
                 }
             }
         }
-        recordLocalTrackedChapterProgress?.let { interactor ->
-            try {
-                currentCoroutineContext().ensureActive()
-                // Reconciliation writes local chapter flags as well as tracker rows; finish the
-                // local-only replay before honoring cancellation rather than leaving half a replay.
-                withContext(NonCancellable) {
-                    interactor.synchronize()
-                }
-                currentCoroutineContext().ensureActive()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                errors += "Local tracker chapter reconciliation failed: ${e::class.simpleName}"
-            }
-        }
-        return errors
     }
 
     /**

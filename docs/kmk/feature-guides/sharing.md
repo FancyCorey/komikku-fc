@@ -9,11 +9,11 @@ Open **Settings > Advanced** and, under **Developer tools**, turn on **Hide sour
 <p align="center"><img src="../visual-guide/v0.8.24/hide-names-setting.png" width="360" alt="Hide technical names in screenshots switch turned on"></p>
 <p align="center"><em>Settings, Advanced, Developer tools: Hide technical names in screenshots.</em></p>
 
-This changes supported screen labels and the suggested filename for For You source exports, not saved data or file contents. Manga titles, artwork, reader pages, ratings, history, account names, notifications, and Android controls are not hidden automatically. In v0.8.25, download queue headings can still show a source name. In the v0.9.0 development build, these headings use the same neutral source labels.
+This changes supported screen labels and the suggested filename for For You source exports, not saved data or file contents. Manga titles, artwork, reader pages, ratings, history, account names, notifications, and Android controls are not hidden automatically. Download queue headings also use neutral source labels.
 
 Before taking a screenshot, check the whole screen and cover or crop anything you do not want to share.
 
-In the v0.9.0 development build, rotating the screen while choosing an export destination keeps your selection. If Android closes the app and the selection expires, choose Export again. The file picker may have created an empty document that you can remove in Files.
+Rotating the screen while choosing an export destination keeps your selection. If Android closes the app and the selection expires, choose Export again. The file picker may have created an empty document that you can remove in Files.
 
 ## Share a recommendation list
 
@@ -21,7 +21,7 @@ In the v0.9.0 development build, rotating the screen while choosing an export de
 2. Choose where to save the file in Android's document picker. Cancelling before choosing a destination does not create an export file through this action.
 3. Read the result, then check the completed file before sharing it. A failed or uncertain result needs checking before you retry.
 
-Someone importing the file sees a review screen. Opening it alone does not add its manga to their library. In the v0.9.0 development build, installing a missing source keeps the choices you already made. After a partial import, only the titles that still need adding stay selected for retry. If a title was added but its categories could not be saved, you can assign them in the library.
+Someone importing the file sees a review screen. Opening it alone does not add its manga to their library. Installing a missing source keeps the choices you already made. After a partial import, only the titles that still need adding stay selected for retry. If a title was added but its categories could not be saved, you can assign them in the library.
 
 If the review offers several extensions for a missing source, compare the store and any version or signing key shown before choosing **Install**. With name hiding on, options with identical labels are numbered. If the extension is installed but the source is still unavailable, tap **Refresh** on that row to check again without reinstalling. If the review asks you to trust the extension, do so in **Browse > Extensions** only if you trust it, then return to the bundle and tap **Refresh**.
 

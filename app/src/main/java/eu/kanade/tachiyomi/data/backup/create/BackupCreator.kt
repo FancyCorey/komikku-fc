@@ -25,6 +25,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupDisabledRecommendationSource
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
 import eu.kanade.tachiyomi.data.backup.models.BackupFeed
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWork
+import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackingExclusion
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupMangaSourceQualitySignal
 import eu.kanade.tachiyomi.data.backup.models.BackupMangaTaste
@@ -166,6 +167,7 @@ class BackupCreator(
                 backupAlternateSourceBridges = backupAlternateSourceBridges(options),
                 backupAlternateSourceBridgeMappings = backupAlternateSourceBridgeMappings(options),
                 backupLocalTrackedWorks = groupTracking.works,
+                backupLocalTrackingExclusions = groupTracking.exclusions,
                 backupSavedFocusModes = backupSavedFocusModes(options),
                 // KMK <--
             )
@@ -312,19 +314,22 @@ class BackupCreator(
     }
 
     internal suspend fun captureGroupTracking(options: BackupOptions): GroupTrackingBackup {
-        if (!options.tasteProfile) {
-            return GroupTrackingBackup(works = backupLocalTrackedWorks(options))
-        }
-
-        // Group leave can split tracking and update group links in separate DB transactions
-        // under this lock. Capture both sides before letting another membership phase run.
-        return GroupTrackingMembershipCoordinator.withMembershipLock {
-            GroupTrackingBackup(
+        suspend fun capture(): GroupTrackingBackup {
+            val tracking = if (options.localTracker) localTrackerBackupCreator.capture() else LocalTrackerBackupCreator.Snapshot()
+            return GroupTrackingBackup(
                 links = backupCrossSourceMangaLinks(options),
                 primaries = backupCrossSourceGroupPrimaries(options),
                 decisions = backupCrossSourceIdentityDecisions(options),
-                works = backupLocalTrackedWorks(options),
+                works = tracking.works,
+                exclusions = tracking.exclusions,
             )
+        }
+
+        // Group leave can split tracking and update group links in separate DB transactions.
+        return if (options.tasteProfile) {
+            GroupTrackingMembershipCoordinator.withMembershipLock { capture() }
+        } else {
+            capture()
         }
     }
 
@@ -333,6 +338,7 @@ class BackupCreator(
         val primaries: List<BackupCrossSourceGroupPrimary> = emptyList(),
         val decisions: List<BackupCrossSourceIdentityDecision> = emptyList(),
         val works: List<BackupLocalTrackedWork> = emptyList(),
+        val exclusions: List<BackupLocalTrackingExclusion> = emptyList(),
     )
 
     suspend fun backupLocalTrackedWorks(options: BackupOptions): List<BackupLocalTrackedWork> {

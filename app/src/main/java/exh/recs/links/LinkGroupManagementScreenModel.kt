@@ -3,6 +3,8 @@ package exh.recs.links
 import androidx.compose.runtime.Immutable
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import eu.kanade.tachiyomi.data.cache.CoverCache
+import eu.kanade.tachiyomi.source.AndroidSourceManager
 import exh.recs.links.SameNameGroupPlanner.SameNameSet
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
 import exh.recs.matching.GroupJoinConfirmations
@@ -19,6 +21,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -173,7 +179,15 @@ class LinkGroupManagementScreenModel(
     }
 
     internal val editionRecovery by lazy { GroupEditionRecovery(repository = { mangaRepository }, sources = { sourceManager }) }
-    private val reader by lazy { ManageGroupCatalogue(mangaRepository, sourceManager) }
+    private val reader by lazy {
+        ManageGroupCatalogue(mangaRepository, sourceManager, customCoverPath = { id ->
+            if (sourceManager is AndroidSourceManager) {
+                Injekt.get<CoverCache>().getCustomCoverFile(id).takeIf { it.isFile }?.absolutePath
+            } else {
+                null
+            }
+        })
+    }
 
     // KMK <--
 
@@ -194,7 +208,10 @@ class LinkGroupManagementScreenModel(
     init {
         screenModelScope.launch {
             val revision = failoverRevision
-            if (revision == null) {
+            if (catalogueMode && sourceManager is AndroidSourceManager) {
+                val installedIds = sourceManager.sources.map { sources -> sources.map { it.id }.toSet() }.distinctUntilChanged()
+                combine(revision ?: flowOf(0L), installedIds) { _, _ -> Unit }.collect { loadLatest() }
+            } else if (revision == null) {
                 loadLatest()
             } else {
                 revision.collect { loadLatest(it) }

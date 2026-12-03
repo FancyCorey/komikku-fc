@@ -4,7 +4,9 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import eu.kanade.domain.source.service.SourcePreferences
 import exh.util.FakePreferenceStore
 import exh.util.FakeTasteRepository
+import exh.util.GroupUndoJournal
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -29,6 +31,13 @@ import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.repository.TasteRepository
 
 class CrossExtensionGroupSelectionTest {
+    private val originalGroupUndoIds = GroupUndoJournal.snapshot().map { it.id }.toSet()
+
+    @AfterEach
+    fun removeTestGroupUndoEntries() {
+        GroupUndoJournal.snapshot().filter { it.id !in originalGroupUndoIds }.forEach { GroupUndoJournal.removeById(it.id) }
+    }
+
     private val repo = FakeTasteRepository()
     private val links = GetCrossSourceMangaLinks(repo)
     private val decisions = GetCrossSourceIdentityDecisions(repo)
@@ -165,6 +174,51 @@ class CrossExtensionGroupSelectionTest {
             assertNull(repo.getCrossSourceGroupPrimary("donor"))
             assertTrue(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decisions.await(pair(origin, other))))
             assertNull(decisions.await(pair(origin, sibling)))
+        }
+    }
+
+    // KMK v0.9.0: the "same manga" decision and the membership it allows commit together
+    @Test
+    fun `a failed membership write leaves no same-manga decision behind`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            Database.Schema.create(driver)
+            val db = Database(
+                driver = driver,
+                historyAdapter = History.Adapter(last_readAdapter = DateColumnAdapter),
+                mangasAdapter = Mangas.Adapter(
+                    genreAdapter = StringListColumnAdapter,
+                    update_strategyAdapter = UpdateStrategyColumnAdapter,
+                    memoAdapter = MemoColumnAdapter,
+                ),
+                chaptersAdapter = Chapters.Adapter(memoAdapter = MemoColumnAdapter),
+            )
+            val handler = AndroidDatabaseHandler(db, driver)
+            val repo = TasteRepositoryImpl(handler)
+            val links = GetCrossSourceMangaLinks(repo)
+            val decisions = GetCrossSourceIdentityDecisions(repo)
+            val identity = CrossSourceIdentityDecisionController(decisions, ReplaceCrossSourceIdentityDecisions(repo))
+            val transaction: suspend (suspend () -> Boolean) -> Boolean = { write -> handler.await(inTransaction = true) { write() } }
+            val before = listOf(link(other, "saved"), link(sibling, "saved"))
+            repo.upsertCrossSourceMangaLinks(before)
+            identity.mutate(pair(other, sibling), CrossSourceIdentityMutation.CONFIRM)
+            val failing = CrossExtensionGroupSelection(
+                links,
+                identity,
+                save = { error("membership write failed") },
+                transaction = transaction,
+            )
+            val shown = listOf(other.recordKey(), sibling.recordKey())
+
+            assertEquals(MatchGroupWrite.FAILED, failing.joinSuggested(origin, "saved", shown))
+            assertNull(decisions.await(pair(origin, other)))
+            assertEquals(MatchGroupWrite.FAILED, failing.apply(origin, listOf(other), listOf(other)))
+            assertNull(decisions.await(pair(origin, other)))
+            assertEquals(before.toSet(), links.awaitAll().toSet())
+
+            val writer = CrossExtensionGroupSelection(links, identity, repo::upsertCrossSourceMangaLinks, transaction)
+            assertEquals(MatchGroupWrite.SAVED, writer.joinSuggested(origin, "saved", shown))
+            assertEquals("saved", links.awaitBySourceUrl(origin.source, origin.url)?.groupId)
+            assertTrue(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decisions.await(pair(origin, other))))
         }
     }
 

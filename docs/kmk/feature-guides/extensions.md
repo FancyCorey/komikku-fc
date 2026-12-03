@@ -4,7 +4,7 @@ Extensions connect Komikku FC to manga sources. Install only extensions you trus
 
 ## Where you find it
 
-Open **Browse > Extensions** to install, update, trust, remove, or export extensions. [Suggested for you](sources.md) suggests extensions you do not have yet.
+Open **Browse > Extensions** to install, update, trust, remove, or export extensions. If the list is empty, tap **How to get manga** for help adding your first extension store. [Suggested for you](sources.md) suggests extensions you do not have yet.
 
 <p align="center"><img src="../visual-guide/browse-evaluation-mode.png" width="260" alt="Browse with installed sources"></p>
 <p align="center"><em>Installed sources in Browse.</em></p>

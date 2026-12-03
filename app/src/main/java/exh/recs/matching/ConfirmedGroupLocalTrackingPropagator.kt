@@ -90,9 +90,10 @@ class ConfirmedGroupLocalTrackingPropagator(
 
     private suspend fun ensureTrackedForRatingLocked(targets: List<Manga>): MembershipResult {
         val propagationEnabled = sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()
-        val resolved = if (propagationEnabled) currentTargets(targets) else targets.take(1)
-        if (resolved.isEmpty()) return MembershipResult(false)
-        val primary = resolved.first()
+        val requested = if (propagationEnabled) currentTargets(targets) else targets.take(1)
+        val primary = requested.firstOrNull() ?: return MembershipResult(false)
+        if (repository.isLocalTrackingExcluded(primary.source, primary.url)) return MembershipResult(false)
+        val resolved = requested.filterNot { repository.isLocalTrackingExcluded(it.source, it.url) }
         val existingByKey = resolved.associateWith { manga ->
             repository.getWorkIdBySourceUrl(manga.source, manga.url)
         }
@@ -178,18 +179,42 @@ class ConfirmedGroupLocalTrackingPropagator(
         return MembershipResult(true)
     }
 
+    /** Returns the only safely reusable work, including links without a resolved manga row. The caller holds the lock. */
+    internal suspend fun singleConfirmedWorkForRestartLocked(origin: Manga): LocalTrackedWork? {
+        val link = getLinks.awaitBySourceUrl(origin.source, origin.url) ?: return null
+        val members = identityResolver.confirmedGroupMembers(
+            origin.source,
+            origin.url,
+            getLinks.awaitByGroupId(link.groupId),
+        ).filter { it.source > 0L }
+        for ((index, left) in members.withIndex()) {
+            for (right in members.drop(index + 1)) {
+                if (identityResolver.isRejected(left.source, left.url, right.source, right.url)) return null
+            }
+        }
+        return members.mapNotNull { repository.getWorkIdBySourceUrl(it.source, it.url) }
+            .distinct()
+            .singleOrNull()
+            ?.let { repository.getWork(it) }
+    }
+
     suspend fun propagateIfAnyTracked(
         targets: List<Manga>,
         enabled: Boolean = sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get(),
+        consolidateExistingWorks: Boolean = false,
     ): Boolean {
         if (!enabled) return false
-        return finish(GroupTrackingMembershipCoordinator.withMembershipLock { propagateLocked(currentTargets(targets)) })
+        return finish(
+            GroupTrackingMembershipCoordinator.withMembershipLock {
+                propagateLocked(currentTargets(targets), consolidateExistingWorks)
+            },
+        )
     }
 
     internal suspend fun propagateIfAnyTracked(
         targets: List<Manga>,
         enabled: Boolean,
-        consolidateExistingWorks: Boolean = true,
+        consolidateExistingWorks: Boolean = false,
         validateLocked: suspend () -> Unit,
     ): Boolean {
         if (!enabled) return false
@@ -201,12 +226,19 @@ class ConfirmedGroupLocalTrackingPropagator(
 
     private suspend fun propagateLocked(
         resolved: List<Manga>,
-        consolidateExistingWorks: Boolean = true,
+        consolidateExistingWorks: Boolean = false,
     ): MembershipResult {
         val existingWorkIds = resolved.mapNotNull { manga ->
             repository.getWorkIdBySourceUrl(manga.source, manga.url)
         }.distinct()
-        if (!consolidateExistingWorks && existingWorkIds.size > 1) return MembershipResult(false)
+        // Passive attachment must not merge independently tracked works. Even a group action
+        // cannot consolidate on behalf of an edition that is still explicitly untracked.
+        if (existingWorkIds.size > 1 && (
+                !consolidateExistingWorks || resolved.any { repository.isLocalTrackingExcluded(it.source, it.url) }
+                )
+        ) {
+            return MembershipResult(false)
+        }
         // The oldest work owns the canonical identity; target ordering must not affect it.
         val existing = existingWorkIds.mapNotNull { repository.getWork(it) }
             .minWithOrNull(compareBy<tachiyomi.domain.tracker.model.LocalTrackedWork> { it.createdAt }.thenBy { it.id })
@@ -221,7 +253,7 @@ class ConfirmedGroupLocalTrackingPropagator(
         val attachedNow = mutableListOf<Manga>()
         for (manga in resolved) {
             val existingId = repository.getWorkIdBySourceUrl(manga.source, manga.url)
-            if (existingId != null) continue
+            if (existingId != null || repository.isLocalTrackingExcluded(manga.source, manga.url)) continue
             if (repository.getWork(sharedWorkId) == null) {
                 repository.upsertWork(
                     existing.copy(

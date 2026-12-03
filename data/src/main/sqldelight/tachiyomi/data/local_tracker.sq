@@ -244,9 +244,48 @@ getSources:
 SELECT * FROM local_tracked_work_source
 WHERE work_id = :workId ORDER BY updated_at DESC, source ASC, url ASC;
 
+CREATE TABLE local_tracking_exclusion (
+    source INTEGER NOT NULL,
+    url TEXT NOT NULL,
+    PRIMARY KEY (source, url)
+);
+
+isLocalTrackingExcluded:
+SELECT EXISTS(
+    SELECT 1 FROM local_tracking_exclusion WHERE source = :source AND url = :url
+    AND NOT EXISTS(
+        SELECT 1 FROM local_tracked_work_source AS bound WHERE bound.source = :source AND bound.url = :url
+    )
+);
+
+excludeLocalTracking:
+INSERT OR IGNORE INTO local_tracking_exclusion(source, url) VALUES (:source, :url);
+
+getActiveLocalTrackingExclusions:
+SELECT exclusion.source, exclusion.url
+FROM local_tracking_exclusion AS exclusion
+WHERE NOT EXISTS (
+    SELECT 1 FROM local_tracked_work_source AS bound
+    WHERE bound.source = exclusion.source AND bound.url = exclusion.url
+)
+ORDER BY exclusion.source, exclusion.url;
+
+restoreLocalTrackingExclusion:
+INSERT OR IGNORE INTO local_tracking_exclusion(source, url)
+SELECT :source, :url
+WHERE NOT EXISTS (
+    SELECT 1 FROM local_tracked_work_source AS bound WHERE bound.source = :source AND bound.url = :url
+);
+
 getWorkIdBySourceUrl:
 SELECT work_id FROM local_tracked_work_source
 WHERE source = :source AND url = :url;
+
+observeWorkIdBySourceUrl:
+-- The exclusion join also invalidates observers when an inherited-only entry is removed.
+SELECT bound.work_id FROM local_tracked_work_source AS bound
+LEFT JOIN local_tracking_exclusion AS exclusion ON exclusion.source = bound.source AND exclusion.url = bound.url
+WHERE bound.source = :source AND bound.url = :url;
 
 getTrackedUrlsBySource:
 SELECT url FROM local_tracked_work_source

@@ -13,6 +13,9 @@ internal fun Long.toLocalTrackingDate(zone: ZoneId = ZoneId.systemDefault()): Lo
     return if (utc.toLocalTime() == LocalTime.MIDNIGHT) utc.toLocalDate() else LocalDate.ofInstant(instant, zone)
 }
 
+internal fun Long.toExternalTrackerComparisonDate(): LocalDate =
+    Instant.ofEpochMilli(this).atOffset(ZoneOffset.UTC).toLocalDate()
+
 internal fun LocalDate.toTrackingPickerMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
 internal fun localTrackingDateAfterSelection(

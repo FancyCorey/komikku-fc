@@ -185,7 +185,7 @@ object SettingsReaderScreen : SearchableSettings {
         val flashColorPref = readerPreferences.flashColor()
 
         return Preference.PreferenceGroup(
-            title = "E-Ink",
+            title = stringResource(KMR.strings.pref_reader_eink),
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.flashOnPageChange(),
@@ -550,7 +550,6 @@ object SettingsReaderScreen : SearchableSettings {
         return Preference.PreferenceGroup(
             title = stringResource(KMR.strings.alternate_source_settings_header),
             preferenceItems = persistentListOf(
-                Preference.PreferenceItem.InfoPreference(stringResource(KMR.strings.alternate_source_settings_info)),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.alternateSourceOfferAtGaps(),
                     title = stringResource(KMR.strings.alternate_source_offer_gaps),

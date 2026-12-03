@@ -18,7 +18,7 @@ Check these options before creating the file:
 | Option | What it saves |
 | --- | --- |
 | Ratings, tags and manga groups | Your manga ratings, tag preferences and alternate tag names, disabled recommendation sources, linked versions, preferred versions, saved For You focus modes, source-quality choices, and saved alternate-source pairs and chapter matches. |
-| Local tracking | Local reading status, last-read chapter, score, dates, lists, linked source entries, and each version's saved progress and choice about sharing progress. |
+| Local tracking | Local reading status, last-read chapter, score, dates, lists, linked source entries, each version's saved progress and sharing choice, and which versions you removed from local tracking. |
 | App settings | App preferences, including recommendation controls stored as settings. Select this as well as Ratings, tags and manga groups if you want those controls back. |
 | Source settings | Settings belonging to your installed configurable sources. |
 | Include sensitive settings | Optional private settings such as tracker sign-in details, the SyncYomi API key, and the WebDAV password. This is off by default for backups. Leave it off unless you need those details in the file. |
@@ -38,9 +38,11 @@ With **SyncYomi v1**, let the first device finish its initial sync before starti
 ## Restore and check the result
 
 1. Create a fresh backup of your current data before restoring over it.
-2. Choose a backup you trust. In v0.9.0, the app checks which sections contain data. Leave checked the sections you want to restore. For a file containing only ratings, tags and groups, only **Ratings, tags and manga groups** is available.
+2. Choose a backup you trust. The app shows which sections have data. Keep the sections you want to restore checked. For a file containing only ratings, tags and groups, only **Ratings, tags and manga groups** is available.
 3. Read the completion message. If it reports errors, open the error report to see which parts need attention, including settings that could not be applied.
 4. Check your library, ratings, linked and preferred versions, and local chapter progress before retrying anything.
+
+With **Local tracking** selected for backup and restore, a file can carry your choices to remove individual versions, even when it contains no tracked versions. If the file conflicts with a choice already on this device, the current choice wins. A version you already track stays tracked, and a version you removed stays out of local tracking.
 
 Cancelling stops the remaining work and keeps entries already restored. Check the result notification for errors, then review the affected sections before retrying. You may need to reinstall a source extension or sign in again. A backup can restore only fields it saved.
 

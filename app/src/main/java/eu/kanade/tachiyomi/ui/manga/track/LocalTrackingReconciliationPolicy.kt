@@ -108,6 +108,12 @@ internal object LocalTrackingReconciliationPolicy {
         return scores.minByOrNull { (_, rawScore) -> abs(rawScore / maximum * 10.0 - target) }?.first
     }
 
+    fun exportChapter(chapter: Double?): Int? = chapter?.toInt()
+
+    fun exportScore(tracker: Tracker, localScore: Double?, remoteScore: Double): String? =
+        (localScore?.let { scoreString(tracker, it) } ?: clearScoreString(tracker))
+            ?.takeIf { localScore != null || remoteScore != 0.0 }
+
     /** Trackers represent an explicitly unrated score with the first score-list value. */
     fun clearScoreString(tracker: Tracker): String? = tracker.getScoreList().firstOrNull()
 }

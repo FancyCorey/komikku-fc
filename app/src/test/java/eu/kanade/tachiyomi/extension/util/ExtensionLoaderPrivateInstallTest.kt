@@ -7,7 +7,11 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.util.Log
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.util.storage.copyAndSetReadOnlyTo
+import exh.util.FakePreferenceStore
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -22,6 +26,16 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import tachiyomi.domain.taste.interactor.ClearSourceEvaluationProbeMarker
+import tachiyomi.domain.taste.interactor.GetSourceEvaluationProbeMarker
+import tachiyomi.domain.taste.interactor.GetSourceEvaluationUnsafeSources
+import tachiyomi.domain.taste.interactor.GetUnsafeExtensionPackages
+import tachiyomi.domain.taste.interactor.MarkSourceEvaluationUnsafe
+import tachiyomi.domain.taste.interactor.UpsertUnsafeExtensionPackage
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.InjektScope
+import uy.kohesive.injekt.api.addSingleton
+import uy.kohesive.injekt.registry.default.DefaultRegistrar
 import java.io.File
 import java.io.IOException
 
@@ -75,13 +89,28 @@ class ExtensionLoaderPrivateInstallTest {
         target.parentFile.mkdirs()
         target.writeText("user extension")
         every { manager.getInstalledPackages(any<Int>()) } returns emptyList()
+        val originalScope = Injekt
+        val getUnsafePackages = mockk<GetUnsafeExtensionPackages> {
+            coEvery { awaitAll() } returns emptyList()
+        }
         mockkObject(PrivateExtensionRecovery)
         try {
+            Injekt = InjektScope(DefaultRegistrar()).apply {
+                addSingleton(mockk<GetSourceEvaluationProbeMarker> { coEvery { await() } returns null })
+                addSingleton(mockk<ClearSourceEvaluationProbeMarker>())
+                addSingleton(mockk<MarkSourceEvaluationUnsafe>())
+                addSingleton(mockk<GetSourceEvaluationUnsafeSources>())
+                addSingleton(getUnsafePackages)
+                addSingleton(mockk<UpsertUnsafeExtensionPackage>())
+                addSingleton(SourcePreferences(FakePreferenceStore()))
+            }
             every { PrivateExtensionRecovery.recover(any()) } throws IOException("lock unavailable")
             assertTrue(ExtensionLoader.loadExtensions(context).isEmpty())
+            coVerify(exactly = 1) { getUnsafePackages.awaitAll() }
             assertEquals("user extension", target.readText())
             verify(exactly = 0) { manager.getPackageArchiveInfo(any<String>(), any<Int>()) }
         } finally {
+            Injekt = originalScope
             unmockkObject(PrivateExtensionRecovery)
         }
     }

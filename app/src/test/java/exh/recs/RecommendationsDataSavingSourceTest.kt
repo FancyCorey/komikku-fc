@@ -29,6 +29,18 @@ class RecommendationsDataSavingSourceTest {
     }
 
     @Test
+    fun `the new-release setting explains that data saving skips it`() {
+        val model = read("src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt")
+        val latestBudget = model.substringAfter("val baseLatestBudgetState =").substringBefore("val latestBudgetState =")
+        assertTrue(latestBudget.contains("limit = if (dataSaving) {\n                        0"))
+
+        val settings = read("src/main/java/exh/recs/settings/RecommendationSourcePrioritySettingsScreen.kt")
+        assertTrue(settings.contains("summary = stringResource(KMR.strings.rec_latest_exploration_summary)"))
+        val strings = read("../i18n-kmk/src/commonMain/moko-resources/base/strings.xml")
+        assertTrue(strings.contains("""<string name="rec_latest_exploration_summary">Look for new manga when data saving is off.</string>"""))
+    }
+
+    @Test
     fun `createSources defaults to no saving and caps cross-extension sources in priority order when saving`() {
         assertTrue(paging.contains("dataSaving: Boolean = false,"))
         assertTrue(paging.contains("crossExtensionSources.take(ForYouDataSavingPolicy.SAVING_MAX_CROSS_EXTENSION_SOURCES)"))

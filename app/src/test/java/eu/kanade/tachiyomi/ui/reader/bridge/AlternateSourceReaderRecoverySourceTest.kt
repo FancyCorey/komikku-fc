@@ -57,13 +57,15 @@ class AlternateSourceReaderRecoverySourceTest {
         val confirm = viewModel.substringAfter("fun confirmAlternateSourceChapterSelection()")
             .substringBefore("fun confirmAlternateSourcePairSelection()")
 
-        assertTrue(dialog.contains("selectedToken = presentation.selectedToken"))
-        // KMK v0.8.24: the chooser still states the possible misalignment that confirming accepts, in plainer words
+        val strings = source("i18n-kmk/src/commonMain/moko-resources/base/strings.xml")
+        val chapterHint = strings
+            .substringAfter("<string name=\"alternate_source_reader_choose_chapter_hint\">", missingDelimiterValue = "")
+            .substringBefore("</string>")
+
+        assertTrue(chooser.contains("selectedToken = presentation.selectedToken"))
         assertTrue(chooser.contains("subtitle = stringResource(KMR.strings.alternate_source_reader_choose_chapter_hint)"))
-        assertTrue(
-            java.io.File("../i18n-kmk/src/commonMain/moko-resources/base/strings.xml").readText()
-                .contains("The match may be approximate; you can correct it later from the reader menu."),
-        )
+        assertTrue(chapterHint.contains("The match may be approximate."), "The chapter picker must warn about approximate matches")
+        assertTrue(chapterHint.contains("reader menu"), "The chapter picker must say where to correct the match")
         assertTrue(chooser.contains("onConfirm = onConfirmChapter"))
         assertTrue(activity.contains("onConfirmChapter = viewModel::confirmAlternateSourceChapterSelection"))
         assertTrue(confirm.contains("selection.copy(confirmProvisional = true)"))

@@ -324,6 +324,9 @@ data class TrackInfoDialogHomeScreen(
                     onCopyLink = { context.copyTrackerLink(it) },
                     onTogglePrivate = screenModel::togglePrivate,
                     onLocalClick = screenModel::openLocalTracking,
+                    onLocalRemoveClick = (screenModel::requestLocalTrackingRemoval).takeUnless {
+                        state.isLocalTrackingActionInProgress || state.groupNotice?.pendingSetup != null
+                    },
                     onLocalTitleClick = screenModel::openLocalVersions,
                     onLocalDetailsClick = screenModel::openLocalDetailsDialog,
                     onLocalChapterClick = screenModel::openLocalChapterDialog,
@@ -409,8 +412,15 @@ data class TrackInfoDialogHomeScreen(
             LocalTrackStatusDialog(
                 currentStatus = state.localWork?.status.takeUnless { state.choosingStandaloneStatus },
                 onStatusSelected = screenModel::setLocalTrackingStatus,
-                onRemove = screenModel::removeLocalTracking,
+                onRemove = screenModel::requestLocalTrackingRemoval,
                 onDismissRequest = screenModel::dismissLocalStatusDialog,
+            )
+        }
+        if (state.localRemovalWorkId != null) {
+            LocalTrackingRemovalDialog(
+                inProgress = state.isLocalTrackingActionInProgress,
+                onConfirm = screenModel::removeLocalTracking,
+                onDismiss = screenModel::dismissLocalTrackingRemoval,
             )
         }
         if (state.showLocalDetailsDialog && state.localWork != null) {
@@ -448,6 +458,7 @@ data class TrackInfoDialogHomeScreen(
                 work = state.localWork!!,
                 entries = state.trackItems,
                 dateFormat = dateFormat,
+                pendingExternalWrites = state.pendingExternalWrites,
                 onImport = screenModel::importExternalMetadata,
                 onExport = screenModel::exportLocalMetadata,
                 onDismissRequest = screenModel::dismissLocalReconciliationDialog,
@@ -549,6 +560,7 @@ data class TrackInfoDialogHomeScreen(
                 ?.let { id -> works?.firstOrNull { it.id == id } ?: localTrackerRepository.getWork(id) }
             if (exactWork != null || manga.source == LocalSource.ID) return exactWork
             if (!sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) return null
+            if (localTrackerRepository.isLocalTrackingExcluded(manga.source, manga.url)) return null
             val candidateIds = confirmedMangaGroupTargets.await(manga)
                 .filterNot { it.source == LocalSource.ID }
                 .mapNotNull { target -> localTrackerRepository.getWorkIdBySourceUrl(target.source, target.url) }
@@ -1011,15 +1023,12 @@ data class TrackInfoDialogHomeScreen(
             runLocalTrackingAction {
                 val tracker = item.tracker
                 val remoteTrack = external.toDbTrack()
+                val outboundChapter = LocalTrackingReconciliationPolicy.exportChapter(work.lastChapterNumber)
+                val outboundScore = LocalTrackingReconciliationPolicy.exportScore(tracker, work.score, external.score)
                 val applicableFields = buildSet {
                     LocalTrackingReconciliationPolicy.externalStatus(tracker, work.status)?.let { add(TrackWriteField.STATUS) }
-                    work.lastChapterNumber?.let { add(TrackWriteField.CHAPTER_PROGRESS) }
-                    (
-                        work.score?.let { LocalTrackingReconciliationPolicy.scoreString(tracker, it) }
-                            ?: LocalTrackingReconciliationPolicy.clearScoreString(tracker)
-                        )
-                        ?.takeIf { work.score != null || external.score != 0.0 }
-                        ?.let { add(TrackWriteField.SCORE) }
+                    outboundChapter?.let { add(TrackWriteField.CHAPTER_PROGRESS) }
+                    outboundScore?.let { add(TrackWriteField.SCORE) }
                     if (tracker.supportsReadingDates) {
                         (work.startDate ?: 0L).takeIf { work.startDate != null || external.startDate > 0L }?.let { add(TrackWriteField.START_DATE) }
                         (work.finishDate ?: 0L).takeIf { work.finishDate != null || external.finishDate > 0L }?.let { add(TrackWriteField.FINISH_DATE) }
@@ -1048,7 +1057,7 @@ data class TrackInfoDialogHomeScreen(
                             failedFields += TrackWriteField.STATUS
                         }
                     }
-                work.lastChapterNumber?.takeIf { TrackWriteField.CHAPTER_PROGRESS in fieldsToAttempt }?.let { chapterNumber ->
+                outboundChapter?.takeIf { TrackWriteField.CHAPTER_PROGRESS in fieldsToAttempt }?.let { chapterNumber ->
                     attemptedFields++
                     if (!withTrackedWrite(
                             tracker = tracker,
@@ -1056,17 +1065,13 @@ data class TrackInfoDialogHomeScreen(
                             field = TrackWriteField.CHAPTER_PROGRESS,
                             previousChapterProgress = external.lastChapterRead.toInt(),
                         ) {
-                            tracker.setRemoteLastChapterRead(remoteTrack, chapterNumber.toInt())
+                            tracker.setRemoteLastChapterRead(remoteTrack, chapterNumber)
                         }
                     ) {
                         failedFields += TrackWriteField.CHAPTER_PROGRESS
                     }
                 }
-                (
-                    work.score?.let { LocalTrackingReconciliationPolicy.scoreString(tracker, it) }
-                        ?: LocalTrackingReconciliationPolicy.clearScoreString(tracker)
-                    )
-                    ?.takeIf { work.score != null || external.score != 0.0 }
+                outboundScore
                     ?.takeIf { TrackWriteField.SCORE in fieldsToAttempt }
                     ?.let { score ->
                         attemptedFields++
@@ -1190,13 +1195,28 @@ data class TrackInfoDialogHomeScreen(
             }
         }
 
+        fun requestLocalTrackingRemoval() {
+            val current = state.value
+            if (current.isLocalTrackingActionInProgress || current.groupNotice?.pendingSetup != null) return
+            val workId = current.localWork?.id ?: return
+            dismissLocalStatusDialog()
+            mutableState.update { it.copy(localRemovalWorkId = workId) }
+        }
+
+        fun dismissLocalTrackingRemoval() {
+            if (state.value.isLocalTrackingActionInProgress) return
+            mutableState.update { it.copy(localRemovalWorkId = null) }
+        }
+
         fun removeLocalTracking() {
-            mutableState.update { it.copy(showLocalStatusDialog = false, choosingOtherVersionsStatus = false) }
+            val expectedWorkId = state.value.localRemovalWorkId ?: return
             runLocalTrackingAction {
-                val manga = getMangaById.await(mangaId) ?: return@runLocalTrackingAction
-                resolveLocalWork(manga)?.let {
-                    localTrackerRepository.deleteWork(it.id)
+                val manga = checkNotNull(getMangaById.await(mangaId))
+                GroupTrackingMembershipCoordinator.withMembershipLock {
+                    check(resolveLocalWork(manga)?.id == expectedWorkId)
+                    check(localTrackerRepository.untrackSource(manga.source, manga.url, expectedWorkId))
                 }
+                mutableState.update { it.copy(localRemovalWorkId = null, localWork = null, localTitle = null) }
             }
         }
         // KMK <--
@@ -1389,6 +1409,7 @@ data class TrackInfoDialogHomeScreen(
             val localWork: LocalTrackedWork? = null,
             val localTitle: LocalTrackingTitle? = null,
             val showLocalStatusDialog: Boolean = false,
+            val localRemovalWorkId: String? = null,
             // KMK v0.9.0: Track locally with your groups
             val groupPicker: exh.recs.links.GroupMatches? = null,
             val groupPickerSource: String? = null,
@@ -1409,6 +1430,30 @@ data class TrackInfoDialogHomeScreen(
             // KMK <--
         )
     }
+}
+
+@Composable
+internal fun LocalTrackingRemovalDialog(
+    inProgress: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val action = stringResource(KMR.strings.remove_local_tracking)
+    AlertDialog(
+        onDismissRequest = { if (!inProgress) onDismiss() },
+        title = { Text(action) },
+        text = {
+            Text(androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.kmk_local_untrack_manga_confirmation))
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = !inProgress) { Text(action) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !inProgress) {
+                Text(stringResource(MR.strings.action_cancel))
+            }
+        },
+    )
 }
 
 // KMK Universal Action History Recovery Plan 2026-08-01: the BaseTracker write path rethrows

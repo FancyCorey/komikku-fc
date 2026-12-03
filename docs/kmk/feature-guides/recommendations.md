@@ -4,7 +4,7 @@ For You suggests manga from your chosen installed sources. It combines matches f
 
 ## Where you find it
 
-Open **Browse**, then select **For You**. The page shows topic shortcuts and a **Focus** control. Below them are recommendation rows for the sources that are eligible under the current settings. The page menu also opens [Check new sources against your taste](source-evaluation.md) and [Recommendation Settings](recommendation-settings.md).
+Open **Browse**, then select **For You**. Use **Focus** in the toolbar to narrow the feed, the gear to open **Recommendation Settings**, and the heart to open your rated lists. To refresh, pull down or choose **Refresh** from the menu. Each row below shows recommendations from one source. The menu also opens [Check new sources against your taste](source-evaluation.md).
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-rows.png" width="260" alt="For You rows with matching tags and neutral source labels"></p>
 <p align="center"><em>For You with name hiding on: each row is one source.</em></p>
@@ -13,7 +13,7 @@ Open **Browse**, then select **For You**. The page shows topic shortcuts and a *
 
 For You is not a single popularity list. It gathers manga from your chosen sources, applies your filters, and combines matches for your taste with newer discoveries. Personalized results remain the majority when enough are available. Newer discoveries still use your blocked genres, languages, and source rules.
 
-Your taste comes from ratings and preferred and blocked tags. **Use recent reading**, on by default, also boosts tags from manga read within your chosen window. The boost depends on how much and how recently you read. **In v0.8.25:** a tag you rated well and also read within the window counts for the larger of its older weight and (half of it plus three times its recent weight). A little recent reading adds nothing and never lowers the tag; a lot of it can lift the tag above an older rating. Your long-term ratings still contribute, and blocked or disliked tags are not boosted. With the same amount of recent reading, a loved manga gives its tags a stronger boost than a liked manga. An unrated manga still counts. For You also leaves out titles you marked **Dislike** or **Not interested** and their confirmed versions, including in Top Picks.
+Your taste comes from ratings and preferred and blocked tags. **Use recent reading**, on by default, also boosts tags from manga read within your chosen window. The boost depends on how much and how recently you read. Reading more of a tag lately can raise it above tags you rated highly in the past. Blocked and avoided tags get no boost. With the same amount of recent reading, a loved manga gives its tags a stronger boost than a liked manga. An unrated manga still counts. For You also leaves out titles you marked **Dislike** or **Not interested** and their confirmed versions, including in Top Picks.
 
 When repeat rotation is enabled, the page remembers manga shown in recent results. A manga shown more than once within your chosen time window can move lower instead of disappearing. That effect fades as the last showing gets older and ends when it falls outside the window. Manga saved in your library, rated, tracked, or with another recorded interaction are exempt. The app does not treat a lack of interaction as a dislike.
 
@@ -25,17 +25,19 @@ On the For You page, select a card and choose **More → Why this?** to see what
 
 - Topic shortcuts provide fast entry points into broad recommendation groups.
 - Each source row shows its own results, loading status, or an explanation when results are unavailable.
-- A row labelled **Looser matches: its tags don't match your taste** contains looser matches. See [When a source's manga don't match your taste](#when-a-sources-manga-dont-match-your-taste).
+- A row labelled **Shown without a taste match** contains looser matches. See [When a source's manga don't match your taste](#when-a-sources-manga-dont-match-your-taste).
 - Manga cards keep the normal Komikku interaction model: opening a result leads to its manga page; it does not save a preference without telling you.
 - Name hiding can hide source labels in screenshots. It does not change which manga are recommended or hide every personal detail. See [Sharing](sharing.md).
 
 The order can change as new results arrive and previously shown manga move lower. Your filters still apply.
 
+## When For You adds manga to your groups
+
+With **Group the same manga automatically** on, For You can add eligible exact-title matches to your [saved manga groups](local-tracking.md#join-a-group-with-add-here). A single notice counts the manga that joined and lists up to three groups. Tap an **Added to** line to open its group. Tap **Undo** to reverse the joins covered by the notice, or close it to keep them. If group membership is restored but some shared changes still need to be undone, use **Finish restoring groups** when offered.
+
 ## Arrange sources on the page
 
-**In v0.8.25:** **More options > Arrange sources** opens the source list on the For You page. Drag the handles to reorder, and use the switches to enable or disable a source. **Done** refreshes For You only if the order changed. It is the same list and order as Recommendation Settings, so there is one source order, not two.
-
-In the v0.9.0 development build, **Done** and **Back** also refresh the feed when you turn a source on or off. If a change fails to save, the editor offers a retry. If sources fail while loading the feed, you can retry them and keep the rows that loaded.
+Open **More options > Arrange sources**. Drag the handles to reorder sources, or turn a source on or off with its switch. Tap **Done** or press **Back** to refresh For You after a change. If a switch fails to save, try it again. You can also change this list under **Recommendation Settings > For You feed**.
 
 <p align="center"><img src="../visual-guide/v0.8.25/arrange-sources.png" width="260" alt="Arrange sources panel on the For You page with draggable source rows and a Done button"></p>
 <p align="center"><em>Arrange sources: drag the handles, then choose Done.</em></p>
@@ -58,7 +60,7 @@ A source that takes far longer than the other sources in the same refresh is sto
 
 ### When a source fails
 
-In 0.9.0, choose **Try again** on one source or **Retry failed sources** above the rows to retry all the failures shown. If a search is still running, the retry waits for it to finish. You can open cards in For You and Top Picks while you wait.
+Choose **Try again** on one source or **Retry** on the failure card above the rows to retry the failed sources together. If a search is still running, the retry waits for it to finish. You can open cards in For You and Top Picks while you wait.
 
 A failed row explains what happened and what you can try.
 
@@ -71,7 +73,7 @@ A failed row explains what happened and what you can try.
 | This source could not load. Try again or open it in WebView. | Any other error. Opening the source in WebView can show what the site is doing. |
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-failed-source.png" width="260" alt="Two failed For You rows with hints and actions"></p>
-<p align="center"><em>Failed rows: the likely cause, extension notes, and the actions that apply.</em></p>
+<p align="center"><em>Failed source rows in the v0.8.24 layout. Use the failure card in v0.9.0 to retry them together.</em></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-check-source.png" width="260" alt="Check source result saying the source does not work when browsing either"></p>
 <p align="center"><em>The v0.8.24 layout after a failed Popular check.</em></p>
@@ -86,17 +88,17 @@ The row offers these actions when they apply:
 | Manage extension | Offered when an update is available, the repository no longer offers the extension, or Check source finds it broken. Open its page to update or remove it. |
 | Don't use in For You | Offered after repeated failures or a failed Check source. Disables recommendations from it without uninstalling it or hiding it in Browse. Turn it back on under **For You feed**. |
 
-**Check source** reports what happened on Popular:
+**Check source** tries the first page of Popular once. Read the result on the failed row:
 
-- **Returned titles.** You can try browsing the source even when For You searches fail.
-- **Returned no titles.** Try other pages in the source if you want to check whether it still has manga.
-- **Failed to load.** Check for an extension update or choose **Don’t use in For You**.
+- **The Popular page loaded. For You searches may still fail.** Popular returned at least one usable manga.
+- **The Popular page loaded but showed no titles.** Try another page in Browse to check what the source has.
+- **The Popular page didn’t load.** The request failed or timed out. Try again or check for an extension update.
 
 A note also appears when the extension has an update available or is no longer offered by its repository, which can mean the source stopped working. For a source that failed in most of its recent refreshes, the row also says how often, for example "This source failed in 17 of its last 17 refreshes".
 
 ## Minimum chapter count
 
-**Minimum chapter count** under **Your taste** hides manga with a known count below your choice. A new result's count is usually unknown until its chapter list loads. After showing its rows, For You checks the displayed titles with unknown counts, a few at a time. **In v0.8.25** it checks every displayed title (before, only the first 20), and while saving data it still checks the first 20 instead of none. In the v0.9.0 development version, For You starts with the first eight cards in each row. Scrolling can check more cards when data saving is off. Each completed check removes titles below your minimum immediately, even if another source is still loading. Counts are remembered for two weeks so later refreshes, and a manga's or a group's **Recommendations**, can filter them straight away; those screens check their own rows the same way. The library recommendation search lists titles from sites such as MangaUpdates and AniList, which have no chapter list to check, so the minimum does not apply there.
+**Minimum chapter count** under **Your taste** hides manga with a known count below your choice. A new result's count is usually unknown until its chapter list loads. For You starts with the first eight cards in each row. As you scroll, it can check more cards when data saving is off. Titles below your minimum disappear as their counts come in. The app remembers checked counts for two weeks, so later refreshes can use them right away. For group and manga recommendations, Komikku checks the titles shown there. The minimum doesn’t apply to the library’s recommendation search, which uses catalogues such as MangaUpdates and AniList.
 
 <p align="center"><img src="../visual-guide/v0.8.24/your-taste.png" width="260" alt="Minimum chapter count set to 40 under Your taste"></p>
 <p align="center"><em>Minimum chapter count under Your taste.</em></p>
@@ -114,7 +116,7 @@ While saving data, For You:
 
 - skips the optional extra discovery page and new-release exploration;
 - tries fewer search variations per source;
-- limits the initial minimum chapter check to 20 titles in v0.8.25 and v0.9.0;
+- checks up to 20 titles at first and skips chapter checks as you scroll;
 - stops once about half the usual number of rows are ready, so sources further down your list may not be searched.
 
 A manga's Recommendations and the library recommendation search look in at most 6 of your sources instead of 20 and fetch fewer details. Your filters are unchanged.
@@ -191,22 +193,11 @@ These are **For You** rules, not a promise about every recommendation search. Ne
 
 ## How a title is scored
 
-**In v0.8.25:** each title's score still comes from how its tags match what you rated and read, and it still needs at least one tag you like to appear. Four details changed (and, separately, what you read lately counts for more; see [Use recent reading](recommendation-settings.md#use-recent-reading)):
-
-- **Many tags no longer win by default.** A title with more than five tags has its tag score scaled down, so a long tag list cannot outscore a focused title just by matching more of them. Titles with five tags or fewer are unchanged.
-- **Common tags count slightly less.** A tag found on almost all of the titles you rated says little about taste, so it counts a little less than a tag on only a few.
-- **Strong tags keep getting stronger.** A tag's weight now levels off smoothly instead of stopping at a hard limit, so a tag backed by many ratings stays ahead of one backed by a few.
-- **One Dislike counts for half.** A single Dislike on a tag lowers that tag by half as much; a second Dislike on it counts in full. Blocking a tag or giving it an explicit Dislike is still the way to say "never this".
-
-These changes were measured on generated data (a made-up reader with a hidden taste), where a held-out loved title ranked better in 32 of 40 runs and worse in 7. That is evidence the change works as designed, not a promise about your own library.
-
-They were also checked once against a real library of about 500 ratings, hiding each loved title in turn and ranking it among titles the owner had not rated. Compared fairly, against titles with about the same number of tags, the ranking was about the same as before, and tags alone placed a loved title better than chance but not by a wide margin. No improvement is claimed for real libraries. That is part of why v0.8.25 adds [More like what you loved](#more-like-what-you-loved).
-
-**Rating age decay** is built but off. It would count older ratings a little less. On that real library it made no measurable difference, so it stays off until there is evidence it helps.
+For You ranks matches using tags from your ratings and [recent reading](recommendation-settings.md#use-recent-reading). Tags you consistently rate well count more. Tags on nearly everything you rate count a little less, and a long tag list carries less weight per tag. One manga you disliked has less effect on a tag than repeated dislikes. To exclude a tag, choose **Block** under **Your taste**.
 
 ## More like what you loved
 
-**In v0.8.25:** tags are a weak signal on their own, so For You can add a few cards another way. Each refresh may spend up to three extra searches, each on a different source:
+For You can run up to three extra searches per refresh, each on a different source.
 
 - **A title you loved:** a plain search on the source for one of the titles you loved most recently. The source knows its own titles, so it can offer sequels and similar series that shared tags would miss. The title it asks about changes every few minutes.
 - **Something different:** a text search for tags that often appear with your strongest tags but that you have not shown a clear opinion on yet, to keep For You from narrowing.

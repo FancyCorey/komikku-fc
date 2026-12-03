@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <kmk-feature-contract version="7" privacy="sanitized-semantic">
   <publication application-id="app.komikku.kmk" app-name="Komikku FC" update-repository="FancyCorey/komikku-fc" />
+  <feature id="getting-started" route="setup/how-to-get-manga">
+    <purpose>Explain how to add an extension store, install an extension, and find manga. Show setup progress in the empty Library.</purpose>
+    <documentation>docs/kmk/feature-guides/extensions.md</documentation>
+    <owner>app/src/main/java/exh/gettingstarted/GettingStartedScreen.kt</owner>
+    <presentation>app/src/main/java/exh/gettingstarted/GetStartedCard.kt</presentation>
+    <states>no-store no-extension empty-library step-completed checklist-dismissed</states>
+  </feature>
   <feature id="for-you" route="browse/for-you">
     <purpose>Show personalized and exploratory manga candidates grouped by eligible source.</purpose>
     <documentation>docs/kmk/feature-guides/recommendations.md</documentation>
@@ -113,6 +120,14 @@
     <states>untracked tracked edited progress-applied sharing-disabled conflict</states>
     <privacy screenshot="withheld">Local progress and linked manga are saved on the device. Sharing local progress writes to the device. Separate tracker sync can contact a connected service and can run automatically or when you refresh.</privacy>
   </feature>
+  <feature id="tracked-manga-groups" route="library/tracked-manga-groups">
+    <purpose>Find saved groups, manage their sources, and review same-name groups before merging or keeping them apart.</purpose>
+    <documentation>docs/kmk/feature-guides/local-tracking.md</documentation>
+    <owner>app/src/main/java/exh/recs/links/LinkGroupManagementScreenModel.kt</owner>
+    <presentation>app/src/main/java/exh/recs/links/LinkGroupManagementScreen.kt</presentation>
+    <dispatch>app/src/main/java/exh/recs/links/SameNameGroupsScreen.kt</dispatch>
+    <states>list detail filtered keep-apart merge-confirmation partial-failure undo</states>
+  </feature>
   <feature id="linked-version-sync" route="rated-lists/manage-linked-versions">
     <purpose>When a version joins a group, confirm it as the same manga. Apply the enabled sharing rules for saved local tracking, ratings, tracker entries and chapter progress. Suggest groups for ungrouped library titles by name.</purpose>
     <documentation>docs/kmk/feature-guides/local-tracking.md</documentation>
@@ -159,6 +174,14 @@
     <owner>app/src/main/java/eu/kanade/tachiyomi/extension/util/ExtensionApkExporter.kt</owner>
     <states>ready chooser success cancelled failed cleanup-kept cleanup-removed cleanup-failed</states>
     <privacy screenshot="approved">Exported extension files can identify installed packages. A confirmation screen does not anonymize the chosen file or document location.</privacy>
+  </feature>
+  <feature id="downloads" route="manga/detail/download">
+    <purpose>Queue chapters from one scanlator, skip duplicate chapter numbers, and find finished chapters in the selected download folder.</purpose>
+    <documentation>docs/kmk/feature-guides/downloads.md</documentation>
+    <owner>app/src/main/java/eu/kanade/tachiyomi/ui/manga/MangaScreenModel.kt</owner>
+    <presentation>app/src/main/java/eu/kanade/presentation/manga/components/DownloadFromScanlatorDialog.kt</presentation>
+    <dispatch>app/src/main/java/eu/kanade/tachiyomi/data/download/DownloadProvider.kt</dispatch>
+    <states>no-eligible-chapters queued partially-queued folder-unavailable older-shared-folder</states>
   </feature>
   <feature id="ocr-search" route="search/ocr-downloads">
     <purpose>Index and search recognized text from downloaded chapter pages on the device.</purpose>

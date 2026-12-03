@@ -65,7 +65,7 @@ internal class GroupEditionRecovery(
         manga: Manga? = null,
         masked: Boolean,
     ): Manga? {
-        if (masked) return null
+        if (masked || !sourceAvailable(key.source)) return null
         // Let a fast scroll settle before claiming a network slot.
         delay(ARTWORK_VISIBILITY_DELAY_MS)
         return artworkSlots.withPermit { resolve(key, title, manga, artworkOnly = true) }

@@ -29,7 +29,9 @@ import exh.source.EXHENTAI_EXT_SOURCES
 import exh.source.ExhPreferences
 import exh.source.MERGED_SOURCE_ID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
@@ -37,10 +39,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.extension.model.ChangedExtensionStore
@@ -70,6 +76,7 @@ class ExtensionManager(
 
     val scope = CoroutineScope(SupervisorJob())
 
+    private val initialization = CompletableDeferred<Unit>(scope.coroutineContext.job)
     private val _isInitialized = MutableStateFlow(false)
     val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
 
@@ -88,8 +95,21 @@ class ExtensionManager(
     private val installedExtensionMapFlow = MutableStateFlow(emptyMap<String, Extension.Installed>())
     val installedExtensionsFlow = installedExtensionMapFlow.mapExtensions(scope)
 
-    // Source readiness must start from the loaded map, before the lazy projection can refresh.
-    internal val installedExtensionsForSourceRegistration = installedExtensionMapFlow.map { it.values }
+    // Do not register an interim empty source map while the initial scan is still running.
+    internal val installedExtensionsForSourceRegistration = flow {
+        try {
+            awaitInitialization()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A failed scan cannot establish which installed sources are missing.
+            return@flow
+        }
+        emitAll(installedExtensionMapFlow.map { it.values })
+    }
+
+    internal fun installedExtensionsSnapshot(): List<Extension.Installed> =
+        installedExtensionMapFlow.value.values.toList()
 
     private val availableExtensionMapFlow = MutableStateFlow(emptyMap<String, Extension.Available>())
 
@@ -101,14 +121,32 @@ class ExtensionManager(
     private val untrustedExtensionMapFlow = MutableStateFlow(emptyMap<String, Extension.Untrusted>())
     val untrustedExtensionsFlow = untrustedExtensionMapFlow.mapExtensions(scope)
 
-    init {
-        initExtensions()
-        ExtensionInstallReceiver(InstallationListener()).register(context)
-    }
-
     private var subLanguagesEnabledOnFirstRun = preferences.enabledLanguages().isSet()
 
     internal val extensionCatalogueForSourceOwnership = availableExtensionMapFlow.asStateFlow()
+
+    init {
+        // Register before scanning so changes during the scan can be applied after its snapshot.
+        ExtensionInstallReceiver(InstallationListener(), ::awaitInitialization).register(context)
+        scope.launch(Dispatchers.IO) {
+            try {
+                initExtensions()
+                _isInitialized.value = true
+                initialization.complete(Unit)
+            } catch (e: CancellationException) {
+                initialization.cancel(e)
+                throw e
+            } catch (e: Exception) {
+                initialization.completeExceptionally(e)
+                logcat(LogPriority.ERROR) { "Installed extension discovery failed" }
+            }
+        }
+    }
+
+    /** Waits for the process's initial scan and propagates its failure to callers. */
+    internal suspend fun awaitInitialization() {
+        initialization.await()
+    }
 
     internal fun isSourceDiscovered(sourceId: Long): Boolean =
         installedExtensionMapFlow.value.values.any { extension -> extension.sources.any { it.id == sourceId } }
@@ -117,7 +155,7 @@ class ExtensionManager(
         isInitialized.value && ExtensionLoader.isPackageDefinitelyAbsent(context, packageName)
 
     fun getExtensionPackage(sourceId: Long): String? {
-        return installedExtensionsFlow.value.find { extension ->
+        return installedExtensionMapFlow.value.values.find { extension ->
             extension.sources.any { it.id == sourceId }
         }
             ?.pkgName
@@ -169,18 +207,19 @@ class ExtensionManager(
     private fun initExtensions() {
         val extensions = ExtensionLoader.loadExtensions(context)
 
-        installedExtensionMapFlow.value = extensions
+        val installed = extensions
             .filterIsInstance<LoadResult.Success>()
             .associate { it.extension.pkgName to it.extension }
 
-        untrustedExtensionMapFlow.value = extensions
+        val untrusted = extensions
             .filterIsInstance<LoadResult.Untrusted>()
             .associate { it.extension.pkgName to it.extension }
             // SY -->
             .filterNotBlacklisted()
         // SY <--
 
-        _isInitialized.value = true
+        installedExtensionMapFlow.value = installed
+        untrustedExtensionMapFlow.value = untrusted
     }
 
     // EXH -->
@@ -213,6 +252,7 @@ class ExtensionManager(
      */
     suspend fun findAvailableExtensions() {
         val extensions: List<Extension.Available> = try {
+            awaitInitialization()
             api.findExtensions()
                 // KMK -->
                 .also { warnAboutChangedStores(it.changedStores) }
@@ -373,6 +413,7 @@ class ExtensionManager(
         extension: Extension.Available,
         block: suspend (Flow<InstallStep>) -> T,
     ): T {
+        awaitInitialization()
         val lease = PrivateExtensionFileStore.Lease(extension.pkgName)
         var failure: Throwable? = null
         try {
@@ -457,6 +498,7 @@ class ExtensionManager(
      * @param extension the extension to trust
      */
     suspend fun trust(extension: Extension.Untrusted) {
+        awaitInitialization()
         untrustedExtensionMapFlow.value[extension.pkgName] ?: return
 
         trustExtension.trust(extension.pkgName, extension.versionCode, extension.signatureHash)
@@ -574,6 +616,6 @@ class ExtensionManager(
     private operator fun <T : Extension> Map<String, T>.plus(extension: T) = plus(extension.pkgName to extension)
 
     private fun <T : Extension> StateFlow<Map<String, T>>.mapExtensions(scope: CoroutineScope): StateFlow<List<T>> {
-        return map { it.values.toList() }.stateIn(scope, SharingStarted.Lazily, value.values.toList())
+        return map { it.values.toList() }.stateIn(scope, SharingStarted.Eagerly, value.values.toList())
     }
 }

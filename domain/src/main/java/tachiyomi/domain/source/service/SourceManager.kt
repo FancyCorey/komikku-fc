@@ -4,11 +4,17 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import tachiyomi.domain.source.model.StubSource
 
 interface SourceManager {
 
     val isInitialized: StateFlow<Boolean>
+
+    /** Waits for source registration and propagates a terminal startup failure. */
+    suspend fun awaitInitialization() {
+        isInitialized.first { it }
+    }
 
     /** The live source map can be used for cached details. */
     val isSourceMapReady: StateFlow<Boolean>

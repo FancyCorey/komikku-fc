@@ -1129,11 +1129,12 @@ internal fun ReorderableCollectionItemScope.SourcePriorityItem(
                 DropdownMenu(expanded = showPrefMenu, onDismissRequest = { showPrefMenu = false }) {
                     DropdownMenuItem(
                         text = {
-                            Text(
-                                stringResource(
-                                    if (isLiked) KMR.strings.rec_source_preference_preferred_badge else KMR.strings.rec_source_preference_like_for_you,
-                                ),
-                            )
+                            val label = if (isLiked) {
+                                KMR.strings.rec_source_preference_remove_like
+                            } else {
+                                KMR.strings.rec_source_preference_like_for_you
+                            }
+                            Text(stringResource(label))
                         },
                         onClick = {
                             onLike()
@@ -1141,7 +1142,14 @@ internal fun ReorderableCollectionItemScope.SourcePriorityItem(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(KMR.strings.rec_source_preference_dislike_for_you)) },
+                        text = {
+                            val label = if (isDisliked) {
+                                KMR.strings.rec_source_preference_remove_dislike
+                            } else {
+                                KMR.strings.rec_source_preference_dislike_for_you
+                            }
+                            Text(stringResource(label))
+                        },
                         onClick = {
                             onDislike()
                             showPrefMenu = false
@@ -1362,11 +1370,12 @@ internal fun SourceSuggestionItem(
                                 )
                                 DropdownMenuItem(
                                     text = {
-                                        Text(
-                                            stringResource(
-                                                if (isLiked) KMR.strings.rec_source_preference_preferred_badge else KMR.strings.rec_source_preference_like_source,
-                                            ),
-                                        )
+                                        val label = if (isLiked) {
+                                            KMR.strings.rec_source_preference_remove_like
+                                        } else {
+                                            KMR.strings.rec_source_preference_like_source
+                                        }
+                                        Text(stringResource(label))
                                     },
                                     onClick = {
                                         onLike()
@@ -1374,7 +1383,14 @@ internal fun SourceSuggestionItem(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(KMR.strings.rec_source_preference_dislike_source)) },
+                                    text = {
+                                        val label = if (isDisliked) {
+                                            KMR.strings.rec_source_preference_remove_dislike
+                                        } else {
+                                            KMR.strings.rec_source_preference_dislike_source
+                                        }
+                                        Text(stringResource(label))
+                                    },
                                     onClick = {
                                         onDislike()
                                         showMenu = false

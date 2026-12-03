@@ -136,6 +136,7 @@ class RecordLocalTrackedChapterProgress(
 
     /** Finds the existing local work for a confirmed sibling when the current source is new. */
     private suspend fun resolveConfirmedWorkId(manga: Manga): String? {
+        if (localTrackerRepository.isLocalTrackingExcluded(manga.source, manga.url)) return null
         if (manga.source == 0L) return null
         val originLink = getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url) ?: return null
         val confirmedMembers = identityAuthorizationResolver.confirmedGroupMembers(
@@ -460,6 +461,7 @@ class RecordLocalTrackedChapterProgress(
     ) {
         val targetManga = mangaRepository.getMangaByUrlAndSourceId(targetUrl, targetSource)
         if (targetManga == null) return
+        if (localTrackerRepository.isLocalTrackingExcluded(targetSource, targetUrl)) return
         val existingTargetWorkId = localTrackerRepository.getWorkIdBySourceUrl(targetSource, targetUrl)
         val existingTargetWork = existingTargetWorkId?.let { localTrackerRepository.getWork(it) }
             ?: if (existingTargetWorkId != null) return else null

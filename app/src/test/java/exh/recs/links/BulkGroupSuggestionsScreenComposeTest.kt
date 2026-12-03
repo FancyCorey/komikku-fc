@@ -99,7 +99,7 @@ class BulkGroupSuggestionsScreenComposeTest {
             }
         }
 
-        compose.onNodeWithText(INTRO).assertIsDisplayed()
+        compose.onNodeWithText(INTRO, substring = true).assertIsDisplayed()
         compose.onNodeWithText("Suggestion row").assertIsDisplayed()
         compose.onNodeWithText(EMPTY).assertDoesNotExist()
         val apply = compose.onNodeWithText("Add to groups (1)")
@@ -109,13 +109,13 @@ class BulkGroupSuggestionsScreenComposeTest {
 
         assertEmpty()
         compose.onNodeWithText(result).assertIsDisplayed()
-        val sharingNotice = compose.onNodeWithText("Some sharing is incomplete. Open the group to retry.")
+        val sharingNotice = compose.onNodeWithText("Open the group to retry", substring = true)
         if (incomplete) sharingNotice.assertIsDisplayed() else sharingNotice.assertDoesNotExist()
     }
 
     private fun assertEmpty() {
         compose.onNodeWithText(EMPTY).assertIsDisplayed()
-        compose.onNodeWithText(INTRO).assertDoesNotExist()
+        compose.onNodeWithText(INTRO, substring = true).assertDoesNotExist()
         compose.onNodeWithText("Suggestion row").assertDoesNotExist()
         compose.onNodeWithText("Add to groups (", substring = true).assertDoesNotExist()
         compose.onAllNodes(hasClickAction()).assertCountEquals(0)
@@ -133,6 +133,6 @@ class BulkGroupSuggestionsScreenComposeTest {
 
     private companion object {
         const val EMPTY = "None of your library manga match a group by name."
-        const val INTRO = "These library manga have the same or a similar name as one of your groups. Check the ones that belong, then add them."
+        const val INTRO = "names that match or resemble your group names"
     }
 }

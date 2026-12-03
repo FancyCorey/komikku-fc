@@ -167,6 +167,8 @@ class MangaCoverFetcher(
                 )
             }
 
+            if (!options.networkCachePolicy.readEnabled) throw IOException("Cover is not cached")
+
             // Fetch from network
             val response = executeNetworkRequest()
             val responseBody = checkNotNull(response.body) { "Null response source" }

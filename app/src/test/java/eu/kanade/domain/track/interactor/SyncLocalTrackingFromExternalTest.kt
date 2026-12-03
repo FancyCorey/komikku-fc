@@ -28,6 +28,36 @@ import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 
 class SyncLocalTrackingFromExternalTest {
     @Test
+    fun trackerRefreshDoesNotRestoreAnExplicitlyRemovedVersion() = runTest {
+        val manga = manga(1L, 2L, "/removed")
+        val repository = mockk<LocalTrackerRepository>(relaxed = true)
+        coEvery { repository.getWorkIdBySourceUrl(manga.source, manga.url) } returns null
+        coEvery { repository.isLocalTrackingExcluded(manga.source, manga.url) } returns true
+        val mangaRepository = mockk<MangaRepository>()
+        coEvery { mangaRepository.getMangaById(manga.id) } returns manga
+        val links = mockk<GetCrossSourceMangaLinks>()
+        val sync = SyncLocalTrackingFromExternal(
+            localTrackerRepository = repository,
+            mangaRepository = mangaRepository,
+            getChaptersByMangaId = mockk(),
+            trackPreferences = TrackPreferences(FakePreferenceStore()).apply {
+                autoSyncLocalTrackingFromTrackers().set(true)
+            },
+            sourcePreferences = SourcePreferences(FakePreferenceStore()).apply {
+                confirmedTrackedVersionLocalTrackingPropagationEnabled().set(true)
+            },
+            getCrossSourceMangaLinks = links,
+            identityAuthorizationResolver = mockk(),
+        )
+
+        sync.sync(track(manga, 7.0))
+
+        coVerify(exactly = 0) { links.awaitBySourceUrl(any(), any()) }
+        coVerify(exactly = 0) { repository.upsertSource(any()) }
+        coVerify(exactly = 0) { repository.upsertWork(any()) }
+    }
+
+    @Test
     fun batchImportUsesOnlyTheSavedWorkAndLeavesStatusAlone() = runTest {
         val manga = manga(1L, 2L, "/track")
         val repository = mockk<LocalTrackerRepository>(relaxed = true)

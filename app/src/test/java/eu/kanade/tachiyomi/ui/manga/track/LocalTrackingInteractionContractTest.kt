@@ -18,17 +18,22 @@ class LocalTrackingInteractionContractTest {
             "onChaptersClick = onChapterClick" in local,
             "local chapter progress must remain editable when it is null",
         )
-        assertTrue("chapters = work.lastChapterNumber?.let(::formatLocalChapterNumber) ?: \"0\"" in local)
+        assertTrue("chapters = formatTrackingNumber(work.lastChapterNumber ?: 0.0, locale)" in local)
     }
 
     @Test
     fun localChapterEditorUsesTheExternalTrackerStylePickerAndKeepsDecimalEntry() {
-        assertTrue("WheelNumberPicker(" in dialogs)
-        assertTrue("LOCAL_CHAPTER_PICKER_MAX" in dialogs)
-        assertTrue("enter a decimal number below".lowercase() in File("../i18n-kmk/src/commonMain/moko-resources/base/strings.xml").readText().lowercase())
-        assertTrue("chapterText = index.toString()" in dialogs)
-        assertTrue("formatLocalChapterNumber" in dialogs)
+        val editor = dialogs.substringAfter("internal fun LocalTrackChapterEditor(")
+            .substringBefore("private fun localTrackingDecimalSeparator()")
+        assertTrue("WheelNumberPicker(" in editor)
+        assertTrue("LOCAL_CHAPTER_PICKER_MAX" in editor)
+        assertTrue("chapterText = index.toString()" in editor)
+        assertTrue("stringResource(KMR.strings.local_tracking_chapter_picker_hint)" in editor)
+        assertTrue("OutlinedTextField(" in editor)
+        assertTrue("formatLocalChapterNumber" in editor)
         assertTrue("BigDecimal.valueOf(value)" in chapterFormatter)
+        assertTrue("parseLocalTrackingDecimal(chapterText, decimalSeparator)" in editor)
+        assertTrue("onSave(value)" in editor)
     }
 
     @Test
@@ -110,6 +115,21 @@ class LocalTrackingInteractionContractTest {
             export.indexOf("dismissLocalReconciliationDialog()") > export.indexOf("else {"),
             "successful reconciliation should close only after all writes succeed",
         )
+    }
+
+    @Test
+    fun reconciliationPreviewUsesTheInputsPassedToTheTracker() {
+        val comparison = File("src/main/java/eu/kanade/presentation/track/LocalTrackingReconciliationDialog.kt").readText()
+        val tracker = File("src/main/java/eu/kanade/tachiyomi/data/track/BaseTracker.kt").readText()
+        val export = screenModel.substringAfter("fun exportLocalMetadata(").substringBefore("fun saveLocalDetails(")
+        assertTrue("LocalTrackingReconciliationPolicy.exportChapter(work.lastChapterNumber)" in comparison)
+        assertTrue("LocalTrackingReconciliationPolicy.exportChapter(work.lastChapterNumber)" in export)
+        assertTrue("LocalTrackingReconciliationPolicy.exportScore(tracker, localScore, track.score)" in comparison)
+        assertTrue("LocalTrackingReconciliationPolicy.exportScore(tracker, work.score, external.score)" in export)
+        assertTrue("tracker.setRemoteLastChapterRead(remoteTrack, chapterNumber)" in export)
+        assertTrue("track.last_chapter_read = chapterNumber.toDouble()" in tracker)
+        assertTrue("tracker.setRemoteScore(remoteTrack, score)" in export)
+        assertTrue("track.score = indexToScore(getScoreList().indexOf(scoreString))" in tracker)
     }
 
     @Test

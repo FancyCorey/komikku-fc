@@ -758,7 +758,10 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         onShowBroaderResults = { showBroaderResults = true },
                         onShowFilteredOnly = { showBroaderResults = false },
                         getManga = { manga -> screenModel.getManga(manga, state.resultGeneration) },
-                        onVisibleResultsRendered = { screenModel.recordVisibleExposure(state, it) },
+                        onVisibleResultsRendered = { cards ->
+                            screenModel.recordVisibleExposure(state, cards)
+                            screenModel.autoGroupDisplayedCandidates(state.resultGeneration, cards)
+                        },
                         onClickItem = { manga -> navigator.push(MangaScreen(manga.id, true)) },
                         onClickSource = { source ->
                             val ctx = state.searchContexts[source.id]
@@ -915,7 +918,6 @@ fun Screen.personalRecommendationsTab(): TabContent {
                             },
                             onDismiss = screenModel::autoGroupedShown,
                             onOpenGroup = { groupId ->
-                                screenModel.autoGroupedShown()
                                 navigator.push(exh.recs.links.LinkGroupManagementScreen(focusedGroupId = groupId))
                             },
                         )
@@ -962,9 +964,7 @@ internal fun PersonalRecommendationsContent(
     onShowBroaderResults: () -> Unit = {},
     onShowFilteredOnly: () -> Unit = {},
     getManga: @Composable (Manga) -> State<Manga>,
-    // Fired at most once per
-    // [BrowsePersonalRecommendationsScreenModel.State.resultGeneration], only once every source has
-    // finished and the loaded result is non-empty -- see the LaunchedEffect below.
+    // Reports the visible cards once the load and display derivation agree. The model deduplicates by generation.
     onVisibleResultsRendered: (List<PersonalRecommendation>) -> Unit = {},
     onClickItem: (Manga) -> Unit,
     onClickSource: (Source) -> Unit,
@@ -1095,20 +1095,16 @@ internal fun PersonalRecommendationsContent(
                     emptyMap()
                 }
             }
-            // Exposure is recorded
-            // only for a loaded, non-empty, fully-settled ("correct") result -- never for loading,
-            // partial, or empty states. Keying on (resultGeneration, allDone) restarts this effect
-            // exactly once per refresh, exactly when it transitions to fully loaded; a stale
-            // generation's in-flight effect is cancelled automatically when the key changes, and mere
-            // recomposition with the same key never re-fires it.
+            // Rows are derived asynchronously. A settled load can briefly render the preceding snapshot.
+            val rowsReady = display.state === state && display.focus == focusCriteria
             val combinedOriginal = state.combinedResult
             val combinedEffective = if (showBroaderResults || !focusCriteria.isActive) {
                 combinedOriginal
             } else {
                 display.focusedTopPicks
             }
-            LaunchedEffect(state.resultGeneration, allDone) {
-                if (allDone) {
+            LaunchedEffect(state.resultGeneration, allDone, rowsReady) {
+                if (allDone && rowsReady) {
                     val topPicks = (combinedEffective as? PersonalRecommendationResult.Success)?.result.orEmpty()
                     val sourceCards = visibleOrderedSources.flatMap { source ->
                         (effectiveMap[source] as? PersonalRecommendationResult.Success)?.result.orEmpty()
@@ -1735,7 +1731,7 @@ internal fun WhyThisDialog(card: PersonalRecommendation, onDismiss: () -> Unit) 
     )
 }
 
-/** "3 manga joined their groups" with "Added to <group>" links and Undo; closes by itself after a few seconds. */
+/** One dismissible summary for all outstanding automatic joins, with links and batch Undo. */
 @Composable
 internal fun AutoGroupedNotice(
     joined: List<BrowsePersonalRecommendationsScreenModel.AutoGrouped>,
@@ -1747,12 +1743,6 @@ internal fun AutoGroupedNotice(
 ) {
     val recoveryPending = joined.any { it.recoveryPending }
     val undoFailed = joined.any { it.undoFailed }
-    LaunchedEffect(joined, undoInProgress) {
-        if (!undoInProgress && !recoveryPending && !undoFailed) {
-            kotlinx.coroutines.delay(10_000)
-            onDismiss()
-        }
-    }
     val newJoins = if (recoveryPending) emptyList() else joined
     val groups = newJoins.distinctBy { it.groupId ?: it.title }
     val shownGroups = groups.take(3)
@@ -1778,6 +1768,8 @@ internal fun AutoGroupedNotice(
                     val groupId = group.groupId
                     Text(
                         text = stringResource(KMR.strings.for_you_auto_grouped_into, group.title),
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (groupId != null) MaterialTheme.colorScheme.inversePrimary else androidx.compose.ui.graphics.Color.Unspecified,
                         textDecoration = if (groupId != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,

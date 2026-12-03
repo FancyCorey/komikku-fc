@@ -12,6 +12,8 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import exh.recs.evaluation.SourceAutoRecheckPolicy
+import exh.recs.links.AutomaticExactNameGroupJoin
+import exh.recs.links.FOR_YOU_AUTO_GROUP_LIMIT
 import exh.recs.matching.ConfirmedMangaGroupTargets
 import exh.recs.sources.GenreFilterMapper
 import exh.util.FakePreferenceStore
@@ -152,6 +154,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         installedSourceIdentities: Map<Long, SourceAutoRecheckPolicy.InstalledSourceIdentity> = emptyMap(),
         upsertDiscovery: UpsertRecommendationDiscoveryProgress = mockk(relaxed = true),
         preferences: SourcePreferences = SourcePreferences(FakePreferenceStore()),
+        exactNameJoin: Lazy<AutomaticExactNameGroupJoin> = lazy { error("Unexpected automatic group join") },
         naturalObservationSink: ((String) -> Unit)? = null,
         debugBuild: Boolean = eu.kanade.tachiyomi.BuildConfig.DEBUG,
         holder: String = "for-you-direct-${UUID.randomUUID()}",
@@ -198,6 +201,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                 getRecommendationExposure = mockk(relaxed = true),
                 recordRecommendationExposure = recordExposure,
                 pruneRecommendationExposure = mockk<PruneRecommendationExposure>(relaxed = true),
+                exactNameJoin = exactNameJoin,
             )
         }
         return Harness(model, recordExposure)
@@ -245,6 +249,120 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         val field = StateScreenModel::class.java.getDeclaredField("mutableState")
         field.isAccessible = true
         (field.get(model) as kotlinx.coroutines.flow.MutableStateFlow<BrowsePersonalRecommendationsScreenModel.State>).value = state
+    }
+
+    @Test
+    fun `latest settled cards wait for the active join and use the remaining notice slots`() = runTest {
+        val action = mockk<AutomaticExactNameGroupJoin>()
+        val entered = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val calls = mutableListOf<Pair<Long, Int>>()
+        coEvery { action.onCandidatesFound(any(), any(), any()) } coAnswers {
+            val manga = firstArg<List<Manga>>().single()
+            val current = thirdArg<() -> Boolean>()
+            calls += manga.id to secondArg<Int>()
+            assertTrue(current())
+            if (manga.id == 1L) {
+                entered.complete(Unit)
+                finish.await()
+                assertFalse(current())
+            }
+            listOf(AutomaticExactNameGroupJoin.Joined(manga.title, "entry-${manga.id}", "group-${manga.id}"))
+        }
+        val model = buildHarness(exactNameJoin = lazyOf(action)).model
+        fun render(generation: Long, id: Long) {
+            forceState(model, BrowsePersonalRecommendationsScreenModel.State(resultGeneration = generation, isLoading = false))
+            model.autoGroupDisplayedCandidates(generation, listOf(candidate(1L, id, "/$id")))
+        }
+
+        render(1, 1)
+        entered.await()
+        render(2, 2)
+        render(3, 3)
+        render(3, 3)
+        assertEquals(listOf(1L to FOR_YOU_AUTO_GROUP_LIMIT), calls)
+
+        finish.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(1L to FOR_YOU_AUTO_GROUP_LIMIT, 3L to (FOR_YOU_AUTO_GROUP_LIMIT - 1)), calls)
+        assertEquals(listOf("entry-1", "entry-3"), model.autoGrouped.value.map { it.entryId })
+    }
+
+    @Test
+    fun `turning automatic grouping off drops a waiting generation before it scans`() = runTest {
+        val action = mockk<AutomaticExactNameGroupJoin>()
+        val entered = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        coEvery { action.onCandidatesFound(any(), any(), any()) } coAnswers {
+            entered.complete(Unit)
+            finish.await()
+            emptyList()
+        }
+        val preferences = SourcePreferences(FakePreferenceStore())
+        val model = buildHarness(preferences = preferences, exactNameJoin = lazyOf(action)).model
+        val settled = BrowsePersonalRecommendationsScreenModel.State(resultGeneration = 1L, isLoading = false)
+
+        forceState(model, settled)
+        model.autoGroupDisplayedCandidates(1L, listOf(candidate(1L, 1L, "/first")))
+        entered.await()
+        forceState(model, settled.copy(resultGeneration = 2L))
+        model.autoGroupDisplayedCandidates(2L, listOf(candidate(2L, 2L, "/next")))
+        preferences.automaticExactNameGroupJoinEnabled().set(false)
+        finish.complete(Unit)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { action.onCandidatesFound(any(), any(), any()) }
+        assertTrue(model.autoGrouped.value.isEmpty())
+    }
+
+    @Test
+    fun `refresh retains the notice until close and never republishes an acknowledged batch`() = runTest {
+        val action = mockk<AutomaticExactNameGroupJoin>()
+        val first = candidate(1L, 1L, "/first")
+        val next = candidate(2L, 2L, "/next")
+        val batch = (1..FOR_YOU_AUTO_GROUP_LIMIT).map {
+            AutomaticExactNameGroupJoin.Joined("Group $it", "entry-$it", "group-$it")
+        }
+        val later = AutomaticExactNameGroupJoin.Joined("New group", "later", "new-group")
+        coEvery { action.onCandidatesFound(listOf(first.manga), FOR_YOU_AUTO_GROUP_LIMIT, any()) } returns batch
+        coEvery { action.onCandidatesFound(listOf(next.manga), FOR_YOU_AUTO_GROUP_LIMIT, any()) } returns listOf(later)
+        val model = buildHarness(isOnline = { false }, exactNameJoin = lazyOf(action)).model
+        forceState(model, BrowsePersonalRecommendationsScreenModel.State(resultGeneration = 1L, isLoading = false))
+        model.autoGroupDisplayedCandidates(1L, listOf(first))
+        advanceUntilIdle()
+        assertEquals(batch.map { it.entryId }, model.autoGrouped.value.map { it.entryId })
+
+        model.refresh()
+        advanceUntilIdle()
+        val refreshed = model.state.value
+        assertEquals(2L, refreshed.resultGeneration)
+        assertEquals(batch.map { it.entryId }, model.autoGrouped.value.map { it.entryId })
+        forceState(model, refreshed.copy(isLoading = false, isOffline = false))
+        model.autoGroupDisplayedCandidates(2L, listOf(next))
+        advanceUntilIdle()
+        coVerify(exactly = 1) { action.onCandidatesFound(any(), any(), any()) }
+
+        model.autoGroupedShown()
+        assertTrue(model.autoGrouped.value.isEmpty())
+        model.autoGroupDisplayedCandidates(1L, listOf(first))
+        advanceUntilIdle()
+        assertTrue(model.autoGrouped.value.isEmpty())
+
+        model.refresh()
+        advanceUntilIdle()
+        val reopened = model.state.value
+        assertEquals(3L, reopened.resultGeneration)
+        assertTrue(model.autoGrouped.value.isEmpty())
+        forceState(model, reopened.copy(isLoading = false, isOffline = false))
+        model.autoGroupDisplayedCandidates(3L, listOf(next))
+        advanceUntilIdle()
+        assertEquals(listOf(later.entryId), model.autoGrouped.value.map { it.entryId })
+
+        model.autoGroupedShown()
+        model.autoGroupDisplayedCandidates(3L, listOf(next))
+        advanceUntilIdle()
+        assertTrue(model.autoGrouped.value.isEmpty())
+        coVerify(exactly = 2) { action.onCandidatesFound(any(), any(), any()) }
     }
 
     private suspend fun resolveTrackedExposureKeys(

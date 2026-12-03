@@ -92,7 +92,7 @@ class ReaderScheduleNavigationSourceTest {
         )
         assertTrue(
             strings.contains(
-                "reading_timer_pause_hint\">Set a reading timer for how long you can read. It pauses automatically when you leave the reader.</",
+                "reading_timer_pause_hint\">The timer pauses when you leave the reader.</",
             ),
             "Timer explanation must use clear action-oriented sentence punctuation",
         )

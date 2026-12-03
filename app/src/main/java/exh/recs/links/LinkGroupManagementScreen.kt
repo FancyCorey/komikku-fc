@@ -572,7 +572,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                     val editions = remember(orderedMembers) { orderedMembers.map { it.managedEdition() } }
                                     val labels = managedEditionLabels(editions)
                                     LazyColumn(state = detailState) {
-                                        item {
+                                        item(key = "group-header") {
                                             LaunchedEffect(group.groupId, focusGroup) {
                                                 if (focusGroup) {
                                                     groupFocus.requestFocus()
@@ -584,15 +584,21 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                 ?: orderedMembers.firstNotNullOfOrNull { member -> member.manga?.id?.takeIf { it >= 0 } }
                                             GroupHeader(
                                                 title = managedGroupLabel(catalogueCaption(selectedName)),
-                                                // The Main source's cover, or the first source in this group that has one
-                                                // The Main source's cover, then every other source's, each tried when the one before fails
-                                                covers = if (hideArtwork) {
-                                                    emptyList()
-                                                } else {
-                                                    (
-                                                        listOfNotNull(selectedName.preview.cover) + selectedName.preview.fallbackCovers +
-                                                            orderedMembers.mapNotNull { member -> member.manga?.asMangaCover() }
-                                                        ).filterNot { it.url.isNullOrBlank() }.distinctBy { it.mangaId }
+                                                artwork = {
+                                                    VisibleEditionThumbnail(
+                                                        list = detailState,
+                                                        rowKey = "group-header",
+                                                        edition = selectedName.primary,
+                                                        savedCover = selectedName.preview.cover,
+                                                        masked = hideArtwork,
+                                                        recovery = model.editionRecovery,
+                                                        hydrate = hydrateList,
+                                                        fallbacks = selectedName.preview.fallbackCovers + orderedMembers.mapNotNull { member ->
+                                                            member.manga?.takeIf { model.editionRecovery.sourceAvailable(it.source) }?.asMangaCover()
+                                                        },
+                                                        modifier = Modifier.width(72.dp),
+                                                        coverSources = selectedName.preview.coverSources,
+                                                    )
                                                 },
                                                 shared = groupSharedState(selectedName.preview),
                                                 sources = orderedMembers.size,
@@ -927,16 +933,14 @@ internal fun MainSourceBadge(modifier: Modifier = Modifier) {
 @Composable
 private fun GroupHeader(
     title: String,
-    covers: List<tachiyomi.domain.manga.model.MangaCover>,
+    artwork: @Composable () -> Unit,
     shared: String,
     sources: Int,
     titleModifier: Modifier,
     onOpen: (() -> Unit)?,
 ) {
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
-        var attempt by remember(covers) { mutableStateOf(0) }
-        val cover = covers.getOrNull(attempt)
-        MangaCover.Book(data = cover, modifier = Modifier.width(72.dp), onCoverError = { if (cover != null) attempt++ })
+        artwork()
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(title, titleModifier, style = MaterialTheme.typography.titleLarge)
             if (shared.isNotEmpty()) {

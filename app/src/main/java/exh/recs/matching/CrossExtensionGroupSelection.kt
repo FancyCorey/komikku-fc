@@ -64,6 +64,8 @@ internal class CrossExtensionGroupSelection(
     private val links: GetCrossSourceMangaLinks,
     private val identity: CrossSourceIdentityDecisionController,
     private val save: suspend (List<CrossSourceMangaLink>) -> Unit,
+    // KMK v0.9.0: a "same manga" decision and the membership it allows commit together, so a failed save leaves neither
+    private val transaction: suspend (suspend () -> Boolean) -> Boolean = { it() },
 ) {
     /**
      * KMK v0.9.0: a saved group with versions that are not confirmed as the same manga stops here and reports them through
@@ -102,19 +104,16 @@ internal class CrossExtensionGroupSelection(
                 ) {
                     return@withMembershipLock MatchGroupWrite.STALE
                 }
-                val toConfirm = choice.confirmed.filter { it in unconfirmed }
-                if (toConfirm.isNotEmpty()) {
-                    confirm(origin.recordKey(), toConfirm)?.let { return@withMembershipLock it }
-                    unconfirmed = identity.uncoveredMembers(state.eligible, state.participantKeys)
-                }
             }
-            confirm(origin.recordKey(), targets.map { it.recordKey() })?.let { return@withMembershipLock it }
+            val toConfirm = choice?.confirmed.orEmpty().filter { it in unconfirmed }
 
             val id = existingId ?: UUID.randomUUID().toString()
             val now = System.currentTimeMillis()
             val additions = state.participants.filter { state.current[it.recordKey()] == null }
                 .map { CrossSourceMangaLink(it.source, it.url, id, it.title, now, now) }
-            if (additions.isNotEmpty()) save(additions)
+            confirmAndSave(origin.recordKey(), toConfirm + targets.map { it.recordKey() }, additions)
+                ?.let { return@withMembershipLock it }
+            if (toConfirm.isNotEmpty()) unconfirmed = identity.uncoveredMembers(state.eligible, state.participantKeys)
             onLeftOut(unconfirmed + state.notSame)
             onSaved(id, state.memberKeys + state.participantKeys)
             MatchGroupWrite.SAVED
@@ -338,23 +337,29 @@ internal class CrossExtensionGroupSelection(
                 // The group or its decisions changed while the reader chose. Never confirm or leave out an unseen version.
                 return@withMembershipLock MatchGroupWrite.STALE
             }
-            confirm(origin.recordKey(), listOf(anchor) + choice?.confirmed.orEmpty().filter { it in unconfirmed })
-                ?.let { return@withMembershipLock it }
             val now = System.currentTimeMillis()
             val joined = CrossSourceMangaLink(origin.source, origin.url, groupId, origin.title, now, now)
+            confirmAndSave(origin.recordKey(), listOf(anchor) + choice?.confirmed.orEmpty().filter { it in unconfirmed }, listOf(joined))
+                ?.let { return@withMembershipLock it }
             val leftOut = if (unconfirmed.isEmpty()) {
                 emptySet()
             } else {
                 identity.uncoveredMembers(members + joined, listOf(origin.recordKey()))
             }
-            save(listOf(joined))
             onLeftOut(leftOut)
             MatchGroupWrite.SAVED
         }
 
-    private suspend fun confirm(origin: CrossSourceRecordKey, targets: List<CrossSourceRecordKey>): MatchGroupWrite? {
+    /** Confirms [targets] as the same manga as [origin] and saves [additions] in one transaction; null when both were written. */
+    private suspend fun confirmAndSave(
+        origin: CrossSourceRecordKey,
+        targets: List<CrossSourceRecordKey>,
+        additions: List<CrossSourceMangaLink>,
+    ): MatchGroupWrite? {
         val pairs = targets.map { CrossSourceIdentityDecisionPolicy.canonicalPair(origin, it) }
-        val confirmation = identity.confirmUnlessRejected(pairs)
+        val confirmation = identity.confirmAndFoldGroupsLocked(pairs, transaction, recordUndo = true) {
+            if (additions.isNotEmpty()) save(additions)
+        }
         return when {
             confirmation.rejected.isNotEmpty() -> MatchGroupWrite.REJECTED
             confirmation.result == CrossSourceIdentityMutationResult.CONFLICT ||

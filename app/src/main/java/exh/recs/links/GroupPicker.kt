@@ -168,7 +168,7 @@ internal fun GroupPickerDialog(
         dismissButton = {
             FlowRow {
                 onFindOtherVersions?.let { find ->
-                    TextButton(onClick = find) { Text(stringResource(KMR.strings.group_picker_find_other_versions)) }
+                    TextButton(onClick = find) { Text(stringResource(KMR.strings.local_tracking_other_versions)) }
                 }
                 TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) }
             }

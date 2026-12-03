@@ -122,6 +122,7 @@ class KmkDirectPluralResourceContractTest {
             "rec_source_metadata_tag_diagnostics_summary",
             "rec_source_status_shown",
             "rec_suggestions_show_more",
+            "alternate_source_reader_chapters_ahead",
             "reading_schedule_window_count",
             "reading_timer_warning_minutes_option",
             "reading_timer_warning_toast",

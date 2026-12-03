@@ -246,9 +246,16 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         MangaCoverMetadata.load()
         // KMK <--
 
-        // KMK --> v0.6.17: Source Evaluation startup crash recovery — runs before optional work
-        // so a crashing extension can be quarantined before the user opens Source Evaluation.
-        SourceEvaluationStartupRecovery().runAsync(scope)
+        // KMK --> Schedule recovery before optional work, resolving its dependencies off main.
+        scope.launch(Dispatchers.IO) {
+            try {
+                SourceEvaluationStartupRecovery().run()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Source Evaluation startup recovery initialization failed" }
+            }
+        }
         // KMK <--
 
         // Reconcile any durable

@@ -2,8 +2,10 @@ package eu.kanade.presentation.util
 
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.source.RecoverableSourceRuntimeException
+import eu.kanade.tachiyomi.source.SourceDiscoveryException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.source.model.SourceNotInstalledException
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.UnknownHostException
@@ -42,6 +44,12 @@ class ReaderErrorMessagePolicyTest {
             ReaderErrorMessageKind.EXTENSION_INCOMPATIBLE,
             ReaderErrorMessagePolicy.classify(extensionFailure),
         )
+    }
+
+    @Test
+    fun `failed discovery uses the recoverable reader error even when the cause indicates a missing source`() {
+        val failure = SourceDiscoveryException(SourceNotInstalledException())
+        assertEquals(ReaderErrorMessageKind.PAGE_LOAD, ReaderErrorMessagePolicy.classify(failure))
     }
 
     @Test

@@ -2,11 +2,13 @@ package exh.recs
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -36,15 +38,18 @@ class AutoGroupedNoticeComposeTest {
             BrowsePersonalRecommendationsScreenModel.AutoGrouped("Overgeared", "e4", "group-3"),
             BrowsePersonalRecommendationsScreenModel.AutoGrouped("Omniscient Reader", "e5", "group-4"),
         )
+        val visible = mutableStateOf(true)
         compose.setContent {
             MaterialTheme {
-                AutoGroupedNotice(
-                    joined = joined,
-                    modifier = Modifier,
-                    onUndo = {},
-                    onDismiss = {},
-                    onOpenGroup = { opened += it },
-                )
+                if (visible.value) {
+                    AutoGroupedNotice(
+                        joined = joined,
+                        modifier = Modifier,
+                        onUndo = {},
+                        onDismiss = { visible.value = false },
+                        onOpenGroup = { opened += it },
+                    )
+                }
             }
         }
 
@@ -53,5 +58,8 @@ class AutoGroupedNoticeComposeTest {
         compose.onNodeWithText("and 1 more").assertIsDisplayed()
         compose.onNode(hasText("Added to Nano Machine") and hasClickAction()).performClick()
         compose.runOnIdle { assertEquals(listOf("group-2"), opened) }
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithText("5 manga joined their groups").assertDoesNotExist()
+        compose.onNodeWithText("Added to Solo Max-Level Newbie").assertDoesNotExist()
     }
 }

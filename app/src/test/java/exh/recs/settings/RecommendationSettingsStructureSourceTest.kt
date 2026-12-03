@@ -54,6 +54,24 @@ class RecommendationSettingsStructureSourceTest {
     }
 
     @Test
+    fun `suggestions keep their count below a single screen title`() {
+        val screen = readSource("src/main/java/exh/recs/settings/RecommendationNonInstalledDiscoverySettingsScreen.kt")
+        assertTrue(screen.contains("titleContent = { Text(stringResource(KMR.strings.rec_settings_index_discovery)) }"))
+        assertTrue(screen.contains("KMR.plurals.rec_settings_summary_sources_to_try"))
+        assertTrue(!screen.contains("KMR.strings.rec_sources_to_try_header"))
+    }
+
+    @Test
+    fun `source menus name the action that removes an active preference`() {
+        val source = readSource("src/main/java/exh/recs/settings/RecommendationSettingsSharedComponents.kt")
+        val removePreference = Regex("""if \(isLiked\) \{\s+KMR\.strings\.rec_source_preference_remove_like""")
+        val removeDislike = Regex("""if \(isDisliked\) \{\s+KMR\.strings\.rec_source_preference_remove_dislike""")
+        assertTrue(removePreference.findAll(source).count() == 2, "both source menus must name the remove-preference action")
+        assertTrue(removeDislike.findAll(source).count() == 2, "both source menus must name the remove-dislike action")
+        assertTrue(source.contains("text = stringResource(KMR.strings.rec_source_preference_preferred_badge)"))
+    }
+
+    @Test
     fun `numeric recommendation settings use the shared bounded control and policy owners`() {
         val diagnostics = readSource("src/main/java/exh/recs/settings/RecommendationDiagnosticsSettingsScreen.kt")
         val taste = readSource("src/main/java/exh/recs/settings/RecommendationTasteTagsSettingsScreen.kt")

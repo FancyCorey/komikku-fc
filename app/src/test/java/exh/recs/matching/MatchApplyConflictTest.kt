@@ -8,20 +8,25 @@ import exh.util.DispatcherHandle
 import exh.util.EvaluationModeUndoJournal
 import exh.util.FakePreferenceStore
 import exh.util.FakeTasteRepository
+import exh.util.GroupUndoJournal
 import io.mockk.Called
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -50,6 +55,13 @@ import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 
 class MatchApplyConflictTest {
+    private val originalGroupUndoIds = GroupUndoJournal.snapshot().map { it.id }.toSet()
+
+    @AfterEach
+    fun removeTestGroupUndoEntries() {
+        GroupUndoJournal.snapshot().filter { it.id !in originalGroupUndoIds }.forEach { GroupUndoJournal.removeById(it.id) }
+    }
+
     @Test
     fun `conflicting groups keep explicit rating favorite and tracking modes open before writes`() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
@@ -195,7 +207,7 @@ class MatchApplyConflictTest {
                 assertEquals(MatchGroupFeedback.PARTIAL, model.state.value.groupFeedback)
 
                 var closed = false
-                model.retrySharing { closed = true }
+                model.retryGroupSetup { closed = true }
                 advanceUntilIdle()
                 assertEquals(2, attempts)
                 assertNull(model.state.value.groupFeedback)
@@ -365,20 +377,22 @@ class MatchApplyConflictTest {
         dispatcher: CoroutineDispatcher,
         extraTargets: List<Manga> = emptyList(),
         identityRepo: TasteRepository = repo,
-        sharingResult: Boolean = true,
+        sharingResult: suspend () -> Boolean = { true },
+        propagation: Boolean = false,
     ) = matchModel(
         CrossExtensionMatchMode.LocalTracking(LocalTrackedWorkStatus.READING), origin, target, repo, dispatcher,
         mockk(), mockk(), mockk(), tracking, mockk(),
         ratingActions = mockk(relaxed = true), identityRepo = identityRepo,
+        history = mockk { coEvery { await(any()) } returns emptyList() },
         // Group propagation runs inside the sharing step, which these tests record instead of running.
         preferences = SourcePreferences(FakePreferenceStore()).also {
-            it.confirmedTrackedVersionLocalTrackingPropagationEnabled().set(false)
+            it.confirmedTrackedVersionLocalTrackingPropagationEnabled().set(propagation)
         },
         notify = { summaries += it },
         extraTargets = extraTargets,
     ) { _, _, expected, leftOut ->
         shares += expected to leftOut
-        ConfirmedGroupJoinSynchronizer.JoinOutcome(sharingResult)
+        ConfirmedGroupJoinSynchronizer.JoinOutcome(sharingResult())
     }
 
     private fun runAuto(block: suspend kotlinx.coroutines.test.TestScope.(CoroutineDispatcher) -> Unit) = runTest {
@@ -469,7 +483,7 @@ class MatchApplyConflictTest {
     @Test
     fun `sharing that keeps failing is retried once and the reader still returns`() = runAuto { dispatcher ->
         val case = autoCase()
-        val model = case.model(dispatcher, sharingResult = false)
+        val model = case.model(dispatcher, sharingResult = { false })
         var closed = false
         model.applyRating { closed = true }
         advanceUntilIdle()
@@ -500,13 +514,17 @@ class MatchApplyConflictTest {
         model.onDispose()
     }
 
-    private fun AutoCase.addHereModel(dispatcher: CoroutineDispatcher, identityRepo: TasteRepository = repo) =
-        model(dispatcher, identityRepo = identityRepo).also { model ->
-            @Suppress("UNCHECKED_CAST")
-            val state = StateScreenModel::class.java.getDeclaredField("mutableState").apply { isAccessible = true }
-                .get(model) as MutableStateFlow<CrossExtensionMatchScreenModel.State>
-            state.value = state.value.copy(selectedKeys = emptySet())
-        }
+    private fun AutoCase.addHereModel(
+        dispatcher: CoroutineDispatcher,
+        identityRepo: TasteRepository = repo,
+        sharingResult: suspend () -> Boolean = { true },
+        propagation: Boolean = false,
+    ) = model(dispatcher, identityRepo = identityRepo, sharingResult = sharingResult, propagation = propagation).also { model ->
+        @Suppress("UNCHECKED_CAST")
+        val state = StateScreenModel::class.java.getDeclaredField("mutableState").apply { isAccessible = true }
+            .get(model) as MutableStateFlow<CrossExtensionMatchScreenModel.State>
+        state.value = state.value.copy(selectedKeys = emptySet())
+    }
 
     private fun AutoCase.savedGroup(members: List<Manga> = listOf(target, sibling, other)) =
         CrossExtensionMatchScreenModel.ExistingGroup("saved", target.title, members.map { it.recordKey() }, true)
@@ -542,6 +560,47 @@ class MatchApplyConflictTest {
     }
 
     @Test
+    fun `Add here reports stale when membership is removed before tracking setup acquires the lock`() = runAuto { dispatcher ->
+        val case = autoCase()
+        coEvery { case.tracking.getWorkIdBySourceUrl(case.origin.source, case.origin.url) } returns null
+        val sharingStarted = CompletableDeferred<Unit>()
+        val finishSharing = CompletableDeferred<Unit>()
+        val model = case.addHereModel(
+            dispatcher,
+            sharingResult = {
+                sharingStarted.complete(Unit)
+                finishSharing.await()
+                true
+            },
+        )
+        try {
+            model.joinExistingGroup(case.savedGroup())
+            sharingStarted.await()
+            assertEquals("saved", case.groupOf(case.origin))
+
+            GroupTrackingMembershipCoordinator.withMembershipLock {
+                // Let sharing finish while a membership writer owns the lock. Setup must wait for the removal.
+                finishSharing.complete(Unit)
+                runCurrent()
+                assertTrue(model.state.value.isApplying)
+                assertNull(model.state.value.joinedGroupLabel)
+                case.repo.deleteCrossSourceMangaLink(case.origin.source, case.origin.url)
+            }
+            advanceUntilIdle()
+
+            assertNull(case.groupOf(case.origin))
+            assertEquals(MatchGroupFeedback.STALE, model.state.value.groupFeedback)
+            assertNull(model.state.value.joinedGroupLabel)
+            assertFalse(model.state.value.isApplying)
+            assertFalse(model.state.value.canRetryGroupSetup)
+            coVerify(exactly = 0) { case.tracking.migrateSourceRelationship(any(), any(), any()) }
+            coVerify(exactly = 0) { case.tracking.upsertSource(any()) }
+        } finally {
+            model.onDispose()
+        }
+    }
+
+    @Test
     fun `a failed Add here save keeps the screen open and changes nothing`() = runAuto { dispatcher ->
         val case = autoCase()
         val failingDecisions = object : TasteRepository by case.repo {
@@ -557,6 +616,116 @@ class MatchApplyConflictTest {
         assertNull(case.groupOf(case.origin))
         assertTrue(case.decisions.awaitAll().isEmpty())
         assertTrue(case.shares.isEmpty())
+        model.onDispose()
+    }
+
+    @Test
+    fun `Add here tracks an untracked manga with the chosen status when the group is not tracked`() = runAuto { dispatcher ->
+        val case = autoCase()
+        coEvery { case.tracking.getWorkIdBySourceUrl(case.origin.source, case.origin.url) } returns null
+        val model = case.addHereModel(dispatcher)
+        model.joinExistingGroup(case.savedGroup())
+        advanceUntilIdle()
+
+        assertEquals("saved", case.groupOf(case.origin))
+        val work = slot<LocalTrackedWork>()
+        val source = slot<LocalTrackedWorkSource>()
+        coVerify(exactly = 1) { case.tracking.migrateSourceRelationship(capture(source), null, capture(work)) }
+        assertEquals(LocalTrackedWorkStatus.READING, work.captured.status)
+        assertEquals(work.captured.id, source.captured.workId)
+        assertEquals(case.origin.source to case.origin.url, source.captured.source to source.captured.url)
+        coVerify(exactly = 0) { case.tracking.upsertWork(any()) }
+        coVerify(exactly = 0) { case.tracking.upsertSource(any()) }
+        model.onDispose()
+    }
+
+    @Test
+    fun `Add here joins the group tracking entry when sharing stopped early`() = runAuto { dispatcher ->
+        val case = autoCase()
+        coEvery { case.tracking.getWorkIdBySourceUrl(case.origin.source, case.origin.url) } returns null
+        coEvery { case.tracking.getWorkIdBySourceUrl(case.target.source, case.target.url) } returns "group-work"
+        val model = case.addHereModel(dispatcher, sharingResult = { false }, propagation = true)
+        model.joinExistingGroup(case.savedGroup())
+        advanceUntilIdle()
+
+        assertEquals(MatchGroupFeedback.PARTIAL, model.state.value.groupFeedback)
+        coVerify(exactly = 0) { case.tracking.upsertWork(any()) }
+        coVerify { case.tracking.upsertSource(match { it.workId == "group-work" && it.url == case.origin.url }) }
+        model.onDispose()
+    }
+
+    @Test
+    fun `Add here again completes unfinished local setup without sharing again`() = runAuto { dispatcher ->
+        val case = autoCase()
+        coEvery { case.tracking.getWorkIdBySourceUrl(case.origin.source, case.origin.url) } returns null
+        coEvery { case.tracking.migrateSourceRelationship(any(), null, any()) } throws IllegalStateException("source write failed")
+        val model = case.addHereModel(dispatcher)
+        model.joinExistingGroup(case.savedGroup())
+        advanceUntilIdle()
+
+        val saved = case.repo.getAllCrossSourceMangaLinks()
+        assertEquals("saved", case.groupOf(case.origin))
+        assertEquals(MatchGroupFeedback.SETUP_INCOMPLETE, model.state.value.groupFeedback)
+        assertTrue(model.state.value.canRetryGroupSetup)
+        assertNull(model.state.value.joinedGroupLabel)
+
+        coEvery { case.tracking.migrateSourceRelationship(any(), null, any()) } returns Unit
+        model.joinExistingGroup(case.savedGroup())
+        advanceUntilIdle()
+
+        assertEquals(saved, case.repo.getAllCrossSourceMangaLinks())
+        assertEquals(1, case.shares.size)
+        coVerify(exactly = 2) { case.tracking.migrateSourceRelationship(any(), null, any()) }
+        assertNull(model.state.value.groupFeedback)
+        assertEquals(case.target.title, model.state.value.joinedGroupLabel)
+        model.onDispose()
+    }
+
+    @Test
+    fun `Add here Retry setup completes both failed steps and keeps tracking failure visible until saved`() = runAuto { dispatcher ->
+        val case = autoCase()
+        coEvery { case.tracking.getWorkIdBySourceUrl(case.origin.source, case.origin.url) } returns null
+        var trackingAttempts = 0
+        coEvery { case.tracking.migrateSourceRelationship(any(), null, any()) } coAnswers {
+            if (++trackingAttempts < 3) error("source write failed")
+        }
+        val model = case.addHereModel(dispatcher, sharingResult = { case.shares.size > 1 })
+        model.joinExistingGroup(case.savedGroup())
+        advanceUntilIdle()
+
+        assertEquals(1, case.shares.size)
+        assertEquals(1, trackingAttempts)
+        assertEquals(MatchGroupFeedback.SETUP_INCOMPLETE, model.state.value.groupFeedback)
+        assertNull(model.state.value.joinedGroupLabel)
+
+        model.retryGroupSetup { error("Add here should stay on the matcher") }
+        advanceUntilIdle()
+
+        assertEquals(2, case.shares.size)
+        assertEquals(2, trackingAttempts)
+        assertEquals(MatchGroupFeedback.SETUP_INCOMPLETE, model.state.value.groupFeedback)
+        assertNull(model.state.value.joinedGroupLabel)
+
+        model.retryGroupSetup { error("Add here should stay on the matcher") }
+        advanceUntilIdle()
+
+        assertEquals(2, case.shares.size)
+        assertEquals(3, trackingAttempts)
+        assertNull(model.state.value.groupFeedback)
+        assertEquals(case.target.title, model.state.value.joinedGroupLabel)
+        model.onDispose()
+    }
+
+    @Test
+    fun `Add here leaves an already tracked manga entry alone`() = runAuto { dispatcher ->
+        val case = autoCase()
+        val model = case.addHereModel(dispatcher)
+        model.joinExistingGroup(case.savedGroup())
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { case.tracking.upsertWork(any()) }
+        coVerify(exactly = 0) { case.tracking.upsertSource(any()) }
+        coVerify(exactly = 0) { case.tracking.migrateSourceRelationship(any(), any(), any()) }
         model.onDispose()
     }
     // KMK <--

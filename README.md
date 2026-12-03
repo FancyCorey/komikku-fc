@@ -43,32 +43,28 @@ manage compatible source extensions themselves.
 These additions sit alongside Komikku's library, downloads, local reading,
 categories, themes, backups, updates, and supported external trackers.
 
-## Core Functionality
+## Screenshots
 
-The [visual guide](./docs/kmk/visual-guide/README.md) includes more screenshots
-and walkthroughs. These examples introduce three main Komikku FC workflows:
+These screens show the **v0.9.0 development build**. The [visual guide](./docs/kmk/visual-guide/README.md) also includes examples from earlier releases.
 
-### For You recommendations
+### Find your first manga
 
-<img src="./docs/kmk/visual-guide/for-you-evaluation-mode.png" width="240" alt="For You recommendations"/>
+<img src="./docs/kmk/visual-guide/v0.9.0/library-get-started.png" width="280" alt="Empty Library with a checklist for getting started"/>
 
-### Compare manga versions
+### Manage tracked manga groups
 
-<img src="./docs/kmk/visual-guide/best-version-preview-comparison.png" width="240" alt="Best Version comparison"/>
-
-### Reading schedule
-
-<img src="./docs/kmk/visual-guide/reading-schedule.png" width="240" alt="Reading schedule"/>
+<img src="./docs/kmk/visual-guide/v0.9.0/tracked-manga-groups.png" width="280" alt="Tracked manga groups with search, reading status filters and Tidy up"/>
 
 ## Get Started
 
 Browse the [user guide](./docs/kmk/user-guide.md) for instructions or the
 [feature guides](./docs/kmk/feature-guides/README.md) for a closer look at individual tools.
+The [documentation index](./docs/kmk/README.md) links to release notes and contributor resources.
 
 1. Open the [latest release](https://github.com/FancyCorey/komikku-fc/releases/latest).
 2. Read its compatibility, signing, and update notes.
-3. Download the APK intended for your device.
-4. Back up your existing library before replacing or migrating an installation.
+3. Choose the universal APK if you are unsure which file fits your device.
+4. Back up your library before updating or moving from another app.
 
 ## Keeping Up to Date
 

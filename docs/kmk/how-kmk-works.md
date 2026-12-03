@@ -38,13 +38,13 @@ After you finish the latest available chapter, the app can offer a rating when y
 
 ![After finishing the latest chapter, an eligible session can offer a rating on exit. Saving the rating may lead to an optional other-version search.](diagrams/how-kmk-works/completion.svg)
 
-**Ask about other versions** controls the separate follow-up after a rating. Cancelling that search offer keeps the rating you already saved. See [Reading](feature-guides/reading.md).
+**Ask about other sources** controls the separate follow-up after a rating. Cancelling that search offer keeps the rating you already saved. See [Reading](feature-guides/reading.md).
 
 ## Switching sources and sharing progress
 
-Within an active source pair, **Switch source** lets you move in either direction. Chapter suggestions use chapter numbers or the closest available number; check the contents yourself because matching numbers do not guarantee matching pages.
+Within an active source pair, **Choose another source** lets you move in either direction. Chapter suggestions use chapter numbers or the closest available number; check the contents yourself because matching numbers do not guarantee matching pages.
 
-Local Tracking applies saved progress when a manga opens or refreshes. It can share progress with confirmed versions that participate in tracking. Switching a reading source and sharing tracked progress are separate actions. See [Local tracking](feature-guides/local-tracking.md).
+Local tracking applies saved progress when a manga opens or refreshes. To join a group you’ve already saved, open **Trackers > Track it on other sources** and tap **Add here** beside the group. Confirmed versions can share progress when sharing is enabled. See [Join a group with Add here](feature-guides/local-tracking.md#join-a-group-with-add-here).
 
 ## When work stops
 

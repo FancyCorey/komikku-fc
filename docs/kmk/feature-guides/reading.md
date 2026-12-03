@@ -225,17 +225,17 @@ An alternate source is another source offering the same manga. The **primary sou
 
 ### Choose when it is offered
 
-Open **Settings > Reader > Alternate sources**. The section explains how reading from another source works and has two switches, both on by default:
+Open **Settings > Reader > Alternate sources**. Both switches are on by default, with a description under each switch.
 
-| Setting | When the button appears |
+| Setting | What you see at the end of a chapter |
 | --- | --- |
-| Offer when chapters are missing | Chapters are skipped between this chapter and the next. |
-| Offer when this source has no next chapter | You reach the last chapter this source has. |
+| Offer when chapters are missing | **Continue from another source** when the app detects a gap in the chapter numbers. |
+| Offer when this source has no next chapter | A **Next** row when a linked version can continue the story, or an offer to look for another source. |
 
 <p align="center"><img src="../visual-guide/v0.8.24/reader-alternate-sources.png" width="260" alt="Settings, Reader, Alternate sources section"></p>
-<p align="center"><em>The Alternate sources section in Reader settings.</em></p>
+<p align="center"><em>Alternate sources in the v0.8.24 Reader settings layout.</em></p>
 
-When either applies, **Continue from another source** appears at the end of the chapter, with a one-line note that you can come back from the top bar. The first time you use it, a short explanation, **Read from another source?**, says that you pick the source and the chapter and that **Back to original source** in the top bar brings you back. Choose **Continue** to go on, or **Not now** to stay where you are.
+The first time you tap **Continue from another source**, **Read from another source?** explains how to pick the source and chapter. Choose **Continue** to go on, or **Not now** to stay where you are. While reading on the other source, tap **Back to original source** in the top bar to return.
 
 ### Switch to another source
 
@@ -244,7 +244,7 @@ When either applies, **Continue from another source** appears at the end of the 
 3. Check the chapter name and translation-group label when supplied by the source. Several translations may have the same chapter number. You can select a different entry, then choose **Read this chapter**, or **Stay on this source** to cancel.
 4. If the selected chapter fails to open, tap **Retry** to try it again. While you read from the other source, **Back to original source** in the top bar returns to that source. If a chapter can’t be matched, choose it from the list. While that source pair is active, use **Choose another source** in the reader to choose a chapter from the other source. After returning to the primary source, the same action lets you switch back to the alternate source; returning is not the end of the pair.
 
-**In v0.8.25:** the chooser also has **Compare sources**. It opens [Best Version](versions.md) above the reader. Each other version offers **Choose a chapter on this source**, which returns you to the reader to choose a chapter on that source. Nothing is migrated and your library is not changed. Back returns to the reader without picking.
+The chooser also has **Compare sources**. It opens [Best Version](versions.md) above the reader. Each other version offers **Choose a chapter on this source**, which returns you to the reader to choose a chapter on that source. Nothing is migrated and your library is not changed. Back returns to the reader without picking.
 
 <p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="260" alt="Reader alternate-source chooser with Compare versions, Search another title and Search more sources"></p>
 <p align="center"><em>The chooser, with Compare versions.</em></p>
@@ -275,7 +275,7 @@ The prompt appears after leaving the reader, not over the final page. Declining 
 
 **In v0.8.25:** the reading schedule dialog in the reader has an **Enable reading schedule** switch, so you can turn the schedule on without leaving the manga. When it is off, the dialog says the schedule will not apply until enabled. Back returns to the reader. Adding the first time window while the schedule is off switches it on, and you can switch it off again before saving. Settings > Reader keeps its own switch.
 
-In v0.9.0, after saving a schedule edit, open **Settings > Advanced > Action history** and choose **Undo**. This restores the previous time windows, mode and enable switch together. If you changed the schedule again, the app keeps your newer settings.
+After saving a schedule edit, open **Settings > Advanced > Action history** and choose **Undo**. This restores the previous time windows, mode and enable switch together. If you changed the schedule again, the app keeps your newer settings.
 
 <p align="center"><img src="../visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="260" alt="Reading schedule dialog with the Enable reading schedule switch and the note about what it does"></p>
 <p align="center"><em>The reading schedule dialog with its enable switch.</em></p>

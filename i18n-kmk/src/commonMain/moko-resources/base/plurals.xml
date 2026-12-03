@@ -42,8 +42,8 @@
         <item quantity="other">%1$d extensions remaining. Checks run in batches. Your installer may ask for confirmation.</item>
     </plurals>
     <plurals name="source_evaluation_saved_results_count">
-        <item quantity="one">%1$d eligible extension. Recheck its saved results using your current ratings.</item>
-        <item quantity="other">%1$d eligible extensions. Recheck their saved results using your current ratings.</item>
+        <item quantity="one">Run a new check on %1$d extension using your current taste.</item>
+        <item quantity="other">Run a new check on %1$d extensions using your current taste.</item>
     </plurals>
     <plurals name="source_evaluation_full_run_processed">
         <item quantity="one">Processed %1$d of %2$d extension.</item>
@@ -202,8 +202,8 @@
             <item quantity="other">Mark %1$d manga as Not interested</item>
         </plurals>
     <plurals name="source_evaluation_reassessment_recommended">
-            <item quantity="one">%1$d new rating since last source evaluation. Reassessment is recommended.</item>
-            <item quantity="other">%1$d new ratings since last source evaluation. Reassessment is recommended.</item>
+            <item quantity="one">%1$d more rated title since the last check. Recheck saved results to use your current ratings.</item>
+            <item quantity="other">%1$d more rated titles since the last check. Recheck saved results to use your current ratings.</item>
         </plurals>
     <plurals name="source_evaluation_last_evaluated_days">
             <item quantity="one">Last evaluated %1$d day ago</item>
@@ -218,8 +218,8 @@
             <item quantity="other">Track %1$d other sources</item>
         </plurals>
     <plurals name="source_evaluation_updated_extensions_notice">
-            <item quantity="one">%1$d evaluated extension has an update. You can reassess it to refresh its source quality score.</item>
-            <item quantity="other">%1$d evaluated extensions have updates. You can reassess them to refresh their source quality scores.</item>
+            <item quantity="one">%1$d checked extension has a newer version available.</item>
+            <item quantity="other">%1$d checked extensions have newer versions available.</item>
         </plurals>
     <plurals name="rec_bundle_load_error_too_many_items">
             <item quantity="one">Bundle has too many items (max %1$d item)</item>
@@ -234,16 +234,16 @@
             <item quantity="other">Continue next batch (%1$d sources remaining)</item>
         </plurals>
     <plurals name="source_evaluation_stale_reassess_start">
-            <item quantity="one">Reassess outdated (%1$d source)</item>
-            <item quantity="other">Reassess outdated (%1$d sources)</item>
+            <item quantity="one">%1$d source has an out-of-date result.</item>
+            <item quantity="other">%1$d sources have out-of-date results.</item>
         </plurals>
     <plurals name="source_evaluation_stale_reassess_continue">
-            <item quantity="one">Continue reassessing outdated (%1$d source remaining)</item>
-            <item quantity="other">Continue reassessing outdated (%1$d sources remaining)</item>
+            <item quantity="one">%1$d out-of-date source remains to be checked.</item>
+            <item quantity="other">%1$d out-of-date sources remain to be checked.</item>
         </plurals>
     <plurals name="source_evaluation_stale_reassess_complete_partial">
-            <item quantity="one">Finished reassessing the outdated sources that could be checked. %1$d outdated extension could not be checked.</item>
-            <item quantity="other">Finished reassessing the outdated sources that could be checked. %1$d outdated extensions could not be checked.</item>
+            <item quantity="one">Finished the check. %1$d extension with an out-of-date result could not be checked.</item>
+            <item quantity="other">Finished the check. %1$d extensions with out-of-date results could not be checked.</item>
         </plurals>
     <plurals name="rec_suggestions_show_more">
             <item quantity="one">Show %1$d more</item>
@@ -517,9 +517,13 @@
             <item quantity="one">%1$d minute remaining on your reading timer</item>
             <item quantity="other">%1$d minutes remaining on your reading timer</item>
         </plurals>
+    <plurals name="alternate_source_reader_chapters_ahead">
+            <item quantity="one">%1$d chapter ahead</item>
+            <item quantity="other">%1$d chapters ahead</item>
+        </plurals>
     <plurals name="reading_schedule_window_count">
-            <item quantity="one">%1$d window configured</item>
-            <item quantity="other">%1$d windows configured</item>
+            <item quantity="one">%1$d time set</item>
+            <item quantity="other">%1$d times set</item>
         </plurals>
     <plurals name="loved_manga_versions">
             <item quantity="one">%1$d source</item>

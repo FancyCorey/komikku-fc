@@ -51,6 +51,6 @@ class WhyThisDialogComposeTest {
         compose.onNodeWithText("Lowered by: Martial arts").assertIsDisplayed()
         compose.onNodeWithText("It lists 10 tags, so each one counts a little less.").assertIsDisplayed()
         compose.onNodeWithText("Appeared in results from more than one source.").assertIsDisplayed()
-        compose.onNodeWithText("Moved up in the source row based on what For You has shown before.").assertDoesNotExist()
+        compose.onNodeWithText("Moved up as For You gave repeat picks less weight.").assertDoesNotExist()
     }
 }

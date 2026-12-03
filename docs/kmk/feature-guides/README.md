@@ -2,7 +2,7 @@
 
 Choose the tool you want to use. Each guide explains where to find it, what its settings change, and what to do when something goes wrong.
 
-New to the fork? Start with [how the features work together](overview.md) or the [main user guide](../user-guide.md).
+New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how the features work together](overview.md).
 
 ## Discovery and recommendations
 

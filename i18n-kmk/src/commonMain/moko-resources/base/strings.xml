@@ -44,6 +44,7 @@
     <string name="error_opening_folder">Failed to open folder</string>
     <string name="pref_pinch_to_zoom">Pinch to zoom</string>
     <string name="pref_paged_disable_zoom_in">Disable zoom in</string>
+    <string name="pref_reader_eink">E-ink</string>
     <string name="pref_landscape_zoom_type">Wide images zoom mode</string>
     <string name="scale_type_double">Double zoom</string>
     <string name="pref_webtoon_scale_type">Smart scale on wide screen</string>
@@ -128,22 +129,23 @@
     <string name="download_cache_renew_interval_6hour">6 hours</string>
     <string name="download_cache_renew_interval_12hour">12 hours</string>
     <string name="download_cache_renew_interval_24hour">1 day</string>
+    <string name="download_cache_renew_interval_summary">%1$s skips regular scans. Use %2$s in %3$s to check downloaded files now.</string>
     <string name="download_cache_renew_interval_info">With Manual selected, refresh a manga to check its chapters, or go to Settings &gt; Advanced &gt; Reindex downloads to check all downloads.</string>
     <!-- Tracking section -->
     <string name="pref_auto_sync_progress_from_trackers">Sync reading progress from connected trackers</string>
-    <string name="pref_auto_sync_progress_from_trackers_summary">When you refresh a tracked manga, use newer progress from your connected trackers.</string>
-    <string name="pref_auto_update_manga_sync_summary">Send your read chapters to connected tracking services. This is off by default.</string>
+    <string name="pref_auto_sync_progress_from_trackers_summary">Use newer tracker progress to mark chapters as read when you open or refresh a manga.</string>
+    <string name="pref_auto_update_manga_sync_summary">Send your reading progress to connected trackers.</string>
     <string name="pref_auto_sync_local_tracking_from_trackers">Update local progress from trackers</string>
     <string name="local_tracking_chapter_dialog_title">Edit local chapter progress</string>
-    <string name="local_tracking_chapter_picker_hint">Scroll to choose a chapter, or enter a decimal number below.</string>
-    <string name="local_tracking_chapter_error">Enter a valid chapter number of zero or greater.</string>
-    <string name="pref_auto_sync_local_tracking_from_trackers_summary">When a tracker shows that you have read farther, update local progress to the same chapter.</string>
+    <string name="local_tracking_chapter_picker_hint">Scroll to pick a chapter, or type a number below. Decimals are allowed.</string>
+    <string name="local_tracking_chapter_error">Enter 0 or a higher chapter number.</string>
+    <string name="pref_auto_sync_local_tracking_from_trackers_summary">Catch up your local progress when a connected tracker is ahead.</string>
     <string name="pref_auto_create_local_tracking_from_rating">Start tracking when you rate a manga</string>
-    <string name="pref_auto_create_local_tracking_from_rating_summary">Rating a manga also starts local tracking so the app can remember your chapter progress.</string>
+    <string name="pref_auto_create_local_tracking_from_rating_summary">Save reading status and chapter progress on this device.</string>
     <string name="pref_auto_inherit_local_progress">Share progress across a group</string>
-    <string name="pref_auto_inherit_local_progress_summary">When you link the same manga from different sources, keep the read chapter the same on each one. This does not change your tracker accounts.</string>
+    <string name="pref_auto_inherit_local_progress_summary">Mark matching chapters as read in this app across confirmed versions.</string>
     <string name="pref_match_tracker_progress_by_reading_order">Match progress when chapter numbers differ</string>
-    <string name="pref_match_tracker_progress_by_reading_order_summary">When importing progress from a tracker, use reading order if this source starts at a later chapter number. Turn this off to use chapter numbers only.</string>
+    <string name="pref_match_tracker_progress_by_reading_order_summary">Can match tracker progress on sources that start at a higher chapter number.</string>
     <string name="sync_progress_from_trackers_up_to_chapter">Sync progress from Trackers up to chapter %d</string>
     <string name="pref_track_on_add_library">Open track menu on adding to library</string>
     <string name="mangadex_session_expired_notification_title">MangaDex session expired</string>
@@ -199,7 +201,7 @@
     <!-- Recommendations -->
     <string name="rec_extension_search">Extension search</string>
     <string name="pref_rec_cross_extension_search">Search extensions for recommendations</string>
-    <string name="pref_rec_cross_extension_search_summary">Search installed extensions by genre to find similar manga (network calls per extension)</string>
+    <string name="pref_rec_cross_extension_search_summary">Search installed extensions for manga with similar genres.</string>
     <string name="action_toggle_extension_search">Toggle extension search</string>
     <string name="pref_source_related_mangas">Suggestions</string>
     <string name="pref_source_related_mangas_summary">Show source-website's Suggestions while viewing entry</string>
@@ -233,16 +235,16 @@
     <string name="sponsor_original_developer">Sponsor the original developer</string>
     <!-- KMK v0.8.25 For You: arrange the sources on the page -->
     <string name="rec_arrange_sources">Arrange sources</string>
-    <string name="rec_arrange_sources_hint">Drag to reorder or turn sources on or off. Done and Back refresh For You after a change.</string>
+    <string name="rec_arrange_sources_hint">Drag to reorder sources or turn them on and off.</string>
     <string name="rec_arrange_sources_done">Done</string>
     <!-- KMK v0.8.25 Source evaluation: two pages and what each check is for -->
     <string name="source_evaluation_page_check">Check sources</string>
-    <string name="source_evaluation_diagnostics_copy_summary">Copy this report so you can share it or keep it.</string>
-    <string name="source_evaluation_view_warning_summary">Read again what checking new sources does.</string>
+    <string name="source_evaluation_diagnostics_copy_summary">Copy source errors and check details.</string>
+    <string name="source_evaluation_view_warning_summary">See how extensions are installed and removed.</string>
     <!-- KMK v0.8.25 Source evaluation split: Source match, Source diagnostics, Reset and clear -->
     <string name="source_match_title">Source match</string>
-    <string name="rec_hub_source_match_summary">Check how well For You searches work on sources with saved evaluations.</string>
-    <string name="source_match_empty">There are no saved checks that Source match can use. Open Check new sources against your taste to check new sources.</string>
+    <string name="rec_hub_source_match_summary">Test For You searches on sources you’ve checked before.</string>
+    <string name="source_match_empty">Source match needs a saved source check.</string>
     <string name="rec_hub_source_diagnostics_title">Source diagnostics</string>
     <string name="rec_hub_source_diagnostics_summary">Sources that crashed or were blocked, loading problems, and a report you can copy.</string>
     <string name="reset_and_clear_header">Reset and clear</string>
@@ -253,29 +255,30 @@
     <string name="reset_clear_not_interested_title">Clear Not interested titles</string>
     <string name="reset_clear_not_interested_summary">Titles you marked Not interested can show up in For You again. Your ratings are not changed.</string>
     <string name="reset_ratings_baseline_title">Reset the ratings baseline</string>
-    <string name="reset_ratings_baseline_summary">Check new sources stops suggesting a re-check until your ratings change by 100 again.</string>
+    <string name="reset_ratings_baseline_summary">Wait for more ratings before suggesting another source check.</string>
     <string name="reset_confirm_undo">This can’t be undone.</string>
     <string name="reset_confirm_action">Reset</string>
     <string name="source_evaluation_run_all">Run all eligible sources</string>
-    <string name="source_evaluation_run_all_empty">No eligible sources remain in this queue.</string>
-    <!-- KMK --> <string name="source_evaluation_nothing_to_update">Nothing to update yet. Sources checked by Check new sources appear here.</string>
-    <string name="source_evaluation_no_saved_results">No saved results match the current eligibility settings.</string>
+    <string name="source_evaluation_run_all_empty">No more sources to check.</string>
+    <!-- KMK --> <string name="source_evaluation_nothing_to_update">No saved results are available to recheck.</string>
+    <string name="source_evaluation_no_saved_results">No saved results match your filters.</string>
     <string name="source_evaluation_completed_with_warnings">Check finished with problems</string>
     <string name="source_evaluation_full_run_no_results">No results could be saved.</string>
     <string name="source_evaluation_already_running">A source check is already running.</string>
     <string name="source_evaluation_update_results_button">Update results</string>
     <string name="source_evaluation_update_results_title">Update results</string>
-    <string name="source_evaluation_update_results_current_tastes_desc">Score every result again with your current ratings.</string>
-    <string name="source_evaluation_update_results_updated_desc">Check again the results whose extension has been updated.</string>
-    <string name="source_evaluation_update_results_outdated_desc">Check again the results that are marked out of date.</string>
+    <string name="source_evaluation_update_results_summary">Choose which results to check again.</string>
+    <string name="source_evaluation_update_results_updated_desc">Test extensions with a newer version available.</string>
+    <string name="source_evaluation_update_results_check_outdated">Check outdated</string>
+    <string name="source_evaluation_update_results_continue_outdated">Continue check</string>
     <!-- KMK v0.8.25 Best Version from the reader -->
     <string name="alternate_source_reader_compare_versions">Compare sources</string>
     <string name="best_version_read_from_here_action">Choose a chapter on this source</string>
-    <string name="best_version_pick_for_reader_hint">Compare the sources, then choose the one to continue reading from. Nothing is migrated and your library is not changed.</string>
+    <string name="best_version_pick_for_reader_hint">Compare sources and choose where to continue reading. Nothing is migrated. Your library stays as it is.</string>
     <string name="source_evaluation_two_checks_try_title">Check new sources against your taste</string>
-    <string name="source_evaluation_two_checks_try_body">Komikku temporarily installs an extension, samples manga from its sources, and checks how well they fit your taste. If cleanup fails, remove the extension from Browse > Extensions.</string>
+    <string name="source_evaluation_two_checks_try_body">Komikku temporarily installs extensions to test their manga against your taste. Remove any extensions left over in Browse → Extensions.</string>
     <string name="source_evaluation_two_checks_installed_title">Check For You searches</string>
-    <string name="source_evaluation_two_checks_installed_body">Source match checks whether For You can find manga that fit your taste in sources with saved evaluations. It uses installed extensions when available and may temporarily install an extension if Private installer is available.</string>
+    <string name="source_evaluation_two_checks_installed_body">Test For You searches on sources with saved results. Private installer may temporarily install missing extensions.</string>
     <!-- KMK v0.8.25 About: Komikku FC and Original Komikku sections -->
     <string name="about_section_komikku_fc">Komikku FC</string>
     <string name="about_section_original_komikku">Original Komikku</string>
@@ -345,7 +348,7 @@
     <string name="taste_recommendations_tab">For You</string>
     <string name="taste_recommendations_empty">Rate some manga to get personalized recommendations</string>
     <string name="taste_settings_title">Recommendation Settings</string>
-    <string name="rec_settings_summary">Choose how recommendations use your library, preferences, and sources.</string>
+    <string name="rec_settings_summary">Choose which manga and sources appear in your recommendations.</string>
     <string name="taste_settings_tag_prefs">Tag Preferences</string>
     <string name="taste_settings_tag_prefs_empty">No tag preferences set</string>
     <string name="taste_settings_add_tag">Add tag</string>
@@ -353,16 +356,16 @@
     <string name="taste_settings_tag_name">Tag name</string>
     <string name="taste_settings_tag_save_failed">Couldn’t save this tag preference. Try again.</string>
     <string name="taste_settings_tag_remove_failed">Couldn’t remove this tag preference. Try again.</string>
-    <string name="seeded_recommendations_missing_manga">This manga is no longer available on this device. Go back and choose another manga, or retry if you’ve restored it.</string>
-    <string name="seeded_recommendations_seed_read_failed">Couldn’t load the manga for these recommendations. Try again.</string>
-    <string name="seeded_recommendations_browse_broader">%1$s · Browse broader results</string>
+    <string name="seeded_recommendations_missing_manga">This manga is missing from this device. Go back and choose another manga, or restore this one and tap Retry.</string>
+    <string name="seeded_recommendations_seed_read_failed">Couldn’t load this manga. Tap Retry to load recommendations again.</string>
+    <string name="seeded_recommendations_browse_broader">%1$s · Open source to browse more</string>
     <string name="taste_settings_sources">Sources for Recommendations</string>
     <string name="taste_pref_prefer">Prefer</string>
     <string name="taste_pref_dislike">Avoid</string>
     <string name="taste_pref_block">Block</string>
-    <!-- KMK --> <string name="taste_pref_prefer_hint">Manga with this tag rank higher in For You.</string>
-    <!-- KMK --> <string name="taste_pref_dislike_hint">Manga with this tag rank lower in For You.</string>
-    <!-- KMK --> <string name="taste_pref_block_hint">Manga with this tag never appear in For You.</string>
+    <!-- KMK --> <string name="taste_pref_prefer_hint">Rank manga with this tag higher in For You.</string>
+    <!-- KMK --> <string name="taste_pref_dislike_hint">Rank manga with this tag lower in For You.</string>
+    <!-- KMK --> <string name="taste_pref_block_hint">Hide manga with this tag from For You.</string>
     <!-- KMK --> <string name="rec_rated_visibility_covered_by_known">Rated manga are already hidden because “Hide manga you already know” is on.</string>
     <!-- KMK v0.8.12: replaced by show_n_more/show_all/show_fewer (bounded progressive reveal) -->
     <string name="taste_settings_tag_group_show_fewer">Show fewer</string>
@@ -411,30 +414,30 @@
     <!-- KMK v0.8.17 (Phase C: diagnostic-first For You quality); tap-to-explain detail for each
          source status, shown in a dialog instead of crowding the compact row. -->
     <string name="rec_source_status_explain_title">Why this status?</string>
-    <string name="rec_source_status_explain_shown">This source found manga in the last For You run that matched your taste profile.</string>
+    <string name="rec_source_status_explain_shown">This source had matches in your last refresh.</string>
     <!-- KMK v0.8.13: this specifically means no raw search results were found by any query
          attempt, and the catalogue fallback (Popular page 1) either was not eligible or also found
          nothing raw. See RecommendationCatalogueFallbackPolicy. -->
-    <string name="rec_source_status_explain_no_matches">This source returned no titles for this search. If you can browse it normally, try different tags or check its For You searches in Recommendation Settings.</string>
+    <string name="rec_source_status_explain_no_matches">This search found no manga. Try Source match under Your taste.</string>
     <!-- KMK v0.8.13: results were found but excluded either by ratings/known/blocked tags, or
          because they had no positive taste match (a preferred/liked tag or source affinity alone is
          not enough, see the v0.8.13 relevance gate). -->
-    <string name="rec_source_status_explain_filtered">The source returned manga, but none passed your current filters, such as tags, ratings, manga you already know or minimum chapter count.</string>
-    <string name="rec_source_status_explain_error">This source couldn’t load during the last For You refresh. Retry it from For You. If it keeps failing, check Troubleshooting.</string>
+    <string name="rec_source_status_explain_filtered">This source found manga, but none fit your taste or filters.</string>
+    <string name="rec_source_status_explain_error">This source failed to load. Retry on For You or open Troubleshooting.</string>
     <string name="rec_candidate_exclusions_read_failed">Couldn’t check your For You preferences.</string>
     <string name="rec_browse_restrictions_unavailable">Couldn’t apply your For You filters. Go back and reopen this source from For You.</string>
-    <string name="rec_source_status_explain_disabled">This source is turned off in For You sources, so it wasn\'t searched.</string>
-    <string name="rec_source_status_explain_not_searched_limit">For You searches only a bounded number of sources per refresh to stay fast. This source wasn\'t reached this time -- it may be searched on a future refresh.</string>
-    <string name="rec_source_status_explain_duplicate_hidden">This source found manga, but every result was already showing from another source for the same title, so it was hidden here to avoid duplicates.</string>
+    <string name="rec_source_status_explain_disabled">This source is turned off for For You.</string>
+    <string name="rec_source_status_explain_not_searched_limit">For You didn’t reach this source in the last refresh.</string>
+    <string name="rec_source_status_explain_duplicate_hidden">These manga already appear from other sources.</string>
     <!-- KMK v0.8.13-fix1 --> <string name="rec_preview_for_you_title">Preview For You</string>
     <!-- KMK v0.8.13-fix1 --> <string name="rec_preview_for_you_summary">See the results from your last For You refresh.</string>
     <!-- KMK v0.8.13-fix1 --> <string name="rec_preview_for_you_dialog_title">Preview For You</string>
     <!-- KMK v0.8.14-fix1: rewritten; this is now a real manga snapshot, not a source-order/status list. -->
-    <string name="rec_preview_for_you_dialog_hint">These are your last For You results. Open For You to read a manga.</string>
+    <string name="rec_preview_for_you_dialog_hint">Results from your last For You refresh.</string>
     <!-- KMK v0.8.14-fix1: shown when no For You refresh has produced a visible result yet. -->
-    <string name="rec_preview_for_you_empty_hint">Refresh For You once to preview recent results here.</string>
-    <string name="rec_top_picks_partial">Showing results so far — For You is still loading more sources.</string>
-    <string name="rec_top_picks_empty">No Top Picks right now. Try refreshing For You or changing your filters.</string>
+    <string name="rec_preview_for_you_empty_hint">Refresh For You to see a preview here.</string>
+    <string name="rec_top_picks_partial">More picks may appear as For You finishes loading.</string>
+    <string name="rec_top_picks_empty">No Top Picks yet. Refresh For You or try different filters.</string>
     <string name="rec_match_title_love">Love it on other sources</string>
     <string name="rec_match_title_like">Like it on other sources</string>
     <string name="rec_match_title_group">Share rating with other sources</string>
@@ -450,7 +453,7 @@
     <string name="rec_match_search_action">Search installed sources</string>
     <string name="rec_match_applying">Applying…</string>
     <string name="rec_sources_to_try_header">Suggested for you</string>
-    <string name="rec_sources_to_try_empty">No suggestions are available. Check your recommendation languages, filters or extension repositories.</string>
+    <string name="rec_sources_to_try_empty">No extensions match your current languages and filters. Check those settings and your extension repositories.</string>
     <string name="rec_suggestion_install">Install</string>
     <string name="rec_suggestion_installing">Installing…</string>
     <string name="rec_suggestion_install_success">Extension installed.</string>
@@ -486,6 +489,8 @@
     <!-- KMK --> <string name="rec_source_preference_dislike_for_you">Dislike for For You</string>
     <!-- KMK --> <string name="rec_source_preference_like_source">Like source suggestion</string>
     <!-- KMK --> <string name="rec_source_preference_dislike_source">Dislike source suggestion</string>
+    <string name="rec_source_preference_remove_like">Remove preference</string>
+    <string name="rec_source_preference_remove_dislike">Remove dislike</string>
     <!-- KMK --> <string name="extension_select_extensions">Select extensions</string>
     <!-- KMK --> <string name="extension_uninstall_selected">Uninstall selected (%1$d)</string>
     <!-- KMK --> <string name="extension_cancel_selection">Cancel</string>
@@ -505,18 +510,18 @@
     <!-- KMK --> <string name="source_evaluation_section_installer">Installer and cleanup</string>
     <!-- KMK --> <string name="source_evaluation_section_reassessment">Check older results again</string>
     <!-- KMK --> <string name="source_evaluation_section_diagnostics">Diagnostics and recovery</string>
-    <!-- KMK --> <string name="source_evaluation_rec_quality_explainer">Check whether promising sources with saved evaluations return usable For You search results.</string>
+    <!-- KMK --> <string name="source_evaluation_rec_quality_explainer">Test whether For You can find manga on sources you’ve checked.</string>
     <!-- KMK --> <string name="rec_search_entry_batch_size_summary">How many sources are checked in one go</string>
     <!-- KMK --> <string name="rec_search_entry_reassess_outdated_title">Update results</string>
-    <!-- KMK --> <string name="rec_search_entry_reassess_outdated_summary">Check the source results you already have.</string>
+    <!-- KMK --> <string name="rec_search_entry_reassess_outdated_summary">Recheck saved source results.</string>
     <!-- KMK --> <string name="rec_search_entry_evaluation_diagnostics_title">Source check details</string>
     <!-- KMK --> <string name="rec_search_entry_evaluation_diagnostics_summary">See blocked sources, failed extensions, and source problems</string>
-    <!-- KMK --> <string name="rec_search_entry_installer_mode_summary">Choose how extensions are installed and removed while sources are checked</string>
+    <!-- KMK --> <string name="rec_search_entry_installer_mode_summary">Choose how to install and remove temporary extensions.</string>
     <!-- KMK --> <string name="source_evaluation_batch_size">Sources to check at once</string>
-    <!-- KMK --> <string name="source_evaluation_large_batch_warning">Large batch: this takes a long time and installs and removes many extensions.</string>
+    <!-- KMK --> <string name="source_evaluation_large_batch_warning">A large batch takes longer and installs more temporary extensions.</string>
     <!-- KMK --> <string name="source_evaluation_installer_mode">How temporary sources are installed</string>
-    <!-- KMK --> <string name="source_evaluation_installer_warning">This installer mode requires Android confirmation dialogs for each install and uninstall. Keep batches small.</string>
-    <!-- KMK --> <string name="source_evaluation_installer_unavailable">The selected installer isn’t ready. Check Installer and cleanup in Find new sources.</string>
+    <!-- KMK --> <string name="source_evaluation_installer_warning">Android asks you to confirm each install and uninstall. Use a small batch.</string>
+    <!-- KMK --> <string name="source_evaluation_installer_unavailable">Set up an installer under Find new sources → Installer and cleanup.</string>
     <!-- KMK --> <string name="source_evaluation_skip_evaluated">Skip already-evaluated sources</string>
     <!-- KMK --> <string name="source_evaluation_include_explicit">Include explicit/hentai candidates</string>
     <!-- KMK -->
@@ -555,7 +560,7 @@
     <!-- KMK v0.8.10: Taste suggestions -->
     <!-- KMK --> <string name="taste_suggestions_header">Suggestions from your ratings</string>
     <!-- KMK --> <string name="taste_suggestions_insufficient_data">Rate a few more manga to get tag suggestions.</string>
-    <!-- KMK --> <string name="taste_suggestions_none_found">No new suggestions right now — your rated manga don\'t share a strong enough tag pattern yet.</string>
+    <!-- KMK --> <string name="taste_suggestions_none_found">No new tag suggestions from your ratings.</string>
     <!-- KMK --> <string name="taste_suggestions_preferred_header">Might want to prefer</string>
     <!-- KMK --> <string name="taste_suggestions_blocked_header">Might want to block</string>
     <!-- KMK --> <string name="taste_suggestions_add_preferred">Prefer</string>
@@ -571,7 +576,7 @@
     <!-- KMK -->
     <!-- KMK -->
     <!-- KMK -->
-    <!-- KMK --> <string name="taste_diagnostics_signals_explanation">Used: manga ratings, their genres, your explicit tag preferences and, with Use recent reading on, the tags of what you read recently. Not used: source content or anything else outside your taste settings.</string>
+    <!-- KMK --> <string name="taste_diagnostics_signals_explanation">Your ratings and tag choices shape your taste. For You can also use tags from manga you read recently.</string>
     <!-- KMK v0.6.11 Shizuku setup -->
     <!-- KMK --> <string name="shizuku_setup_title">Shizuku</string>
     <!-- KMK --> <string name="shizuku_status_not_installed">Not installed</string>
@@ -589,7 +594,7 @@
     <!-- KMK --> <string name="shizuku_action_refresh_status">Refresh status</string>
     <!-- KMK --> <string name="shizuku_status_selected_ready">Shizuku is ready and selected. You can start the check now.</string>
     <!-- KMK --> <string name="shizuku_status_selected_not_ready">Shizuku is selected, but it is not ready yet.</string>
-    <!-- KMK --> <string name="source_evaluation_candidates_loading">Loading candidates…</string>
+    <!-- KMK --> <string name="source_evaluation_candidates_loading">Finding extensions to check…</string>
     <!-- KMK v0.8.14: "eligible" replaced with plain "ready to test" per the copy audit -->
     <!-- KMK -->
     <!-- KMK -->
@@ -604,16 +609,16 @@
     <!-- KMK --> <string name="source_evaluation_installer_private_label">Private (recommended)</string>
     <string name="source_evaluation_installer_shizuku_label">Shizuku</string>
     <!-- KMK v0.7.17 R-005: typed installer policy messages -->
-    <!-- KMK --> <string name="source_evaluation_installer_private_ready">Extensions install inside Komikku. The app tries to remove them without asking after the check.</string>
+    <!-- KMK --> <string name="source_evaluation_installer_private_ready">Komikku installs extensions inside the app and tries to remove them without prompts.</string>
     <!-- KMK --> <string name="source_evaluation_installer_private_unavailable">Private installer is not available in this build.</string>
-    <!-- KMK --> <string name="source_evaluation_installer_shizuku_ready">Shizuku installs extensions as Android packages. You may need to confirm each uninstall during cleanup.</string>
-    <!-- KMK --> <string name="source_evaluation_installer_shizuku_not_installed">Shizuku is not installed. Install and start Shizuku to use it while checking sources.</string>
-    <!-- KMK --> <string name="source_evaluation_installer_shizuku_not_running">Shizuku is installed but not running. Start Shizuku first.</string>
-    <!-- KMK --> <string name="source_evaluation_installer_shizuku_needs_permission">Grant Shizuku permission to Komikku before using it while checking sources.</string>
+    <!-- KMK --> <string name="source_evaluation_installer_shizuku_ready">Installs Android packages. You may need to confirm removals.</string>
+    <!-- KMK --> <string name="source_evaluation_installer_shizuku_not_installed">Install and start Shizuku to use it for source checks.</string>
+    <!-- KMK --> <string name="source_evaluation_installer_shizuku_not_running">Start Shizuku to use it for source checks.</string>
+    <!-- KMK --> <string name="source_evaluation_installer_shizuku_needs_permission">Give Komikku permission to use Shizuku.</string>
     <!-- KMK --> <string name="source_evaluation_installer_current_shizuku_unavailable">Shizuku isn’t ready. Check its setup or choose another available installer.</string>
-    <!-- KMK --> <string name="source_evaluation_installer_current_prompt_heavy">Android may ask you to confirm each install and uninstall. Choose a small batch to reduce prompts.</string>
-    <!-- KMK --> <string name="source_evaluation_prompt_warning_title">Installer may show Android prompts</string>
-    <!-- KMK --> <string name="source_evaluation_prompt_warning_message">This check may install extensions as Android packages. During cleanup, Android may ask you to confirm each removal. Review any extensions left installed after the check.</string>
+    <!-- KMK --> <string name="source_evaluation_installer_current_prompt_heavy">Android may ask you to confirm installs and removals. Use a small batch.</string>
+    <!-- KMK --> <string name="source_evaluation_prompt_warning_title">Android may ask for confirmation</string>
+    <!-- KMK --> <string name="source_evaluation_prompt_warning_message">Confirm any install or removal prompts from Android. Uninstall any extensions left over in Browse → Extensions.</string>
     <!-- KMK --> <string name="source_evaluation_use_private_instead">Use Private</string>
     <!-- KMK --> <string name="source_evaluation_continue_with_prompts">Continue anyway</string>
     <!-- KMK --> <string name="source_evaluation_prompt_warning_cancel">Cancel</string>
@@ -630,20 +635,20 @@
     <!-- KMK --> <string name="source_evaluation_sort_for_you_compatibility">For You compatibility</string>
     <!-- KMK --> <string name="source_evaluation_sort_explicit_risk">Explicit risk</string>
     <!-- KMK --> <string name="source_evaluation_clear_confirm_title">Clear all source check results?</string>
-    <!-- KMK --> <string name="source_evaluation_clear_confirm_message">This clears saved results from Check new sources only. Your library, ratings, preferences and installed extensions are not affected.</string>
+    <!-- KMK --> <string name="source_evaluation_clear_confirm_message">This clears results from Check new sources against your taste.</string>
     <!-- KMK --> <string name="source_evaluation_clear_confirm">Clear</string>
     <!-- KMK v0.6.16 -->
     <!-- KMK --> <string name="source_evaluation_screen_error_title">Source evaluation error</string>
     <!-- KMK --> <string name="source_evaluation_screen_error_dismiss">Dismiss</string>
     <!-- KMK --> <string name="source_evaluation_unsafe_sources_title">Quarantined Extensions</string>
-    <!-- KMK --> <string name="source_evaluation_unsafe_sources_desc">These extensions were quarantined after a suspected fatal crash while being checked. They are skipped in future checks. If a quarantined extension still crashes Komikku elsewhere, uninstall or disable it manually from the Extensions screen.</string>
+    <!-- KMK --> <string name="source_evaluation_unsafe_sources_desc">Komikku skips these extensions because they may have crashed during a check. If one still crashes the app, uninstall it from Browse → Extensions.</string>
     <!-- KMK v0.6.17 -->
     <!-- KMK --> <string name="source_evaluation_unsafe_installed_warning">This extension is installed. Quarantine only prevents it from being checked — it does not uninstall it. If it crashes Komikku elsewhere, remove it from the Extensions screen.</string>
     <!-- KMK -->
     <!-- KMK --> <string name="source_evaluation_unsafe_sources_view">View</string>
     <!-- KMK --> <string name="source_evaluation_unsafe_sources_clear">Clear quarantine</string>
     <!-- KMK --> <string name="source_evaluation_unsafe_clear_confirm_title">Clear quarantine?</string>
-    <!-- KMK v0.8.14: "eligible" replaced per the copy audit --> <string name="source_evaluation_unsafe_clear_confirm_message">Quarantined extensions can be evaluated again. Only do this if you believe the crash was transient.</string>
+    <!-- KMK v0.8.14: "eligible" replaced per the copy audit --> <string name="source_evaluation_unsafe_clear_confirm_message">These extensions can be checked again and may crash Komikku.</string>
     <!-- KMK --> <string name="source_evaluation_unsafe_clear_confirm">Clear</string>
     <!-- KMK --> <string name="source_evaluation_unsafe_remove_one">Allow future checks</string>
     <!-- KMK --> <string name="source_evaluation_crash_recovery_marked_unsafe">Quarantined %1$s — suspected fatal crash during %2$s phase</string>
@@ -653,17 +658,17 @@
     <!-- KMK -->
     <!-- KMK v0.6.18 -->
     <!-- KMK --> <string name="source_evaluation_blocked_packages_title">Blocked Extensions</string>
-    <!-- KMK --> <string name="source_evaluation_blocked_packages_desc">Blocked extensions cannot load in Komikku. To remove an installed extension, uninstall it from Browse &gt; Extensions or Android Settings.</string>
+    <!-- KMK --> <string name="source_evaluation_blocked_packages_desc">Blocked extensions can’t load. Remove them from Browse → Extensions or Android Settings.</string>
     <!-- KMK -->
     <!-- KMK --> <string name="source_evaluation_blocked_packages_view">View</string>
     <!-- KMK --> <string name="source_evaluation_blocked_packages_clear">Allow all</string>
     <!-- KMK --> <string name="source_evaluation_blocked_package_allow">Allow again</string>
     <!-- KMK --> <string name="source_evaluation_blocked_packages_clear_confirm_title">Allow all blocked extensions?</string>
-    <!-- KMK --> <string name="source_evaluation_blocked_packages_clear_confirm_message">This removes all package-level load blocks. Extensions that previously caused native crashes (SIGSEGV) may crash Komikku again. Only do this after uninstalling the crashing extension.</string>
+    <!-- KMK --> <string name="source_evaluation_blocked_packages_clear_confirm_message">These extensions may crash Komikku again. Uninstall the extension that caused the crash first.</string>
     <!-- KMK --> <string name="source_evaluation_blocked_packages_clear_confirm">Allow all</string>
     <!-- KMK v0.6.19 -->
     <!-- Phase 0: taste profile confidence -->
-    <!-- KMK --> <string name="source_evaluation_low_confidence_warning">Rate a few more manga for better results. You can check sources now, but how well they fit may be less accurate.</string>
+    <!-- KMK --> <string name="source_evaluation_low_confidence_warning">Rate more manga to improve these results.</string>
     <!-- Phase 1: Shizuku UX cleanup -->
     <!-- KMK --> <string name="source_evaluation_shizuku_setup_toggle">Shizuku setup</string>
     <!-- Phase 2: safety diagnostics demotion -->
@@ -808,7 +813,7 @@
     <!-- KMK --> <string name="migration_list_result_partial_message_with_skipped">%1$d failed and %2$d had no match, out of %3$d. They remain in the list to retry or skip.</string>
     <!-- KMK Confirmed Blocker Remediation follow-up Phase 2: reader chapter-completion prompt failure toast -->
     <!-- KMK --> <string name="chapter_completion_action_failed">Couldn't save -- try again</string>
-    <!-- KMK --> <string name="reader_share_image_failed">Couldn't prepare image -- try again</string>
+    <!-- KMK --> <string name="reader_share_image_failed">Couldn’t prepare this image for sharing. Try again.</string>
     <!-- KMK --> <string name="archive_reader_memory_limit">Memory limit reached. Remaining pages will load directly from the archive.</string>
     <!-- KMK --> <string name="archive_reader_storage_limit">Storage space is low. Remaining pages will load directly from the archive.</string>
     <!-- KMK Confirmed Blocker Remediation Corrective Pass: per-item migration list failure states, never silently removed -->
@@ -823,7 +828,7 @@
     <!-- v0.6.20: source reassessment UI -->
     <!-- KMK -->
     <!-- KMK --> <string name="source_evaluation_reassess_button">Reassess sources</string>
-    <!-- KMK --> <string name="source_evaluation_reassess_current_tastes">Reassess using current tastes</string>
+    <!-- KMK --> <string name="source_evaluation_reassess_current_tastes">Recheck saved results</string>
     <!-- KMK --> <string name="source_evaluation_last_evaluated_today">Last evaluated today</string>
     <!-- KMK -->
     <!-- v0.6.20: evidence strength labels -->
@@ -895,7 +900,7 @@
     <!-- KMK --> <string name="rec_match_mode_invalid">Unable to open matching action.</string>
     <!-- v0.7.4: update reassessment notice and button -->
     <!-- KMK -->
-    <!-- KMK --> <string name="source_evaluation_reassess_updated_button">Reassess updated extensions</string>
+    <!-- KMK --> <string name="source_evaluation_reassess_updated_button">Check updates</string>
     <!-- v0.7.5: Recommendation bundle export/import -->
     <!-- KMK --> <string name="rec_bundle_import_title">Import Recommendations</string>
     <!-- KMK --> <string name="rec_bundle_import_loading">Loading recommendation bundle…</string>
@@ -944,9 +949,9 @@
     <!-- KMK v0.8.1-fix3: stale/outdated reassessment queue, separate from the unassessed queue -->
     <!-- KMK -->
     <!-- KMK -->
-    <!-- KMK --> <string name="source_evaluation_stale_reassess_restart">Restart outdated reassessment</string>
+    <!-- KMK --> <string name="source_evaluation_stale_reassess_restart">Restart check from the beginning</string>
     <!-- KMK v0.8.1-fix4: stale/outdated reassessment completion feedback -->
-    <!-- KMK --> <string name="source_evaluation_stale_reassess_complete">Outdated reassessment complete</string>
+    <!-- KMK --> <string name="source_evaluation_stale_reassess_complete">Finished checking out-of-date results</string>
     <!-- KMK v0.8.16-fix1: split the completion feedback into two short sentences so partial results
          do not read as full success. Skipped reasons remain in the existing collapsed disclosure. -->
     <!-- KMK -->
@@ -1028,12 +1033,8 @@
     <!-- KMK --> <string name="source_evaluation_job_conflict_quality_running">A Source match check is already running. Wait for it to finish before checking new sources.</string>
     <!-- KMK v0.7.11: source evaluation hardening -->
     <!-- KMK --> <string name="source_evaluation_consent_title">Check new sources against your taste</string>
-    <!-- KMK --> <string name="source_evaluation_consent_message">Komikku temporarily installs extensions to sample manga and check how well they fit your taste. It tries to remove each extension after checking it. If cleanup fails, remove the extension from Browse > Extensions.
-
-Private installer handles installation and removal inside Komikku. Other installers may ask you to confirm each step.
-
-Read this again under Recommendation Settings, Troubleshooting.</string>
-    <!-- KMK --> <string name="source_evaluation_consent_confirm">I understand, continue</string>
+    <!-- KMK --> <string name="source_evaluation_consent_message">Komikku temporarily installs extensions to sample manga and tries to remove them afterward. Android may ask you to confirm installs and removals. Uninstall any leftovers in Browse → Extensions.</string>
+    <!-- KMK --> <string name="source_evaluation_consent_confirm">Continue</string>
     <!-- KMK --> <string name="source_evaluation_view_warning">View the install warning</string>
     <!-- KMK --> <string name="source_evaluation_offline_error">No internet connection. Please check your connection and try again.</string>
     <!-- KMK --> <string name="source_evaluation_state_lost_error">The check stopped because the app was restarted. Start it again.</string>
@@ -1042,7 +1043,7 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK -->
     <!-- KMK v0.8.15-fix1: shown when the stale-row cleanup step itself failed for one or more sources; those sources stay outdated and will be retried on the next reassessment run. -->
     <!-- KMK SEC-02 v0.7.16 -->
-    <!-- KMK SEC-01 v0.7.16 --> <string name="source_evaluation_leftover_warning">A temporary extension (%1$s) was not removed when the app stopped unexpectedly. Tap below to uninstall it.</string>
+    <!-- KMK SEC-01 v0.7.16 --> <string name="source_evaluation_leftover_warning">%1$s stayed installed after the check stopped. Tap below to uninstall it.</string>
     <!-- KMK SEC-01 v0.7.16 --> <string name="source_evaluation_leftover_uninstall">Uninstall leftover extension</string>
     <!-- KMK v0.7.8: same-manga matching settings -->
     <!-- KMK v0.8.14: renamed from "Same manga matching" to plain user-facing wording -->
@@ -1067,13 +1068,13 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <string name="chapter_completion_rating_other_versions_prompt_title">Ask about other sources</string>
     <string name="chapter_completion_rating_other_versions_prompt_summary">After you rate a manga you just finished, offer to find it on other sources and give them the same rating.</string>
     <string name="confirmed_tracked_version_rating_propagation_title">Rate a group together</string>
-    <string name="confirmed_tracked_version_rating_propagation_summary">When you rate a manga, give the same rating to its other sources in the group.</string>
+    <string name="confirmed_tracked_version_rating_propagation_summary">Share your rating with confirmed versions in the group.</string>
     <string name="confirmed_tracked_version_local_tracking_propagation_title">Track a group together</string>
-    <string name="confirmed_tracked_version_local_tracking_propagation_summary">When you start tracking a manga, locally or with a tracker such as AniList, track its other sources in the group with the same entry.</string>
+    <string name="confirmed_tracked_version_local_tracking_propagation_summary">Share local tracking and connected tracker entries across confirmed versions.</string>
     <string name="automatic_local_tracking_status_inference_title">Choose reading status automatically</string>
-    <string name="automatic_local_tracking_status_inference_summary">Set Plan to read, Reading, or Completed from your chapter progress. You can still choose On hold or Dropped yourself.</string>
+    <string name="automatic_local_tracking_status_inference_summary">Use your progress to set the starting status when you track a manga.</string>
     <string name="automatic_rated_group_primary_title">Choose the main source automatically</string>
-    <string name="automatic_rated_group_primary_summary">When you haven\'t chosen one, show the source you\'ve read most. If none have been read, show the one you rated first.</string>
+    <string name="automatic_rated_group_primary_summary">Your choice of main source takes priority.</string>
     <string name="identity_review_title">Review same-manga matches</string>
     <string name="identity_review_summary">Review which manga on different sources are treated as the same manga.</string>
     <string name="identity_review_confirmed">Confirmed</string>
@@ -1088,14 +1089,14 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <string name="identity_review_reject">Not the same manga</string>
     <string name="identity_review_clear">Clear decision</string>
     <string name="identity_review_inspect">Review details</string>
-    <string name="identity_review_applied">Identity decision saved.</string>
-    <string name="identity_review_unchanged">That identity decision is already current.</string>
+    <string name="identity_review_applied">Match decision saved.</string>
+    <string name="identity_review_unchanged">You’ve already saved this decision.</string>
     <string name="identity_review_conflict">The pair changed elsewhere. The list was refreshed.</string>
     <string name="identity_review_failed">Couldn’t save the match decision.</string>
     <string name="identity_review_reject_confirm">Hide this pair as not being the same manga?</string>
-    <string name="identity_review_legacy_notice">These sources are in a saved group. There is no saved decision for this pair.</string>
+    <string name="identity_review_legacy_notice">These versions are grouped. You can confirm or reject the match here.</string>
     <string name="identity_review_current_notice">This decision is current.</string>
-    <string name="identity_review_conflict_notice">Synced decisions disagree. Review this pair before it is used automatically.</string>
+    <string name="identity_review_conflict_notice">Synced match decisions disagree. Review these versions before Komikku uses the match automatically.</string>
     <!-- KMK --> <string name="best_version_preview_pages_title">Best version preview pages</string>
     <!-- KMK --> <string name="best_version_preview_pages_summary">Number of sample pages shown per source in the Best Version comparison.</string>
     <!-- KMK --> <string name="best_version_avoid_first_pages_title">Avoid first pages in preview</string>
@@ -1107,7 +1108,7 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK --> <string name="best_version_searching">Searching for same manga…</string>
     <!-- KMK --> <string name="best_version_loading_origin">Loading manga…</string>
     <!-- KMK --> <string name="best_version_confirm_candidates_title">Choose sources to compare</string>
-    <!-- KMK --> <string name="best_version_confirm_candidates_summary">Tick each one that is the same manga, then confirm.</string>
+    <!-- KMK --> <string name="best_version_confirm_candidates_summary">Select the versions that are the same manga. Confirm to load their chapters.</string>
     <!-- KMK --> <string name="best_version_confirm_action">Confirm and load chapters</string>
     <!-- KMK --> <string name="best_version_keep_current_action">Keep current version</string>
     <!-- KMK --> <string name="best_version_no_candidates">No candidates found across installed sources.</string>
@@ -1168,12 +1169,12 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK --> <string name="ocr_index_current_manga">Make this manga searchable</string>
     <!-- KMK --> <string name="ocr_index_all_downloaded">Make all downloads searchable</string>
     <!-- KMK --> <string name="ocr_index_all_confirm_title">Make all downloads searchable?</string>
-    <!-- KMK --> <string name="ocr_index_all_confirm_message">Komikku reads eligible downloaded and Local source pages in your library, up to the page limit. This can take a long time and use battery. It works best with Latin-alphabet text. Recognized text is stored on this device. The recognition service can send technical usage data.</string>
+    <!-- KMK --> <string name="ocr_index_all_confirm_message">Reads downloaded and Local pages in your library up to the page limit. Works best with Latin text. Scanning can take a while and use battery. Page text stays on this device. The recognition service may send usage data.</string>
     <!-- KMK --> <string name="ocr_index_all_confirm">Start</string>
     <!-- KMK --> <string name="ocr_cancel_indexing">Stop</string>
     <!-- KMK --> <string name="ocr_clear_index">Clear searchable text</string>
     <!-- KMK --> <string name="ocr_clear_index_confirm_title">Clear searchable text?</string>
-    <!-- KMK --> <string name="ocr_clear_index_confirm_message">All text read from pages is deleted. Your downloads are not affected.</string>
+    <!-- KMK --> <string name="ocr_clear_index_confirm_message">Your chapter files stay on this device.</string>
     <!-- KMK --> <string name="ocr_clear_index_confirm">Clear</string>
     <!-- KMK --> <string name="ocr_indexing_progress">Reading pages… %1$d/%2$d</string>
     <!-- KMK --> <string name="ocr_indexing_starting">Starting…</string>
@@ -1202,16 +1203,16 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK --> <string name="ocr_empty_state_no_results_partial">No matches for “%1$s”. Try fewer words, or read empty pages again.</string>
     <!-- KMK --> <string name="ocr_force_reindex_all">Read all pages again</string>
     <!-- KMK --> <string name="ocr_force_reindex_confirm_title">Read all pages again?</string>
-    <!-- KMK --> <string name="ocr_force_reindex_confirm_message">Downloaded pages are read again up to the limit you chose, including pages that already have text. This can take a long time.</string>
+    <!-- KMK --> <string name="ocr_force_reindex_confirm_message">Includes pages that are already searchable, up to the page limit.</string>
     <!-- KMK --> <string name="ocr_force_reindex_confirm">Read again</string>
     <!-- KMK --> <string name="ocr_clear_old_rows">Clear outdated text</string>
     <!-- KMK v0.7.46: typed OCR error messages, replacing raw exception text -->
     <!-- KMK --> <string name="ocr_error_storage">Couldn’t read or save on this device’s storage.</string>
     <!-- KMK --> <string name="ocr_error_image_decode">Couldn’t open this page image.</string>
     <!-- KMK --> <string name="ocr_error_resource_limit">Skipped this page because it is too large.</string>
-    <!-- KMK --> <string name="ocr_error_unreadable_chapters">No pages could be found. Check that the chapter files are still there and that Komikku can access storage, then try again.</string>
+    <!-- KMK --> <string name="ocr_error_unreadable_chapters">Komikku couldn’t find any pages to scan. Check that the chapter files are still on this device and that the app can open them.</string>
     <!-- KMK --> <string name="ocr_checking_result">Checking the page…</string>
-    <!-- KMK --> <string name="ocr_error_result_unavailable">This page is gone or has changed. Check the chapter files, then make it searchable again.</string>
+    <!-- KMK --> <string name="ocr_error_result_unavailable">This page is missing or has changed. Check the chapter files, then scan the chapter again.</string>
     <!-- KMK --> <string name="ocr_error_no_downloaded_pages">No downloaded pages found.</string>
     <!-- KMK --> <string name="ocr_error_cancelled">Stopped.</string>
     <!-- KMK --> <string name="ocr_error_file_access">Komikku couldn’t open this file.</string>
@@ -1221,9 +1222,9 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK --> <string name="ocr_clear_chapter">Clear searchable text for this chapter</string>
     <!-- KMK --> <string name="ocr_clear_manga">Clear searchable text for this manga</string>
     <!-- KMK --> <string name="ocr_clear_chapter_confirm_title">Clear searchable text for this chapter?</string>
-    <!-- KMK --> <string name="ocr_clear_chapter_confirm_message">Text read from this chapter’s pages is deleted. The downloaded pages are not affected.</string>
+    <!-- KMK --> <string name="ocr_clear_chapter_confirm_message">Your chapter files stay on this device.</string>
     <!-- KMK --> <string name="ocr_clear_manga_confirm_title">Clear searchable text for this manga?</string>
-    <!-- KMK --> <string name="ocr_clear_manga_confirm_message">Text read from every downloaded chapter of this manga is deleted. The downloaded pages are not affected.</string>
+    <!-- KMK --> <string name="ocr_clear_manga_confirm_message">Your chapter files stay on this device.</string>
     <!-- KMK --> <string name="ocr_clear_empty_and_failed">Clear empty and failed scan results</string>
     <!-- KMK --> <string name="ocr_result_actions">More actions for %1$s, %2$s, %3$s</string>
     <!-- KMK v0.7.46: shared classified error messages for Best Version / bundle import flows -->
@@ -1275,10 +1276,10 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK v0.8.21 --> <string name="rec_for_you_focus_title">Focus</string>
     <!-- KMK v0.8.21 --> <string name="rec_for_you_focus_apply">Apply</string>
     <!-- KMK v0.8.21 --> <string name="rec_for_you_focus_clear">Clear focus</string>
-    <!-- KMK v0.8.21 --> <string name="rec_for_you_focus_empty">No groups are available in the current recommendations.</string>
+    <!-- KMK v0.8.21 --> <string name="rec_for_you_focus_empty">No tags are available in the current results.</string>
     <!-- KMK v0.8.21-fix2: selector search for large cross-source focus catalogs. -->
     <string name="rec_for_you_focus_search_hint">Search tags</string>
-    <string name="rec_for_you_focus_search_empty">No focus groups match your search.</string>
+    <string name="rec_for_you_focus_search_empty">No tags match your search.</string>
     <!-- KMK v0.8.21-fix5: R4/AUG-14 completion, direct product correction (2026-08-25); Focus is
          a real include/exclude filter again, so the "no match" recovery affordance is back, now as
          an explicit, transient "Show Broader Results" toggle rather than the old blocking screen. -->
@@ -1302,7 +1303,7 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <string name="rec_for_you_focus_rename_title">Rename saved focus</string>
     <string name="rec_for_you_focus_rename_confirm">Rename</string>
     <string name="rec_for_you_focus_delete_confirm_title">Delete saved focus?</string>
-    <string name="rec_for_you_focus_delete_confirm_message">"%1$s" will be removed. This does not affect your recommendations, taste, or any other saved focus.</string>
+    <string name="rec_for_you_focus_delete_confirm_message">Remove “%1$s” from your saved focus modes?</string>
     <string name="rec_for_you_focus_update">Update with current selection</string>
     <string name="rec_for_you_focus_stale">Some saved tags aren’t available in the current results and will be skipped.</string>
     <string name="rec_for_you_focus_move_up">Move up</string>
@@ -1318,40 +1319,40 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
          management section (rename/delete/reorder), sharing the exact same SavedFocusModeStore
          backed data as the For You page's Focus dialog. -->
     <string name="rec_settings_focus_header">Focus Recommendations</string>
-    <string name="rec_settings_focus_explanation">Use Focus on For You to include or exclude tags. Choose Save as… there to reuse a selection, then manage it here.</string>
-    <string name="rec_settings_focus_empty">No saved focus modes yet. Create one from the Focus button on the For You page.</string>
+    <string name="rec_settings_focus_explanation">Include or exclude tags with Focus on For You. Choose Save as… to reuse those filters.</string>
+    <string name="rec_settings_focus_empty">To save a focus, open For You, tap Focus, then choose Save as…</string>
     <!-- KMK v0.7.26: minimum chapter count filter -->
     <!-- KMK --> <string name="rec_latest_exploration">Explore new releases</string>
-    <!-- KMK --> <string name="rec_latest_exploration_summary">Also check the newest manga on some of your sources. New finds still have to match your taste. Skipped while saving data.</string>
+    <!-- KMK --> <string name="rec_latest_exploration_summary">Look for new manga when data saving is off.</string>
     <!-- KMK --> <string name="rec_latest_exploration_value">Share of sources checked for new releases</string>
     <!-- KMK --> <string name="rec_latest_exploration_off">Off</string>
     <!-- KMK --> <string name="rec_latest_exploration_percent">%1$d%%</string>
     <!-- KMK --> <string name="rec_exposure_window">How long to show repeats less often</string>
-    <!-- KMK --> <string name="rec_exposure_window_summary">For You can move manga lower during this time if you’ve seen them more than once and haven’t opened, saved or rated them.</string>
+    <!-- KMK --> <string name="rec_exposure_window_summary">Move repeat picks down if you haven’t opened, saved, or rated them.</string>
     <!-- KMK --> <string name="rec_exposure_window_value">Wait time</string>
     <!-- KMK -->
     <!-- KMK --> <string name="rec_numeric_value_range">Enter a value between %1$d and %2$d.</string>
     <!-- KMK --> <string name="action_jump_to_last_read">Jump to last read</string>
     <!-- KMK --> <string name="jump_to_last_read_unavailable">That chapter is hidden by the current filter</string>
     <!-- KMK --> <string name="rec_exposure_clear">Clear repeat history</string>
-    <!-- KMK --> <string name="rec_exposure_clear_summary">For You remembers which titles it has already shown so it can avoid repeating them too soon.</string>
-    <!-- KMK --> <string name="rec_exposure_clear_confirm">This clears only For You repeat history. Previously shown titles become eligible for normal ordering again. It does not delete titles or change ratings, library, or tracking.</string>
+    <!-- KMK --> <string name="rec_exposure_clear_summary">Clear the record of manga For You has shown.</string>
+    <!-- KMK --> <string name="rec_exposure_clear_confirm">For You can show previously seen manga normally again.</string>
     <!-- KMK --> <string name="rec_min_chapter_count">Minimum chapter count</string>
-    <!-- KMK --> <string name="rec_min_chapter_count_summary">Hide manga with fewer chapters than this minimum. Manga with unknown counts can appear until checked. Saving data limits these checks.</string>
+    <!-- KMK --> <string name="rec_min_chapter_count_summary">Hide manga known to have fewer chapters than this. Manga with unknown chapter counts can still appear.</string>
     <!-- KMK --> <string name="rec_min_chapter_count_off">Off</string>
     <!-- KMK --> <string name="rec_data_saving_title">Use less data on recommendations</string>
-    <!-- KMK --> <string name="rec_data_saving_summary">Runs fewer searches and loads fewer details, so For You and manga recommendations use less data and finish sooner. Your filters stay the same.</string>
+    <!-- KMK --> <string name="rec_data_saving_summary">Search less and load fewer manga details.</string>
     <!-- KMK --> <string name="rec_data_saving_auto">Automatic</string>
-    <!-- KMK --> <string name="rec_data_saving_auto_description">Save data when Android counts your data use or the connection is slow.</string>
+    <!-- KMK --> <string name="rec_data_saving_auto_description">Save data on slow connections or when Android counts data use.</string>
     <!-- KMK --> <string name="rec_data_saving_always">Always</string>
-    <!-- KMK --> <string name="rec_data_saving_always_description">Always use less data: no extra discovery page or Latest exploration on For You, fewer search variations per source, earlier stopping, and fewer sources and details for a manga\'s Recommendations.</string>
+    <!-- KMK --> <string name="rec_data_saving_always_description">Use less data on every connection.</string>
     <!-- KMK --> <string name="rec_data_saving_never">Never</string>
-    <!-- KMK --> <string name="rec_data_saving_never_description">Never trim; use the discovery effort setting as chosen.</string>
+    <!-- KMK --> <string name="rec_data_saving_never_description">Use your search settings on every connection.</string>
     <!-- KMK --> <string name="rec_recent_reading">Use recent reading</string>
-    <!-- KMK --> <string name="rec_recent_reading_summary">Give extra weight to tags from manga you read lately (Love counts more than Like). Blocked and avoided tags are skipped.</string>
+    <!-- KMK --> <string name="rec_recent_reading_summary">Use tags from manga you’ve read recently.</string>
     <!-- KMK --> <string name="rec_recent_reading_window">Recent reading window</string>
     <!-- KMK --> <string name="rec_recent_reading_min_chapters">Short manga length</string>
-    <!-- KMK --> <string name="rec_recent_reading_min_chapters_summary">Manga shorter than this count as this many chapters, so finishing a very short manga does not outweigh everything else you read.</string>
+    <!-- KMK --> <string name="rec_recent_reading_min_chapters_summary">Give short manga less weight in recent reading.</string>
     <!-- KMK v0.7.27: Best Version quality signal history -->
     <!-- KMK --> <string name="quality_signal_history_title">Best Version History</string>
     <!-- KMK --> <string name="quality_signal_history_open_button">View Best Version history</string>
@@ -1371,7 +1372,7 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
 
     <!-- KMK v0.7.30: B — cross-source link group management -->
     <!-- KMK --> <string name="link_group_management_title">Tracked manga groups</string>
-    <!-- KMK --> <string name="link_group_management_empty">No groups to show. A group keeps copies of the same manga from different sources together.</string>
+    <!-- KMK --> <string name="link_group_management_empty">Groups keep versions of the same manga together. You don’t have any groups to show here.</string>
     <string name="link_group_management_no_other_destinations">There\'s no other group to move this manga to</string>
     <!-- KMK --> <string name="link_group_management_error">Couldn\'t load your tracked manga groups.</string>
     <!-- KMK --> <string name="link_group_management_delete_group">Remove entire link group</string>
@@ -1402,14 +1403,14 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK v0.8.25 --> <string name="reader_presets_none">Usual settings</string>
     <!-- KMK v0.8.25 --> <string name="reader_presets_new_name">Preset name</string>
     <!-- KMK v0.8.25 --> <string name="rec_exploration">More like what you loved</string>
-    <!-- KMK v0.8.25 --> <string name="rec_exploration_summary">Adds a few cards from a search for a title you loved and a few from tags that sit next to your favorites. Uses up to three extra searches per refresh, and is skipped while saving data.</string>
+    <!-- KMK v0.8.25 --> <string name="rec_exploration_summary">Find more manga like titles you loved and explore related tags.</string>
     <!-- KMK v0.8.25 --> <string name="rec_row_includes_because_loved">Includes picks like a title you loved</string>
     <!-- KMK v0.8.25 --> <string name="rec_row_includes_something_different">Includes something different</string>
     <!-- KMK v0.8.25 --> <string name="link_group_management_sync">Share rating and progress again</string>
     <!-- KMK v0.8.25 --> <string name="link_group_sharing_incomplete">The group is saved. The app couldn’t copy some ratings, progress or tracker links.</string>
     <!-- KMK v0.8.25 --> <string name="link_group_sharing_complete">Rating and progress shared.</string>
     <!-- KMK v0.8.25 --> <string name="link_group_conflict_title">Marked as not the same manga</string>
-    <!-- KMK v0.8.25 --> <string name="link_group_conflict_message">You said these are not the same manga, so they were not linked or shared with each other. Confirm only if they are the same manga.</string>
+    <!-- KMK v0.8.25 --> <string name="link_group_conflict_message">You previously marked these versions as different manga. Confirm the match only if they’re the same manga.</string>
     <!-- KMK v0.8.25 --> <string name="link_group_conflict_pair">%1$s and %2$s</string>
     <!-- KMK v0.8.25 --> <string name="link_group_conflict_keep_apart">Keep apart</string>
     <!-- KMK v0.8.25 --> <string name="link_group_management_group_actions">Group actions</string>
@@ -1430,13 +1431,13 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK v0.9.0 --> <string name="rec_match_auto_nothing_added">Nothing new to track.</string>
     <!-- KMK v0.9.0 --> <string name="rec_match_auto_sharing_incomplete">Some rating or progress couldn\'t be copied yet. Open the group and choose Share rating and progress again.</string>
     <string name="rec_match_group_changed">The group changed. Review its current sources before trying again.</string>
-    <string name="best_version_group_review_required">These groups changed, are kept apart, or still need confirming as the same manga. Review them before trying again.</string>
+    <string name="best_version_group_review_required">Review the groups before trying again. They may have changed, been kept apart, or still need you to confirm a match.</string>
     <string name="rec_match_group_conflict">Some of these sources are marked Not the same manga. Change your selection or review that decision before trying again.</string>
     <string name="rec_match_group_partial">The group is saved. The app couldn’t copy some ratings, progress or tracker links. Tap Retry to finish.</string>
     <!-- KMK v0.8.25 --> <string name="rec_match_existing_group_rejected">You marked this as not the same manga as a title in %1$s, so it was not added.</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_open">Find matching manga</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_title">Add library manga to groups</string>
-    <!-- KMK v0.8.25 --> <string name="bulk_group_intro">These library manga have the same or a similar name as one of your groups. Check the ones that belong, then add them.</string>
+    <!-- KMK v0.8.25 --> <string name="bulk_group_intro">These manga in your library have names that match or resemble your group names. Select the versions that belong together.</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_row_joins">Add to “%1$s”</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_row_new">Start a group with %1$s</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_row_choose">Several groups match. Tap Change to choose.</string>
@@ -1449,7 +1450,7 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_skip">Leave this manga out</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_done">Grouped %1$d.</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_partial">Grouped %1$d. Some titles could not be grouped.</string>
-    <string name="bulk_group_sharing_incomplete">Some sharing is incomplete. Open the group to retry.</string>
+    <string name="bulk_group_sharing_incomplete">The groups were saved, but some data couldn’t be shared. Open the group to retry.</string>
     <!-- KMK v0.8.25 --> <string name="bulk_group_needs_partner">A new group needs at least two checked titles with the same name.</string>
 
     <!-- KMK v0.7.31: C1 — rec-quality error category badge -->
@@ -1493,14 +1494,14 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
 
     <!-- KMK v0.7.34: J — configurable enrichment cap -->
     <!-- KMK --> <string name="rec_enrichment_cap_title">Extra details per source</string>
-    <!-- KMK v0.8.15: plain-language settings copy. --> <string name="rec_enrichment_cap_summary">Choose how many results from each source receive extra details before they are ordered. Higher values may improve results but take longer.</string>
+    <!-- KMK v0.8.15: plain-language settings copy. --> <string name="rec_enrichment_cap_summary">Set how many manga get extra details from each source.</string>
 
     <!-- KMK EC-04 2026-09-01: configurable discovery-effort policy. Rationale is disclosed in the
          summary because the three levels were chosen from a real, measured trade-off (see
          DiscoveryEffortLevel's KDoc and the ec_04_discovery_effort_measurement_2026_09_01 receipt),
          not arbitrary numbers; users deciding between them deserve the same honesty. -->
     <string name="rec_discovery_effort_title">Search more pages</string>
-    <string name="rec_discovery_effort_summary">Choose whether For You checks more than the first page from each source. More pages can find more manga but use more data and take longer.</string>
+    <string name="rec_discovery_effort_summary">Search extra pages for more manga. This can take longer and use more data.</string>
     <string name="rec_discovery_effort_off">Off</string>
     <string name="rec_discovery_effort_off_description">Check only the first page.</string>
     <string name="rec_discovery_effort_standard">Standard</string>
@@ -1508,15 +1509,15 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <string name="rec_discovery_effort_extended">Extended</string>
     <string name="rec_discovery_effort_extended_description">Check up to three more pages for each source.</string>
     <string name="rec_discovery_candidate_budget_title">Extra results to check</string>
-    <string name="rec_discovery_candidate_budget_summary">Limit the extra manga For You checks on additional pages. Set to 0 to turn this off.</string>
+    <string name="rec_discovery_candidate_budget_summary">Limit results from extra pages. Set to 0 to skip them.</string>
 
     <!-- KMK v0.8.2: configurable For You results-per-source display budget -->
     <!-- KMK --> <string name="rec_result_budget_title">Results per source</string>
-    <!-- KMK --> <string name="rec_result_budget_summary">Choose how many manga cards to show in each For You source row. More cards can take longer to load and use more storage.</string>
+    <!-- KMK --> <string name="rec_result_budget_summary">Set the maximum number of manga shown in each For You source row.</string>
 
     <!-- KMK v0.8.6: configurable group-recommendation initial-preview budget per extension -->
     <!-- KMK --> <string name="rec_group_preview_budget_title">Results shown first per source</string>
-    <!-- KMK v0.8.15: plain-language settings copy. --> <string name="rec_group_preview_budget_summary">Choose how many manga to show first for each source in group recommendations. Open a source to see more.</string>
+    <!-- KMK v0.8.15: plain-language settings copy. --> <string name="rec_group_preview_budget_summary">Set how many manga appear in each source preview.</string>
 
     <!-- KMK v0.8.10: Rated Manga local search -->
     <!-- KMK --> <string name="rated_manga_search_hint">Search title or source</string>
@@ -1557,12 +1558,12 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK v0.8.20 -->
     <!-- KMK v0.8.20 --> <string name="rated_manga_ungroup_success">Group split up</string>
     <!-- KMK v0.8.20 --> <string name="rated_manga_group_undo_restored">Grouping restored</string>
-    <!-- KMK v0.8.20 --> <string name="rated_manga_group_undo_conflict">Could not undo -- the grouping changed since this action</string>
+    <!-- KMK v0.8.20 --> <string name="rated_manga_group_undo_conflict">The group changed after this action, so it couldn’t be undone.</string>
     <!-- KMK v0.8.20 --> <string name="rated_manga_group_undo_failed">Could not undo this action</string>
-    <!-- KMK v0.9.0 --> <string name="group_undo_recovery_pending">Some same-manga confirmations or shared ratings and progress still need updating.</string>
+    <!-- KMK v0.9.0 --> <string name="group_undo_recovery_pending">Finish restoring the earlier match decisions and any shared ratings or progress.</string>
     <!-- KMK v0.9.0 --> <string name="group_undo_recovery_retry">Finish restoring groups</string>
-    <!-- KMK v0.9.0 --> <string name="group_undo_recovery_conflict">Follow-up stopped. Later group or confirmation edits were kept.</string>
-    <!-- KMK v0.9.0 --> <string name="group_undo_recovery_unavailable">This follow-up is no longer available.</string>
+    <!-- KMK v0.9.0 --> <string name="group_undo_recovery_conflict">Undo stopped because the group or its matches changed afterward.</string>
+    <!-- KMK v0.9.0 --> <string name="group_undo_recovery_unavailable">This undo can’t be finished.</string>
     <!-- KMK -->
     <!-- KMK --> <string name="rated_manga_confirm_cancel">Cancel</string>
     <!-- KMK --> <string name="rated_manga_confirm_confirm">Confirm</string>
@@ -1612,7 +1613,7 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK v0.8.4: active-reading timer -->
     <!-- KMK --> <string name="reading_timer_action">Reading timer</string>
     <!-- KMK --> <string name="reading_timer_title">Reading timer</string>
-    <!-- KMK --> <string name="reading_timer_pause_hint">Set a reading timer for how long you can read. It pauses automatically when you leave the reader.</string>
+    <!-- KMK --> <string name="reading_timer_pause_hint">The timer pauses when you leave the reader.</string>
     <!-- KMK --> <string name="reading_timer_preset_minutes">%1$d min</string>
     <!-- KMK --> <string name="reading_timer_custom_minutes">Custom (minutes)</string>
     <!-- KMK --> <string name="reading_timer_start">Start</string>
@@ -1635,7 +1636,7 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK --> <string name="reading_schedule_title">Reading schedule</string>
     <!-- KMK --> <string name="reading_schedule_enabled_title">Enable reading schedule</string>
     <!-- KMK v0.8.25: shown in the reader's schedule editor so a configured schedule is never silently inactive -->
-    <string name="reading_schedule_enabled_off_note">Off: your times are kept, but reading is not limited until you turn this on.</string>
+    <string name="reading_schedule_enabled_off_note">Your times are saved. Turn on the schedule to limit reading.</string>
     <!-- KMK --> <string name="reading_schedule_scope_note">Controls when you can read in this app.</string>
     <!-- KMK --> <string name="reading_schedule_configure">Configure schedule</string>
     <!-- KMK --> <string name="reading_schedule_not_configured">Not set up yet</string>
@@ -1761,7 +1762,7 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK --> <string name="extension_export_action">Export extension</string>
     <!-- KMK --> <string name="extension_export_selected_action">Export selected</string>
     <!-- KMK --> <string name="extension_export_confirm_title">Export extension file?</string>
-    <!-- KMK --> <string name="extension_export_confirm_body">Extensions are executable code -- only share this file with people you trust. Your ratings, history, and other data are not included.</string>
+    <!-- KMK --> <string name="extension_export_confirm_body">Share only with people you trust. The file contains extension code. Your ratings, history and other app data stay in Komikku.</string>
     <!-- KMK --> <string name="extension_export_confirm_action">Export</string>
     <!-- KMK --> <string name="extension_export_success">Exported</string>
     <!-- KMK --> <string name="extension_export_failed">Export failed</string>
@@ -1787,7 +1788,7 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
 
     <!-- KMK SAF artifact-lifecycle audit (final pass): the system document picker creates the destination file as soon as a location is chosen, even if the export then produces nothing usable (nothing was exportable) or fails partway through; this variant tells the user that plainly, instead of reusing the "exported successfully" wording above for a file that may be empty or incomplete. -->
     <!-- KMK --> <string name="extension_export_cleanup_bulk_incomplete_title">Remove incomplete export file?</string>
-    <!-- KMK --> <string name="extension_export_cleanup_bulk_incomplete_body">The export did not finish, but a file may already have been created at the location you chose. It may be empty or contain only part of the export. You can remove it now, or keep it.</string>
+    <!-- KMK --> <string name="extension_export_cleanup_bulk_incomplete_body">The export didn’t finish. The archive you chose may be empty or incomplete. Remove it or keep it to check later.</string>
 
     <!-- One generic "successful export" cleanup body, shared by every non-extension CreateDocument writer (recommendation bundles, library CSV) via SafArtifactCleanupDialog; reuses extension_export_cleanup_title/_remove/_keep/_removed/_failed and extension_export_cleanup_incomplete_title/_body above for the rest of the shared dialog, so no per-feature string duplication is needed. -->
     <!-- KMK --> <string name="generic_export_cleanup_success_body">The file was exported successfully. You can remove it now, or keep it.</string>
@@ -1818,9 +1819,9 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
 
     <!-- KMK v0.8.19: evaluation mode, visual-only source/repo/dislike/tag obfuscation for public screenshots and screen recordings -->
     <!-- KMK --> <string name="evaluation_mode_title">Hide source names and related labels</string>
-    <!-- KMK --> <string name="evaluation_mode_summary">Show placeholders for supported source, extension, repository and tag names in the app. Manga titles and the contents of exported files stay visible as before.</string>
+    <!-- KMK --> <string name="evaluation_mode_summary">Hide supported source and related names on screen. Manga titles stay visible. Exported data can still contain real names.</string>
     <!-- KMK H2A0 --> <string name="developer_options_title">Show troubleshooting details</string>
-    <!-- KMK H2A0 --> <string name="developer_options_summary">Show extra information that can help diagnose problems. You do not need this for normal use.</string>
+    <!-- KMK H2A0 --> <string name="developer_options_summary">Show extra details to help troubleshoot problems.</string>
     <!-- KMK H2A0 --> <string name="developer_options_warning_title">Show troubleshooting details?</string>
     <!-- KMK H2A0 --> <string name="developer_options_warning_message">Extra details may appear on screen. Turn this off before sharing screenshots or recordings.</string>
     <!-- KMK H2A0 --> <string name="developer_options_warning_confirm">Enable</string>
@@ -1893,7 +1894,6 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK --> <string name="alternate_source_reader_empty">No other source was found for this manga. Try Search more sources or Search another title.</string>
     <!-- KMK --> <string name="alternate_source_reader_partial">Some sources couldn’t be checked. Showing the ones that could.</string>
     <!-- KMK --> <string name="alternate_source_reader_search_more">Search more sources</string>
-    <!-- KMK --> <string name="alternate_source_reader_chapters_ahead">%1$d ahead</string>
     <!-- KMK --> <string name="alternate_source_reader_sources_count">%1$d sources</string>
     <!-- KMK --> <string name="alternate_source_reader_continue_title">Continue reading from</string>
     <!-- KMK --> <string name="alternate_source_reader_next_and_latest">Next: Chapter %1$s · Latest: Chapter %2$s</string>
@@ -1902,11 +1902,11 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK --> <string name="alternate_source_reader_generic_source">Other source %1$d</string>
     <!-- KMK --> <string name="alternate_source_reader_generic_chapter">Other chapter %1$d</string>
     <!-- KMK --> <string name="alternate_source_reader_confirm_pair_title">Confirm the same manga?</string>
-    <!-- KMK --> <string name="alternate_source_reader_confirm_pair_message">Komikku saves that these versions are the same manga, then tries to open the selected chapter.</string>
+    <!-- KMK --> <string name="alternate_source_reader_confirm_pair_message">Save these versions as the same manga and try opening the chapter you selected.</string>
     <!-- KMK --> <string name="alternate_source_reader_confirm_provisional_title">Read this approximate match?</string>
     <!-- KMK --> <string name="alternate_source_reader_confirm_provisional_message">The chapters may not line up exactly. Compare the pages before continuing. You can return to the original source from the reader.</string>
     <!-- KMK --> <string name="alternate_source_reader_confirm_skip_title">Mark this chapter as not matching?</string>
-    <!-- KMK --> <string name="alternate_source_reader_confirm_skip_message">Komikku saves that this chapter doesn’t match and keeps it open.</string>
+    <!-- KMK --> <string name="alternate_source_reader_confirm_skip_message">Save this as a wrong match. The current chapter will stay open.</string>
     <!-- KMK --> <string name="alternate_source_reader_resolving_entry">Opening the chapter…</string>
     <!-- KMK --> <string name="alternate_source_reader_resolving_correction">Updating the matching chapter…</string>
     <!-- KMK --> <string name="alternate_source_reader_resolving_return">Switching source…</string>
@@ -1961,25 +1961,24 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_matches_one">Same title as a group</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_matches_many">Groups with this name</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_review_same_name">Review groups with this name</string>
-    <string name="group_picker_combines_confirmed">Tracking here combines saved groups whose sources are confirmed matches.</string>
+    <string name="group_picker_combines_confirmed">Tracking together will merge the groups of versions already confirmed as the same manga.</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_close">Close names</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_results">Groups</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_on_its_own">Track on its own</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_add">Add to group</string>
-    <!-- KMK v0.9.0 --> <string name="group_picker_find_other_versions">Track on other sources</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_also_known">also “%1$s”</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_rejected">You marked this as not the same manga</string>
     <!-- KMK v0.9.0 --> <string name="group_picker_added">Added to %1$s</string>
-    <string name="group_picker_setup_incomplete">Added to %1$s. Tracking setup is incomplete.</string>
+    <string name="group_picker_setup_incomplete">Added to %1$s. Retry to finish setting up tracking.</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_batch_title">Track locally (%1$d)</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_track_all">Track all</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_choose_group">Choose a group</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_on_its_own">On its own</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_no_group">Not in a group</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_already_in">Already in %1$s</string>
-    <string name="track_locally_setup_incomplete">Added to the group. Tracking setup is incomplete.</string>
+    <string name="track_locally_setup_incomplete">Added to the group. Retry to finish setting up tracking.</string>
     <string name="track_locally_retry_setup">Retry setup</string>
-    <string name="track_locally_group_unavailable">That group is gone. You can still track this manga on its own.</string>
+    <string name="track_locally_group_unavailable">This group is no longer available. You can track this manga on its own.</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_state_added">Added</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_state_tracked">Tracked</string>
     <!-- KMK v0.9.0 --> <string name="track_locally_state_skipped">Skipped</string>
@@ -2010,15 +2009,15 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <string name="local_tracking_work_title">Work title: %1$s</string>
     <string name="local_tracking_share_progress_with_version">Keep reading progress in sync</string>
     <string name="track_registration_in_progress">Adding…</string>
-    <string name="tracking_added_sync_failed">Tracking was added, but a follow-up sync failed. Check its status before adding it again.</string>
+    <string name="tracking_added_sync_failed">Tracking was added, but syncing didn’t finish. Check the entry before trying again.</string>
     <string name="tracking_remote_remove_unconfirmed">Could not confirm removal from %1$s. Check your list there.</string>
-    <string name="tracking_remote_added_local_save_failed">The tracker accepted this title, but Komikku could not save the link locally. Check the tracker before trying again.</string>
+    <string name="tracking_remote_added_local_save_failed">The tracker saved this manga, but Komikku couldn’t link it on this device. Check the tracker before trying again.</string>
     <string name="local_tracking_reconcile_title">Compare local and tracker data</string>
-    <string name="local_tracking_reconcile_notice">Use tracker data here saves the tracker’s values on this device. Send to tracker changes that account. It sends chapter progress as a whole number and may clear a score or date that is empty here.</string>
+    <string name="local_tracking_reconcile_notice">Use tracker data here copies the tracker’s details to this device. Send to tracker updates your account. It sends whole chapter numbers and may clear scores or dates left blank here.</string>
     <string name="local_tracking_no_metadata">No supported metadata available</string>
     <string name="local_tracking_import">Use tracker data here</string>
     <string name="local_tracking_export">Send to tracker</string>
-    <string name="local_tracking_export_partial">Tracker update: %1$d fields saved, %2$d failed. Tap Send to tracker again to retry the failed fields.</string>
+    <string name="local_tracking_export_partial">%1$d tracker fields saved, %2$d failed. Choose Send to tracker again to retry the failed fields.</string>
     <string name="local_tracking_reconcile_local_value">Local: %1$s</string>
     <string name="local_tracking_reconcile_external_value">External: %1$s</string>
     <string name="local_tracking_reconcile_status">External status: %1$s</string>
@@ -2041,40 +2040,40 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <string name="rec_hub_focus_modes_link_summary">Saved focus modes for the For You page</string>
     <string name="rec_hub_linked_versions_link">Rating prompts and groups</string>
     <string name="rec_hub_linked_versions_link_summary">Rate and track a manga on all its sources together</string>
-    <string name="rec_hub_find_sources_summary">Suggested sources and automatic checks</string>
+    <string name="rec_hub_find_sources_summary">Try suggested extensions, run source checks, and schedule rechecks.</string>
     <string name="rec_hub_check_sources">Check new sources against your taste</string>
     <!-- KMK v0.8.25 --> <string name="rec_hub_check_sources_short">Check new sources</string>
-    <string name="rec_hub_check_sources_summary">Check manga from extensions you haven’t installed. The check temporarily installs them and tries to remove them afterward.</string>
+    <string name="rec_hub_check_sources_summary">Temporarily install extensions to see how well their manga match your taste.</string>
     <string name="rec_hub_suggested_sources">Suggested for you</string>
-    <string name="rec_hub_suggested_sources_summary">Browse suggested extensions and choose which to install.</string>
+    <string name="rec_hub_suggested_sources_summary">Review suggested extensions and choose which to install.</string>
     <string name="rec_auto_recheck_header">Automatic check</string>
-    <string name="rec_auto_recheck">Check automatically</string>
-    <string name="rec_auto_recheck_summary">Recheck installed sources when search results are missing or out of date, your ratings have changed a lot, or an extension was updated. This check never installs or removes extensions.</string>
+    <string name="rec_auto_recheck">Check sources automatically</string>
+    <string name="rec_auto_recheck_summary">See if For You can still find manga on your installed sources.</string>
     <string name="rec_auto_recheck_interval">How often</string>
     <string name="rec_auto_recheck_interval_next">%1$s. Next check around %2$s</string>
     <string name="rec_auto_recheck_interval_first">%1$s. The first check runs soon</string>
     <string name="rec_auto_recheck_unmetered">Only on connections that don’t count data</string>
-    <string name="rec_auto_recheck_unmetered_summary">Waits for a connection Android treats as not counting data, such as most Wi-Fi networks.</string>
+    <string name="rec_auto_recheck_unmetered_summary">Wait for Wi-Fi or another connection Android treats as unmetered.</string>
     <string name="rec_auto_recheck_battery">Only when battery is not low</string>
-    <string name="rec_auto_recheck_battery_summary">Skips the check while the battery is low</string>
+    <string name="rec_auto_recheck_battery_summary">Wait until the battery is no longer low.</string>
     <string name="rec_auto_recheck_custom">Custom</string>
     <string name="rec_auto_recheck_custom_days">Days (1 to 90)</string>
-    <string name="rec_auto_recheck_dialog_hint">Shorter intervals use more data. Every 14 days suits most libraries.</string>
+    <string name="rec_auto_recheck_dialog_hint">Shorter intervals can use more data.</string>
     <string name="rec_hub_issues_row_title">Sources with problems</string>
     <string name="rec_hub_issues_row_summary">Open Source diagnostics to retry, update or turn them off</string>
     <string name="rec_hub_no_issues_title">No issues found</string>
     <string name="rec_hub_no_issues_summary">Sources that fail to load will be listed here</string>
     <string name="rec_hub_troubleshooting_summary_issues">Needs attention: %1$s</string>
     <string name="source_evaluation_runtime_health_neutral">Other sources keep working.</string>
-    <string name="source_evaluation_start_reason_no_candidates">There are no new sources to check with your current settings. Choose Update results to check saved results again.</string>
-    <string name="source_evaluation_start_reason_installer">Start is unavailable until an extension installer is ready. Set one up under Find new sources, Installer and cleanup.</string>
+    <string name="source_evaluation_start_reason_no_candidates">No new sources match your settings. To rerun a saved check, open Find new sources and choose Update results.</string>
+    <string name="source_evaluation_start_reason_installer">Set up an extension installer under Installer and cleanup in Find new sources to run a check.</string>
     <string name="rec_show_for_you_tab">Show For You tab</string>
     <string name="rec_show_for_you_tab_on">Shown in Browse</string>
     <string name="rec_show_for_you_tab_off">Hidden. These settings apply again when you show it</string>
     <string name="rec_auto_recheck_apply">Use results on For You</string>
-    <string name="rec_auto_recheck_apply_summary">For You skips a source only when its latest check found no usable picks and For You itself has shown nothing from it in several recent refreshes. Your own source order and choices are never changed.</string>
+    <string name="rec_auto_recheck_apply_summary">Skip sources that keep finding nothing for For You.</string>
     <string name="rec_hub_skipped_row_title">Skipped on For You</string>
-    <string name="rec_hub_skipped_row_summary">%1$s. Their latest check and recent For You refreshes both found nothing usable. Turn off Use results on For You in Find new sources to include them again.</string>
+    <string name="rec_hub_skipped_row_summary">%1$s. Turn off Use results on For You in Find new sources to search them again.</string>
     <string name="rec_settings_search_category_more">Speed, sources and troubleshooting</string>
     <string name="source_evaluation_start_reason_nothing_matches">No sources match your current settings. Check your languages, content filters and available extensions.</string>
     <!-- KMK v0.8.24: generic source failure outside For You (global search, browse, other lists) -->
@@ -2082,21 +2081,18 @@ Read this again under Recommendation Settings, Troubleshooting.</string>
     <string name="error_load_internal">Could not load this. Try again.</string>
     <string name="reading_timer_section_length">How long</string>
     <string name="reading_timer_section_end">When time is up</string>
-    <string name="alternate_source_reader_choose_chapter_hint">Pick the chapter on this source that continues where you stopped. The match may be approximate; you can correct it later from the reader menu.</string>
+    <string name="alternate_source_reader_choose_chapter_hint">Choose the chapter that picks up where you left off. The match may be approximate. You can correct it from the reader menu.</string>
     <string name="alternate_source_reader_read_this_chapter">Read this chapter</string>
     <string name="alternate_source_reader_stay_here">Stay on this source</string>
     <!-- KMK v0.8.24 alternate sources: settings and first-use explanation -->
     <string name="alternate_source_settings_header">Alternate sources</string>
-    <string name="alternate_source_settings_info">When chapters are missing here, or this source has no next chapter, you can keep reading from another source of the same manga. A Continue from another source button appears at the end of the chapter. While you read elsewhere, Back to original source in the top bar brings you back.</string>
     <string name="alternate_source_offer_gaps">Offer when chapters are missing</string>
-    <string name="alternate_source_offer_gaps_summary">Show the button when chapters are skipped between this chapter and the next</string>
+    <string name="alternate_source_offer_gaps_summary">Offer another source for missing chapters.</string>
     <string name="alternate_source_offer_end">Offer when this source has no next chapter</string>
-    <string name="alternate_source_offer_end_summary">Show the button at the last chapter this source has</string>
+    <string name="alternate_source_offer_end_summary">Continue from a linked version or look for another source.</string>
     <string name="alternate_source_gap_hint">Reads the missing part from another source of this manga. You can come back any time from the top bar.</string>
     <string name="alternate_source_intro_title">Read from another source?</string>
-    <string name="alternate_source_intro_message">Komikku FC will look for other sources of this manga that have the missing part. You pick the source and the chapter. Back to original source in the top bar brings you back here at any time.
-
-You can choose when this is offered in Settings, Reader, Alternate sources.</string>
+    <string name="alternate_source_intro_message">You’ll pick a source, then a chapter. Tap Back to original source in the reader’s top bar to return.</string>
     <string name="alternate_source_intro_continue">Continue</string>
     <string name="alternate_source_intro_not_now">Not now</string>
     <string name="rec_hub_best_version_summary">How Best Version compares sources, and its history</string>
@@ -2104,8 +2100,8 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <string name="rec_hub_best_version">Best Version</string>
     <!-- KMK v0.8.24 For You looser matches -->
     <string name="rec_looser_matches_title">Show looser matches</string>
-    <string name="rec_looser_matches_summary">When a source\'s manga don\'t match your taste, show a few of them anyway instead of an empty row. Your blocked tags and ratings still apply, and Top Picks stays strict.</string>
-    <string name="rec_looser_matches_row">Looser matches: its tags don\'t match your taste</string>
+    <string name="rec_looser_matches_summary">Show a few manga when a source finds no matches for your taste. They stay in that source’s row.</string>
+    <string name="rec_looser_matches_row">Shown without a taste match</string>
     <!-- KMK v0.8.24 For You: suggested fixes for failing sources -->
     <string name="rec_source_failure_hint_connection">Check your connection, then try again.</string>
     <string name="rec_source_failure_hint_site_check">The site wants a browser check. Open it once, then try again.</string>
@@ -2127,7 +2123,7 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.8.24 Focus picker sections -->
     <string name="rec_focus_your_tags">Your tags</string>
     <string name="rec_focus_more_tags">More tags (%1$d)</string>
-    <string name="rec_focus_chip_hint">Tap a tag to include it, again to exclude it, and once more to clear it.</string>
+    <string name="rec_focus_chip_hint">Tap a tag once to include it, twice to exclude it, or three times to clear it.</string>
     <!-- KMK v0.8.24 Focus tag categories -->
     <string name="rec_focus_category_genre">Genres</string>
     <string name="rec_focus_category_story">Story and tropes</string>
@@ -2149,7 +2145,7 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="download_from_scanlator_unnamed">No scanlator</string>
     <!-- KMK v0.9.0 --> <string name="download_from_scanlator_only">Use only this scanlator for this manga</string>
     <!-- KMK v0.9.0 --> <string name="pref_download_one_copy">Download one copy of each chapter</string>
-    <!-- KMK v0.9.0 --> <string name="pref_download_one_copy_summary">When downloading the next or unread chapters, prefer the scanlator you last read and queue one copy of each chapter number.</string>
+    <!-- KMK v0.9.0 --> <string name="pref_download_one_copy_summary">Download next and Download unread prefer the team you last read. They skip chapters you’ve read in another translation.</string>
     <!-- KMK v0.9.0 --> <string name="download_from_scanlator_up_to_date">Up to date</string>
     <!-- KMK v0.9.0 --> <string name="download_from_scanlator_up_to_date_hint">You're up to date on %1$s. Pick another scanlator or switch to All.</string>
     <!-- KMK v0.9.0 --> <string name="download_from_scanlator_range">Ch. %1$s–%2$s</string>
@@ -2177,13 +2173,13 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <string name="same_name_groups_already_separate">The remaining sources are marked as different manga.</string>
     <string name="same_name_groups_more_results">Show merged titles</string>
     <string name="same_name_groups_less_results">Hide merged titles</string>
-    <string name="same_name_groups_bulk_overlap">These matches share groups. Use Merge on the match you want.</string>
-    <string name="same_name_groups_bulk_deferred">Left for individual review because the matches share groups: %1$s</string>
+    <string name="same_name_groups_bulk_overlap">Some groups appear in more than one match. Use Merge on the matches you want to review separately.</string>
+    <string name="same_name_groups_bulk_deferred">Review these matches separately because they have groups in common: %1$s</string>
     <string name="same_name_groups_bulk_undo_limit">Undo is available for the last %1$d group changes.</string>
     <string name="same_name_groups_bulk_confirm">Merge</string>
     <string name="same_name_groups_changed">%1$s changed. Review its groups again.</string>
     <string name="same_name_groups_unsaved">Could not save the merge for %1$s. Refresh and try again.</string>
-    <!-- KMK v0.9.0 --> <string name="same_name_groups_intro">Compare the groups before choosing which ones to merge. Different manga can have the same name.</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_intro">Compare the manga in each group before merging. Different manga can have the same name.</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_kept">Kept: %1$s</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_rated">in your rated lists</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_not_rated">not in your rated lists</string>
@@ -2192,7 +2188,7 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="same_name_groups_keep_this">Keep this</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_blocked">You marked a title here as not the same manga</string>
     <string name="automatic_exact_name_group_join_title">Group the same manga automatically</string>
-    <string name="automatic_exact_name_group_join_summary">When a manga you open, or one For You finds, has exactly the same title as one of your groups, add it to that group. Skipped when several groups share the title or you marked them Not the same manga or Keep apart. You can undo each time.</string>
+    <string name="automatic_exact_name_group_join_summary">Confirm exact title matches without review. Share ratings, progress and tracking according to your settings.</string>
     <!-- KMK v0.9.0 --> <string name="automatic_exact_name_group_possible_version">Your group %1$s has the same title. Is this the same manga?</string>
     <!-- KMK v0.9.0 --> <string name="automatic_exact_name_group_possible_version_review">Review</string>
     <string name="automatic_exact_name_group_join_added">Added to %1$s because it has the same title.</string>
@@ -2206,9 +2202,9 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="same_name_groups_hide">Hide</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_review_again">Review again</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_open_group">Open group</string>
-    <string name="sync_settings_apply_immediately">Choices are saved as you change them and used the next time this device syncs.</string>
-    <string name="sync_taste_profile_explanation">Send ratings, tag choices and manga groups to your sync service and apply incoming changes here. Turning this off leaves existing copies on the server.</string>
-    <string name="sync_local_tracking_file_backup">Use a file backup to transfer Local tracking.</string>
+    <string name="sync_settings_apply_immediately">Changes take effect the next time this device syncs.</string>
+    <string name="sync_taste_profile_explanation">Turning off Ratings, tags and manga groups keeps copies already on your sync service.</string>
+    <string name="sync_local_tracking_file_backup">Include Local tracking in a file backup to keep your tracking and removal choices.</string>
     <!-- KMK v0.9.0 --> <string name="group_tidy_title">Tidy up</string>
     <!-- KMK v0.9.0 --> <string name="rec_why_this">Why this?</string>
     <string name="rec_why_this_loved_search">Found while looking for manga like one you loved.</string>
@@ -2217,10 +2213,10 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <string name="rec_why_this_priority_source">Appeared in results from a source you prioritized.</string>
     <string name="rec_why_this_latest">Found while browsing the source’s latest updates.</string>
     <string name="rec_why_this_popular">Found while browsing popular titles from this source.</string>
-    <string name="rec_why_this_less_seen">Moved up in the source row based on what For You has shown before.</string>
-    <string name="rec_why_this_unavailable">The reason for this pick is unavailable. Refresh For You to get updated picks.</string>
+    <string name="rec_why_this_less_seen">Moved up as For You gave repeat picks less weight.</string>
+    <string name="rec_why_this_unavailable">No explanation is available for this pick. Refresh For You for new picks.</string>
     <!-- KMK v0.9.0 --> <string name="rec_why_this_matches">Matches your taste: %1$s</string>
-    <!-- KMK v0.9.0 --> <string name="rec_why_this_no_matches">None of its tags are ones you like yet.</string>
+    <!-- KMK v0.9.0 --> <string name="rec_why_this_no_matches">None of its tags match your taste.</string>
     <!-- KMK v0.9.0 --> <string name="rec_why_this_close_to_loved">Very close to %1$s, which you loved.</string>
     <!-- KMK v0.9.0 --> <string name="rec_why_this_lowered_by">Lowered by: %1$s</string>
     <!-- KMK v0.9.0 --> <string name="rec_why_this_blocked">Hidden because you block: %1$s</string>
@@ -2238,7 +2234,7 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="manage_group_no_search_match">No groups match “%1$s”. Clear the search to see every group.</string>
     <!-- KMK v0.9.0 --> <string name="group_tidy_matches_summary">Same name as a group you have</string>
     <!-- KMK v0.9.0 --> <string name="group_tidy_possible_summary">Similar names. Check them before grouping.</string>
-    <!-- KMK v0.9.0 --> <string name="group_tidy_same_name_summary">Review same-name groups before merging</string>
+    <!-- KMK v0.9.0 --> <string name="group_tidy_same_name_summary">Compare the manga in each group before merging.</string>
     <!-- KMK v0.9.0 --> <string name="group_tidy_review">Review</string>
     <!-- KMK v0.9.0 --> <string name="group_open_manga">Open manga</string>
     <!-- KMK v0.9.0 --> <string name="group_main_source">Main</string>
@@ -2247,11 +2243,11 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="local_tracking_header_summary">Saved on this device. No account needed.</string>
     <!-- KMK v0.9.0 --> <string name="local_tracking_start_summary">Keep your reading status and chapter on this device. No account needed.</string>
     <!-- KMK v0.9.0 --> <string name="local_tracking_group_summary">View or choose the group for this manga.</string>
-    <!-- KMK v0.9.0 --> <string name="local_tracking_other_versions_summary">Search other sources for this manga and track them in one group</string>
+    <!-- KMK v0.9.0 --> <string name="local_tracking_other_versions_summary">Find versions of this manga to track together.</string>
     <!-- KMK v0.9.0 --> <string name="track_detail_status">Status</string>
     <!-- KMK v0.9.0 --> <string name="track_detail_chapter">Chapter</string>
     <!-- KMK v0.9.0 --> <string name="track_detail_add">Add</string>
-    <!-- KMK v0.9.0 --> <string name="same_name_groups_bulk_confirm_message">Only the checked groups with exactly the same name will merge. Compare them first to make sure they hold the same manga. You can undo the batch afterward.</string>
+    <!-- KMK v0.9.0 --> <string name="same_name_groups_bulk_confirm_message">The selected groups with exactly the same name will merge. Check that they contain versions of the same manga. You can undo the batch afterward.</string>
     <!-- KMK v0.9.0 --> <string name="bulk_group_section_same">Same name as a group</string>
     <!-- KMK v0.9.0 --> <string name="bulk_group_section_similar">Similar names. Check before adding.</string>
     <!-- KMK v0.9.0 --> <string name="same_name_groups_title_short">Same names</string>
@@ -2281,21 +2277,21 @@ You can choose when this is offered in Settings, Reader, Alternate sources.</str
     <!-- KMK v0.9.0 --> <string name="wording_source_stop_failed">Couldn’t turn this source off in For You. Try again.</string>
     <!-- KMK v0.9.0: getting started for new readers -->
     <string name="getting_started_title">How to get manga</string>
-    <string name="getting_started_intro">Komikku FC doesn\'t host or provide any manga, extensions or extension stores. You choose where manga comes from.</string>
+    <string name="getting_started_intro">Komikku FC doesn’t include manga, extensions, or extension stores. Read your own files or choose an extension store to get started.</string>
     <string name="getting_started_extensions_heading">Read from extensions</string>
-    <string name="getting_started_step_store">Add an extension store (also called a repo). Its address comes from the community that makes those extensions. Many of their sites have an Add repository button that opens Komikku FC and adds the store for you.</string>
+    <string name="getting_started_step_store">Get the store address from its maintainers. If their site offers Add repository, tap it to add the store in Komikku FC.</string>
     <string name="getting_started_store_warning">Extensions have full access to the app. Add only stores you trust.</string>
     <string name="getting_started_open_stores">Open extension stores</string>
     <string name="getting_started_step_install">Install an extension from Browse → Extensions.</string>
     <string name="getting_started_install_permission">Android needs your permission before Komikku FC can install extensions.</string>
     <string name="getting_started_allow_installs">Allow installs</string>
     <string name="getting_started_open_extensions">Open Extensions</string>
-    <string name="getting_started_step_read">Open it in Browse → Sources, find a manga and add it to your library.</string>
+    <string name="getting_started_step_read">In Browse → Sources, choose a source from the extension you installed. Find a manga to read or add to your library.</string>
     <string name="getting_started_local_heading">Read your own files</string>
-    <string name="getting_started_local_body">Put manga files in Komikku FC\'s local folder to read them without any extension.</string>
+    <string name="getting_started_local_body">Put your manga files in Komikku FC’s local folder to read them from the Local source.</string>
     <string name="getting_started_local_guide">Local source guide</string>
     <string name="getting_started_more_help">More help with extensions</string>
-    <string name="onboarding_guides_new_user_kmk">New to %1$s? It doesn\'t come with any manga. We\'ll show you how to choose where manga comes from.</string>
+    <string name="onboarding_guides_new_user_kmk">New to %1$s? The app starts without manga. Learn how to add sources or read your own files.</string>
     <string name="onboarding_show_me_how">Finish and show me how</string>
     <string name="onboarding_guides_skip_hint">Know your way around? Tap Get started.</string>
     <string name="get_started_card_title">Get started</string>

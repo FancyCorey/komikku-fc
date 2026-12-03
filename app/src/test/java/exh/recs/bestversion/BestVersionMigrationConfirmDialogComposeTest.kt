@@ -49,8 +49,9 @@ class BestVersionMigrationConfirmDialogComposeTest {
 
         compose.onNodeWithText("Already in your library. This version’s chapter list will refresh.")
             .performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Both choices link the versions first. If both versions are already in separate confirmed groups, the groups are combined. If you share ratings, an unrated version can inherit this group’s rating. There’s no automatic Undo.")
-            .performScrollTo().assertIsDisplayed()
+        for (effect in listOf("both link the versions", "merge separate confirmed groups", "can inherit the group’s rating", "no automatic Undo")) {
+            compose.onNodeWithText(effect, substring = true).performScrollTo().assertIsDisplayed()
+        }
         compose.onNodeWithText("Confirm").assertIsNotEnabled().assertIsDisplayed()
         assertEquals(
             "Keep the original and its downloads. Set this version’s Date added to now.",
@@ -88,8 +89,10 @@ class BestVersionMigrationConfirmDialogComposeTest {
         assertTrue(migrate.startsWith("Remove the original from your library if saved."))
         assertTrue(migrate.contains("Use the original’s Date added for this version."))
         assertTrue(migrate.contains("This can delete downloads from the original version."))
-        assertTrue(copy.contains("This can update a connected tracker"))
-        assertTrue(migrate.contains("This can update a connected tracker"))
+        for (details in listOf(copy, migrate)) {
+            assertTrue(details.contains("may update your tracker account"))
+            assertTrue(details.contains("can’t undo that update"))
+        }
 
         val warning = compose.onNodeWithText(
             "This can delete downloads from the original version.",

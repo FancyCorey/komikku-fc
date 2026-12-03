@@ -34,7 +34,12 @@ class CrossExtensionMatchGroupRatingSourceTest {
         val linksWrite = apply.indexOf("groupWriter.apply(")
         val resultGate = apply.indexOf("when (write)")
         val setup = apply.indexOf("is CrossExtensionMatchMode.LocalTracking ->")
-        val sourceWrite = apply.lastIndexOf("localTrackerRepository.upsertSource(")
+        // KMK v0.9.0: the selected local mappings are written by trackLocally, called from the LocalTracking branch
+        val sourceWrite = apply.indexOf("trackLocally(m, origin, targets)")
+        assertTrue(
+            source.substringAfter("private suspend fun trackLocally(").substringBefore("private suspend fun finishSharing")
+                .contains("localTrackerRepository.upsertSource("),
+        )
         val trackingPropagation = apply.indexOf("confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked(")
         val ratingPropagation = apply.indexOf("confirmedGroupTasteRatingActions.propagateToConfirmedMember(origin, target)")
         val sharing = apply.indexOf("savedSharing?.let { if (!finishSharing(it)) return@launch }")

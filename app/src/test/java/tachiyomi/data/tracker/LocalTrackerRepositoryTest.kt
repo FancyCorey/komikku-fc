@@ -11,6 +11,8 @@ import eu.kanade.domain.track.interactor.SyncLocalTrackingFromExternal
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.backup.create.creators.LocalTrackerBackupCreator
 import eu.kanade.tachiyomi.data.backup.models.Backup
+import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackingExclusion
+import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.data.backup.restore.restorers.LocalTrackerBackupRestorer
 import eu.kanade.tachiyomi.ui.manga.track.StartLocalTracking
 import exh.recs.TestInjektSupport
@@ -217,6 +219,42 @@ class LocalTrackerRepositoryTest {
     }
 
     @Test
+    fun `failed first source insert rolls back the new work and a retry with a fresh ID saves once`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            val repository = repository(driver)
+            val first = work("failed-work")
+            val mapping = source(first.id)
+            driver.execute(
+                null,
+                """
+                CREATE TRIGGER deny_first_tracking_source BEFORE INSERT ON local_tracked_work_source
+                WHEN NEW.work_id = 'failed-work'
+                BEGIN
+                    SELECT RAISE(ABORT, 'fixture mapping denied');
+                END
+                """.trimIndent(),
+                0,
+            )
+
+            val failure = runCatching {
+                repository.migrateSourceRelationship(mapping, progress = null, work = first)
+            }.exceptionOrNull()
+            assertTrue(failure?.message.orEmpty().contains("fixture mapping denied"))
+            assertTrue(repository.getBackupSnapshot().isEmpty())
+            assertNull(repository.getWorkIdBySourceUrl(mapping.source, mapping.url))
+
+            val retry = first.copy(id = "retry-work")
+            val retryMapping = mapping.copy(workId = retry.id)
+            repository.migrateSourceRelationship(retryMapping, progress = null, work = retry)
+
+            val saved = repository.getBackupSnapshot().single()
+            assertEquals(retry, saved.work)
+            assertEquals(listOf(retryMapping), saved.sources)
+            assertEquals(retry.id, repository.getWorkIdBySourceUrl(mapping.source, mapping.url))
+        }
+    }
+
+    @Test
     fun `Local direct and pending progress round trip source zero while unmapped works retain missing source`() = runTest {
         JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
             val repository = repository(driver)
@@ -364,6 +402,111 @@ class LocalTrackerRepositoryTest {
                 assertEquals(listOf("Keep"), restored.getLists(orphan.id))
                 assertTrue(restored.getSources(orphan.id).isEmpty())
             }
+        }
+    }
+
+    @Test
+    fun `exclusions-only backup restores online and local identities independently of work rows`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { sourceDriver ->
+            val source = repository(sourceDriver)
+            assertTrue(source.untrackSource(1L, "/removed", "old"))
+            assertTrue(source.untrackSource(0L, "Removed folder", "old"))
+            val snapshot = LocalTrackerBackupCreator(source).capture()
+            assertTrue(snapshot.works.isEmpty())
+
+            val backup = Backup(
+                backupManga = emptyList(),
+                backupLocalTrackingExclusions = snapshot.exclusions,
+            )
+            val wire = ProtoBuf.encodeToByteArray(Backup.serializer(), backup)
+            val decoded = ProtoBuf.decodeFromByteArray(Backup.serializer(), wire)
+            assertEquals(
+                setOf(BackupLocalTrackingExclusion(0L, "Removed folder"), BackupLocalTrackingExclusion(1L, "/removed")),
+                decoded.backupLocalTrackingExclusions.toSet(),
+            )
+            assertTrue(RestoreOptions.availableIn(decoded).localTracker)
+            assertFalse(RestoreOptions.availableIn(decoded).tasteProfile)
+
+            JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { targetDriver ->
+                val target = repository(targetDriver)
+                val restorer = LocalTrackerBackupRestorer(target)
+                repeat(2) {
+                    assertEquals(
+                        emptyList<String>(),
+                        restorer.restore(decoded.backupLocalTrackedWorks, decoded.backupLocalTrackingExclusions),
+                    )
+                }
+                assertTrue(target.isLocalTrackingExcluded(1L, "/removed"))
+                assertTrue(target.isLocalTrackingExcluded(0L, "Removed folder"))
+                assertTrue(target.getBackupSnapshot().isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun `old backup restores eligible siblings without masking a current exclusion`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            val target = repository(driver)
+            val removed = source(url = "/removed")
+            val sibling = source(url = "/sibling").copy(source = 2L)
+            val removedProgress = LocalTrackedWorkSourceProgress(
+                workId = removed.workId,
+                source = removed.source,
+                url = removed.url,
+                chapterNumber = 9.0,
+                chapterUrl = "/chapter-9",
+                chapterLabel = "Chapter 9",
+                progressAt = 2_000L,
+                updatedAt = 2_000L,
+            )
+            val blockedWork = work("removed-work")
+            val onlyBinding = source(workId = blockedWork.id, url = "/only")
+            target.upsertWork(work())
+            target.upsertWork(blockedWork)
+            target.upsertSource(removed)
+            target.upsertSource(sibling)
+            target.upsertSource(onlyBinding)
+            target.upsertSourceProgress(removedProgress)
+            val legacy = Backup(backupManga = emptyList(), backupLocalTrackedWorks = LocalTrackerBackupCreator(target)())
+            val decoded = ProtoBuf.decodeFromByteArray(
+                Backup.serializer(),
+                ProtoBuf.encodeToByteArray(Backup.serializer(), legacy),
+            )
+            assertTrue(decoded.backupLocalTrackingExclusions.isEmpty())
+            assertTrue(target.untrackSource(removed.source, removed.url, removed.workId))
+            assertTrue(target.untrackSource(onlyBinding.source, onlyBinding.url, onlyBinding.workId))
+            target.deleteSource(sibling.workId, sibling.source, sibling.url)
+
+            assertEquals(emptyList<String>(), LocalTrackerBackupRestorer(target).restore(decoded.backupLocalTrackedWorks))
+            assertTrue(target.isLocalTrackingExcluded(removed.source, removed.url))
+            assertTrue(target.isLocalTrackingExcluded(onlyBinding.source, onlyBinding.url))
+            assertNull(target.getWork(blockedWork.id))
+            assertNull(target.getWorkIdBySourceUrl(removed.source, removed.url))
+            assertNull(target.getSourceProgress(removed.workId, removed.source, removed.url))
+            assertEquals(sibling, target.getSources(sibling.workId).single())
+        }
+    }
+
+    @Test
+    fun `imported exclusion preserves a current binding and a dormant exclusion is omitted from export`() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            val target = repository(driver)
+            val mapping = source()
+            target.upsertWork(work())
+            target.upsertSource(mapping)
+            val exclusion = BackupLocalTrackingExclusion(mapping.source, mapping.url)
+            val restorer = LocalTrackerBackupRestorer(target)
+
+            assertEquals(emptyList<String>(), restorer.restore(emptyList(), listOf(exclusion)))
+            assertEquals(mapping, target.getSources(mapping.workId).single())
+            target.deleteSource(mapping.workId, mapping.source, mapping.url)
+            assertFalse(target.isLocalTrackingExcluded(mapping.source, mapping.url))
+
+            assertEquals(emptyList<String>(), restorer.restore(emptyList(), listOf(exclusion)))
+            assertTrue(target.isLocalTrackingExcluded(mapping.source, mapping.url))
+            target.upsertSource(mapping)
+            assertFalse(target.isLocalTrackingExcluded(mapping.source, mapping.url))
+            assertTrue(LocalTrackerBackupCreator(target).capture().exclusions.isEmpty())
         }
     }
 

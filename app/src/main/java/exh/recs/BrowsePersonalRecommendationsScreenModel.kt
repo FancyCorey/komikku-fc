@@ -23,6 +23,8 @@ import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.toast
 import exh.recs.evaluation.SourceAutoRecheckPolicy
+import exh.recs.links.AutomaticExactNameGroupJoin
+import exh.recs.links.FOR_YOU_AUTO_GROUP_LIMIT
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
 import exh.recs.memory.RecommendationCandidateMemoryEntry
@@ -48,6 +50,7 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -282,7 +285,7 @@ internal fun reconcileSourceOrder(
 }
 // KMK <--
 
-class BrowsePersonalRecommendationsScreenModel(
+class BrowsePersonalRecommendationsScreenModel internal constructor(
     // KMK --> v0.7.25: connectivity check before starting For You queries
     private val context: Context = Injekt.get<Application>(),
     private val isOnline: () -> Boolean = { context.isOnline() },
@@ -357,6 +360,7 @@ class BrowsePersonalRecommendationsScreenModel(
     private val getRecommendationExposure: tachiyomi.domain.taste.interactor.GetRecommendationExposure = Injekt.get(),
     private val recordRecommendationExposure: tachiyomi.domain.taste.interactor.RecordRecommendationExposure = Injekt.get(),
     private val pruneRecommendationExposure: tachiyomi.domain.taste.interactor.PruneRecommendationExposure = Injekt.get(),
+    private val exactNameJoin: Lazy<AutomaticExactNameGroupJoin> = lazy { AutomaticExactNameGroupJoin() },
 ) : StateScreenModel<BrowsePersonalRecommendationsScreenModel.State>(State()) {
     // Keep all source fetches in the refresh under one device-aware aggregate limit. The caller's
     // dispatcher remains injectable for host tests; only its effective parallelism changes.
@@ -631,12 +635,16 @@ class BrowsePersonalRecommendationsScreenModel(
         val undoFailed: Boolean = false,
     )
 
-    private val exactNameJoin by lazy { exh.recs.links.AutomaticExactNameGroupJoin() }
+    private data class AutoGroupRequest(val generation: Long, val cards: List<PersonalRecommendation>)
+
     private val autoGroupedNow = MutableStateFlow<List<AutoGrouped>>(emptyList())
+    private var lastAutoGroupGeneration: Long? = null
+    private var pendingAutoGroup: AutoGroupRequest? = null
+    private var autoGroupJob: Job? = null
     private val autoGroupUndoRunning = MutableStateFlow(false)
     val autoGroupUndoInProgress = autoGroupUndoRunning.asStateFlow()
 
-    /** Titles joined to their groups since the summary was last shown. The screen shows one summary and clears it. */
+    /** Unacknowledged automatic joins and their Undo entries. */
     val autoGrouped: kotlinx.coroutines.flow.StateFlow<List<AutoGrouped>> = autoGroupedNow.asStateFlow()
 
     fun autoGroupedShown() {
@@ -651,7 +659,7 @@ class BrowsePersonalRecommendationsScreenModel(
                 val results = withContext(coroutineDispatcher) {
                     joined.asReversed().associateWith { entry ->
                         try {
-                            exactNameJoin.undo(entry.entryId).result
+                            exactNameJoin.value.undo(entry.entryId).result
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
@@ -665,7 +673,7 @@ class BrowsePersonalRecommendationsScreenModel(
                         when (results[entry]) {
                             null -> entry
                             exh.util.GroupUndoResult.MEMBERSHIP_RESTORED -> entry.copy(recoveryPending = true, undoFailed = false)
-                            exh.util.GroupUndoResult.FAILED -> entry.takeUnless { it.recoveryPending }?.copy(undoFailed = true)
+                            exh.util.GroupUndoResult.FAILED -> entry.copy(undoFailed = true)
                             else -> null
                         }
                     }
@@ -682,22 +690,53 @@ class BrowsePersonalRecommendationsScreenModel(
                 context.toast(message)
             } finally {
                 autoGroupUndoRunning.value = false
+                startPendingAutoGroup()
             }
         }
     }
 
-    private suspend fun autoGroupCandidates(candidates: List<Manga>) {
-        val joined = try {
-            exactNameJoin.onCandidatesFound(candidates)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            logcat(LogPriority.WARN) { "Automatic grouping of For You titles did not finish" }
-            emptyList()
+    internal fun autoGroupDisplayedCandidates(generation: Long, cards: List<PersonalRecommendation>) {
+        if (cards.isEmpty() || !canAutoGroup(generation) || pendingAutoGroup?.generation == generation) return
+        pendingAutoGroup = AutoGroupRequest(generation, cards)
+        startPendingAutoGroup()
+    }
+
+    private fun canAutoGroup(generation: Long): Boolean {
+        val state = mutableState.value
+        return !disposed && !state.isLoading && !state.loadFailed && !state.isOffline &&
+            generation == state.resultGeneration && generation != lastAutoGroupGeneration &&
+            sourcePreferences.automaticExactNameGroupJoinEnabled().get()
+    }
+
+    // All queue changes are on the screen scope. Keep only the latest displayed generation while a join or Undo runs.
+    private fun startPendingAutoGroup() {
+        if (disposed || pendingAutoGroup == null || autoGroupJob?.isActive == true || autoGroupUndoRunning.value) return
+        autoGroupJob = screenModelScope.launch(start = CoroutineStart.LAZY) {
+            while (!autoGroupUndoRunning.value) {
+                val (generation, cards) = pendingAutoGroup ?: break
+                pendingAutoGroup = null
+                val limit = FOR_YOU_AUTO_GROUP_LIMIT - autoGroupedNow.value.size
+                if (limit <= 0 || !canAutoGroup(generation)) continue
+
+                lastAutoGroupGeneration = generation
+                val joined = try {
+                    withContext(coroutineDispatcher) {
+                        exactNameJoin.value.onCandidatesFound(cards.map { it.manga }, limit) {
+                            generation == mutableState.value.resultGeneration && !autoGroupUndoRunning.value
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    logcat(LogPriority.WARN) { "Automatic grouping of For You titles did not finish" }
+                    emptyList()
+                }
+                if (joined.isNotEmpty()) {
+                    autoGroupedNow.update { current -> current + joined.map { AutoGrouped(it.title, it.entryId, it.groupId) } }
+                }
+            }
         }
-        if (joined.isNotEmpty()) {
-            autoGroupedNow.update { it + joined.map { AutoGrouped(it.title, it.entryId, it.groupId) } }
-        }
+        autoGroupJob?.start()
     }
     // KMK <--
 
@@ -2823,8 +2862,6 @@ class BrowsePersonalRecommendationsScreenModel(
         val smangaByUrl = rawSMangas.associateBy { it.url }
         val raw = rawSMangas.map { it.toDomainManga(source.id) }
         val rawLocalized = networkToLocalManga(raw)
-        // Saved same-work confirmations can admit a version to its group before Hide Known is applied.
-        autoGroupCandidates(rawLocalized)
         val chapterCounts = if (minChapterCount > 0 && rawLocalized.isNotEmpty()) {
             try {
                 knownChapterCounts(rawLocalized.map { it.id })

@@ -51,7 +51,7 @@ class GroupAddedNoticeComposeTest {
             }
         }
 
-        compose.onNodeWithText("Tracking setup is incomplete.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Retry to finish setting up tracking", substring = true).assertIsDisplayed()
         val retry = compose.onNodeWithText("Retry setup").assertIsDisplayed()
         val undo = compose.onNodeWithText("Undo").assertIsDisplayed()
         assertTrue(undo.fetchSemanticsNode().boundsInRoot.top >= retry.fetchSemanticsNode().boundsInRoot.bottom)

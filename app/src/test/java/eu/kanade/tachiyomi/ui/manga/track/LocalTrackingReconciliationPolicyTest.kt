@@ -137,6 +137,21 @@ class LocalTrackingReconciliationPolicyTest {
     }
 
     @Test
+    fun `outbound chapter uses the whole number and score keeps its original tracker option`() {
+        val tracker = DummyTracker(
+            id = 3L,
+            name = "Tracker",
+            valScoreList = listOf("0", "4.5", "5", "10").toImmutableList(),
+        )
+
+        assertEquals(12, LocalTrackingReconciliationPolicy.exportChapter(12.75))
+        assertEquals(null, LocalTrackingReconciliationPolicy.exportChapter(null))
+        assertEquals("4.5", LocalTrackingReconciliationPolicy.exportScore(tracker, 46.0, 5.0))
+        assertEquals("0", LocalTrackingReconciliationPolicy.exportScore(tracker, null, 5.0))
+        assertEquals(null, LocalTrackingReconciliationPolicy.exportScore(tracker, null, 0.0))
+    }
+
+    @Test
     fun `score export chooses nearest supported tracker score`() {
         val tracker = DummyTracker(
             id = 3L,

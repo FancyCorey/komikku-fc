@@ -39,7 +39,6 @@ class KmkRecsWhatsNewDialogComposeTest {
         }
 
         compose.onNodeWithText("Updated to ${KmkRecsReleaseNotes.DISPLAY_VERSION_NAME}").assertIsDisplayed()
-        compose.onNodeWithText("See what changed in this version.").assertIsDisplayed()
         compose.onNodeWithText("What's new").assertIsDisplayed().performClick()
         compose.onNodeWithTag(KMK_RECS_WHATS_NEW_DIALOG_CONFIRM_BUTTON_TEST_TAG).assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf("notes", "dismiss"), actions) }

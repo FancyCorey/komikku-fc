@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
@@ -70,12 +71,60 @@ class ForYouRetryComposeTest {
     val compose = createComposeRule()
 
     @Test
-    fun mixedFeedRetriesDisplayedFailuresAndKeepsBothCardRowsInteractive() {
+    fun settledFeedWaitsForItsDerivedRowsAndDoesNotReportAnUnrelatedRecomposition() {
+        installPreferenceBindings()
+        val source = StubSource(10L, "en", "Source")
+        val oldManga = Manga.create().copy(id = 101L, source = source.id, url = "/old", ogTitle = "Old manga")
+        val newManga = oldManga.copy(id = 102L, url = "/new", ogTitle = "New manga")
+        val stale = BrowsePersonalRecommendationsScreenModel.State(
+            items = persistentMapOf(source to success(oldManga)),
+            sourceOrder = persistentListOf(source),
+            isLoading = false,
+            resultGeneration = 7L,
+        )
+        val settled = stale.copy(items = persistentMapOf(source to success(newManga)), resultGeneration = 8L)
+        val noFocus = RecommendationFocusPolicy.FocusCriteria.EMPTY
+        var derived by mutableStateOf(ForYouDerived.build(stale, noFocus))
+        var topPadding by mutableStateOf(0.dp)
+        val rendered = mutableListOf<List<Long>>()
+
+        compose.setContent {
+            MaterialTheme {
+                PersonalRecommendationsContent(
+                    state = settled,
+                    derived = derived,
+                    getManga = { rememberUpdatedState(it) },
+                    onVisibleResultsRendered = { cards -> rendered += cards.map { it.manga.id } },
+                    onClickItem = {},
+                    onClickSource = {},
+                    onClickTopPicks = {},
+                    onRetrySource = { _, _ -> },
+                    onRetryFailedSources = { _, _ -> },
+                    contentPadding = PaddingValues(top = topPadding),
+                )
+            }
+        }
+        compose.runOnIdle {
+            assertEquals(emptyList<List<Long>>(), rendered)
+            derived = ForYouDerived.build(settled, noFocus)
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(listOf(newManga.id)), rendered)
+            topPadding = 8.dp
+        }
+        compose.runOnIdle { assertEquals(listOf(listOf(newManga.id)), rendered) }
+    }
+
+    private fun installPreferenceBindings() {
         val preferences = FakePreferenceStore()
         Injekt.addSingleton<PreferenceStore>(preferences)
         Injekt.addSingleton(SourcePreferences(preferences))
         Injekt.addSingleton(UiPreferences(preferences))
+    }
 
+    @Test
+    fun mixedFeedRetriesDisplayedFailuresAndKeepsBothCardRowsInteractive() {
+        installPreferenceBindings()
         val healthy = StubSource(10L, "en", "Healthy source")
         val first = StubSource(20L, "en", "First failing source")
         val second = StubSource(30L, "en", "Second failing source")

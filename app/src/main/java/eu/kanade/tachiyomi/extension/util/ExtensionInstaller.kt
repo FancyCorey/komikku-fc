@@ -228,10 +228,7 @@ internal class ExtensionInstaller(
      */
     fun uninstallApk(pkgName: String) {
         if (context.isPackageInstalled(pkgName)) {
-            @Suppress("DEPRECATION")
-            val intent = Intent(Intent.ACTION_UNINSTALL_PACKAGE, "package:$pkgName".toUri())
-                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
+            requestSharedExtensionUninstall(context, pkgName)
         } else {
             ExtensionLoader.uninstallPrivateExtension(context, pkgName)
             ExtensionInstallReceiver.notifyRemoved(context, pkgName)
@@ -257,4 +254,11 @@ internal class ExtensionInstaller(
         private fun String.toDownloadId(): Long = hashCode().toLong() and 0xFFFFFFFFL
         // KMK <--
     }
+}
+
+internal fun requestSharedExtensionUninstall(context: Context, pkgName: String) {
+    @Suppress("DEPRECATION")
+    val intent = Intent(Intent.ACTION_UNINSTALL_PACKAGE, "package:$pkgName".toUri())
+        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(intent)
 }

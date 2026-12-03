@@ -225,13 +225,15 @@ class GroupTrackingMembershipRaceTest {
             f.targetWork = "shared"
         }
         coEvery { f.repository.separateSources(any(), any()) } coAnswers { assertEquals("shared", f.targetWork) }
-        val automatic = async { f.propagator.propagateIfAnyTracked(listOf(f.origin, f.target), enabled = true) }
+        val consolidation = async {
+            f.propagator.propagateIfAnyTracked(listOf(f.origin, f.target), enabled = true, consolidateExistingWorks = true)
+        }
         entered.await()
         val removing = launch { f.splitAndUnlink() }
         runCurrent()
         coVerify(exactly = 0) { f.repository.separateSources(any(), any()) }
         release.complete(Unit)
-        assertTrue(automatic.await())
+        assertTrue(consolidation.await())
         removing.join()
         assertEquals("separated", f.targetWork)
         assertEquals(listOf(1L), f.members.map { it.source })

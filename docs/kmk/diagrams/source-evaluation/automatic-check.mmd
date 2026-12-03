@@ -1,4 +1,8 @@
 flowchart TD
-    Due["When scheduled,<br/>enabled and ready"] --> Run["Check sources with<br/>missing or old results"]
-    Run --> Save["Save finished results"]
-    Save --> Use["If Use results is on,<br/>For You may skip sources<br/>under the rule above"]
+    Due["Turn on Check sources<br/>automatically and<br/>choose an interval"] --> Run["Wait for your network<br/>and battery requirements"]
+    Run --> Check["Check installed sources<br/>and save the results"]
+    Check --> Use["With Use results on<br/>For You on, look for both:"]
+    Use --> Bad["1. The latest check found<br/>no matches or every<br/>search failed."]
+    Bad --> History["2. For You tried this source<br/>in at least three recent<br/>refreshes and showed<br/>no titles from it."]
+    History --> Skip["If both apply, For You<br/>may skip this source."]
+    Skip --> Keep["If skipping would leave<br/>no eligible sources,<br/>For You keeps them all."]

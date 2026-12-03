@@ -15,9 +15,10 @@ class AlternateSourceSettingsSourceTest {
     fun `settings explain the offer and control where it appears`() {
         val settings = read("src/main/java/eu/kanade/presentation/more/settings/screen/SettingsReaderScreen.kt")
         assertTrue(settings.contains("getAlternateSourceGroup(readerPreferences = readerPref)"))
-        assertTrue(settings.contains("KMR.strings.alternate_source_settings_info"))
         assertTrue(settings.contains("readerPreferences.alternateSourceOfferAtGaps()"))
         assertTrue(settings.contains("readerPreferences.alternateSourceOfferAtEnd()"))
+        assertTrue(settings.contains("subtitle = stringResource(KMR.strings.alternate_source_offer_gaps_summary)"))
+        assertTrue(settings.contains("subtitle = stringResource(KMR.strings.alternate_source_offer_end_summary)"))
     }
 
     @Test

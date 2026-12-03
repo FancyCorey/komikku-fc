@@ -127,7 +127,10 @@ class ConfirmedGroupLocalTrackingPropagatorTest {
         coEvery { repository.getSourceProgress("work-2", 2, "/target") } returns targetProgress
         coEvery { repository.getLists(any()) } returns emptyList()
 
-        assertTrue(propagator.propagateIfAnyTracked(listOf(origin, target), enabled = true))
+        assertFalse(propagator.propagateIfAnyTracked(listOf(origin, target), enabled = true))
+        coVerify(exactly = 0) { repository.consolidateWork(any(), any()) }
+
+        assertTrue(propagator.propagateIfAnyTracked(listOf(origin, target), enabled = true, consolidateExistingWorks = true))
 
         coVerify(exactly = 1) { repository.consolidateWork("work-1", "work-2") }
         coVerify(exactly = 0) { repository.upsertSource(any()) }
@@ -166,7 +169,7 @@ class ConfirmedGroupLocalTrackingPropagatorTest {
             coEvery { orderRepository.getWork("work-older") } returns older
             coEvery { orderRepository.getWork("work-newer") } returns newer
 
-            assertTrue(orderPropagator.propagateIfAnyTracked(targets, enabled = true))
+            assertTrue(orderPropagator.propagateIfAnyTracked(targets, enabled = true, consolidateExistingWorks = true))
             coVerify(exactly = 1) { orderRepository.consolidateWork("work-older", "work-newer") }
         }
 

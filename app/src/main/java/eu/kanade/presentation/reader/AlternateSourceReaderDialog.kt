@@ -39,6 +39,7 @@ import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderRecoveryReason
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderResolvingPurpose
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
@@ -365,7 +366,11 @@ private fun CandidateRow(
                         )
                         if (row.chaptersAhead > 0) {
                             Text(
-                                text = stringResource(KMR.strings.alternate_source_reader_chapters_ahead, row.chaptersAhead),
+                                text = pluralStringResource(
+                                    KMR.plurals.alternate_source_reader_chapters_ahead,
+                                    count = row.chaptersAhead,
+                                    row.chaptersAhead,
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )

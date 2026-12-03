@@ -84,7 +84,9 @@ class LocalTrackingGroupHistorySourceTest {
 
         val createdWork = slot<LocalTrackedWork>()
         val savedSources = mutableMapOf<Pair<Long, String>, String>()
-        val repository = mockk<LocalTrackerRepository>()
+        val repository = mockk<LocalTrackerRepository> {
+            coEvery { isLocalTrackingExcluded(any(), any()) } returns false
+        }
         val history = mockk<GetHistory>()
         val chapters = mockk<GetChaptersByMangaId>()
         private val links = mockk<GetCrossSourceMangaLinks>()

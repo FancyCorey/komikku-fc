@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -47,6 +48,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MangaCoverHide
 import eu.kanade.tachiyomi.R
@@ -483,7 +486,16 @@ private fun ManageGroupDestinationList(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             ) {
-                VisibleEditionThumbnail(list, group.groupId, group.primary, preview.cover, masked, recovery, fallbacks = preview.fallbackCovers)
+                VisibleEditionThumbnail(
+                    list,
+                    group.groupId,
+                    group.primary,
+                    preview.cover,
+                    masked,
+                    recovery,
+                    fallbacks = preview.fallbackCovers,
+                    coverSources = preview.coverSources,
+                )
                 Column(Modifier.weight(1f)) {
                     Text(managedGroupLabel(caption))
                     Text(
@@ -509,26 +521,46 @@ internal fun VisibleEditionThumbnail(
     hydrate: Boolean = true,
     fallbacks: List<DomainMangaCover> = emptyList(),
     modifier: Modifier = Modifier.size(width = 32.dp, height = 46.dp),
-    coverSources: List<CrossSourceRecordKey> = emptyList(),
+    coverSources: List<CrossSourceRecordKey>? = null,
 ) {
     val visible by remember(list, rowKey) {
         derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == rowKey } }
     }
-    // KMK v0.9.0: the saved cover, then the other sources' saved covers in turn when one fails to load, then a fetched cover
-    val candidates = remember(savedCover, fallbacks) { listOfNotNull(savedCover?.takeUnless { it.url.isNullOrBlank() }) + fallbacks }
+    val candidates = remember(savedCover, fallbacks, coverSources) {
+        // An exact edition can have uploaded artwork even when its thumbnail URL is empty.
+        val primary = savedCover?.takeUnless { coverSources != null && it.url.isNullOrBlank() }
+        (listOfNotNull(primary) + fallbacks)
+            .filter { it == primary || !it.url.isNullOrBlank() }
+            .distinctBy { it.mangaId }
+    }
     var attempt by remember(candidates) { mutableStateOf(0) }
     val current = candidates.getOrNull(attempt)
-    var recovered by remember(edition.key, savedCover) { mutableStateOf<DomainMangaCover?>(null) }
-    LaunchedEffect(visible, masked, hydrate, edition.key, current) {
+    val recoveryKeys = coverSources ?: listOf(edition.key)
+    var recovered by remember(recoveryKeys, candidates) { mutableStateOf<DomainMangaCover?>(null) }
+    var nextRecovery by remember(recoveryKeys, candidates) { mutableStateOf(0) }
+    LaunchedEffect(visible, masked, hydrate, recoveryKeys, candidates, current, recovered) {
         if (visible && hydrate && !masked && current == null && recovered == null) {
-            // The Main source first, then the group's other sources, until one returns a cover
-            for (key in listOf(edition.key) + coverSources) {
-                recovered = recovery.hydrateCover(key, if (key == edition.key) edition.title else null, masked = masked)?.asMangaCover()
-                if (recovered != null) break
+            for (index in nextRecovery until recoveryKeys.size) {
+                val key = recoveryKeys[index]
+                val cover = recovery.hydrateCover(key, edition.title.takeIf { key == edition.key }, masked = masked)?.asMangaCover()
+                if (cover != null && !cover.url.isNullOrBlank() && candidates.none { it.mangaId == cover.mangaId && it.url == cover.url }) {
+                    nextRecovery = index + 1
+                    recovered = cover
+                    break
+                }
             }
         }
     }
-    ManageGroupThumbnail(masked || !visible, onCoverError = { if (current != null) attempt++ }, modifier = modifier) { current ?: recovered }
+    val cover = current ?: recovered
+    ManageGroupThumbnail(
+        masked || !visible,
+        onCoverError = {
+            if (current != null && candidates.getOrNull(attempt) == current) attempt++
+            if (recovered == cover) recovered = null
+        },
+        modifier = modifier,
+        allowNetwork = masked || !visible || cover == null || recovery.sourceAvailable(cover.sourceId),
+    ) { cover }
 }
 
 @Composable
@@ -536,6 +568,7 @@ internal fun ManageGroupThumbnail(
     masked: Boolean,
     onCoverError: (() -> Unit)? = null,
     modifier: Modifier = Modifier.size(width = 32.dp, height = 46.dp),
+    allowNetwork: Boolean = true,
     cover: () -> DomainMangaCover?,
 ) {
     val size = modifier
@@ -543,7 +576,18 @@ internal fun ManageGroupThumbnail(
     if (image == null) {
         MangaCoverHide.Book(modifier = size.clearAndSetSemantics { testTag = "manage-group-neutral-cover" })
     } else {
-        MangaCover.Book(data = image, modifier = size, onCoverError = onCoverError)
+        val context = LocalContext.current
+        val model = remember(context, image, allowNetwork) {
+            if (allowNetwork) {
+                image
+            } else {
+                ImageRequest.Builder(context)
+                    .data(image)
+                    .networkCachePolicy(CachePolicy.DISABLED)
+                    .build()
+            }
+        }
+        MangaCover.Book(data = model, modifier = size, onCoverError = onCoverError)
     }
 }
 

@@ -34,7 +34,7 @@ Settings can start local tracking when you rate a manga, or share ratings and pr
 
 Different sources can offer different translations, chapter numbering, or image quality. Comparing previews or opening a candidate in the reader does not automatically migrate your library entry. Read the confirmation choices before copying or migrating data.
 
-Keep your current version if you prefer it. To change versions, choose the other one and review the copy or migration confirmation. Opening **View in Reader** can update ordinary reading progress; Back does not undo that reading. See [Versions](versions.md).
+Keep your current version if you prefer it. To change versions, choose the other one and review the copy or migration confirmation. Use **Preview chapter** to inspect the chapter while keeping your reading progress. See [Versions](versions.md).
 
 ## Save data before making large changes
 

@@ -83,8 +83,9 @@ class CrossExtensionMatchActionHistorySourceTest {
     @Test
     fun `local tracking refreshes source context for an already existing target work`() {
         val source = File("src/main/java/exh/recs/matching/CrossExtensionMatchScreenModel.kt").readText()
-        val localBlock = source.substringAfter("is CrossExtensionMatchMode.LocalTracking ->")
-            .substringBefore("is CrossExtensionMatchMode.Rating ->")
+        // KMK v0.9.0: the Track-mode writes live in one helper that Track and Add here share
+        val localBlock = source.substringAfter("private suspend fun trackLocally(")
+            .substringBefore("private suspend fun finishSharing")
         val existingBranch = localBlock.substringAfter("if (existingId != null)")
             .substringBefore("} else {")
         assertTrue(existingBranch.contains("localTrackerRepository.upsertSource"))
@@ -99,7 +100,10 @@ class CrossExtensionMatchActionHistorySourceTest {
         val propagation = "confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked"
         val propagationIndices = Regex(Regex.escape(propagation)).findAll(source).map { it.range.first }.toList()
         val propagationIndex = propagationIndices.firstOrNull() ?: -1
-        val firstSourceWriteIndex = source.indexOf("upsertSource", localStart)
+        // KMK v0.9.0: the confirmed targets are written by trackLocally, called from the LocalTracking branch
+        val firstSourceWriteIndex = source.indexOf("trackLocally(m, origin, targets)", localStart)
+        val helper = source.substringAfter("private suspend fun trackLocally(").substringBefore("private suspend fun finishSharing")
+        assertTrue(helper.contains("localTrackerRepository.upsertSource("))
 
         assertTrue(localStart >= 0)
         assertTrue(propagationIndices.size >= 2)

@@ -28,7 +28,7 @@ Open the Loved, Liked, Disliked, or Not interested collection from For You to re
 | Start tracking when you rate a manga | Starts local tracking when you save Love, Like, or Dislike. Not interested does not start tracking this way. This does not turn on updates to outside tracker accounts. |
 | Track a group together | Lets other confirmed versions join local tracking when one version is tracked. This is separate from giving those versions the same rating. |
 | Ask for a rating after finishing | Offers a rating after you finish the latest available chapter. You do not have to rate it. |
-| Ask about other versions | After the reader rating prompt, offers a separate choice about giving that rating to other versions. Cancelling that follow-up does not undo the rating you already saved. |
+| Ask about other sources | After the reader rating prompt, offers a separate choice about giving that rating to other versions. Cancelling that follow-up does not undo the rating you already saved. |
 | Use top-right rating actions | Changes whether rating actions are in the top-right menu or on each rated manga card. |
 | Choose a primary version automatically | Chooses the entry shown for a linked group when you have not chosen one yourself; see below. |
 
@@ -45,7 +45,7 @@ These settings do different jobs:
 
 Turning off linked tracking does not stop the current version from starting local tracking under its separate setting. Turning off automatic creation does not stop an existing tracking record from being shared when linked tracking is on.
 
-Clearing a rating also clears it from confirmed versions you track when group rating sharing is on. It does not delete local tracking or erase chapter progress. Versions that have not been confirmed as the same manga still need your explicit selection.
+When **Rate a group together** is on, clearing a rating also clears it from confirmed versions, including those outside local tracking. It does not delete local tracking or erase chapter progress. Versions that have not been confirmed as the same manga still need your explicit selection.
 
 ## Rate a whole group at once
 

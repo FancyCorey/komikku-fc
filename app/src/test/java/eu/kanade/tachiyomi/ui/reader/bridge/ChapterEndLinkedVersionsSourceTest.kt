@@ -1,7 +1,5 @@
 package eu.kanade.tachiyomi.ui.reader.bridge
 
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -61,7 +59,7 @@ class ChapterEndLinkedVersionsSourceTest {
     fun `a linked version's latest chapter and how far ahead it is appear on its row, ahead ones first`() {
         val dialog = source("src/main/java/eu/kanade/presentation/reader/AlternateSourceReaderDialog.kt")
         assertTrue(dialog.contains("row.latestChapter"))
-        assertTrue(dialog.contains("alternate_source_reader_chapters_ahead"))
+        assertTrue(dialog.contains("KMR.plurals.alternate_source_reader_chapters_ahead"))
         assertTrue(viewModel.contains("orderAheadFirst("))
     }
 
@@ -93,18 +91,12 @@ class ChapterEndLinkedVersionsSourceTest {
     }
 
     @Test
-    fun `no second comparison screen and no new explanatory text`() {
-        val strings = source("../i18n-kmk/src/commonMain/moko-resources/base/strings.xml")
-        val added = Regex("""name="(alternate_source_reader_chapters_ahead|alternate_source_reader_sources_count)">([^<]*)<""")
-            .findAll(strings).associate { it.groupValues[1] to it.groupValues[2] }
-        assertEquals(
-            mapOf(
-                "alternate_source_reader_chapters_ahead" to "%1\$d ahead",
-                "alternate_source_reader_sources_count" to "%1\$d sources",
-            ),
-            added,
-        )
-        assertFalse(added.values.any { it.contains("preview", ignoreCase = true) })
+    fun `the continuation chooser names the chapter count unit in both plural forms`() {
+        val plurals = source("../i18n-kmk/src/commonMain/moko-resources/base/plurals.xml")
+        val chaptersAhead = plurals.substringAfter("""<plurals name="alternate_source_reader_chapters_ahead">""")
+            .substringBefore("</plurals>")
+        assertTrue(chaptersAhead.contains("""<item quantity="one">%1${'$'}d chapter ahead</item>"""))
+        assertTrue(chaptersAhead.contains("""<item quantity="other">%1${'$'}d chapters ahead</item>"""))
     }
 }
 // KMK <--

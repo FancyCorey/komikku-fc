@@ -44,6 +44,9 @@ internal fun uniqueExactGroup(title: String, groupTitles: List<Pair<String, Stri
         .singleOrNull()
 }
 
+private fun String.isUsableGroupTitle(url: String, groupId: String): Boolean =
+    isNotBlank() && trim() != url.trim() && trim() != groupId
+
 private fun autoJoinKey(source: Long, url: String) = Hash.sha256("$source:$url")
 
 /** Read and write these local choices under the membership coordinator. */
@@ -54,6 +57,9 @@ internal fun SourcePreferences.suppressAutomaticExactNameJoin(keys: Collection<P
     if (updated != current) preference.set(updated)
 }
 
+internal const val FOR_YOU_AUTO_GROUP_LIMIT = 12
+private const val FOR_YOU_AUTO_GROUP_CARD_LIMIT = 240
+
 internal class AutomaticExactNameGroupJoin(
     private val preferences: SourcePreferences = Injekt.get(),
     private val getManga: GetManga = Injekt.get(),
@@ -62,11 +68,14 @@ internal class AutomaticExactNameGroupJoin(
     private val join: GroupJoinAction = GroupJoinAction(),
     private val identity: Lazy<CrossSourceIdentityAuthorizationResolver> = lazy { CrossSourceIdentityAuthorizationResolver() },
     private val groupTitles: suspend () -> List<Pair<String, String>> = {
-        val customTitles = Injekt.get<GetCustomMangaInfo>()
+        val customTitles = Injekt.get<GetCustomMangaInfo>().titleOverrides()
         Injekt.get<DatabaseHandler>().await {
-            manga_cross_source_group_primaryQueries.getLocalGroupTitles { groupId, mangaId, originalTitle ->
-                groupId to (customTitles.get(mangaId)?.title ?: originalTitle)
-            }.executeAsList()
+            manga_cross_source_group_primaryQueries.getLocalGroupTitles { groupId, mangaId, url, localTitle, savedTitle ->
+                val title = (mangaId?.let(customTitles::get) ?: localTitle)
+                    ?.takeIf { it.isUsableGroupTitle(url, groupId) }
+                    ?: savedTitle.takeIf { it.isUsableGroupTitle(url, groupId) }
+                groupId to title
+            }.executeAsList().mapNotNull { (groupId, title) -> title?.let { groupId to it } }
         }
     },
 ) {
@@ -77,69 +86,114 @@ internal class AutomaticExactNameGroupJoin(
 
     data class PossibleVersion(val groupId: String, val title: String) : OpenResult
 
-    private data class Match(val groupId: String, val title: String, val saved: GroupJoinResult.Saved?)
+    private data class Match(val title: String, val saved: GroupJoinResult.Saved)
 
     suspend fun onMangaOpened(mangaId: Long): OpenResult? {
         if (!preferences.automaticExactNameGroupJoinEnabled().get()) return null
-        return join(mangaId, requireDetails = true)
+        val match = GroupTrackingMembershipCoordinator.withMembershipLock {
+            val manga = getManga.await(mangaId)?.takeIf { it.initialized } ?: return@withMembershipLock null
+            saveMatchLocked(manga) { uniqueExactGroup(manga.title, groupTitles()) }
+        } ?: return null
+        return finish(match)
     }
 
-    /** Fast filter for discovery. Recheck the current title, membership and identity at the write boundary. */
-    suspend fun onCandidatesFound(candidates: List<Manga>): List<Joined> {
-        if (candidates.isEmpty() || !preferences.automaticExactNameGroupJoinEnabled().get()) return emptyList()
-        val titles = groupTitles()
-        if (titles.isEmpty()) return emptyList()
-        val exclusions = preferences.automaticExactNameGroupJoinExclusions().get()
-        return candidates.asSequence()
+    /** Check one settled feed against one title snapshot. Membership changes share the same lock as manual joins. */
+    suspend fun onCandidatesFound(
+        candidates: List<Manga>,
+        limit: Int = FOR_YOU_AUTO_GROUP_LIMIT,
+        isCurrent: () -> Boolean = { true },
+    ): List<Joined> {
+        if (candidates.isEmpty() || limit <= 0 || !preferences.automaticExactNameGroupJoinEnabled().get()) return emptyList()
+        val eligible = candidates.asSequence()
             .filter { it.id > 0 && it.source > 0L && it.url.isNotBlank() }
             .distinctBy { it.source to it.url }
-            .filter { autoJoinKey(it.source, it.url) !in exclusions && uniqueExactGroup(it.title, titles) != null }
+            .take(FOR_YOU_AUTO_GROUP_CARD_LIMIT)
             .toList()
-            .mapNotNull { join(it.id, requireDetails = false) as? Joined }
+        if (eligible.isEmpty()) return emptyList()
+
+        val matches = GroupTrackingMembershipCoordinator.withMembershipLock {
+            if (!isCurrent() || !preferences.automaticExactNameGroupJoinEnabled().get()) return@withMembershipLock emptyList()
+            val titles = groupTitles().groupBy { exactGroupTitleKey(it.second) }.mapValues { (_, groups) ->
+                groups.distinctBy { it.first }.singleOrNull()
+            }
+            if (titles.isEmpty()) return@withMembershipLock emptyList()
+            val stored = getManga.await(eligible.map { it.id }).associateBy { it.id }
+            val matchedGroups = mutableSetOf<String>()
+            var attempts = 0
+            buildList {
+                for (card in eligible) {
+                    if (!isCurrent() || attempts >= limit.coerceAtMost(FOR_YOU_AUTO_GROUP_LIMIT)) break
+                    val manga = stored[card.id]?.takeIf { it.source == card.source && it.url == card.url } ?: continue
+                    val key = exactGroupTitleKey(manga.title)
+                    val group = titles[key]?.takeIf { key.isNotEmpty() && it.first !in matchedGroups } ?: continue
+                    val match = try {
+                        saveMatchLocked(manga, onUnlinkedMatch = { attempts++ }) { group }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logcat(LogPriority.WARN) { "An automatic group join could not be saved" }
+                        null
+                    }
+                    if (match != null) {
+                        // Another save to the same group would invalidate this join's sharing snapshot.
+                        matchedGroups += group.first
+                        add(match)
+                    }
+                }
+            }
+        }
+        return matches.mapNotNull { finish(it) }
     }
 
-    private suspend fun join(mangaId: Long, requireDetails: Boolean): OpenResult? {
-        val (groupId, title, saved) = GroupTrackingMembershipCoordinator.withMembershipLock {
-            if (!preferences.automaticExactNameGroupJoinEnabled().get()) return@withMembershipLock null
-            val manga = getManga.await(mangaId) ?: return@withMembershipLock null
-            if ((requireDetails && !manga.initialized) || manga.source <= 0L || manga.url.isBlank()) return@withMembershipLock null
-            if (autoJoinKey(manga.source, manga.url) in preferences.automaticExactNameGroupJoinExclusions().get()) return@withMembershipLock null
-            if (links.awaitBySourceUrl(manga.source, manga.url) != null) return@withMembershipLock null
-            val (groupId, groupTitle) = uniqueExactGroup(manga.title, groupTitles()) ?: return@withMembershipLock null
-            val members = links.awaitByGroupId(groupId)
-            if (members.size < 2 || members.any { it.source <= 0L || it.source == manga.source || it.url.isBlank() }) {
-                return@withMembershipLock null
-            }
-            if (isKeptApart(groupId)) return@withMembershipLock null
-            // KMK v0.9.0 (maintainer decision 2026-12-01): an exact title in exactly one group joins it, as before Codex's
-            // stricter rule. A saved Not the same manga or Keep apart still stops it, and every join can be undone.
-            if (join.hasAutomaticJoinRejection(manga, members)) return@withMembershipLock null
+    private suspend fun saveMatchLocked(
+        manga: Manga,
+        onUnlinkedMatch: () -> Unit = {},
+        findGroup: suspend () -> Pair<String, String>?,
+    ): Match? {
+        if (!preferences.automaticExactNameGroupJoinEnabled().get() || manga.source <= 0L || manga.url.isBlank()) return null
+        if (autoJoinKey(manga.source, manga.url) in preferences.automaticExactNameGroupJoinExclusions().get()) return null
+        if (links.awaitBySourceUrl(manga.source, manga.url) != null) return null
+        val (groupId, title) = findGroup() ?: return null
+        onUnlinkedMatch()
+        val members = links.awaitByGroupId(groupId)
+        if (members.size < 2 || members.any { it.source <= 0L || it.source == manga.source || it.url.isBlank() }) return null
+        if (isKeptApart(groupId) || join.hasAutomaticJoinRejection(manga, members)) return null
 
-            // Existing propagation may attach a group work, but an automatic join must never merge independent local records.
-            val keys = members.map { it.source to it.url } + (manga.source to manga.url)
-            if (!canShareTracking(keys)) return@withMembershipLock null
-            val link = join.saveLocked(manga, groupId, automatic = true) as? GroupJoinResult.Saved ?: return@withMembershipLock null
-            Match(groupId, groupTitle, link)
-        } ?: return null
-        if (saved == null) return PossibleVersion(groupId, title)
+        // An automatic join must never merge independently tracked local works.
+        val keys = members.map { it.source to it.url } + (manga.source to manga.url)
+        if (!canShareTracking(keys)) return null
+        val saved = join.saveLocked(manga, groupId, automatic = true) as? GroupJoinResult.Saved ?: return null
+        return Match(title, saved)
+    }
 
-        // A title-only join confirms the group as part of this join, so Undo takes those confirmations back too.
-        val confirmJoin = !hasConfirmedIdentity(saved.link.source, saved.link.url, saved.members.toList())
-        val result = join.resume(
-            saved,
-            loadChapters = false,
-            canShareLocked = {
-                // Sharing is separately locked. Recheck manual choices before each write.
-                !isKeptApart(groupId) &&
-                    autoJoinKey(saved.link.source, saved.link.url) !in preferences.automaticExactNameGroupJoinExclusions().get() &&
-                    !join.hasAutomaticJoinRejection(saved.link.source, saved.link.url, saved.members.toList()) &&
-                    canShareTracking(saved.members.map { it.source to it.url })
-            },
-            confirmJoin = confirmJoin,
-        )
-        val current = result is GroupJoinResult.Added ||
-            GroupTrackingMembershipCoordinator.withMembershipLock { join.isCurrentLocked(saved) }
-        return if (current) Joined(title, saved.entryId, groupId) else null
+    private suspend fun finish(match: Match): Joined? {
+        val (title, saved) = match
+        val (source, url, groupId) = saved.link
+        try {
+            // Confirmations made by a title-only join are attached to that join's Undo entry.
+            val confirmJoin = !hasConfirmedIdentity(source, url, saved.members.toList())
+            val result = join.resume(
+                saved,
+                loadChapters = false,
+                canShareLocked = {
+                    preferences.automaticExactNameGroupJoinEnabled().get() &&
+                        !isKeptApart(groupId) &&
+                        autoJoinKey(source, url) !in preferences.automaticExactNameGroupJoinExclusions().get() &&
+                        !join.hasAutomaticJoinRejection(source, url, saved.members.toList()) &&
+                        canShareTracking(saved.members.map { it.source to it.url })
+                },
+                confirmJoin = confirmJoin,
+            )
+            if (result is GroupJoinResult.Added) return Joined(title, saved.entryId, groupId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN) { "Sharing after automatic grouping did not finish" }
+        }
+        // The journal can still undo a committed link if its sharing was interrupted.
+        return GroupTrackingMembershipCoordinator.withMembershipLock {
+            if (links.awaitBySourceUrl(source, url) == saved.link) Joined(title, saved.entryId, groupId) else null
+        }
     }
 
     private suspend fun hasConfirmedIdentity(source: Long, url: String, members: List<CrossSourceMangaLink>): Boolean =

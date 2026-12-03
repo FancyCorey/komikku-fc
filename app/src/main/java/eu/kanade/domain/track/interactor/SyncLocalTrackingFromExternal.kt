@@ -30,27 +30,30 @@ class SyncLocalTrackingFromExternal(
     suspend fun sync(track: Track, tracker: Tracker? = null) {
         if (!trackPreferences.autoSyncLocalTrackingFromTrackers().get()) return
 
-        val manga = mangaRepository.getMangaById(track.mangaId)
-        val workId = resolveWorkId(manga) ?: return
-        val work = localTrackerRepository.getWork(workId) ?: return
-        val now = System.currentTimeMillis()
-        tracker?.let { synchronizeStatus(work, track, it, now) }
-        if (localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url) == null) {
-            localTrackerRepository.upsertSource(
-                LocalTrackedWorkSource(
-                    workId = work.id,
-                    source = manga.source,
-                    url = manga.url,
-                    title = manga.title,
-                    confidence = 100,
-                    confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED,
-                    createdAt = work.createdAt,
-                    updatedAt = now,
-                ),
-            )
-        }
-        saveCachedProgress(manga, workId, track, now)
-        // Replay the imported chapter immediately for the regular tracker refresh path.
+        val workId = GroupTrackingMembershipCoordinator.withMembershipLock {
+            val manga = mangaRepository.getMangaById(track.mangaId)
+            val workId = resolveWorkId(manga) ?: return@withMembershipLock null
+            val work = localTrackerRepository.getWork(workId) ?: return@withMembershipLock null
+            val now = System.currentTimeMillis()
+            tracker?.let { synchronizeStatus(work, track, it, now) }
+            if (localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url) == null) {
+                localTrackerRepository.upsertSource(
+                    LocalTrackedWorkSource(
+                        workId = work.id,
+                        source = manga.source,
+                        url = manga.url,
+                        title = manga.title,
+                        confidence = 100,
+                        confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED,
+                        createdAt = work.createdAt,
+                        updatedAt = now,
+                    ),
+                )
+            }
+            saveCachedProgress(manga, workId, track, now)
+            workId
+        } ?: return
+        // Replay outside the membership lock because synchronize acquires it again.
         recordLocalTrackedChapterProgress?.synchronize(setOf(workId))
     }
 
@@ -172,6 +175,7 @@ class SyncLocalTrackingFromExternal(
     private suspend fun resolveWorkId(manga: Manga): String? {
         localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url)?.let { return it }
         if (manga.source == 0L || !sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) return null
+        if (localTrackerRepository.isLocalTrackingExcluded(manga.source, manga.url)) return null
         val originLink = getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url) ?: return null
         val confirmedMembers = identityAuthorizationResolver.confirmedGroupMembers(
             originSource = manga.source,

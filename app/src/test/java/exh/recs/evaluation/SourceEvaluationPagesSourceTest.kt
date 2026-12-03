@@ -101,8 +101,12 @@ class SourceEvaluationPagesSourceTest {
         assertFalse(screen.contains("item(key = \"stale_reassess_button\")"))
         assertTrue(screen.contains("source_evaluation_saved_results_count"), "the current-tastes choice shows how many qualify")
         assertTrue(screen.contains("source_evaluation_no_saved_results"), "the choice explains when no saved results qualify")
-        listOf("updated_desc", "outdated_desc").forEach {
-            assertTrue(screen.contains("source_evaluation_update_results_$it"), "$it is shown in the dialog")
+        listOf(
+            "source_evaluation_update_results_updated_desc",
+            "source_evaluation_stale_reassess_start",
+            "source_evaluation_stale_reassess_continue",
+        ).forEach {
+            assertTrue(screen.contains(it), "$it is shown in the dialog")
         }
     }
 
@@ -112,8 +116,7 @@ class SourceEvaluationPagesSourceTest {
         listOf("Open Source evaluation to retry", "check Source evaluation for a more detailed error", "Run Source evaluation to collect it")
             .forEach { assertFalse(strings.contains(it), it) }
         val empty = strings.substringAfter("name=\"source_match_empty\">").substringBefore("</string>")
-        assertTrue(empty.contains("no saved checks that Source match can use"), "the empty state says what is actually missing")
-        assertTrue(empty.contains("Open Check new sources against your taste"))
+        assertTrue(empty.contains("needs a saved source check"), "the empty state says what is actually missing")
         // v0.8.25: and gives a button that opens that page, instead of describing where it is
         val match = File("src/main/java/exh/recs/evaluation/SourceEvaluationScreen.kt").readText().substringAfter("item(key = \"source_match_empty\")")
         assertTrue(match.substringBefore("// KMK <--").contains("TextButton(onClick = open) { Text(stringResource(KMR.strings.rec_hub_check_sources)) }"))
@@ -124,15 +127,17 @@ class SourceEvaluationPagesSourceTest {
         assertTrue(strings.contains("""name="source_evaluation_two_checks_try_title">Check new sources against your taste<"""))
         assertTrue(strings.contains("""name="source_evaluation_two_checks_installed_title">Check For You searches<"""))
         val installedBody = strings.substringAfter("source_evaluation_two_checks_installed_body\">").substringBefore("</string>")
-        assertTrue(installedBody.contains("sources with saved evaluations"))
-        assertTrue(installedBody.contains("may temporarily install an extension"))
+        assertTrue(installedBody.contains("sources with saved results"))
+        assertTrue(installedBody.contains("Private installer may temporarily install missing extensions"))
         val tryBody = strings.substringAfter("source_evaluation_two_checks_try_body\">").substringBefore("</string>")
-        assertTrue(tryBody.contains("temporarily installs an extension"))
-        assertTrue(tryBody.contains("If cleanup fails"))
+        assertTrue(tryBody.contains("temporarily installs extensions"))
+        assertTrue(tryBody.contains("Remove any extensions left over in Browse → Extensions"))
+        val consent = strings.substringAfter("name=\"source_evaluation_consent_message\">").substringBefore("</string>")
+        assertTrue(consent.contains("temporarily installs extensions"))
+        assertTrue(consent.contains("confirm installs and removals"))
+        assertTrue(consent.contains("Uninstall any leftovers in Browse → Extensions"))
+        assertTrue(strings.contains("""name="rec_auto_recheck">Check sources automatically<"""))
         val summary = strings.substringAfter("name=\"rec_auto_recheck_summary\">").substringBefore("</string>")
-        assertTrue(summary.contains("your ratings have changed a lot"))
-        assertTrue(summary.contains("an extension was updated"))
-        assertTrue(summary.contains("Recheck installed sources"))
-        assertTrue(summary.contains("never installs or removes extensions"))
+        assertEquals("See if For You can still find manga on your installed sources.", summary)
     }
 }

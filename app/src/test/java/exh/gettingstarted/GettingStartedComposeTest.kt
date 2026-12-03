@@ -46,8 +46,10 @@ class GettingStartedComposeTest {
         guide(installGranted = true, events)
 
         compose.onNodeWithText("How to get manga").assertIsDisplayed()
-        compose.onNodeWithText("doesn't host or provide any manga", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("also called a repo", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("doesn’t include manga, extensions, or extension stores", substring = true)
+            .assertIsDisplayed()
+        compose.onNodeWithText("Get the store address from its maintainers.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("If their site offers Add repository", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Add only stores you trust", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Allow installs").assertDoesNotExist()
 

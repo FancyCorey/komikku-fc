@@ -54,10 +54,13 @@ class ReaderScheduleDialogEnableSwitchTest {
         val events = mutableListOf<String>()
         setDialog(initialEnabled = false, events = events)
 
+        val offNote = "Your times are saved. Turn on the schedule to limit reading."
         composeTestRule.onNodeWithText("Enable reading schedule").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Off: your times are kept", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText(offNote).assertIsDisplayed()
 
         composeTestRule.onNodeWithText("Enable reading schedule").performClick()
+        composeTestRule.onNodeWithText(offNote).assertDoesNotExist()
+        composeTestRule.runOnIdle { assertEquals(emptyList<String>(), events) }
         composeTestRule.onNodeWithText("Save").performClick()
 
         assertEquals(listOf("save=RESTRICTED,[],true", "dismiss"), events)

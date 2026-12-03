@@ -2344,6 +2344,7 @@ class MangaScreenModel(
         ) {
             return exactWorkId
         }
+        if (localTrackerRepository.isLocalTrackingExcluded(manga.source, manga.url)) return null
         val candidates = confirmedMangaGroupTargets.await(manga).mapNotNull { target ->
             localTrackerRepository.getWorkIdBySourceUrl(target.source, target.url)
                 ?.let { id -> localTrackerRepository.getWork(id)?.let { id to it } }

@@ -37,7 +37,7 @@ class RecommendationLoadingTerminalOwnershipSourceTest {
         val tab = source("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt")
         assertTrue(model.contains("lastExposureRecordedGeneration"))
         assertTrue(model.contains("RecommendationExposureCapturePolicy.shouldRecord"))
-        assertTrue(tab.contains("LaunchedEffect(state.resultGeneration, allDone)"))
+        assertTrue(tab.contains("LaunchedEffect(state.resultGeneration, allDone, rowsReady)"))
         assertTrue(tab.contains("onVisibleResultsRendered(topPicks + sourceCards)"))
     }
 

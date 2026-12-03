@@ -69,3 +69,9 @@ data class BackupLocalTrackedWorkList(
     @ProtoNumber(1) val name: String = "",
     @ProtoNumber(2) val createdAt: Long = 0,
 )
+
+@Serializable
+data class BackupLocalTrackingExclusion(
+    @ProtoNumber(1) val source: Long = -1L,
+    @ProtoNumber(2) val url: String = "",
+)

@@ -7,6 +7,9 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.InstallStep
+import eu.kanade.tachiyomi.extension.util.ExtensionLoader
+import eu.kanade.tachiyomi.extension.util.InstalledExtensionIdentity
+import eu.kanade.tachiyomi.extension.util.requestSharedExtensionUninstall
 import eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry
 import eu.kanade.tachiyomi.source.SourceRuntimeHealthIssue
 import eu.kanade.tachiyomi.source.SourceRuntimeHealthReporter
@@ -20,6 +23,7 @@ import exh.util.NonUndoableEventJournal
 import exh.util.NonUndoableEventType
 import exh.util.installAndRecordUserInitiated
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
@@ -894,6 +898,44 @@ class SourceEvaluationScreenModel(
         val preference = sourcePreferences.sourceEvaluationLeftoverPkg()
         val target = SourceEvaluationLeftover.parse(preference.get()).firstOrNull {
             it.packageName == packageName && (it.signer.isEmpty() || signer == it.signer)
+        }
+        val rejectedInstall = target?.let {
+            TemporaryEvaluationLoadGate.rejectedInstall(it.packageName, it.signer, it.versionCode)
+        }
+        if (target != null && (target.crashInstallUpdatedAt != null || rejectedInstall != null)) {
+            // Quarantined leftovers are absent from the loaded extension list. Recheck the
+            // exact shared installation before offering Android's explicit removal prompt.
+            screenModelScope.launch {
+                try {
+                    fun identity() = ExtensionLoader.readSharedInstalledIdentity(context, packageName)
+
+                    fun matches(installed: InstalledExtensionIdentity): Boolean =
+                        installed == rejectedInstall || target.matchesCrashInstall(installed)
+
+                    val installed = identity()
+                    if (installed != null && matches(installed)) {
+                        requestSharedExtensionUninstall(context, packageName)
+                        val removed = withTimeoutOrNull(60_000L) {
+                            while (true) {
+                                val current = identity()
+                                if (current != null && !matches(current)) break
+                                if (current == null && !context.isPackageInstalled(packageName)) break
+                                delay(500)
+                            }
+                            true
+                        }
+                        if (removed != true) return@launch
+                    } else if (installed == null && context.isPackageInstalled(packageName)) {
+                        return@launch
+                    }
+                    SourceEvaluationLeftover.remove(preference, target)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    logcat(LogPriority.WARN) { "KMK SourceEvaluation: recovered install cleanup failed" }
+                }
+            }
+            return
         }
         val current = extensionManager.installedExtensionsFlow.value
         val expected = target ?: SourceEvaluationLeftover(packageName, signer)

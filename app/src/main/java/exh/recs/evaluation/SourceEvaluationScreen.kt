@@ -80,6 +80,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.KmkEmptyStateArtwork
 import eu.kanade.presentation.components.KmkEmptyStateIllustration
+import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.Screen
 import exh.recs.discovery.SourceDiscoveryEvidenceText
 import exh.recs.settings.RecommendationSettingsDetailActions
@@ -100,6 +101,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.secondaryItemAlpha
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.Locale
@@ -3269,34 +3271,30 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateItems(
         }
     }
     item(key = "reassess_button") {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
-            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-        ) {
-            val nothingToUpdate = !state.isLoadingCandidates && state.savedResultsCandidates.isEmpty() &&
-                state.updatedEvaluatedExtensionCount == 0 && state.staleCandidates.isEmpty()
-            OutlinedButton(
-                onClick = onShowUpdateResults,
-                enabled = !nothingToUpdate,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(KMR.strings.source_evaluation_update_results_button))
-            }
-            if (nothingToUpdate) {
-                Text(
-                    stringResource(KMR.strings.source_evaluation_nothing_to_update),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        val nothingToUpdate = !state.isLoadingCandidates && state.savedResultsCandidates.isEmpty() &&
+            state.updatedEvaluatedExtensionCount == 0 && state.staleCandidates.isEmpty()
+        TextPreferenceWidget(
+            modifier = if (nothingToUpdate) Modifier.secondaryItemAlpha() else Modifier,
+            title = stringResource(KMR.strings.source_evaluation_update_results_button),
+            subtitle = stringResource(
+                if (nothingToUpdate) {
+                    KMR.strings.source_evaluation_nothing_to_update
+                } else {
+                    KMR.strings.source_evaluation_update_results_summary
+                },
+            ),
+            onPreferenceClick = onShowUpdateResults.takeUnless { nothingToUpdate },
+        )
     }
     val ratingsSinceBaseline = state.currentRatedCount - state.reassessmentBaselineCount
     if (ratingsSinceBaseline >= REASSESSMENT_THRESHOLD && state.savedResultsCandidates.isNotEmpty()) {
         item(key = "reassessment_prompt") {
             InfoCard(
                 message = pluralStringResource(KMR.plurals.source_evaluation_reassessment_recommended, ratingsSinceBaseline, ratingsSinceBaseline),
-                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                modifier = Modifier.padding(
+                    horizontal = MaterialTheme.padding.medium,
+                    vertical = MaterialTheme.padding.extraSmall,
+                ),
             )
         }
     }
@@ -3308,7 +3306,10 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateItems(
                     state.updatedEvaluatedExtensionCount,
                     state.updatedEvaluatedExtensionCount,
                 ),
-                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                modifier = Modifier.padding(
+                    horizontal = MaterialTheme.padding.medium,
+                    vertical = MaterialTheme.padding.extraSmall,
+                ),
             )
         }
     }
@@ -3322,7 +3323,10 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateItems(
                 } else {
                     stringResource(KMR.strings.source_evaluation_stale_reassess_complete)
                 },
-                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                modifier = Modifier.padding(
+                    horizontal = MaterialTheme.padding.medium,
+                    vertical = MaterialTheme.padding.extraSmall,
+                ),
             )
         }
     }
@@ -3339,22 +3343,20 @@ fun SourceEvaluationUpdateResultsDialog(
 
     @Composable
     fun Choice(label: String, description: String, available: Boolean = true, onClick: () -> Unit) {
-        OutlinedButton(
-            onClick = {
-                onDismiss()
-                onClick()
+        val enabled = canStart && available
+        TextPreferenceWidget(
+            modifier = if (enabled) Modifier else Modifier.secondaryItemAlpha(),
+            title = label,
+            subtitle = description,
+            onPreferenceClick = if (enabled) {
+                {
+                    onDismiss()
+                    onClick()
+                }
+            } else {
+                null
             },
-            enabled = canStart && available,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = MaterialTheme.padding.extraSmall),
-                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-            ) {
-                Text(label, style = MaterialTheme.typography.titleSmall)
-                Text(description, style = MaterialTheme.typography.bodySmall)
-            }
-        }
+        )
     }
 
     AlertDialog(
@@ -3363,7 +3365,6 @@ fun SourceEvaluationUpdateResultsDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             ) {
                 when {
                     !state.queueState.isIdle -> Text(stringResource(KMR.strings.source_evaluation_already_running))
@@ -3394,12 +3395,20 @@ fun SourceEvaluationUpdateResultsDialog(
                     }
                     if (state.staleCandidates.isNotEmpty()) {
                         Choice(
-                            label = if (state.canContinueStale) {
-                                pluralStringResource(KMR.plurals.source_evaluation_stale_reassess_continue, state.remainingStaleCandidateCount, state.remainingStaleCandidateCount)
+                            label = stringResource(
+                                if (state.canContinueStale) {
+                                    KMR.strings.source_evaluation_update_results_continue_outdated
+                                } else {
+                                    KMR.strings.source_evaluation_update_results_check_outdated
+                                },
+                            ),
+                            description = if (state.canContinueStale) {
+                                val remaining = state.remainingStaleCandidateCount
+                                pluralStringResource(KMR.plurals.source_evaluation_stale_reassess_continue, remaining, remaining)
                             } else {
-                                pluralStringResource(KMR.plurals.source_evaluation_stale_reassess_start, state.staleCandidates.size, state.staleCandidates.size)
+                                val count = state.staleCandidates.size
+                                pluralStringResource(KMR.plurals.source_evaluation_stale_reassess_start, count, count)
                             },
-                            description = stringResource(KMR.strings.source_evaluation_update_results_outdated_desc),
                             onClick = screenModel::startOrContinueStaleReassessment,
                         )
                         if (state.canContinueStale) {

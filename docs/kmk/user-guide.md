@@ -4,10 +4,21 @@ Use this guide for the main steps, then follow a feature link when you need more
 
 Jump to:
 
+- **Set up:** [Get manga](#get-manga).
 - **Discover:** [For You](#for-you), [recommendation settings](#recommendation-settings), [checking new sources against your taste](#checking-new-sources-against-your-taste-source-evaluation), [sources to try](#sources-to-try).
 - **Rate and track:** [manga preferences](#manga-preferences), [local tracking](#local-tracking), [other versions and Best Version](#find-other-versions-and-best-version).
 - **Read:** [reader controls](#reader-controls), [OCR search](#ocr-search-for-downloads).
 - **Manage and recover:** [name hiding and Action History](#name-hiding-and-action-history), [exports](#export-and-cleanup), [backups](#backup-and-restore), [extensions](#extension-operations), [troubleshooting](#privacy-and-troubleshooting).
+
+## Get manga
+
+At the end of setup, tap **Finish and show me how** to open **How to get manga**. In an empty library, tap **How to get manga** on the **Get started** card.
+
+1. Tap **Open extension stores** and add a store you trust. Tap **Add** and paste its address, or use **Add repository** on the store’s website.
+2. Tap **Open Extensions** to go to **Browse > Extensions**, then install an extension from that store. Follow any Android prompts.
+3. Open **Browse > Sources**, choose a source, and add a manga to your library.
+
+You supply your own extension store or read files from **Local**. See [Managing extensions](feature-guides/extensions.md) for installation and trust.
 
 ## For You
 
@@ -24,13 +35,13 @@ Jump to:
 What affects the results:
 
 - **Your filters:** language, blocked genres and tags, source choices, and exclusions apply before a manga is shown.
-- **Minimum chapters:** a known count below your minimum hides the manga. For You checks the displayed titles with unknown counts and removes those below the minimum as results arrive. With data saving active, it checks up to 20. Titles whose counts remain unknown can still appear.
+- **Minimum chapters:** For You starts by checking the first eight cards in each row for unknown counts. With data saving on, it checks up to 20 titles and skips extra checks as you scroll. Titles below your minimum are removed as their counts come in.
 - **Variety:** personalized matches remain the majority when enough are available. A smaller selection from each source's recent catalogue can add variety, but must pass the same filters.
 - **Repeat display:** untouched cards you have seen repeatedly can move lower, not disappear. Library manga and rated or tracked manga are not lowered by this rule.
 
 See [Recommendation settings](feature-guides/recommendation-settings.md) to change these choices and how long repeat display is remembered.
 
-If one source fails, other rows remain available. Read the affected row's message and choose an offered action, such as **Try again**, **Open site**, **Check source**, **Manage extension**, or **Don't use in For You**.
+If a source fails, you can still open the results that loaded. Tap **Retry** on the failure card to retry the failed sources together. For one source, use **Try again** on its row.
 
 A row labelled as looser matches shows a few manga that do not share a tag with your taste. See [Recommendations](feature-guides/recommendations.md#how-a-refresh-finds-manga).
 
@@ -82,7 +93,7 @@ You can configure:
 - The share of recent-catalogue results.
 - How long visible cards keep their position.
 - Evaluation, matching, quality checks, cache, and diagnostics.
-- Search across individual settings, and use the For You side panel to open a settings page.
+- Search for individual settings by name.
 - Review taste diagnostics, rating-derived tag suggestions, source-quality history, and explicit recovery actions.
 
 Number settings are checked before use so an invalid saved value does not create an unlimited search or result list.
@@ -101,7 +112,7 @@ See [Ratings and linked versions](feature-guides/ratings.md) to manage your choi
 2. Use the preference action to choose **Love**, **Like**, **Dislike**, or **Not interested**.
 3. The main preference button changes to show your choice. Choosing Love, Like, or Dislike while Not Interested is active replaces Not Interested in one saved change.
 4. Use **Clear rating** or **Undo not interested** to return to neutral.
-5. Open the corresponding Loved, Liked, Disliked, or Not Interested collection from the For You menu to review those entries.
+5. Open the corresponding Loved, Liked, Disliked, or Not Interested collection from the heart icon in For You to review those entries.
 
 Supported changes can be reversed from **Settings > Advanced > Action history**, including bulk For You ratings. Name hiding does not need to be on. The short confirmation message after a bulk action does not currently have its own **Undo** button.
 
@@ -112,25 +123,25 @@ Action History keeps a limited record in memory, not a permanent backup. Undo is
 1. Open a manga and select **Trackers**.
 2. In **Local tracking**, select the status, chapter, score, or date to change it. The chapter picker supports scrolling and direct entry, including zero and decimal chapter numbers.
 3. Open or refresh a manga to apply its saved local progress to its available chapters.
-4. To keep confirmed copies from other sources caught up, enable **Share progress across a group** in **Settings > Tracking**. Select the local tracker title to open **Confirmed versions** and turn **Keep reading progress in sync** off for a version you want to keep separate.
+4. To keep confirmed copies from other sources caught up, enable **Share progress across a group** in **Settings > Tracking**. Select the local tracker title to open **Confirmed sources** and turn **Keep reading progress in sync** off for a version you want to keep separate.
+
+To add this manga to a group you already have, choose **Track it on other sources** and tap **Add here** beside the matching group. To add more versions, select them from the results and tap the button that says how many sources you’ll track. See [Join a group with Add here](feature-guides/local-tracking.md#join-a-group-with-add-here).
 
 For example, progress at chapter 15 can mark available chapters through the matching point read on another participating version. A confirmed chapter match takes priority; otherwise the app uses the highest available number at or below 15. This does not download pages, make later chapters unread, or send an outside tracker update. If you mark an earlier chapter unread but leave saved progress farther ahead, loading or refreshing can mark it read again. See [Local tracking](feature-guides/local-tracking.md) for matching limits and separate external-tracker settings.
 
 ## Checking new sources against your taste (Source evaluation)
 
-In v0.9.0 this page is called **Check new sources against your taste**: Komikku checks the sources for you, you do not need to try them yourself. In v0.8.25 it was called **Try sources before installing**. **Source match** moved to the bottom of **Your taste**, and the diagnostics and the reset buttons moved to **Troubleshooting**, so none of them is behind another screen. The steps below are for this page.
+Komikku samples manga from extensions you haven’t installed yet. To check For You searches on sources with saved results, use **Recommendation Settings > Your taste > Source match**.
 
-1. Open **Recommendation Settings** and select **Check new sources against your taste** (called **Try sources before installing** in v0.8.25 and **Source evaluation** before that), or choose it from the For You menu.
-2. Under **Sources to check at once**, choose 10 for a short first check, or 25, 50, or 100. The app checks up to that many before pausing for **Continue**.
-3. Under **More setup options**, you can skip sources with saved results or allow the check to try sources marked as sexually explicit. Read [Source evaluation](feature-guides/source-evaluation.md#before-starting-a-check) for these choices and any installer setup.
-4. Select **Start** when the page says it is ready. You can leave this screen while the check runs.
-5. Review completed, skipped, failed, or partial outcomes. Too little information does not prove a source's manga are a poor match. Select **Continue** if more sources are waiting.
-6. Reassess when your tastes or installed extensions change, or when saved results are out of date.
-7. To repeat For You search checks on a schedule, open **Find new sources** and turn on **Check automatically**. The scheduled check runs only on installed sources with eligible saved evaluations.
+1. Open **Recommendation Settings** and select **Check new sources against your taste**, or choose it from the For You menu.
+2. For one batch, choose a size under **Sources to check at once** and tap **Check N sources**. For all remaining eligible sources, use **Run all eligible sources** when available. See [Start a check](feature-guides/source-evaluation.md#before-starting-a-check) for filters, installer setup, and cleanup.
+3. Review the results and any cleanup warnings. After a single batch, use **Continue next batch** if more sources are waiting.
 
-<p align="center"><img src="visual-guide/v0.8.24/source-evaluation.png" width="260" alt="Source evaluation with run options and the reason Start is unavailable"></p>
+In **Find new sources**, use **Check older results again > Update results** to recheck eligible saved results. To repeat For You search checks on a schedule, turn on **Check sources automatically**. The scheduled check runs only on installed sources with eligible saved evaluations.
 
-*Source evaluation shows run options and Start first, and explains when Start is unavailable.*
+<p align="center"><img src="visual-guide/v0.8.24/source-evaluation.png" width="260" alt="v0.8.24 Source evaluation screen with the older Start evaluation button disabled and an extension-list warning"></p>
+
+*In v0.8.24, the button read Start evaluation and installer settings were on the same screen. In v0.9.0, the button reads Check N sources and Installer and cleanup is under Find new sources.*
 
 Source evaluation samples how well a source fits your preferences and separately checks recommendation searches. It is not a complete catalogue inspection or a security guarantee. Copied diagnostics show short error categories and counts, but can include source and extension names when name hiding is off. Review the text before sharing it. See [Source evaluation](feature-guides/source-evaluation.md) for sorting, resets, the automatic check, and recovery actions.
 
@@ -151,19 +162,19 @@ If the installed-source list or a network response is unavailable, the app shows
 
 ## Find other versions and Best Version
 
+To find matching versions and share a rating, choose **Share rating with other sources** from the manga’s rating menu.
+
 See [Finding and comparing manga versions](feature-guides/versions.md) for search, linking, comparison, and migration handoff.
 
 <p align="center"><img src="visual-guide/linked-versions-evaluation-mode.png" width="260" alt="Matching manga versions grouped under hidden source names"></p>
 
-*Review the matches found across sources and keep only the versions that belong together.*
+*Linked versions in a rated collection.*
 
-1. Open a manga and choose **Find other versions** from its actions.
-2. Review versions found through other sources and deselect incorrect matches.
-3. Confirm the versions that should be linked or grouped.
-4. Open **Best Version** to compare available versions.
-5. Choose comparable chapter samples when automatic matching needs help.
-6. Review page previews. A missing preview affects only that version. **View in Reader** is available even when a preview fails; press Back to return to the comparison page.
-7. Keep the current version or continue to Komikku's migration confirmation.
+1. Open the manga’s three-dot menu and choose **Find Best Version**.
+2. Check the versions found on other sources. Keep the ones that are the same manga.
+3. Choose chapters that cover the same part of the story.
+4. Compare the page samples, or tap **Preview chapter** to inspect the selected chapter. Press **Back** to return to the comparison. Chapter previews leave your reading progress unchanged.
+5. Choose **Keep current version**, or choose **Select as best version** to review **Copy** and **Migrate**.
 
 <p align="center"><img src="visual-guide/best-version-chapter-selection.png" width="300" alt="Best Version chapter selection with hidden source names"></p>
 <p align="center"><em>Choose comparable chapter samples.</em></p>
@@ -173,7 +184,7 @@ See [Finding and comparing manga versions](feature-guides/versions.md) for searc
 
 Viewing the comparison does not move your library entry. To switch it, select another version and confirm Komikku's migration steps.
 
-The images above are older captures and do not show **View in Reader**. Opening the full reader can update reading progress through ordinary reading; returning to the comparison does not undo that progress.
+The comparison above shows the earlier layout, before the **Preview chapter** button.
 
 If you cancel a search, or one source fails, versions you already accepted remain selected. Migration shows which steps succeeded and which failed. It does not claim to reverse changes that already finished or happened outside the app.
 
@@ -185,7 +196,7 @@ See [Reading schedule, completion, and chapter navigation](feature-guides/readin
 
 Open the reader's alternate-source chooser and select another source offering the same manga. Review the suggested chapter and the translation-group name when available, then open your choice. The chooser starts with the first chapter sharing your current chapter number; without an exact match, it suggests the closest available number, favoring the lower number in a tie.
 
-While that reading pair is active, **Switch source** lets you choose a chapter from the other source in either direction. Returning to the source you started from does not end the pair. If the pair is unavailable after the session ends, open the alternate-source chooser again. Switching does not add manga to your library or bypass reading-time restrictions. See [Switch between sources](feature-guides/reading.md#switch-between-sources) for the complete steps.
+While that reading pair is active, **Choose another source** lets you choose a chapter from the other source in either direction. Returning to the source you started from does not end the pair. If the pair is unavailable after the session ends, open the alternate-source chooser again. Switching does not add manga to your library or bypass reading-time restrictions. See [Switch between sources](feature-guides/reading.md#switch-between-sources) for the complete steps.
 
 <p align="center"><img src="visual-guide/reading-schedule.png" width="260" alt="Reading schedule with recurring time windows"></p>
 <p align="center"><em>Choose recurring reading windows.</em></p>
@@ -238,7 +249,7 @@ In v0.8.25, **More > About** has two sections. **Komikku FC** has **What's new i
 
 See [Name hiding and exports](feature-guides/sharing.md) for presentation privacy and [Ratings and linked versions](feature-guides/ratings.md) for reversible actions.
 
-Name hiding (**Settings > Advanced > Developer tools > Hide source names and related labels**) replaces supported source names and other labels with neutral text. It does not change saved data, actions, source requests, or network behavior. In v0.8.25, download queue headings can still show source names. The v0.9.0 development build hides those headings too, while chapter titles and artwork remain visible. Review the whole screenshot before sharing it.
+Name hiding (**Settings > Advanced > Developer tools > Hide source names and related labels**) replaces supported source names and other labels with neutral text. It does not change saved data, actions, source requests, or network behavior. Download queue headings use neutral source labels too. Chapter titles and artwork remain visible. Review the whole screenshot before sharing it.
 
 <p align="center"><img src="visual-guide/browse-evaluation-mode.png" width="260" alt="Browse with source names replaced by name hiding"></p>
 
@@ -265,15 +276,15 @@ If an export is incomplete, fails, or is cancelled, the app can offer **Keep** o
 See [Searching downloaded pages with OCR](feature-guides/ocr.md) for indexing, cancellation, search, and cleanup.
 
 1. Open **More > Search text in downloads**.
-2. Choose the current manga or all downloaded manga, then start indexing.
-3. Keep the app available while the background notification reports progress, or cancel the job from the provided action.
+2. Choose a page limit and tap **Make downloads searchable**. To scan again, open **More options > Manage searchable text**.
+3. Follow progress on the screen or in the notification. Tap **Cancel indexing** to stop.
 4. Search the recognized text and select a result to return to its manga, chapter, and page context.
 5. Use the result menu or index controls to clear one chapter, one manga, failed rows, old-version rows, or the entire index.
 
 Recognition runs on the device. The extracted text stays on the device, is excluded from backup and sync, and can be removed without deleting downloaded pages. It works best with Latin-script text; stylized or non-Latin pages may produce incomplete results.
 
 <p align="center"><img src="visual-guide/ocr-search-downloads.png" width="260" alt="Search text in downloads with a summary of searchable pages and its controls"></p>
-<p align="center"><em>Search text in downloads (earlier name: OCR Search Downloads).</em></p>
+<p align="center"><em>The earlier OCR Search Downloads layout. Open Manage searchable text for these controls in v0.9.0.</em></p>
 
 ## Backup and restore
 

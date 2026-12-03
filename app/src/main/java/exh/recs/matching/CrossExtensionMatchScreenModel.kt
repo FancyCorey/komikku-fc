@@ -62,7 +62,7 @@ import uy.kohesive.injekt.api.get
 import java.util.Locale
 import java.util.UUID
 
-enum class MatchGroupFeedback { MERGE_REQUIRED, REVIEW_REQUIRED, KEPT_APART, REJECTED, STALE, PARTIAL }
+enum class MatchGroupFeedback { MERGE_REQUIRED, REVIEW_REQUIRED, KEPT_APART, REJECTED, STALE, PARTIAL, SETUP_INCOMPLETE }
 
 data class MangaIdentityKey(val source: Long, val url: String)
 
@@ -151,13 +151,18 @@ class CrossExtensionMatchScreenModel(
         val members: Set<CrossSourceRecordKey>,
         val suggestedGroupLabel: String? = null,
         val leftOut: Set<CrossSourceRecordKey> = emptySet(),
+        val trackingOrigin: Manga? = null,
+        val needsSharing: Boolean = true,
     )
 
     private var pendingSharing: PendingSharing? = null
 
-    private val groupWriter = CrossExtensionGroupSelection(getCrossSourceMangaLinks, identityController) { links ->
-        upsertCrossSourceMangaLinks.await(links)
-    }
+    private val groupWriter = CrossExtensionGroupSelection(
+        getCrossSourceMangaLinks,
+        identityController,
+        save = { links -> upsertCrossSourceMangaLinks.await(links) },
+        transaction = inGroupTransaction,
+    )
 
     private val searcher = SameMangaCandidateSearcher(
         sourcePreferences,
@@ -378,13 +383,13 @@ class CrossExtensionMatchScreenModel(
             if (key in current.selectedKeys) {
                 current.copy(
                     selectedKeys = current.selectedKeys - key,
-                    groupFeedback = current.groupFeedback.takeIf { it == MatchGroupFeedback.PARTIAL },
+                    groupFeedback = current.groupFeedback.takeIf { current.canRetryGroupSetup },
                     manuallyDeselectedKeys = current.manuallyDeselectedKeys + key,
                 )
             } else {
                 current.copy(
                     selectedKeys = current.selectedKeys + key,
-                    groupFeedback = current.groupFeedback.takeIf { it == MatchGroupFeedback.PARTIAL },
+                    groupFeedback = current.groupFeedback.takeIf { current.canRetryGroupSetup },
                     manuallyDeselectedKeys = current.manuallyDeselectedKeys - key,
                 )
             }
@@ -584,78 +589,7 @@ class CrossExtensionMatchScreenModel(
                 }
                 when (val m = mode) {
                     CrossExtensionMatchMode.Group -> Unit
-                    is CrossExtensionMatchMode.LocalTracking -> {
-                        val now = System.currentTimeMillis()
-                        var sharedWorkId = localTrackerRepository.getWorkIdBySourceUrl(origin.source, origin.url)
-                        for (manga in targets) {
-                            val existingId = localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url)
-                            if (existingId != null) {
-                                val work = localTrackerRepository.getWork(existingId) ?: continue
-                                localTrackerRepository.upsertWork(
-                                    work.copy(
-                                        status = m.status,
-                                        startDate = work.startDate ?: now.takeIf { m.status != LocalTrackedWorkStatus.PLANNED },
-                                        finishDate = LocalTrackingActionPolicy.finishDateForStatus(m.status, now),
-                                        updatedAt = now,
-                                    ),
-                                )
-                                if (sharedWorkId == null) sharedWorkId = existingId
-                                localTrackerRepository.upsertSource(
-                                    LocalTrackedWorkSource(
-                                        workId = existingId,
-                                        source = manga.source,
-                                        url = manga.url,
-                                        title = manga.title,
-                                        confidence = 100,
-                                        confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED,
-                                        createdAt = work.createdAt,
-                                        updatedAt = now,
-                                    ),
-                                )
-                            } else {
-                                val workId = sharedWorkId ?: UUID.randomUUID().toString().also { newWorkId ->
-                                    val historyProgress = LocalTrackingHistoryProgressPolicy.resolve(
-                                        getHistory.await(manga.id),
-                                    )
-                                    val latestRead = historyProgress
-                                        ?.let { progress -> getChapter.await(progress.chapterId)?.let { progress to it } }
-                                    localTrackerRepository.upsertWork(
-                                        LocalTrackedWork(
-                                            id = newWorkId,
-                                            title = manga.title,
-                                            normalizedTitle = manga.title.trim().lowercase(Locale.ROOT),
-                                            status = m.status,
-                                            lastChapterSource = latestRead?.second?.let { manga.source },
-                                            lastChapterNumber = latestRead?.second
-                                                ?.takeIf { it.isRecognizedNumber }
-                                                ?.chapterNumber,
-                                            lastChapterUrl = latestRead?.second?.url,
-                                            lastChapterLabel = latestRead?.second?.name,
-                                            lastProgressAt = latestRead?.first?.progressAt,
-                                            createdAt = now,
-                                            updatedAt = now,
-                                            startDate = historyProgress?.firstReadAt
-                                                ?: now.takeIf { m.status != LocalTrackedWorkStatus.PLANNED },
-                                            finishDate = LocalTrackingActionPolicy.finishDateForStatus(m.status, now),
-                                        ),
-                                    )
-                                    sharedWorkId = newWorkId
-                                }
-                                localTrackerRepository.upsertSource(
-                                    LocalTrackedWorkSource(
-                                        workId = workId,
-                                        source = manga.source,
-                                        url = manga.url,
-                                        title = manga.title,
-                                        confidence = 100,
-                                        confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED,
-                                        createdAt = now,
-                                        updatedAt = now,
-                                    ),
-                                )
-                            }
-                        }
-                    }
+                    is CrossExtensionMatchMode.LocalTracking -> trackLocally(m, origin, targets)
                     is CrossExtensionMatchMode.Rating -> {
                         // KMK v0.8.21-fix3: R1 correction -- Not Interested is just another rating
                         // value now; this single branch already writes MangaTaste for all four
@@ -744,30 +678,143 @@ class CrossExtensionMatchScreenModel(
         }
     }
 
+    /**
+     * Saves [targets] to local tracking with [m]'s status. A target that is already tracked gets the new status; the rest join the
+     * origin's tracking entry ([joinWorkId] when the origin is not tracked), or a new one when there is none.
+     */
+    private suspend fun trackLocally(
+        m: CrossExtensionMatchMode.LocalTracking,
+        origin: Manga,
+        targets: List<Manga>,
+        joinWorkId: String? = null,
+    ) {
+        val now = System.currentTimeMillis()
+        var sharedWorkId = localTrackerRepository.getWorkIdBySourceUrl(origin.source, origin.url) ?: joinWorkId
+        for (manga in targets) {
+            val existingId = localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url)
+            if (existingId != null) {
+                val work = localTrackerRepository.getWork(existingId) ?: continue
+                localTrackerRepository.upsertWork(
+                    work.copy(
+                        status = m.status,
+                        startDate = work.startDate ?: now.takeIf { m.status != LocalTrackedWorkStatus.PLANNED },
+                        finishDate = LocalTrackingActionPolicy.finishDateForStatus(m.status, now),
+                        updatedAt = now,
+                    ),
+                )
+                if (sharedWorkId == null) sharedWorkId = existingId
+                localTrackerRepository.upsertSource(
+                    LocalTrackedWorkSource(
+                        workId = existingId,
+                        source = manga.source,
+                        url = manga.url,
+                        title = manga.title,
+                        confidence = 100,
+                        confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED,
+                        createdAt = work.createdAt,
+                        updatedAt = now,
+                    ),
+                )
+            } else {
+                val newWork = if (sharedWorkId == null) {
+                    val historyProgress = LocalTrackingHistoryProgressPolicy.resolve(
+                        getHistory.await(manga.id),
+                    )
+                    val latestRead = historyProgress
+                        ?.let { progress -> getChapter.await(progress.chapterId)?.let { progress to it } }
+                    LocalTrackedWork(
+                        id = UUID.randomUUID().toString(),
+                        title = manga.title,
+                        normalizedTitle = manga.title.trim().lowercase(Locale.ROOT),
+                        status = m.status,
+                        lastChapterSource = latestRead?.second?.let { manga.source },
+                        lastChapterNumber = latestRead?.second
+                            ?.takeIf { it.isRecognizedNumber }
+                            ?.chapterNumber,
+                        lastChapterUrl = latestRead?.second?.url,
+                        lastChapterLabel = latestRead?.second?.name,
+                        lastProgressAt = latestRead?.first?.progressAt,
+                        createdAt = now,
+                        updatedAt = now,
+                        startDate = historyProgress?.firstReadAt
+                            ?: now.takeIf { m.status != LocalTrackedWorkStatus.PLANNED },
+                        finishDate = LocalTrackingActionPolicy.finishDateForStatus(m.status, now),
+                    )
+                } else {
+                    null
+                }
+                val source = LocalTrackedWorkSource(
+                    workId = newWork?.id ?: checkNotNull(sharedWorkId),
+                    source = manga.source,
+                    url = manga.url,
+                    title = manga.title,
+                    confidence = 100,
+                    confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED,
+                    createdAt = now,
+                    updatedAt = now,
+                )
+                if (newWork != null) {
+                    localTrackerRepository.migrateSourceRelationship(source, progress = null, work = newWork)
+                    sharedWorkId = newWork.id
+                } else {
+                    localTrackerRepository.upsertSource(source)
+                }
+            }
+        }
+    }
+
     private suspend fun finishSharing(sharing: PendingSharing): Boolean {
         val outcome = try {
-            shareMatcherGroup(sharing.groupId, sharing.receivers, sharing.members, sharing.leftOut)
+            if (sharing.needsSharing) {
+                shareMatcherGroup(sharing.groupId, sharing.receivers, sharing.members, sharing.leftOut)
+            } else {
+                ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.WARN, e) { "KMK group: could not share with the saved versions" }
             ConfirmedGroupJoinSynchronizer.JoinOutcome(false)
         }
-        pendingSharing = sharing.takeUnless { outcome.sharingComplete || outcome.membershipChanged }
+        val setupFeedback = if (outcome.membershipChanged) {
+            MatchGroupFeedback.STALE
+        } else {
+            sharing.trackingOrigin?.let { finishTrackingSetup(it, sharing.groupId) }
+        }
+        val feedback = setupFeedback ?: MatchGroupFeedback.PARTIAL.takeUnless { outcome.sharingComplete }
+        pendingSharing = when (feedback) {
+            MatchGroupFeedback.PARTIAL, MatchGroupFeedback.SETUP_INCOMPLETE -> sharing.copy(
+                trackingOrigin = sharing.trackingOrigin.takeIf { setupFeedback == MatchGroupFeedback.SETUP_INCOMPLETE },
+                needsSharing = !outcome.sharingComplete,
+            )
+            else -> null
+        }
         mutableState.update {
             it.copy(
-                groupFeedback = when {
-                    outcome.membershipChanged -> MatchGroupFeedback.STALE
-                    outcome.sharingComplete -> null
-                    else -> MatchGroupFeedback.PARTIAL
-                },
-                joinedGroupLabel = sharing.suggestedGroupLabel?.takeIf { outcome.sharingComplete } ?: it.joinedGroupLabel,
+                groupFeedback = feedback,
+                joinedGroupLabel = sharing.suggestedGroupLabel?.takeIf { feedback == null } ?: it.joinedGroupLabel,
             )
         }
-        return outcome.sharingComplete
+        return feedback == null
     }
 
-    fun retrySharing(onComplete: () -> Unit) {
+    private suspend fun finishTrackingSetup(origin: Manga, groupId: String): MatchGroupFeedback? = try {
+        GroupTrackingMembershipCoordinator.withMembershipLock {
+            if (getCrossSourceMangaLinks.awaitBySourceUrl(origin.source, origin.url)?.groupId != groupId) {
+                MatchGroupFeedback.STALE
+            } else {
+                ensureTrackedAfterJoinLocked(origin, groupId)
+                null
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logcat(LogPriority.WARN, e) { "KMK group: could not finish local tracking setup" }
+        MatchGroupFeedback.SETUP_INCOMPLETE
+    }
+
+    fun retryGroupSetup(onComplete: () -> Unit) {
         if (state.value.isApplying) return
         val sharing = pendingSharing ?: return
         mutableState.update { it.copy(isApplying = true) }
@@ -867,7 +914,13 @@ class CrossExtensionMatchScreenModel(
      * because the manga is then in it.
      */
     fun joinExistingGroup(group: ExistingGroup) {
-        if (state.value.isApplying || pendingSharing != null) return
+        if (state.value.isApplying) return
+        pendingSharing?.let { pending ->
+            if (pending.groupId == group.groupId && pending.suggestedGroupLabel != null) {
+                retryGroupSetup {}
+            }
+            return
+        }
         val origin = originManga ?: return
         mutableState.update { it.copy(isApplying = true, groupFeedback = null, identityFeedback = null) }
         screenModelScope.launch {
@@ -889,7 +942,7 @@ class CrossExtensionMatchScreenModel(
                     first
                 }
                 when (write) {
-                    MatchGroupWrite.SAVED -> {
+                    MatchGroupWrite.SAVED, MatchGroupWrite.ALREADY_JOINED -> {
                         mutableState.update { it.copy(existingGroups = emptyList()) }
                         val sharing = PendingSharing(
                             group.groupId,
@@ -897,10 +950,11 @@ class CrossExtensionMatchScreenModel(
                             (group.members + origin.recordKey()).toSet(),
                             suggestedGroupLabel = group.label,
                             leftOut = leftOut,
+                            trackingOrigin = origin.takeIf { mode is CrossExtensionMatchMode.LocalTracking },
+                            needsSharing = write == MatchGroupWrite.SAVED,
                         )
                         if (!finishSharing(sharing)) return@launch
                     }
-                    MatchGroupWrite.ALREADY_JOINED -> Unit
                     MatchGroupWrite.STALE -> {
                         // The group changed while it was shown: nothing was saved. Show the current groups to choose again.
                         mutableState.update { it.copy(existingGroups = emptyList(), groupFeedback = MatchGroupFeedback.STALE) }
@@ -920,7 +974,6 @@ class CrossExtensionMatchScreenModel(
                         return@launch
                     }
                 }
-                mutableState.update { it.copy(existingGroups = emptyList(), joinedGroupLabel = group.label) }
                 if (mode is CrossExtensionMatchMode.LocalTracking) loadGroupRating(origin)
             } catch (e: CancellationException) {
                 throw e
@@ -933,6 +986,26 @@ class CrossExtensionMatchScreenModel(
         }
     }
     // KMK <--
+
+    /**
+     * KMK v0.9.0: Add here in Track mode always leaves the manga tracked. With tracking shared across confirmed versions it joins
+     * the tracking entry of a member of [groupId] confirmed as the same manga (sharing usually did this already, but may have
+     * stopped early). Otherwise, or when nothing in the group is tracked, it gets its own entry with the chosen status.
+     * The caller holds the membership lock through the local reads and tracking write.
+     */
+    private suspend fun ensureTrackedAfterJoinLocked(origin: Manga, groupId: String) {
+        val m = mode as? CrossExtensionMatchMode.LocalTracking ?: return
+        if (localTrackerRepository.getWorkIdBySourceUrl(origin.source, origin.url) != null) return
+        val groupWorkId = if (sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) {
+            val members = getCrossSourceMangaLinks.awaitByGroupId(groupId).filter { it.recordKey() != origin.recordKey() }
+            val unconfirmed = identityController.uncoveredMembers(members, listOf(origin.recordKey()))
+            members.filter { it.recordKey() !in unconfirmed }
+                .firstNotNullOfOrNull { localTrackerRepository.getWorkIdBySourceUrl(it.source, it.url) }
+        } else {
+            null
+        }
+        trackLocally(m, origin, listOf(origin), groupWorkId)
+    }
 
     private suspend fun findGroupForReview(participants: List<Manga>): String? = try {
         participants.distinctBy { it.recordKey() }.mapNotNull {
@@ -977,6 +1050,9 @@ class CrossExtensionMatchScreenModel(
     ) {
         internal val needsGroupReview: Boolean
             get() = groupFeedback == MatchGroupFeedback.REVIEW_REQUIRED || groupFeedback == MatchGroupFeedback.MERGE_REQUIRED
+
+        internal val canRetryGroupSetup: Boolean
+            get() = groupFeedback == MatchGroupFeedback.PARTIAL || groupFeedback == MatchGroupFeedback.SETUP_INCOMPLETE
 
         internal fun manualGroupingTargets(origin: Manga): List<Manga> {
             if (selectedKeys.isEmpty()) return listOf(origin)

@@ -7,6 +7,19 @@ import java.io.File
 
 class ExtensionLoaderLoggingPrivacyTest {
     @Test
+    fun `installed extension discovery logs no throwable payload`() {
+        val source = File(
+            "src/main/java/eu/kanade/tachiyomi/extension/ExtensionManager.kt",
+        ).readText()
+
+        assertTrue(source.contains("""logcat(LogPriority.ERROR) { "Installed extension discovery failed" }"""))
+        assertFalse(
+            Regex("""logcat\(\s*LogPriority\.ERROR\s*,[^)]*\)\s*\{\s*"Installed extension discovery failed"""")
+                .containsMatchIn(source),
+        )
+    }
+
+    @Test
     fun `extension loader diagnostics do not expose package names or throwable payloads`() {
         val source = File(
             "src/main/java/eu/kanade/tachiyomi/extension/util/ExtensionLoader.kt",

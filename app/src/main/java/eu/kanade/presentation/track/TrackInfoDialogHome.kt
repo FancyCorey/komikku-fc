@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -105,6 +106,7 @@ fun TrackInfoDialogHome(
     localDateFormat: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE,
     localTitle: String? = null,
     onMangaGroupClick: (() -> Unit)? = null,
+    onLocalRemoveClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -130,6 +132,7 @@ fun TrackInfoDialogHome(
                     onSettingsClick = onLocalSettingsClick,
                     hasExternalTrackers = entries.any { it is TrackerEntry.External && it.item.track != null },
                     onGroupClick = onMangaGroupClick,
+                    onRemoveClick = onLocalRemoveClick,
                 )
                 is TrackerEntry.External -> ExternalTrackerRow(
                     item = entry.item,
@@ -166,6 +169,7 @@ private fun ExternalTrackerRow(
     onTogglePrivate: (TrackItem) -> Unit,
 ) {
     if (item.track != null) {
+        val locale = LocalConfiguration.current.locales[0]
         val supportsScoring = item.tracker.getScoreList().isNotEmpty()
         val supportsReadingDates = item.tracker.supportsReadingDates
         val supportsPrivate = item.tracker.supportsPrivateTracking
@@ -174,18 +178,18 @@ private fun ExternalTrackerRow(
             tracker = item.tracker,
             status = item.tracker.getStatus(item.track.status),
             onStatusClick = { onStatusClick(item) },
-            chapters = "${item.track.lastChapterRead.toInt()}".let {
+            chapters = formatTrackingNumber(item.track.lastChapterRead, locale).let {
                 val totalChapters = item.track.totalChapters
                 if (totalChapters > 0) {
                     // Add known total chapter count
-                    "$it / $totalChapters"
+                    "$it / ${formatTrackingNumber(totalChapters, locale)}"
                 } else {
                     it
                 }
             },
             onChaptersClick = { onChapterClick(item) },
-            score = item.tracker.displayScore(item.track)
-                .takeIf { supportsScoring && item.track.score != 0.0 },
+            score = item.track.takeIf { supportsScoring && it.score != 0.0 }
+                ?.let { formatTrackerScoreLabel(item.tracker.displayScore(it), locale) },
             onScoreClick = { onScoreClick(item) }
                 .takeIf { supportsScoring },
             startDate = remember(item.track.startDate) { dateFormat.format(item.track.startDate.toLocalDate()) }
@@ -234,6 +238,7 @@ private fun LocalTrackerInfoItem(
     // KMK v0.9.0: reconciling only means something when an external tracker is connected
     hasExternalTrackers: Boolean = true,
     onGroupClick: (() -> Unit)? = null,
+    onRemoveClick: (() -> Unit)? = null,
 ) {
     if (work == null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -297,12 +302,13 @@ private fun LocalTrackerInfoItem(
             }
             LocalTrackerSettingsButton(onSettingsClick)
         }
+        val locale = LocalConfiguration.current.locales[0]
         TrackDetailsPanel(
             status = stringResource(LocalTrackingActionPolicy.statusLabel(work.status)),
             onStatusClick = onClick,
-            chapters = work.lastChapterNumber?.let(::formatLocalChapterNumber) ?: "0",
+            chapters = formatTrackingNumber(work.lastChapterNumber ?: 0.0, locale),
             onChaptersClick = onChapterClick,
-            score = work.score?.toString(),
+            score = work.score?.let { formatTrackingNumber(it, locale) },
             onScoreClick = { onDetailsClick(LocalTrackDetailsFocus.SCORE) },
             startDate = work.startDate?.let { dateFormat.format(it.toLocalTrackingDate()) },
             onStartDateClick = { onDetailsClick(LocalTrackDetailsFocus.START_DATE) },
@@ -334,6 +340,14 @@ private fun LocalTrackerInfoItem(
                 modifier = Modifier.align(Alignment.End),
             ) {
                 Text(stringResource(KMR.strings.local_tracking_reconcile))
+            }
+        }
+        if (onRemoveClick != null) {
+            TextButton(
+                onClick = onRemoveClick,
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text(stringResource(KMR.strings.remove_local_tracking))
             }
         }
     }

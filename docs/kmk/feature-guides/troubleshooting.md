@@ -12,6 +12,12 @@ The app temporarily avoids repeated calls to a recently failed source. This does
 
 Source evaluation has a separate restriction for extensions associated with a detected crash during evaluation. A normal connection failure and an evaluation crash restriction are not the same thing. Follow the message on the evaluation page rather than repeatedly forcing the source to run.
 
+## A cover is missing after removing an extension
+
+In **Tracked manga groups**, a version from a missing source can show a custom cover or a copy the app already saved. The group can use another version's cover. If the Main source is no longer installed, another available version becomes Main if there is one. The original version stays in the group.
+
+On other screens, Komikku FC may try the saved image address if it can reach the image without the extension. If no cover loads, the app shows a placeholder.
+
 ## For You shows few or no manga
 
 1. Open **Recommendation Settings > For You feed** and check enabled sources.
@@ -32,10 +38,10 @@ In **Suggested for you**, clear a search that finds nothing before changing your
 
 ## A For You source keeps failing
 
-Read the message on the failed row first. It names the likely cause: your connection, a browser check the site wants, a problem on the site, or an extension that may need an update.
+Tap **Retry** on the failure card to retry the failed sources together. If one source keeps failing, read its row for the likely cause and actions you can try.
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-failed-source.png" width="260" alt="Failed For You rows with Try again, Check source, Manage extension and Don't use in For You"></p>
-<p align="center"><em>A row that keeps failing offers Check source and Don't use in For You.</em></p>
+<p align="center"><em>In this earlier layout, a repeatedly failing source offers Check source and Don’t use in For You.</em></p>
 
 <img src="../diagrams/recommendations/failed-source.svg" width="460" alt="Read the failed row's hint and use Check source when offered. Keep a source that works for reading, manage a broken extension, or disable the source only in For You.">
 
@@ -49,14 +55,14 @@ An ordinary image or page-list failure does not automatically suppress every lat
 
 ## Preview or reader pages fail
 
-In **Find Best Version**, use **Retry** when a preview fails. **View in Reader** provides another way to open the selected chapter even if preview images failed; it still needs the chapter to be available. Press Back to return to the comparison page.
+In **Find Best Version**, use **Retry** when a preview fails. If the sample images failed, tap **Preview chapter** to try opening the full chapter. Press Back to return to the comparison page.
 
 <p align="center"><img src="../visual-guide/best-version-preview-comparison.png" width="260" alt="Best Version preview comparison"></p>
-<p align="center"><em>Preview samples in an older capture; current builds also offer Retry and View in Reader.</em></p>
+<p align="center"><em>Preview samples in an older capture; current builds also offer Retry and Preview chapter.</em></p>
 
 If the chapter cannot load in the reader either, check the source or another linked version before retrying the preview.
 
-A working preview does not guarantee that every chapter will load, and View in Reader cannot repair a missing chapter or unavailable source. Reading there can update normal reading progress.
+If the chapter is unavailable, choose another chapter or version to compare.
 
 If alternate-source switching cannot find the matching chapter, check the chapter list and its scanlator or release-group labels. Choose the appropriate chapter instead of assuming different sources number every chapter identically. See [Reading](reading.md) and [Compare versions](versions.md).
 

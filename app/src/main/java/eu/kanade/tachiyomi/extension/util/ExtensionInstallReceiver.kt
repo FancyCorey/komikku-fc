@@ -9,6 +9,7 @@ import androidx.core.net.toUri
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.LoadResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -21,7 +22,10 @@ import tachiyomi.core.common.util.system.logcat
  *
  * @param listener The listener that should be notified of extension installation events.
  */
-internal class ExtensionInstallReceiver(private val listener: Listener) : BroadcastReceiver() {
+internal class ExtensionInstallReceiver(
+    private val listener: Listener,
+    private val awaitInitialization: suspend () -> Unit,
+) : BroadcastReceiver() {
 
     val scope = CoroutineScope(SupervisorJob())
 
@@ -50,7 +54,7 @@ internal class ExtensionInstallReceiver(private val listener: Listener) : Broadc
             Intent.ACTION_PACKAGE_ADDED, ACTION_EXTENSION_ADDED -> {
                 if (isReplacing(intent)) return
 
-                scope.launch {
+                launchAfterInitialization {
                     when (val result = getExtensionFromIntent(context, intent)) {
                         is LoadResult.Success -> listener.onExtensionInstalled(result.extension)
                         is LoadResult.Untrusted -> listener.onExtensionUntrusted(result.extension)
@@ -59,7 +63,7 @@ internal class ExtensionInstallReceiver(private val listener: Listener) : Broadc
                 }
             }
             Intent.ACTION_PACKAGE_REPLACED, ACTION_EXTENSION_REPLACED -> {
-                scope.launch {
+                launchAfterInitialization {
                     when (val result = getExtensionFromIntent(context, intent)) {
                         is LoadResult.Success -> listener.onExtensionUpdated(result.extension)
                         is LoadResult.Untrusted -> listener.onExtensionUntrusted(result.extension)
@@ -72,9 +76,25 @@ internal class ExtensionInstallReceiver(private val listener: Listener) : Broadc
 
                 val pkgName = getPackageNameFromIntent(intent)
                 if (pkgName != null) {
-                    listener.onPackageUninstalled(pkgName)
+                    launchAfterInitialization {
+                        listener.onPackageUninstalled(pkgName)
+                    }
                 }
             }
+        }
+    }
+
+    private fun launchAfterInitialization(handleEvent: suspend () -> Unit) {
+        scope.launch {
+            try {
+                awaitInitialization()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Discovery already logged the failure. Keep the registry unavailable.
+                return@launch
+            }
+            handleEvent()
         }
     }
 

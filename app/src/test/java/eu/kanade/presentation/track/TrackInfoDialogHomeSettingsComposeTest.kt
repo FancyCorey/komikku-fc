@@ -4,10 +4,12 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.inspector.WindowInspector
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,6 +24,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.kanade.presentation.components.AdaptiveSheet
+import eu.kanade.tachiyomi.ui.manga.track.LocalTrackingRemovalDialog
 import eu.kanade.tachiyomi.ui.manga.track.TrackItem
 import eu.kanade.tachiyomi.ui.manga.track.TrackerEntry
 import eu.kanade.test.DummyTracker
@@ -45,6 +48,39 @@ class TrackInfoDialogHomeSettingsComposeTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    @Test
+    fun localRemovalRequiresConfirmationAndDisablesDuplicateSubmission() {
+        var confirmations = 0
+        val show = mutableStateOf(true)
+        val busy = mutableStateOf(false)
+        composeTestRule.setContent {
+            if (show.value) {
+                LocalTrackingRemovalDialog(
+                    inProgress = busy.value,
+                    onConfirm = {
+                        confirmations++
+                        busy.value = true
+                    },
+                    onDismiss = { show.value = false },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Cancel").performClick()
+        composeTestRule.runOnIdle {
+            assertEquals(0, confirmations)
+            show.value = true
+        }
+        val confirm = composeTestRule.onNode(
+            androidx.compose.ui.test.hasText("Remove local tracking") and
+                androidx.compose.ui.test.hasClickAction(),
+        )
+        confirm.performClick()
+        confirm.assertIsNotEnabled()
+        composeTestRule.onNodeWithText("Cancel").assertIsNotEnabled()
+        composeTestRule.runOnIdle { assertEquals(1, confirmations) }
+    }
 
     @Test
     fun trackingSheetPhoneActions() = checkPhoneSheet("360dp")

@@ -122,6 +122,74 @@ class ManageGroupCatalogueTest {
     }
 
     @Test
+    fun `artwork skips absent sources before applying limits and keeps Main and membership`() = runTest {
+        openInMemoryTestDriver().use { driver ->
+            val db = catalogueTestDatabase(driver)
+            val handler = AndroidDatabaseHandler(db, driver)
+            val sources = mockk<SourceManager>()
+            fun installed(sourceId: Long) = mockk<Source> {
+                every { id } returns sourceId
+                every { name } returns "Source $sourceId"
+            }
+            val alternate = installed(9)
+            var registered = listOf(alternate, installed(10), installed(11))
+            every { sources.getAll() } answers { registered }
+            val custom = mockk<GetCustomMangaInfo> {
+                every { titleOverrides() } returns emptyMap()
+            }
+            var uploadedCover: String? = null
+            val catalogue = ManageGroupCatalogue(mockk(), sources, handler, custom, driver, customCoverPath = { id ->
+                uploadedCover.takeIf { id == 1L }
+            })
+            for (id in 1L..11L) {
+                db.sourcesQueries.upsert(id, "en", "Saved source $id")
+                db.manga_cross_source_linkQueries.upsert(id, "/$id", "group", "Edition $id", 1, 1)
+                driver.execute(
+                    null,
+                    """
+                    INSERT INTO mangas(_id, source, url, title, status, favorite, initialized, viewer, chapter_flags,
+                        cover_last_modified, date_added, thumbnail_url)
+                    VALUES ($id, $id, '/$id', 'Edition $id', 0, 0, 1, 0, 0, 0, 0,
+                        CASE WHEN $id < 11 THEN 'https://example.invalid/$id.jpg' END)
+                    """.trimIndent(),
+                    0,
+                )
+            }
+
+            fun assertAlternate(group: CatalogueName) {
+                assertEquals(CrossSourceRecordKey(1, "/1"), group.primary.key)
+                assertEquals("Saved source 1", group.primary.sourceName)
+                assertEquals(11, group.preview.count)
+                assertEquals(9L, group.preview.cover?.sourceId)
+                assertEquals(listOf(10L), group.preview.fallbackCovers.map { it.sourceId })
+                assertEquals(listOf(9L, 10L, 11L), group.preview.coverSources.map { it.source })
+            }
+
+            // With no stored Main, the first linked edition still represents the group.
+            assertAlternate(catalogue.directory().groups.single())
+            db.manga_cross_source_group_primaryQueries.upsert("group", 1, "/1", 2)
+            assertAlternate(catalogue.directory(focusedId = "group").groups.single())
+
+            uploadedCover = "/local/main-cover.jpg"
+            val uploaded = catalogue.directory().groups.single().preview
+            assertEquals(uploadedCover, uploaded.cover?.url)
+            assertEquals(listOf(9L, 10L), uploaded.fallbackCovers.map { it.sourceId })
+
+            uploadedCover = null
+            registered = registered + installed(1)
+            val restored = catalogue.directory().groups.single().preview
+            assertEquals(1L, restored.cover?.sourceId)
+            assertEquals(listOf(1L, 9L, 10L, 11L), restored.coverSources.map { it.source })
+
+            registered = emptyList()
+            val unavailable = catalogue.directory().groups.single().preview
+            assertNull(unavailable.cover)
+            assertTrue(unavailable.fallbackCovers.isEmpty())
+            assertTrue(unavailable.coverSources.isEmpty())
+        }
+    }
+
+    @Test
     fun `destination review binds every focused Android query slot on the transaction connection`() = runTest {
         openInMemoryTestDriver().use { driver ->
             val db = catalogueTestDatabase(driver)

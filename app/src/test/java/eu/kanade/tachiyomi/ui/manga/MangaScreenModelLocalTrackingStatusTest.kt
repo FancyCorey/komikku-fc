@@ -4,7 +4,9 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import eu.kanade.domain.track.model.LocalTrackingActionPolicy
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.data.AndroidDatabaseHandler
 import tachiyomi.data.Chapters
@@ -19,6 +21,7 @@ import tachiyomi.data.tracker.LocalTrackerRepositoryImpl
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation
+import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceProgress
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import java.util.UUID
@@ -42,8 +45,9 @@ import java.util.UUID
  */
 class MangaScreenModelLocalTrackingStatusTest {
 
-    private fun repository(): LocalTrackerRepository {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    private fun repository(
+        driver: JdbcSqliteDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY),
+    ): LocalTrackerRepository {
         Database.Schema.create(driver)
         val database = Database(
             driver = driver,
@@ -109,9 +113,9 @@ class MangaScreenModelLocalTrackingStatusTest {
         }
     }
 
-    /** Mirrors [eu.kanade.tachiyomi.ui.manga.track.TrackInfoDialogHomeScreen.Model.removeLocalTracking]'s exact write sequence. */
     private suspend fun removeLocalTracking(repository: LocalTrackerRepository) {
-        repository.getWorkIdBySourceUrl(source, url)?.let { repository.deleteWork(it) }
+        val workId = checkNotNull(repository.getWorkIdBySourceUrl(source, url))
+        check(repository.untrackSource(source, url, workId))
     }
 
     @Test
@@ -164,13 +168,104 @@ class MangaScreenModelLocalTrackingStatusTest {
         assertNull(repository.getWorkIdBySourceUrl(source, url))
         assertNull(repository.getWork(workId))
 
+        assertTrue(repository.isLocalTrackingExcluded(source, url))
+
         // Re-tracking creates a brand-new entry, not a resurrection of the removed one.
         setLocalTrackingStatus(repository, LocalTrackedWorkStatus.READING)
         val newWorkId = repository.getWorkIdBySourceUrl(source, url)!!
         val newWork = repository.getWork(newWorkId)!!
+        assertFalse(repository.isLocalTrackingExcluded(source, url))
         assertEquals(LocalTrackedWorkStatus.READING, newWork.status)
         assertNull(newWork.lastChapterNumber)
     }
+
+    @Test
+    fun untrackingOneVersionPreservesSharedWorkAndSiblingProgress() = runTest {
+        val repository = repository()
+        setLocalTrackingStatus(repository, LocalTrackedWorkStatus.ON_HOLD)
+        val workId = checkNotNull(repository.getWorkIdBySourceUrl(source, url))
+        val original = repository.getSources(workId).single()
+        val sibling = original.copy(source = source + 1, url = "/sibling")
+        repository.upsertSource(sibling)
+        repository.replaceLists(workId, listOf("To revisit"))
+        val work = checkNotNull(repository.getWork(workId)).copy(score = 8.0)
+        repository.upsertWork(work)
+        val progress = progress(workId)
+        val siblingProgress = progress.copy(source = sibling.source, url = sibling.url, chapterNumber = 7.0)
+        repository.upsertSourceProgress(progress)
+        repository.upsertSourceProgress(siblingProgress)
+
+        removeLocalTracking(repository)
+
+        assertNull(repository.getWorkIdBySourceUrl(source, url))
+        assertTrue(repository.isLocalTrackingExcluded(source, url))
+        assertNull(repository.getSourceProgress(workId, source, url))
+        assertEquals(listOf(sibling), repository.getSources(workId))
+        assertEquals(siblingProgress, repository.getSourceProgress(workId, sibling.source, sibling.url))
+        assertEquals(work, repository.getWork(workId))
+        assertEquals(listOf("To revisit"), repository.getLists(workId))
+    }
+
+    @Test
+    fun staleConfirmationLeavesNewBindingAndInheritedRemovalLeavesOwner() = runTest {
+        val repository = repository()
+        setLocalTrackingStatus(repository, LocalTrackedWorkStatus.READING)
+        val workId = checkNotNull(repository.getWorkIdBySourceUrl(source, url))
+
+        assertFalse(repository.untrackSource(source, url, "old-work"))
+        assertEquals(workId, repository.getWorkIdBySourceUrl(source, url))
+        assertFalse(repository.isLocalTrackingExcluded(source, url))
+
+        val inheritedUrl = "/unbound-sibling"
+        assertTrue(repository.untrackSource(source, inheritedUrl, workId))
+        assertTrue(repository.untrackSource(source, inheritedUrl, workId))
+        assertTrue(repository.isLocalTrackingExcluded(source, inheritedUrl))
+        assertEquals(workId, repository.getWorkIdBySourceUrl(source, url))
+        assertEquals(1, repository.getSources(workId).size)
+    }
+
+    @Test
+    fun failureDeletingLastWorkRollsBackProgressListsAndExclusion() = runTest {
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+            val repository = repository(driver)
+            setLocalTrackingStatus(repository, LocalTrackedWorkStatus.READING)
+            val workId = checkNotNull(repository.getWorkIdBySourceUrl(source, url))
+            repository.replaceLists(workId, listOf("To revisit"))
+            val progress = progress(workId)
+            repository.upsertSourceProgress(progress)
+            driver.execute(
+                null,
+                "CREATE TRIGGER fail_untrack BEFORE DELETE ON local_tracked_work " +
+                    "BEGIN SELECT RAISE(ABORT, 'injected untrack failure'); END",
+                0,
+            )
+
+            val result = runCatching { removeLocalTracking(repository) }
+            assertTrue(result.isFailure)
+            assertFalse(repository.isLocalTrackingExcluded(source, url))
+            assertEquals(workId, repository.getWorkIdBySourceUrl(source, url))
+            assertEquals(progress, repository.getSourceProgress(workId, source, url))
+            assertEquals(listOf("To revisit"), repository.getLists(workId))
+            driver.execute(null, "DROP TRIGGER fail_untrack", 0)
+
+            removeLocalTracking(repository)
+            assertNull(repository.getWork(workId))
+            assertNull(repository.getSourceProgress(workId, source, url))
+            assertTrue(repository.getLists(workId).isEmpty())
+            assertTrue(repository.isLocalTrackingExcluded(source, url))
+        }
+    }
+
+    private fun progress(workId: String) = LocalTrackedWorkSourceProgress(
+        workId = workId,
+        source = source,
+        url = url,
+        chapterNumber = 5.0,
+        chapterUrl = "/chapter-5",
+        chapterLabel = "Chapter 5",
+        progressAt = 1000L,
+        updatedAt = 1000L,
+    )
 
     @Test
     fun `duplicate status selection is idempotent`() = runTest {

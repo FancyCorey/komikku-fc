@@ -16,8 +16,8 @@ The all-download action processes downloads and Local source chapter images for 
 
 Indexing means reading the page images and saving their recognized text for search. Choose the action you need:
 
-- **Index all downloaded manga:** process missing pages and retry empty or failed results. Unchanged pages with usable text already saved are skipped.
-- **Force re-index all:** process successful pages again too, within your chosen page limit.
+- **Make all downloads searchable** processes missing pages and retries empty or failed results. Unchanged pages with usable text already saved are skipped.
+- **Read all pages again** also processes pages that already have saved text, within your chosen page limit.
 
 Both actions ask for confirmation before starting.
 

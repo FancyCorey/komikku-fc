@@ -346,7 +346,11 @@ class ConfirmedGroupJoinSynchronizer(
                         step {
                             val enabled = sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()
                             val tracked = if (isCurrentLocked == null) {
-                                localTrackingPropagator.propagateIfAnyTracked(allManga, enabled)
+                                localTrackingPropagator.propagateIfAnyTracked(
+                                    allManga,
+                                    enabled,
+                                    consolidateExistingWorks = confirmGroup,
+                                )
                             } else {
                                 localTrackingPropagator.propagateIfAnyTracked(
                                     allManga,

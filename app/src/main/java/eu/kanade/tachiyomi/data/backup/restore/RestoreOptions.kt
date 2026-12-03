@@ -73,7 +73,7 @@ data class RestoreOptions(
                     backupAlternateSourceBridgeMappings.isNotEmpty() ||
                     backupSavedFocusModes.isNotEmpty()
             },
-            localTracker = backup.backupLocalTrackedWorks.isNotEmpty(),
+            localTracker = backup.hasLocalTrackingData,
         )
 
         val options = persistentListOf(

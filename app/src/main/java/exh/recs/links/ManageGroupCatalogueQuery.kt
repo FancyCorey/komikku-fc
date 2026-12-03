@@ -14,6 +14,13 @@ import tachiyomi.domain.taste.model.CrossSourceRecordKey
 // JSON functions on both bundled drivers and returns only the requested title/ID window.
 private const val ALL_IDS = "SELECT DISTINCT group_id FROM manga_cross_source_link"
 private const val ONE_ID = "SELECT ?5 AS group_id"
+private fun installed(source: String) = """json_extract(?2, '$."' || $source || '".installed') = 1"""
+
+private fun savedArtwork(source: String, url: String) = """
+    trim(COALESCE($url, ''), ?3) != ''
+    AND (${installed(source)} OR $url GLOB '/*' OR $url GLOB 'file://*' OR $url GLOB 'content://*')
+"""
+
 private const val DISPLAY_TITLE = """COALESCE(
     CASE WHEN m.favorite = 1 THEN CAST(json_extract(?1, '$."' || m._id || '"') AS TEXT) END, m.title, l.title)"""
 
@@ -157,20 +164,21 @@ SELECT s.group_id, s.label, s.primary_title, s.source, s.url, s.mid, s.source_na
             CASE WHEN alt.favorite = 1 THEN 1 ELSE 0 END AS favorite
         FROM manga_cross_source_link l3
         JOIN mangas alt INDEXED BY mangas_url_index ON alt.url = l3.url AND alt.source = l3.source
-        WHERE l3.group_id = s.group_id AND COALESCE(alt.thumbnail_url, '') != '' AND alt._id IS NOT cover._id
+        WHERE l3.group_id = s.group_id AND ${savedArtwork("l3.source", "alt.thumbnail_url")} AND alt._id IS NOT cover._id
         ORDER BY l3.rowid LIMIT 3) c) AS cover_fallbacks,
-    -- KMK v0.9.0: other sources to ask for a cover when no source has one saved
+    -- Ask the installed Main first, then other installed editions, after exhausting saved artwork.
     (SELECT json_group_array(json_array(o.source, o.url)) FROM (
-        SELECT l4.source, l4.url FROM manga_cross_source_link l4
-        WHERE l4.group_id = s.group_id AND NOT (l4.source = s.source AND l4.url = s.url)
-        ORDER BY l4.rowid LIMIT 4) o) AS cover_sources
-FROM summaries s LEFT JOIN mangas cover ON cover._id = COALESCE(
-    -- KMK v0.9.0: the Main source's cover, or else the first source in the group that has one
-    (SELECT main._id FROM mangas main WHERE main._id = s.mid AND COALESCE(main.thumbnail_url, '') != ''),
+        SELECT l4.source, l4.url, (l4.source = s.source AND l4.url = s.url) AS main_first FROM manga_cross_source_link l4
+        WHERE l4.group_id = s.group_id AND ${installed("l4.source")}
+        ORDER BY main_first DESC, l4.rowid LIMIT 5) o) AS cover_sources,
+    main.cover_last_modified AS main_cover_modified
+FROM summaries s LEFT JOIN mangas main ON main._id = s.mid
+LEFT JOIN mangas cover ON cover._id = COALESCE(
+    CASE WHEN ${savedArtwork("s.source", "main.thumbnail_url")} THEN s.mid END,
     (SELECT other._id FROM manga_cross_source_link l2
      JOIN mangas other INDEXED BY mangas_url_index ON other.url = l2.url AND other.source = l2.source
-     WHERE l2.group_id = s.group_id AND COALESCE(other.thumbnail_url, '') != '' ORDER BY l2.rowid LIMIT 1),
-    s.mid)
+     WHERE l2.group_id = s.group_id AND ${savedArtwork("l2.source", "other.thumbnail_url")} ORDER BY l2.rowid LIMIT 1),
+    CASE WHEN trim(COALESCE(main.thumbnail_url, ''), ?3) = '' THEN s.mid END)
 ORDER BY s.sort_key, s.group_id
 """
 }
@@ -302,6 +310,7 @@ internal fun SqlDriver.readCatalogueWindow(
     only: String?,
     exclude: String?,
     customInfo: GetCustomMangaInfo,
+    customCoverPath: (Long) -> String?,
 ): CatalogueDirectory {
     val limit = if (only != null) 1 else GROUP_PAGE_SIZE + 1
     val focus = if (only == null) {
@@ -349,6 +358,11 @@ internal fun SqlDriver.readCatalogueWindow(
                     } else {
                         null
                     }
+                    // Uploaded Main artwork is usable independently of its extension and can exist without a thumbnail URL.
+                    val mainId = cursor.getLong(5)
+                    val mainCustomCover = mainId?.takeIf { it != coverId || cover?.url.isNullOrBlank() }?.let { main ->
+                        customCoverPath(main)?.let { path -> MangaCover(main, source, false, path, cursor.getLong(28) ?: 0L) }
+                    }
                     val fallbacks = parseCoverFallbacks(cursor.getString(26), customInfo)
                     val coverSources = parseCoverSources(cursor.getString(27))
                     val edition = ManagedEdition(CrossSourceRecordKey(source, url), cursor.getString(2), cursor.getString(6))
@@ -363,13 +377,13 @@ internal fun SqlDriver.readCatalogueWindow(
                                 requireNotNull(cursor.getLong(13)).toInt(),
                                 cursor.getLong(14)?.toInt(),
                                 cursor.getLong(15)?.toInt(),
-                                cover,
+                                mainCustomCover ?: cover,
                                 rating = cursor.getLong(20)?.toInt(),
                                 status = cursor.getString(21)?.let { status ->
                                     tachiyomi.domain.tracker.model.LocalTrackedWorkStatus.entries.firstOrNull { it.name == status }
                                 },
                                 chapter = cursor.getDouble(22),
-                                fallbackCovers = fallbacks,
+                                fallbackCovers = if (mainCustomCover != null && coverId != mainId && cover != null) listOf(cover) + fallbacks else fallbacks,
                                 coverSources = coverSources,
                             ),
                             rank = requireNotNull(cursor.getLong(7)).toInt(),
@@ -414,7 +428,7 @@ internal fun SqlDriver.readCatalogueWindow(
 }
 
 // KMK v0.9.0 -->
-/** The other sources of a group to ask for a cover, in order, when none has one saved. */
+/** The installed editions to ask for artwork after trying saved covers. */
 internal fun parseCoverSources(json: String?): List<CrossSourceRecordKey> {
     if (json.isNullOrBlank()) return emptyList()
     return try {

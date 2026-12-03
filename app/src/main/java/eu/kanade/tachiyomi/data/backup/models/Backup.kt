@@ -44,7 +44,11 @@ data class Backup(
     // KMK <--
     // KMK v0.8.21-fix2: AUG-14 slice 3 -- saved For You focus modes (proto 632)
     @ProtoNumber(632) var backupSavedFocusModes: List<BackupSavedFocusMode> = emptyList(),
+    @ProtoNumber(633) var backupLocalTrackingExclusions: List<BackupLocalTrackingExclusion> = emptyList(),
     // KMK <--
     // KMK <--
     // KMK <--
-)
+) {
+    val hasLocalTrackingData: Boolean
+        get() = backupLocalTrackedWorks.isNotEmpty() || backupLocalTrackingExclusions.isNotEmpty()
+}

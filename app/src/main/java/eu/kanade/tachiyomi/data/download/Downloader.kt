@@ -131,7 +131,7 @@ class Downloader(
     internal val queueRestoreJob = scope.launch {
         var restoredSuccessfully = false
         try {
-            sourceManager.isInitialized.first { it }
+            sourceManager.awaitInitialization()
             val saved = synchronized(queueLock) { store.snapshot() }
             val restored = store.restore(saved)
             synchronized(queueLock) {
@@ -929,7 +929,7 @@ class Downloader(
             }
             pendingPromotion = scope.launch {
                 try {
-                    sourceManager.isInitialized.first { it }
+                    sourceManager.awaitInitialization()
                     val download = store.resolve(chapterId) ?: return@launch
                     val lookupContext = currentCoroutineContext()
                     synchronized(queueLock) {

@@ -5,10 +5,8 @@ import eu.kanade.domain.extension.interactor.RefreshExtensionStores
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
-import eu.kanade.tachiyomi.extension.model.LoadResult
 import eu.kanade.tachiyomi.extension.model.findAvailable
 import eu.kanade.tachiyomi.extension.model.isOutdatedComparedTo
-import eu.kanade.tachiyomi.extension.util.ExtensionLoader
 import exh.source.BlacklistedSources
 import exh.source.ExhPreferences
 import mihon.domain.extension.model.FetchedExtensions
@@ -67,6 +65,7 @@ internal class ExtensionApi {
         }
 
         // KMK -->
+        extensionManager.awaitInitialization()
         val changedStores = refreshExtensionStores().toMutableList()
         // KMK <--
 
@@ -91,12 +90,8 @@ internal class ExtensionApi {
         val blacklistEnabled = sourcePreferences.enableSourceBlacklist().get()
         // SY <--
 
-        val installedExtensions = ExtensionLoader.loadExtensions(context)
-            .filterIsInstance<LoadResult.Success>()
-            .map { it.extension }
-            // SY -->
+        val installedExtensions = extensionManager.installedExtensionsSnapshot()
             .filterNot { it.isBlacklisted(blacklistEnabled) }
-        // SY <--
 
         val extensionsWithUpdate = mutableListOf<Extension.Installed>()
         for (installedExt in installedExtensions) {

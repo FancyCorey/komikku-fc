@@ -32,19 +32,41 @@ class KmkRecsReleaseNotesTest {
         val current = KmkRecsReleaseNotes.MARKDOWN.substringBefore("## KMK-Recs v0.8.25")
         assertTrue(current.contains("Tracked manga groups in Library"))
         assertTrue(current.contains("has exactly the same title as one of your groups"))
-        assertTrue(current.contains("Check automatically runs those search checks again on installed sources only"))
+        assertTrue(current.contains("**Check sources automatically** to test For You searches on eligible installed sources"))
+        assertTrue(publicReleaseNotes.contains("**Check sources automatically**"))
         assertTrue(current.contains("Suggested for you lets you choose which extensions to install"))
         assertTrue(current.contains("Focus keeps the edition that matches your filter"))
-        assertTrue(current.contains("Review group takes you to that group"))
+        assertTrue(current.contains("skips unconfirmed versions already in the group"))
+        assertFalse(current.contains("Review a group while tracking"))
+        assertTrue(current.contains("removes a preference or dislike"))
         assertTrue(current.contains("whether Popular returned titles, came back empty, or failed to load"))
-        assertTrue(publicReleaseNotes.contains("manga you already know, and sample coverage"))
+        assertTrue(publicReleaseNotes.contains("separate **Catalogue** and **For You search** samples"))
         assertTrue(current.contains("Tap **Merge all matching groups** once to start merging"))
         assertTrue(publicReleaseNotes.contains("Tap **Merge all matching groups** once to start merging"))
         assertTrue(current.contains("cover or title to open its manga page"))
-        assertTrue(current.contains("Missing covers load as you scroll"))
-        assertTrue(publicReleaseNotes.contains("another installed version can take its place"))
         assertTrue(current.contains("Use the three dots on a source to make it the Main source, move it or remove it"))
         assertTrue(publicReleaseNotes.contains("compare the Main covers of existing groups"))
+    }
+
+    @Test
+    fun `current public and in-app notes explain missing-source covers and Main selection`() {
+        val inApp = sectionBodies().first { it.first == "v0.9.0" }.second
+        val public = publicReleaseNotes.substringAfter("## In development for v0.9.0").substringBefore("\n## ")
+        val coverNotes = listOf(
+            "in-app" to inApp.lineSequence().first { it.contains("**Group covers:**") },
+            "public" to public.lineSequence().first { it.contains("**Missing-source covers.**") },
+        )
+        coverNotes.forEach { (surface, note) ->
+            assertTrue(note.contains("a missing source can only show a custom cover or a copy the app already saved"), surface)
+            assertTrue(note.contains("another version's cover"), surface)
+            assertTrue(note.contains("On other screens, the app can still try the saved image address"), surface)
+        }
+
+        listOf("in-app" to inApp, "public" to public).forEach { (surface, notes) ->
+            assertTrue(notes.contains("another available version becomes Main if there is one"), surface)
+            assertTrue(notes.contains("The original version stays in the group and becomes Main again when its source returns"), surface)
+            assertTrue(notes.contains("unless you chose a different Main"), surface)
+        }
     }
 
     private val recommendationStrings = File("../i18n-kmk/src/commonMain/moko-resources/base/strings.xml").readText()
@@ -96,7 +118,8 @@ class KmkRecsReleaseNotesTest {
             "**Tracking sheet:**",
             "**Tidy up:**",
             "**Main source comes back:**",
-            "**Recommendation Settings in plain words:**",
+            "**Recommendation Settings:**",
+            "**Find new sources:**",
             "**Search text in downloads:**",
             "**Google Drive:**",
             "**MangaBaka:**",
@@ -107,7 +130,10 @@ class KmkRecsReleaseNotesTest {
             "**LANraragi:**",
         ).forEach { assertTrue(section.contains(it), "missing in v0.9.0: $it") }
         assertFalse(Regex("""\d+(\.\d+)?\s?(s|ms|seconds|%)\b""").containsMatchIn(section), "v0.9.0 must not promise a timing")
-        assertEquals(5, KmkRecsReleaseNotes.HIGHLIGHTS.size)
+        val highlights = KmkRecsReleaseNotes.HIGHLIGHTS
+        assertEquals(6, highlights.size)
+        assertTrue("For You has a simpler toolbar and one card for sources that could not load." in highlights)
+        assertTrue("Tracked manga groups can suggest another version when you open a manga with the same title." in highlights)
     }
 
     @Test
@@ -702,7 +728,7 @@ class KmkRecsReleaseNotesTest {
             .substringAfter("## KMK-Recs v0.8.23.1")
             .substringBefore("## KMK-Recs v0.8.22")
         val currentPublicSection = publicReleaseNotes
-            .substringAfter("## Included feature families")
+            .substringAfter("## Komikku FC feature overview", missingDelimiterValue = "")
             .substringBefore("## Guides")
 
         assertTrue(currentInAppSection.contains("Local Tracking row has a shortcut to Tracking settings before local tracking exists"))

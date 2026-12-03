@@ -1,6 +1,6 @@
 # Privacy and data
 
-Komikku FC keeps your recommendation preferences and reading data on your device. That does not mean the app is always offline: manga sources, connected trackers, and some optional services still use the network.
+Komikku FC stores your ratings, preferences and reading progress on your device. Browsing a source, using a connected tracker or enabling sync can send information to that service.
 
 ## What is saved on your device
 
@@ -24,7 +24,7 @@ In v0.8.25, For You can run up to three extra searches per refresh, one of which
 
 ### Ratings, tags and manga groups sync in v0.9.0
 
-In the v0.9.0 development build, **Ratings, tags and manga groups** starts off on each device. If you enable it in **Choose what to sync**, your configured sync service can receive your manga ratings, tag preferences, linked versions and source-quality choices. Turning it off stops this device from sending or applying taste changes. Copies already on the server stay there.
+In v0.9.0, syncing **Ratings, tags and manga groups** is off by default on each device. If you turn it on under **Choose what to sync**, your configured sync service can receive your manga ratings, tag preferences, linked versions and source-quality choices. Turning it off stops this device from sending or applying taste changes. Copies already on the server stay there.
 
 To move your local tracking records to another device, use a [file backup](feature-guides/backups.md).
 

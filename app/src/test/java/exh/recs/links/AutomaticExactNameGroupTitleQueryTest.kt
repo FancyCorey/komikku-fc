@@ -15,7 +15,7 @@ import tachiyomi.data.UpdateStrategyColumnAdapter
 
 class AutomaticExactNameGroupTitleQueryTest {
     @Test
-    fun `ordinary groups match their local versions while explicit groups match only their primary`() {
+    fun `unrated and restored groups expose display titles without admitting nonprimary aliases`() {
         JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
             Database.Schema.create(driver)
             val db = Database(
@@ -29,7 +29,7 @@ class AutomaticExactNameGroupTitleQueryTest {
                 chaptersAdapter = Chapters.Adapter(memoAdapter = MemoColumnAdapter),
             )
 
-            fun addVersion(id: Long, title: String, group: String, initialized: Int = 1) {
+            fun addVersion(id: Long, title: String, group: String?, initialized: Int = 1) {
                 driver.execute(
                     null,
                     """
@@ -40,11 +40,12 @@ class AutomaticExactNameGroupTitleQueryTest {
                     """.trimIndent(),
                     0,
                 )
-                db.manga_cross_source_linkQueries.upsert(id, "/$id", group, "Stale saved title", 1L, 1L)
+                if (group != null) db.manga_cross_source_linkQueries.upsert(id, "/$id", group, "Stale saved title", 1L, 1L)
             }
 
-            fun titles() = db.manga_cross_source_group_primaryQueries.getLocalGroupTitles { group, _, title ->
-                group to title
+            val queries = db.manga_cross_source_group_primaryQueries
+            fun titles() = queries.getLocalGroupTitles { group, _, _, local, saved ->
+                group to (local ?: saved)
             }.executeAsList()
 
             addVersion(1L, "Hero!", "ordinary")
@@ -52,11 +53,43 @@ class AutomaticExactNameGroupTitleQueryTest {
             addVersion(3L, "Another title", "chosen-primary")
             addVersion(4L, "Hero!", "chosen-primary")
             db.manga_cross_source_group_primaryQueries.upsert("chosen-primary", 3L, "/3", 1L)
-            addVersion(5L, "Hero!", "uninitialized", initialized = 0)
-            db.manga_cross_source_linkQueries.upsert(6L, "/absent", "missing", "Hero!", 1L, 1L)
+            addVersion(5L, "Discovered", "uninitialized", initialized = 0)
+            addVersion(15L, "Peer label", "uninitialized")
+            queries.upsert("uninitialized", 5L, "/5", 1L)
+            db.manga_cross_source_linkQueries.upsert(6L, "/absent", "missing", "Restored", 1L, 1L)
+            queries.upsert("missing", 6L, "/absent", 1L)
+            addVersion(9L, "After Restore", "stale-primary")
+            queries.upsert("stale-primary", 10L, "/deleted", 1L)
+
+            addVersion(11L, "Tracked on its own", group = null)
+            driver.execute(
+                null,
+                "INSERT INTO local_tracked_work(id, title, normalized_title, status, created_at, updated_at) " +
+                    "VALUES ('standalone', 'Tracked on its own', 'tracked on its own', 'READING', 1, 1)",
+                0,
+            )
+            driver.execute(
+                null,
+                "INSERT INTO local_tracked_work_source(work_id, source, url, title, confidence, confirmation, created_at, updated_at) " +
+                    "VALUES ('standalone', 11, '/11', 'Tracked on its own', 100, 'USER_CONFIRMED', 1, 1)",
+                0,
+            )
 
             val first = titles()
-            assertEquals(setOf("ordinary" to "Hero!", "ordinary" to "HERO!", "chosen-primary" to "Another title"), first.toSet())
+            assertNull(uniqueExactGroup("Tracked on its own", first))
+            assertEquals(
+                setOf(
+                    "ordinary" to "Hero!",
+                    "ordinary" to "HERO!",
+                    "chosen-primary" to "Another title",
+                    "uninitialized" to "Discovered",
+                    "missing" to "Restored",
+                    "stale-primary" to "After Restore",
+                ),
+                first.toSet(),
+            )
+            assertEquals("uninitialized", uniqueExactGroup("Discovered", first)?.first)
+            assertEquals("missing", uniqueExactGroup("Restored", first)?.first)
             assertEquals("ordinary", uniqueExactGroup(" hero! ", first)?.first)
             assertNull(uniqueExactGroup("Hero", first))
             assertNull(uniqueExactGroup("Stale saved title", first))

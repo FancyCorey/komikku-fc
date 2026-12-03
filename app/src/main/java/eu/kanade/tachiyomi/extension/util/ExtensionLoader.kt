@@ -15,6 +15,8 @@ import eu.kanade.tachiyomi.source.SourceFactory
 import eu.kanade.tachiyomi.util.lang.Hash
 import eu.kanade.tachiyomi.util.storage.copyAndSetReadOnlyTo
 import eu.kanade.tachiyomi.util.system.ChildFirstPathClassLoader
+import exh.recs.evaluation.SourceEvaluationStartupRecovery
+import exh.recs.evaluation.TemporaryEvaluationLoadGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -245,45 +247,18 @@ internal object ExtensionLoader {
             }
             .toList()
 
-        if (extPkgs.isEmpty()) return emptyList()
-
-        // KMK --> v0.6.18: block known-unsafe packages before class loading or source construction
-        val blockedResults = mutableListOf<LoadResult>()
-        val safeExtPkgs = extPkgs.filter { extInfo ->
-            val pkgName = extInfo.packageInfo.packageName
-            if (ExtensionLoadSafetyPolicy.shouldBlock(pkgName)) {
-                val entry = KnownUnsafeExtensionPackages.ALL.find { it.pkgName == pkgName }
-                val reason = entry?.reason ?: "Package blocked by safety policy"
-                logcat(LogPriority.WARN) { "KMK extension safety: unsafe extension blocked" }
-                blockedResults.add(LoadResult.Blocked(pkgName = pkgName, reason = reason))
-                false
-            } else {
-                true
-            }
-        }
-        // KMK <--
-
-        // Load each extension concurrently and wait for completion
-        // KMK --> v0.6.18: use safeExtPkgs (unsafe packages already filtered into blockedResults)
-        val loadedResults = runBlocking {
-            // KMK -->
-            val extStores = getExtensionStores.get()
-            // KMK <--
-            val deferred = safeExtPkgs.map {
+        return runBlocking {
+            // Recover even with an empty inventory before any worker can begin a new probe.
+            val blocks = SourceEvaluationStartupRecovery().prepareToLoad()
+            val stores = if (extPkgs.isNotEmpty()) getExtensionStores.get() else emptyList()
+            extPkgs.map { extension ->
                 async {
-                    loadExtension(
-                        context,
-                        it,
-                        // KMK -->
-                        extStores,
-                        // KMK <--
-                    )
+                    blockedResult(extension, blocks)?.also {
+                        logcat(LogPriority.WARN) { "KMK extension safety: unsafe extension blocked" }
+                    } ?: loadExtension(context, extension, stores)
                 }
-            }
-            deferred.awaitAll()
+            }.awaitAll()
         }
-        return loadedResults + blockedResults
-        // KMK <--
     }
 
     /**
@@ -291,20 +266,70 @@ internal object ExtensionLoader {
      * contains the required feature flag before trying to load it.
      */
     suspend fun loadExtensionFromPkgName(context: Context, pkgName: String): LoadResult {
-        // KMK --> v0.6.18: block unsafe packages on manual reload paths too (trust receiver, etc.)
-        if (ExtensionLoadSafetyPolicy.shouldBlock(pkgName)) {
-            val entry = KnownUnsafeExtensionPackages.ALL.find { it.pkgName == pkgName }
-            val reason = entry?.reason ?: "Package blocked by safety policy"
-            logcat(LogPriority.WARN) { "KMK extension safety: unsafe extension reload blocked" }
-            return LoadResult.Blocked(pkgName = pkgName, reason = reason)
-        }
-        // KMK <--
-        val extensionPackage = getExtensionInfoFromPkgName(context, pkgName)
-        if (extensionPackage == null) {
-            logcat(LogPriority.ERROR) { "Extension package lookup failed" }
+        val blocks = try {
+            SourceEvaluationStartupRecovery().prepareToLoad()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            logcat(LogPriority.ERROR) { "Extension reload deferred because quarantine could not be read" }
             return LoadResult.Error
         }
-        return loadExtension(context, extensionPackage)
+        if (blocks.blocksPackage(pkgName)) {
+            logcat(LogPriority.WARN) { "KMK extension safety: unsafe extension reload blocked" }
+            return blockedPackage(pkgName)
+        }
+        var extensionPackage = lookupExtensionForReload(context, pkgName) ?: return LoadResult.Error
+        if (extensionPackage.isShared) {
+            val installed = extensionPackage.identity()
+            when (installed?.let { TemporaryEvaluationLoadGate.awaitInstallConfirmation(it) }) {
+                false -> {
+                    logcat(LogPriority.WARN) { "KMK extension safety: unsafe extension reload blocked" }
+                    return LoadResult.Error
+                }
+                true -> extensionPackage = lookupExtensionForReload(context, pkgName) ?: return LoadResult.Error
+                null -> Unit
+            }
+        }
+        return blockedResult(extensionPackage, blocks)?.also {
+            logcat(LogPriority.WARN) { "KMK extension safety: unsafe extension reload blocked" }
+        } ?: loadExtension(context, extensionPackage)
+    }
+
+    private fun lookupExtensionForReload(context: Context, pkgName: String): ExtensionInfo? =
+        getExtensionInfoFromPkgName(context, pkgName).also {
+            if (it == null) logcat(LogPriority.ERROR) { "Extension package lookup failed" }
+        }
+
+    private fun blockedResult(extension: ExtensionInfo, blocks: ExtensionStartupLoadBlocks): LoadResult.Blocked? {
+        val pkgName = extension.packageInfo.packageName
+        return when {
+            blocks.blocksPackage(pkgName) -> blockedPackage(pkgName)
+            blocks.blocksRecoveredInstall(pkgName) { extension.identity() } ->
+                LoadResult.Blocked(pkgName, "Interrupted temporary source evaluation")
+            else -> null
+        }
+    }
+
+    private fun blockedPackage(pkgName: String): LoadResult.Blocked = LoadResult.Blocked(
+        pkgName = pkgName,
+        reason = KnownUnsafeExtensionPackages.ALL.find { it.pkgName == pkgName }?.reason ?: "Package blocked by safety policy",
+    )
+
+    internal fun readInstalledIdentity(context: Context, pkgName: String): InstalledExtensionIdentity? =
+        getExtensionInfoFromPkgName(context, pkgName)?.identity()
+
+    internal fun readSharedInstalledIdentity(context: Context, pkgName: String): InstalledExtensionIdentity? =
+        getSharedExtensionInfo(context, pkgName)?.identity()
+
+    private fun ExtensionInfo.identity(): InstalledExtensionIdentity? {
+        val signer = getSignatures(packageInfo)?.lastOrNull() ?: return null
+        return InstalledExtensionIdentity(
+            packageName = packageInfo.packageName,
+            signer = signer,
+            versionCode = PackageInfoCompat.getLongVersionCode(packageInfo),
+            sharedFirstInstallTime = packageInfo.firstInstallTime.takeIf { isShared },
+            sharedLastUpdateTime = packageInfo.lastUpdateTime.takeIf { isShared },
+        )
     }
 
     fun getExtensionPackageInfoFromPkgName(context: Context, pkgName: String): PackageInfo? {
@@ -327,20 +352,15 @@ internal object ExtensionLoader {
             null
         }
 
-        val sharedPkg = try {
-            context.packageManager.getPackageInfo(pkgName, PACKAGE_FLAGS)
-                .takeIf { isPackageAnExtension(it) }
-                ?.let {
-                    ExtensionInfo(
-                        packageInfo = it,
-                        isShared = true,
-                    )
-                }
-        } catch (_: PackageManager.NameNotFoundException) {
-            null
-        }
+        return selectExtensionPackage(getSharedExtensionInfo(context, pkgName), privatePkg)
+    }
 
-        return selectExtensionPackage(sharedPkg, privatePkg)
+    private fun getSharedExtensionInfo(context: Context, pkgName: String): ExtensionInfo? = try {
+        context.packageManager.getPackageInfo(pkgName, PACKAGE_FLAGS)
+            .takeIf { isPackageAnExtension(it) }
+            ?.let { ExtensionInfo(packageInfo = it, isShared = true) }
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
     }
 
     /**

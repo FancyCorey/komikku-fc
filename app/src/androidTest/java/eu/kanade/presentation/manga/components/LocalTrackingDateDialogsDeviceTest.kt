@@ -4,7 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -41,64 +43,75 @@ class LocalTrackingDateDialogsDeviceTest {
 
     @Test
     fun pickingAnotherCalendarDateKeepsItsDayAndStoresUtcMidnight() {
-        val saved = editDetails(start = calendarDate) {
-            compose.onNodeWithText("2024-11-26").assertIsDisplayed()
-            compose.onNodeWithText(startLabel).performClick()
-            compose.onNode(hasText("Monday, November 25, 2024") and hasClickAction())
+        val saved = editDetails(start = calendarDate, focus = LocalTrackDetailsFocus.START_DATE) {
+            assertSelectedDate()
+            dateCell("Monday, November 25, 2024")
                 .assertIsDisplayed()
                 .assertIsEnabled()
                 .performClick()
-            confirmDate("2024-11-25")
+            assertSelectedDate("Monday, November 25, 2024")
+            confirmDate(startLabel)
         }
-        assertEquals(Instant.parse("2024-11-25T00:00:00Z").toEpochMilli(), saved.start)
+        assertEquals(SavedDetails(null, Instant.parse("2024-11-25T00:00:00Z").toEpochMilli(), null), saved)
     }
 
     @Test
     fun automaticStartUsesLocalDayAndReconfirmingKeepsItsInstant() {
-        val saved = editDetails(start = automaticStart) {
-            compose.onNodeWithText("2024-11-26").assertIsDisplayed()
-            compose.onNodeWithText(startLabel).performClick()
-            confirmDate("2024-11-26")
+        val saved = editDetails(start = automaticStart, focus = LocalTrackDetailsFocus.START_DATE) {
+            assertSelectedDate()
+            confirmDate(startLabel)
         }
-        assertEquals(automaticStart, saved.start)
+        assertEquals(SavedDetails(null, automaticStart, null), saved)
     }
 
     @Test
     fun sameDayFinishCanBeConfirmedWithoutMovingTheAutomaticStart() {
-        val saved = editDetails(start = automaticStart) {
-            compose.onNodeWithText(finishLabel).performClick()
-            confirmDate("2024-11-26 • 2024-11-26")
+        val saved = editDetails(start = automaticStart, focus = LocalTrackDetailsFocus.FINISH_DATE) {
+            assertSelectedDate()
+            confirmDate(finishLabel)
         }
         assertEquals(SavedDetails(null, automaticStart, automaticStart), saved)
     }
 
     @Test
     fun sameDayStartCanBeConfirmedWithoutMovingTheAutomaticFinish() {
-        val saved = editDetails(finish = automaticFinish, zone = "Asia/Tokyo") {
-            compose.onNodeWithText(startLabel).performClick()
-            confirmDate("2024-11-26 • 2024-11-26")
+        val saved = editDetails(finish = automaticFinish, zone = "Asia/Tokyo", focus = LocalTrackDetailsFocus.START_DATE) {
+            assertSelectedDate()
+            confirmDate(startLabel)
         }
         assertEquals(SavedDetails(null, automaticFinish, automaticFinish), saved)
     }
 
     @Test
     fun scoreOnlySaveRetainsBothRawValuesOfALegacyReversedPair() {
-        val saved = editDetails(start = automaticStart, finish = calendarDate) {
-            compose.onNodeWithText("2024-11-26 • 2024-11-26").assertIsDisplayed()
+        val saved = editDetails(start = automaticStart, finish = calendarDate, focus = LocalTrackDetailsFocus.SCORE) {
+            compose.onNodeWithText(startLabel).assertDoesNotExist()
+            compose.onNodeWithText(finishLabel).assertDoesNotExist()
             compose.onNode(hasSetTextAction()).performTextReplacement("42")
+            compose.onNodeWithText(saveLabel).assertIsDisplayed().assertIsEnabled().performClick()
         }
         assertEquals(SavedDetails(42.0, automaticStart, calendarDate), saved)
     }
 
-    private fun confirmDate(display: String) {
-        compose.onNodeWithText(okLabel).assertIsEnabled().performClick()
-        compose.onNodeWithText(display).assertIsDisplayed()
+    private fun dateCell(label: String) = compose.onNode(
+        (hasText(label, substring = true) or hasContentDescription(label, substring = true)) and hasClickAction(),
+    )
+
+    private fun assertSelectedDate(label: String = "Tuesday, November 26, 2024") {
+        dateCell(label).assertIsDisplayed().assertIsSelected()
+    }
+
+    private fun confirmDate(title: String) {
+        compose.onNodeWithText(title).assertIsDisplayed()
+        compose.onNodeWithText(saveLabel).assertDoesNotExist()
+        compose.onNodeWithText(okLabel).assertIsDisplayed().assertIsEnabled().performClick()
     }
 
     private fun editDetails(
         start: Long? = null,
         finish: Long? = null,
         zone: String = "America/Jamaica",
+        focus: LocalTrackDetailsFocus,
         edit: () -> Unit,
     ): SavedDetails {
         val originalTimeZone = TimeZone.getDefault()
@@ -134,13 +147,13 @@ class LocalTrackingDateDialogsDeviceTest {
                 LocalTrackDetailsDialog(
                     work = work,
                     dateFormat = DateTimeFormatter.ISO_LOCAL_DATE,
+                    focus = focus,
                     onSave = { score, startMillis, finishMillis -> saved.add(SavedDetails(score, startMillis, finishMillis)) },
                     onDismissRequest = {},
                 )
             }
             compose.waitForIdle()
             edit()
-            compose.onNodeWithText(saveLabel).performClick()
             return compose.runOnIdle { saved.single() }
         } finally {
             TimeZone.setDefault(originalTimeZone)

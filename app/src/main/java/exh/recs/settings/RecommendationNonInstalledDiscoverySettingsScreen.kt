@@ -32,6 +32,7 @@ import cafe.adriel.voyager.core.model.rememberNavigatorScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.SearchToolbar
+import eu.kanade.presentation.more.settings.widget.PrefsHorizontalPadding
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.Screen
 import exh.recs.discovery.SourcesToTrySearchAndSort
@@ -44,6 +45,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 // KMK v0.8.8 -->
 /** "Sources To Try" (non-installed discovery) detail screen — extracted verbatim. Pure move, zero preference-behavior change. */
@@ -158,9 +160,17 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
             Column(modifier = Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
                 LazyColumn(state = lazyListState, contentPadding = listContentPadding, modifier = Modifier.weight(1f)) {
                     item(key = "sources_to_try_header") {
-                        SectionHeader(
-                            stringResource(KMR.strings.rec_sources_to_try_header),
-                            summary = pluralStringResource(KMR.plurals.rec_settings_summary_sources_to_try, count = displayedSuggestionCount, displayedSuggestionCount),
+                        Text(
+                            text = pluralStringResource(
+                                KMR.plurals.rec_settings_summary_sources_to_try,
+                                count = displayedSuggestionCount,
+                                displayedSuggestionCount,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier
+                                .padding(horizontal = PrefsHorizontalPadding)
+                                .padding(top = MaterialTheme.padding.medium, bottom = MaterialTheme.padding.small)
+                                .secondaryItemAlpha(),
                         )
                     }
                     state.suggestionInstallFeedback?.let { feedback ->

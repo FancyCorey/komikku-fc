@@ -66,6 +66,8 @@ import uy.kohesive.injekt.injectLazy
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 
+internal class SourceDiscoveryException(cause: Exception) : Exception(cause)
+
 class AndroidSourceManager(
     private val context: Context,
     private val extensionManager: ExtensionManager,
@@ -83,6 +85,17 @@ class AndroidSourceManager(
 
     private val _isSourceMapReady = MutableStateFlow(false)
     override val isSourceMapReady: StateFlow<Boolean> = _isSourceMapReady.asStateFlow()
+
+    override suspend fun awaitInitialization() {
+        try {
+            extensionManager.awaitInitialization()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw SourceDiscoveryException(e)
+        }
+        super<SourceManager>.awaitInitialization()
+    }
 
     private val downloadProvider: DownloadProvider by injectLazy()
 

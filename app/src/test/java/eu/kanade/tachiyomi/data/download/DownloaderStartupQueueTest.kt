@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -222,6 +223,36 @@ class DownloaderStartupQueueTest {
     }
 
     @Test
+    fun `failed source discovery releases the worker and preserves the queue for the next startup`() = runBlocking {
+        val fixture = Fixture(files)
+        fixture.seed()
+        val partial = files.resolve("download_work/3/page.jpg").apply {
+            requireNotNull(parentFile).mkdirs()
+            writeText("partial")
+        }
+        val discovery = CompletableDeferred<Unit>()
+        fixture.awaitDiscovery = { discovery.await() }
+        val downloader = fixture.downloader()
+        val worker = async(start = CoroutineStart.UNDISPATCHED) {
+            downloader.startFromWorker(isStopped = { false }, isNetworkUsable = { true })
+        }
+
+        assertFalse(worker.isCompleted)
+        discovery.completeExceptionally(IllegalStateException("discovery failed"))
+        assertFalse(withTimeout(5_000) { worker.await() })
+        assertEquals(emptyList<Long>(), downloader.chapterIds())
+        assertEquals(listOf(3L, 1L), fixture.store().snapshot().map { it.chapterId })
+        assertEquals("partial", partial.readText())
+        verify(exactly = 0) { fixture.context.filesDir }
+
+        fixture.awaitDiscovery = {}
+        fixture.initialized.value = true
+        val restarted = fixture.downloader()
+        restarted.awaitRestore()
+        assertEquals(listOf(3L, 1L), restarted.chapterIds())
+    }
+
+    @Test
     fun `a dispatched worker waits cancellably and a stopped worker never requests a replacement`() = runBlocking {
         val fixture = Fixture(files)
         fixture.seed()
@@ -330,6 +361,7 @@ class DownloaderStartupQueueTest {
     private class Fixture(val files: File) {
         val entries = mutableMapOf<String, String>()
         val initialized = MutableStateFlow(false)
+        var awaitDiscovery: suspend () -> Unit = {}
         val startRequests = AtomicInteger()
         private val preferences = mockk<SharedPreferences> {
             every { all } answers { synchronized(entries) { entries.toMap() } }
@@ -343,6 +375,11 @@ class DownloaderStartupQueueTest {
         private val source = mockk<HttpSource> { every { id } returns SOURCE_ID }
         private val sourceManager = mockk<SourceManager> {
             every { isInitialized } returns initialized
+            coEvery { awaitInitialization() } coAnswers {
+                awaitDiscovery()
+                initialized.first { it }
+                Unit
+            }
             every { get(20L) } returns null
             every { get(SOURCE_ID) } answers { source.takeIf { initialized.value } }
         }

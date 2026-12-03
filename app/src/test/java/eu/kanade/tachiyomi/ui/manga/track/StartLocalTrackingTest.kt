@@ -5,7 +5,9 @@ import eu.kanade.domain.track.interactor.SyncLocalTrackingFromExternal
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
+import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
+import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
@@ -16,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.history.interactor.GetHistory
@@ -31,12 +34,14 @@ import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 
 class StartLocalTrackingTest {
-    private class BatchFixture(propagationEnabled: Boolean) {
+    private class BatchFixture(propagationEnabled: Boolean, useRealPropagation: Boolean = false) {
         val origin = Manga.create().copy(id = 1, source = 1, url = "/origin")
         val sibling = Manga.create().copy(id = 2, source = 2, url = "/sibling")
         val sourceIds = mutableMapOf<Pair<Long, String>, String>()
         val works = mutableMapOf<String, LocalTrackedWork>()
-        val repository = mockk<LocalTrackerRepository>()
+        val repository = mockk<LocalTrackerRepository> {
+            coEvery { isLocalTrackingExcluded(any(), any()) } returns false
+        }
         val targets = mockk<ConfirmedMangaGroupTargets>()
         val sync = mockk<SyncLocalTrackingFromExternal>(relaxed = true)
         val cached = mockk<GetTracks>()
@@ -44,6 +49,20 @@ class StartLocalTrackingTest {
         val links = mockk<GetCrossSourceMangaLinks>()
         val sharing = mockk<ConfirmedGroupJoinSynchronizer>()
         var failSibling = false
+        var failRestart = false
+        val memberLinks = mutableListOf(
+            CrossSourceMangaLink(origin.source, origin.url, "group", "Origin", 1, 1),
+            CrossSourceMangaLink(sibling.source, sibling.url, "group", "Sibling", 1, 1),
+        )
+        val identity = mockk<CrossSourceIdentityAuthorizationResolver> {
+            coEvery { confirmedGroupMembers(any(), any(), any()) } answers { memberLinks.toList() }
+            coEvery { isRejected(any(), any(), any(), any()) } returns false
+        }
+        val propagator = ConfirmedGroupLocalTrackingPropagator(
+            repository,
+            getLinksOverride = links,
+            identityResolverOverride = identity,
+        )
 
         val start = StartLocalTracking(
             localTrackerRepository = repository,
@@ -51,7 +70,7 @@ class StartLocalTrackingTest {
                 every { it.confirmedTrackedVersionLocalTrackingPropagationEnabled().get() } returns propagationEnabled
             },
             confirmedMangaGroupTargets = targets,
-            confirmedGroupLocalTrackingPropagator = mockk(relaxed = true),
+            confirmedGroupLocalTrackingPropagator = if (useRealPropagation) propagator else mockk(relaxed = true),
             getHistory = mockk<GetHistory>().also { coEvery { it.await(any()) } returns emptyList() },
             getChaptersByMangaId = mockk<GetChaptersByMangaId>().also { coEvery { it.await(any()) } returns emptyList() },
             getTracks = cached,
@@ -74,8 +93,8 @@ class StartLocalTrackingTest {
             coEvery { sync.synchronizeForCapturedVersions(any(), any()) } coAnswers { arg<suspend () -> Boolean>(1)() }
             coEvery { cached.await(any<Long>()) } returns emptyList()
             every { manager.loggedInTrackers() } returns emptyList()
-            coEvery { links.awaitBySourceUrl(origin.source, origin.url) } returns
-                CrossSourceMangaLink(origin.source, origin.url, "group", "Group", 1, 1)
+            coEvery { links.awaitBySourceUrl(origin.source, origin.url) } returns memberLinks.first()
+            coEvery { links.awaitByGroupId("group") } answers { memberLinks.toList() }
             coEvery { sharing.resumeTrackedVersions(any(), any(), any(), any()) } returns
                 ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
             coEvery { repository.upsertWork(any()) } answers {
@@ -86,6 +105,7 @@ class StartLocalTrackingTest {
             coEvery { repository.getWorkIdBySourceUrl(any(), any()) } answers { sourceIds[firstArg<Long>() to secondArg<String>()] }
             coEvery { repository.getWork(any()) } answers { works[firstArg<String>()] }
             coEvery { repository.migrateSourceRelationship(any(), null, any()) } answers {
+                if (failRestart) error("restart mapping failed")
                 val work = thirdArg<LocalTrackedWork>()
                 val source = firstArg<LocalTrackedWorkSource>()
                 works[work.id] = work
@@ -97,6 +117,109 @@ class StartLocalTrackingTest {
                 sourceIds[source.source to source.url] = source.workId
             }
         }
+
+        fun excludeOrigin() {
+            coEvery { repository.isLocalTrackingExcluded(origin.source, origin.url) } answers {
+                (origin.source to origin.url) !in sourceIds
+            }
+        }
+
+        fun addSiblingWork(source: Long, url: String, id: String, status: LocalTrackedWorkStatus): LocalTrackedWork {
+            val saved = LocalTrackedWork(
+                id = id,
+                title = id,
+                normalizedTitle = id,
+                status = status,
+                lastChapterSource = source,
+                lastChapterNumber = source.toDouble(),
+                lastChapterUrl = "$url/chapter",
+                lastChapterLabel = "Chapter $source",
+                lastProgressAt = source * 100,
+                score = source.toDouble(),
+                startDate = source * 10,
+                finishDate = (source * 20).takeIf { status == LocalTrackedWorkStatus.COMPLETED },
+                createdAt = source,
+                updatedAt = source * 100,
+            )
+            works[id] = saved
+            sourceIds[source to url] = id
+            return saved
+        }
+    }
+
+    @Test
+    fun restartPreservesBothIndependentWorksIncludingAnUnresolvedEdition() = runTest {
+        val f = BatchFixture(propagationEnabled = true, useRealPropagation = true)
+        f.excludeOrigin()
+        val sibling = f.addSiblingWork(f.sibling.source, f.sibling.url, "sibling", LocalTrackedWorkStatus.ON_HOLD)
+        val unresolved = f.addSiblingWork(3, "/unresolved", "unresolved", LocalTrackedWorkStatus.COMPLETED)
+        f.memberLinks += CrossSourceMangaLink(3, "/unresolved", "group", "Unresolved", 1, 1)
+
+        assertEquals(LocalTrackedWorkStatus.PLANNED, f.start.inferStatus(f.origin))
+        coVerify(exactly = 0) { f.targets.await(any()) }
+        f.start.start(f.origin, LocalTrackedWorkStatus.PLANNED)
+
+        val originWork = f.works.getValue(f.sourceIds.getValue(f.origin.source to f.origin.url))
+        assertEquals(LocalTrackedWorkStatus.PLANNED, originWork.status)
+        assertNull(originWork.lastChapterNumber)
+        assertEquals(sibling, f.works.getValue(f.sourceIds.getValue(f.sibling.source to f.sibling.url)))
+        assertEquals(unresolved, f.works.getValue(f.sourceIds.getValue(3L to "/unresolved")))
+        assertEquals(3, f.works.size)
+        coVerify(exactly = 0) { f.repository.consolidateWork(any(), any()) }
+        coVerify(exactly = 0) { f.repository.upsertWork(any()) }
+        coVerify(exactly = 0) { f.cached.await(any<Long>()) }
+        coVerify(exactly = 0) { f.sync.synchronizeFor(any()) }
+        coVerify(exactly = 0) { f.sharing.onMembersJoined(any(), any()) }
+    }
+
+    @Test
+    fun restartAttachesOnlyOriginToSingleConfirmedWorkWithoutChangingStatusOrProgress() = runTest {
+        val f = BatchFixture(propagationEnabled = true, useRealPropagation = true)
+        f.excludeOrigin()
+        val sibling = f.addSiblingWork(f.sibling.source, f.sibling.url, "shared", LocalTrackedWorkStatus.COMPLETED)
+        f.memberLinks += CrossSourceMangaLink(3, "/other", "group", "Other", 1, 1)
+        val pending = StartLocalTracking.PendingStart(LocalTrackedWorkStatus.DROPPED)
+
+        assertTrue(f.start.resumeStart(f.origin, pending))
+        assertTrue(f.start.resumeStart(f.origin, pending))
+
+        assertEquals(sibling.id, f.sourceIds[f.origin.source to f.origin.url])
+        assertEquals(sibling, f.works.getValue(sibling.id))
+        assertNull(f.sourceIds[3L to "/other"])
+        coVerify(exactly = 1) { f.repository.upsertSource(match { it.source == f.origin.source }) }
+        coVerify(exactly = 0) { f.repository.upsertWork(any()) }
+        coVerify(exactly = 0) { f.cached.await(any<Long>()) }
+        coVerify(exactly = 0) { f.sync.synchronizeFor(any()) }
+    }
+
+    @Test
+    fun restartFailureCanRetryWithoutMutatingSiblingData() = runTest {
+        val f = BatchFixture(propagationEnabled = true, useRealPropagation = true)
+        f.excludeOrigin()
+        val sibling = f.addSiblingWork(f.sibling.source, f.sibling.url, "sibling", LocalTrackedWorkStatus.ON_HOLD)
+        val other = f.addSiblingWork(3, "/other", "other", LocalTrackedWorkStatus.COMPLETED)
+        f.memberLinks += CrossSourceMangaLink(3, "/other", "group", "Other", 1, 1)
+        val setup = StartLocalTracking.BatchSetup()
+        f.failRestart = true
+
+        assertEquals(StartLocalTracking.BatchSetupResult.NEEDS_STATUS, f.start.completeBatchSetup(f.origin, null, setup) { true })
+        val failure = runCatching {
+            f.start.completeBatchSetup(f.origin, LocalTrackedWorkStatus.READING, setup) { true }
+        }.exceptionOrNull()
+        assertEquals("restart mapping failed", failure?.message)
+        assertNull(f.sourceIds[f.origin.source to f.origin.url])
+        assertEquals(mapOf(sibling.id to sibling, other.id to other), f.works)
+        f.failRestart = false
+
+        assertEquals(
+            StartLocalTracking.BatchSetupResult.COMPLETE,
+            f.start.completeBatchSetup(f.origin, LocalTrackedWorkStatus.READING, setup) { true },
+        )
+        assertEquals(setup.workId, f.sourceIds[f.origin.source to f.origin.url])
+        assertEquals(sibling, f.works.getValue(sibling.id))
+        assertEquals(other, f.works.getValue(other.id))
+        coVerify(exactly = 0) { f.cached.await(any<Long>()) }
+        coVerify(exactly = 0) { f.sync.synchronizeFor(any()) }
     }
 
     @Test

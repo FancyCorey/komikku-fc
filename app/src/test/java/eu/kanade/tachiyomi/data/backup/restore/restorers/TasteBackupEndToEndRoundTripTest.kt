@@ -356,6 +356,19 @@ class TasteBackupEndToEndRoundTripTest {
         getMergedManga = mockk(),
     )
 
+    @Test
+    fun `local tracking opt-in captures exclusions even without tracked works`() = runTest {
+        val source = freshRepositories()
+        assertTrue(source.tracker.untrackSource(1L, "/excluded", "former"))
+        val creator = backupCreator(source)
+        val enabled = creator.captureGroupTracking(BackupOptions(tasteProfile = false, localTracker = true))
+        val disabled = creator.captureGroupTracking(BackupOptions(tasteProfile = true, localTracker = false))
+
+        assertTrue(enabled.works.isEmpty())
+        assertEquals(listOf(1L to "/excluded"), enabled.exclusions.map { it.source to it.url })
+        assertTrue(disabled.exclusions.isEmpty())
+    }
+
     private suspend fun restoreIntoEmpty(archive: Backup): Repositories {
         val decoded = roundTripThroughWire(archive)
         val target = freshRepositories()

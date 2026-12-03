@@ -3,6 +3,7 @@ package tachiyomi.data.tracker
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import tachiyomi.data.Database
 import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkList
@@ -10,6 +11,7 @@ import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceProgress
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.domain.tracker.model.LocalTrackerBackupData
 import tachiyomi.domain.tracker.model.LocalTrackerBackupSnapshot
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import java.util.UUID
@@ -26,7 +28,14 @@ class LocalTrackerRepositoryImpl(
         local_trackerQueries.getAllWorks(localTrackedWorkMapper)
     }
 
-    override suspend fun getBackupSnapshot(): List<LocalTrackerBackupSnapshot> = handler.await(inTransaction = true) {
+    override suspend fun getBackupSnapshot(): List<LocalTrackerBackupSnapshot> =
+        handler.await(inTransaction = true) { readBackupWorks() }
+
+    override suspend fun getBackupData(): LocalTrackerBackupData = handler.await(inTransaction = true) {
+        LocalTrackerBackupData(readBackupWorks(), readActiveExclusions())
+    }
+
+    private fun Database.readBackupWorks(): List<LocalTrackerBackupSnapshot> {
         val queries = local_trackerQueries
         val works = queries.getAllWorks(localTrackedWorkMapper).executeAsList()
         val sourcesByWork = queries.getAllSources(localTrackedWorkSourceMapper).executeAsList().groupBy { it.workId }
@@ -34,7 +43,7 @@ class LocalTrackerRepositoryImpl(
             .executeAsList()
             .groupBy { it.workId }
         val listsByWork = queries.getAllListEntries().executeAsList().groupBy { it.work_id }
-        works.map { work ->
+        return works.map { work ->
             LocalTrackerBackupSnapshot(
                 work = work,
                 sources = sourcesByWork[work.id].orEmpty(),
@@ -43,6 +52,16 @@ class LocalTrackerRepositoryImpl(
             )
         }
     }
+
+    override suspend fun restoreBackupExclusions(exclusions: Set<Pair<Long, String>>): Set<Pair<Long, String>> =
+        handler.await(inTransaction = true) {
+            val queries = local_trackerQueries
+            exclusions.forEach { (source, url) -> queries.restoreLocalTrackingExclusion(source, url) }
+            readActiveExclusions()
+        }
+
+    private fun Database.readActiveExclusions(): Set<Pair<Long, String>> =
+        local_trackerQueries.getActiveLocalTrackingExclusions { source, url -> source to url }.executeAsList().toSet()
 
     override suspend fun getWork(id: String): LocalTrackedWork? = handler.awaitOneOrNull {
         local_trackerQueries.getWork(id, localTrackedWorkMapper)
@@ -97,6 +116,27 @@ class LocalTrackerRepositoryImpl(
             )
         }
     }
+
+    override suspend fun isLocalTrackingExcluded(source: Long, url: String): Boolean = handler.awaitOne {
+        local_trackerQueries.isLocalTrackingExcluded(source, url)
+    }
+
+    override suspend fun untrackSource(source: Long, url: String, expectedWorkId: String): Boolean =
+        handler.await(inTransaction = true) {
+            val workId = local_trackerQueries.getWorkIdBySourceUrl(source, url).executeAsOneOrNull()
+            if (workId != null && workId != expectedWorkId) return@await false
+            local_trackerQueries.excludeLocalTracking(source, url)
+            if (workId != null) {
+                local_trackerQueries.deleteSourceProgress(workId, source, url)
+                local_trackerQueries.deleteSource(workId, source, url)
+                if (local_trackerQueries.getSources(workId).executeAsList().isEmpty()) {
+                    local_trackerQueries.deleteWorkSourceProgress(workId)
+                    local_trackerQueries.deleteLists(workId)
+                    local_trackerQueries.deleteWork(workId)
+                }
+            }
+            true
+        }
 
     override suspend fun deleteWork(id: String) {
         handler.await(inTransaction = true) {
@@ -346,7 +386,7 @@ class LocalTrackerRepositoryImpl(
 
     override fun observeWorkIdBySourceUrl(source: Long, url: String): Flow<String?> =
         handler.subscribeToOneOrNull {
-            local_trackerQueries.getWorkIdBySourceUrl(source, url)
+            local_trackerQueries.observeWorkIdBySourceUrl(source, url)
         }
 
     override suspend fun saveStandaloneLocalTracking(work: LocalTrackedWork, source: LocalTrackedWorkSource) {

@@ -1,6 +1,7 @@
 package exh.recs.matching
 
 // KMK -->
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -240,10 +242,10 @@ class CrossExtensionMatchScreen(
                                     MatchGroupFeedback.REJECTED -> KMR.strings.rec_match_group_conflict
                                     MatchGroupFeedback.STALE -> KMR.strings.rec_match_group_changed
                                     MatchGroupFeedback.PARTIAL -> KMR.strings.rec_match_group_partial
+                                    MatchGroupFeedback.SETUP_INCOMPLETE -> KMR.strings.track_locally_setup_incomplete
                                 },
                             ),
-                            // KMK v0.9.0: unfinished sharing can be retried; it is not an error
-                            color = if (message == MatchGroupFeedback.PARTIAL) {
+                            color = if (state.canRetryGroupSetup) {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             } else {
                                 MaterialTheme.colorScheme.error
@@ -251,12 +253,20 @@ class CrossExtensionMatchScreen(
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(bottom = MaterialTheme.padding.small),
                         )
-                        if (message == MatchGroupFeedback.PARTIAL) {
+                        if (state.canRetryGroupSetup) {
                             TextButton(
-                                onClick = { screenModel.retrySharing { navigator.pop() } },
+                                onClick = { screenModel.retryGroupSetup { navigator.pop() } },
                                 enabled = !state.isApplying,
                             ) {
-                                Text(stringResource(MR.strings.action_retry))
+                                Text(
+                                    stringResource(
+                                        if (message == MatchGroupFeedback.SETUP_INCOMPLETE) {
+                                            KMR.strings.track_locally_retry_setup
+                                        } else {
+                                            MR.strings.action_retry
+                                        },
+                                    ),
+                                )
                             }
                         }
                         if (state.needsGroupReview) {
@@ -311,7 +321,7 @@ class CrossExtensionMatchScreen(
                         }
                     }
                     if (mode == CrossExtensionMatchMode.Group && state.selectedKeys.isNotEmpty() &&
-                        state.groupFeedback != MatchGroupFeedback.PARTIAL
+                        !state.canRetryGroupSetup
                     ) {
                         Text(
                             text = stringResource(KMR.strings.rec_match_apply_group_explanation),
@@ -321,7 +331,7 @@ class CrossExtensionMatchScreen(
                     Button(
                         onClick = { screenModel.applyRating { navigator.pop() } },
                         enabled = !state.isApplying &&
-                            state.selectedKeys.isNotEmpty() && state.groupFeedback != MatchGroupFeedback.PARTIAL,
+                            state.selectedKeys.isNotEmpty() && !state.canRetryGroupSetup,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(confirmLabel)
@@ -329,19 +339,11 @@ class CrossExtensionMatchScreen(
                 }
             },
         ) { contentPadding ->
-            if (state.total == 0) {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(contentPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (state.originLoaded) {
-                        Text(stringResource(KMR.strings.rec_settings_summary_source_priority_none))
-                    } else {
-                        CircularProgressIndicator()
-                    }
-                }
-            } else {
-                Column(modifier = Modifier.padding(contentPadding)) {
+            CrossExtensionMatchContent(
+                state = state,
+                onJoin = screenModel::joinExistingGroup,
+                modifier = Modifier.padding(contentPadding),
+                search = {
                     OutlinedTextField(
                         value = state.searchQuery,
                         onValueChange = screenModel::updateSearchQuery,
@@ -367,71 +369,59 @@ class CrossExtensionMatchScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    val allManga = state.items.values
-                        .filterIsInstance<MatchItemResult.Success>()
-                        .flatMap { it.result }
-                    val selectedMangaList = allManga.fastFilter {
-                        MangaIdentityKey(it.source, it.url) in state.selectedKeys
-                    }
-                    LazyColumn {
-                        // KMK v0.8.25: groups you already have for this title, before the sources' results
-                        if (!state.manualOriginGrouped && (state.existingGroups.isNotEmpty() || state.joinedGroupLabel != null)) {
-                            item(key = "existing_groups") {
-                                ExistingGroupsSection(
-                                    groups = state.existingGroups,
-                                    joinedLabel = state.joinedGroupLabel,
-                                    enabled = !state.isApplying && state.groupFeedback != MatchGroupFeedback.PARTIAL,
-                                    onJoin = screenModel::joinExistingGroup,
-                                )
-                            }
-                        }
-                        items(
-                            items = state.items.entries.toList(),
-                            key = { (source, _) -> source.id },
-                        ) { (source, result) ->
-                            GlobalSearchResultItem(
-                                // KMK -->
-                                title = if (rememberEvaluationModeEnabled()) {
-                                    EvaluationModeFormatter.sourceLabel(source.id)
-                                } else {
-                                    source.name
+                },
+            ) {
+                val allManga = state.items.values
+                    .filterIsInstance<MatchItemResult.Success>()
+                    .flatMap { it.result }
+                val selectedMangaList = allManga.fastFilter {
+                    MangaIdentityKey(it.source, it.url) in state.selectedKeys
+                }
+                items(
+                    items = state.items.entries.toList(),
+                    key = { (source, _) -> source.id },
+                ) { (source, result) ->
+                    GlobalSearchResultItem(
+                        // KMK -->
+                        title = if (rememberEvaluationModeEnabled()) {
+                            EvaluationModeFormatter.sourceLabel(source.id)
+                        } else {
+                            source.name
+                        },
+                        // KMK <--
+                        subtitle = source.lang.uppercase(Locale.ROOT),
+                        onClick = { screenModel.searchSource(source) },
+                    ) {
+                        when (result) {
+                            MatchItemResult.Loading -> GlobalSearchLoadingResultItem()
+                            // KMK v0.8.12: routed through the shared formattedMessage
+                            // classifier (same one For You rows use) instead of a raw
+                            // localizedMessage/javaClass.simpleName fallback, which leaked
+                            // developer-facing wrapper class names (e.g.
+                            // "RecoverableSourceRuntimeException: ...") into this row.
+                            is MatchItemResult.Error -> GlobalSearchErrorResultItem(
+                                message = with(LocalContext.current) {
+                                    result.throwable.formattedMessage
                                 },
-                                // KMK <--
-                                subtitle = source.lang.uppercase(Locale.ROOT),
-                                onClick = { screenModel.searchSource(source) },
-                            ) {
-                                when (result) {
-                                    MatchItemResult.Loading -> GlobalSearchLoadingResultItem()
-                                    // KMK v0.8.12: routed through the shared formattedMessage
-                                    // classifier (same one For You rows use) instead of a raw
-                                    // localizedMessage/javaClass.simpleName fallback, which leaked
-                                    // developer-facing wrapper class names (e.g.
-                                    // "RecoverableSourceRuntimeException: ...") into this row.
-                                    is MatchItemResult.Error -> GlobalSearchErrorResultItem(
-                                        message = with(LocalContext.current) {
-                                            result.throwable.formattedMessage
-                                        },
-                                    )
-                                    is MatchItemResult.Success -> GlobalSearchCardRow(
-                                        titles = result.result,
-                                        getManga = screenModel::getManga,
-                                        onClick = { manga ->
-                                            screenModel.toggleSelection(MangaIdentityKey(manga.source, manga.url))
-                                        },
-                                        onLongClick = { manga ->
-                                            screenModel.toggleSelection(MangaIdentityKey(manga.source, manga.url))
-                                        },
-                                        selection = selectedMangaList,
-                                        isSelected = { manga ->
-                                            MangaIdentityKey(manga.source, manga.url) in state.selectedKeys
-                                        },
-                                        // Matching/version discovery is not a library surface. A
-                                        // previously favorited candidate must not make this search
-                                        // card look like an alternate-source marker.
-                                        showLibraryState = false,
-                                    )
-                                }
-                            }
+                            )
+                            is MatchItemResult.Success -> GlobalSearchCardRow(
+                                titles = result.result,
+                                getManga = screenModel::getManga,
+                                onClick = { manga ->
+                                    screenModel.toggleSelection(MangaIdentityKey(manga.source, manga.url))
+                                },
+                                onLongClick = { manga ->
+                                    screenModel.toggleSelection(MangaIdentityKey(manga.source, manga.url))
+                                },
+                                selection = selectedMangaList,
+                                isSelected = { manga ->
+                                    MangaIdentityKey(manga.source, manga.url) in state.selectedKeys
+                                },
+                                // Matching/version discovery is not a library surface. A
+                                // previously favorited candidate must not make this search
+                                // card look like an alternate-source marker.
+                                showLibraryState = false,
+                            )
                         }
                     }
                 }
@@ -440,6 +430,59 @@ class CrossExtensionMatchScreen(
     }
 }
 // KMK <--
+
+@Composable
+internal fun CrossExtensionMatchContent(
+    state: CrossExtensionMatchScreenModel.State,
+    onJoin: (CrossExtensionMatchScreenModel.ExistingGroup) -> Unit,
+    modifier: Modifier = Modifier,
+    search: @Composable () -> Unit,
+    sourceResults: LazyListScope.() -> Unit,
+) {
+    val hasSearchSources = state.total > 0
+    val showExistingGroups = !state.manualOriginGrouped &&
+        (state.existingGroups.isNotEmpty() || state.joinedGroupLabel != null)
+    if (!hasSearchSources && !showExistingGroups) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (state.originLoaded) {
+                Text(stringResource(KMR.strings.rec_settings_summary_source_priority_none))
+            } else {
+                CircularProgressIndicator()
+            }
+        }
+        return
+    }
+
+    LazyColumn(modifier = modifier) {
+        if (hasSearchSources) {
+            // Anchor the initial viewport above suggestions that can arrive after the source rows.
+            stickyHeader(key = "match_search") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    search()
+                }
+            }
+        }
+        if (showExistingGroups) {
+            item(key = "existing_groups") {
+                ExistingGroupsSection(
+                    groups = state.existingGroups,
+                    joinedLabel = state.joinedGroupLabel,
+                    hasSearchSources = hasSearchSources,
+                    enabled = !state.isApplying && !state.canRetryGroupSetup,
+                    onJoin = onJoin,
+                )
+            }
+        }
+        if (hasSearchSources) sourceResults()
+    }
+}
 
 @Composable
 private fun ManualMatchGroupingDialog(
@@ -633,13 +676,17 @@ private data class ManualMatchGroupEdit(
 private fun ExistingGroupsSection(
     groups: List<CrossExtensionMatchScreenModel.ExistingGroup>,
     joinedLabel: String?,
+    hasSearchSources: Boolean,
     enabled: Boolean,
     onJoin: (CrossExtensionMatchScreenModel.ExistingGroup) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small)) {
         when {
             joinedLabel != null -> Text(
-                text = stringResource(KMR.strings.rec_match_existing_group_joined, joinedLabel),
+                text = stringResource(
+                    if (hasSearchSources) KMR.strings.rec_match_existing_group_joined else KMR.strings.group_picker_added,
+                    joinedLabel,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
             )
             else -> {

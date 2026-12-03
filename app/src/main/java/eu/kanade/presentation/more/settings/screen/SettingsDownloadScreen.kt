@@ -72,8 +72,8 @@ object SettingsDownloadScreen : SearchableSettings {
             // KMK v0.9.0
             Preference.PreferenceItem.SwitchPreference(
                 preference = downloadPreferences.oneCopyPerChapter(),
-                title = stringResource(tachiyomi.i18n.kmk.KMR.strings.pref_download_one_copy),
-                subtitle = stringResource(tachiyomi.i18n.kmk.KMR.strings.pref_download_one_copy_summary),
+                title = stringResource(KMR.strings.pref_download_one_copy),
+                subtitle = stringResource(KMR.strings.pref_download_one_copy_summary),
             ),
             getDeleteChaptersGroup(
                 downloadPreferences = downloadPreferences,
@@ -217,8 +217,11 @@ object SettingsDownloadScreen : SearchableSettings {
                         }
                         .toImmutableMap(),
                     title = stringResource(MR.strings.auto_download_while_reading),
+                    subtitleProvider = { value, options ->
+                        val description = stringResource(MR.strings.download_ahead_info)
+                        listOfNotNull(options[value], description).joinToString("\n")
+                    },
                 ),
-                Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.download_ahead_info)),
             ),
         )
     }
@@ -227,24 +230,27 @@ object SettingsDownloadScreen : SearchableSettings {
     @Composable
     private fun getDownloadCacheRenewInterval(
         downloadPreferences: DownloadPreferences,
-    ): Preference.PreferenceGroup {
-        return Preference.PreferenceGroup(
-            title = stringResource(KMR.strings.download_cache_renew_interval),
-            preferenceItems = persistentListOf(
-                Preference.PreferenceItem.ListPreference(
-                    preference = downloadPreferences.downloadCacheRenewInterval(),
-                    entries = persistentMapOf(
-                        -1 to stringResource(KMR.strings.download_cache_renew_interval_manual),
-                        1 to stringResource(KMR.strings.download_cache_renew_interval_1hour),
-                        2 to stringResource(KMR.strings.download_cache_renew_interval_2hour),
-                        6 to stringResource(KMR.strings.download_cache_renew_interval_6hour),
-                        12 to stringResource(KMR.strings.download_cache_renew_interval_12hour),
-                        24 to stringResource(KMR.strings.download_cache_renew_interval_24hour),
-                    ),
-                    title = stringResource(KMR.strings.download_cache_renew_interval),
-                ),
-                Preference.PreferenceItem.InfoPreference(stringResource(KMR.strings.download_cache_renew_interval_info)),
+    ): Preference.PreferenceItem.ListPreference<Int> {
+        return Preference.PreferenceItem.ListPreference(
+            preference = downloadPreferences.downloadCacheRenewInterval(),
+            entries = persistentMapOf(
+                -1 to stringResource(KMR.strings.download_cache_renew_interval_manual),
+                1 to stringResource(KMR.strings.download_cache_renew_interval_1hour),
+                2 to stringResource(KMR.strings.download_cache_renew_interval_2hour),
+                6 to stringResource(KMR.strings.download_cache_renew_interval_6hour),
+                12 to stringResource(KMR.strings.download_cache_renew_interval_12hour),
+                24 to stringResource(KMR.strings.download_cache_renew_interval_24hour),
             ),
+            title = stringResource(KMR.strings.download_cache_renew_interval),
+            subtitleProvider = { value, options ->
+                val description = stringResource(
+                    KMR.strings.download_cache_renew_interval_summary,
+                    stringResource(KMR.strings.download_cache_renew_interval_manual),
+                    stringResource(MR.strings.pref_invalidate_download_cache),
+                    stringResource(MR.strings.pref_category_advanced),
+                )
+                listOfNotNull(options[value], description).joinToString("\n")
+            },
         )
     }
     // KMK <--

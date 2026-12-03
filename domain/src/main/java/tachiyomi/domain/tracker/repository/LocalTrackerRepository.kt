@@ -5,6 +5,7 @@ import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkList
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceProgress
+import tachiyomi.domain.tracker.model.LocalTrackerBackupData
 import tachiyomi.domain.tracker.model.LocalTrackerBackupSnapshot
 
 interface LocalTrackerRepository {
@@ -12,6 +13,14 @@ interface LocalTrackerRepository {
 
     /** Materializes the local tracker graph for backup within one database snapshot. */
     suspend fun getBackupSnapshot(): List<LocalTrackerBackupSnapshot>
+
+    suspend fun getBackupData(): LocalTrackerBackupData = LocalTrackerBackupData(getBackupSnapshot())
+
+    /** Imports untrack choices for unbound identities and returns all active exclusions for restore. */
+    suspend fun restoreBackupExclusions(exclusions: Set<Pair<Long, String>>): Set<Pair<Long, String>> {
+        check(exclusions.isEmpty()) { "Local tracking exclusion restore is not supported by this repository" }
+        return emptySet()
+    }
 
     suspend fun getWork(id: String): LocalTrackedWork?
 
@@ -23,6 +32,17 @@ interface LocalTrackerRepository {
     }
 
     suspend fun deleteWork(id: String)
+
+    /**
+     * Untracks one source identity and excludes it from automatic Local attachment. An explicit
+     * binding to a different work makes this confirmation stale and returns false.
+     */
+    suspend fun untrackSource(source: Long, url: String, expectedWorkId: String): Boolean {
+        error("Per-manga Local untracking is not supported by this repository")
+    }
+
+    /** An explicit source binding takes precedence over an earlier removal. */
+    suspend fun isLocalTrackingExcluded(source: Long, url: String): Boolean = false
 
     /** Consolidates one local work into another as one atomic database operation. */
     suspend fun consolidateWork(canonicalId: String, duplicateId: String) {

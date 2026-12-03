@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -50,21 +51,45 @@ class SourceEvaluationActionsComposeTest {
     val compose = createComposeRule()
 
     @Test
+    fun updateResultsKeepsItsExplanationBelowTheActionAtLargeTextSize() {
+        val candidate = EvaluationCandidate(extension = mockk(), priorityRank = 0, savedSourceIds = setOf(1L))
+        val model = mockk<SourceEvaluationScreenModel>()
+        var state by mutableStateOf(readyState.copy(savedResultsCandidates = listOf(candidate)))
+        var opens = 0
+        compose.setContent {
+            MaterialTheme {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    sourceEvaluationUpdateItems(state, model, onShowUpdateResults = { opens++ })
+                }
+            }
+        }
+
+        val label = "Update results"
+        val summary = "Choose which results to check again."
+        assertWrappedDescriptionBelow(label, summary)
+        compose.onNode(hasText(label) and hasText(summary)).assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals(1, opens)
+            state = readyState
+        }
+
+        val reason = "No saved results are available to recheck."
+        assertWrappedDescriptionBelow(label, reason)
+        compose.onNode(hasText(label) and hasText(reason)).assertIsNotEnabled().performTouchInput { click() }
+        compose.runOnIdle { assertEquals(1, opens) }
+    }
+
+    @Test
     fun eligibleSavedResultsWrapAndTapDismissesBeforeDispatch() {
         val events = mutableListOf<String>()
         val candidate = EvaluationCandidate(extension = mockk(), priorityRank = 0, savedSourceIds = setOf(1L))
         showChooser(readyState.copy(savedResultsCandidates = listOf(candidate)), events)
 
-        val description = "1 eligible extension. Recheck its saved results using your current ratings."
-        val detail = compose.onNodeWithText(description, useUnmergedTree = true)
-        detail.performScrollTo().assertIsDisplayed()
-        val layouts = mutableListOf<TextLayoutResult>()
-        detail.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        val layout = layouts.single()
-        assertTrue(layout.lineCount > 1)
-        assertFalse(layout.hasVisualOverflow)
+        val label = "Recheck saved results"
+        val description = "Run a new check on 1 extension using your current taste."
+        assertWrappedDescriptionBelow(label, description)
         compose.onNodeWithText("Close").assertIsDisplayed()
-        compose.onNode(hasText("Reassess using current tastes") and hasText(description))
+        compose.onNode(hasText(label) and hasText(description))
             .assertIsDisplayed()
             .assertIsEnabled()
             .performTouchInput { click() }
@@ -78,9 +103,9 @@ class SourceEvaluationActionsComposeTest {
         val events = mutableListOf<String>()
         showChooser(readyState, events)
 
-        val reason = "No saved results match the current eligibility settings."
+        val reason = "No saved results match your filters."
         compose.onNodeWithText(reason, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-        compose.onNode(hasText("Reassess using current tastes") and hasText(reason))
+        compose.onNode(hasText("Recheck saved results") and hasText(reason))
             .assertIsDisplayed()
             .assertIsNotEnabled()
             .performTouchInput { click() }
@@ -109,6 +134,21 @@ class SourceEvaluationActionsComposeTest {
         compose.onNodeWithText("203 extensions remaining.", substring = true).assertIsDisplayed()
         action.assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
         compose.runOnIdle { assertEquals(1, requests) }
+    }
+
+    private fun assertWrappedDescriptionBelow(label: String, description: String) {
+        val title = compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+        val detail = compose.onNodeWithText(description, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        val titleBounds = title.getUnclippedBoundsInRoot()
+        val detailBounds = detail.getUnclippedBoundsInRoot()
+        assertEquals(titleBounds.left, detailBounds.left)
+        assertTrue(detailBounds.top >= titleBounds.bottom)
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        detail.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertTrue(layout.lineCount > 1)
+        assertFalse(layout.hasVisualOverflow)
     }
 
     private fun showChooser(state: SourceEvaluationScreenModel.State, events: MutableList<String>) {

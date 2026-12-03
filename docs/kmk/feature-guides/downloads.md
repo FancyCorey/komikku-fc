@@ -6,11 +6,19 @@ Download chapters to read without a connection. This guide covers what Komikku F
 
 Some series list the same chapter several times, once for each scanlator (the group that translated it). **Download next** and **Download unread**, on a manga screen and from a library selection, take each chapter number once when a series has several scanlators:
 
-- The copy comes from the scanlator you read most recently when it has that chapter. Otherwise, or if you have not read the series yet, the first copy found is used.
+- The app prefers the scanlator you read most recently. If there is no reading history, it prefers the scanlator with the most chapters marked read. When no preferred copy is eligible, it chooses the first eligible copy.
 - A chapter number already read, downloaded or queued in any scanlator's list is skipped.
-- Chapters without a recognized number are always included.
+- Eligible chapters without a recognized number are kept.
 
-Turn this off under **Settings > Downloads > Download one copy of each chapter** to download every copy again. Downloading bookmarked chapters, a selection you made, and merged entries in the library are not changed by this setting.
+Turn **Settings > Downloads > Download one copy of each chapter** off to let eligible copies from multiple scanlators enter the queue. The switch applies to **Download next** and **Download unread**. Bookmark downloads, explicit chapter selections, and bulk downloads for merged Library entries use their own rules.
+
+## Download ahead
+
+In **Settings > Downloads > Download ahead**, choose how many unread chapters to queue with **Auto download while reading**. The check starts once you pass about a quarter of a downloaded chapter, and requires the next chapter to be downloaded too.
+
+## Recheck downloaded chapters
+
+**Settings > Downloads > How often to check for downloaded chapters** controls when the app can rescan chapter files on this device. When the interval has elapsed, the app can rescan the next time it needs an updated download index. Choose **Manual** to skip interval-based scans. If you moved files yourself and the download badges still look wrong, use **Settings > Advanced > Reindex downloads** to rescan now.
 
 ## Download from one scanlator
 
@@ -27,7 +35,7 @@ After **Use only**, **From one scanlator…** is still offered, and the dialog s
 
 ## When a download fails
 
-In the v0.9.0 development build, the queue message counts chapters actually added. For example, **Queued 2 of 3 chapters** means only two entered the queue. If none enter, the message explains whether the source is unavailable, the chapters are already present, or there are no eligible chapters.
+The queue message counts the chapters added. For example, **Queued 2 of 3 chapters** means only two entered the queue. If none enter, the message explains whether the source is unavailable, the chapters are already present, or there are no eligible chapters.
 
 If a chapter fails after it was queued, open **Downloads** to find it. The error notification gives the reason when available, such as the site’s HTTP status, a timeout, no connection, or no pages found.
 
@@ -35,7 +43,7 @@ Downloads do not start when the app cannot open your download folder, which can 
 
 Pages are saved in the app's own storage while a chapter downloads, and the finished chapter is then copied into your download folder. An interrupted chapter can reuse pages in app storage while it remains queued.
 
-During the final copy, the app creates a temporary file or folder named `kmk-<UUID>_tmp` beside the chapter’s destination. If Android stops the app before it finishes, that item can remain and take up space. A retry uses a new temporary name.
+If Android stops the app during the final copy, a temporary file or folder can remain in your download folder and take up space.
 
 ## Sources that share a download folder
 

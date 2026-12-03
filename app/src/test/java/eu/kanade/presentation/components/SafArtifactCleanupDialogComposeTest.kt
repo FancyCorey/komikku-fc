@@ -49,13 +49,19 @@ class SafArtifactCleanupDialogComposeTest {
             }
         }
 
+        val successBody = "The archive was exported successfully. You can remove the exported archive now, or keep it."
+        val failureBody =
+            "The export didn’t finish. The archive you chose may be empty or incomplete. Remove it or keep it to check later."
+
         compose.onNodeWithText("Remove exported archive?").assertIsDisplayed()
-        compose.onNodeWithText("The archive was exported successfully.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText(successBody).assertIsDisplayed()
         compose.onNodeWithText("Remove incomplete export file?").assertDoesNotExist()
+        compose.onNodeWithText(failureBody).assertDoesNotExist()
 
         compose.runOnIdle { outcome.value = SafArtifactOutcome.FAILED }
         compose.onNodeWithText("Remove incomplete export file?").assertIsDisplayed()
-        compose.onNodeWithText("The export did not finish", substring = true).assertIsDisplayed()
+        compose.onNodeWithText(failureBody).assertIsDisplayed()
         compose.onNodeWithText("Remove exported archive?").assertDoesNotExist()
+        compose.onNodeWithText(successBody).assertDoesNotExist()
     }
 }
