@@ -8,6 +8,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ListenableWorker
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
+import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import eu.kanade.tachiyomi.util.system.workManager
@@ -35,7 +36,11 @@ class AppUpdateJobWorkManagerTest {
         context = ApplicationProvider.getApplicationContext()
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
-            Configuration.Builder().setMinimumLoggingLevel(android.util.Log.ERROR).build(),
+            // Run WorkManager's operations inline so setupTask's enqueue has finished before the test reads it.
+            Configuration.Builder()
+                .setMinimumLoggingLevel(android.util.Log.ERROR)
+                .setExecutor(SynchronousExecutor())
+                .build(),
         )
     }
 
