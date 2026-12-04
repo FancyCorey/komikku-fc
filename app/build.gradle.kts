@@ -70,6 +70,19 @@ fun buildConfigString(value: String): String =
 fun configuredGoogleDriveValue(propertyName: String, fallback: String): String =
     buildConfigString(providers.gradleProperty(propertyName).orNull ?: fallback)
 
+// Robolectric 4.16 coordinates for the test suite's API 30, 31, and 35.
+val robolectricSdkVersions = listOf("11-robolectric-6757853-i7", "12-robolectric-7732740-i7", "15-robolectric-13954326-i7")
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdks")
+val prepareRobolectricSdks = tasks.register<Sync>("prepareRobolectricSdks") {
+    // Each SDK is a different version of the same artifact, so resolve each independently.
+    from(
+        robolectricSdkVersions.map { version ->
+            configurations.detachedConfiguration(dependencies.create("org.robolectric:android-all-instrumented:$version@jar"))
+        },
+    )
+    into(robolectricSdkDir)
+}
+
 val supportedAbis = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
 val validationAbi = providers.gradleProperty("kmk.validation.abi").orNull
 require(validationAbi == null || validationAbi in supportedAbis) {
@@ -389,6 +402,9 @@ android {
                     "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
                     "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
                 )
+                it.dependsOn(prepareRobolectricSdks)
+                it.inputs.dir(robolectricSdkDir)
+                it.systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
                 // KMK v0.8.24: the full unit suite outgrew Gradle's default 512 MB test heap; the test JVM died silently
                 // ("Could not complete execution for Gradle Test Executor") part-way through. Test runs only.

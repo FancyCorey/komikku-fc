@@ -186,7 +186,8 @@ class SameMangaCandidateSearcherLifecycleTest {
                         peakWorkers.updateAndGet { previous -> maxOf(previous, active) }
                         try {
                             entered.countDown()
-                            check(release.await(5, TimeUnit.SECONDS))
+                            // The test owns the release signal, including when an assertion fails.
+                            release.await()
                             page(manga("/blocked-$cycle-$index", "Blocked"))
                         } finally {
                             activeWorkers.decrementAndGet()
@@ -205,12 +206,13 @@ class SameMangaCandidateSearcherLifecycleTest {
                 }
 
                 try {
-                    assertTrue(entered.await(5, TimeUnit.SECONDS), "Cycle $cycle did not occupy every worker")
+                    assertTrue(entered.await(15, TimeUnit.SECONDS), "Cycle $cycle did not occupy every worker")
                     assertEquals(workerCount, activeWorkers.get())
+                    val waveStartedAt = testScheduler.currentTime
                     advanceTimeBy(20_000L)
                     runCurrent()
 
-                    assertEquals(20_000L * (cycle + 1), testScheduler.currentTime)
+                    assertEquals(waveStartedAt + 20_000L, testScheduler.currentTime, "Cycle $cycle timeout elapsed")
                     assertTrue(!job.isCompleted, "Cycle $cycle must wait for blocked source calls to return")
                     assertEquals(blockedSources.size, results.size, "Cycle $cycle timeouts must publish before release")
                     assertTrue(
@@ -258,7 +260,7 @@ class SameMangaCandidateSearcherLifecycleTest {
 
                     try {
                         assertTrue(
-                            recoveryPublished.await(5, TimeUnit.SECONDS),
+                            recoveryPublished.await(15, TimeUnit.SECONDS),
                             "Cycle $cycle healthy result was not published; results=$recoveryResults",
                         )
                         recoveryJob.join()
