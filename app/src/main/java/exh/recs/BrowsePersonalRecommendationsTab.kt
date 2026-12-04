@@ -174,6 +174,10 @@ fun Screen.personalRecommendationsTab(): TabContent {
             }
         }
     }
+    // KMK: rating manga anywhere in the app can fill an empty taste profile, so look again each time the page is shown
+    LaunchedEffect(Unit) {
+        if (screenModel.state.value.profileIsEmpty) screenModel.refresh()
+    }
 
     // KMK --> v0.7.5: source row targeted for export (null = Top Picks)
     // KMK <--
@@ -930,6 +934,32 @@ fun Screen.personalRecommendationsTab(): TabContent {
     )
 }
 
+/**
+ * An empty For You page that can still be pulled to refresh. The pull needs a scrollable child; on a plain column the
+ * drag reached the Browse tab pager and turned the page instead.
+ */
+@Composable
+private fun ForYouRefreshableEmpty(
+    onRefresh: () -> Unit,
+    modifier: Modifier,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    PullToRefreshBox(isRefreshing = false, onRefresh = onRefresh, modifier = modifier) {
+        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
+            item(key = "for_you_empty") {
+                Column(
+                    modifier = Modifier.fillParentMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = verticalArrangement,
+                    content = content,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ForYouLoadFailure(
     onRetry: () -> Unit,
@@ -1049,9 +1079,10 @@ internal fun PersonalRecommendationsContent(
         }
         state.profileIsEmpty -> {
             // The profile is genuinely empty here: loading and offline states were handled above.
-            Column(
-                modifier = modifier.fillMaxSize().padding(contentPadding),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            ForYouRefreshableEmpty(
+                onRefresh,
+                modifier = modifier.fillMaxSize(),
+                contentPadding = contentPadding,
                 verticalArrangement = Arrangement.Center,
             ) {
                 KmkEmptyStateIllustration(
@@ -1134,9 +1165,7 @@ internal fun PersonalRecommendationsContent(
 
             if (settledPresentation == ForYouSettledPresentation.NoMatches) {
                 // A no-results illustration is shown only after every source has finished.
-                Column(
-                    modifier = modifier.fillMaxSize().padding(contentPadding),
-                ) {
+                ForYouRefreshableEmpty(onRefresh, modifier = modifier.fillMaxSize(), contentPadding = contentPadding) {
                     if (focusCriteria.isActive) {
                         ActiveFocusSummary(
                             focusCriteria = focusCriteria,

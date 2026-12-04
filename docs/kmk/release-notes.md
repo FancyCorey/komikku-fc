@@ -4,13 +4,27 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 ## Release status
 
-The latest published Komikku FC feature version is **v0.9.0**.
+The latest published Komikku FC feature version is **v0.9.0**. **v0.9.1** is a release candidate.
 
-[Download v0.9.0](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.0) or read the [v0.9.0 release notes](releases/v0.9.0.md).
+[Download v0.9.0](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.0) or read the [v0.9.1 candidate notes](releases/v0.9.1.md).
 
 ## App Updates
 
-Download [Komikku FC v0.9.0](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.0) from this fork’s Releases page. Choose an APK for your device and follow the installation notes. Earlier releases, such as [v0.8.25](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.25) and [v0.8.24](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.24), stay available there. Published releases share one signing certificate, so a newer APK installs over your current app. Back up your library before updating. Google Drive sync is unavailable in the published APKs. You can still [back up and restore locally](feature-guides/backups.md).
+Download [Komikku FC v0.9.0](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.0) from this fork’s Releases page. Choose an APK for your device and follow the installation notes. Earlier releases, such as [v0.8.25](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.25), stay available there. Published releases share one signing certificate, so a newer APK installs over your current app. Back up your library before updating. Google Drive sync is unavailable in the published APKs. You can still [back up and restore locally](feature-guides/backups.md).
+
+## What changed in v0.9.1
+
+### Added in v0.9.1
+
+- **Suggested sources.** **Browse > Sources** lists up to five sources that match your taste best, under **Suggested for you**. The Sources menu also opens **Recommendation Settings**.
+- **Trust extensions together.** With two or more untrusted extensions, tap **Review all** in **Extensions**. Check each one, then trust them together at the end of the list.
+- **Arrange Browse.** Long-press any Browse tab to reorder the tabs or hide **Feed**, **For You** and **Migrate**. **Reset** restores the usual order.
+- **More recommendations.** A manga’s suggestions page has **See more recommendations**. Back returns you to the manga.
+- **New group searches your sources.** In a manga’s group panel, **New group** looks for the manga in your other sources, so you can pick several versions at once.
+
+### Fixed in v0.9.1
+
+- **For You.** An empty page can be pulled to refresh instead of moving to the next tab. For You checks again for recommendations when you return after rating manga.
 
 ## What changed in v0.9.0
 

@@ -2321,4 +2321,15 @@
     <string name="get_started_open_browse">Go to Browse</string>
     <string name="extensions_empty_help">Komikku FC doesn\'t include manga sources. Add an extension store to choose extensions to install.</string>
     <string name="extension_stores_empty_kmk">Add your first extension store. Tap Add and paste a store\'s address, or use the Add repository button on the store\'s site. Add only stores you trust.</string>
+    <string name="related_see_more_recommendations">See more recommendations</string>
+    <string name="ext_bulk_trust_review_all">Review all</string>
+    <string name="ext_bulk_trust_intro">Trusted extensions can run their own code in the app and read saved logins. Check each one below, and untick any you don't recognize.</string>
+    <string name="ext_bulk_trust_different_key">Signed with a different key from the others</string>
+    <string name="ext_bulk_trust_nothing_selected">Nothing selected</string>
+    <string name="ext_bulk_trust_list_changed">The list changed while it was open. Check it again before trusting.</string>
+    <string name="ext_bulk_trust_signing_key">Key %1$s</string>
+    <string name="browse_tabs_edit">Edit tabs</string>
+    <string name="browse_tabs_move_up">Move %1$s up</string>
+    <string name="browse_tabs_move_down">Move %1$s down</string>
+    <string name="browse_tabs_show">Show %1$s</string>
 </resources>

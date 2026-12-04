@@ -74,6 +74,7 @@ import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.icons.FlagEmoji
 import tachiyomi.presentation.core.screens.EmptyScreen
@@ -204,7 +205,35 @@ private fun ExtensionContent(
             }
         }
 
+        // KMK -->
+        val untrustedCount = state.items.values.sumOf { list -> list.count { it.extension is Extension.Untrusted } }
+        // KMK <--
         state.items.forEach { (header, items) ->
+            // KMK -->: several untrusted extensions can be reviewed and trusted together
+            if (
+                untrustedCount >= exh.extension.BulkTrustPolicy.MIN_FOR_REVIEW &&
+                header is ExtensionUiModel.Header.Resource &&
+                header.textRes == MR.strings.ext_installed
+            ) {
+                item(key = "extension-bulk-trust") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = MaterialTheme.padding.medium, end = MaterialTheme.padding.small),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = pluralStringResource(KMR.plurals.ext_bulk_trust_banner, untrustedCount, untrustedCount),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { navigator?.push(exh.extension.BulkTrustReviewScreen()) }) {
+                            Text(stringResource(KMR.strings.ext_bulk_trust_review_all))
+                        }
+                    }
+                }
+            }
+            // KMK <--
             item(
                 contentType = "header",
                 key = "extensionHeader-${header.hashCode()}",

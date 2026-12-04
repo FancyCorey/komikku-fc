@@ -41,6 +41,7 @@ import eu.kanade.presentation.util.animateItemFastScroll
 import eu.kanade.tachiyomi.ui.browse.source.SourcesScreenModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreenModel.Listing
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import exh.recs.SourceFitLabel
 import exh.source.EH_SOURCE_ID
 import exh.source.EXH_SOURCE_ID
 import exh.util.EvaluationModeFormatter
@@ -125,12 +126,16 @@ fun SourcesScreen(
                         }
                         is SourceUiModel.Item -> {
                             item(
-                                key = "source-${model.source.key()}",
+                                // KMK: a suggested row repeats its source further down
+                                key = if (model.suggestedFit != null) "source-suggested-${model.source.id}" else "source-${model.source.key()}",
                                 contentType = "item",
                             ) {
                                 SourceItem(
                                     modifier = Modifier.animateItemFastScroll(),
                                     source = model.source,
+                                    // KMK -->
+                                    suggestedFit = model.suggestedFit,
+                                    // KMK <--
                                     // SY -->
                                     showLatest = state.showLatest,
                                     showPin = state.showPin,
@@ -193,6 +198,9 @@ private fun SourceHeader(
 @Composable
 private fun SourceItem(
     source: Source,
+    // KMK -->
+    suggestedFit: SourceFitLabel?,
+    // KMK <--
     // SY -->
     showLatest: Boolean,
     showPin: Boolean,
@@ -205,6 +213,13 @@ private fun SourceItem(
     BaseSourceItem(
         modifier = modifier,
         source = source,
+        // KMK -->
+        languageNote = when (suggestedFit) {
+            SourceFitLabel.GreatFit -> stringResource(KMR.strings.rec_source_fit_great)
+            SourceFitLabel.GoodFit -> stringResource(KMR.strings.rec_source_fit_good)
+            else -> null
+        },
+        // KMK <--
         onClickItem = { onClickItem(source, Listing.Popular) },
         onLongClickItem = { onLongClickItem(source) },
         action = {
@@ -343,7 +358,11 @@ fun SourceOptionsDialog(
 }
 
 sealed interface SourceUiModel {
-    data class Item(val source: Source) : SourceUiModel
+    data class Item(
+        val source: Source,
+        // KMK: set on a "Suggested for you" row, which repeats a source listed again under its language
+        val suggestedFit: SourceFitLabel? = null,
+    ) : SourceUiModel
     data class Header(val language: String, val isCategory: Boolean) : SourceUiModel
 }
 

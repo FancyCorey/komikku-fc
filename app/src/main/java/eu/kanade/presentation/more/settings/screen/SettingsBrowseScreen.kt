@@ -129,6 +129,11 @@ object SettingsBrowseScreen : SearchableSettings {
                         title = stringResource(SYMR.strings.pref_feed_position),
                         subtitle = stringResource(SYMR.strings.pref_feed_position_summery),
                         enabled = hideFeedTab.not(),
+                        // KMK: this setting replaces any order arranged with Edit tabs
+                        onValueChanged = {
+                            uiPreferences.browseTabOrder().delete()
+                            true
+                        },
                     ),
                     // KMK -->
                     Preference.PreferenceItem.SwitchPreference(

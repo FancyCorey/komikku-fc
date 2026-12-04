@@ -677,4 +677,16 @@
         <item quantity="one">%1$d of %2$d done</item>
         <item quantity="other">%1$d of %2$d done</item>
     </plurals>
+    <plurals name="ext_bulk_trust_banner">
+        <item quantity="one">%1$d extension isn't trusted yet</item>
+        <item quantity="other">%1$d extensions aren't trusted yet</item>
+    </plurals>
+    <plurals name="ext_bulk_trust_title">
+        <item quantity="one">Review %1$d extension</item>
+        <item quantity="other">Review %1$d extensions</item>
+    </plurals>
+    <plurals name="ext_bulk_trust_confirm">
+        <item quantity="one">Trust %1$d extension</item>
+        <item quantity="other">Trust %1$d extensions</item>
+    </plurals>
 </resources>

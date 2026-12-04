@@ -221,6 +221,13 @@ class MangaScreen(
                         navigateUp = { showingRelatedMangasScreen.value = false },
                         navigator = navigator,
                         scope = scope,
+                        // KMK: Back from the recommendation page lands on this manga, not on its suggestions
+                        onSeeMoreRecommendations = screenModel.source?.getMainSource()?.let { mainSource ->
+                            {
+                                showingRelatedMangasScreen.value = false
+                                openRecommends(navigator, mainSource, successState.manga)
+                            }
+                        },
                     )
                     false -> MangaDetailContent(
                         context = context,

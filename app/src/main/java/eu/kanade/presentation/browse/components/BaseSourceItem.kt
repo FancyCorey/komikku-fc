@@ -27,6 +27,8 @@ fun BaseSourceItem(
     source: Source,
     modifier: Modifier = Modifier,
     showLanguageInContent: Boolean = true,
+    // KMK: shown after the language, such as why a source is suggested
+    languageNote: String? = null,
     onClickItem: () -> Unit = {},
     onLongClickItem: () -> Unit = {},
     icon: @Composable RowScope.(Source) -> Unit = defaultIcon,
@@ -36,6 +38,9 @@ fun BaseSourceItem(
     val sourceLangString = LocaleHelper.getSourceDisplayName(source.lang, LocalContext.current).takeIf {
         showLanguageInContent
     }
+        // KMK -->
+        ?.let { language -> languageNote?.let { "$language · $it" } ?: language }
+    // KMK <--
     BaseBrowseItem(
         modifier = modifier,
         onClickItem = onClickItem,

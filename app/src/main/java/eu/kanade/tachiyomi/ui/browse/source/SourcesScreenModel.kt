@@ -18,6 +18,8 @@ import eu.kanade.domain.source.service.SourcePreferences.DataSaver
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.browse.SourceUiModel
 import eu.kanade.presentation.components.SEARCH_DEBOUNCE_MILLIS
+import exh.recs.SourceFitLabel
+import exh.recs.SuggestedSources
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -55,6 +57,9 @@ class SourcesScreenModel(
     private val sourcePreferences: SourcePreferences = Injekt.get(),
     val smartSearchConfig: SourcesScreen.SmartSearchConfig?,
     // SY <--
+    // KMK -->
+    private val suggestedSources: SuggestedSources = SuggestedSources(),
+    // KMK <--
 ) : StateScreenModel<SourcesScreenModel.State>(State()) {
 
     private val _events = Channel<Event>(Int.MAX_VALUE)
@@ -66,8 +71,11 @@ class SourcesScreenModel(
         // SY -->
         combine(
             // KMK -->
-            state.map { Pair(it.searchQuery, it.nsfwOnly) }
-                .distinctUntilChanged().debounce(SEARCH_DEBOUNCE_MILLIS),
+            combine(
+                state.map { Pair(it.searchQuery, it.nsfwOnly) }
+                    .distinctUntilChanged().debounce(SEARCH_DEBOUNCE_MILLIS),
+                suggestedSources.ranked().catch { emit(emptyList()) },
+            ) { filters, suggested -> Triple(filters.first, filters.second, suggested) },
             // KMK <--
             getEnabledSources.subscribe(),
             getSourceCategories.subscribe(),
@@ -96,7 +104,7 @@ class SourcesScreenModel(
 
     private fun collectLatestSources(
         // KMK -->
-        filters: Pair<String?, Boolean>,
+        filters: Triple<String?, Boolean, List<Pair<Long, SourceFitLabel>>>,
         unfilteredSources: List<Source>,
         // sources: List<Source>,
         // KMK <--
@@ -122,6 +130,9 @@ class SourcesScreenModel(
         val sources = unfilteredSources
             .filter { !nsfwOnly || it.installedExtension?.isNsfw != false }
             .filter(queryFilter(searchQuery))
+        // Suggestions stay out of a search and out of the merge flow's source picker
+        val suggested = if (searchQuery.isNullOrBlank() && showPin) SuggestedSources.pick(sources, filters.third) else emptyList()
+        val suggestedFit = suggested.associate { (source, label) -> source.id to label }
         // KMK <--
         mutableState.update { state ->
             val map = TreeMap<String, MutableList<Source>> { d1, d2 ->
@@ -131,6 +142,10 @@ class SourcesScreenModel(
                     d2 == LAST_USED_KEY && d1 != LAST_USED_KEY -> 1
                     d1 == PINNED_KEY && d2 != PINNED_KEY -> -1
                     d2 == PINNED_KEY && d1 != PINNED_KEY -> 1
+                    // KMK -->
+                    d1 == SUGGESTED_KEY && d2 != SUGGESTED_KEY -> -1
+                    d2 == SUGGESTED_KEY && d1 != SUGGESTED_KEY -> 1
+                    // KMK <--
                     // SY -->
                     d1.startsWith(CATEGORY_KEY_PREFIX) && !d2.startsWith(CATEGORY_KEY_PREFIX) -> -1
                     d2.startsWith(CATEGORY_KEY_PREFIX) && !d1.startsWith(CATEGORY_KEY_PREFIX) -> 1
@@ -150,6 +165,9 @@ class SourcesScreenModel(
                     else -> it.lang
                 }
             }
+            // KMK -->
+            if (suggested.isNotEmpty()) byLang[SUGGESTED_KEY] = suggested.mapTo(mutableListOf()) { it.first }
+            // KMK <--
 
             state.copy(
                 isLoading = false,
@@ -161,7 +179,12 @@ class SourcesScreenModel(
                                 it.value.firstOrNull()?.category != null,
                             ),
                             *it.value.map { source ->
-                                SourceUiModel.Item(source)
+                                SourceUiModel.Item(
+                                    source,
+                                    // KMK -->
+                                    suggestedFit = if (it.key == SUGGESTED_KEY) suggestedFit[source.id] else null,
+                                    // KMK <--
+                                )
                             }.toTypedArray(),
                         )
                     }
@@ -252,6 +275,10 @@ class SourcesScreenModel(
     companion object {
         const val PINNED_KEY = "pinned"
         const val LAST_USED_KEY = "last_used"
+
+        // KMK -->
+        const val SUGGESTED_KEY = "suggested"
+        // KMK <--
 
         // SY -->
         const val CATEGORY_KEY_PREFIX = "category-"

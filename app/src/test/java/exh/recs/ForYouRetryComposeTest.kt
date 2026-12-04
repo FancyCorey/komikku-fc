@@ -2,7 +2,10 @@ package exh.recs
 
 import android.app.Application
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -20,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.kanade.domain.source.service.SourcePreferences
@@ -208,6 +212,56 @@ class ForYouRetryComposeTest {
             assertEquals(1, refreshes)
             assertEquals(1, singleRequests.size)
             assertEquals(1, batchRequests.size)
+        }
+    }
+
+    @Test
+    fun emptyPagesPullToRefreshInsteadOfTurningTheTabPager() {
+        installPreferenceBindings()
+        val source = StubSource(10L, "en", "Source")
+        val emptyProfile = BrowsePersonalRecommendationsScreenModel.State(isLoading = false, profileIsEmpty = true)
+        val noMatches = BrowsePersonalRecommendationsScreenModel.State(
+            items = persistentMapOf(source to PersonalRecommendationResult.Success(emptyList())),
+            sourceOrder = persistentListOf(source),
+            isLoading = false,
+        )
+        var state by mutableStateOf(emptyProfile)
+        var refreshes = 0
+        var page = -1
+
+        compose.setContent {
+            MaterialTheme {
+                // For You sits in the Browse tab pager, which would take a drag that nothing inside consumed.
+                val pager = rememberPagerState { 2 }
+                page = pager.currentPage
+                HorizontalPager(state = pager) { index ->
+                    if (index == 0) {
+                        PersonalRecommendationsContent(
+                            state = state,
+                            getManga = { rememberUpdatedState(it) },
+                            onClickItem = {},
+                            onClickSource = {},
+                            onClickTopPicks = {},
+                            onRetrySource = { _, _ -> },
+                            onRetryFailedSources = { _, _ -> },
+                            onRefresh = { refreshes++ },
+                            contentPadding = PaddingValues(),
+                        )
+                    } else {
+                        Text("Next tab")
+                    }
+                }
+            }
+        }
+
+        for ((expected, next) in listOf(1 to noMatches, 2 to null)) {
+            // the empty page's own list, inside the pager
+            compose.onNode(hasScrollAction() and hasAnyAncestor(hasScrollAction())).performTouchInput { swipeDown() }
+            compose.runOnIdle {
+                assertEquals(expected, refreshes)
+                assertEquals(0, page)
+                if (next != null) state = next
+            }
         }
     }
 

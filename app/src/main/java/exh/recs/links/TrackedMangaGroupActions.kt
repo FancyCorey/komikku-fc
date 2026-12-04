@@ -188,6 +188,11 @@ internal class TrackedMangaGroupActionsScreen(private val mangaId: Long) : Scree
             // View group can change or remove the membership while this screen is off the stack.
             if (model.state.value is LinkGroupManagementScreenModel.State.Success) model.reload()
         }
+        // KMK: New group and View group open other screens; show what they changed on the way back
+        val onTop = navigator.lastItem === this
+        LaunchedEffect(onTop) {
+            if (onTop && mangaLoaded && model.state.value is LinkGroupManagementScreenModel.State.Success) model.reload()
+        }
 
         Scaffold(
             topBar = { scroll ->
@@ -224,6 +229,15 @@ internal class TrackedMangaGroupActionsScreen(private val mangaId: Long) : Scree
                                     notice = notice,
                                     busy = pendingEdits > 0 || notice.retryingSharing,
                                     onView = { navigator.push(LinkGroupManagementScreen(focusedGroupId = it)) },
+                                    // KMK: search the reader's other sources for this title and tick the versions to group
+                                    onCreateGroup = {
+                                        navigator.push(
+                                            exh.recs.matching.CrossExtensionMatchScreen.fromMode(
+                                                item.id,
+                                                exh.recs.matching.CrossExtensionMatchMode.Group,
+                                            ),
+                                        )
+                                    },
                                 )
                             }
                         }
@@ -238,10 +252,9 @@ private sealed interface TrackedGroupEdit {
     val label: String
 
     data class Add(val destination: LinkGroup, override val label: String) : TrackedGroupEdit
-    data class Create(val edition: Manga, override val label: String) : TrackedGroupEdit
 }
 
-private enum class TrackedGroupPicker { ADD, CREATE }
+private enum class TrackedGroupPicker { ADD }
 
 private class TrackedGroupEditNotice : ScreenModel {
     var result by mutableStateOf<LinkGroupMutationResult?>(null)
@@ -258,6 +271,7 @@ private fun TrackedMangaGroupActions(
     notice: TrackedGroupEditNotice,
     busy: Boolean,
     onView: (String) -> Unit,
+    onCreateGroup: () -> Unit,
 ) {
     var picker by remember { mutableStateOf<TrackedGroupPicker?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -278,14 +292,13 @@ private fun TrackedMangaGroupActions(
                 failure = !saved.succeeded
                 if (saved.succeeded) {
                     notice.result = saved
-                    notice.label = if (action is TrackedGroupEdit.Create) manga.title else action.label
+                    notice.label = action.label
                     notice.undoResult = null
                 }
             }
         }
         when (action) {
             is TrackedGroupEdit.Add -> model.placeManualMember(manga, null, action.destination, onResult)
-            is TrackedGroupEdit.Create -> model.createGroup(listOf(manga, action.edition), onResult)
         }
     }
 
@@ -356,10 +369,7 @@ private fun TrackedMangaGroupActions(
                 }
             }
             TextButton(
-                onClick = {
-                    query = ""
-                    picker = TrackedGroupPicker.CREATE
-                },
+                onClick = onCreateGroup,
                 enabled = !busy,
             ) {
                 Text(stringResource(KMR.strings.link_group_management_create_group))
@@ -371,11 +381,10 @@ private fun TrackedMangaGroupActions(
         }
     }
 
-    // Use the same edition numbers in the picker and its confirmation, including the tracked subject.
-    val choosingEdition = picker == TrackedGroupPicker.CREATE
-    val editionLabels = if (choosingEdition || edit != null) {
+    // Use the same edition numbers in the confirmation, including the tracked subject.
+    val editionLabels = if (edit != null) {
         val candidates = loaded?.addCandidates.orEmpty()
-        val editions = remember(manga, candidates, choosingEdition, sourceNames) {
+        val editions = remember(manga, candidates, sourceNames) {
             val sourceName = (sourceNames[manga.source] ?: model.fallbackSourceName(manga.source)).orEmpty()
             val subject = LinkGroupCandidate(manga, sourceName).managedEdition()
             buildList {
@@ -384,7 +393,7 @@ private fun TrackedMangaGroupActions(
                     if (candidate.manga.source == LocalSource.ID) continue
                     val edition = candidate.managedEdition()
                     val sameTitle = edition.title?.trim().equals(subject.title?.trim(), ignoreCase = true)
-                    if (edition.key != subject.key && (choosingEdition || sameTitle)) {
+                    if (edition.key != subject.key && sameTitle) {
                         add(edition)
                     }
                 }
@@ -444,22 +453,21 @@ private fun TrackedMangaGroupActions(
         }
         edit != null -> {
             val action = edit ?: return
-            val adding = action is TrackedGroupEdit.Add
             AlertDialog(
                 onDismissRequest = { edit = null },
                 title = {
-                    Text(androidStringResource(if (adding) R.string.tracking_manga_groups_confirm_add else R.string.tracking_manga_groups_confirm_create))
+                    Text(androidStringResource(R.string.tracking_manga_groups_confirm_add))
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             androidStringResource(
-                                if (adding) R.string.tracking_manga_groups_add_description else R.string.tracking_manga_groups_create_description,
+                                R.string.tracking_manga_groups_add_description,
                                 editionLabels.getValue(CrossSourceRecordKey(manga.source, manga.url)),
                                 action.label,
                             ),
                         )
-                        if (adding) Text(androidStringResource(R.string.tracking_manga_groups_share))
+                        Text(androidStringResource(R.string.tracking_manga_groups_share))
                     }
                 },
                 dismissButton = {
@@ -469,13 +477,7 @@ private fun TrackedMangaGroupActions(
                 },
                 confirmButton = {
                     Button(onClick = { submit(action) }) {
-                        Text(
-                            if (adding) {
-                                androidStringResource(R.string.tracking_manga_groups_add_version)
-                            } else {
-                                stringResource(KMR.strings.link_group_management_create_group)
-                            },
-                        )
+                        Text(androidStringResource(R.string.tracking_manga_groups_add_version))
                     }
                 },
             )
@@ -491,21 +493,6 @@ private fun TrackedMangaGroupActions(
                 onChoose = { group, label -> edit = TrackedGroupEdit.Add(group, label) },
                 subtitle = { group -> managedGroupSubtitle(group) },
                 confirmationLabel = { group -> managedGroupReference(group, groups) },
-            )
-        }
-        picker == TrackedGroupPicker.CREATE -> {
-            val candidates = loaded?.addCandidates.orEmpty().filterNot {
-                (it.manga.source == manga.source && it.manga.url == manga.url) || it.manga.source == LocalSource.ID
-            }
-            val choices = candidates.map { candidate -> candidate.manga to editionLabels.getValue(candidate.managedEdition().key) }
-            TrackedGroupChoiceDialog(
-                title = stringResource(KMR.strings.link_group_management_create_group),
-                explanation = androidStringResource(R.string.tracking_manga_groups_choose_edition, manga.title),
-                choices = choices,
-                query = query,
-                onQueryChange = { query = it },
-                onDismiss = { picker = null },
-                onChoose = { edition, label -> edit = TrackedGroupEdit.Create(edition, label) },
             )
         }
         else -> Unit

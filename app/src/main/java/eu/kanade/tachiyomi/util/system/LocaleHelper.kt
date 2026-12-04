@@ -5,6 +5,7 @@ import androidx.core.os.LocaleListCompat
 import eu.kanade.tachiyomi.ui.browse.source.SourcesScreenModel
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import java.util.Locale
 
 /**
@@ -37,6 +38,9 @@ object LocaleHelper {
         return when (lang) {
             SourcesScreenModel.LAST_USED_KEY -> context.stringResource(MR.strings.last_used_source)
             SourcesScreenModel.PINNED_KEY -> context.stringResource(MR.strings.pinned_sources)
+            // KMK -->
+            SourcesScreenModel.SUGGESTED_KEY -> context.stringResource(KMR.strings.rec_hub_suggested_sources)
+            // KMK <--
             "other" -> context.stringResource(MR.strings.other_source)
             "all" -> context.stringResource(MR.strings.multi_lang)
             else -> getLocalizedDisplayName(lang)
