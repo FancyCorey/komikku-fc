@@ -8,6 +8,10 @@ The latest published Komikku FC feature version is **v0.9.0**.
 
 [Download v0.9.0](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.0) or read the [v0.9.0 release notes](releases/v0.9.0.md).
 
+## App Updates
+
+Download [Komikku FC v0.9.0](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.0) from this fork’s Releases page. Choose an APK for your device and follow the installation notes. Earlier releases, such as [v0.8.25](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.25) and [v0.8.24](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.24), stay available there. Published releases share one signing certificate, so a newer APK installs over your current app. Back up your library before updating. Google Drive sync is unavailable in the published APKs. You can still [back up and restore locally](feature-guides/backups.md).
+
 ## What changed in v0.9.0
 
 ### Komikku changes in v0.9.0
@@ -135,9 +139,7 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 - The signed upgrade from 0.8.24 retained a saved category in the test profile. A populated library and encrypted database were outside that check. Keep a current backup before updating.
 - The download queue can show source names even with **Hide technical names in screenshots** on. Some confirmed-version descriptions can show Markdown markers, and the reader timer’s **60 min** button can wrap on narrow screens.
 
-## App Updates
-
-Download [Komikku FC v0.8.25](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.25) from this fork’s Releases page. Choose an APK for your device and follow the installation notes. The [v0.8.24 release](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.24) is also available. Google Drive sync is unavailable in the published v0.8.25 APKs. You can still [back up and restore locally](feature-guides/backups.md).
+## What changed in v0.8.24 and earlier
 
 ### Upstream Komikku changes in v0.8.24
 

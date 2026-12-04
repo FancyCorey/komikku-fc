@@ -45,7 +45,7 @@ That disclosure covers Google's latest SDKs. This app uses text recognition vers
 
 The inherited analytics and crash-reporting code is not enabled for the public Komikku FC app, `app.komikku.kmk`. This is separate from ML Kit's technical metrics and requests made by extensions or trackers.
 
-The published v0.8.25 APKs do not include Google Drive sync. Builds that provide it need this fork’s own Google sign-in configuration. The build configuration identifies the app to Google; your authorization token is stored in the app's local storage. It does not enable the inherited analytics or crash reporting.
+Published Komikku FC APKs, including v0.9.0, do not include Google Drive sync. Builds that provide it need this fork’s own Google sign-in configuration. The build configuration identifies the app to Google; your authorization token is stored in the app's local storage. It does not enable the inherited analytics or crash reporting.
 
 The updater is available only in builds that enable it. When enabled, it checks this fork's repository, not the original app's repository.
 
@@ -59,7 +59,7 @@ Exports use Android’s file chooser. After a failed export, Komikku can offer t
 
 ## Before sharing a screenshot or file
 
-**Name hiding is not a full privacy filter.** It replaces supported source and repository labels. In v0.8.25, the download queue can still show source names when hiding is enabled. In the v0.9.0 development build, queue headings also use neutral labels.
+**Name hiding is not a full privacy filter.** It replaces supported source and repository labels. In v0.8.25, the download queue can still show source names when hiding is enabled. In v0.9.0, queue headings also use neutral labels.
 
 It does not automatically hide manga titles, artwork, account information, reader pages, notifications, or Android controls. Check the whole screenshot before sending it. If you also share a screen-layout file (XML), check that separately for names, identifiers, paths, and links.
 
