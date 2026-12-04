@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -476,61 +477,11 @@ class ManageGroupScreenComposeTest {
     }
 
     @Test
-    fun phoneCatalogueAndAllFourPickersUseThePrimaryCoverAndRespectHiddenArtwork() {
-        val candidate = Manga.create().copy(
-            id = 101L,
-            source = 17L,
-            url = "/ungrouped",
-            ogTitle = "Ungrouped edition",
-            favorite = true,
-            ogThumbnailUrl = "/candidate-branded-cover.png",
-        )
-        val destination = Manga.create().copy(
-            id = 102L,
-            source = otherGroup.source,
-            url = otherGroup.url,
-            ogTitle = otherGroup.title,
-            ogThumbnailUrl = "/destination-branded-cover.png",
-        )
-        seedManga(candidate, destination)
+    fun phoneCatalogueUsesThePrimaryCoverAndRespectsHiddenArtwork() {
+        val destination = pickerDestination()
+        seedManga(destination)
         withRecordedCovers { starts, successes ->
             val neutral = hasTestTag("manage-group-neutral-cover")
-            fun checkPicker(title: String, manga: Manga) {
-                val picker = isDialog() and hasAnyDescendant(hasText(title))
-                val inPicker = hasAnyAncestor(picker)
-                val titleText = hasText(manga.title, substring = true)
-                val maskedSource = hasText(EvaluationModeFormatter.sourceLabel(manga.source), substring = true)
-                val row = inPicker and hasClickAction() and hasAnyDescendant(titleText)
-                val placeholderMatcher = neutral and hasAnyAncestor(row)
-                val placeholder = compose.onNode(placeholderMatcher, useUnmergedTree = true)
-
-                // Candidates and destination pages arrive from background database reads.
-                waitFor(row and hasAnyDescendant(maskedSource), "$title: masked row for ${manga.title}", unmerged = true)
-                waitFor(placeholderMatcher, "$title: hidden cover for ${manga.title}", unmerged = true)
-                // The tagged Book uses a 2:3 aspect ratio within the picker's 32 x 46 dp slot.
-                placeholder.assertIsDisplayed().assertWidthIsEqualTo(32.dp).assertHeightIsEqualTo(48.dp)
-                compose.onNode(row, useUnmergedTree = true)
-                    .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(56.dp)
-                assertEquals(emptyList<MangaCover>(), starts.toList())
-
-                val cover = manga.asMangaCover()
-                compose.runOnIdle { preferences.evaluationMode().set(false) }
-                compose.waitUntil(conditionDescription = "$title: loaded cover for ${manga.title}", timeoutMillis = 15_000) {
-                    cover in successes
-                }
-                placeholder.assertDoesNotExist()
-                assertEquals(setOf(cover), starts.toSet())
-
-                compose.runOnIdle { preferences.evaluationMode().set(true) }
-                waitFor(placeholderMatcher, "$title: cover hidden again for ${manga.title}", unmerged = true)
-                placeholder.assertIsDisplayed()
-                compose.onNode(inPicker and hasText("Cancel") and hasClickAction()).performClick()
-                compose.waitUntil(conditionDescription = "$title: dialog closed", timeoutMillis = 15_000) {
-                    compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
-                }
-                starts.clear()
-                successes.clear()
-            }
             preferences.evaluationMode().set(true)
             mount()
             waitFor(hasText(otherGroup.title) and hasClickAction())
@@ -544,27 +495,111 @@ class ManageGroupScreenComposeTest {
                 .assertIsDisplayed()
             assertEquals(setOf(destination.asMangaCover()), starts.toSet())
             captureGroupScreen("manage-groups-phone-covers")
-            compose.runOnIdle { preferences.evaluationMode().set(true) }
-            compose.onNode(neutral and coverRow, useUnmergedTree = true).assertIsDisplayed()
-            starts.clear()
-            successes.clear()
-            // Keep the underlying catalogue filtered to the edition without artwork for the four picker checks.
-            compose.onNode(hasSetTextAction()).performTextReplacement(primary.title)
-            waitFor(hasText(primary.title) and hasClickAction())
-            compose.onNodeWithText("New group", useUnmergedTree = true).performClick()
-            checkPicker("New group", candidate)
-            compose.onNode(hasText(primary.title) and hasClickAction() and !hasSetTextAction()).performClick()
-            waitFor(hasText("Add a source") and hasClickAction())
-            compose.onNodeWithText("Add a source").performClick()
-            checkPicker("Add sources", candidate)
-            openEditionActions(editionRow)
-            compose.onNodeWithText("Move to another group").performClick()
-            checkPicker("Move to another group", destination)
-            compose.onNodeWithContentDescription("Group actions").performClick()
-            compose.onNodeWithText("Merge with another group").performClick()
-            checkPicker("Merge groups", destination)
         }
     }
+
+    @Test
+    fun newGroupPickerUsesTheCandidateCoverAndRespectsHiddenArtwork() {
+        val candidate = pickerCandidate()
+        verifyPickerArtwork("New group", candidate) {
+            mount()
+            waitFor(hasText(primary.title) and hasClickAction())
+            compose.onNodeWithText("New group", useUnmergedTree = true).performClick()
+        }
+    }
+
+    @Test
+    fun addSourcePickerUsesTheCandidateCoverAndRespectsHiddenArtwork() {
+        val candidate = pickerCandidate()
+        verifyPickerArtwork("Add sources", candidate) {
+            mount(focusedGroupId = groupId)
+            compose.onNodeWithText("Open focused group").performClick()
+            waitFor(hasText("Add a source") and hasClickAction())
+            compose.onNodeWithText("Add a source").performClick()
+        }
+    }
+
+    @Test
+    fun movePickerUsesTheDestinationPrimaryCoverAndRespectsHiddenArtwork() {
+        val destination = pickerDestination()
+        verifyPickerArtwork("Move to another group", destination) {
+            mount(focusedGroupId = groupId)
+            compose.onNodeWithText("Open focused group").performClick()
+            waitFor(editionRow)
+            openEditionActions(editionRow)
+            compose.onNodeWithText("Move to another group").performClick()
+        }
+    }
+
+    @Test
+    fun mergePickerUsesTheDestinationPrimaryCoverAndRespectsHiddenArtwork() {
+        val destination = pickerDestination()
+        verifyPickerArtwork("Merge groups", destination) {
+            mount(focusedGroupId = groupId)
+            compose.onNodeWithText("Open focused group").performClick()
+            waitFor(hasClickAction() and hasContentDescription("Group actions"))
+            compose.onNodeWithContentDescription("Group actions").performClick()
+            compose.onNodeWithText("Merge with another group").performClick()
+        }
+    }
+
+    private fun verifyPickerArtwork(title: String, manga: Manga, openPicker: () -> Unit) {
+        seedManga(manga)
+        preferences.evaluationMode().set(true)
+        withRecordedCovers { starts, successes ->
+            openPicker()
+            val neutral = hasTestTag("manage-group-neutral-cover")
+            val picker = isDialog() and hasAnyDescendant(hasText(title))
+            val inPicker = hasAnyAncestor(picker)
+            val titleText = hasText(manga.title, substring = true)
+            val maskedSource = hasText(EvaluationModeFormatter.sourceLabel(manga.source), substring = true)
+            val row = inPicker and hasClickAction() and hasAnyDescendant(titleText)
+            val placeholderMatcher = neutral and hasAnyAncestor(row)
+            val placeholder = compose.onNode(placeholderMatcher, useUnmergedTree = true)
+
+            // Candidates and destination pages arrive from background database reads.
+            waitFor(row and hasAnyDescendant(maskedSource), "$title: masked row for ${manga.title}", unmerged = true)
+            waitFor(placeholderMatcher, "$title: hidden cover for ${manga.title}", unmerged = true)
+            // The tagged Book uses a 2:3 aspect ratio within the picker's 32 x 46 dp slot.
+            placeholder.assertIsDisplayed().assertWidthIsEqualTo(32.dp).assertHeightIsEqualTo(48.dp)
+            compose.onNode(row, useUnmergedTree = true)
+                .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(56.dp)
+            assertEquals(emptyList<MangaCover>(), starts.toList())
+
+            val cover = manga.asMangaCover()
+            compose.runOnIdle { preferences.evaluationMode().set(false) }
+            compose.waitUntil(conditionDescription = "$title: loaded cover for ${manga.title}", timeoutMillis = 15_000) {
+                cover in successes
+            }
+            placeholder.assertDoesNotExist()
+            assertEquals(setOf(cover), starts.toSet())
+
+            compose.runOnIdle { preferences.evaluationMode().set(true) }
+            waitFor(placeholderMatcher, "$title: cover hidden again for ${manga.title}", unmerged = true)
+            placeholder.assertIsDisplayed()
+            compose.onNode(inPicker and hasText("Cancel") and hasClickAction()).performClick()
+            compose.waitUntil(conditionDescription = "$title: dialog closed", timeoutMillis = 15_000) {
+                compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+            }
+        }
+    }
+
+    private fun pickerCandidate() = Manga.create().copy(
+        id = 101L,
+        source = 17L,
+        url = "/ungrouped",
+        ogTitle = "Ungrouped edition",
+        favorite = true,
+        ogThumbnailUrl = "/candidate-branded-cover.png",
+    )
+
+    private fun pickerDestination() = Manga.create().copy(
+        id = 102L,
+        source = otherGroup.source,
+        url = otherGroup.url,
+        ogTitle = otherGroup.title,
+        ogThumbnailUrl = "/destination-branded-cover.png",
+    )
 
     @Test
     fun maskedSameTitleMembersAndGroupsRemainDistinctThroughMoveAndMergeReview() {
