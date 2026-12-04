@@ -25,7 +25,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -137,6 +137,8 @@ import java.util.concurrent.CopyOnWriteArrayList
     shadows = [GroupingFixtureCoverShadow::class],
 )
 class GroupingJourneysComposeTest {
+    // The v2 rule runs effects on the test's main thread, as the app does. The original rule resumed them on worker
+    // threads, where state writes could race layout.
     private val compose = createComposeRule()
     private val repo = FakeTasteRepository()
     private val preferenceStore = FakePreferenceStore()
