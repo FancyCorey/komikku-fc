@@ -27,7 +27,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -114,6 +114,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [30], qualifiers = "en-rUS-w360dp-h800dp-xxhdpi")
 class ManageGroupScreenComposeTest {
+    // The v2 rule runs effects on the test's main thread, as the app does. The original rule resumed them on the
+    // worker that finished a database read, where the picker's state writes raced its layout and left it empty.
     private val compose = createComposeRule()
     private val driver = openInMemoryTestDriver()
     private val handler = AndroidDatabaseHandler(catalogueTestDatabase(driver), driver)
