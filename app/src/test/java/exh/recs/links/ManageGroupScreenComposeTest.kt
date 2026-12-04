@@ -495,26 +495,39 @@ class ManageGroupScreenComposeTest {
         seedManga(candidate, destination)
         withRecordedCovers { starts, successes ->
             val neutral = hasTestTag("manage-group-neutral-cover")
-            fun checkPicker(manga: Manga) {
-                val dialogNeutral = neutral and hasAnyAncestor(isDialog())
-                compose.waitUntil(5_000) { compose.onAllNodes(dialogNeutral, useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
-                val placeholder = compose.onNode(dialogNeutral, useUnmergedTree = true)
+            fun checkPicker(title: String, manga: Manga) {
+                val picker = isDialog() and hasAnyDescendant(hasText(title))
+                val inPicker = hasAnyAncestor(picker)
+                val titleText = hasText(manga.title, substring = true)
+                val maskedSource = hasText(EvaluationModeFormatter.sourceLabel(manga.source), substring = true)
+                val row = inPicker and hasClickAction() and hasAnyDescendant(titleText)
+                val placeholderMatcher = neutral and hasAnyAncestor(row)
+                val placeholder = compose.onNode(placeholderMatcher, useUnmergedTree = true)
+
+                // Candidates and destination pages arrive from background database reads.
+                waitFor(row and hasAnyDescendant(maskedSource), "$title: masked row for ${manga.title}", unmerged = true)
+                waitFor(placeholderMatcher, "$title: hidden cover for ${manga.title}", unmerged = true)
                 // The tagged Book uses a 2:3 aspect ratio within the picker's 32 x 46 dp slot.
                 placeholder.assertIsDisplayed().assertWidthIsEqualTo(32.dp).assertHeightIsEqualTo(48.dp)
-                val maskedRow = hasClickAction() and hasText(manga.title, substring = true) and
-                    hasText(EvaluationModeFormatter.sourceLabel(manga.source), substring = true)
-                compose.onNode(maskedRow).assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(56.dp)
+                compose.onNode(row, useUnmergedTree = true)
+                    .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(56.dp)
                 assertEquals(emptyList<MangaCover>(), starts.toList())
+
                 val cover = manga.asMangaCover()
                 compose.runOnIdle { preferences.evaluationMode().set(false) }
-                compose.waitUntil(5_000) { cover in successes }
+                compose.waitUntil(conditionDescription = "$title: loaded cover for ${manga.title}", timeoutMillis = 15_000) {
+                    cover in successes
+                }
                 placeholder.assertDoesNotExist()
                 assertEquals(setOf(cover), starts.toSet())
+
                 compose.runOnIdle { preferences.evaluationMode().set(true) }
-                compose.waitUntil(5_000) { compose.onAllNodes(dialogNeutral, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+                waitFor(placeholderMatcher, "$title: cover hidden again for ${manga.title}", unmerged = true)
                 placeholder.assertIsDisplayed()
-                compose.onNodeWithText("Cancel").performClick()
-                compose.waitForIdle()
+                compose.onNode(inPicker and hasText("Cancel") and hasClickAction()).performClick()
+                compose.waitUntil(conditionDescription = "$title: dialog closed", timeoutMillis = 15_000) {
+                    compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+                }
                 starts.clear()
                 successes.clear()
             }
@@ -539,17 +552,17 @@ class ManageGroupScreenComposeTest {
             compose.onNode(hasSetTextAction()).performTextReplacement(primary.title)
             waitFor(hasText(primary.title) and hasClickAction())
             compose.onNodeWithText("New group", useUnmergedTree = true).performClick()
-            checkPicker(candidate)
+            checkPicker("New group", candidate)
             compose.onNode(hasText(primary.title) and hasClickAction() and !hasSetTextAction()).performClick()
             waitFor(hasText("Add a source") and hasClickAction())
             compose.onNodeWithText("Add a source").performClick()
-            checkPicker(candidate)
+            checkPicker("Add sources", candidate)
             openEditionActions(editionRow)
             compose.onNodeWithText("Move to another group").performClick()
-            checkPicker(destination)
+            checkPicker("Move to another group", destination)
             compose.onNodeWithContentDescription("Group actions").performClick()
             compose.onNodeWithText("Merge with another group").performClick()
-            checkPicker(destination)
+            checkPicker("Merge groups", destination)
         }
     }
 
@@ -891,10 +904,10 @@ class ManageGroupScreenComposeTest {
 
     private fun persistedLinks(): Set<CrossSourceMangaLink> = runBlocking { links.awaitAll().toSet() }
 
-    private fun waitFor(matcher: SemanticsMatcher) {
-        // Generous: under a full test run the background reads here can take several seconds
-        compose.waitUntil(timeoutMillis = 15_000) {
-            compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+    private fun waitFor(matcher: SemanticsMatcher, description: String = matcher.description, unmerged: Boolean = false) {
+        // Under a full test run the background reads here can take several seconds.
+        compose.waitUntil(conditionDescription = description, timeoutMillis = 15_000) {
+            compose.onAllNodes(matcher, useUnmergedTree = unmerged).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
