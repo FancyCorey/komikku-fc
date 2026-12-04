@@ -4,11 +4,11 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 ## Release status
 
-The latest published Komikku FC feature version is **v0.8.25**. **v0.9.0** is in development.
+The latest published Komikku FC feature version is **v0.9.0**.
 
-[Download v0.8.25](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.25) or read the [v0.9.0 release draft](releases/v0.9.0.md).
+[Download v0.9.0](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.0) or read the [v0.9.0 release notes](releases/v0.9.0.md).
 
-## In development for v0.9.0
+## What changed in v0.9.0
 
 - **Reader and local chapters.** Retry fetches a fresh copy of a failed page. In Local, other chapters still appear when one archive cannot be opened.
 - **Getting started.** New readers learn where manga comes from without leaving the app. Setup ends with **Finish and show me how**, which opens **How to get manga**: add an extension store, install an extension, then find manga in **Browse**. Komikku FC still provides no manga, extensions or stores. An empty library shows a **Get started** checklist that ticks itself off and can be hidden, and **Browse → Extensions** and **Extension stores** explain what to do when nothing is there yet. Open **How to get manga** again any time from **More** or from **Settings → Browse**.

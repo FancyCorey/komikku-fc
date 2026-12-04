@@ -51,7 +51,7 @@ class KmkRecsReleaseNotesTest {
     @Test
     fun `current public and in-app notes explain missing-source covers and Main selection`() {
         val inApp = sectionBodies().first { it.first == "v0.9.0" }.second
-        val public = publicReleaseNotes.substringAfter("## In development for v0.9.0").substringBefore("\n## ")
+        val public = publicReleaseNotes.substringAfter("## What changed in v0.9.0").substringBefore("\n## ")
         val coverNotes = listOf(
             "in-app" to inApp.lineSequence().first { it.contains("**Group covers:**") },
             "public" to public.lineSequence().first { it.contains("**Missing-source covers.**") },
@@ -621,18 +621,17 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
-    fun `development notes keep published downloads and historical checks versioned`() {
-        val status = publicReleaseNotes.substringAfter("## Release status").substringBefore("## In development")
-        assertTrue(status.contains("latest published Komikku FC feature version is **v0.8.25**"))
-        assertTrue(status.contains("**v0.9.0** is in development"))
+    fun `release notes link to the stable download and keep historical checks versioned`() {
+        val status = publicReleaseNotes.substringAfter("## Release status").substringBefore("## What changed in v0.9.0")
+        assertTrue(status.contains("latest published Komikku FC feature version is **v0.9.0**"))
+        assertTrue(status.contains("releases/tag/v0.9.0)"))
         assertTrue(publicReleaseNotes.contains("releases/tag/v0.8.25)"))
-        assertFalse(publicReleaseNotes.contains("releases/tag/v0.9.0"))
         assertTrue(publicReleaseNotes.contains("### Known limitations in v0.8.25"))
-        val development = publicReleaseNotes.substringAfter("## In development for v0.9.0").substringBefore("## What changed in v0.8.25")
-        assertTrue(development.contains("earlier development build"))
-        assertTrue(development.contains("stopped before Merge"))
-        assertTrue(development.contains("cold start"))
-        assertTrue(development.contains("restores group membership for the whole selection"))
+        val currentRelease = publicReleaseNotes.substringAfter("## What changed in v0.9.0").substringBefore("## What changed in v0.8.25")
+        assertTrue(currentRelease.contains("earlier development build"))
+        assertTrue(currentRelease.contains("stopped before Merge"))
+        assertTrue(currentRelease.contains("cold start"))
+        assertTrue(currentRelease.contains("restores group membership for the whole selection"))
         assertTrue(sectionBodies().first().second.contains("Undo restores group membership for the whole selection"))
     }
 
