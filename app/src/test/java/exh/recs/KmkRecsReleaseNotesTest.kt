@@ -33,7 +33,7 @@ class KmkRecsReleaseNotesTest {
         assertTrue(current.contains("Tracked manga groups in Library"))
         assertTrue(current.contains("has exactly the same title as one of your groups"))
         assertTrue(current.contains("**Check sources automatically** to test For You searches on eligible installed sources"))
-        assertTrue(publicReleaseNotes.contains("**Check sources automatically**"))
+        assertTrue(publicReleaseNotes.contains("**[Check sources automatically]("))
         assertTrue(current.contains("Suggested for you lets you choose which extensions to install"))
         assertTrue(current.contains("Focus keeps the edition that matches your filter"))
         assertTrue(current.contains("skips unconfirmed versions already in the group"))
@@ -54,7 +54,7 @@ class KmkRecsReleaseNotesTest {
         val public = publicReleaseNotes.substringAfter("## What changed in v0.9.0").substringBefore("\n## ")
         val coverNotes = listOf(
             "in-app" to inApp.lineSequence().first { it.contains("**Group covers:**") },
-            "public" to public.lineSequence().first { it.contains("**Missing-source covers.**") },
+            "public" to public.lineSequence().first { it.contains("**[Missing-source covers](") },
         )
         coverNotes.forEach { (surface, note) ->
             assertTrue(note.contains("a missing source can only show a custom cover or a copy the app already saved"), surface)
@@ -628,9 +628,9 @@ class KmkRecsReleaseNotesTest {
         assertTrue(publicReleaseNotes.contains("releases/tag/v0.8.25)"))
         assertTrue(publicReleaseNotes.contains("### Known limitations in v0.8.25"))
         val currentRelease = publicReleaseNotes.substringAfter("## What changed in v0.9.0").substringBefore("## What changed in v0.8.25")
-        assertTrue(currentRelease.contains("earlier development build"))
-        assertTrue(currentRelease.contains("stopped before Merge"))
-        assertTrue(currentRelease.contains("cold start"))
+        assertFalse(currentRelease.contains("earlier development build"))
+        assertFalse(currentRelease.contains("stopped before Merge"))
+        assertFalse(currentRelease.contains("Tablet checks"))
         assertTrue(currentRelease.contains("restores group membership for the whole selection"))
         assertTrue(sectionBodies().first().second.contains("Undo restores group membership for the whole selection"))
     }
