@@ -4,23 +4,33 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 ## Release status
 
-The latest published Komikku FC feature version is **v0.9.0**. **v0.9.1** is a release candidate.
+The latest published Komikku FC feature version is **v0.9.1**.
 
-[Download v0.9.0](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.0) or read the [v0.9.1 candidate notes](releases/v0.9.1.md).
+[Download v0.9.1](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.1) or read the [v0.9.1 release notes](releases/v0.9.1.md).
 
 ## App Updates
 
-Download [Komikku FC v0.9.0](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.0) from this fork’s Releases page. Choose an APK for your device and follow the installation notes. Earlier releases, such as [v0.8.25](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.8.25), stay available there. Published releases share one signing certificate, so a newer APK installs over your current app. Back up your library before updating. Google Drive sync is unavailable in the published APKs. You can still [back up and restore locally](feature-guides/backups.md).
+Download [Komikku FC v0.9.1](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.1) from this fork’s Releases page. Choose an APK for your device and follow the installation notes. Earlier releases, such as [v0.9.0](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.0), stay available there. Published releases share one signing certificate, so a newer APK installs over your current app. Back up your library before updating. Google Drive sync is unavailable in the published APKs. You can still [back up and restore locally](feature-guides/backups.md).
 
 ## What changed in v0.9.1
 
 ### Added in v0.9.1
 
+- **Rate sources.** **Love**, **Like** or **Dislike** a source from its menu in **Extensions** or **Recommendation Settings**. Love searches it first in **For You**, Like gives it a little more room, and Dislike stops For You searching it. Suggested extensions can also be marked **Not interested**.
+- **Arrange sources automatically.** In **Arrange sources**, turn on **Arrange automatically** to order sources by match quality and how often you read from each. Sources you move stay where you put them.
+- **Preload while reading online.** Under **Settings > Downloads**, library entries you read online save the next chapters ahead and delete each one after you read it. Chapters you download yourself follow your delete settings.
+- **Dropped when you lose interest.** **Dislike** or **Not interested** on an unfinished tracked manga sets it to Dropped in local tracking and your online trackers. Taking the rating back restores the previous status.
 - **Suggested extensions.** **Browse > Extensions** lists up to five extensions you haven't installed that **Find new sources** rated a Strong fit or Worth trying, under **Suggested for you**. The Sources menu also opens **Recommendation Settings**.
 - **Trust extensions together.** With two or more untrusted extensions, tap **Review all** in **Extensions**. Check each one, then trust them together at the end of the list.
 - **Arrange Browse.** Long-press any Browse tab to reorder the tabs or hide **Feed**, **For You** and **Migrate**. **Reset** restores the usual order.
 - **More recommendations.** A manga’s suggestions page has **See more recommendations**. Back returns you to the manga.
 - **New group searches your sources.** In a manga’s group panel, **New group** looks for the manga in your other sources, so you can pick several versions at once.
+
+### Improved in v0.9.1
+
+- **Migration.** Each selected step is tried on its own, so the manga still moves when one fails, and the message names what didn’t carry over. Old downloads stay if chapters didn’t move.
+- **Share rating with other sources.** Finding versions for a new group is faster. Each source stops searching once it finds the exact title.
+- **Sources that keep failing.** After three failures in a row, a source waits until you refresh **For You**, search, or retry it, instead of being retried again and again.
 
 ### Fixed in v0.9.1
 

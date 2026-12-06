@@ -144,8 +144,15 @@ class KmkRecsReleaseNotesTest {
             "**New group searches your sources:**",
             "**For You:** An empty page can be pulled to refresh",
             "**Best Version Copy or Migrate:**",
+            "**Rate sources:**",
+            "**Arrange sources automatically:**",
+            "**Preload while reading online:**",
+            "**Dropped when you lose interest:**",
+            "**Migration:**",
+            "**Share rating with other sources:**",
+            "**Sources that keep failing:**",
         ).forEach { assertTrue(section.contains(it), "missing in v0.9.1: $it") }
-        assertTrue(section.split(Regex("""\s+""")).size < 250, "v0.9.1 should stay short")
+        assertTrue(section.split(Regex("""\s+""")).size < 450, "v0.9.1 should stay short")
         val highlights = KmkRecsReleaseNotes.HIGHLIGHTS
         assertEquals(5, highlights.size)
         assertTrue("Extensions suggests up to five new extensions that fit your taste." in highlights)
@@ -639,14 +646,13 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
-    fun `release notes distinguish the candidate from the stable download`() {
+    fun `release notes point to the stable v0_9_1 download`() {
         val status = publicReleaseNotes.substringAfter("## Release status").substringBefore("## What changed in v0.9.1")
-        assertTrue(status.contains("latest published Komikku FC feature version is **v0.9.0**"))
-        assertTrue(status.contains("**v0.9.1** is a release candidate"))
+        assertTrue(status.contains("latest published Komikku FC feature version is **v0.9.1**"))
+        assertFalse(status.contains("release candidate"))
+        assertTrue(status.contains("releases/tag/v0.9.1)"))
         assertTrue(status.contains("releases/tag/v0.9.0)"))
-        assertFalse(publicReleaseNotes.contains("releases/tag/v0.9.1)"))
-        assertTrue(File("../docs/kmk/releases/v0.9.1.md").readText().contains("Release candidate."))
-        assertTrue(publicReleaseNotes.contains("releases/tag/v0.8.25)"))
+        assertFalse(File("../docs/kmk/releases/v0.9.1.md").readText().contains("Release candidate."))
         assertTrue(publicReleaseNotes.contains("### Known limitations in v0.8.25"))
         val currentRelease = publicReleaseNotes.substringAfter("## What changed in v0.9.0").substringBefore("## What changed in v0.8.25")
         assertFalse(currentRelease.contains("earlier development build"))
