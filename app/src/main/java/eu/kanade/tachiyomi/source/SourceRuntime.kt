@@ -99,7 +99,7 @@ object SourceRuntime {
         // concurrent caller recorded a newer failure while this attempt was in flight (see
         // clearIfUnchanged below). Only meaningful when bypassSuppression is true; a plain call never
         // reads it.
-        val entryBeforeAttempt = if (bypassSuppression) SourceRuntimeFailureRegistry.get(source.id) else null
+        val entryBeforeAttempt = /* KMK --> */ SourceRuntimeFailureRegistry.get(source.id) /* KMK <-- */
         return try {
             val result = withContext(dispatcher) { source.block() }
             // KMK v0.8.21-fix5/fix6: R2 correction -- a bypassed call that succeeds is fresh, direct
@@ -112,7 +112,12 @@ object SourceRuntime {
             // recorded by an unrelated concurrent caller. This never fires for an ordinary
             // non-bypassed call: suppression would already have blocked it before this point if a
             // recent failure existed.
-            if (bypassSuppression) SourceRuntimeFailureRegistry.clearIfUnchanged(source.id, entryBeforeAttempt)
+            if (bypassSuppression) {
+                SourceRuntimeFailureRegistry.clearIfUnchanged(source.id, entryBeforeAttempt)
+            } // KMK: any success ends a run of failures, so only failures in a row hold a source until a refresh
+            else {
+                clearAfterSuccess(source.id, operation, entryBeforeAttempt)
+            }
             Result.success(result)
         } catch (e: CancellationException) {
             throw e
@@ -151,8 +156,10 @@ object SourceRuntime {
     ): Result<T> {
         // KMK v0.8.10-fix8: same enforced suppression as run() above.
         suppressionFailureOrNull(source, operation)?.let { return Result.failure(it) }
+        // KMK
+        val entryBeforeAttempt = SourceRuntimeFailureRegistry.get(source.id)
         return try {
-            Result.success(source.block())
+            Result.success(source.block()).also { clearAfterSuccess(source.id, operation, entryBeforeAttempt) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -179,6 +186,18 @@ object SourceRuntime {
         }
     }
 
+    // KMK -->
+    /**
+     * Clears the failure that was on record before a successful call. A page or image loading doesn't clear a failed search,
+     * since a source's images often come from a different server than its search.
+     */
+    fun clearAfterSuccess(sourceId: Long, operation: SourceRuntimeOperation, before: SourceRuntimeFailureRegistry.Entry?) {
+        if (before == null) return
+        if (operation in CONTENT_OPERATIONS && before.operation !in CONTENT_OPERATIONS) return
+        SourceRuntimeFailureRegistry.clearIfUnchanged(sourceId, before)
+    }
+    // KMK <--
+
     /**
      * Returns a [SourceTemporarilyUnavailableException] (never touching [source]) when
      * [SourceRuntimeFailureRegistry.isTemporarilyUnavailable] is true for [source], or `null` when the
@@ -190,7 +209,9 @@ object SourceRuntime {
         // KMK v0.8.24
         operation: SourceRuntimeOperation? = null,
     ): SourceTemporarilyUnavailableException? {
-        if (!SourceRuntimeFailureRegistry.isTemporarilyUnavailable(source.id)) return null
+        // KMK: a source that failed several times in a row waits for a refresh before it is searched or fetched again
+        val held = operation in HELD_OPERATIONS && SourceRuntimeFailureRegistry.isHeldUntilRefresh(source.id)
+        if (!held && !SourceRuntimeFailureRegistry.isTemporarilyUnavailable(source.id)) return null
         val entry = SourceRuntimeFailureRegistry.get(source.id)
         // KMK v0.8.24: reading and downloading are never refused because of an ordinary failure, and an ordinary failed
         // page or image never refuses searching. One image timing out used to refuse every later call to the source for a
@@ -370,4 +391,13 @@ fun <T> Result<T>.getOrThrowSourceRuntimeException(): T {
 // KMK <--
 
 // KMK v0.8.24: reading and downloading calls (see SourceRuntime.suppressionFailureOrNull)
+// KMK: the requests automatic work repeats. Opening a source, its filters, covers and reading are never held.
+private val HELD_OPERATIONS = setOf(
+    SourceRuntimeOperation.Popular,
+    SourceRuntimeOperation.Latest,
+    SourceRuntimeOperation.Search,
+    SourceRuntimeOperation.MangaUpdate,
+    SourceRuntimeOperation.RelatedManga,
+)
+
 private val CONTENT_OPERATIONS = setOf(SourceRuntimeOperation.PageList, SourceRuntimeOperation.ImageUrl, SourceRuntimeOperation.Image)

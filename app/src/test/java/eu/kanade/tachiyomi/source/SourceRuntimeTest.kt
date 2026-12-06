@@ -1032,5 +1032,64 @@ class SourceRuntimeTest {
         assertEquals(1, laterEntry!!.count)
     }
     // KMK <--
+
+    // KMK -->
+    @Test
+    fun `three failures in a row hold a source until a refresh releases it`() = runTest {
+        val source = FakeSource(961L, "Flaky Source")
+        SourceRuntimeFailureRegistry.clear(961L)
+
+        repeat(SourceRuntimeFailureRegistry.MAX_CONSECUTIVE_FAILURES - 1) {
+            SourceRuntime.run<Unit>(source, SourceRuntimeOperation.Search, bypassSuppression = true) { throw NoClassDefFoundError("x") }
+        }
+        assertFalse(SourceRuntimeFailureRegistry.isHeldUntilRefresh(961L))
+
+        SourceRuntime.run<Unit>(source, SourceRuntimeOperation.Search, bypassSuppression = true) { throw NoClassDefFoundError("x") }
+        assertTrue(SourceRuntimeFailureRegistry.isHeldUntilRefresh(961L))
+
+        SourceRuntimeFailureRegistry.releaseHeld()
+        assertTrue(SourceRuntimeFailureRegistry.get(961L) == null)
+    }
+
+    @Test
+    fun `a refresh keeps the short pause of a source that only failed once`() = runTest {
+        val source = FakeSource(962L, "Once Failed Source")
+        SourceRuntimeFailureRegistry.clear(962L)
+        SourceRuntime.run<Unit>(source, SourceRuntimeOperation.Search) { throw NoClassDefFoundError("x") }
+
+        SourceRuntimeFailureRegistry.releaseHeld()
+
+        assertTrue(SourceRuntimeFailureRegistry.isTemporarilyUnavailable(962L))
+        SourceRuntimeFailureRegistry.clear(962L)
+    }
+
+    @Test
+    fun `a success between failures starts the count again`() = runTest {
+        val source = FakeSource(963L, "Recovering Source")
+        SourceRuntimeFailureRegistry.clear(963L)
+        repeat(2) {
+            SourceRuntime.run<Unit>(source, SourceRuntimeOperation.Search, bypassSuppression = true) { throw NoClassDefFoundError("x") }
+        }
+
+        SourceRuntime.clearAfterSuccess(963L, SourceRuntimeOperation.Search, SourceRuntimeFailureRegistry.get(963L))
+        SourceRuntime.run<Unit>(source, SourceRuntimeOperation.Search, bypassSuppression = true) { throw NoClassDefFoundError("x") }
+
+        assertEquals(1, SourceRuntimeFailureRegistry.get(963L)!!.count)
+        assertFalse(SourceRuntimeFailureRegistry.isHeldUntilRefresh(963L))
+        SourceRuntimeFailureRegistry.clear(963L)
+    }
+
+    @Test
+    fun `a page success leaves a searching failure in place`() = runTest {
+        val source = FakeSource(964L, "Search Broken Source")
+        SourceRuntimeFailureRegistry.clear(964L)
+        SourceRuntime.run<Unit>(source, SourceRuntimeOperation.Search) { throw NoClassDefFoundError("x") }
+
+        SourceRuntime.run(source, SourceRuntimeOperation.PageList) { "page" }
+
+        assertTrue(SourceRuntimeFailureRegistry.get(964L) != null)
+        SourceRuntimeFailureRegistry.clear(964L)
+    }
+    // KMK <--
 }
 // KMK <--

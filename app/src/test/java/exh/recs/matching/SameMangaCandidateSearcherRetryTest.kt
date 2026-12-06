@@ -96,9 +96,10 @@ class SameMangaCandidateSearcherRetryTest {
     @Test
     fun `multiple queries only retry the query that actually failed`() = runTest {
         val source = CountingFakeSource(9_920_005) { call ->
-            // First query's single call fails once; second query always succeeds first try.
+            // First query's single call fails once; second query always succeeds first try. The titles differ
+            // from the origin's, so the first query's hit doesn't end the search early.
             if (call == 1) throw HttpException(503)
-            page(manga("/q$call", "Origin"))
+            page(manga("/q$call", "Another title $call"))
         }
         val results = mutableListOf<SameMangaSourceResult>()
 
@@ -107,6 +108,8 @@ class SameMangaCandidateSearcherRetryTest {
             settings = settings(resultCap = 5),
             originManga = origin(),
             sources = listOf(source),
+            // KMK: keeps the differently titled results, which a matching search would filter out
+            scope = SameMangaSearchScope.GLOBAL,
             onResult = results::add,
         )
 
@@ -115,6 +118,44 @@ class SameMangaCandidateSearcherRetryTest {
         val success = results.single().result as SameMangaCandidateResult.Success
         assertEquals(setOf("/q2", "/q3"), success.results.map(Manga::url).toSet())
     }
+
+    // KMK -->
+    @Test
+    fun `an uncapped search stops querying a source once it found the exact title`() = runTest {
+        val source = CountingFakeSource(9_920_007) { call -> page(manga("/q$call", "Origin")) }
+        val results = mutableListOf<SameMangaSourceResult>()
+
+        searcher(UnconfinedTestDispatcher(testScheduler), identityNetworkToLocalManga()).search(
+            queries = listOf("Origin", "Original title", "Origin stripped"),
+            settings = settings(),
+            originManga = origin(),
+            sources = listOf(source),
+            scope = SameMangaSearchScope.GLOBAL,
+            onResult = results::add,
+        )
+
+        assertEquals(1, source.callCount)
+        assertEquals(listOf("/q1"), (results.single().result as SameMangaCandidateResult.Success).results.map(Manga::url))
+    }
+
+    @Test
+    fun `an uncapped search keeps trying other titles until one matches exactly`() = runTest {
+        val source = CountingFakeSource(9_920_008) { call ->
+            page(manga("/q$call", if (call == 2) "Origin" else "Something else"))
+        }
+
+        searcher(UnconfinedTestDispatcher(testScheduler), identityNetworkToLocalManga()).search(
+            queries = listOf("first", "second", "third"),
+            settings = settings(),
+            originManga = origin(),
+            sources = listOf(source),
+            scope = SameMangaSearchScope.GLOBAL,
+            onResult = {},
+        )
+
+        assertEquals(2, source.callCount)
+    }
+    // KMK <--
 
     @Test
     fun `cancellation during the retry attempt propagates without a late result callback`() = runTest {

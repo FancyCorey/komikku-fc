@@ -24,7 +24,7 @@ class MangaDexLoginActivity : BaseOAuthLoginActivity() {
                 val sourceManager = Injekt.get<SourceManager>()
                 sourceManager.isInitialized.first { it }
                 MdUtil.getEnabledMangaDex(sourceManager = sourceManager)?.let { mdex ->
-                    SourceRuntime.run<Boolean>(mdex, SourceRuntimeOperation.MangaUpdate) {
+                    SourceRuntime.run<Boolean>(mdex, SourceRuntimeOperation.MangaUpdate, bypassSuppression = true) {
                         (this as MangaDex).login(code)
                     }.onFailure { error ->
                         logcat(LogPriority.ERROR, error) { "MangaDex login failed" }
@@ -37,7 +37,7 @@ class MangaDexLoginActivity : BaseOAuthLoginActivity() {
                 val sourceManager = Injekt.get<SourceManager>()
                 sourceManager.isInitialized.first { it }
                 MdUtil.getEnabledMangaDex(sourceManager = sourceManager)?.let { mdex ->
-                    SourceRuntime.run<Boolean>(mdex, SourceRuntimeOperation.MangaUpdate) {
+                    SourceRuntime.run<Boolean>(mdex, SourceRuntimeOperation.MangaUpdate, bypassSuppression = true) {
                         (this as MangaDex).logout()
                     }.onFailure { error ->
                         logcat(LogPriority.ERROR, error) { "MangaDex logout failed" }

@@ -77,6 +77,23 @@ object SourceRuntimeFailureRegistry {
         return System.currentTimeMillis() - entry.lastFailureAt < SUPPRESSION_WINDOW_MS
     }
 
+    // KMK -->
+    /** Failures in a row, with no success between them, after which a source waits for a refresh. */
+    const val MAX_CONSECUTIVE_FAILURES = 3
+
+    /**
+     * True when [sourceId] failed [MAX_CONSECUTIVE_FAILURES] times in a row. Automatic work, including automatic retries,
+     * leaves it alone until the user refreshes ([releaseHeld]), asks for it directly, or it succeeds.
+     */
+    fun isHeldUntilRefresh(sourceId: Long): Boolean =
+        (entries.value[sourceId]?.count ?: 0) >= MAX_CONSECUTIVE_FAILURES
+
+    /** A user refresh: every held source gets another chance. Sources that only just failed keep their short pause. */
+    fun releaseHeld() {
+        entries.update { current -> current.filterValues { it.count < MAX_CONSECUTIVE_FAILURES } }
+    }
+    // KMK <--
+
     fun clear(sourceId: Long) {
         entries.update { it - sourceId }
     }

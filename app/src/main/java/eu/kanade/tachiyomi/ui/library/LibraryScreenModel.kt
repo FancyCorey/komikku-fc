@@ -1051,7 +1051,7 @@ class LibraryScreenModel(
         launchIO {
             MdUtil.getEnabledMangaDex(sourcePreferences, sourceManager)?.let { mdex ->
                 state.value.selectedManga.fastFilter { it.source in mangaDexSourceIds }.fastForEach { manga ->
-                    SourceRuntime.run<Boolean>(mdex, SourceRuntimeOperation.MangaUpdate) {
+                    SourceRuntime.run<Boolean>(mdex, SourceRuntimeOperation.MangaUpdate, bypassSuppression = true) {
                         (this as MangaDex).updateFollowStatus(MdUtil.getMangaId(manga.url), FollowStatus.READING)
                     }.onFailure { error ->
                         xLogE("MangaDex status sync failed")

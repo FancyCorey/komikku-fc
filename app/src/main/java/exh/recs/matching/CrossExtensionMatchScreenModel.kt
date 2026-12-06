@@ -291,11 +291,15 @@ class CrossExtensionMatchScreenModel(
     }
 
     fun searchCurrentQuery() {
+        // KMK: a search the user runs gives sources that kept failing another chance
+        eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry.releaseHeld()
         val query = state.value.searchQuery.trim()
         if (query.isNotBlank()) search(listOf(query))
     }
 
     fun searchSource(source: Source) {
+        // KMK: searching one source again is a direct request, so it is tried even if it was waiting for a refresh
+        eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry.clear(source.id)
         val query = state.value.searchQuery.trim()
         if (query.isNotBlank()) search(listOf(query), requestedSources = listOf(source))
     }

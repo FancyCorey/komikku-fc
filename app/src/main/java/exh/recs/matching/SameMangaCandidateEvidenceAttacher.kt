@@ -25,6 +25,18 @@ object SameMangaCandidateEvidenceAttacher {
             SameMangaIdentityReason.PART_MARKER_CONFLICT !in assessment.reasons
     }
 
+    // KMK -->
+    /** True when any [candidates] has the origin's title exactly, so further title queries can't add a better match. */
+    fun hasExactTitle(origin: Manga, candidates: Collection<Manga>): Boolean {
+        if (candidates.isEmpty()) return false
+        val originSnapshot = origin.toIdentitySnapshot()
+        return candidates.any { candidate ->
+            val reasons = SameMangaIdentityEvidencePolicy.assess(originSnapshot, candidate.toIdentitySnapshot()).reasons
+            SameMangaIdentityReason.TITLE_EXACT_CANONICAL in reasons || SameMangaIdentityReason.TITLE_EXACT_COMPATIBILITY in reasons
+        }
+    }
+    // KMK <--
+
     fun attach(
         origin: Manga,
         candidates: List<Manga>,

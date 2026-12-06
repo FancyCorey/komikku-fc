@@ -73,7 +73,7 @@ class MdList(id: Long) : BaseTracker(id, "MDList") {
             // MdUtil.getEnabledMangaDex()/getEnabledMangaDexs()), so its methods can throw a
             // recoverable LinkageError the same way any other extension source can -- routed
             // through the shared SourceRuntime boundary instead of calling raw.
-            val remoteTrack = SourceRuntime.run(mdex, SourceRuntimeOperation.MangaUpdate) {
+            val remoteTrack = SourceRuntime.run(mdex, SourceRuntimeOperation.MangaUpdate, bypassSuppression = true) {
                 mdex.fetchTrackingInfo(track.tracking_url)
             }.getOrThrowSourceRuntimeException()
             val followStatus = FollowStatus.fromLong(track.status)
@@ -81,7 +81,7 @@ class MdList(id: Long) : BaseTracker(id, "MDList") {
             // this updates the follow status in the metadata
             // allow follow status to update
             if (remoteTrack.status != followStatus.long) {
-                val updated = SourceRuntime.run(mdex, SourceRuntimeOperation.MangaUpdate) {
+                val updated = SourceRuntime.run(mdex, SourceRuntimeOperation.MangaUpdate, bypassSuppression = true) {
                     mdex.updateFollowStatus(MdUtil.getMangaId(track.tracking_url), followStatus)
                 }.getOrThrowSourceRuntimeException()
                 if (updated) {
@@ -92,7 +92,7 @@ class MdList(id: Long) : BaseTracker(id, "MDList") {
             }
 
             if (remoteTrack.score != track.score) {
-                SourceRuntime.run(mdex, SourceRuntimeOperation.MangaUpdate) {
+                SourceRuntime.run(mdex, SourceRuntimeOperation.MangaUpdate, bypassSuppression = true) {
                     mdex.updateRating(track)
                 }.getOrThrowSourceRuntimeException()
             }
@@ -141,7 +141,7 @@ class MdList(id: Long) : BaseTracker(id, "MDList") {
     override suspend fun refresh(track: Track): Track {
         return withIOContext {
             val mdex = mdex ?: throw MangaDexNotFoundException()
-            val remoteTrack = SourceRuntime.run(mdex, SourceRuntimeOperation.MangaUpdate) {
+            val remoteTrack = SourceRuntime.run(mdex, SourceRuntimeOperation.MangaUpdate, bypassSuppression = true) {
                 mdex.fetchTrackingInfo(track.tracking_url)
             }.getOrThrowSourceRuntimeException()
             track.copyPersonalFrom(remoteTrack)
@@ -172,7 +172,7 @@ class MdList(id: Long) : BaseTracker(id, "MDList") {
             }.getOrThrowSourceRuntimeException()
             searchResult.mangas
                 .map {
-                    val details = SourceRuntime.run(mdex, SourceRuntimeOperation.MangaUpdate) {
+                    val details = SourceRuntime.run(mdex, SourceRuntimeOperation.MangaUpdate, bypassSuppression = true) {
                         mdex.getMangaDetails(it)
                     }.getOrThrowSourceRuntimeException()
                     toTrackSearch(details)
@@ -203,7 +203,7 @@ class MdList(id: Long) : BaseTracker(id, "MDList") {
     override suspend fun getMangaMetadata(track: DomainTrack): TrackMangaMetadata {
         return withIOContext {
             val mdex = mdex ?: throw MangaDexNotFoundException()
-            val manga = SourceRuntime.run(mdex, SourceRuntimeOperation.MangaUpdate) {
+            val manga = SourceRuntime.run(mdex, SourceRuntimeOperation.MangaUpdate, bypassSuppression = true) {
                 mdex.getMangaMetadata(track.toDbTrack())
             }.getOrThrowSourceRuntimeException()
             TrackMangaMetadata(

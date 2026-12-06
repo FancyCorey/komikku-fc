@@ -120,7 +120,7 @@ object SettingsMangadexScreen : SearchableSettings {
                     logoutDialogOpen = false
                     scope.launchIO {
                         try {
-                            val logoutResult = SourceRuntime.run<Boolean>(mdex, SourceRuntimeOperation.MangaUpdate) {
+                            val logoutResult = SourceRuntime.run<Boolean>(mdex, SourceRuntimeOperation.MangaUpdate, bypassSuppression = true) {
                                 (this as MangaDex).logout()
                             }
                             if (logoutResult.getOrElse { error ->

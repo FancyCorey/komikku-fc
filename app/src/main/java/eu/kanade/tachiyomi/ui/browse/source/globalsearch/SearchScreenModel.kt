@@ -167,6 +167,8 @@ abstract class SearchScreenModel(
 
         val sameQuery = this.lastQuery == query
         if (sameQuery && this.lastSourceFilter == sourceFilter) return
+        // KMK: a search the user runs gives sources that kept failing another chance
+        eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry.releaseHeld()
 
         this.lastQuery = query
         this.lastSourceFilter = sourceFilter

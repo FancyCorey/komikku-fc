@@ -205,6 +205,9 @@ class SameMangaCandidateSearcher(
             for (query in queries) {
                 currentCoroutineContext().ensureActive()
                 if (cap != null && seen.size >= cap) break
+                // KMK: alternate titles only help a source that hasn't found this title yet. Without this, an
+                // uncapped search sent every query to every source, up to three requests each.
+                if (cap == null && SameMangaCandidateEvidenceAttacher.hasExactTitle(originManga, seen.values)) break
                 var searchResult = attempt(query)
                 // KMK v0.8.21-fix4: R2/AUG-05 correction -- the reproduced live failure was a
                 // transient HTTP 502 during this exact discovery search with no retry of any kind,
@@ -217,7 +220,11 @@ class SameMangaCandidateSearcher(
                 // repeating the identical request cannot change the outcome. ensureActive() first so
                 // a cancelled/superseded search never issues a pointless extra network call.
                 searchResult.exceptionOrNull()?.let { throwable ->
-                    if (RecommendationErrorClassifier.classify(throwable).isRetryableForDiscovery()) {
+                    if (
+                        RecommendationErrorClassifier.classify(throwable).isRetryableForDiscovery() &&
+                        // KMK: a source that keeps failing waits for a refresh instead of an automatic retry
+                        !eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry.isHeldUntilRefresh(source.id)
+                    ) {
                         currentCoroutineContext().ensureActive()
                         // KMK v0.8.21-fix5: R2 correction -- SourceRuntime.run() unconditionally
                         // suppresses a second call to the same source within its 60s failure window

@@ -633,6 +633,14 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         requestLoad(forceRefresh = true)
     }
 
+    // KMK -->
+    /** Refresh asked for by the user (pull down or the refresh button): sources that kept failing get another chance. */
+    fun userRefresh() {
+        eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry.releaseHeld()
+        refresh()
+    }
+    // KMK <--
+
     // KMK v0.9.0 -->
     /** One title For You found that joined its group by its exact name. */
     data class AutoGrouped(
@@ -758,6 +766,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     fun retrySource(sourceId: Long, generation: Long) = retryFailedSources(setOf(sourceId), generation)
 
     fun retryFailedSources(sourceIds: Set<Long>, generation: Long) {
+        // KMK: a retry the user asked for tries these sources now, even ones that were waiting for a refresh
+        sourceIds.forEach(eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry::clear)
         synchronized(loadLaunchLock) {
             val state = mutableState.value
             if (disposed || generation != state.resultGeneration || state.isOffline || state.loadFailed) return

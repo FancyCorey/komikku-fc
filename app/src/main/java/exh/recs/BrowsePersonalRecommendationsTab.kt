@@ -690,7 +690,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
             },
             AppBar.OverflowAction(
                 title = stringResource(MR.strings.action_webview_refresh),
-                onClick = screenModel::refresh,
+                onClick = screenModel::userRefresh,
             ),
             // KMK v0.8.25: arrange the For You sources on the page itself
             AppBar.OverflowAction(
@@ -893,7 +893,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         onManageExtension = { pkgName ->
                             navigator.push(eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsScreen(pkgName))
                         },
-                        onRefresh = screenModel::refresh,
+                        onRefresh = screenModel::userRefresh,
                         onClearFocus = {
                             focusInclude = emptySet()
                             focusExclude = emptySet()
