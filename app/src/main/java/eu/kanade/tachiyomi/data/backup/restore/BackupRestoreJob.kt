@@ -9,6 +9,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.Operation
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
@@ -22,6 +23,7 @@ import exh.util.NonUndoableEvent
 import exh.util.NonUndoableEventJournal
 import exh.util.NonUndoableEventType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.runBlocking
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
@@ -111,12 +113,15 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
             return context.workManager.isRunning(TAG)
         }
 
+        internal suspend fun hasPendingRestore(context: Context): Boolean =
+            context.workManager.getWorkInfosForUniqueWork(TAG).await().any { !it.state.isFinished }
+
         fun start(
             context: Context,
             uri: Uri,
             options: RestoreOptions,
             sync: Boolean = false,
-        ) {
+        ): Operation {
             val inputData = workDataOf(
                 LOCATION_URI_KEY to uri.toString(),
                 SYNC_KEY to sync,
@@ -126,7 +131,7 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
                 .addTag(TAG)
                 .setInputData(inputData)
                 .build()
-            context.workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.KEEP, request)
+            return context.workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.KEEP, request)
         }
 
         fun stop(context: Context) {

@@ -26,13 +26,18 @@ class SyncPreferences(
     val webDavFolder: Preference<String> = preferenceStore.getString("connection_webdav_folder", "komikku")
     // KMK <--
 
+    val googleDriveAccount: Preference<String> = preferenceStore.getString(
+        DRIVE_ACCOUNT_KEY,
+        "",
+    )
+
     val googleDriveAccessToken: Preference<String> = preferenceStore.getString(
-        Preference.appStateKey("connection_google_drive_access_token"),
+        DRIVE_ACCESS_TOKEN_KEY,
         "",
     )
 
     val googleDriveRefreshToken: Preference<String> = preferenceStore.getString(
-        Preference.appStateKey("connection_google_drive_refresh_token"),
+        DRIVE_REFRESH_TOKEN_KEY,
         "",
     )
 
@@ -117,6 +122,13 @@ class SyncPreferences(
 
     // KMK -->
     companion object {
+        private val DRIVE_ACCOUNT_KEY = Preference.appStateKey("connection_google_drive_account")
+        private val DRIVE_ACCESS_TOKEN_KEY = Preference.appStateKey("connection_google_drive_access_token")
+        private val DRIVE_REFRESH_TOKEN_KEY = Preference.appStateKey("connection_google_drive_refresh_token")
+
+        internal fun isDriveAuthorizationPreference(key: String): Boolean =
+            key == DRIVE_ACCOUNT_KEY || key == DRIVE_ACCESS_TOKEN_KEY || key == DRIVE_REFRESH_TOKEN_KEY
+
         internal val TASTE_PROFILE_SYNC_KEY = Preference.appStateKey("sync_taste_profile")
     }
 

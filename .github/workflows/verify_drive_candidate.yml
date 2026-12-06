@@ -1,0 +1,89 @@
+name: Signed Google Drive verification
+on:
+  push:
+    branches: [verify/v0.9.1-drive-signed-test]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'FancyCorey/komikku-fc' && github.event.created && github.ref == 'refs/heads/verify/v0.9.1-drive-signed-test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out exact source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@1bcf9fb12cf4aa7d266a90ae39939e61372fe520
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+
+      - name: Set up native build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes nasm
+          python3 -m venv "${RUNNER_TEMP}/meson"
+          "${RUNNER_TEMP}/meson/bin/python" -m pip install --disable-pip-version-check 'meson==1.12.0'
+          printf '%s\n' "${RUNNER_TEMP}/meson/bin" >> "$GITHUB_PATH"
+
+      - name: Build the Drive-enabled x86_64 test APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          ./gradlew :app:assembleKmkPublicTest -Penable-google-drive-sync -Pkmk.validation.abi=x86_64 --max-workers=1 --no-parallel
+          test -f app/build/outputs/apk/kmkPublicTest/app-x86_64-kmkPublicTest.apk
+
+      - name: Sign the test APK with the existing release certificate
+        uses: r0adkll/sign-android-release@f30bdd30588842ac76044ecdbd4b6d0e3e813478
+        with:
+          releaseDirectory: app/build/outputs/apk/kmkPublicTest
+          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
+          alias: ${{ secrets.ALIAS }}
+          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+        env:
+          BUILD_TOOLS_VERSION: '35.0.1'
+
+      - name: Verify signed APK and write evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=Komikku-FC-v0.9.1-Drive-x86_64-test.apk
+          mv app/build/outputs/apk/kmkPublicTest/app-x86_64-kmkPublicTest-signed.apk "$apk"
+          tools="${ANDROID_HOME}/build-tools/35.0.1"
+          badging="$("$tools/aapt" dump badging "$apk")"
+          grep -F "package: name='app.komikku.kmk' versionCode='100'" <<< "$badging"
+          grep -F "native-code: 'x86_64'" <<< "$badging"
+          entries="$("$tools/aapt" list "$apk")"
+          if grep -Fx 'assets/client_secrets.json' <<< "$entries" >/dev/null; then
+            echo 'Unexpected legacy OAuth client asset' >&2
+            exit 1
+          fi
+          cert="$("$tools/apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #[0-9]+ certificate SHA-256 digest:/ {print $2}')"
+          test "$cert" = 'f5ca5f8125458b1b3696de77d20139714ecc64b6dcded7afa275794a0b97b16a'
+          sha256sum "$apk" > SHA256SUMS.txt
+          jq -n --arg commit "$GITHUB_SHA" --arg cert "$cert" --arg apk "$apk" \
+            --arg sha "$(sha256sum "$apk" | cut -d' ' -f1)" \
+            '{purpose:"drive-verification",commit:$commit,package:"app.komikku.kmk",version_code:100,google_drive_sync_enabled:true,abi:"x86_64",certificate_sha256:$cert,apk:$apk,apk_sha256:$sha}' \
+            > DRIVE_TEST_MANIFEST.json
+
+      - name: Upload signed test artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: komikku-091-drive-test-${{ github.sha }}
+          path: |
+            Komikku-FC-v0.9.1-Drive-x86_64-test.apk
+            SHA256SUMS.txt
+            DRIVE_TEST_MANIFEST.json
+          if-no-files-found: error
+          retention-days: 1

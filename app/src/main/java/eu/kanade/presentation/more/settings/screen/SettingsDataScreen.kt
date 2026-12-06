@@ -1,6 +1,5 @@
 package eu.kanade.presentation.more.settings.screen
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -63,6 +62,7 @@ import eu.kanade.presentation.more.settings.widget.EditTextPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.PrefsHorizontalPadding
 import eu.kanade.presentation.more.settings.widget.TrailingWidgetBuffer
 import eu.kanade.presentation.util.relativeTimeSpanString
+import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
@@ -74,6 +74,7 @@ import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.data.sync.SyncManager
 import eu.kanade.tachiyomi.data.sync.service.GoogleDriveService
 import eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
+import eu.kanade.tachiyomi.ui.setting.track.GoogleDriveLoginActivity
 import eu.kanade.tachiyomi.util.export.SafArtifactOutcome
 import eu.kanade.tachiyomi.util.export.SafExportCoordinator
 import eu.kanade.tachiyomi.util.system.DeviceUtil
@@ -85,7 +86,6 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchNonCancellable
-import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.backup.service.BackupPreferences
@@ -739,53 +739,63 @@ object SettingsDataScreen : SearchableSettings {
     private fun getGoogleDrivePreferences(): List<Preference> {
         val context = LocalContext.current
         val googleDriveSync = remember { Injekt.get<GoogleDriveService>() }
+        val syncPreferences = remember { Injekt.get<SyncPreferences>() }
+        val connectedAccount by syncPreferences.googleDriveAccount.collectAsState()
         val scope = rememberCoroutineScope()
-        var signInAvailable by remember(googleDriveSync) { mutableStateOf<Boolean?>(null) }
-        var launching by remember { mutableStateOf(false) }
-        LaunchedEffect(googleDriveSync) {
-            signInAvailable = withIOContext { googleDriveSync.isSignInAvailable() }
-        }
-        val signInUnavailableMessage = androidx.compose.ui.res.stringResource(R.string.kmk_google_drive_sign_in_unavailable)
-        val noBrowserMessage = androidx.compose.ui.res.stringResource(R.string.kmk_google_drive_browser_unavailable)
-        return listOf(
-            Preference.PreferenceItem.TextPreference(
-                title = stringResource(SYMR.strings.pref_google_drive_sign_in),
-                subtitle = when (signInAvailable) {
-                    null -> stringResource(MR.strings.loading)
-                    false -> signInUnavailableMessage
-                    true -> null
+        var showDisconnectDialog by rememberSaveable { mutableStateOf(false) }
+        val busyMessage = androidx.compose.ui.res.stringResource(R.string.kmk_google_drive_disconnect_busy)
+        if (showDisconnectDialog) {
+            AlertDialog(
+                onDismissRequest = { showDisconnectDialog = false },
+                title = { Text(androidx.compose.ui.res.stringResource(R.string.kmk_google_drive_disconnect)) },
+                text = { Text(androidx.compose.ui.res.stringResource(R.string.kmk_google_drive_disconnect_prompt)) },
+                dismissButton = {
+                    TextButton(onClick = { showDisconnectDialog = false }) { Text(stringResource(MR.strings.action_cancel)) }
                 },
-                onClick = if (signInAvailable == true && !launching) {
-                    {
-                        if (!launching) {
-                            launching = true
-                            scope.launch {
-                                try {
-                                    when (
-                                        openDriveAuthorization(
-                                            prepare = { withIOContext { googleDriveSync.getSignInIntent() } },
-                                            launch = context::startActivity,
-                                        )
-                                    ) {
-                                        DriveAuthorization.OPENED -> Unit
-                                        DriveAuthorization.UNCONFIGURED -> {
-                                            signInAvailable = false
-                                            context.toast(signInUnavailableMessage)
-                                        }
-                                        DriveAuthorization.NO_BROWSER -> context.toast(noBrowserMessage)
-                                    }
-                                } finally {
-                                    launching = false
-                                }
-                            }
+                confirmButton = {
+                    TextButton(onClick = {
+                        showDisconnectDialog = false
+                        scope.launch {
+                            if (!googleDriveSync.disconnect()) context.toast(busyMessage)
                         }
-                    }
-                } else {
-                    null
+                    }) { Text(androidx.compose.ui.res.stringResource(R.string.kmk_google_drive_disconnect)) }
                 },
-            ),
-            getGoogleDrivePurge(),
+            )
+        }
+        val signInAvailable = googleDriveSync.isSignInAvailable()
+        val signInUnavailableMessage = androidx.compose.ui.res.stringResource(
+            if (BuildConfig.GOOGLE_DRIVE_SYNC_ENABLED) {
+                R.string.kmk_google_drive_play_services_required
+            } else {
+                R.string.kmk_google_drive_sign_in_unavailable
+            },
         )
+        return buildList {
+            add(
+                Preference.PreferenceItem.TextPreference(
+                    title = if (connectedAccount.isBlank()) {
+                        stringResource(SYMR.strings.pref_google_drive_sign_in)
+                    } else {
+                        androidx.compose.ui.res.stringResource(R.string.kmk_google_drive_reconnect_title)
+                    },
+                    subtitle = if (signInAvailable) connectedAccount.takeIf(String::isNotBlank) else signInUnavailableMessage,
+                    onClick = if (signInAvailable) {
+                        { context.startActivity(Intent(context, GoogleDriveLoginActivity::class.java)) }
+                    } else {
+                        null
+                    },
+                ),
+            )
+            if (connectedAccount.isNotBlank()) {
+                add(
+                    Preference.PreferenceItem.TextPreference(
+                        title = androidx.compose.ui.res.stringResource(R.string.kmk_google_drive_disconnect),
+                        onClick = { showDisconnectDialog = true },
+                    ),
+                )
+            }
+            add(getGoogleDrivePurge())
+        }
     }
 
     @Composable
@@ -1088,22 +1098,5 @@ private class SettingsDataScreenModel : ScreenModel {
             }
         }
         return true
-    }
-}
-
-internal enum class DriveAuthorization { OPENED, UNCONFIGURED, NO_BROWSER }
-
-internal suspend fun openDriveAuthorization(
-    prepare: suspend () -> Intent?,
-    launch: (Intent) -> Unit,
-): DriveAuthorization {
-    val intent = prepare() ?: return DriveAuthorization.UNCONFIGURED
-    return try {
-        launch(intent)
-        DriveAuthorization.OPENED
-    } catch (_: ActivityNotFoundException) {
-        DriveAuthorization.NO_BROWSER
-    } catch (_: SecurityException) {
-        DriveAuthorization.NO_BROWSER
     }
 }

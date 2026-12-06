@@ -29,11 +29,8 @@ class AppUpdateCheckerRepositoryTest {
     }
 
     @Test
-    fun `development build is isolated from public update and Drive channels`() {
+    fun `development build is isolated from public update channel`() {
         assertTrue(BuildConfig.APPLICATION_ID.endsWith(".dev"))
         assertFalse(BuildConfig.UPDATER_ENABLED)
-        // KMK --> Drive sync is a local opt-in for this build and always comes with its own client ID
-        assertTrue(!BuildConfig.GOOGLE_DRIVE_SYNC_ENABLED || BuildConfig.GOOGLE_DRIVE_CLIENT_ID.isNotBlank())
-        // KMK <--
     }
 }

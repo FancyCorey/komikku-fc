@@ -50,7 +50,7 @@ Cancelling stops the remaining work and keeps entries already restored. Check th
 
 Keep the backup somewhere you trust. It can reveal your library, ratings, reading preferences, and any sensitive settings you included. Hiding its location in a settings summary does not encrypt the file or make it safe to share publicly.
 
-Backup files exclude Google Drive sign-in tokens. Sync has its own choice for including sensitive settings.
+The v0.9.1 candidate uses Google Play services for Google Drive sync. Sign in from Data and storage and use the same Google account on the device you’re restoring to. Backup files exclude the selected Drive account and its authorization. Sync has its own choice for including sensitive settings.
 
 If a manual backup fails after the app has registered its destination, the file may be incomplete. If prompted, choose **Keep** to leave it in place or **Remove** to delete that file. If the app cannot verify the destination after returning from the file picker, it leaves the file in place. Check a kept file before relying on it.
 

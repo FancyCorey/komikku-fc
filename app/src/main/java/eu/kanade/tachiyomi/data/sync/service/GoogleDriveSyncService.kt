@@ -1,23 +1,10 @@
 package eu.kanade.tachiyomi.data.sync.service
 
-import android.app.Activity
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import com.google.api.client.auth.oauth2.TokenResponseException
-import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeFlow
-import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeTokenRequest
-import com.google.api.client.googleapis.auth.oauth2.GoogleClientSecrets
-import com.google.api.client.googleapis.auth.oauth2.GoogleCredential
-import com.google.api.client.googleapis.auth.oauth2.GoogleTokenResponse
 import com.google.api.client.http.InputStreamContent
-import com.google.api.client.http.javanet.NetHttpTransport
-import com.google.api.client.json.gson.GsonFactory
 import com.google.api.services.drive.Drive
-import com.google.api.services.drive.DriveScopes
 import com.google.api.services.drive.model.File
 import eu.kanade.domain.sync.SyncPreferences
-import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.sync.SyncBackupPolicy
 import kotlinx.coroutines.CancellationException
@@ -30,10 +17,8 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
-import tachiyomi.i18n.sy.SYMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.io.IOException
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
 import java.util.zip.GZIPInputStream
@@ -64,33 +49,28 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
 
     private val remoteFileName = "${appName}_sync.proto.gz"
 
-    private val googleDriveService = GoogleDriveService(context)
+    private val googleDriveService: GoogleDriveService = Injekt.get()
 
     private val protoBuf: ProtoBuf = Injekt.get()
 
     override suspend fun doSync(syncData: SyncData, tasteProfile: Boolean): SyncResult? {
-        if (!beforeSync()) return null
-
-        try {
-            return transfer(syncData, tasteProfile, pullSyncData(syncData.deviceId)) { upload, fileId ->
-                pushSyncData(upload, fileId)
+        return withIOContext {
+            val drive = googleDriveService.authorizedDrive()
+            try {
+                transfer(syncData, tasteProfile, pullSyncData(drive, syncData.deviceId)) { upload, fileId ->
+                    pushSyncData(drive, upload, fileId)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The worker can retry without logging Drive file metadata or provider responses.
+                logcat(LogPriority.ERROR, "SyncService") { "Google Drive sync failed" }
+                error("Google Drive sync failed")
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, "SyncService") { "Google Drive sync failed" }
-            return null
         }
     }
 
-    private suspend fun beforeSync(): Boolean {
-        return googleDriveService.refreshToken()
-    }
-
-    private fun pullSyncData(deviceId: String): SyncRemoteSnapshot? {
-        val drive = googleDriveService.driveService
-            ?: throw Exception(context.stringResource(SYMR.strings.google_drive_not_signed_in))
-
+    private fun pullSyncData(drive: Drive, deviceId: String): SyncRemoteSnapshot? {
         val fileList = getAppDataFileList(drive, forSync = true)
         if (fileList.isEmpty()) {
             logcat(LogPriority.INFO) { "No files found in app data" }
@@ -110,16 +90,15 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
                     return SyncRemoteSnapshot(backup, mergeOrdinary = lastDevice != deviceId, revision = gdriveFileId)
                 }
             }
-        } catch (e: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             logcat(LogPriority.ERROR) { "Google Drive sync download failed" }
             throw Exception("Failed to download Google Drive sync data")
         }
     }
 
-    private suspend fun pushSyncData(syncData: SyncData, fileId: String?) {
-        val drive = googleDriveService.driveService
-            ?: throw Exception(context.stringResource(SYMR.strings.google_drive_not_signed_in))
-
+    private suspend fun pushSyncData(drive: Drive, syncData: SyncData, fileId: String?) {
         val backup = syncData.backup ?: return
 
         val byteArray = protoBuf.encodeToByteArray(Backup.serializer(), backup)
@@ -188,17 +167,10 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
         return files
     }
 
-    suspend fun deleteSyncDataFromGoogleDrive(): DeleteSyncDataStatus {
-        val drive = googleDriveService.driveService
-
-        if (drive == null) {
-            logcat(LogPriority.ERROR) { "Google Drive service not initialized" }
-            return DeleteSyncDataStatus.NOT_INITIALIZED
-        }
-        if (!googleDriveService.refreshToken()) return DeleteSyncDataStatus.NOT_INITIALIZED
-
-        return withIOContext {
+    suspend fun deleteSyncDataFromGoogleDrive(): DeleteSyncDataStatus = googleDriveService.withConnection {
+        withIOContext {
             try {
+                val drive = googleDriveService.authorizedDrive()
                 val appDataFileList = getAppDataFileList(drive)
 
                 if (appDataFileList.isEmpty()) {
@@ -214,333 +186,16 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
                     }
                     DeleteSyncDataStatus.SUCCESS
                 }
-            } catch (e: Exception) {
+            } catch (_: GoogleDriveAuthorizationRequired) {
+                DeleteSyncDataStatus.NOT_INITIALIZED
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 this@GoogleDriveSyncService.logcat(LogPriority.ERROR) {
                     "Google Drive sync-file deletion failed"
                 }
                 DeleteSyncDataStatus.ERROR
             }
-        }
-    }
-}
-
-class GoogleDriveService(private val context: Context) {
-    var driveService: Drive? = null
-    companion object {
-        const val REDIRECT_URI =
-            "${GoogleDriveAuthorizationCallbackPolicy.REDIRECT_SCHEME}:${GoogleDriveAuthorizationCallbackPolicy.REDIRECT_PATH}"
-    }
-    private val syncPreferences = Injekt.get<SyncPreferences>()
-
-    private data class ClientSecretsLoadResult(
-        val state: GoogleDriveClientConfigurationState,
-        val secrets: GoogleClientSecrets? = null,
-    )
-
-    private fun loadClientSecrets(): ClientSecretsLoadResult {
-        val assetName = BuildConfig.GOOGLE_DRIVE_CLIENT_SECRETS_ASSET
-        if (assetName.isBlank()) {
-            return ClientSecretsLoadResult(GoogleDriveClientConfigurationState.MISSING_ASSET)
-        }
-
-        return runCatching {
-            val jsonFactory = GsonFactory.getDefaultInstance()
-            val secrets = context.assets.open(assetName).reader().use { reader ->
-                GoogleClientSecrets.load(jsonFactory, reader)
-            }
-            val clientId = secrets.installed?.clientId ?: secrets.web?.clientId
-            val state = GoogleDriveClientConfigurationPolicy.classify(
-                clientSecretsAvailable = true,
-                parsedClientId = clientId,
-                expectedClientId = BuildConfig.GOOGLE_DRIVE_CLIENT_ID,
-            )
-            ClientSecretsLoadResult(state, secrets.takeIf { state == GoogleDriveClientConfigurationState.AVAILABLE })
-        }.getOrElse {
-            ClientSecretsLoadResult(GoogleDriveClientConfigurationState.MALFORMED_ASSET)
-        }
-    }
-
-    private fun availableClientSecrets(): GoogleClientSecrets? = loadClientSecrets().secrets
-
-    internal fun isSignInAvailable(): Boolean =
-        loadClientSecrets().state == GoogleDriveClientConfigurationState.AVAILABLE
-
-    private fun logUnavailableConfiguration(state: GoogleDriveClientConfigurationState) {
-        this.logcat(LogPriority.WARN) {
-            "Google Drive unavailable: client configuration state=${state.name}"
-        }
-    }
-
-    init {
-        initGoogleDriveService()
-    }
-
-    /**
-     * Initializes the Google Drive service by obtaining the access token and refresh token from the SyncPreferences
-     * and setting up the service using the obtained tokens.
-     */
-    private fun initGoogleDriveService() {
-        val accessToken = syncPreferences.googleDriveAccessToken.get()
-        val refreshToken = syncPreferences.googleDriveRefreshToken.get()
-
-        val configurationState = loadClientSecrets().state
-        val tokenState = GoogleDriveTokenLifecyclePolicy.initialState(
-            configurationAvailable = !GoogleDriveAvailabilityPolicy.shouldSkipBackgroundSync(configurationState),
-            refreshTokenPresent = refreshToken.isNotBlank(),
-        )
-        if (accessToken.isBlank() ||
-            tokenState != GoogleDriveTokenLifecycleState.READY
-        ) {
-            driveService = null
-            return
-        }
-
-        setupGoogleDriveService(accessToken, refreshToken)
-    }
-
-    /**
-     * Launches an Intent to open the user's default browser for Google Drive sign-in.
-     * The Intent carries the authorization URL, which prompts the user to sign in
-     * and grant the application permission to access their Google Drive account.
-     * @return An Intent configured to launch a browser for Google Drive OAuth sign-in.
-     */
-    fun getSignInIntent(): Intent? {
-        val authorizationUrl = generateAuthorizationUrl() ?: return null
-
-        return Intent(Intent.ACTION_VIEW).apply {
-            data = Uri.parse(authorizationUrl)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-    }
-
-    /**
-     * Generates the authorization URL required for the user to grant the application
-     * permission to access their Google Drive account.
-     * Sets the approval prompt to "force" to ensure that the user is always prompted to grant access,
-     * even if they have previously granted access.
-     * @return The authorization URL.
-     */
-    private fun generateAuthorizationUrl(): String? {
-        val jsonFactory: GsonFactory = GsonFactory.getDefaultInstance()
-        val secrets = availableClientSecrets() ?: run {
-            logUnavailableConfiguration(loadClientSecrets().state)
-            return null
-        }
-
-        val flow = GoogleAuthorizationCodeFlow.Builder(
-            NetHttpTransport(),
-            jsonFactory,
-            secrets,
-            listOf(DriveScopes.DRIVE_FILE, DriveScopes.DRIVE_APPDATA),
-        ).setAccessType("offline").build()
-
-        return flow.newAuthorizationUrl()
-            .setRedirectUri(REDIRECT_URI)
-            .setApprovalPrompt("force")
-            .build()
-    }
-    internal suspend fun refreshToken(): Boolean = withIOContext {
-        val clientSecretsResult = loadClientSecrets()
-        if (GoogleDriveAvailabilityPolicy.shouldSkipBackgroundSync(clientSecretsResult.state)) {
-            logUnavailableConfiguration(clientSecretsResult.state)
-            return@withIOContext false
-        }
-        val refreshToken = syncPreferences.googleDriveRefreshToken.get()
-        if (GoogleDriveTokenLifecyclePolicy.initialState(
-                configurationAvailable = true,
-                refreshTokenPresent = refreshToken.isNotBlank(),
-            ) == GoogleDriveTokenLifecycleState.MISSING_REFRESH_TOKEN
-        ) {
-            driveService = null
-            this@GoogleDriveService.logcat(LogPriority.INFO) {
-                "Google Drive refresh skipped because authorization is not configured"
-            }
-            return@withIOContext false
-        }
-
-        val jsonFactory: GsonFactory = GsonFactory.getDefaultInstance()
-        val secrets = clientSecretsResult.secrets ?: return@withIOContext false
-
-        val credential = GoogleCredential.Builder()
-            .setJsonFactory(jsonFactory)
-            .setTransport(NetHttpTransport())
-            .setClientSecrets(secrets)
-            .build()
-
-        val tokenStore = object : GoogleDriveTokenStore {
-            override fun refreshToken(): String = syncPreferences.googleDriveRefreshToken.get()
-
-            override fun saveAccessToken(accessToken: String) {
-                syncPreferences.googleDriveAccessToken.set(accessToken)
-            }
-
-            override fun clearCredentials() {
-                syncPreferences.googleDriveAccessToken.set("")
-                syncPreferences.googleDriveRefreshToken.set("")
-            }
-        }
-        val state = GoogleDriveTokenRefreshCoordinator.refresh(
-            configurationAvailable = true,
-            tokenStore = tokenStore,
-            tokenRefresher = GoogleCredentialTokenRefresher(credential),
-        )
-
-        when (state) {
-            GoogleDriveTokenLifecycleState.READY -> {
-                val accessToken = syncPreferences.googleDriveAccessToken.get()
-                setupGoogleDriveService(accessToken, refreshToken)
-                driveService != null
-            }
-
-            GoogleDriveTokenLifecycleState.AUTHORIZATION_REVOKED -> {
-                driveService = null
-                this@GoogleDriveService.logcat(LogPriority.ERROR) {
-                    "Google Drive refresh token is invalid"
-                }
-                false
-            }
-
-            GoogleDriveTokenLifecycleState.MALFORMED_RESPONSE -> {
-                driveService = null
-                this@GoogleDriveService.logcat(LogPriority.ERROR) {
-                    "Google Drive token response was unusable"
-                }
-                false
-            }
-
-            GoogleDriveTokenLifecycleState.TRANSIENT_FAILURE -> {
-                driveService = null
-                this@GoogleDriveService.logcat(LogPriority.ERROR) {
-                    "Google Drive access-token refresh failed"
-                }
-                false
-            }
-
-            GoogleDriveTokenLifecycleState.CANCELED -> {
-                driveService = null
-                false
-            }
-
-            GoogleDriveTokenLifecycleState.MISSING_CONFIGURATION,
-            GoogleDriveTokenLifecycleState.MISSING_REFRESH_TOKEN,
-            -> {
-                driveService = null
-                false
-            }
-        }
-    }
-
-    /**
-     * Sets up the Google Drive service using the provided access token and refresh token.
-     * @param accessToken The access token obtained from the SyncPreferences.
-     * @param refreshToken The refresh token obtained from the SyncPreferences.
-     */
-    private fun setupGoogleDriveService(accessToken: String, refreshToken: String) {
-        val jsonFactory: GsonFactory = GsonFactory.getDefaultInstance()
-        val secrets = availableClientSecrets() ?: run {
-            logUnavailableConfiguration(loadClientSecrets().state)
-            driveService = null
-            return
-        }
-
-        val credential = GoogleCredential.Builder()
-            .setJsonFactory(jsonFactory)
-            .setTransport(NetHttpTransport())
-            .setClientSecrets(secrets)
-            .build()
-
-        credential.accessToken = accessToken
-        credential.refreshToken = refreshToken
-
-        driveService = Drive.Builder(
-            NetHttpTransport(),
-            jsonFactory,
-            credential,
-        ).setApplicationName(context.stringResource(MR.strings.app_name))
-            .build()
-    }
-
-    /**
-     * Handles the authorization code returned after the user has granted the application permission to access their
-     * Google Drive account.
-     * It obtains the access token and refresh token using the authorization code, saves the tokens to the
-     * SyncPreferences, sets up the Google Drive service using the obtained tokens, and initializes the service.
-     * @param authorizationCode The authorization code obtained from the OAuthCallbackServer.
-     * @param activity The current activity.
-     * @param onSuccess A callback function to be called on successful authorization.
-     * @param onFailure A callback function to be called on authorization failure.
-     */
-    fun handleAuthorizationCode(
-        authorizationCode: String,
-        activity: Activity,
-        onSuccess: () -> Unit,
-        onFailure: (String) -> Unit,
-    ) {
-        val jsonFactory: GsonFactory = GsonFactory.getDefaultInstance()
-        val secrets = availableClientSecrets() ?: run {
-            logUnavailableConfiguration(loadClientSecrets().state)
-            activity.runOnUiThread {
-                onFailure(context.stringResource(SYMR.strings.google_drive_not_signed_in))
-            }
-            return
-        }
-
-        try {
-            val tokenResponse: GoogleTokenResponse = GoogleAuthorizationCodeTokenRequest(
-                NetHttpTransport(),
-                jsonFactory,
-                secrets.installed.clientId,
-                secrets.installed.clientSecret,
-                authorizationCode,
-                REDIRECT_URI,
-            ).setGrantType("authorization_code").execute()
-
-            // Save the access token and refresh token
-            val accessToken = tokenResponse.accessToken
-            val refreshToken = tokenResponse.refreshToken
-
-            // Save the tokens to SyncPreferences
-            syncPreferences.googleDriveAccessToken.set(accessToken)
-            syncPreferences.googleDriveRefreshToken.set(refreshToken)
-
-            setupGoogleDriveService(accessToken, refreshToken)
-            initGoogleDriveService()
-
-            activity.runOnUiThread {
-                onSuccess()
-            }
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR) { "Google Drive authorization handling failed" }
-            activity.runOnUiThread {
-                onFailure(context.stringResource(SYMR.strings.google_drive_not_signed_in))
-            }
-        }
-    }
-}
-
-private class GoogleCredentialTokenRefresher(
-    private val credential: GoogleCredential,
-) : GoogleDriveTokenRefresher {
-    override fun refresh(refreshToken: String): GoogleDriveRefreshResult {
-        credential.refreshToken = refreshToken
-        return try {
-            credential.refreshToken()
-            val accessToken = credential.accessToken
-            if (accessToken.isNullOrBlank()) {
-                GoogleDriveRefreshResult.MalformedResponse
-            } else {
-                GoogleDriveRefreshResult.Success(accessToken)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: TokenResponseException) {
-            if (e.details?.error == "invalid_grant") {
-                GoogleDriveRefreshResult.AuthorizationRevoked
-            } else {
-                GoogleDriveRefreshResult.TransientFailure
-            }
-        } catch (e: IOException) {
-            throw e
         }
     }
 }

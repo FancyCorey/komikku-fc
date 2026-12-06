@@ -35,14 +35,14 @@ object KmkRecsReleaseNotes {
     val MARKDOWN = """
         ## KMK-Recs v0.9.1
 
-        Easier ways to find sources and versions, sources you can rate and arrange, chapters saved ahead while reading online, and steadier migration.
+        Find and rate sources, save chapters ahead, move manga between sources, and connect Google Drive.
 
         #### What's Changed
 
         ##### New
 
-        - **Rate sources:** Love, Like or Dislike a source from its menu in Extensions or Recommendation Settings. Love searches it first in For You, Like gives it a little more room, and Dislike stops For You searching it. Suggested extensions can also be marked Not interested.
-        - **Arrange sources automatically:** In Arrange sources, turn on Arrange automatically to order sources by match quality and how often you read from each. Sources you move stay where you put them.
+        - **Rate sources:** Love, Like or Dislike a source from its menu in Extensions or Recommendation Settings. Love searches it first, Like gives it more space, and Dislike keeps it out of For You. Suggested extensions also have Not interested.
+        - **Arrange sources automatically:** Turn on Arrange automatically to order sources by match quality and reading history. Sources you move stay put.
         - **Preload while reading online:** Under Settings, Downloads, library entries you read online save the next chapters ahead and delete each one after you read it. Chapters you download yourself follow your delete settings.
         - **Dropped when you lose interest:** Dislike or Not interested on an unfinished tracked manga sets it to Dropped in local tracking and your online trackers. Taking the rating back restores the previous status.
         - **Suggested extensions:** Extensions lists up to five extensions you haven't installed that Find new sources rated a Strong fit or Worth trying, under Suggested for you. The Sources menu also opens Recommendation Settings.
@@ -53,9 +53,10 @@ object KmkRecsReleaseNotes {
 
         ##### Improve
 
-        - **Migration:** Each selected step is tried on its own, so the manga still moves when one fails, and the message names what didn't carry over. Old downloads stay if chapters didn't move.
+        - **Google Drive sign-in:** Connect to Google Drive from Data and storage. Drive sync uses Google Play services.
+        - **Migration:** Migration lists any steps that failed. Old downloads stay if their chapters didn’t move.
         - **Share rating with other sources:** Finding versions for a new group is faster. Each source stops searching once it finds the exact title.
-        - **Sources that keep failing:** After three failures in a row, a source waits until you refresh For You, search, or retry it, instead of being retried again and again.
+        - **Sources that keep failing:** After three failures, a source waits until you refresh For You, search, or retry it.
 
         ##### Fix
 

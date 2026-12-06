@@ -13,12 +13,16 @@ import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
+import eu.kanade.tachiyomi.data.sync.service.GoogleDriveService
 import eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
 import eu.kanade.tachiyomi.data.sync.service.SyncData
 import eu.kanade.tachiyomi.data.sync.service.SyncYomiSyncService
 import eu.kanade.tachiyomi.data.sync.service.WebDavSyncService
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
@@ -78,6 +82,18 @@ class SyncManager(
      * from the database using the BackupManager, then synchronizes the data with a sync service.
      */
     suspend fun syncData() {
+        val service = SyncService.fromInt(syncPreferences.syncService.get())
+        if (service == SyncService.GOOGLE_DRIVE) {
+            Injekt.get<GoogleDriveService>().withConnection {
+                check(!BackupRestoreJob.hasPendingRestore(context)) { "A backup restore is still pending" }
+                syncData(service)
+            }
+        } else {
+            syncData(service)
+        }
+    }
+
+    private suspend fun syncData(service: SyncService) {
         // Reset isSyncing in case it was left over or failed syncing during restore.
         handler.await(inTransaction = true) {
             mangasQueries.resetIsSyncing()
@@ -150,7 +166,7 @@ class SyncManager(
         )
 
         // Handle sync based on the selected service
-        val syncService = when (val syncService = SyncService.fromInt(syncPreferences.syncService.get())) {
+        val syncService = when (service) {
             SyncService.SYNCYOMI -> {
                 SyncYomiSyncService(
                     context,
@@ -171,7 +187,7 @@ class SyncManager(
             // KMK <--
 
             else -> {
-                logcat(LogPriority.ERROR) { "Invalid sync service type: $syncService" }
+                logcat(LogPriority.ERROR) { "Invalid sync service type: $service" }
                 null
             }
         }
@@ -223,7 +239,14 @@ class SyncManager(
             ?: throw IOException("Failed to prepare sync data for restore")
         logcat(LogPriority.DEBUG) { "Sync backup cache prepared" }
         currentCoroutineContext().ensureActive()
-        BackupRestoreJob.start(context, backupUri, sync = true, options = options)
+        if (service == SyncService.GOOGLE_DRIVE) {
+            // Commit the queued restore to WorkManager before releasing the Drive connection lock.
+            withContext(NonCancellable) {
+                BackupRestoreJob.start(context, backupUri, sync = true, options = options).result.await()
+            }
+        } else {
+            BackupRestoreJob.start(context, backupUri, sync = true, options = options)
+        }
         syncPreferences.lastSyncTimestamp.set(Date().time)
     }
 

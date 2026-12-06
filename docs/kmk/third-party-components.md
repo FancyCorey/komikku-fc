@@ -29,7 +29,7 @@ These are test dependencies, not production app dependencies. A test or screensh
 
 ## Google Drive sync
 
-Google Drive sync uses Google's sign-in permission flow and app-data storage. It needs a Google client configuration supplied when the app is built; that configuration is not stored in this repository.
+Google Drive sync uses Google Play services for sign-in and stores sync data in the app’s private Drive folder. Local backups work without Google Play services.
 
 Release maintainers must supply the fork's configuration through the protected release workflow, check Google's permission-screen and sign-in return-address settings, and test both sign-in and revoking access before publishing.
 
