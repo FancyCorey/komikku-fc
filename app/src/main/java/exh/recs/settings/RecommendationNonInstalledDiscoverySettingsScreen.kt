@@ -37,7 +37,6 @@ import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.Screen
 import exh.recs.discovery.SourcesToTrySearchAndSort
 import exh.recs.discovery.SourcesToTrySortMode
-import exh.recs.sourceprefs.RecommendationSourcePreference
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -236,8 +235,12 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                                 suggestion.extension.pkgName,
                                 suggestion.source?.id,
                             )
-                            val isSuggestionLiked = availKey in state.likedSourceKeys
-                            val isSuggestionDisliked = availKey in state.dislikedSourceKeys
+                            val reaction = exh.recs.sourceprefs.SourceReactions.reactionOf(
+                                availKey,
+                                loved = state.lovedSourceKeys,
+                                liked = state.likedSourceKeys,
+                                disliked = state.dislikedSourceKeys,
+                            )
                             val isSuggestionQualityDisliked = availKey in state.qualityDislikedSourceKeys
                             val isSuggestionQualityExplicit = availKey in state.qualityExplicitSourceKeys
                             SourceSuggestionItem(
@@ -250,20 +253,8 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                                 },
                                 installEnabled = !state.isBulkInstallingSuggestions,
                                 onDismiss = { screenModel.dismissSuggestion(suggestion) },
-                                isLiked = isSuggestionLiked,
-                                isDisliked = isSuggestionDisliked,
-                                onLike = {
-                                    screenModel.setAvailableSourcePreference(
-                                        suggestion,
-                                        if (isSuggestionLiked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.LIKE,
-                                    )
-                                },
-                                onDislike = {
-                                    screenModel.setAvailableSourcePreference(
-                                        suggestion,
-                                        if (isSuggestionDisliked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.DISLIKE,
-                                    )
-                                },
+                                reaction = reaction,
+                                onReact = { screenModel.setAvailableSourcePreference(suggestion, it) },
                                 isInstalling = suggestion.installPackageKey in state.installingSuggestionPackages,
                                 selectionMode = state.isSuggestionSelectionMode,
                                 selected = suggestion.dismissalKey in state.selectedSuggestionKeys,

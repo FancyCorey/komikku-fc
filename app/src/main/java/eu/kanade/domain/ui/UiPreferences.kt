@@ -58,6 +58,9 @@ class UiPreferences(
 
     fun hideForYouTab() = preferenceStore.getBoolean("hide_for_you_tab", false)
 
+    // The reader's Browse tab order; blank keeps the default order
+    fun browseTabOrder() = preferenceStore.getString("browse_tab_order", "")
+
     val expandRelatedMangas: Preference<Boolean> = preferenceStore.getBoolean("expand_related_mangas", true)
 
     val relatedMangasInOverflow: Preference<Boolean> = preferenceStore.getBoolean("related_mangas_in_overflow", false)

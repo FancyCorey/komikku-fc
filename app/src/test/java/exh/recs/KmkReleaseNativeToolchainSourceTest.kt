@@ -214,7 +214,25 @@ class KmkReleaseNativeToolchainSourceTest {
         val debugBlock = appBuild.substringAfter("val debug by getting {").substringBefore("val release by getting {")
 
         assertTrue(debugBlock.contains("buildConfigField(\"boolean\", \"UPDATER_ENABLED\", \"false\")"))
-        assertTrue(debugBlock.contains("buildConfigField(\"boolean\", \"GOOGLE_DRIVE_SYNC_ENABLED\", \"false\")"))
+        assertTrue(debugBlock.contains("buildConfigField(\"boolean\", \"GOOGLE_DRIVE_SYNC_ENABLED\", \"\$debugGoogleDriveEnabled\")"))
+        assertTrue(debugBlock.contains("providers.gradleProperty(\"kmk.googleDrive.debug.enabled\").orNull == \"true\""))
+        assertTrue(debugBlock.contains("providers.gradleProperty(\"kmk.googleDrive.debug.clientId\")"))
+        assertFalse(debugBlock.contains("Config.enableGoogleDriveSync"))
+    }
+
+    @Test
+    fun `release workflow builds in the client ID of the bundled Drive client file`() {
+        val workflow = File("../.github/workflows/build_release.yml").readText()
+
+        assertTrue(workflow.contains("(.installed.client_id // .web.client_id)"))
+        assertTrue(workflow.contains("-Pkmk.googleDrive.publicTest.clientId=\${{ steps.google_drive.outputs.client_id }}"))
+    }
+
+    @Test
+    fun `the bundled Drive client file is never committed`() {
+        val ignored = File("../.gitignore").readLines()
+
+        assertTrue("/app/src/main/assets/client_secrets.json" in ignored)
     }
 
     @Test

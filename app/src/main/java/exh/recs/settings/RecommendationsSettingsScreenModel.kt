@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
@@ -471,11 +472,40 @@ class RecommendationsSettingsScreenModel(
             combine(
                 sourcePreferences.likedRecommendationSourceKeys().changes(),
                 sourcePreferences.dislikedRecommendationSourceKeys().changes(),
-            ) { likedRaw, dislikedRaw ->
-                RecommendationSourcePreferenceStore.parse(likedRaw).toImmutableSet() to
-                    RecommendationSourcePreferenceStore.parse(dislikedRaw).toImmutableSet()
-            }.collectLatest { (liked, disliked) ->
-                mutableState.update { it.copy(likedSourceKeys = liked, dislikedSourceKeys = disliked) }
+                // KMK -->
+                sourcePreferences.lovedRecommendationSourceKeys().changes(),
+                // KMK <--
+            ) { likedRaw, dislikedRaw, lovedRaw ->
+                Triple(
+                    RecommendationSourcePreferenceStore.parse(likedRaw).toImmutableSet(),
+                    RecommendationSourcePreferenceStore.parse(dislikedRaw).toImmutableSet(),
+                    RecommendationSourcePreferenceStore.parse(lovedRaw).toImmutableSet(),
+                )
+            }.collectLatest { (liked, disliked, loved) ->
+                mutableState.update { it.copy(likedSourceKeys = liked, dislikedSourceKeys = disliked, lovedSourceKeys = loved) }
+            }
+        }
+        // KMK <--
+
+        // KMK -->
+        // Auto-arrange: the switch and pins live in state, and an order written by the background arranger is picked up
+        // here so the list never shows a stale order.
+        screenModelScope.launch {
+            combine(
+                sourcePreferences.recommendationSourceAutoArrange().changes(),
+                sourcePreferences.recommendationPinnedSourceIds().changes(),
+            ) { enabled, pinned ->
+                enabled to pinned.mapNotNullTo(mutableSetOf()) { it.toLongOrNull() }.toImmutableSet()
+            }.collectLatest { (enabled, pinned) ->
+                mutableState.update { it.copy(autoArrangeSources = enabled, pinnedSourceIds = pinned) }
+            }
+        }
+        screenModelScope.launch {
+            sourceOrderPref.changes().drop(1).collectLatest { stored ->
+                val current = state.value.orderedSources.map { it.id }
+                if (current.isNotEmpty() && RecommendationSourceOrdering.parse(stored).filter { it in current } != current) {
+                    refreshVisibleSources()
+                }
             }
         }
         // KMK <--
@@ -927,10 +957,14 @@ class RecommendationsSettingsScreenModel(
 
     // --- Source ordering actions ---
 
-    fun setSourceOrder(sourceIds: List<Long>) {
+    fun setSourceOrder(sourceIds: List<Long>, /* KMK --> */ movedSourceId: Long? = null /* KMK <-- */) {
         val currentById = state.value.orderedSources.associateBy { it.id }
         val ordered = sourceIds.mapNotNull { currentById[it] }
         if (ordered.size != state.value.orderedSources.size) return
+        // KMK -->
+        // A source the user moves stays where they put it; auto-arrange works around it.
+        if (movedSourceId != null) setSourcePinned(movedSourceId, pinned = true)
+        // KMK <--
 
         val newOrder = ordered.toImmutableList()
 
@@ -954,6 +988,24 @@ class RecommendationsSettingsScreenModel(
         mutableState.update { it.copy(orderedSources = newOrder, boostedSourceIds = boosted) }
     }
 
+    // KMK -->
+    fun setAutoArrangeSources(enabled: Boolean) {
+        sourcePreferences.recommendationSourceAutoArrange().set(enabled)
+    }
+
+    fun setSourcePinned(sourceId: Long, pinned: Boolean) {
+        val pref = sourcePreferences.recommendationPinnedSourceIds()
+        val key = sourceId.toString()
+        val current = pref.get()
+        if (pinned == (key in current)) return
+        pref.set(if (pinned) current + key else current - key)
+    }
+
+    fun clearSourcePins() {
+        sourcePreferences.recommendationPinnedSourceIds().set(emptySet())
+    }
+    // KMK <--
+
     // KMK --> v0.6.14: confirmation dialog before destructive source order reset
     fun requestResetSourceOrder() {
         mutableState.update { it.copy(showResetSourceOrderDialog = true) }
@@ -973,6 +1025,8 @@ class RecommendationsSettingsScreenModel(
         ) {
             sourceOrderPref.set("")
         }
+        // KMK: the default order has no hand-placed sources
+        clearSourcePins()
         val languages = state.value.recommendationLanguages
         val filteredSources = RecommendationSourceFilter.filterForRecommendations(sourceManager.getVisibleSources(), languages.toSet())
         val fresh = filteredSources.toImmutableList()
@@ -1597,67 +1651,22 @@ class RecommendationsSettingsScreenModel(
 
     // --- Source preference (like/dislike) actions ---
 
-    private fun currentRecommendationSourcePreferenceState(): exh.util.RecommendationSourcePreferenceUndoState =
-        exh.util.RecommendationSourcePreferenceUndoState(
-            liked = RecommendationSourcePreferenceStore.parse(sourcePreferences.likedRecommendationSourceKeys().get()),
-            disliked = RecommendationSourcePreferenceStore.parse(sourcePreferences.dislikedRecommendationSourceKeys().get()),
-        )
-
-    private fun writeRecommendationSourcePreferenceState(state: exh.util.RecommendationSourcePreferenceUndoState) {
-        val liked = sourcePreferences.likedRecommendationSourceKeys()
-        val disliked = sourcePreferences.dislikedRecommendationSourceKeys()
-        val previousLiked = liked.get()
-        val previousDisliked = disliked.get()
-        try {
-            liked.set(RecommendationSourcePreferenceStore.serialize(state.liked))
-            disliked.set(RecommendationSourcePreferenceStore.serialize(state.disliked))
-        } catch (e: Throwable) {
-            runCatching {
-                liked.set(previousLiked)
-                disliked.set(previousDisliked)
-            }
-            throw e
-        }
-    }
+    // KMK: Love, Like and Dislike are saved through the shared SourceReactions so every screen records them alike
+    private val reactionStore = exh.recs.sourceprefs.SourceReactions(sourcePreferences)
 
     fun setInstalledSourcePreference(sourceId: Long, preference: RecommendationSourcePreference) {
-        val key = RecommendationSourcePreferenceStore.installedKey(sourceId)
-        applySourcePreference(key, preference)
+        reactionStore.set(listOf(RecommendationSourcePreferenceStore.installedKey(sourceId)), preference)
     }
 
     fun setAvailableSourcePreference(suggestion: NonInstalledSourceSuggestion, preference: RecommendationSourcePreference) {
-        val key = RecommendationSourcePreferenceStore.availableKey(
-            suggestion.extension.signatureHash,
-            suggestion.extension.pkgName,
-            suggestion.source?.id,
+        reactionStore.set(
+            exh.recs.sourceprefs.SourceReactions.availableKeys(
+                suggestion.extension.signatureHash,
+                suggestion.extension.pkgName,
+                suggestion.source?.id,
+            ),
+            preference,
         )
-        applySourcePreference(key, preference)
-    }
-
-    private fun applySourcePreference(key: String, preference: RecommendationSourcePreference) {
-        val previous = currentRecommendationSourcePreferenceState()
-        val (currentLiked, currentDisliked) = previous
-        val (newLiked, newDisliked) = when (preference) {
-            RecommendationSourcePreference.LIKE -> RecommendationSourcePreferenceStore.like(currentLiked, currentDisliked, key)
-            RecommendationSourcePreference.DISLIKE -> RecommendationSourcePreferenceStore.dislike(currentLiked, currentDisliked, key)
-            RecommendationSourcePreference.NEUTRAL -> RecommendationSourcePreferenceStore.reset(currentLiked, currentDisliked, key)
-        }
-        val next = exh.util.RecommendationSourcePreferenceUndoState(newLiked, newDisliked)
-        if (previous != next) {
-            writeRecommendationSourcePreferenceState(next)
-            exh.util.PreferenceUndoJournal.record(
-                exh.util.PreferenceUndoEntry(
-                    id = exh.util.PreferenceUndoEntry.newId(),
-                    timestamp = System.currentTimeMillis(),
-                    actionType = exh.util.PreferenceJournalActionType.SOURCE_PREFERENCE,
-                    identityKey = key,
-                    previousValue = previous,
-                    expectedPostValue = next,
-                    readCurrent = ::currentRecommendationSourcePreferenceState,
-                    restore = ::writeRecommendationSourcePreferenceState,
-                ),
-            )
-        }
     }
     // KMK <--
 
@@ -1883,6 +1892,8 @@ class RecommendationsSettingsScreenModel(
         val suggestionsExpanded: Boolean = false,
         /** Serialized keys of user-liked recommendation sources (installed or available). */
         val likedSourceKeys: ImmutableSet<String> = persistentSetOf(),
+        // KMK: a stronger Like
+        val lovedSourceKeys: ImmutableSet<String> = persistentSetOf(),
         /** Serialized keys of user-disliked recommendation sources (installed or available). */
         val dislikedSourceKeys: ImmutableSet<String> = persistentSetOf(),
         // KMK v0.8.1-fix4: source/library-quality axis -- separate from the recommendation axis above
@@ -1935,6 +1946,10 @@ class RecommendationsSettingsScreenModel(
         val priorityFitSnapshot: ImmutableList<SourceRecommendationFit> = persistentListOf(),
         val priorityInstalledIds: ImmutableSet<Long> = persistentSetOf(),
         val priorityDiscoveryScores: ImmutableMap<Long, Double> = persistentMapOf(),
+        // KMK -->
+        val autoArrangeSources: Boolean = false,
+        val pinnedSourceIds: ImmutableSet<Long> = persistentSetOf(),
+        // KMK <--
         // KMK <--
         // KMK v0.8.14-fix1: read-only For You preview snapshot -- null when no For You refresh has
         // ever produced a visible result yet. See RecommendationForYouPreviewSnapshotStore.
@@ -1949,7 +1964,7 @@ class RecommendationsSettingsScreenModel(
         }
 
         val suggestFitOrderAvailable: Boolean
-            get() = sourceSelectionReady && priorityEligibleIds(priorityInstalledIds).count {
+            get() = /* KMK --> */ !autoArrangeSources && /* KMK <-- */ sourceSelectionReady && priorityEligibleIds(priorityInstalledIds).count {
                 it in priorityDiscoveryScores || (sourceFitStats[it]?.runCount ?: 0) >= SourceFitStats.MIN_RUNS_FOR_LABEL
             } >= MIN_SUGGEST_SOURCES
         // KMK <--

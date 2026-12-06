@@ -13,6 +13,10 @@
             <item quantity="other">Show %1$d more</item>
         </plurals>
     <!-- KMK v0.8.24: how often a source's picks reached Top Picks, shown as its own tag in For You feed -->
+    <plurals name="rec_auto_arrange_release_all">
+        <item quantity="one">Let %1$d pinned source move</item>
+        <item quantity="other">Let all %1$d pinned sources move</item>
+    </plurals>
     <plurals name="rec_source_top_picks_count">
         <item quantity="one">%1$d in Top Picks</item>
         <item quantity="other">%1$d in Top Picks</item>
@@ -676,5 +680,17 @@
     <plurals name="get_started_card_progress">
         <item quantity="one">%1$d of %2$d done</item>
         <item quantity="other">%1$d of %2$d done</item>
+    </plurals>
+    <plurals name="ext_bulk_trust_banner">
+        <item quantity="one">%1$d extension isn't trusted yet</item>
+        <item quantity="other">%1$d extensions aren't trusted yet</item>
+    </plurals>
+    <plurals name="ext_bulk_trust_title">
+        <item quantity="one">Review %1$d extension</item>
+        <item quantity="other">Review %1$d extensions</item>
+    </plurals>
+    <plurals name="ext_bulk_trust_confirm">
+        <item quantity="one">Trust %1$d extension</item>
+        <item quantity="other">Trust %1$d extensions</item>
     </plurals>
 </resources>

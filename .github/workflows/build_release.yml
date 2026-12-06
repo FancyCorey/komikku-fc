@@ -134,9 +134,15 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "${GOOGLE_CLIENT_SECRETS_JSON}" ]; then
+            # The app only signs in when the bundled file's client ID matches the one built in.
+            client_id="$(printf '%s' "${GOOGLE_CLIENT_SECRETS_JSON}" | jq -er '(.installed.client_id // .web.client_id) | select(type == "string" and length > 0)')" || {
+              echo "GOOGLE_CLIENT_SECRETS_JSON must be a Google OAuth client file with an installed or web client_id." >&2
+              exit 1
+            }
             mkdir -p app/src/main/assets
             printf '%s' "${GOOGLE_CLIENT_SECRETS_JSON}" > app/src/main/assets/client_secrets.json
             printf 'enabled=true\n' >> "$GITHUB_OUTPUT"
+            printf 'client_id=%s\n' "${client_id}" >> "$GITHUB_OUTPUT"
           else
             printf 'enabled=false\n' >> "$GITHUB_OUTPUT"
             echo "Google Drive sync is not included in this release."
@@ -150,7 +156,7 @@ jobs:
           ./gradlew spotlessCheck :app:testDebugUnitTest :source-local:testDebugUnitTest :domain:testDebugUnitTest :data:testDebugUnitTest --max-workers=1 --no-parallel
           gradle_args=(:app:assembleKmkPublicTest -Penable-updater "-Pkmk.releaseVersionCode=${{ steps.identity.outputs.version_code }}" --max-workers=1 --no-parallel)
           if [ "${{ steps.google_drive.outputs.enabled }}" = "true" ]; then
-            gradle_args+=(-Penable-google-drive-sync)
+            gradle_args+=(-Penable-google-drive-sync "-Pkmk.googleDrive.publicTest.clientId=${{ steps.google_drive.outputs.client_id }}")
           fi
           if [[ "${{ steps.release.outputs.tag }}" == *-fc-bridge ]]; then
             bridge_version="${{ steps.release.outputs.tag }}"

@@ -463,7 +463,7 @@
     <string name="rec_suggestion_retry_failed">Retry failed</string>
     <string name="rec_suggestion_cancel_install">Cancel install</string>
     <string name="rec_suggestion_close_result">Close</string>
-    <string name="rec_suggestion_dismiss">Dismiss</string>
+    <string name="rec_suggestion_dismiss">Not interested</string>
     <!-- KMK --> <string name="rec_suggestion_install_visible">Install visible extensions (%1$d)</string>
     <!-- KMK --> <string name="rec_suggestion_installing_visible">Installing suggestions…</string>
     <!-- KMK --> <string name="rec_suggestion_select">Select</string>
@@ -484,7 +484,24 @@
     <string name="rec_source_preference_like">Like</string>
     <string name="rec_source_preference_dislike">Dislike</string>
     <string name="rec_source_status_disliked">Disliked · excluded from For You</string>
-    <!-- KMK --> <string name="rec_source_preference_scope_note">Disliking an installed source affects only For You. Disliking a suggestion hides it from Suggested for you.</string>
+    <!-- KMK --> <string name="rec_source_preference_scope_note">Love, Like, and Dislike change how a source and ones like it are ranked. They don’t change your genre or tag taste.</string>
+    <!-- KMK v0.9.1 source reactions -->
+    <string name="source_reaction_love">Love</string>
+    <string name="source_reaction_like">Like</string>
+    <string name="source_reaction_dislike">Dislike</string>
+    <string name="source_reaction_not_interested">Not interested</string>
+    <string name="source_reaction_love_suggestion">Top of suggestions, more like it</string>
+    <string name="source_reaction_like_suggestion">A bit more like it</string>
+    <string name="source_reaction_dislike_suggestion">Hide it, fewer like it</string>
+    <string name="source_reaction_not_interested_meaning">Hide just this one</string>
+    <string name="source_reaction_love_installed">Searched first in For You, with more results</string>
+    <string name="source_reaction_like_installed">A bit more of it in Top Picks</string>
+    <string name="source_reaction_dislike_installed">Not searched for For You</string>
+    <string name="source_reaction_loved">Loved</string>
+    <string name="source_reaction_liked">Liked</string>
+    <string name="source_reaction_disliked_message">%1$s disliked. You’ll see fewer like it.</string>
+    <string name="source_reaction_hidden_message">%1$s hidden.</string>
+    <string name="source_reaction_more_options">More options for %1$s</string>
     <!-- KMK --> <string name="rec_source_preference_like_for_you">Like for For You</string>
     <!-- KMK --> <string name="rec_source_preference_dislike_for_you">Dislike for For You</string>
     <!-- KMK --> <string name="rec_source_preference_like_source">Like source suggestion</string>
@@ -804,6 +821,17 @@
     <string name="eval_undo_context_unavailable">This manga is no longer available</string>
     <string name="eval_undo_summary_private_action">Recorded action</string>
     <!-- KMK Confirmed Blocker Remediation follow-up Phase 1: migration partial-failure/not-started dialog messages -->
+    <!-- KMK --> <string name="rec_auto_arrange_sources">Arrange automatically</string>
+    <!-- KMK --> <string name="rec_auto_arrange_sources_summary">By match quality and how often you read from each. Sources you move stay where you put them.</string>
+    <!-- KMK --> <string name="rec_source_pinned">Pinned</string>
+    <!-- KMK --> <string name="rec_source_pin">Keep in place</string>
+    <!-- KMK --> <string name="rec_source_pin_meaning">Auto-arrange won\'t move it</string>
+    <!-- KMK --> <string name="rec_source_unpin">Let it move</string>
+    <!-- KMK --> <string name="rec_source_unpin_meaning">Auto-arrange places it again</string>
+    <!-- KMK --> <string name="pref_preload_while_reading_online">Preload while reading online</string>
+    <!-- KMK --> <string name="pref_preload_while_reading_online_summary">Saves the next chapters of library entries as you read, then deletes each one after you read it. Chapters you download yourself follow your delete settings.</string>
+    <!-- KMK --> <string name="download_ahead_info_preload">Works for library entries, online or downloaded.</string>
+    <!-- KMK --> <string name="migration_not_carried_over">Migrated. Couldn\'t move: %1$s</string>
     <!-- KMK --> <string name="migration_dialog_partial_failure">Some steps completed, but migration did not finish successfully. Try again, or check the manga manually.</string>
     <!-- KMK --> <string name="migration_dialog_not_started">Couldn’t start migration. Try again.</string>
     <!-- KMK Confirmed Blocker Remediation follow-up Phase 1: bulk migration list result summary -->
@@ -2321,4 +2349,16 @@
     <string name="get_started_open_browse">Go to Browse</string>
     <string name="extensions_empty_help">Komikku FC doesn\'t include manga sources. Add an extension store to choose extensions to install.</string>
     <string name="extension_stores_empty_kmk">Add your first extension store. Tap Add and paste a store\'s address, or use the Add repository button on the store\'s site. Add only stores you trust.</string>
+    <string name="related_see_more_recommendations">See more recommendations</string>
+    <string name="ext_bulk_trust_review_all">Review all</string>
+    <string name="ext_bulk_trust_intro">Trusted extensions can run their own code in the app and read saved logins. Check each one below, and untick any you don't recognize.</string>
+    <string name="ext_bulk_trust_different_key">Signed with a different key from the others</string>
+    <string name="ext_bulk_trust_nothing_selected">Nothing selected</string>
+    <string name="ext_bulk_trust_list_changed">The list changed while it was open. Check it again before trusting.</string>
+    <string name="ext_bulk_trust_signing_key">Key %1$s</string>
+    <string name="browse_tabs_edit">Edit tabs</string>
+    <string name="browse_tabs_move_up">Move %1$s up</string>
+    <string name="browse_tabs_move_down">Move %1$s down</string>
+    <string name="browse_tabs_show">Show %1$s</string>
+    <string name="extensions_suggested_see_all">See all</string>
 </resources>

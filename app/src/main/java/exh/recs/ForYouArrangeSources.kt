@@ -30,8 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import eu.kanade.tachiyomi.R
 import exh.recs.settings.RecommendationsSettingsScreenModel
+import exh.recs.settings.SourceAutoArrangeHeader
 import exh.recs.settings.SourcePriorityItem
-import exh.recs.sourceprefs.RecommendationSourcePreference
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -93,7 +93,7 @@ internal fun ForYouArrangeSources(
         if (fromIndex !in sourcesState.indices || toIndex !in sourcesState.indices || fromIndex == toIndex) return
         val item = sourcesState.removeAt(fromIndex)
         sourcesState.add(toIndex, item)
-        screenModel.setSourceOrder(sourcesState.map { it.id })
+        screenModel.setSourceOrder(sourcesState.map { it.id }, /* KMK --> */ movedSourceId = item.id /* KMK <-- */)
     }
 
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
@@ -180,12 +180,24 @@ internal fun ForYouArrangeSources(
                 modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
             )
         }
+        // KMK -->
+        SourceAutoArrangeHeader(
+            enabled = state.autoArrangeSources,
+            pinnedCount = state.pinnedSourceIds.count { id -> sourcesState.any { it.id == id } },
+            onEnabledChange = screenModel::setAutoArrangeSources,
+            onReleaseAll = screenModel::clearSourcePins,
+        )
+        // KMK <--
         LazyColumn(state = lazyListState, modifier = Modifier.weight(1f)) {
             items(items = sourcesState, key = { it.id }) { source ->
                 val index = sourcesState.indexOfFirst { it.id == source.id }
                 val installedKey = RecommendationSourcePreferenceStore.installedKey(source.id)
-                val isLiked = installedKey in state.likedSourceKeys
-                val isDisliked = installedKey in state.dislikedSourceKeys
+                val reaction = exh.recs.sourceprefs.SourceReactions.reactionOf(
+                    installedKey,
+                    loved = state.lovedSourceKeys,
+                    liked = state.likedSourceKeys,
+                    disliked = state.dislikedSourceKeys,
+                )
                 ReorderableItem(reorderableState, source.id) {
                     SourcePriorityItem(
                         source = source,
@@ -197,24 +209,12 @@ internal fun ForYouArrangeSources(
                         status = state.sourceStatuses[source.id],
                         fitStats = state.sourceFitStats[source.id],
                         onToggle = { enabled -> screenModel.setSourceIncluded(source.id, enabled) },
-                        isLiked = isLiked,
-                        isDisliked = isDisliked,
-                        onLike = {
-                            if (canEdit) {
-                                screenModel.setInstalledSourcePreference(
-                                    source.id,
-                                    if (isLiked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.LIKE,
-                                )
-                            }
-                        },
-                        onDislike = {
-                            if (canEdit) {
-                                screenModel.setInstalledSourcePreference(
-                                    source.id,
-                                    if (isDisliked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.DISLIKE,
-                                )
-                            }
-                        },
+                        reaction = reaction,
+                        onReact = { if (canEdit) screenModel.setInstalledSourcePreference(source.id, it) },
+                        // KMK -->
+                        pinned = if (state.autoArrangeSources) source.id in state.pinnedSourceIds else null,
+                        onPinnedChange = { if (canEdit) screenModel.setSourcePinned(source.id, it) },
+                        // KMK <--
                         onMoveUp = if (index > 0) {
                             { moveSource(index, index - 1) }
                         } else {

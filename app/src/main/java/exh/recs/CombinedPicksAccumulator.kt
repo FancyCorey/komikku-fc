@@ -101,13 +101,22 @@ internal class CombinedPicksAccumulator(
     fun rank(boostedSourceIds: Set<Long>, cap: Int): List<PersonalRecommendation> =
         rankWithPlacement(boostedSourceIds, cap).map { it.recommendation }
 
-    fun rankWithPlacement(boostedSourceIds: Set<Long>, cap: Int): List<Placement> {
+    fun rankWithPlacement(
+        boostedSourceIds: Set<Long>,
+        cap: Int,
+        // KMK: sources the reader liked earn half the boosted bonus
+        likedSourceIds: Set<Long> = emptySet(),
+    ): List<Placement> {
         return buckets.values
             .map { bucket ->
                 Placement(
                     recommendation = bucket.representative,
                     occurrenceBonus = (bucket.occurrenceCount - 1) * OCCURRENCE_BONUS,
-                    boostedSourceBonus = if (bucket.sourceIds.any { it in boostedSourceIds }) BOOSTED_BONUS else 0.0,
+                    boostedSourceBonus = when {
+                        bucket.sourceIds.any { it in boostedSourceIds } -> BOOSTED_BONUS
+                        bucket.sourceIds.any { it in likedSourceIds } -> BOOSTED_BONUS / 2 // KMK
+                        else -> 0.0
+                    },
                 )
             }
             .sortedWith(

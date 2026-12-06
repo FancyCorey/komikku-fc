@@ -1,16 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="kmk_best_version_change_title">Choose how to use this version</string>
+    <string name="kmk_best_version_change_title">Switch to this version?</string>
     <string name="kmk_best_version_confirm_operation">Confirm</string>
     <string name="kmk_best_version_confirm_copy">Confirm copy</string>
     <string name="kmk_best_version_confirm_migrate">Confirm migration</string>
-    <string name="kmk_best_version_copy_description">Keep the original and its downloads.</string>
-    <string name="kmk_best_version_migrate_remove_origin">Remove the original from your library if saved.</string>
-    <string name="kmk_best_version_migrate_keep_downloads">Remove the original from your library if saved. Keep its downloads.</string>
-    <string name="kmk_best_version_copy_target_date_added">Set this version’s Date added to now.</string>
-    <string name="kmk_best_version_migrate_target_date_added">Use the original’s Date added for this version.</string>
-    <string name="kmk_best_version_clear_target_date_added">Clear this version’s Date added.</string>
-    <string name="kmk_best_version_unset_target_date_added">Leave this version’s Date added unset.</string>
     <string name="kmk_best_version_copy_complete">Copy complete</string>
     <string name="kmk_best_version_copying">Copying version&#8230;</string>
     <string name="kmk_best_version_can_leave">You can leave. Reopen Best Version from the original manga to check the result.</string>
@@ -19,16 +12,16 @@
     <string name="kmk_best_version_interrupted">The operation was interrupted.</string>
     <string name="kmk_best_version_current_included">Current version, included in comparison</string>
     <string name="kmk_best_version_retry_failed_previews">Retry failed previews</string>
-    <string name="kmk_best_version_existing_target_refresh">Already in your library. This version’s chapter list will refresh.</string>
-    <string name="kmk_best_version_add_target_refresh">Add this version to your library and refresh its chapter list.</string>
-    <string name="kmk_best_version_target_changes">Transfer options may also change %1$s.</string>
-    <string name="kmk_best_version_impact_chapters">chapter progress, bookmarks and reading history</string>
+    <string name="kmk_best_version_impact_chapters">reading progress</string>
     <string name="kmk_best_version_impact_categories">categories</string>
     <string name="kmk_best_version_impact_tracking">tracking</string>
     <string name="kmk_best_version_impact_cover">custom cover</string>
     <string name="kmk_best_version_impact_notes">notes</string>
-    <string name="kmk_best_version_impact_settings">chapter and reader settings</string>
-    <string name="kmk_best_version_shared_consequences">Copy and Migrate both link the versions and merge separate confirmed groups. With rating sharing on, unrated versions can inherit the group’s rating. There’s no automatic Undo.</string>
-    <string name="kmk_best_version_remove_original_downloads">This can delete downloads from the original version.</string>
-    <string name="kmk_best_version_external_tracker_warning">This may update your tracker account. Komikku can’t undo that update.</string>
+    <string name="kmk_best_version_impact_settings">reader settings</string>
+    <string name="kmk_best_version_already_in_library">Already in your library</string>
+    <string name="kmk_best_version_copy_summary">Keep the original too.</string>
+    <string name="kmk_best_version_migrate_summary">Replace the original.</string>
+    <string name="kmk_best_version_migrate_deletes_downloads">Its downloads will be deleted.</string>
+    <string name="kmk_best_version_brings_over">Brings over %1$s. Can’t be undone.</string>
+    <string name="kmk_best_version_cannot_undo">Can’t be undone.</string>
 </resources>

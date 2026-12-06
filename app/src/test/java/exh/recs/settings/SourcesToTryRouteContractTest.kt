@@ -94,8 +94,8 @@ class SourcesToTryRouteContractTest {
         }
         listOf(
             "onDismiss()",
-            "onLike()",
-            "onDislike()",
+            "SourceReactionMenuItems(",
+            "onReact(it)",
             "onMarkQualityPoor()",
             "onMarkQualityExplicit()",
             "if (isQualityDisliked || isQualityExplicit)",
@@ -112,8 +112,8 @@ class SourcesToTryRouteContractTest {
             "screenModel.cancelSuggestionInstall(suggestion)",
             "installEnabled = !state.isBulkInstallingSuggestions",
             "screenModel.dismissSuggestion(suggestion)",
-            "if (isSuggestionLiked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.LIKE",
-            "if (isSuggestionDisliked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.DISLIKE",
+            "reaction = reaction,",
+            "onReact = { screenModel.setAvailableSourcePreference(suggestion, it) },",
             "screenModel.markAvailableSourceQualityPoor(suggestion)",
             "screenModel.markAvailableSourceQualityExplicit(suggestion)",
             "screenModel.clearAvailableSourceQualityMark(suggestion)",

@@ -102,48 +102,81 @@ class MigrateMangaFinalUpdateTest {
     }
 
     @Test
-    fun `rejected chapter batch stops before history categories and the final write`() = runTest {
+    fun `a rejected chapter batch is reported and the rest of the migration still finishes`() = runTest {
         withManga("Source note") { repository, current, target ->
             val history = mockk<UpsertHistory>(relaxUnitFun = true)
             val useCase = useCase(repository, target, chaptersUpdated = false, history = history)
             val flags = setOf(MigrationFlag.CHAPTER, MigrationFlag.CATEGORY, MigrationFlag.NOTES)
 
-            val outcome = assertInstanceOf(
-                MigrationOutcome.PartialFailure::class.java,
+            assertEquals(
+                MigrationOutcome.Success(
+                    requestedFlags = flags,
+                    completedFlags = setOf(MigrationFlag.CATEGORY, MigrationFlag.NOTES),
+                    skippedFlags = emptySet(),
+                    failedFlags = setOf(MigrationFlag.CHAPTER),
+                ),
                 useCase.invoke(current, target, replace = false, presetFlags = flags),
             )
-
-            assertEquals(flags, outcome.requestedFlags)
-            assertEquals(MigrationFlag.CHAPTER, outcome.failedAt)
-            assertEquals("Chapter update failed", outcome.cause.message)
-            assertTrue(outcome.completedFlags.isEmpty())
-            assertTrue(outcome.skippedFlags.isEmpty())
-            assertFalse(outcome.finalUpdateFailed)
-            assertTrue(repository.edits.isEmpty())
+            assertEquals(1, repository.edits.size)
+            assertTrue(repository.row(target.id).favorite)
             coVerify(exactly = 0) { history.awaitAll(any()) }
         }
     }
 
     @Test
-    fun `rejected categories retain completed chapters and stop before the final write`() = runTest {
+    fun `rejected categories are reported and the rest of the migration still finishes`() = runTest {
         withManga("Source note") { repository, current, target ->
             val history = mockk<UpsertHistory>(relaxUnitFun = true)
             val useCase = useCase(repository, target, categoriesUpdated = false, history = history)
             val flags = setOf(MigrationFlag.CHAPTER, MigrationFlag.CATEGORY, MigrationFlag.NOTES)
 
-            val outcome = assertInstanceOf(
-                MigrationOutcome.PartialFailure::class.java,
+            assertEquals(
+                MigrationOutcome.Success(
+                    requestedFlags = flags,
+                    completedFlags = setOf(MigrationFlag.CHAPTER, MigrationFlag.NOTES),
+                    skippedFlags = emptySet(),
+                    failedFlags = setOf(MigrationFlag.CATEGORY),
+                ),
                 useCase.invoke(current, target, replace = true, presetFlags = flags),
             )
-
-            assertEquals(flags, outcome.requestedFlags)
-            assertEquals(MigrationFlag.CATEGORY, outcome.failedAt)
-            assertEquals("Category update failed", outcome.cause.message)
-            assertEquals(setOf(MigrationFlag.CHAPTER), outcome.completedFlags)
-            assertTrue(outcome.skippedFlags.isEmpty())
-            assertFalse(outcome.finalUpdateFailed)
-            assertTrue(repository.edits.isEmpty())
+            assertEquals(1, repository.edits.size)
+            assertTrue(repository.row(target.id).favorite)
+            assertFalse(repository.row(current.id).favorite)
             coVerify(exactly = 1) { history.awaitAll(any()) }
+        }
+    }
+
+    @Test
+    fun `a failed refresh with no saved chapters keeps the old downloads and still moves the manga`() = runTest {
+        withManga("") { repository, current, target ->
+            val downloads = mockk<eu.kanade.tachiyomi.data.download.DownloadManager>(relaxUnitFun = true)
+            val useCase = useCase(repository, target, refreshFails = true, targetChapters = emptyList(), downloads = downloads)
+            val flags = setOf(MigrationFlag.CHAPTER, MigrationFlag.CATEGORY, MigrationFlag.REMOVE_DOWNLOAD)
+
+            assertEquals(
+                MigrationOutcome.Success(
+                    requestedFlags = flags,
+                    completedFlags = setOf(MigrationFlag.CATEGORY),
+                    skippedFlags = setOf(MigrationFlag.REMOVE_DOWNLOAD),
+                    failedFlags = setOf(MigrationFlag.CHAPTER),
+                ),
+                useCase.invoke(current, target, replace = true, presetFlags = flags),
+            )
+            coVerify(exactly = 0) { downloads.deleteManga(any(), any()) }
+            assertTrue(repository.row(target.id).favorite)
+        }
+    }
+
+    @Test
+    fun `a failed refresh still copies progress onto chapters the target already has`() = runTest {
+        withManga("") { repository, current, target ->
+            val useCase = useCase(repository, target, refreshFails = true)
+            val flags = setOf(MigrationFlag.CHAPTER)
+
+            assertEquals(
+                MigrationOutcome.Success(flags, flags, emptySet()),
+                useCase.invoke(current, target, replace = false, presetFlags = flags),
+            )
         }
     }
 
@@ -202,7 +235,7 @@ class MigrateMangaFinalUpdateTest {
     }
 
     @Test
-    fun `TRACK cannot attach a Local folder and another title to the same work`() = runTest {
+    fun `TRACK never attaches a Local folder and another title to the same work, and the rest still moves`() = runTest {
         for ((currentSource, targetSource) in listOf(0L to 42L, 41L to 0L, 0L to 0L)) {
             withManga("") { repository, current, target ->
                 val from = current.copy(source = currentSource)
@@ -210,15 +243,14 @@ class MigrateMangaFinalUpdateTest {
                 val tracker = mockk<LocalTrackerRepository> {
                     coEvery { getWorkIdBySourceUrl(from.source, from.url) } returns "existing"
                 }
-                val outcome = assertInstanceOf(
-                    MigrationOutcome.PartialFailure::class.java,
+                val flags = setOf(MigrationFlag.TRACK)
+                assertEquals(
+                    MigrationOutcome.Success(flags, emptySet(), emptySet(), failedFlags = flags),
                     useCase(repository, to, localTracker = tracker)
-                        .invoke(from, to, replace = false, presetFlags = setOf(MigrationFlag.TRACK)),
+                        .invoke(from, to, replace = false, presetFlags = flags),
                 )
-                assertEquals(MigrationFlag.TRACK, outcome.failedAt)
-                assertEquals("Local folder tracking cannot be shared with a different title", outcome.cause.message)
                 coVerify(exactly = 0) { tracker.migrateSourceRelationship(any(), any(), any()) }
-                assertTrue(repository.edits.isEmpty())
+                assertEquals(1, repository.edits.size)
             }
         }
     }
@@ -230,17 +262,20 @@ class MigrateMangaFinalUpdateTest {
         categoriesUpdated: Boolean = true,
         history: UpsertHistory = mockk(relaxUnitFun = true),
         localTracker: LocalTrackerRepository = mockk(),
+        refreshFails: Boolean = false,
+        targetChapters: List<Chapter> = listOf(Chapter.create().copy(id = 1L, mangaId = target.id)),
+        downloads: eu.kanade.tachiyomi.data.download.DownloadManager = mockk(),
     ): MigrateMangaUseCase = MigrateMangaUseCase(
         sourcePreferences = mockk(),
         trackerManager = mockk(),
         sourceManager = object : SourceManager by mockk<SourceManager>() {
             override fun get(sourceKey: Long) = StubSource(sourceKey, "en", "Fixture")
         },
-        downloadManager = mockk(),
+        downloadManager = downloads,
         updateManga = UpdateManga(repository, mockk()),
         getChaptersByMangaId = mockk {
             coEvery { await(any(), false) } returns emptyList()
-            coEvery { await(target.id, false) } returns listOf(Chapter.create().copy(id = 1L, mangaId = target.id))
+            coEvery { await(target.id, false) } returns targetChapters
         },
         updateChapter = mockk { coEvery { awaitAll(any()) } returns chaptersUpdated },
         getCategories = mockk { coEvery { await(any()) } returns emptyList() },
@@ -250,7 +285,11 @@ class MigrateMangaFinalUpdateTest {
         coverCache = mockk(),
         updateMangaFromRemote = mockk<UpdateMangaFromRemote> {
             coEvery { invoke(manga = target, fetchChapters = true, throttleFunc = any()) } returns
-                Result.success(RemoteMangaUpdate(target, emptyList()))
+                if (refreshFails) {
+                    Result.failure(java.io.IOException("Source unreachable"))
+                } else {
+                    Result.success(RemoteMangaUpdate(target, emptyList()))
+                }
         },
         getHistory = mockk { coEvery { await(any()) } returns emptyList() },
         upsertHistory = history,

@@ -54,7 +54,6 @@ import exh.recs.SourceDisplayOrderInput
 import exh.recs.SourceStatusDisplayOrder
 import exh.recs.forYouDisplaySnapshot
 import exh.recs.rememberForYouCandidateExclusions
-import exh.recs.sourceprefs.RecommendationSourcePreference
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
 import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
@@ -147,7 +146,7 @@ class RecommendationSourcePrioritySettingsScreen(
                 if (fromIndex !in sourcesState.indices || toIndex !in sourcesState.indices || fromIndex == toIndex) return
                 val item = sourcesState.removeAt(fromIndex)
                 sourcesState.add(toIndex, item)
-                screenModel.setSourceOrder(sourcesState.map { it.id })
+                screenModel.setSourceOrder(sourcesState.map { it.id }, /* KMK --> */ movedSourceId = item.id /* KMK <-- */)
             }
             // KMK v0.8.10: mirrors the LazyColumn's item order below, including its conditional
             // sections and the dynamic per-source row count, so a static control key placed after
@@ -166,6 +165,7 @@ class RecommendationSourcePrioritySettingsScreen(
                     add("exposure_clear")
                     add("source_header")
                     add("source_status_note")
+                    add("source_auto_arrange")
                     repeat(sourcesState.size) { add("source_row_$it") }
                     add("source_reset_button")
                     if (state.suggestFitOrderAvailable) {
@@ -330,14 +330,28 @@ class RecommendationSourcePrioritySettingsScreen(
                             ),
                         )
                     }
+                    // KMK -->
+                    item(key = "source_auto_arrange") {
+                        SourceAutoArrangeHeader(
+                            enabled = state.autoArrangeSources,
+                            pinnedCount = state.pinnedSourceIds.count { id -> sourcesState.any { it.id == id } },
+                            onEnabledChange = screenModel::setAutoArrangeSources,
+                            onReleaseAll = screenModel::clearSourcePins,
+                        )
+                    }
+                    // KMK <--
                     items(
                         count = sourcesState.size,
                         key = { sourcesState[it].id },
                     ) { index ->
                         val source = sourcesState[index]
                         val installedKey = RecommendationSourcePreferenceStore.installedKey(source.id)
-                        val isLiked = installedKey in state.likedSourceKeys
-                        val isDisliked = installedKey in state.dislikedSourceKeys
+                        val reaction = exh.recs.sourceprefs.SourceReactions.reactionOf(
+                            installedKey,
+                            loved = state.lovedSourceKeys,
+                            liked = state.likedSourceKeys,
+                            disliked = state.dislikedSourceKeys,
+                        )
                         ReorderableItem(reorderableState, source.id) {
                             SourcePriorityItem(
                                 source = source,
@@ -350,20 +364,12 @@ class RecommendationSourcePrioritySettingsScreen(
                                 toggleEnabled = state.sourceSelectionReady && source.id !in state.savingSourceIds,
                                 toggleFailed = source.id in state.failedSourceSaveIds,
                                 toggleSaving = source.id in state.savingSourceIds,
-                                isLiked = isLiked,
-                                isDisliked = isDisliked,
-                                onLike = {
-                                    screenModel.setInstalledSourcePreference(
-                                        source.id,
-                                        if (isLiked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.LIKE,
-                                    )
-                                },
-                                onDislike = {
-                                    screenModel.setInstalledSourcePreference(
-                                        source.id,
-                                        if (isDisliked) RecommendationSourcePreference.NEUTRAL else RecommendationSourcePreference.DISLIKE,
-                                    )
-                                },
+                                reaction = reaction,
+                                onReact = { screenModel.setInstalledSourcePreference(source.id, it) },
+                                // KMK -->
+                                pinned = if (state.autoArrangeSources) source.id in state.pinnedSourceIds else null,
+                                onPinnedChange = { screenModel.setSourcePinned(source.id, it) },
+                                // KMK <--
                                 onMoveUp = if (index > 0) {
                                     { moveSource(index, index - 1) }
                                 } else {

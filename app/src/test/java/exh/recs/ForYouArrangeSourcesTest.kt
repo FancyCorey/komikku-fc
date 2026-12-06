@@ -25,7 +25,7 @@ class ForYouArrangeSourcesTest {
     @Test
     fun `the panel reuses the Settings rows and the Settings model for ordering`() {
         assertTrue(panel.contains("SourcePriorityItem("))
-        assertTrue(panel.contains("screenModel.setSourceOrder(sourcesState.map { it.id })"))
+        assertTrue(panel.contains("screenModel.setSourceOrder(sourcesState.map { it.id }, /* KMK --> */ movedSourceId = item.id /* KMK <-- */)"))
         assertTrue(panel.contains("screenModel.setSourceIncluded(source.id, enabled)"))
         assertTrue(panel.contains("rememberSaveable(stateSaver = arrangementSaver)"))
         assertTrue(panel.contains("screenModel.state.value.savingSourceIds.isEmpty()"))

@@ -54,6 +54,12 @@ data class NonInstalledSourceSuggestion(
     val confidence: SuggestionConfidence,
     val reasons: List<NonInstalledSuggestionReason>,
     val rankingEvidence: SourcesToTryRankingEvidence = SourcesToTryRankingEvidence(),
+    // KMK -->
+    /** The reader loved this source: it is listed first. */
+    val loved: Boolean = false,
+    /** -1 to 1: how much its catalogue resembles disliked (negative) or loved and liked (positive) sources. */
+    val affinity: Double = 0.0,
+    // KMK <--
 ) {
     internal val installPackageKey: String = "${extension.signatureHash}|${extension.pkgName}"
     val dismissalKey: String = buildDismissalKey(extension.signatureHash, extension.pkgName, source?.id)

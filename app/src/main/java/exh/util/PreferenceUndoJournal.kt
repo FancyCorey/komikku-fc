@@ -20,6 +20,8 @@ import java.util.UUID
 data class RecommendationSourcePreferenceUndoState(
     val liked: Set<String>,
     val disliked: Set<String>,
+    // KMK: a stronger Like; a key is in at most one of loved, liked and disliked
+    val loved: Set<String> = emptySet(),
 )
 
 enum class PreferenceJournalActionType {

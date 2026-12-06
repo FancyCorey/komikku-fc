@@ -2,21 +2,20 @@
 
 // KMK -->
 object KmkRecsReleaseNotes {
-    const val VERSION_CODE = 790
-    const val VERSION_NAME = "KMK-Recs v0.9.0"
-    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.0"
+    const val VERSION_CODE = 791
+    const val VERSION_NAME = "KMK-Recs v0.9.1"
+    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.1"
 
     /**
      * KMK v0.8.25: the short list shown first on What's new, one line each. The full notes below still say everything. Keep it to
      * the changes most people will notice, in plain words, and update it with each version.
      */
     val HIGHLIGHTS = listOf(
-        "Tracked manga groups show each group's sources, rating and progress, and Tidy up finds matches and groups that share a name.",
-        "Track locally offers the group a manga belongs to, and can track several manga at once.",
-        "For You has a simpler toolbar and one card for sources that could not load.",
-        "Tracked manga groups can suggest another version when you open a manga with the same title.",
-        "Recommendation Settings, the reader and text search in downloads use plain words throughout.",
-        "Download one scanlator's chapters, only one copy of each chapter, and failed downloads say why.",
+        "Extensions suggests up to five new extensions that fit your taste.",
+        "Trust several extensions at once after checking each one.",
+        "Long-press a Browse tab to reorder the tabs or hide some.",
+        "New group looks for the manga in your other sources.",
+        "For You can be pulled to refresh when it's empty.",
     )
 
     /** Projects the retained historical notes into the current public product name. */
@@ -34,6 +33,25 @@ object KmkRecsReleaseNotes {
     // ...") that is now expressed by its category heading instead. See the v0.8.10-fix9
     // implementation report for the exact conversion approach and verification.
     val MARKDOWN = """
+        ## KMK-Recs v0.9.1
+
+        Easier ways to find sources and versions, faster setup for new extensions, and a few fixes.
+
+        #### What's Changed
+
+        ##### New
+
+        - **Suggested extensions:** Extensions lists up to five extensions you haven't installed that Find new sources rated a Strong fit or Worth trying, under Suggested for you. The Sources menu also opens Recommendation Settings.
+        - **Trust extensions together:** With two or more untrusted extensions, tap Review all in Extensions. Check each one, then trust them together at the end of the list.
+        - **Arrange Browse:** Long-press any Browse tab to reorder the tabs or hide Feed, For You and Migrate.
+        - **More recommendations:** A manga's suggestions page has See more recommendations. Back returns you to the manga.
+        - **New group searches your sources:** New group looks for the manga in your other sources, so you can pick several versions at once.
+
+        ##### Fix
+
+        - **For You:** An empty page can be pulled to refresh instead of moving to the next tab, and For You checks again when you return after rating manga.
+        - **Best Version Copy or Migrate:** The prompt is shorter. Each choice has one line, and it still says when Migrate deletes downloads and that the change can't be undone.
+
         ## KMK-Recs v0.9.0
 
         Tracked manga groups and local tracking in plain words, a tidier For You, clearer Recommendation Settings, downloads from one scanlator, clearer download errors, and the latest fixes from Komikku.

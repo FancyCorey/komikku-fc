@@ -8,8 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.Navigator
@@ -38,6 +40,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -91,6 +95,8 @@ data object BrowseTab : Tab {
         val uiPreferences = remember { Injekt.get<UiPreferences>() }
         val hideMigrateTab by remember { uiPreferences.hideMigrateTab().asState(scope) }
         val hideForYouTab by remember { uiPreferences.hideForYouTab().asState(scope) }
+        val browseTabOrder by remember { uiPreferences.browseTabOrder().asState(scope) }
+        var editingTabs by remember { mutableStateOf(false) }
         // KMK <--
 
         // Hoisted for extensions tab's search bar
@@ -106,20 +112,20 @@ data object BrowseTab : Tab {
         // KMK --> build tab list dynamically so Migrate and For You can be hidden independently
         // KMK v0.9.0: For You sits right after Sources so a phone shows it without scrolling the tab row. Tabs are keyed so
         // showExtension() and showForYou() find their page whatever is hidden or moved.
-        val keyedTabs = buildList {
-            if (feedTabInFront && !hideFeedTab) {
-                add(BROWSE_TAB_FEED to feedTab(feedScreenModel, bulkFavoriteScreenModel))
-            }
-            add(BROWSE_TAB_SOURCES to sourcesTab())
-            if (!hideForYouTab) {
-                add(BROWSE_TAB_FOR_YOU to personalRecommendationsTab())
-            }
-            if (!hideFeedTab && !feedTabInFront) {
-                add(BROWSE_TAB_FEED to feedTab(feedScreenModel, bulkFavoriteScreenModel))
-            }
-            add(BROWSE_TAB_EXTENSIONS to extensionsTab(extensionsScreenModel))
-            if (!hideMigrateTab) {
-                add(BROWSE_TAB_MIGRATE to migrateSourceTab())
+        // KMK: the reader's own order from Edit tabs (long press a tab); visibility uses the existing hide settings
+        val tabOrder = BrowseTabLayout.parse(browseTabOrder, feedTabInFront)
+        val hiddenTabs = buildSet {
+            if (hideFeedTab) add(BROWSE_TAB_FEED)
+            if (hideForYouTab) add(BROWSE_TAB_FOR_YOU)
+            if (hideMigrateTab) add(BROWSE_TAB_MIGRATE)
+        }
+        val keyedTabs = tabOrder.filterNot { it in hiddenTabs }.map { key ->
+            key to when (key) {
+                BROWSE_TAB_FEED -> feedTab(feedScreenModel, bulkFavoriteScreenModel)
+                BROWSE_TAB_FOR_YOU -> personalRecommendationsTab()
+                BROWSE_TAB_EXTENSIONS -> extensionsTab(extensionsScreenModel)
+                BROWSE_TAB_MIGRATE -> migrateSourceTab()
+                else -> sourcesTab()
             }
         }
         val tabs = keyedTabs.map { it.second }.toImmutableList()
@@ -139,8 +145,45 @@ data object BrowseTab : Tab {
             // KMK -->
             feedScreenModel = feedScreenModel,
             bulkFavoriteScreenModel = bulkFavoriteScreenModel,
+            onLongPressTabs = { editingTabs = true },
+            onLongPressTabsLabel = stringResource(KMR.strings.browse_tabs_edit),
             // KMK <--
         )
+        // KMK -->
+        if (editingTabs) {
+            BrowseTabsEditDialog(
+                order = tabOrder,
+                hidden = hiddenTabs,
+                hideable = BrowseTabLayout.HIDEABLE,
+                titles = mapOf(
+                    BROWSE_TAB_FEED to SYMR.strings.feed,
+                    BROWSE_TAB_SOURCES to MR.strings.label_sources,
+                    BROWSE_TAB_FOR_YOU to KMR.strings.taste_recommendations_tab,
+                    BROWSE_TAB_EXTENSIONS to MR.strings.label_extensions,
+                    BROWSE_TAB_MIGRATE to MR.strings.label_migration,
+                ),
+                onMove = { key, delta ->
+                    uiPreferences.browseTabOrder().set(BrowseTabLayout.serialize(BrowseTabLayout.move(tabOrder, key, delta)))
+                },
+                onShowChange = { key, shown ->
+                    when (key) {
+                        BROWSE_TAB_FEED -> uiPreferences.hideFeedTab.set(!shown)
+                        BROWSE_TAB_FOR_YOU -> uiPreferences.hideForYouTab().set(!shown)
+                        BROWSE_TAB_MIGRATE -> uiPreferences.hideMigrateTab().set(!shown)
+                        else -> Unit
+                    }
+                },
+                onReset = {
+                    uiPreferences.browseTabOrder().delete()
+                    uiPreferences.feedTabInFront.delete()
+                    uiPreferences.hideFeedTab.delete()
+                    uiPreferences.hideForYouTab().delete()
+                    uiPreferences.hideMigrateTab().delete()
+                },
+                onDismissRequest = { editingTabs = false },
+            )
+        }
+        // KMK <--
         LaunchedEffect(extensionsIndex) {
             switchToExtensionTabChannel.receiveAsFlow()
                 // KMK --> the Extensions page wherever it sits
@@ -172,9 +215,9 @@ data object BrowseTab : Tab {
 }
 
 // KMK v0.9.0 -->
-private const val BROWSE_TAB_FEED = "feed"
-private const val BROWSE_TAB_SOURCES = "sources"
-private const val BROWSE_TAB_FOR_YOU = "for_you"
-private const val BROWSE_TAB_EXTENSIONS = "extensions"
-private const val BROWSE_TAB_MIGRATE = "migrate"
+private const val BROWSE_TAB_FEED = BrowseTabLayout.FEED
+private const val BROWSE_TAB_SOURCES = BrowseTabLayout.SOURCES
+private const val BROWSE_TAB_FOR_YOU = BrowseTabLayout.FOR_YOU
+private const val BROWSE_TAB_EXTENSIONS = BrowseTabLayout.EXTENSIONS
+private const val BROWSE_TAB_MIGRATE = BrowseTabLayout.MIGRATE
 // KMK <--

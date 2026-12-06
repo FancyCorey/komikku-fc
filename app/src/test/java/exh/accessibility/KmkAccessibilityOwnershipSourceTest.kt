@@ -110,7 +110,7 @@ class KmkAccessibilityOwnershipSourceTest {
         assertTrue(priority.contains("fun moveSource(fromIndex: Int, toIndex: Int)"))
         assertTrue(priority.contains("onMoveUp = if (index > 0)"))
         assertTrue(priority.contains("onMoveDown = if (index < sourcesState.lastIndex)"))
-        assertTrue(priority.contains("screenModel.setSourceOrder(sourcesState.map { it.id })"))
+        assertTrue(priority.contains("screenModel.setSourceOrder(sourcesState.map { it.id }, /* KMK --> */ movedSourceId = item.id /* KMK <-- */)"))
     }
 
     @Test

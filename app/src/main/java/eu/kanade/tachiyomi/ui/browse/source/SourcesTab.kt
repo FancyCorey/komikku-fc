@@ -27,6 +27,7 @@ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreenModel.Listing
 import eu.kanade.tachiyomi.ui.browse.source.feed.SourceFeedScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
+import exh.recs.settings.RecommendationSettingsIndexScreen
 import exh.ui.smartsearch.SmartSearchScreen
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.collectLatest
@@ -50,7 +51,7 @@ fun Screen.sourcesTab(
             true -> MR.strings.label_sources
             false -> SYMR.strings.find_in_another_source
         },
-        actions = persistentListOf(
+        actions = persistentListOf<AppBar.AppBarAction>(
             AppBar.Action(
                 title = stringResource(MR.strings.action_global_search),
                 icon = Icons.Outlined.TravelExplore,
@@ -74,6 +75,14 @@ fun Screen.sourcesTab(
                             onClick = { navigator.push(SourcesFilterScreen()) },
                         ),
                     )
+                        // KMK -->
+                        .add(
+                            AppBar.OverflowAction(
+                                title = stringResource(KMR.strings.taste_settings_title),
+                                onClick = { navigator.push(RecommendationSettingsIndexScreen) },
+                            ),
+                        )
+                    // KMK <--
                 }
                 // Merge: find in another source
                 else -> it

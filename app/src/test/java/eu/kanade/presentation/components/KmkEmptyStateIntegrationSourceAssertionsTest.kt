@@ -82,6 +82,9 @@ class KmkEmptyStateIntegrationSourceAssertionsTest {
         for ((name, branch) in listOf("load failure" to error, "offline" to offline, "loading" to loading)) {
             assertFalse(branch.contains("KmkEmptyStateIllustration("), "unexpected artwork during $name")
         }
+        for ((name, branch) in listOf("empty profile" to emptyProfile, "no matches" to noMatches)) {
+            assertTrue(Regex("""ForYouRefreshableEmpty\(\s*onRefresh""").containsMatchIn(branch), "$name must still pull to refresh")
+        }
         val artwork = Regex("artwork\\s*=\\s*KmkEmptyStateArtwork\\.FOR_YOU\\b")
         assertEquals(1, artwork.findAll(emptyProfile).count(), "empty profile artwork")
         assertEquals(1, artwork.findAll(noMatches).count(), "settled no-matches artwork")

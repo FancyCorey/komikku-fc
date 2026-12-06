@@ -202,6 +202,14 @@ object SettingsDownloadScreen : SearchableSettings {
     private fun getDownloadAheadGroup(
         downloadPreferences: DownloadPreferences,
     ): Preference.PreferenceGroup {
+        // KMK -->
+        val preloadOnline by downloadPreferences.preloadWhileReadingOnline.collectAsState()
+        val downloadAheadInfo = if (preloadOnline) {
+            stringResource(KMR.strings.download_ahead_info_preload)
+        } else {
+            stringResource(MR.strings.download_ahead_info)
+        }
+        // KMK <--
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.download_ahead),
             preferenceItems = persistentListOf(
@@ -218,10 +226,17 @@ object SettingsDownloadScreen : SearchableSettings {
                         .toImmutableMap(),
                     title = stringResource(MR.strings.auto_download_while_reading),
                     subtitleProvider = { value, options ->
-                        val description = stringResource(MR.strings.download_ahead_info)
+                        val description = /* KMK --> */ downloadAheadInfo /* KMK <-- */
                         listOfNotNull(options[value], description).joinToString("\n")
                     },
                 ),
+                // KMK -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = downloadPreferences.preloadWhileReadingOnline,
+                    title = stringResource(KMR.strings.pref_preload_while_reading_online),
+                    subtitle = stringResource(KMR.strings.pref_preload_while_reading_online_summary),
+                ),
+                // KMK <--
             ),
         )
     }

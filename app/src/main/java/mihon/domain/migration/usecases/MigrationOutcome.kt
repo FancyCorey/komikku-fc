@@ -31,14 +31,15 @@ import mihon.domain.migration.models.MigrationFlag
  */
 sealed interface MigrationOutcome {
     /**
-     * The final `updateManga.awaitAll(...)` call succeeded -- every requested flag's step
-     * ran (or was truthfully skipped as not applicable). [completedFlags] and [skippedFlags]
-     * together always equal [requestedFlags].
+     * The final `updateManga.awaitAll(...)` call succeeded, so the manga moved. Every requested step either ran
+     * ([completedFlags]), did not apply ([skippedFlags]), or failed without stopping the rest ([failedFlags]); the
+     * three together always equal [requestedFlags].
      */
     data class Success(
         val requestedFlags: Set<MigrationFlag>,
         val completedFlags: Set<MigrationFlag>,
         val skippedFlags: Set<MigrationFlag>,
+        val failedFlags: Set<MigrationFlag> = emptySet(),
     ) : MigrationOutcome
 
     /**

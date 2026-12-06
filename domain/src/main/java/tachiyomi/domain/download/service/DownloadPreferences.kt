@@ -18,6 +18,15 @@ class DownloadPreferences(
 
     val autoDownloadWhileReading: Preference<Int> = preferenceStore.getInt("auto_download_while_reading", 0)
 
+    // KMK -->
+    /** Download ahead also while reading online. Chapters saved this way are temporary and deleted once read. */
+    val preloadWhileReadingOnline: Preference<Boolean> = preferenceStore.getBoolean("preload_while_reading_online", true)
+
+    /** Ids of chapters saved by preloading, so only those are deleted after reading. */
+    val temporaryPreloadedChapterIds: Preference<Set<String>> =
+        preferenceStore.getStringSet("temporary_preloaded_chapter_ids", emptySet())
+    // KMK <--
+
     val removeAfterReadSlots: Preference<Int> = preferenceStore.getInt("remove_after_read_slots", -1)
 
     val removeAfterMarkedAsRead: Preference<Boolean> = preferenceStore.getBoolean(

@@ -192,5 +192,19 @@ class SourcesToTrySearchAndSortTest {
         val result = SourcesToTrySearchAndSort.sort(listOf(upper, lower), SourcesToTrySortMode.LANGUAGE)
         assertEquals(listOf("a", "z"), result.map { it.extension.pkgName })
     }
+
+    // KMK -->
+    @Test
+    fun `best fit lists loved suggestions first and moves the rest by resemblance to reactions`() {
+        val strong = suggestion(pkgName = "strong", name = "Strong", reasons = listOf(NonInstalledSuggestionReason.EvaluatedStrongFit))
+        val loved = suggestion(pkgName = "loved", name = "Loved", reasons = listOf(NonInstalledSuggestionReason.NeedsTesting))
+            .copy(loved = true)
+        val looksDisliked = strong.copy(extension = strong.extension.copy(pkgName = "looks-disliked"), affinity = -1.0)
+        val looksLoved = strong.copy(extension = strong.extension.copy(pkgName = "looks-loved"), affinity = 1.0)
+
+        val sorted = SourcesToTrySearchAndSort.sort(listOf(looksDisliked, strong, loved, looksLoved), SourcesToTrySortMode.BEST_FIT)
+        assertEquals(listOf("loved", "looks-loved", "strong", "looks-disliked"), sorted.map { it.extension.pkgName })
+    }
+    // KMK <--
 }
 // KMK <--

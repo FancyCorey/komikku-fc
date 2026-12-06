@@ -71,9 +71,11 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.AlertDialog
@@ -84,6 +86,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -870,10 +873,9 @@ internal fun ReorderableCollectionItemScope.SourcePriorityItem(
     enabled: Boolean,
     status: RecommendationSourceRunStatus?,
     fitStats: SourceFitStats? = null,
-    isLiked: Boolean,
-    isDisliked: Boolean,
-    onLike: () -> Unit,
-    onDislike: () -> Unit,
+    // KMK: Love, Like or Dislike, set from the shared reaction menu
+    reaction: exh.recs.sourceprefs.RecommendationSourcePreference,
+    onReact: (exh.recs.sourceprefs.RecommendationSourcePreference) -> Unit,
     onToggle: (Boolean) -> Unit,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
@@ -881,7 +883,11 @@ internal fun ReorderableCollectionItemScope.SourcePriorityItem(
     toggleEnabled: Boolean = true,
     toggleFailed: Boolean = false,
     toggleSaving: Boolean = false,
+    // KMK: null while auto-arrange is off, when pins have no visible effect
+    pinned: Boolean? = null,
+    onPinnedChange: (Boolean) -> Unit = {},
 ) {
+    val isDisliked = reaction == exh.recs.sourceprefs.RecommendationSourcePreference.DISLIKE // KMK
     val evaluationModeEnabled = rememberEvaluationModeEnabled()
     val sourceDisplayLabel = if (evaluationModeEnabled) {
         EvaluationModeFormatter.sourceLabel(source.id)
@@ -957,6 +963,15 @@ internal fun ReorderableCollectionItemScope.SourcePriorityItem(
                             outlined = true,
                         )
                     }
+                    // KMK -->
+                    if (pinned == true) {
+                        SourceStatusTag(
+                            text = stringResource(KMR.strings.rec_source_pinned),
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    // KMK <--
                     if (!isDisliked && enabled) {
                         val rollingLabel: SourceFitLabel? = if (fitStats != null && fitStats.runCount > 0) fitStats.fitLabel else null
                         val fitLabel: String? = when {
@@ -1058,7 +1073,7 @@ internal fun ReorderableCollectionItemScope.SourcePriorityItem(
                 Text(
                     text = statusLine,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (isDisliked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, // KMK: a dislike is not an error
                     modifier = if (status != null) {
                         Modifier.clickable(
                             onClickLabel = stringResource(KMR.strings.accessibility_source_status_details),
@@ -1105,9 +1120,9 @@ internal fun ReorderableCollectionItemScope.SourcePriorityItem(
                         color = if (toggleFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (isLiked) {
+                exh.recs.sourceprefs.reactionLabel(reaction)?.let { label ->
                     Text(
-                        text = stringResource(KMR.strings.rec_source_preference_preferred_badge),
+                        text = stringResource(label),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -1122,39 +1137,48 @@ internal fun ReorderableCollectionItemScope.SourcePriorityItem(
                 IconButton(onClick = { showPrefMenu = true }) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = stringResource(MR.strings.action_menu_overflow_description),
-                        tint = if (isDisliked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        contentDescription = stringResource(KMR.strings.source_reaction_more_options, sourceDisplayLabel),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 DropdownMenu(expanded = showPrefMenu, onDismissRequest = { showPrefMenu = false }) {
-                    DropdownMenuItem(
-                        text = {
-                            val label = if (isLiked) {
-                                KMR.strings.rec_source_preference_remove_like
-                            } else {
-                                KMR.strings.rec_source_preference_like_for_you
-                            }
-                            Text(stringResource(label))
-                        },
-                        onClick = {
-                            onLike()
+                    exh.recs.sourceprefs.SourceReactionMenuItems(
+                        reaction = reaction,
+                        installed = true,
+                        onReact = {
+                            onReact(it)
                             showPrefMenu = false
                         },
                     )
-                    DropdownMenuItem(
-                        text = {
-                            val label = if (isDisliked) {
-                                KMR.strings.rec_source_preference_remove_dislike
-                            } else {
-                                KMR.strings.rec_source_preference_dislike_for_you
-                            }
-                            Text(stringResource(label))
-                        },
-                        onClick = {
-                            onDislike()
-                            showPrefMenu = false
-                        },
-                    )
+                    // KMK -->
+                    if (pinned != null) {
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (pinned) Icons.Outlined.SwapVert else Icons.Outlined.PushPin,
+                                    contentDescription = null,
+                                )
+                            },
+                            text = {
+                                Column {
+                                    Text(stringResource(if (pinned) KMR.strings.rec_source_unpin else KMR.strings.rec_source_pin))
+                                    Text(
+                                        text = stringResource(
+                                            if (pinned) KMR.strings.rec_source_unpin_meaning else KMR.strings.rec_source_pin_meaning,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            onClick = {
+                                onPinnedChange(!pinned)
+                                showPrefMenu = false
+                            },
+                        )
+                    }
+                    // KMK <--
                 }
             }
             Switch(
@@ -1206,10 +1230,9 @@ internal fun SourceSuggestionItem(
     onInstall: () -> Unit,
     onCancelInstall: (() -> Unit)?,
     onDismiss: () -> Unit,
-    isLiked: Boolean,
-    isDisliked: Boolean,
-    onLike: () -> Unit,
-    onDislike: () -> Unit,
+    // KMK: Love, Like or Dislike, set from the shared reaction menu
+    reaction: exh.recs.sourceprefs.RecommendationSourcePreference,
+    onReact: (exh.recs.sourceprefs.RecommendationSourcePreference) -> Unit,
     isInstalling: Boolean = false,
     installEnabled: Boolean = true,
     selectionMode: Boolean = false,
@@ -1356,46 +1379,26 @@ internal fun SourceSuggestionItem(
                             IconButton(onClick = { showMenu = true }) {
                                 Icon(
                                     imageVector = Icons.Outlined.MoreVert,
-                                    contentDescription = stringResource(MR.strings.action_menu_overflow_description),
-                                    tint = if (isQualityDisliked || isDisliked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    contentDescription = stringResource(KMR.strings.source_reaction_more_options, suggestion.displayName),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(KMR.strings.rec_suggestion_dismiss)) },
+                                exh.recs.sourceprefs.SourceReactionMenuItems(
+                                    reaction = reaction,
+                                    installed = false,
+                                    onReact = {
+                                        onReact(it)
+                                        showMenu = false
+                                    },
+                                )
+                                exh.recs.sourceprefs.SourceNotInterestedMenuItem(
                                     onClick = {
                                         onDismiss()
                                         showMenu = false
                                     },
                                 )
-                                DropdownMenuItem(
-                                    text = {
-                                        val label = if (isLiked) {
-                                            KMR.strings.rec_source_preference_remove_like
-                                        } else {
-                                            KMR.strings.rec_source_preference_like_source
-                                        }
-                                        Text(stringResource(label))
-                                    },
-                                    onClick = {
-                                        onLike()
-                                        showMenu = false
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        val label = if (isDisliked) {
-                                            KMR.strings.rec_source_preference_remove_dislike
-                                        } else {
-                                            KMR.strings.rec_source_preference_dislike_source
-                                        }
-                                        Text(stringResource(label))
-                                    },
-                                    onClick = {
-                                        onDislike()
-                                        showMenu = false
-                                    },
-                                )
+                                HorizontalDivider()
                                 DropdownMenuItem(
                                     text = { Text(stringResource(KMR.strings.source_quality_mark_poor)) },
                                     onClick = {
@@ -1421,13 +1424,14 @@ internal fun SourceSuggestionItem(
                                 }
                             }
                         }
-                        if (isLiked || isQualityDisliked || isQualityExplicit) {
+                        val reactionLabel = exh.recs.sourceprefs.reactionLabel(reaction)
+                        if (reactionLabel != null || isQualityDisliked || isQualityExplicit) {
                             Text(
                                 text = stringResource(
                                     when {
                                         isQualityExplicit -> KMR.strings.source_quality_marked_explicit_badge
                                         isQualityDisliked -> KMR.strings.source_quality_marked_poor_badge
-                                        else -> KMR.strings.rec_source_preference_preferred_badge
+                                        else -> reactionLabel!!
                                     },
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
@@ -2012,4 +2016,33 @@ fun RecommendationSettingsQuickAccessPanel(
 // KMK <--
 
 // KMK <--
+// KMK <--
+
+// KMK -->
+/** The auto-arrange switch above a source list, with "Let all move" while any source is pinned. */
+@Composable
+internal fun SourceAutoArrangeHeader(
+    enabled: Boolean,
+    pinnedCount: Int,
+    onEnabledChange: (Boolean) -> Unit,
+    onReleaseAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        SwitchPreferenceWidget(
+            title = stringResource(KMR.strings.rec_auto_arrange_sources),
+            subtitle = stringResource(KMR.strings.rec_auto_arrange_sources_summary),
+            checked = enabled,
+            onCheckedChanged = onEnabledChange,
+        )
+        if (enabled && pinnedCount > 0) {
+            TextButton(
+                onClick = onReleaseAll,
+                modifier = Modifier.padding(horizontal = MaterialTheme.padding.small),
+            ) {
+                Text(pluralStringResource(KMR.plurals.rec_auto_arrange_release_all, count = pinnedCount, pinnedCount))
+            }
+        }
+    }
+}
 // KMK <--

@@ -32,6 +32,8 @@ class GetNonInstalledSourceSuggestions(
     fun subscribe(): Flow<List<NonInstalledSourceSuggestion>> {
         val dismissedPref = sourcePreferences.dismissedNonInstalledRecommendationSources()
         val likedPref = sourcePreferences.likedRecommendationSourceKeys()
+        // KMK: a stronger Like; paired with likedPref below to stay within combine's five flows
+        val lovedPref = sourcePreferences.lovedRecommendationSourceKeys()
         val dislikedPref = sourcePreferences.dislikedRecommendationSourceKeys()
         // KMK v0.8.1-fix4: separate source/library-quality dislike axis
         val qualityDislikedPref = sourcePreferences.dislikedSourceQualityKeys()
@@ -64,9 +66,9 @@ class GetNonInstalledSourceSuggestions(
             extensionTripleFlow,
             dismissedPref.changes(),
             sourcePreferences.recommendationSourceLanguages().changes(),
-            likedPref.changes(),
+            combine(likedPref.changes(), lovedPref.changes()) { liked, loved -> liked to loved },
             dislikedAndEvaluationsFlow,
-        ) { (available, installed, untrusted), dismissedRaw, _, likedRaw, (dislikedRaw, evaluations, qualityDislikedRaw) ->
+        ) { (available, installed, untrusted), dismissedRaw, _, (likedRaw, lovedRaw), (dislikedRaw, evaluations, qualityDislikedRaw) ->
             val fits = try {
                 getSourceRecommendationFit.awaitAll()
             } catch (e: CancellationException) {
@@ -111,6 +113,7 @@ class GetNonInstalledSourceSuggestions(
             )
             val dismissed = NonInstalledSourceSuggestionStore.parse(dismissedRaw)
             val likedKeys = RecommendationSourcePreferenceStore.parse(likedRaw)
+            val lovedKeys = RecommendationSourcePreferenceStore.parse(lovedRaw)
             val dislikedKeys = RecommendationSourcePreferenceStore.parse(dislikedRaw)
             val qualityDislikedKeys = RecommendationSourcePreferenceStore.parse(qualityDislikedRaw) // KMK v0.8.1-fix4
             val installedHints = installed.map { ext ->
@@ -131,7 +134,8 @@ class GetNonInstalledSourceSuggestions(
                 blockExplicit = blockExplicit,
                 // KMK <--
                 dismissed = dismissed,
-                likedKeys = likedKeys,
+                // KMK: a loved source is kept like a liked one; its place at the top comes from withReactions below
+                likedKeys = likedKeys + lovedKeys,
                 dislikedKeys = dislikedKeys,
                 // KMK -->
                 evaluations = currentEvaluations,
@@ -139,6 +143,7 @@ class GetNonInstalledSourceSuggestions(
                 // KMK <--
                 qualityDislikedKeys = qualityDislikedKeys, // KMK v0.8.1-fix4
             )
+            val reacted = withReactions(scored, evaluations, lovedKeys = lovedKeys, likedKeys = likedKeys, dislikedKeys = dislikedKeys)
             SourcesToTryDebugFixture.appendSuggestions(
                 mode = SourcesToTryDebugFixtureMode.fromPrefValue(
                     sourcePreferences.sourcesToTryFixtureMode().get(),
@@ -157,9 +162,49 @@ class GetNonInstalledSourceSuggestions(
                 // The debug fixture only needs verdict filtering; keep its narrow contract while
                 // the production scorer receives the full persisted evaluation record above.
                 evaluations = currentEvaluations.mapValues { it.value.verdict },
-                existing = scored,
+                existing = reacted,
             )
         }
     }
+
+    // KMK -->
+    /** Marks loved suggestions and how much each catalogue resembles the sources the reader reacted to. */
+    private fun withReactions(
+        suggestions: List<NonInstalledSourceSuggestion>,
+        evaluations: List<tachiyomi.domain.taste.model.SourceEvaluation>,
+        lovedKeys: Set<String>,
+        likedKeys: Set<String>,
+        dislikedKeys: Set<String>,
+    ): List<NonInstalledSourceSuggestion> {
+        if (lovedKeys.isEmpty() && likedKeys.isEmpty() && dislikedKeys.isEmpty()) return suggestions
+        val tagsBySource = evaluations
+            .filter { it.sourceId != null }
+            .groupBy { it.sourceId!! }
+            .mapValues { (_, rows) -> SourceReactionAffinity.tags(rows.maxBy { it.evaluatedAt }.sampledTagsJson) }
+            .filterValues { it.isNotEmpty() }
+        fun sourceIds(keys: Set<String>) = keys.mapNotNull { it.substringAfterLast('|').toLongOrNull() }.toSet()
+        val loved = sourceIds(lovedKeys)
+        val liked = sourceIds(likedKeys)
+        val disliked = sourceIds(dislikedKeys)
+        return suggestions.map { suggestion ->
+            val id = suggestion.source?.id
+            fun tagsOf(ids: Set<Long>) = (ids - setOfNotNull(id)).mapNotNull(tagsBySource::get)
+            val key = RecommendationSourcePreferenceStore.availableKey(
+                suggestion.extension.signatureHash,
+                suggestion.extension.pkgName,
+                id,
+            )
+            suggestion.copy(
+                loved = key in lovedKeys,
+                affinity = SourceReactionAffinity.affinity(
+                    candidate = id?.let(tagsBySource::get).orEmpty(),
+                    loved = tagsOf(loved),
+                    liked = tagsOf(liked),
+                    disliked = tagsOf(disliked),
+                ),
+            )
+        }
+    }
+    // KMK <--
 }
 // KMK <--

@@ -2680,8 +2680,14 @@ class ReaderViewModel @JvmOverloads constructor(
         if (route.preview || downloadAheadAmount == 0) return
         val manga = route.manga
 
+        // KMK -->
+        // Reading online can also preload ahead, for library entries. Those chapters are temporary (see
+        // deletePreloadedChapterIfRead).
+        val readingDownloaded = route.viewerChapters?.currChapter?.pageLoader is DownloadPageLoader
+        val preloadOnline = !readingDownloaded && manga.favorite && downloadPreferences.preloadWhileReadingOnline.get()
+        // KMK <--
         // Only download ahead if current + next chapter is already downloaded too to avoid jank
-        if (route.viewerChapters?.currChapter?.pageLoader !is DownloadPageLoader) return
+        if (/* KMK --> */ !readingDownloaded && !preloadOnline /* KMK <-- */) return
         val nextChapter = route.viewerChapters?.nextChapter?.chapter ?: return
 
         // KMK -->
@@ -2701,7 +2707,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 nextChapterManga.id,
                 // KMK <--
             )
-            if (!isNextChapterDownloaded) return@launchIO
+            if (!isNextChapterDownloaded /* KMK --> */ && !preloadOnline /* KMK <-- */) return@launchIO
 
             val chaptersToDownload = getNextChapters.await(manga.id, nextChapter.id!!).run {
                 if (readerPreferences.skipDupe.get()) {
@@ -2712,6 +2718,22 @@ class ReaderViewModel @JvmOverloads constructor(
             }.take(downloadAheadAmount)
 
             // KMK -->
+            if (preloadOnline) {
+                // Only chapters this preload adds are temporary; ones already saved or queued keep their status.
+                val added = chaptersToDownload.filter { chapter ->
+                    val chapterManga = mangas[chapter.mangaId] ?: return@filter false
+                    downloadManager.getQueuedDownloadOrNull(chapter.id) == null &&
+                        !downloadManager.isChapterDownloaded(
+                            chapter.name,
+                            chapter.scanlator,
+                            chapter.url,
+                            chapterManga.ogTitle,
+                            chapterManga.source,
+                            chapterManga.id,
+                        )
+                }
+                exh.download.TemporaryPreloads.add(downloadPreferences, added.map { it.id })
+            }
             chaptersToDownload.groupBy { it.mangaId }.forEach { (mangaId, chapters) ->
                 val chapterManga = mangas[mangaId] ?: return@forEach
                 downloadManager.downloadChapters(
@@ -2887,6 +2909,11 @@ class ReaderViewModel @JvmOverloads constructor(
 
         updateTrackChapterRead(route, readerChapter)
         deleteChapterIfNeeded(route, readerChapter)
+        // KMK -->
+        if (exh.download.TemporaryPreloads.take(downloadPreferences, readerChapter.chapter.id!!)) {
+            enqueueDeleteReadChapters(route, readerChapter)
+        }
+        // KMK <--
 
         val markDuplicateAsRead = libraryPreferences.markDuplicateReadChapterAsRead.get()
             .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_EXISTING)

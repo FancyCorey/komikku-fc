@@ -194,6 +194,14 @@ class SourcePreferences(
     /** Comma-separated source ids in user-defined priority order for For You recommendations. */
     fun recommendationSourceOrder() = preferenceStore.getString("recommendation_source_order", "")
 
+    // KMK -->
+    /** Keeps the For You source order sorted by match quality and reading, around the sources the user placed. */
+    fun recommendationSourceAutoArrange() = preferenceStore.getBoolean("recommendation_source_auto_arrange", false)
+
+    /** Source ids the user moved by hand. Auto-arrange never moves them. */
+    fun recommendationPinnedSourceIds() = preferenceStore.getStringSet("recommendation_pinned_source_ids", emptySet())
+    // KMK <--
+
     /** Semicolon-separated "sourceId=strategyName" pairs persisting the last-successful query strategy per source. */
     fun recommendationSourceStrategies() = preferenceStore.getString("recommendation_source_strategies", "")
 
@@ -348,6 +356,11 @@ class SourcePreferences(
 
     /** Semicolon-separated liked recommendation source keys. Format: i|sourceId or a|signatureHash|pkgName[|sourceId] */
     fun likedRecommendationSourceKeys() = preferenceStore.getString("liked_recommendation_source_keys", "")
+
+    // KMK -->
+    /** Semicolon-separated loved recommendation source keys, a stronger Like. Same key format as the liked set. */
+    fun lovedRecommendationSourceKeys() = preferenceStore.getString("loved_recommendation_source_keys", "")
+    // KMK <--
 
     /** Semicolon-separated disliked recommendation source keys. Format: i|sourceId or a|signatureHash|pkgName[|sourceId] */
     fun dislikedRecommendationSourceKeys() = preferenceStore.getString("disliked_recommendation_source_keys", "")

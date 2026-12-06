@@ -62,13 +62,15 @@ class RecommendationSettingsStructureSourceTest {
     }
 
     @Test
-    fun `source menus name the action that removes an active preference`() {
+    fun `every source menu uses the shared reactions, where picking the current one clears it`() {
         val source = readSource("src/main/java/exh/recs/settings/RecommendationSettingsSharedComponents.kt")
-        val removePreference = Regex("""if \(isLiked\) \{\s+KMR\.strings\.rec_source_preference_remove_like""")
-        val removeDislike = Regex("""if \(isDisliked\) \{\s+KMR\.strings\.rec_source_preference_remove_dislike""")
-        assertTrue(removePreference.findAll(source).count() == 2, "both source menus must name the remove-preference action")
-        assertTrue(removeDislike.findAll(source).count() == 2, "both source menus must name the remove-dislike action")
-        assertTrue(source.contains("text = stringResource(KMR.strings.rec_source_preference_preferred_badge)"))
+        val extensions = readSource("src/main/java/eu/kanade/presentation/browse/ExtensionsScreen.kt")
+        val menu = readSource("src/main/java/exh/recs/sourceprefs/SourceReactionMenu.kt")
+        assertTrue(Regex("""SourceReactionMenuItems\(""").findAll(source).count() == 2, "both source menus use the shared reactions")
+        assertTrue(extensions.contains("SourceReactionMenuItems("), "Suggested for you rows in Extensions use them too")
+        assertTrue(menu.contains("onReact(if (isSelected) RecommendationSourcePreference.NEUTRAL else option)"))
+        assertTrue(menu.contains("semantics { selected = isSelected }"))
+        assertTrue(source.contains("exh.recs.sourceprefs.reactionLabel(reaction)"))
     }
 
     @Test

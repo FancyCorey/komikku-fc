@@ -139,8 +139,13 @@ data class PersonalRecommendation(
 
 data class ForYouTopPicksPlacement(val occurrenceBonus: Double, val boostedSourceBonus: Double)
 
-private fun CombinedPicksAccumulator.rankForDisplay(boosted: Set<Long>, cap: Int): List<PersonalRecommendation> =
-    rankWithPlacement(boosted, cap).map { placement ->
+private fun CombinedPicksAccumulator.rankForDisplay(
+    boosted: Set<Long>,
+    cap: Int,
+    // KMK
+    liked: Set<Long> = emptySet(),
+): List<PersonalRecommendation> =
+    rankWithPlacement(boosted, cap, liked).map { placement ->
         placement.recommendation.copy(
             topPicksPlacement = ForYouTopPicksPlacement(placement.occurrenceBonus, placement.boostedSourceBonus),
         )
@@ -497,6 +502,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     private val activeRefreshGeneration = java.util.concurrent.atomic.AtomicLong(-1L)
 
     @Volatile private var currentBoostedSourceIds: Set<Long> = emptySet()
+
+    // KMK: installed sources the reader liked; they earn half the Top Picks bonus
+    @Volatile private var currentLikedSourceIds: Set<Long> = emptySet()
 
     // KMK v0.8.25: ratings and tags for the exploration lanes, read once per refresh
     private val getExplorationInputs: tachiyomi.domain.taste.interactor.GetExplorationInputs by lazy {
@@ -1100,6 +1108,13 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val qualityDislikedInstalledIds = exh.recs.sourceprefs.RecommendationSourcePreferenceStore
             .installedSourceIds(exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(qualityDislikedRaw))
         val effectiveDisabledIds = disabledSourceIds + dislikedInstalledIds + qualityDislikedInstalledIds
+        // Loved sources are searched like the top-priority ones; liked ones get half the Top Picks bonus
+        val lovedInstalledIds = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.installedSourceIds(
+            exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(sourcePreferences.lovedRecommendationSourceKeys().get()),
+        )
+        val likedInstalledIds = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.installedSourceIds(
+            exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(sourcePreferences.likedRecommendationSourceKeys().get()),
+        )
         // KMK <--
 
         val topTags = topSearchTags(profile)
@@ -1163,12 +1178,15 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             Source::id,
         )
         // The user's first eligible sources keep priority. Recovery only changes scheduling.
-        val boostedSourceIds = RecommendationSourceOrdering.boostedSourceIds(eligibleSources)
+        val boostedSourceIds = RecommendationSourceOrdering.boostedSourceIds(eligibleSources) +
+            // KMK
+            eligibleSources.map { it.id }.filter { it in lovedInstalledIds }
+        val likedSourceIds = eligibleSources.map { it.id }.filter { it in likedInstalledIds }.toSet() - boostedSourceIds // KMK
         val versionSeparations = loadVersionSeparations()
         currentCoroutineContext().ensureActive()
         mutableState.update {
             if (it.resultGeneration == refreshGeneration) {
-                it.copy(versionSeparations = versionSeparations, boostedSources = boostedSourceIds)
+                it.copy(versionSeparations = versionSeparations, boostedSources = boostedSourceIds, likedSources = likedSourceIds)
             } else {
                 it
             }
@@ -1179,6 +1197,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         synchronized(accumulatorLock) {
             combinedAccumulator.clear()
             currentBoostedSourceIds = boostedSourceIds
+            currentLikedSourceIds = likedSourceIds // KMK
             if (retryOnly != null) {
                 mutableState.value.items.forEach { (source, result) ->
                     val topPicksEligible = (result as? PersonalRecommendationResult.Success)?.result?.filterNot { it.looser }.orEmpty()
@@ -1188,7 +1207,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     }
                 }
             }
-            val detailRanked = combinedAccumulator.rankForDisplay(boostedSourceIds, TOP_PICKS_DETAIL_CAP)
+            val detailRanked = combinedAccumulator.rankForDisplay(boostedSourceIds, TOP_PICKS_DETAIL_CAP, likedSourceIds)
             val rowRanked = detailRanked.take(TOP_PICKS_ROW_CAP)
             retryCombined = if (retryOnly == null) {
                 null
@@ -4346,7 +4365,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     completedSourceResults.entries.withIndex()
                         .sortedWith(compareBy({ sourcePriority[it.value.key] ?: Int.MAX_VALUE }, { it.index }))
                         .forEach { (_, entry) -> combinedAccumulator.add(entry.value.second, entry.key) }
-                    val detailRanked = combinedAccumulator.rankForDisplay(currentBoostedSourceIds, TOP_PICKS_DETAIL_CAP)
+                    val detailRanked = combinedAccumulator.rankForDisplay(currentBoostedSourceIds, TOP_PICKS_DETAIL_CAP, currentLikedSourceIds)
                     val rowRanked = detailRanked.take(TOP_PICKS_ROW_CAP)
                     Pair(
                         if (rowRanked.isEmpty()) null else PersonalRecommendationResult.Success(rowRanked),
@@ -4416,7 +4435,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 .withIndex()
                 .sortedWith(compareBy({ sourcePriority[it.value.key] ?: Int.MAX_VALUE }, { it.index }))
                 .forEach { (_, entry) -> combinedAccumulator.add(entry.value.second, entry.key) }
-            val detailRanked = combinedAccumulator.rankForDisplay(currentBoostedSourceIds, TOP_PICKS_DETAIL_CAP)
+            val detailRanked = combinedAccumulator.rankForDisplay(currentBoostedSourceIds, TOP_PICKS_DETAIL_CAP, currentLikedSourceIds)
             val rowRanked = detailRanked.take(TOP_PICKS_ROW_CAP)
             Pair(
                 if (rowRanked.isEmpty()) null else PersonalRecommendationResult.Success(rowRanked),
@@ -4561,6 +4580,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val focusPreferredGroups: Set<String> = emptySet(),
         val versionSeparations: ForYouVersionSeparations = ForYouVersionSeparations(),
         val boostedSources: Set<Long> = emptySet(),
+        // KMK
+        val likedSources: Set<Long> = emptySet(),
     ) {
         internal fun settled(): State = copy(
             isLoading = false,
@@ -4595,7 +4616,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 if (filtered is PersonalRecommendationResult.Success) accumulator.add(filtered.result, source.id)
             }
             val cap = if (detail) TOP_PICKS_DETAIL_CAP else TOP_PICKS_ROW_CAP
-            return PersonalRecommendationResult.Success(accumulator.rankForDisplay(boostedSources, cap))
+            return PersonalRecommendationResult.Success(accumulator.rankForDisplay(boostedSources, cap, likedSources))
         }
 
         internal fun dedupedItems(

@@ -1,14 +1,22 @@
 package eu.kanade.tachiyomi.ui.manga
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
@@ -23,7 +31,10 @@ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import kotlinx.coroutines.CoroutineScope
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -35,6 +46,8 @@ fun RelatedMangasScreen(
     navigator: Navigator,
     scope: CoroutineScope,
     successState: MangaScreenModel.State.Success,
+    // KMK: opens this manga's full recommendation page; null when its source can't give one
+    onSeeMoreRecommendations: (() -> Unit)? = null,
 ) {
     val sourcePreferences: SourcePreferences = Injekt.get()
     var displayMode by sourcePreferences.sourceDisplayMode.asState(scope)
@@ -80,6 +93,23 @@ fun RelatedMangasScreen(
                 )
             }
         },
+        // KMK -->
+        bottomBar = {
+            if (onSeeMoreRecommendations != null && !bulkFavoriteState.selectionMode) {
+                Surface(tonalElevation = 3.dp) {
+                    TextButton(
+                        onClick = onSeeMoreRecommendations,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+                    ) {
+                        Text(stringResource(KMR.strings.related_see_more_recommendations))
+                    }
+                }
+            }
+        },
+        // KMK <--
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { paddingValues ->
         RelatedMangasContent(

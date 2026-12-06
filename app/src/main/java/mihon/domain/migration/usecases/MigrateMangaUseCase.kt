@@ -10,8 +10,10 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.rethrowIfFatal
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import logcat.LogPriority
 import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -102,208 +104,243 @@ class MigrateMangaUseCase(
         val skippedFlags = mutableSetOf<MigrationFlag>()
         var currentStep: MigrationFlag? = null
         var finalUpdateStarted = false
+        // KMK -->
+        // Each requested step is tried on its own. A step that fails is reported in failedFlags and the rest still
+        // run, so a migration always moves everything it can instead of stopping at the first problem.
+        val failedFlags = mutableSetOf<MigrationFlag>()
+        suspend fun attempt(flag: MigrationFlag, step: suspend () -> Unit) {
+            currentStep = flag
+            try {
+                step()
+                completedFlags += flag
+            } catch (e: Throwable) {
+                rethrowIfFatal(e)
+                logcat(LogPriority.WARN, e) { "Migration step $flag failed; continuing with the rest" }
+                failedFlags += flag
+            }
+            currentStep = null
+        }
+        // KMK <--
 
         try {
-            updateMangaFromRemote(
-                manga = target,
-                fetchChapters = true,
-                // SY -->
-                throttleFunc = throttleFunc,
-                // SY <--
-            ).getOrThrow()
+            // KMK -->
+            // A failed refresh no longer stops the migration. The target keeps whatever chapters are already saved,
+            // and the chapter step reports a failure only when there are none to copy progress onto.
+            val targetRefreshed = try {
+                // KMK <--
+                updateMangaFromRemote(
+                    manga = target,
+                    fetchChapters = true,
+                    // SY -->
+                    throttleFunc = throttleFunc,
+                    // SY <--
+                ).getOrThrow()
+                // KMK -->
+                true
+            } catch (e: Throwable) {
+                rethrowIfFatal(e)
+                logcat(LogPriority.WARN, e) { "Migration target refresh failed; continuing with saved chapters" }
+                false
+            }
+            // KMK <--
 
             // Update chapters read, bookmark and dateFetch
             if (MigrationFlag.CHAPTER in flags) {
-                currentStep = MigrationFlag.CHAPTER
-                val prevMangaChapters = getChaptersByMangaId.await(current.id)
-                val mangaChapters = getChaptersByMangaId.await(target.id)
-
-                val maxChapterRead = prevMangaChapters
-                    .filter { it.read }
-                    .maxOfOrNull { it.chapterNumber }
-
-                // SY -->
-                val historyUpdates = mutableListOf<HistoryUpdate>()
-                val prevHistoryList = getHistory.await(current.id)
-                    // SY <--
+                attempt(MigrationFlag.CHAPTER) {
+                    val prevMangaChapters = getChaptersByMangaId.await(current.id)
+                    val mangaChapters = getChaptersByMangaId.await(target.id)
                     // KMK -->
-                    .associateBy { it.chapterId }
-                // KMK <--
+                    check(targetRefreshed || mangaChapters.isNotEmpty()) { "Target chapters could not be loaded" }
+                    // KMK <--
 
-                val updatedMangaChapters = mangaChapters.map { mangaChapter ->
-                    var updatedChapter = mangaChapter
-                    if (updatedChapter.isRecognizedNumber) {
-                        val prevChapter = prevMangaChapters
-                            .find { it.isRecognizedNumber && it.chapterNumber == updatedChapter.chapterNumber }
+                    val maxChapterRead = prevMangaChapters
+                        .filter { it.read }
+                        .maxOfOrNull { it.chapterNumber }
 
-                        if (prevChapter != null) {
-                            updatedChapter = updatedChapter.copy(
-                                // SY -->
-                                // If chapters match then mark new manga's chapters read/unread as old one
-                                read = prevChapter.read,
-                                // SY <--
-                                dateFetch = prevChapter.dateFetch,
-                                bookmark = prevChapter.bookmark,
-                                lastPageRead = prevChapter.lastPageRead,
-                            )
-                            // SY -->
-                            // KMK -->
-                            prevHistoryList[prevChapter.id]?.let { prevHistory ->
-                                // KMK <--
-                                historyUpdates += HistoryUpdate(
-                                    mangaChapter.id,
-                                    prevHistory.readAt ?: return@let,
-                                    prevHistory.readDuration,
-                                )
-                            }
-                            // SY <--
-                        }
+                    // SY -->
+                    val historyUpdates = mutableListOf<HistoryUpdate>()
+                    val prevHistoryList = getHistory.await(current.id)
+                        // SY <--
                         // KMK -->
-                        // If chapters which only present on new manga then mark read up to latest read chapter number
-                        else /* KMK <-- */ if (maxChapterRead != null && updatedChapter.chapterNumber <= maxChapterRead) {
-                            updatedChapter = updatedChapter.copy(read = true)
+                        .associateBy { it.chapterId }
+                    // KMK <--
+
+                    val updatedMangaChapters = mangaChapters.map { mangaChapter ->
+                        var updatedChapter = mangaChapter
+                        if (updatedChapter.isRecognizedNumber) {
+                            val prevChapter = prevMangaChapters
+                                .find { it.isRecognizedNumber && it.chapterNumber == updatedChapter.chapterNumber }
+
+                            if (prevChapter != null) {
+                                updatedChapter = updatedChapter.copy(
+                                    // SY -->
+                                    // If chapters match then mark new manga's chapters read/unread as old one
+                                    read = prevChapter.read,
+                                    // SY <--
+                                    dateFetch = prevChapter.dateFetch,
+                                    bookmark = prevChapter.bookmark,
+                                    lastPageRead = prevChapter.lastPageRead,
+                                )
+                                // SY -->
+                                // KMK -->
+                                prevHistoryList[prevChapter.id]?.let { prevHistory ->
+                                    // KMK <--
+                                    historyUpdates += HistoryUpdate(
+                                        mangaChapter.id,
+                                        prevHistory.readAt ?: return@let,
+                                        prevHistory.readDuration,
+                                    )
+                                }
+                                // SY <--
+                            }
+                            // KMK -->
+                            // If chapters which only present on new manga then mark read up to latest read chapter number
+                            else /* KMK <-- */ if (maxChapterRead != null && updatedChapter.chapterNumber <= maxChapterRead) {
+                                updatedChapter = updatedChapter.copy(read = true)
+                            }
                         }
+
+                        updatedChapter
                     }
 
-                    updatedChapter
+                    val chapterUpdates = updatedMangaChapters.map { it.toChapterUpdate() }
+                    check(updateChapter.awaitAll(chapterUpdates)) { "Chapter update failed" }
+                    // SY -->
+                    upsertHistory.awaitAll(historyUpdates)
+                    // SY <--
                 }
-
-                val chapterUpdates = updatedMangaChapters.map { it.toChapterUpdate() }
-                check(updateChapter.awaitAll(chapterUpdates)) { "Chapter update failed" }
-                // SY -->
-                upsertHistory.awaitAll(historyUpdates)
-                // SY <--
-                completedFlags += MigrationFlag.CHAPTER
             }
 
             // Update categories
             if (MigrationFlag.CATEGORY in flags) {
-                currentStep = MigrationFlag.CATEGORY
-                val categoryIds = getCategories.await(current.id).map { it.id }
-                check(setMangaCategories.await(target.id, categoryIds)) { "Category update failed" }
-                completedFlags += MigrationFlag.CATEGORY
+                attempt(MigrationFlag.CATEGORY) {
+                    val categoryIds = getCategories.await(current.id).map { it.id }
+                    check(setMangaCategories.await(target.id, categoryIds)) { "Category update failed" }
+                }
             }
 
             // Update track
             // SY -->
             if (MigrationFlag.TRACK in flags) {
-                currentStep = MigrationFlag.TRACK
-                // SY <--
-                // Local tracking is keyed by concrete source identity rather than manga id. An
-                // explicit migration authorizes adding the target source to the same local work,
-                // while a different existing owner is a real conflict and must not be merged.
-                // Keep the old source relationship and its progress so local history is never lost.
-                val localWorkId = localTrackerRepository.getWorkIdBySourceUrl(current.source, current.url)
-                if (localWorkId != null && (current.source == 0L || target.source == 0L)) {
-                    check(current.source == target.source && current.url == target.url) {
-                        "Local folder tracking cannot be shared with a different title"
-                    }
-                } else if (localWorkId != null) {
-                    val targetLocalWorkId = localTrackerRepository.getWorkIdBySourceUrl(target.source, target.url)
-                    if (targetLocalWorkId != null && targetLocalWorkId != localWorkId) {
-                        error("Local tracker target source is already owned by another work")
-                    }
-                    val localWork = localTrackerRepository.getWork(localWorkId)
-                        ?: error("Local tracker work is missing for the current source")
-                    val currentLocalSource = localTrackerRepository.getSources(localWorkId)
-                        .firstOrNull { it.source == current.source && it.url == current.url }
-                        ?: error("Local tracker source relationship is missing for the current source")
-                    val now = System.currentTimeMillis()
-                    val targetSource = if (targetLocalWorkId == null) {
-                        LocalTrackedWorkSource(
-                            workId = localWork.id,
-                            source = target.source,
-                            url = target.url,
-                            title = target.title,
-                            confidence = 100,
-                            confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED,
-                            inheritanceOptedOut = currentLocalSource.inheritanceOptedOut,
-                            createdAt = now,
-                            updatedAt = now,
-                        )
-                    } else {
-                        localTrackerRepository.getSources(localWorkId)
-                            .firstOrNull { it.source == target.source && it.url == target.url }
-                            ?: error("Local tracker target source relationship is missing")
-                    }
-
-                    // Carry the source-specific progress as well as the relationship. The shared
-                    // work row alone is not enough: the local tracker screen resolves chapter
-                    // context per concrete source, and a migrated target would otherwise appear
-                    // tracked while still showing no progress. Only copy an exact recognized
-                    // chapter number; source-specific labels and offsets are not safe to infer in
-                    // the migration path.
-                    val currentProgress = localTrackerRepository.getSourceProgress(
-                        workId = localWorkId,
-                        source = current.source,
-                        url = current.url,
-                    )
-                    val targetChapter = LocalTrackerMigrationProgressPolicy.exactTargetChapter(
-                        progress = currentProgress,
-                        targetChapters = getChaptersByMangaId.await(target.id),
-                    )
-                    var updatedWork: LocalTrackedWork? = null
-                    val targetProgress = if (currentProgress != null && targetChapter != null) {
-                        val targetProgress = LocalTrackedWorkSourceProgress(
-                            workId = localWorkId,
-                            source = target.source,
-                            url = target.url,
-                            chapterNumber = targetChapter.chapterNumber,
-                            chapterUrl = targetChapter.url,
-                            chapterLabel = targetChapter.name,
-                            progressAt = currentProgress.progressAt,
-                            inheritedFromSource = current.source,
-                            inheritedFromUrl = current.url,
-                            updatedAt = currentProgress.updatedAt,
-                        )
-                        val existingTargetProgress = localTrackerRepository.getSourceProgress(
-                            workId = localWorkId,
-                            source = target.source,
-                            url = target.url,
-                        )
-                        if (LocalTrackedSourceProgressPolicy.accepts(existingTargetProgress, targetProgress)) {
-                            updatedWork = localWork.copy(
+                attempt(MigrationFlag.TRACK) {
+                    // SY <--
+                    // Local tracking is keyed by concrete source identity rather than manga id. An
+                    // explicit migration authorizes adding the target source to the same local work,
+                    // while a different existing owner is a real conflict and must not be merged.
+                    // Keep the old source relationship and its progress so local history is never lost.
+                    val localWorkId = localTrackerRepository.getWorkIdBySourceUrl(current.source, current.url)
+                    if (localWorkId != null && (current.source == 0L || target.source == 0L)) {
+                        check(current.source == target.source && current.url == target.url) {
+                            "Local folder tracking cannot be shared with a different title"
+                        }
+                    } else if (localWorkId != null) {
+                        val targetLocalWorkId = localTrackerRepository.getWorkIdBySourceUrl(target.source, target.url)
+                        if (targetLocalWorkId != null && targetLocalWorkId != localWorkId) {
+                            error("Local tracker target source is already owned by another work")
+                        }
+                        val localWork = localTrackerRepository.getWork(localWorkId)
+                            ?: error("Local tracker work is missing for the current source")
+                        val currentLocalSource = localTrackerRepository.getSources(localWorkId)
+                            .firstOrNull { it.source == current.source && it.url == current.url }
+                            ?: error("Local tracker source relationship is missing for the current source")
+                        val now = System.currentTimeMillis()
+                        val targetSource = if (targetLocalWorkId == null) {
+                            LocalTrackedWorkSource(
+                                workId = localWork.id,
+                                source = target.source,
+                                url = target.url,
                                 title = target.title,
-                                normalizedTitle = target.title.trim().lowercase(),
-                                lastChapterSource = target.source,
-                                lastChapterNumber = targetChapter.chapterNumber,
-                                lastChapterUrl = targetChapter.url,
-                                lastChapterLabel = targetChapter.name,
-                                lastProgressAt = currentProgress.progressAt,
-                                updatedAt = maxOf(localWork.updatedAt, currentProgress.updatedAt),
+                                confidence = 100,
+                                confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED,
+                                inheritanceOptedOut = currentLocalSource.inheritanceOptedOut,
+                                createdAt = now,
+                                updatedAt = now,
                             )
-                            targetProgress
+                        } else {
+                            localTrackerRepository.getSources(localWorkId)
+                                .firstOrNull { it.source == target.source && it.url == target.url }
+                                ?: error("Local tracker target source relationship is missing")
+                        }
+
+                        // Carry the source-specific progress as well as the relationship. The shared
+                        // work row alone is not enough: the local tracker screen resolves chapter
+                        // context per concrete source, and a migrated target would otherwise appear
+                        // tracked while still showing no progress. Only copy an exact recognized
+                        // chapter number; source-specific labels and offsets are not safe to infer in
+                        // the migration path.
+                        val currentProgress = localTrackerRepository.getSourceProgress(
+                            workId = localWorkId,
+                            source = current.source,
+                            url = current.url,
+                        )
+                        val targetChapter = LocalTrackerMigrationProgressPolicy.exactTargetChapter(
+                            progress = currentProgress,
+                            targetChapters = getChaptersByMangaId.await(target.id),
+                        )
+                        var updatedWork: LocalTrackedWork? = null
+                        val targetProgress = if (currentProgress != null && targetChapter != null) {
+                            val targetProgress = LocalTrackedWorkSourceProgress(
+                                workId = localWorkId,
+                                source = target.source,
+                                url = target.url,
+                                chapterNumber = targetChapter.chapterNumber,
+                                chapterUrl = targetChapter.url,
+                                chapterLabel = targetChapter.name,
+                                progressAt = currentProgress.progressAt,
+                                inheritedFromSource = current.source,
+                                inheritedFromUrl = current.url,
+                                updatedAt = currentProgress.updatedAt,
+                            )
+                            val existingTargetProgress = localTrackerRepository.getSourceProgress(
+                                workId = localWorkId,
+                                source = target.source,
+                                url = target.url,
+                            )
+                            if (LocalTrackedSourceProgressPolicy.accepts(existingTargetProgress, targetProgress)) {
+                                updatedWork = localWork.copy(
+                                    title = target.title,
+                                    normalizedTitle = target.title.trim().lowercase(),
+                                    lastChapterSource = target.source,
+                                    lastChapterNumber = targetChapter.chapterNumber,
+                                    lastChapterUrl = targetChapter.url,
+                                    lastChapterLabel = targetChapter.name,
+                                    lastProgressAt = currentProgress.progressAt,
+                                    updatedAt = maxOf(localWork.updatedAt, currentProgress.updatedAt),
+                                )
+                                targetProgress
+                            } else {
+                                null
+                            }
                         } else {
                             null
                         }
-                    } else {
-                        null
+                        localTrackerRepository.migrateSourceRelationship(targetSource, targetProgress, updatedWork)
                     }
-                    localTrackerRepository.migrateSourceRelationship(targetSource, targetProgress, updatedWork)
-                }
-                getTracks.await(current.id).mapNotNull { track ->
-                    val updatedTrack = track.copy(mangaId = target.id)
+                    getTracks.await(current.id).mapNotNull { track ->
+                        val updatedTrack = track.copy(mangaId = target.id)
 
-                    val service = enhancedServices
-                        .firstOrNull { it.isTrackFrom(updatedTrack, current, currentSource) }
+                        val service = enhancedServices
+                            .firstOrNull { it.isTrackFrom(updatedTrack, current, currentSource) }
 
-                    if (service != null) {
-                        service.migrateTrack(updatedTrack, target, targetSource)
-                    } else {
-                        updatedTrack
+                        if (service != null) {
+                            service.migrateTrack(updatedTrack, target, targetSource)
+                        } else {
+                            updatedTrack
+                        }
                     }
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { insertTrack.awaitAll(it) }
                 }
-                    .takeIf { it.isNotEmpty() }
-                    ?.let { insertTrack.awaitAll(it) }
-                completedFlags += MigrationFlag.TRACK
             }
 
             // Delete downloaded
             if (MigrationFlag.REMOVE_DOWNLOAD in flags) {
-                if (currentSource != null) {
-                    currentStep = MigrationFlag.REMOVE_DOWNLOAD
-                    downloadManager.deleteManga(current, currentSource)
-                    completedFlags += MigrationFlag.REMOVE_DOWNLOAD
+                // KMK -->
+                if (MigrationFlag.CHAPTER in failedFlags) {
+                    // Reading progress did not carry over, so the old downloads are kept rather than deleted.
+                    skippedFlags += MigrationFlag.REMOVE_DOWNLOAD
+                } else /* KMK <-- */ if (currentSource != null) {
+                    attempt(MigrationFlag.REMOVE_DOWNLOAD) { downloadManager.deleteManga(current, currentSource) }
                 } else {
                     // KMK Confirmed Blocker Remediation follow-up Phase 1: requested but the
                     // current source could not be resolved -- there is nothing to delete from,
@@ -315,9 +352,9 @@ class MigrateMangaUseCase(
             // Update custom cover (recheck if custom cover exists)
             if (MigrationFlag.CUSTOM_COVER in flags) {
                 if (current.hasCustomCover()) {
-                    currentStep = MigrationFlag.CUSTOM_COVER
-                    coverCache.setCustomCoverToCache(target, coverCache.getCustomCoverFile(current.id).inputStream())
-                    completedFlags += MigrationFlag.CUSTOM_COVER
+                    attempt(MigrationFlag.CUSTOM_COVER) {
+                        coverCache.setCustomCoverToCache(target, coverCache.getCustomCoverFile(current.id).inputStream())
+                    }
                 } else {
                     // KMK Confirmed Blocker Remediation follow-up Phase 1: requested but the
                     // source manga has no custom cover to copy -- truthfully a skip.
@@ -365,6 +402,9 @@ class MigrateMangaUseCase(
                 requestedFlags = flags,
                 completedFlags = completedFlags,
                 skippedFlags = skippedFlags,
+                // KMK -->
+                failedFlags = failedFlags,
+                // KMK <--
             )
         } catch (e: Throwable) {
             // KMK v0.8.10-fix9: also rethrow fatal VM/system errors, not just cancellation -- this

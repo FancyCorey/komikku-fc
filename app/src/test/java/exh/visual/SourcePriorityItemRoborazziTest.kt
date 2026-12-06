@@ -87,7 +87,7 @@ class SourcePriorityItemRoborazziTest {
                         ReorderableItem(reorderable, src.id) {
                             SourcePriorityItem(
                                 source = src, rank = index + 1, isBoosted = boosted, enabled = true, status = null,
-                                fitStats = stats, isLiked = false, isDisliked = false, onLike = {}, onDislike = {},
+                                fitStats = stats, reaction = exh.recs.sourceprefs.RecommendationSourcePreference.NEUTRAL, onReact = {},
                                 onToggle = {}, onMoveUp = null, onMoveDown = null,
                             )
                         }

@@ -7,7 +7,7 @@ import mihon.gradle.tasks.ReplaceShortcutsPlaceholderTask
 import java.time.Instant
 
 private val defaultAndroidVersionName = "1.14.2"
-private val defaultAndroidVersionCode = 99
+private val defaultAndroidVersionCode = 100
 
 plugins {
     alias(mihonx.plugins.android.application)
@@ -160,7 +160,16 @@ android {
             isPseudoLocalesEnabled = true
 
             buildConfigField("boolean", "UPDATER_ENABLED", "false")
-            buildConfigField("boolean", "GOOGLE_DRIVE_SYNC_ENABLED", "false")
+            // KMK --> Release flags never reach this variant. Drive sync needs its own opt-in plus the
+            // development client ID, so a local build can't turn it on by accident or half-configured.
+            val debugGoogleDriveEnabled = providers.gradleProperty("kmk.googleDrive.debug.enabled").orNull == "true"
+            val debugGoogleDriveClientId = providers.gradleProperty("kmk.googleDrive.debug.clientId").orNull
+            require(!debugGoogleDriveEnabled || !debugGoogleDriveClientId.isNullOrBlank()) {
+                "kmk.googleDrive.debug.enabled=true also needs kmk.googleDrive.debug.clientId, " +
+                    "the client ID from the client_secrets.json in app/src/main/assets"
+            }
+            buildConfigField("boolean", "GOOGLE_DRIVE_SYNC_ENABLED", "$debugGoogleDriveEnabled")
+            // KMK <--
 
             buildConfigField(
                 "String",

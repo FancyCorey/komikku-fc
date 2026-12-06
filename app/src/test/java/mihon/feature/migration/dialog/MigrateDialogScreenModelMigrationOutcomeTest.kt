@@ -62,6 +62,20 @@ class MigrateDialogScreenModelMigrationOutcomeTest {
     }
 
     @Test
+    fun `a finished migration with steps that failed still completes and keeps what did not move`() = runTest {
+        val useCase = mockk<MigrateMangaUseCase>()
+        val failed = setOf(mihon.domain.migration.models.MigrationFlag.TRACK)
+        coEvery { useCase(any(), any(), any(), any(), any()) } returns
+            MigrationOutcome.Success(failed, emptySet(), emptySet(), failedFlags = failed)
+        val model = buildModel(useCase)
+
+        assertTrue(model.migrateManga(replace = true))
+        assertTrue(model.state.value.isMigrated)
+        assertNull(model.state.value.errorMessage)
+        org.junit.jupiter.api.Assertions.assertEquals(failed, model.state.value.notCarriedOver)
+    }
+
+    @Test
     fun `PartialFailure does not mark migrated and surfaces the partial-failure error key`() = runTest {
         val useCase = mockk<MigrateMangaUseCase>()
         coEvery { useCase(any(), any(), any(), any(), any()) } returns MigrationOutcome.PartialFailure(

@@ -22,8 +22,15 @@ import eu.kanade.tachiyomi.util.export.SafExportCoordinator
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.toast
 import exh.recs.KmkRecsReleaseNotes
+import exh.recs.SuggestedExtensions
+import exh.recs.discovery.GetNonInstalledSourceSuggestions
+import exh.recs.discovery.NonInstalledSourceSuggestion
+import exh.recs.discovery.NonInstalledSourceSuggestionStore
+import exh.recs.sourceprefs.RecommendationSourcePreference
+import exh.recs.sourceprefs.SourceReactions
 import exh.util.NonUndoableEventType
 import exh.util.PackageOperationKind
+import exh.util.RecommendationSourcePreferenceUndoState
 import exh.util.recordPackageOperationReceipt
 import exh.util.recordUserInitiatedInstall
 import kotlinx.coroutines.CoroutineDispatcher
@@ -31,11 +38,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
@@ -44,6 +53,7 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.util.lang.withUIContext
+import tachiyomi.domain.taste.model.SourceEvaluationVerdict
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
@@ -64,9 +74,16 @@ class ExtensionsScreenModel(
     // defaulting to the exact same Dispatchers.IO in production -- lets tests substitute a deterministic
     // TestDispatcher while every real caller keeps identical behavior.
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    // KMK -->: the same suggestions Recommendation settings lists; absent where they aren't set up, such as in tests
+    private val getSuggestions: GetNonInstalledSourceSuggestions? =
+        runCatching { Injekt.get<GetNonInstalledSourceSuggestions>() }.getOrNull(),
+    // KMK <--
 ) : StateScreenModel<ExtensionsScreenModel.State>(State()) {
 
     private val currentDownloads = MutableStateFlow<Map<String, InstallStep>>(hashMapOf())
+
+    // KMK: Love, Like and Dislike, saved the same way as on Suggested for you
+    private val sourceReactions = SourceReactions(preferences)
 
     // screenModelScope-owned, not Composable-`remember`-owned -- the bulk extension export route
     // (previously its own ad hoc `bulkExportCleanupUri`/`bulkExportCleanupKind` `remember` state in
@@ -167,9 +184,11 @@ class ExtensionsScreenModel(
                     .distinctUntilChanged()
                     .debounce(SEARCH_DEBOUNCE_MILLIS),
                 // KMK <--
-                currentDownloads,
+                // KMK -->
+                combine(currentDownloads, suggestions()) { downloads, suggestions -> downloads to suggestions },
+                // KMK <--
                 getExtensions.subscribe(),
-            ) { predicate, nsfwOnly, downloads, (_updates, _installed, _available, _untrusted) ->
+            ) { predicate, nsfwOnly, (downloads, suggestions), (_updates, _installed, _available, _untrusted) ->
                 buildMap {
                     val updates = _updates.filter(predicate).map(extensionMapper(downloads))
                         // KMK -->
@@ -178,6 +197,18 @@ class ExtensionsScreenModel(
                     if (updates.isNotEmpty()) {
                         put(ExtensionUiModel.Header.Resource(MR.strings.ext_updates_pending), updates)
                     }
+
+                    // KMK -->: extensions Find new sources rated well, kept out of a search or the NSFW-only filter
+                    if (state.value.searchQuery.isNullOrBlank() && !nsfwOnly) {
+                        val suggested = SuggestedExtensions.pick(_available, suggestions)
+                            .map { pick ->
+                                extensionMapper(downloads)(pick.row).copy(suggestedVerdict = pick.verdict, suggestion = pick.suggestion)
+                            }
+                        if (suggested.isNotEmpty()) {
+                            put(ExtensionUiModel.Header.Resource(KMR.strings.rec_hub_suggested_sources), suggested)
+                        }
+                    }
+                    // KMK <--
 
                     val installed = _installed.filter(predicate).map(extensionMapper(downloads))
                         // KMK -->
@@ -225,6 +256,16 @@ class ExtensionsScreenModel(
         }
 
         screenModelScope.launch(ioDispatcher) { findAvailableExtensions() }
+
+        // KMK -->
+        combine(
+            preferences.lovedRecommendationSourceKeys().changes(),
+            preferences.likedRecommendationSourceKeys().changes(),
+            preferences.dislikedRecommendationSourceKeys().changes(),
+        ) { _, _, _ -> sourceReactions.current() }
+            .onEach { reactions -> mutableState.update { it.copy(sourceReactions = reactions) } }
+            .launchIn(screenModelScope)
+        // KMK <--
 
         preferences.extensionUpdatesCount.changes()
             .onEach { mutableState.update { state -> state.copy(updates = it) } }
@@ -411,6 +452,43 @@ class ExtensionsScreenModel(
 
     private fun Extension.selectionKey(): String = pkgName + "_$signatureHash"
 
+    // KMK -->
+    fun reactionTo(suggestion: NonInstalledSourceSuggestion): RecommendationSourcePreference =
+        SourceReactions.reactionOf(state.value.sourceReactions, suggestionKeys(suggestion).first())
+
+    /**
+     * Sets the reader's reaction to a suggested extension, the same way Suggested for you does. Returns how to undo it,
+     * or null when nothing changed.
+     */
+    fun react(suggestion: NonInstalledSourceSuggestion, reaction: RecommendationSourcePreference): (() -> Unit)? {
+        val previous = sourceReactions.current()
+        if (!sourceReactions.set(suggestionKeys(suggestion), reaction)) return null
+        return { sourceReactions.write(previous) }
+    }
+
+    /** "Not interested": hides this one suggestion and nothing else. Returns how to undo it. */
+    fun notInterested(suggestion: NonInstalledSourceSuggestion): () -> Unit {
+        val pref = preferences.dismissedNonInstalledRecommendationSources()
+        val previous = pref.get()
+        pref.set(
+            NonInstalledSourceSuggestionStore.serialize(
+                NonInstalledSourceSuggestionStore.dismiss(NonInstalledSourceSuggestionStore.parse(previous), suggestion.dismissalKey),
+            ),
+        )
+        return { pref.set(previous) }
+    }
+
+    private fun suggestionKeys(suggestion: NonInstalledSourceSuggestion) = SourceReactions.availableKeys(
+        suggestion.extension.signatureHash,
+        suggestion.extension.pkgName,
+        suggestion.source?.id,
+    )
+
+    /** Uninstalled extensions suggested for the reader's taste; empty when unavailable. */
+    private fun suggestions(): Flow<List<NonInstalledSourceSuggestion>> =
+        (getSuggestions?.subscribe() ?: flowOf(emptyList())).catch { emit(emptyList()) }
+    // KMK <--
+
     fun enterExtensionSelectionMode() {
         mutableState.update { it.copy(isExtensionSelectionMode = true) }
     }
@@ -474,6 +552,8 @@ class ExtensionsScreenModel(
         val isExtensionSelectionMode: Boolean = false,
         val selectedExtensionKeys: Set<String> = emptySet(),
         val isBulkUninstallingExtensions: Boolean = false,
+        /** The reader's Love, Like and Dislike, for the Suggested for you rows. */
+        val sourceReactions: RecommendationSourcePreferenceUndoState = RecommendationSourcePreferenceUndoState(emptySet(), emptySet()),
         // KMK <--
     ) {
         val isEmpty = items.isEmpty()
@@ -491,5 +571,9 @@ object ExtensionUiModel {
     data class Item(
         val extension: Extension,
         val installStep: InstallStep,
+        // KMK: set on a "Suggested for you" row, which repeats an extension listed again under its language
+        val suggestedVerdict: SourceEvaluationVerdict? = null,
+        // KMK: the suggestion behind a "Suggested for you" row, which the reader can react to
+        val suggestion: NonInstalledSourceSuggestion? = null,
     )
 }

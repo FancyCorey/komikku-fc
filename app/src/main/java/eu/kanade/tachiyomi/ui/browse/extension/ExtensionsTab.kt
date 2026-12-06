@@ -8,6 +8,9 @@ import androidx.compose.material.icons.outlined._18UpRating
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,6 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -30,9 +34,13 @@ import eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
 import eu.kanade.tachiyomi.util.system.toast
+import exh.recs.discovery.NonInstalledSourceSuggestion
+import exh.recs.sourceprefs.RecommendationSourcePreference
 import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.launch
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -122,7 +130,7 @@ fun extensionsTab(
                 onClick = { navigator.push(ExtensionStoresScreen()) },
             ),
         ),
-        content = { contentPadding, _ ->
+        content = { contentPadding, snackbarHostState ->
             // KMK -->
             BackHandler(enabled = state.isExtensionSelectionMode || state.searchQuery != null) {
                 if (state.isExtensionSelectionMode) {
@@ -131,6 +139,8 @@ fun extensionsTab(
                     extensionsScreenModel.search(null)
                 }
             }
+            val scope = rememberCoroutineScope()
+            val evaluationMode = rememberEvaluationModeEnabled()
             // KMK <--
             ExtensionScreen(
                 state = state,
@@ -172,6 +182,29 @@ fun extensionsTab(
                 onRequestUninstallSelected = { showBulkUninstallConfirmDialog = true },
                 onRequestExportSelected = { showBulkExportConfirmDialog = true },
                 onExitSelectionMode = extensionsScreenModel::exitExtensionSelectionMode,
+                onReactToSuggestion = { suggestion, reaction ->
+                    val undo = extensionsScreenModel.react(suggestion, reaction)
+                    // Dislike removes the row, so it says what happened and offers Undo
+                    if (undo != null && reaction == RecommendationSourcePreference.DISLIKE) {
+                        scope.launch {
+                            val message = context.stringResource(
+                                KMR.strings.source_reaction_disliked_message,
+                                suggestionName(suggestion, evaluationMode),
+                            )
+                            if (snackbarHostState.showUndo(message, context.stringResource(MR.strings.action_undo))) undo()
+                        }
+                    }
+                },
+                onNotInterested = { suggestion ->
+                    val undo = extensionsScreenModel.notInterested(suggestion)
+                    scope.launch {
+                        val message = context.stringResource(
+                            KMR.strings.source_reaction_hidden_message,
+                            suggestionName(suggestion, evaluationMode),
+                        )
+                        if (snackbarHostState.showUndo(message, context.stringResource(MR.strings.action_undo))) undo()
+                    }
+                },
                 // KMK <--
             )
 
@@ -339,3 +372,22 @@ private fun ExtensionUninstallConfirmation(
         onDismissRequest = onDismissRequest,
     )
 }
+
+// KMK -->
+/** The name a suggested row shows, kept the same in its snackbar (including in evaluation mode). */
+private fun suggestionName(suggestion: NonInstalledSourceSuggestion, evaluationMode: Boolean): String =
+    if (evaluationMode) {
+        EvaluationModeFormatter.sourceLabel(
+            suggestion.source?.let { "${suggestion.extension.pkgName}-${it.id}" } ?: suggestion.extension.pkgName,
+        )
+    } else {
+        suggestion.displayName
+    }
+
+/** Shows [message] with an Undo action; true when the reader tapped Undo. */
+private suspend fun SnackbarHostState.showUndo(message: String, undoLabel: String): Boolean {
+    currentSnackbarData?.dismiss()
+    return showSnackbar(message, actionLabel = undoLabel, withDismissAction = true, duration = SnackbarDuration.Long) ==
+        SnackbarResult.ActionPerformed
+}
+// KMK <--

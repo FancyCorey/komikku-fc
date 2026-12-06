@@ -130,15 +130,31 @@ class KmkRecsReleaseNotesTest {
             "**LANraragi:**",
         ).forEach { assertTrue(section.contains(it), "missing in v0.9.0: $it") }
         assertFalse(Regex("""\d+(\.\d+)?\s?(s|ms|seconds|%)\b""").containsMatchIn(section), "v0.9.0 must not promise a timing")
+    }
+
+    // KMK v0.9.1: a short entry, one line per change, and the highlights name the same changes
+    @Test
+    fun `the v0_9_1 entry covers every change in the release and stays short`() {
+        val section = sectionBodies().first { it.first == "v0.9.1" }.second
+        listOf(
+            "**Suggested extensions:**",
+            "**Trust extensions together:**",
+            "**Arrange Browse:**",
+            "**More recommendations:**",
+            "**New group searches your sources:**",
+            "**For You:** An empty page can be pulled to refresh",
+            "**Best Version Copy or Migrate:**",
+        ).forEach { assertTrue(section.contains(it), "missing in v0.9.1: $it") }
+        assertTrue(section.split(Regex("""\s+""")).size < 250, "v0.9.1 should stay short")
         val highlights = KmkRecsReleaseNotes.HIGHLIGHTS
-        assertEquals(6, highlights.size)
-        assertTrue("For You has a simpler toolbar and one card for sources that could not load." in highlights)
-        assertTrue("Tracked manga groups can suggest another version when you open a manga with the same title." in highlights)
+        assertEquals(5, highlights.size)
+        assertTrue("Extensions suggests up to five new extensions that fit your taste." in highlights)
+        assertTrue("For You can be pulled to refresh when it's empty." in highlights)
     }
 
     @Test
     fun `the display version uses the approved forward-facing product name`() {
-        assertEquals("Komikku FC v0.9.0", KmkRecsReleaseNotes.DISPLAY_VERSION_NAME)
+        assertEquals("Komikku FC v0.9.1", KmkRecsReleaseNotes.DISPLAY_VERSION_NAME)
         assertTrue(KmkRecsReleaseNotes.VERSION_NAME.startsWith("KMK-Recs "))
     }
 
@@ -146,6 +162,7 @@ class KmkRecsReleaseNotesTest {
     fun `rendered release notes use the forward-facing product name`() {
         val displayMarkdown = KmkRecsReleaseNotes.displayMarkdown()
 
+        assertTrue(displayMarkdown.contains("## Komikku FC v0.9.1"))
         assertTrue(displayMarkdown.contains("## Komikku FC v0.9.0"))
         assertTrue(displayMarkdown.contains("## Komikku FC v0.8.25"))
         assertTrue(displayMarkdown.contains("## Komikku FC v0.8.24"))
@@ -299,9 +316,10 @@ class KmkRecsReleaseNotesTest {
     @Test
     fun `headings are in strictly descending chronological order as written (newest-first)`() {
         // The renderer relies on source order for "newest first" -- verify the file wasn't
-        // accidentally reordered. v0.9.0 is expected to be exactly first.
-        val all = headings().drop(1)
-        assertEquals("v0.9.0", headings()[0])
+        // accidentally reordered. v0.9.1 is expected to be exactly first.
+        val all = headings().drop(2)
+        assertEquals("v0.9.1", headings()[0])
+        assertEquals("v0.9.0", headings()[1])
         assertEquals("v0.8.25", all[0])
         assertEquals("v0.8.24", all[1])
         assertEquals("v0.8.23.1", all[2])
@@ -396,9 +414,9 @@ class KmkRecsReleaseNotesTest {
 
     // KMK v0.8.23.1 -->
     @Test
-    fun `the v0_9_0 entry is the current newest entry`() {
-        assertEquals("v0.9.0", sectionBodies().first().first)
-        assertEquals("v0.8.25", sectionBodies()[1].first)
+    fun `the v0_9_1 entry is the current newest entry`() {
+        assertEquals("v0.9.1", sectionBodies().first().first)
+        assertEquals("v0.9.0", sectionBodies()[1].first)
     }
 
     // KMK --> v0.8.25: every accepted user-visible change maps to a line in the current entry, in reader language.
@@ -621,10 +639,13 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
-    fun `release notes link to the stable download and keep historical checks versioned`() {
-        val status = publicReleaseNotes.substringAfter("## Release status").substringBefore("## What changed in v0.9.0")
+    fun `release notes distinguish the candidate from the stable download`() {
+        val status = publicReleaseNotes.substringAfter("## Release status").substringBefore("## What changed in v0.9.1")
         assertTrue(status.contains("latest published Komikku FC feature version is **v0.9.0**"))
+        assertTrue(status.contains("**v0.9.1** is a release candidate"))
         assertTrue(status.contains("releases/tag/v0.9.0)"))
+        assertFalse(publicReleaseNotes.contains("releases/tag/v0.9.1)"))
+        assertTrue(File("../docs/kmk/releases/v0.9.1.md").readText().contains("Release candidate."))
         assertTrue(publicReleaseNotes.contains("releases/tag/v0.8.25)"))
         assertTrue(publicReleaseNotes.contains("### Known limitations in v0.8.25"))
         val currentRelease = publicReleaseNotes.substringAfter("## What changed in v0.9.0").substringBefore("## What changed in v0.8.25")
@@ -632,7 +653,7 @@ class KmkRecsReleaseNotesTest {
         assertFalse(currentRelease.contains("stopped before Merge"))
         assertFalse(currentRelease.contains("Tablet checks"))
         assertTrue(currentRelease.contains("restores group membership for the whole selection"))
-        assertTrue(sectionBodies().first().second.contains("Undo restores group membership for the whole selection"))
+        assertTrue(sectionBodies().first { it.first == "v0.9.0" }.second.contains("Undo restores group membership for the whole selection"))
     }
 
     @Test

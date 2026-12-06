@@ -1,5 +1,7 @@
 package mihon.feature.migration.dialog
 
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.util.fastForEach
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -26,11 +29,13 @@ import eu.kanade.domain.manga.model.hasCustomCover
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.update
 import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.migration.usecases.MigrationOutcome
 import mihon.feature.common.utils.getLabel
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.domain.manga.model.Manga
@@ -57,6 +62,9 @@ internal fun Screen.MigrateMangaDialog(
     onComplete: () -> Unit = onDismissRequest,
 ) {
     val scope = rememberCoroutineScope()
+    // KMK -->
+    val context = LocalContext.current
+    // KMK <--
 
     val screenModel = rememberScreenModel { MigrateDialogScreenModel() }
     LaunchedEffect(current, target) {
@@ -127,7 +135,14 @@ internal fun Screen.MigrateMangaDialog(
                     onClick = {
                         scope.launchIO {
                             val migrated = screenModel.migrateManga(replace = false)
-                            if (migrated) withUIContext { onComplete() }
+                            if (migrated) {
+                                withUIContext {
+                                    // KMK -->
+                                    context.toastNotCarriedOver(screenModel.state.value.notCarriedOver)
+                                    // KMK <--
+                                    onComplete()
+                                }
+                            }
                         }
                     },
                 ) {
@@ -137,7 +152,14 @@ internal fun Screen.MigrateMangaDialog(
                     onClick = {
                         scope.launchIO {
                             val migrated = screenModel.migrateManga(replace = true)
-                            if (migrated) withUIContext { onComplete() }
+                            if (migrated) {
+                                withUIContext {
+                                    // KMK -->
+                                    context.toastNotCarriedOver(screenModel.state.value.notCarriedOver)
+                                    // KMK <--
+                                    onComplete()
+                                }
+                            }
                         }
                     },
                 ) {
@@ -147,6 +169,15 @@ internal fun Screen.MigrateMangaDialog(
         },
     )
 }
+
+// KMK -->
+/** After a migration that finished, names any selected data that could not be moved. Silent when everything moved. */
+private fun Context.toastNotCarriedOver(flags: Set<MigrationFlag>) {
+    if (flags.isEmpty()) return
+    val names = MigrationFlag.entries.filter { it in flags }.joinToString { stringResource(it.getLabel()) }
+    toast(stringResource(KMR.strings.migration_not_carried_over, names), Toast.LENGTH_LONG)
+}
+// KMK <--
 
 // KMK: internal (not private) so
 // MigrateDialogScreenModelMigrationOutcomeTest can construct it directly with a mocked
@@ -214,9 +245,11 @@ internal class MigrateDialogScreenModel(
         // sourcePreference.migrationFlags.set(state.selectedFlags)
         // KMK <--
         mutableState.update { it.copy(isMigrating = true, errorMessage = null) }
-        return when (migrateManga(current, target, replace, /* KMK --> */ state.selectedFlags /* KMK <-- */)) {
+        return when (val outcome = migrateManga(current, target, replace, /* KMK --> */ state.selectedFlags /* KMK <-- */)) {
             is MigrationOutcome.Success -> {
-                mutableState.update { it.copy(isMigrating = false, isMigrated = true) }
+                mutableState.update {
+                    it.copy(isMigrating = false, isMigrated = true, /* KMK --> */ notCarriedOver = outcome.failedFlags /* KMK <-- */)
+                }
                 true
             }
             is MigrationOutcome.PartialFailure -> {
@@ -244,5 +277,7 @@ internal class MigrateDialogScreenModel(
         // KMK: non-null only after a verified
         // PartialFailure/NotStarted MigrationOutcome; resolved to localized text in the Composable.
         val errorMessage: MigrationDialogErrorKey? = null,
+        // KMK: steps that failed while the migration itself finished, named in a message after the dialog closes.
+        val notCarriedOver: Set<MigrationFlag> = emptySet(),
     )
 }

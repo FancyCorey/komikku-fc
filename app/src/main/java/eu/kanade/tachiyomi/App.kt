@@ -244,6 +244,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
         // KMK -->
         MangaCoverMetadata.load()
+        // Dislike or Not interested on an unfinished tracked manga marks it Dropped; undo restores the old status.
+        scope.launch(Dispatchers.IO) { exh.recs.tracking.RatingDropsTracking().start(this) }
+        // Keeps the For You source order arranged while Arrange automatically is on.
+        scope.launch(Dispatchers.IO) { exh.recs.SourceAutoArrangeRunner().start(this) }
         // KMK <--
 
         // KMK --> Schedule recovery before optional work, resolving its dependencies off main.

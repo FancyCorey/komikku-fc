@@ -1,5 +1,8 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -23,7 +26,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import dev.icerock.moko.resources.StringResource
@@ -32,6 +39,7 @@ import eu.kanade.tachiyomi.ui.browse.feed.FeedScreenModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.i18n.stringResource
@@ -46,6 +54,9 @@ fun TabbedScreen(
     // KMK -->
     feedScreenModel: FeedScreenModel,
     bulkFavoriteScreenModel: BulkFavoriteScreenModel,
+    // KMK: a long press on any tab opens this, such as the Browse tab editor
+    onLongPressTabs: (() -> Unit)? = null,
+    onLongPressTabsLabel: String? = null,
     // KMK <--
 ) {
     val scope = rememberCoroutineScope()
@@ -114,6 +125,13 @@ fun TabbedScreen(
                     Tab(
                         selected = selectedPage == index,
                         onClick = { scope.launch { state.animateScrollToPage(index) } },
+                        // KMK -->
+                        modifier = if (onLongPressTabs != null) {
+                            Modifier.longPressInsteadOfClick(onLongPressTabsLabel, onLongPressTabs)
+                        } else {
+                            Modifier
+                        },
+                        // KMK <--
                         text = { TabText(text = stringResource(tab.titleRes), badgeCount = tab.badgeNumber) },
                         unselectedContentColor = MaterialTheme.colorScheme.onSurface,
                     )
@@ -149,6 +167,33 @@ fun TabbedScreen(
         }
     }
 }
+
+// KMK -->
+/** A long press runs [onLongPress] and the tap that ends it does not also select the tab. */
+private fun Modifier.longPressInsteadOfClick(label: String?, onLongPress: () -> Unit): Modifier = this
+    .pointerInput(onLongPress) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                waitForUpOrCancellation(PointerEventPass.Initial)
+            }
+            if (released == null) {
+                onLongPress()
+                // swallow the rest of this press so the tab under it is not tapped
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+    }
+    .semantics {
+        onLongClick(label = label) {
+            onLongPress()
+            true
+        }
+    }
+// KMK <--
 
 internal fun clampTabbedScreenPage(currentPage: Int, tabCount: Int): Int =
     currentPage.coerceIn(0, (tabCount - 1).coerceAtLeast(0))

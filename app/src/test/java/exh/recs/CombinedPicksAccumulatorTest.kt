@@ -139,6 +139,21 @@ class CombinedPicksAccumulatorTest {
         assertEquals(boostedManga.id, results.first().manga.id)
     }
 
+    // KMK -->
+    @Test
+    fun `a liked source earns half the boosted bonus and a boosted source keeps the full one`() {
+        val liked = manga(1L)
+        val boosted = manga(2L)
+        acc.add(listOf(rec(liked, 1.0)), sourceId = 10L)
+        acc.add(listOf(rec(boosted, 1.0)), sourceId = 20L)
+
+        val placements = acc.rankWithPlacement(boostedSourceIds = setOf(20L), cap = 10, likedSourceIds = setOf(10L, 20L))
+        assertEquals(listOf(2L, 1L), placements.map { it.recommendation.manga.id })
+        assertEquals(CombinedPicksAccumulator.BOOSTED_BONUS, placements[0].boostedSourceBonus)
+        assertEquals(CombinedPicksAccumulator.BOOSTED_BONUS / 2, placements[1].boostedSourceBonus)
+    }
+    // KMK <--
+
     @Test
     fun `boosted bonus does not overpower much stronger personal score`() {
         val highScore = manga(1L)

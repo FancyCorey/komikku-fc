@@ -39,7 +39,9 @@ object SourcesToTrySearchAndSort {
     fun sort(suggestions: List<NonInstalledSourceSuggestion>, mode: SourcesToTrySortMode): List<NonInstalledSourceSuggestion> =
         when (mode) {
             SourcesToTrySortMode.BEST_FIT -> suggestions.sortedWith(
-                compareByDescending<NonInstalledSourceSuggestion> { bestFitRank(it) }
+                // KMK: loved sources first, then fit moved up or down by resemblance to the reader's reactions
+                compareByDescending<NonInstalledSourceSuggestion> { it.loved }
+                    .thenByDescending { bestFitRank(it) + it.affinity * AFFINITY_RANK_WEIGHT }
                     .thenByDescending { it.score }
                     .thenBy { stableKey(it) },
             )
@@ -70,6 +72,9 @@ object SourcesToTrySearchAndSort {
         val evidenceRank = (SourcesToTryRankingPolicy.usefulnessScore(suggestion.rankingEvidence) * 100).toInt()
         return evidenceRank * 100 + reasonRank * 10 + confidenceRank
     }
+
+    /** A full-strength resemblance moves a suggestion by a quarter of the evidence range [bestFitRank] spans. */
+    private const val AFFINITY_RANK_WEIGHT = 2_500.0
 
     private fun stableKey(suggestion: NonInstalledSourceSuggestion): String =
         "${suggestion.dismissalKey}|${suggestion.displayName.lowercase(Locale.ROOT)}"

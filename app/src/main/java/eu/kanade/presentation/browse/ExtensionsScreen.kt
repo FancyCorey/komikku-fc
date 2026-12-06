@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.GetApp
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
@@ -25,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -62,11 +64,19 @@ import eu.kanade.tachiyomi.ui.browse.extension.ExtensionUiModel
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsScreenModel
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
+import exh.recs.discovery.NonInstalledSourceSuggestion
+import exh.recs.sourceprefs.RecommendationSourcePreference
+import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
+import exh.recs.sourceprefs.SourceNotInterestedMenuItem
+import exh.recs.sourceprefs.SourceReactionMenuItems
+import exh.recs.sourceprefs.SourceReactions
+import exh.recs.sourceprefs.reactionLabel
 import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
 import mihon.domain.extension.model.ExtensionStore
 import mihon.domain.extension.model.KOMIKKU_SIGNATURE
+import tachiyomi.domain.taste.model.SourceEvaluationVerdict
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
@@ -74,6 +84,7 @@ import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.icons.FlagEmoji
 import tachiyomi.presentation.core.screens.EmptyScreen
@@ -103,6 +114,8 @@ fun ExtensionScreen(
     onRequestUninstallSelected: () -> Unit = {},
     onRequestExportSelected: () -> Unit = {},
     onExitSelectionMode: () -> Unit = {},
+    onReactToSuggestion: (NonInstalledSourceSuggestion, RecommendationSourcePreference) -> Unit = { _, _ -> },
+    onNotInterested: (NonInstalledSourceSuggestion) -> Unit = {},
     // KMK <--
 ) {
     val navigator = LocalNavigator.currentOrThrow
@@ -150,6 +163,8 @@ fun ExtensionScreen(
                     onRequestUninstallSelected = onRequestUninstallSelected,
                     onRequestExportSelected = onRequestExportSelected,
                     onExitSelectionMode = onExitSelectionMode,
+                    onReactToSuggestion = onReactToSuggestion,
+                    onNotInterested = onNotInterested,
                     // KMK <--
                 )
             }
@@ -175,6 +190,8 @@ private fun ExtensionContent(
     onRequestUninstallSelected: () -> Unit = {},
     onRequestExportSelected: () -> Unit = {},
     onExitSelectionMode: () -> Unit = {},
+    onReactToSuggestion: (NonInstalledSourceSuggestion, RecommendationSourcePreference) -> Unit = { _, _ -> },
+    onNotInterested: (NonInstalledSourceSuggestion) -> Unit = {},
     // KMK <--
 ) {
     val context = LocalContext.current
@@ -204,7 +221,35 @@ private fun ExtensionContent(
             }
         }
 
+        // KMK -->
+        val untrustedCount = state.items.values.sumOf { list -> list.count { it.extension is Extension.Untrusted } }
+        // KMK <--
         state.items.forEach { (header, items) ->
+            // KMK -->: several untrusted extensions can be reviewed and trusted together
+            if (
+                untrustedCount >= exh.extension.BulkTrustPolicy.MIN_FOR_REVIEW &&
+                header is ExtensionUiModel.Header.Resource &&
+                header.textRes == MR.strings.ext_installed
+            ) {
+                item(key = "extension-bulk-trust") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = MaterialTheme.padding.medium, end = MaterialTheme.padding.small),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = pluralStringResource(KMR.plurals.ext_bulk_trust_banner, untrustedCount, untrustedCount),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { navigator?.push(exh.extension.BulkTrustReviewScreen()) }) {
+                            Text(stringResource(KMR.strings.ext_bulk_trust_review_all))
+                        }
+                    }
+                }
+            }
+            // KMK <--
             item(
                 contentType = "header",
                 key = "extensionHeader-${header.hashCode()}",
@@ -226,6 +271,17 @@ private fun ExtensionContent(
                                     }
                                 }
                                 // KMK -->
+                                KMR.strings.rec_hub_suggested_sources -> {
+                                    {
+                                        TextButton(
+                                            onClick = {
+                                                navigator?.push(exh.recs.settings.RecommendationNonInstalledDiscoverySettingsScreen())
+                                            },
+                                        ) {
+                                            Text(stringResource(KMR.strings.extensions_suggested_see_all))
+                                        }
+                                    }
+                                }
                                 KMR.strings.extensions_page_more -> {
                                     {
                                         Button(onClick = { navigator?.push(ExtensionStoresScreen()) }) {
@@ -317,10 +373,14 @@ private fun ExtensionContent(
                 items = items,
                 contentType = { "item" },
                 key = { item ->
-                    when (item.extension) {
-                        is Extension.Untrusted -> "extension-untrusted-${item.hashCode()}"
-                        is Extension.Installed -> "extension-installed-${item.hashCode()}"
-                        is Extension.Available -> "extension-available-${item.hashCode()}"
+                    when {
+                        // KMK: a suggested row repeats its extension further down
+                        item.suggestedVerdict != null -> "extension-suggested-${item.extension.pkgName}_${item.extension.signatureHash}"
+                        else -> when (item.extension) {
+                            is Extension.Untrusted -> "extension-untrusted-${item.hashCode()}"
+                            is Extension.Installed -> "extension-installed-${item.hashCode()}"
+                            is Extension.Available -> "extension-available-${item.hashCode()}"
+                        }
                     }
                 },
             ) { item ->
@@ -371,6 +431,18 @@ private fun ExtensionContent(
                     selectable = selectable,
                     selected = selected,
                     onToggleSelected = { onToggleExtensionSelected(item.extension) },
+                    reaction = item.suggestion?.let { suggestion ->
+                        SourceReactions.reactionOf(
+                            state.sourceReactions,
+                            RecommendationSourcePreferenceStore.availableKey(
+                                suggestion.extension.signatureHash,
+                                suggestion.extension.pkgName,
+                                suggestion.source?.id,
+                            ),
+                        )
+                    },
+                    onReact = { reaction -> item.suggestion?.let { onReactToSuggestion(it, reaction) } },
+                    onNotInterested = { item.suggestion?.let(onNotInterested) },
                     // KMK <--
                 )
             }
@@ -407,6 +479,10 @@ private fun ExtensionItem(
     selectable: Boolean = false,
     selected: Boolean = false,
     onToggleSelected: () -> Unit = {},
+    /** Set only on a Suggested for you row, which then offers Love, Like, Dislike and Not interested. */
+    reaction: RecommendationSourcePreference? = null,
+    onReact: (RecommendationSourcePreference) -> Unit = {},
+    onNotInterested: () -> Unit = {},
     // KMK <--
 ) {
     val (extension, installStep) = item
@@ -479,6 +555,18 @@ private fun ExtensionItem(
                     onClickItemSecondaryAction = onClickItemSecondaryAction,
                 )
                 // KMK -->
+                if (reaction != null) {
+                    SuggestedExtensionMenu(
+                        name = if (rememberEvaluationModeEnabled()) {
+                            EvaluationModeFormatter.sourceLabel(extension.pkgName)
+                        } else {
+                            extension.name
+                        },
+                        reaction = reaction,
+                        onReact = onReact,
+                        onNotInterested = onNotInterested,
+                    )
+                }
             }
             // KMK <--
         },
@@ -487,15 +575,60 @@ private fun ExtensionItem(
             extension = extension,
             installStep = installStep,
             modifier = Modifier.weight(1f),
+            // KMK -->
+            suggestedVerdict = item.suggestedVerdict,
+            reaction = reaction,
+            // KMK <--
         )
     }
 }
+
+// KMK -->
+/** The ⋮ menu of a Suggested for you row: Love, Like, Dislike, then Not interested. */
+@Composable
+private fun SuggestedExtensionMenu(
+    name: String,
+    reaction: RecommendationSourcePreference,
+    onReact: (RecommendationSourcePreference) -> Unit,
+    onNotInterested: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = Icons.Outlined.MoreVert,
+                contentDescription = stringResource(KMR.strings.source_reaction_more_options, name),
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            SourceReactionMenuItems(
+                reaction = reaction,
+                installed = false,
+                onReact = {
+                    expanded = false
+                    onReact(it)
+                },
+            )
+            SourceNotInterestedMenuItem(
+                onClick = {
+                    expanded = false
+                    onNotInterested()
+                },
+            )
+        }
+    }
+}
+// KMK <--
 
 @Composable
 private fun ExtensionItemContent(
     extension: Extension,
     installStep: InstallStep,
     modifier: Modifier = Modifier,
+    // KMK -->
+    suggestedVerdict: SourceEvaluationVerdict? = null,
+    reaction: RecommendationSourcePreference? = null,
+    // KMK <--
 ) {
     // KMK --> v0.8.19: evaluation mode name/repo obfuscation
     val evaluationModeEnabled = rememberEvaluationModeEnabled()
@@ -523,6 +656,20 @@ private fun ExtensionItemContent(
         ) {
             ProvideTextStyle(value = MaterialTheme.typography.bodySmall) {
                 var hasAlreadyShownAnElement by remember { mutableStateOf(false) }
+                // KMK -->: why a suggested extension is listed, in the words Find new sources uses
+                when (suggestedVerdict) {
+                    SourceEvaluationVerdict.STRONG_FIT -> KMR.strings.source_evaluation_verdict_strong_fit
+                    SourceEvaluationVerdict.WORTH_TRYING -> KMR.strings.source_evaluation_verdict_worth_trying
+                    else -> null
+                }?.let {
+                    hasAlreadyShownAnElement = true
+                    Text(text = stringResource(it), color = MaterialTheme.colorScheme.primary)
+                }
+                reaction?.let(::reactionLabel)?.let {
+                    hasAlreadyShownAnElement = true
+                    Text(text = stringResource(it))
+                }
+                // KMK <--
                 // KMK -->
                 extension.lang?.let {
                     if (it.isNotEmpty()) {
