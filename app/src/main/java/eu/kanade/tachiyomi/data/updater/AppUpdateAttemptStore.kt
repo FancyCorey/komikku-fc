@@ -47,11 +47,8 @@ internal class AppUpdateAttemptStore(context: Context) {
     fun handleCallback(attemptId: String, sessionId: Int, terminal: Boolean, action: () -> Unit): Boolean =
         synchronized(lock) {
             if (preferences.getString(KEY_ACTIVE_ATTEMPT, null) != attemptId) return@synchronized false
+            if (isCompletedSession(attemptId, sessionId)) return@synchronized false
             if (terminal) {
-                val alreadyCompleted =
-                    preferences.getString(KEY_COMPLETED_ATTEMPT, null) == attemptId &&
-                        preferences.getInt(KEY_COMPLETED_SESSION, NO_SESSION) == sessionId
-                if (alreadyCompleted) return@synchronized false
                 if (!preferences.edit()
                         .putString(KEY_COMPLETED_ATTEMPT, attemptId)
                         .putInt(KEY_COMPLETED_SESSION, sessionId)
@@ -63,6 +60,18 @@ internal class AppUpdateAttemptStore(context: Context) {
             action()
             true
         }
+
+    fun runIfPendingSession(attemptId: String, sessionId: Int, action: () -> Unit): Boolean = synchronized(lock) {
+        if (preferences.getString(KEY_ACTIVE_ATTEMPT, null) != attemptId || isCompletedSession(attemptId, sessionId)) {
+            return@synchronized false
+        }
+        action()
+        true
+    }
+
+    private fun isCompletedSession(attemptId: String, sessionId: Int): Boolean =
+        preferences.getString(KEY_COMPLETED_ATTEMPT, null) == attemptId &&
+            preferences.getInt(KEY_COMPLETED_SESSION, NO_SESSION) == sessionId
 
     fun clear(attemptId: String? = null) = synchronized(lock) {
         if (attemptId != null && preferences.getString(KEY_ACTIVE_ATTEMPT, null) != attemptId) {

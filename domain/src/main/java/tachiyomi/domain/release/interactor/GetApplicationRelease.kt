@@ -1,109 +1,85 @@
 package tachiyomi.domain.release.interactor
 
-import tachiyomi.core.common.preference.Preference
-import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.release.model.Release
 import tachiyomi.domain.release.service.ReleaseService
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 
 class GetApplicationRelease(
     private val service: ReleaseService,
-    private val preferenceStore: PreferenceStore,
 ) {
-
-    private val lastChecked: Preference<Long> by lazy {
-        preferenceStore.getLong(Preference.appStateKey("last_app_check"), 0)
-    }
-
+    // KMK -->
+    /**
+     * Checks for a release newer than the installed version.
+     *
+     * An update is available when any release is newer than the installed version. The returned
+     * release is the smallest version above the installed one, so the app updates one version at a
+     * time. Only the first page of releases (30) is fetched: if the installed version is older than
+     * all of them, the oldest release in that page is returned.
+     *
+     * With [Arguments.peek], all newer releases are returned combined.
+     */
+    // KMK <--
     suspend fun await(arguments: Arguments): Result {
-        val now = Instant.now()
-
-        // Limit checks to once every 3 days at most
-        val nextCheckTime = Instant.ofEpochMilli(lastChecked.get()).plus(2, ChronoUnit.DAYS)
-        if (!arguments.forceCheck && now.isBefore(nextCheckTime)) {
-            return Result.NoNewUpdate
-        }
-
         // KMK -->
-        val releases = service.releaseNotes(arguments)
-            .filter {
-                !it.preRelease && !it.draft &&
-                    isNewVersion(
-                        arguments.isPreview,
-                        arguments.commitCount,
-                        arguments.versionName,
-                        it.version,
-                    )
+        // Thrown so the callers' error handling reports it, instead of never finding an update
+        val currentVersion = arguments.currentVersion()
+            ?: throw IllegalStateException("Can't parse the installed version name: ${arguments.versionName}")
+        val newerReleases = service.releaseNotes(arguments)
+            .filter { !it.preRelease && !it.draft }
+            .mapNotNull { release ->
+                parseReleaseVersion(arguments.isPreview, release.version, allowDebugSuffix = false)
+                    ?.takeIf { it > currentVersion }
+                    ?.let { release to it }
             }
-
-        lastChecked.set(now.toEpochMilli())
-        val latest = releases.getLatest() ?: return Result.NoNewUpdate
-        // KMK <--
-
-        // Check if latest version is different from current version
-        val isNewVersion = isNewVersion(
-            isPreview = arguments.isPreview,
-            commitCount = arguments.commitCount,
-            versionName = arguments.versionName,
-            versionTag = latest.version,
-        )
-        return when {
-            isNewVersion -> Result.NewUpdate(latest)
-            else -> Result.NoNewUpdate
+        if (newerReleases.isEmpty()) return Result.NoNewUpdate
+        if (arguments.peek) {
+            // "What's coming" lists every upcoming release, not only the next one
+            return Result.NewUpdate(newerReleases.sortedByVersionDescending().getLatest()!!)
         }
+
+        val next = newerReleases.minWith { a, b -> a.second.compareTo(b.second) }.first
+        return Result.NewUpdate(listOf(next).getLatest()!!)
+        // KMK <--
     }
 
     // KMK -->
+    /**
+     * Release notes of the installed version and the releases before it.
+     */
     suspend fun awaitReleaseNotes(arguments: Arguments): Result {
-        val releases = service.releaseNotes(arguments)
+        val currentVersion = arguments.currentVersion()
+        val latest = service.releaseNotes(arguments)
             .filter { !it.preRelease && !it.draft }
-
-        val latest = releases.getLatest() ?: return Result.NoNewUpdate
+            .map { release -> release to parseReleaseVersion(arguments.isPreview, release.version, allowDebugSuffix = false) }
+            .filter { (_, version) ->
+                // Keep every release if the installed version can't be parsed
+                currentVersion == null ||
+                    (version != null && version <= currentVersion)
+            }
+            .sortedByVersionDescending()
+            .getLatest()
+            ?: return Result.NoNewUpdate
         return Result.NewUpdate(latest)
     }
 
-    /** v0.8.25: every published stable release of [Arguments.repository], newest first, for one card per release. */
-    suspend fun awaitReleaseList(arguments: Arguments): List<Release> =
-        service.releaseNotes(arguments).filter { !it.preRelease && !it.draft }
-    // KMK <--
-
     /**
-     * [isPreview] is if current version is Preview (beta) build
+     * Replaces upstream's `isNewVersion`, see [parseReleaseVersion] and [compareReleaseVersions].
      *
-     * [versionTag] is the version of new release
+     * Preview (beta) version compares with current's [Arguments.commitCount] ("r1234").
      *
-     * Release (stable) version will compare with current's [versionName] ("v0.1.2")
-     *
-     * Preview (beta) version will compare with current's [commitCount] ("r1234")
+     * Release (stable) version compares with current's [Arguments.versionName] ("v0.1.2").
      */
-    private fun isNewVersion(
-        isPreview: Boolean,
-        commitCount: Int,
-        versionName: String,
-        versionTag: String,
-    ): Boolean {
+    private fun Arguments.currentVersion(): ParsedReleaseVersion? {
         return if (isPreview) {
-            val count = Regex("^r(\\d+)$").matchEntire(versionTag)?.groupValues?.get(1)?.toIntOrNull()
-            count != null && count > commitCount
+            ParsedReleaseVersion(listOf(commitCount))
         } else {
-            val newVersion = parseStableVersion(versionTag) ?: return false
-            val oldVersion = parseStableVersion(versionName) ?: return false
-            for (index in 0 until maxOf(newVersion.first.size, oldVersion.first.size)) {
-                val comparison = (newVersion.first.getOrNull(index) ?: 0)
-                    .compareTo(oldVersion.first.getOrNull(index) ?: 0)
-                if (comparison != 0) return comparison > 0
-            }
-            newVersion.second > oldVersion.second
+            parseReleaseVersion(isPreview = false, versionTag = versionName)
         }
     }
+    // KMK <--
 
-    private fun parseStableVersion(version: String): Pair<List<Int>, Int>? {
-        val match = Regex("^v?(\\d+(?:\\.\\d+)*)(?:-fix(\\d+))?$").matchEntire(version) ?: return null
-        val parts = match.groupValues[1].split(".").map { it.toIntOrNull() ?: return null }
-        val fix = match.groupValues[2].takeIf { it.isNotEmpty() }?.let { it.toIntOrNull() ?: return null } ?: 0
-        return parts to fix
-    }
+    /** Published original Komikku releases for the About screen. */
+    suspend fun awaitReleaseList(arguments: Arguments): List<Release> =
+        service.releaseNotes(arguments).filter { !it.preRelease && !it.draft }
 
     data class Arguments(
         val isFoss: Boolean,
@@ -117,6 +93,13 @@ class GetApplicationRelease(
         val repository: String,
         /** Force check for new update */
         val forceCheck: Boolean = false,
+        // KMK -->
+        /**
+         * Only peeking at upcoming releases ("What's coming"): return all newer releases combined
+         * instead of the next one
+         */
+        val peek: Boolean = false,
+        // KMK <--
     )
 
     sealed interface Result {
@@ -126,7 +109,7 @@ class GetApplicationRelease(
     }
 }
 
-// KMK --.
+// KMK -->
 internal fun List<Release>.getLatest(): Release? {
     return firstOrNull()
         ?.copy(
@@ -135,5 +118,70 @@ internal fun List<Release>.getLatest(): Release? {
                     it.info
             },
         )
+}
+
+/**
+ * Parses a version tag into comparable numbers, or null if it can't be parsed.
+ *
+ * Preview (beta) builds: releases in "komikku-app/komikku-preview" repo, tagged like "r1234".
+ *
+ * Release (stable) builds: releases in "komikku-app/komikku" repo, tagged like "v0.1.2". A suffix
+ * after "-" (like the commit count of debug builds, "0.1.2-1234") is ignored.
+ */
+internal fun parseReleaseVersion(
+    isPreview: Boolean,
+    versionTag: String,
+    allowDebugSuffix: Boolean = true,
+): ParsedReleaseVersion? {
+    if (isPreview) {
+        val build = Regex("""r(\d+)""").matchEntire(versionTag)?.groupValues?.get(1)?.toIntOrNull()
+            ?: return null
+        return ParsedReleaseVersion(listOf(build))
+    }
+    val match = Regex("""v?(\d+(?:\.\d+)*)(?:-fix(\d+)|-(\d+))?""").matchEntire(versionTag) ?: return null
+    val (numbers, fix, debug) = match.destructured
+    if (debug.isNotEmpty() && !allowDebugSuffix) return null
+    val parts = numbers.split('.').map { it.toIntOrNull() ?: return null }
+    val fixNumber = if (fix.isEmpty()) 0 else fix.toIntOrNull() ?: return null
+    return ParsedReleaseVersion(parts, fixNumber)
+}
+
+internal data class ParsedReleaseVersion(
+    val parts: List<Int>,
+    val fix: Int = 0,
+) : Comparable<ParsedReleaseVersion> {
+    override fun compareTo(other: ParsedReleaseVersion): Int {
+        val versionOrder = compareReleaseVersions(parts, other.parts)
+        return if (versionOrder != 0) versionOrder else fix.compareTo(other.fix)
+    }
+}
+
+/**
+ * Sorts releases paired with their [parseReleaseVersion] from the highest version to the lowest,
+ * as GitHub lists releases by publish date. Releases whose version can't be parsed go last, in
+ * their original order.
+ */
+internal fun List<Pair<Release, ParsedReleaseVersion?>>.sortedByVersionDescending(): List<Release> {
+    return sortedWith { (_, a), (_, b) ->
+        when {
+            a == null && b == null -> 0
+            a == null -> 1
+            b == null -> -1
+            else -> b.compareTo(a)
+        }
+    }
+        .map { it.first }
+}
+
+/**
+ * Compares versions from [parseReleaseVersion] number by number, missing numbers count as 0
+ * (so "1.2" equals "1.2.0").
+ */
+internal fun compareReleaseVersions(a: List<Int>, b: List<Int>): Int {
+    for (i in 0..<maxOf(a.size, b.size)) {
+        val diff = a.getOrElse(i) { 0 }.compareTo(b.getOrElse(i) { 0 })
+        if (diff != 0) return diff
+    }
+    return 0
 }
 // KMK <--

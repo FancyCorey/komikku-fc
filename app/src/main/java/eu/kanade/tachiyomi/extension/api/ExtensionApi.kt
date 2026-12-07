@@ -11,32 +11,23 @@ import exh.source.BlacklistedSources
 import exh.source.ExhPreferences
 import mihon.domain.extension.model.FetchedExtensions
 import mihon.domain.extension.repository.ExtensionStoreRepository
-import tachiyomi.core.common.preference.Preference
-import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.lang.withIOContext
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
-import java.time.Instant
-import kotlin.time.Duration.Companion.days
 
 internal class ExtensionApi {
 
     private val repository: ExtensionStoreRepository by injectLazy()
 
-    private val preferenceStore: PreferenceStore by injectLazy()
     // KMK -->
     private val refreshExtensionStores: RefreshExtensionStores by injectLazy()
-    // KMK <--
     private val extensionManager: ExtensionManager by injectLazy()
+    // KMK <--
 
     // SY -->
     private val sourcePreferences: SourcePreferences by injectLazy()
     // SY <--
-
-    private val lastExtCheck: Preference<Long> by lazy {
-        preferenceStore.getLong(Preference.appStateKey("last_ext_check"), 0)
-    }
 
     // KMK -->
     suspend fun findExtensions(excludedUrls: Set<String> = emptySet()): FetchedExtensions {
@@ -53,36 +44,16 @@ internal class ExtensionApi {
         }
     }
 
-    suspend fun checkForUpdates(
-        context: Context,
-        fromAvailableExtensionList: Boolean = false,
-    ): List<Extension.Installed>? {
-        // Limit checks to once a day at most
-        if (!fromAvailableExtensionList &&
-            Instant.now().toEpochMilli() < lastExtCheck.get() + 1.days.inWholeMilliseconds
-        ) {
-            return null
-        }
-
+    suspend fun checkForUpdates(context: Context) {
         // KMK -->
         extensionManager.awaitInitialization()
         val changedStores = refreshExtensionStores().toMutableList()
         // KMK <--
 
         val rejectedUrls = changedStores.mapTo(mutableSetOf()) { it.store.indexUrl }
-        // The cache keeps only one candidate per package/signature. Re-fetch after a rejection so a
-        // still-enabled mirror can supply its own candidate, even if the rejected one won the cache.
-        val extensions = if (fromAvailableExtensionList && rejectedUrls.isEmpty()) {
-            val disabled = sourcePreferences.disabledRepos.get()
-            extensionManager.availableExtensionsFlow.value.filterNot { it.store.indexUrl in disabled }
-        } else {
-            findExtensions(rejectedUrls).also { lastExtCheck.set(Instant.now().toEpochMilli()) }
-                // KMK -->
-                .also { changedStores += it.changedStores }
-                .extensions
-            // KMK <--
-        }
-        // KMK -->
+        val extensions = findExtensions(rejectedUrls)
+            .also { changedStores += it.changedStores }
+            .extensions
         extensionManager.warnAboutChangedStores(changedStores)
         // KMK <--
 
@@ -108,8 +79,6 @@ internal class ExtensionApi {
         if (extensionsWithUpdate.isNotEmpty()) {
             ExtensionUpdateNotifier(context).promptUpdates(extensionsWithUpdate.map { it.name })
         }
-
-        return extensionsWithUpdate
     }
 
     // SY -->

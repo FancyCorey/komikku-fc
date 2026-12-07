@@ -34,6 +34,7 @@ class AppUpdateDownloadJobRuntimeContractTest {
     fun `transient download failure retries and keeps partial apk for resume`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val partialApk = File(context.externalCacheDir, "update.apk")
+        UpdateApkFile(context.externalCacheDir) { false }.prepare("https://updates.invalid/app.apk")
         partialApk.writeText("partial")
 
         val worker = TestListenableWorkerBuilder.from(
@@ -55,6 +56,7 @@ class AppUpdateDownloadJobRuntimeContractTest {
     fun `capped download failure discards partial apk`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val partialApk = File(context.externalCacheDir, "update.apk")
+        UpdateApkFile(context.externalCacheDir) { false }.prepare("https://updates.invalid/app.apk")
         partialApk.writeText("partial")
 
         val worker = TestListenableWorkerBuilder.from(
@@ -76,6 +78,7 @@ class AppUpdateDownloadJobRuntimeContractTest {
     fun `cancelled download completes without discarding partial apk`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val partialApk = File(context.externalCacheDir, "update.apk")
+        UpdateApkFile(context.externalCacheDir) { false }.prepare("https://updates.invalid/cancel.apk")
         partialApk.writeText("partial")
 
         val worker = TestListenableWorkerBuilder.from(
@@ -117,7 +120,7 @@ class AppUpdateDownloadJobRuntimeContractTest {
         @JvmStatic
         fun clearDownloadedApk() {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            File(context.externalCacheDir, "update.apk").delete()
+            UpdateApkFile(context.externalCacheDir) { false }.delete()
         }
     }
 }

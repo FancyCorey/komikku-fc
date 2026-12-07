@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
-import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
@@ -34,5 +33,20 @@ class AppUpdateDownloadJobWorkManagerTest {
 
         assertTrue(result is ListenableWorker.Result.Failure)
         assertFalse(staleApk.exists())
+    }
+
+    @Test
+    fun `missing download input leaves another release's partial download intact`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val url = "https://updates.invalid/current.apk"
+        val update = UpdateApkFile(context.externalCacheDir) { true }
+        update.prepare(url)
+        update.file.writeText("partial")
+
+        val worker = TestListenableWorkerBuilder.from(context, AppUpdateDownloadJob::class.java).build()
+
+        assertTrue(worker.doWork() is ListenableWorker.Result.Failure)
+        assertTrue(update.url == url)
+        assertTrue(update.file.readText() == "partial")
     }
 }

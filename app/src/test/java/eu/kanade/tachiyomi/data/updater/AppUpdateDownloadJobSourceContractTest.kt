@@ -15,7 +15,7 @@ class AppUpdateDownloadJobSourceContractTest {
         assertTrue(workBlock.contains("AppUpdateDownloadResultPolicy.classify("))
         assertTrue(workBlock.contains("Outcome.Retry -> DownloadOutcome.Retry"))
         assertTrue(workBlock.contains("Outcome.Failure -> {"))
-        assertTrue(workBlock.contains("cleanupDownloadedApk()"))
+        assertTrue(workBlock.contains("if (updateApk.url == url && !updateApk.isRejected(url)) updateApk.delete()"))
         assertTrue(workBlock.contains("Outcome.Cancelled -> DownloadOutcome.Cancelled"))
     }
 
@@ -34,7 +34,7 @@ class AppUpdateDownloadJobSourceContractTest {
         val missingInputBlock = source.substringAfter("if (url.isNullOrEmpty())")
             .substringBefore("setForegroundSafely()")
 
-        assertTrue(missingInputBlock.contains("cleanupDownloadedApk()"))
+        assertTrue(missingInputBlock.contains("if (apk.url == null) apk.delete()"))
         assertTrue(missingInputBlock.contains("return Result.failure()"))
     }
 
@@ -45,17 +45,16 @@ class AppUpdateDownloadJobSourceContractTest {
             .substringBefore("@RequiresApi(31)")
 
         assertTrue(downloadBlock.contains("DownloadOutcome.Completed"))
-        assertTrue(downloadBlock.contains("startInstalling(apkFile, title, attemptId)"))
+        assertTrue(downloadBlock.contains("startInstalling(apkFile, title, attemptId, url)"))
         assertTrue(downloadBlock.contains("notifier.promptInstall(apkFile.getUriCompat(context))"))
     }
 
     @Test
     fun `cleanup reports an undeletable failed download`() {
-        val source = File("src/main/java/eu/kanade/tachiyomi/data/updater/AppUpdateDownloadJob.kt").readText()
-        val cleanupBlock = source.substringAfter("private fun cleanupDownloadedApk")
-            .substringBefore("companion object")
+        val source = File("src/main/java/eu/kanade/tachiyomi/data/updater/UpdateApkFile.kt").readText()
+        val cleanupBlock = source.substringAfter("fun delete()").substringBefore("private fun readRecord")
 
-        assertTrue(cleanupBlock.contains("apkFile.exists() && !apkFile.delete()"))
+        assertTrue(cleanupBlock.contains("file.exists() && !file.delete()"))
         assertTrue(cleanupBlock.contains("Unable to remove failed app update download"))
     }
 }
