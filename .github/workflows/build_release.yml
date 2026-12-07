@@ -136,8 +136,8 @@ jobs:
           drive_enabled=false
           if [[ -f app/src/main/java/eu/kanade/tachiyomi/data/sync/service/GoogleDriveAuthorizationPolicy.kt ]]; then
             drive_enabled=true
-          elif [[ "${RELEASE_TAG}" == v0.9.1 ]]; then
-            echo "The v0.9.1 candidate must include Android Google Drive authorization." >&2
+          elif [[ "${RELEASE_TAG}" == v0.9.1 || "${RELEASE_TAG}" == v0.9.1-fix* ]]; then
+            echo "The v0.9.1 release line must include Android Google Drive authorization." >&2
             exit 1
           fi
           printf 'enabled=%s\n' "${drive_enabled}" >> "${GITHUB_OUTPUT}"

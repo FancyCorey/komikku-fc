@@ -52,6 +52,18 @@ object SuggestedExtensions {
             .toList()
     }
 
+    fun all(
+        suggestions: List<NonInstalledSourceSuggestion>,
+        query: String,
+        sortMode: SourcesToTrySortMode,
+    ): List<NonInstalledSourceSuggestion> {
+        val matches = SourcesToTrySearchAndSort.search(suggestions, query)
+            .filter { it.source != null && verdict(it) != null }
+        val packages = SourcesToTrySearchAndSort.sort(matches, SourcesToTrySortMode.BEST_FIT)
+            .distinctBy { it.installPackageKey }
+        return if (sortMode == SourcesToTrySortMode.BEST_FIT) packages else SourcesToTrySearchAndSort.sort(packages, sortMode)
+    }
+
     private fun verdict(suggestion: NonInstalledSourceSuggestion): SourceEvaluationVerdict? = when {
         NonInstalledSuggestionReason.EvaluatedStrongFit in suggestion.reasons -> SourceEvaluationVerdict.STRONG_FIT
         NonInstalledSuggestionReason.EvaluatedWorthTrying in suggestion.reasons -> SourceEvaluationVerdict.WORTH_TRYING

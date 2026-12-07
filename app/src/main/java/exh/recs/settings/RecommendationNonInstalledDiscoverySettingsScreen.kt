@@ -35,6 +35,7 @@ import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.presentation.more.settings.widget.PrefsHorizontalPadding
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.Screen
+import exh.recs.SuggestedExtensions
 import exh.recs.discovery.SourcesToTrySearchAndSort
 import exh.recs.discovery.SourcesToTrySortMode
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
@@ -51,6 +52,7 @@ import tachiyomi.presentation.core.util.secondaryItemAlpha
 class RecommendationNonInstalledDiscoverySettingsScreen(
     // KMK v0.8.10: stable in-screen scroll target -- see ScrollToAnchorEffect.
     val anchor: String? = null,
+    private val fromExtensions: Boolean = false,
 ) : Screen() {
 
     @Composable
@@ -72,34 +74,38 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
         var sortMode by rememberSaveable { mutableStateOf(SourcesToTrySortMode.BEST_FIT) }
         val isSearching = !searchQuery.isNullOrBlank()
         val filteredSuggestions = remember(state.nonInstalledSuggestions, searchQuery, sortMode) {
-            SourcesToTrySearchAndSort.sort(
-                SourcesToTrySearchAndSort.search(state.nonInstalledSuggestions, searchQuery.orEmpty()),
-                sortMode,
-            )
+            if (fromExtensions) {
+                SuggestedExtensions.all(state.nonInstalledSuggestions, searchQuery.orEmpty(), sortMode)
+            } else {
+                SourcesToTrySearchAndSort.sort(
+                    SourcesToTrySearchAndSort.search(state.nonInstalledSuggestions, searchQuery.orEmpty()),
+                    sortMode,
+                )
+            }
         }
-        val visibleSuggestions = when {
-            filteredSuggestions.isEmpty() -> filteredSuggestions
-            isSearching || state.suggestionsExpanded -> filteredSuggestions
-            else -> filteredSuggestions.take(5)
+        val visibleSuggestions = if (fromExtensions || isSearching || state.suggestionsExpanded) {
+            filteredSuggestions
+        } else {
+            filteredSuggestions.take(5)
         }
-        // The summary describes the active result set while searching; when the list is merely
-        // collapsed it continues to describe the full suggestion pool.
-        val displayedSuggestionCount = if (isSearching) {
+        val displayedSuggestionCount = if (fromExtensions || isSearching) {
             filteredSuggestions.size
         } else {
             state.nonInstalledSuggestions.size
         }
+        val hasSuggestions = if (fromExtensions && !isSearching) filteredSuggestions.isNotEmpty() else state.nonInstalledSuggestions.isNotEmpty()
+        val canExpandSuggestions = !fromExtensions && !isSearching && state.nonInstalledSuggestions.size > 5
 
         // KMK v0.8.10: mirrors the LazyColumn's item order below, including its conditional
         // sections and the dynamic suggestion-row count, so a static control key placed after the
         // suggestion list still resolves to the correct scroll index. Individual suggestion rows
         // use placeholder keys -- only the static control keys are ever used as search anchors.
         val itemKeysInOrder = remember(
-            state.nonInstalledSuggestions.isEmpty(),
+            hasSuggestions,
             visibleSuggestions.size,
             isSearching,
             filteredSuggestions.isEmpty(),
-            state.nonInstalledSuggestions.size,
+            canExpandSuggestions,
             state.dismissedSuggestionCount,
             state.qualityDislikedSourceKeys.size,
             state.suggestionInstallFeedback,
@@ -107,7 +113,7 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
             buildList {
                 add("sources_to_try_header")
                 if (state.suggestionInstallFeedback != null) add("sources_to_try_install_result")
-                if (state.nonInstalledSuggestions.isEmpty()) {
+                if (!hasSuggestions) {
                     add("sources_to_try_empty")
                 } else {
                     add("sources_to_try_sort")
@@ -116,7 +122,7 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                         add("sources_to_try_search_empty")
                     } else {
                         repeat(visibleSuggestions.size) { add("suggestion_row_$it") }
-                        if (!isSearching && state.nonInstalledSuggestions.size > 5) add("suggestions_expand_toggle")
+                        if (canExpandSuggestions) add("suggestions_expand_toggle")
                         add("suggestions_bulk_install")
                         add("suggestions_scope_note")
                         if (state.dismissedSuggestionCount > 0) add("suggestions_clear_dismissed")
@@ -182,7 +188,7 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                             )
                         }
                     }
-                    if (state.nonInstalledSuggestions.isEmpty()) {
+                    if (!hasSuggestions) {
                         item(key = "sources_to_try_empty") {
                             Text(
                                 text = stringResource(KMR.strings.rec_sources_to_try_empty),
@@ -227,7 +233,10 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                         }
                         items(
                             count = visibleSuggestions.size,
-                            key = { "suggestion_${visibleSuggestions[it].dismissalKey}" },
+                            key = { index ->
+                                val suggestion = visibleSuggestions[index]
+                                if (fromExtensions) suggestion.installPackageKey else suggestion.dismissalKey
+                            },
                         ) { index ->
                             val suggestion = visibleSuggestions[index]
                             val availKey = RecommendationSourcePreferenceStore.availableKey(
@@ -252,7 +261,13 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                                     { screenModel.cancelSuggestionInstall(suggestion) }
                                 },
                                 installEnabled = !state.isBulkInstallingSuggestions,
-                                onDismiss = { screenModel.dismissSuggestion(suggestion) },
+                                onDismiss = {
+                                    if (fromExtensions) {
+                                        screenModel.dismissExtensionSuggestion(suggestion)
+                                    } else {
+                                        screenModel.dismissSuggestion(suggestion)
+                                    }
+                                },
                                 reaction = reaction,
                                 onReact = { screenModel.setAvailableSourcePreference(suggestion, it) },
                                 isInstalling = suggestion.installPackageKey in state.installingSuggestionPackages,
@@ -267,7 +282,7 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                                 modifier = Modifier.animateItem(),
                             )
                         }
-                        if (!isSearching && state.nonInstalledSuggestions.size > 5) {
+                        if (canExpandSuggestions) {
                             item(key = "suggestions_expand_toggle") {
                                 TextButton(
                                     onClick = screenModel::toggleExpandSuggestions,

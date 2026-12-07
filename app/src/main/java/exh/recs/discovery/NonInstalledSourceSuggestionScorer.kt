@@ -86,7 +86,7 @@ object NonInstalledSourceSuggestionScorer {
         for (ext in available) {
             val extKey = ext.signatureHash + "|" + ext.pkgName
             if (extKey in installedKeys) continue
-            if (extKey in untrustedKeys) continue
+            if (extKey in untrustedKeys || extKey in dismissed) continue
             if (!nsfwEnabled && ext.isNsfw) continue
             // KMK -->
             if (blockExplicit && ExplicitSourceClassifier.isExplicitExtension(ext)) continue

@@ -2,20 +2,17 @@
 
 // KMK -->
 object KmkRecsReleaseNotes {
-    const val VERSION_CODE = 791
-    const val VERSION_NAME = "KMK-Recs v0.9.1"
-    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.1"
+    const val VERSION_CODE = 792
+    const val VERSION_NAME = "KMK-Recs v0.9.1-fix1"
+    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.1-fix1"
 
     /**
      * KMK v0.8.25: the short list shown first on What's new, one line each. The full notes below still say everything. Keep it to
      * the changes most people will notice, in plain words, and update it with each version.
      */
     val HIGHLIGHTS = listOf(
-        "Extensions suggests up to five new extensions that fit your taste.",
-        "Love, Like or Dislike a source to change what For You shows.",
-        "Library entries you read online can save the next chapters ahead.",
-        "Migration moves everything it can, even when one step fails.",
-        "For You can be pulled to refresh when it's empty.",
+        "See all shows each suggested extension once.",
+        "Finished chapter downloads are removed when you leave the reader, if enabled.",
     )
 
     /** Projects the retained historical notes into the current public product name. */
@@ -33,6 +30,17 @@ object KmkRecsReleaseNotes {
     // ...") that is now expressed by its category heading instead. See the v0.8.10-fix9
     // implementation report for the exact conversion approach and verification.
     val MARKDOWN = """
+        ## KMK-Recs v0.9.1-fix1
+
+        Two fixes for suggested extensions and finished chapter downloads.
+
+        #### What's Changed
+
+        ##### Fix
+
+        - **Suggested extensions:** See all lists each suggested extension once. Source check results show more detail when names match.
+        - **Delete after reading:** Finished chapter downloads are removed when you leave the reader if you’ve turned on automatic deletion. Your category and bookmark settings still apply.
+
         ## KMK-Recs v0.9.1
 
         Find and rate sources, save chapters ahead, move manga between sources, and connect Google Drive.

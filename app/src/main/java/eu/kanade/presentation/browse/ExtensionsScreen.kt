@@ -275,7 +275,7 @@ private fun ExtensionContent(
                                     {
                                         TextButton(
                                             onClick = {
-                                                navigator?.push(exh.recs.settings.RecommendationNonInstalledDiscoverySettingsScreen())
+                                                navigator?.push(exh.recs.settings.RecommendationNonInstalledDiscoverySettingsScreen(fromExtensions = true))
                                             },
                                         ) {
                                             Text(stringResource(KMR.strings.extensions_suggested_see_all))

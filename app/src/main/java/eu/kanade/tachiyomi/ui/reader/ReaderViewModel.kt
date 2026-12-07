@@ -123,8 +123,10 @@ import exh.util.EvaluationModeFormatter
 import exh.util.defaultReaderType
 import exh.util.mangaType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -142,6 +144,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.toggle
@@ -1045,14 +1050,31 @@ class ReaderViewModel @JvmOverloads constructor(
         scheduleEntitlement = ReaderScheduleEntitlement.Closed
     }
 
+    private val downloadCleanupLock = Mutex()
+
+    @Volatile
+    private var downloadCleanupRequested = false
+
+    @Volatile
+    private var closingReadRoute: ReaderRouteState? = null
+
     fun onActivityFinish(previewRequested: Boolean = false) {
         // A failed preview launch can finish before its route commits. Conversely, a failed
         // ordinary launch can leave a preview route active.
         val preview = previewRequested ||
             (activeRoute?.preview ?: (savedState.get<Boolean>(ReaderActivity.EXTRA_PREVIEW) == true))
-        viewModelScope.launchNonCancellable {
-            if (!preview) downloadManager.deletePendingChapters()
-            tempFileManager.deleteTempFiles()
+        if (!preview) {
+            activeRoute?.let { closingReadRoute = it }
+            downloadCleanupRequested = true
+        }
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable + Dispatchers.IO) {
+                try {
+                    if (!preview) downloadCleanupLock.withLock { downloadManager.deletePendingChapters() }
+                } finally {
+                    tempFileManager.deleteTempFiles()
+                }
+            }
         }
     }
 
@@ -2658,9 +2680,13 @@ class ReaderViewModel @JvmOverloads constructor(
 
         val pages = selectedChapter.pages ?: return
 
-        // Save last page read and mark as read if needed
-        viewModelScope.launchNonCancellable {
-            updateChapterProgress(route, selectedChapter, page/* SY --> */, hasExtraPage/* SY <-- */)
+        val chapterCompleted = page.status !is Page.State.Error &&
+            (pages.lastIndex == page.index || (hasExtraPage && pages.lastIndex - 1 == page.index))
+        // Capture completion while the pages are still loaded, even if Back is pressed immediately.
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable + Dispatchers.IO) {
+                updateChapterProgress(route, selectedChapter, page, hasExtraPage, chapterCompleted)
+            }
         }
 
         if (selectedChapter != getCurrentChapter()) {
@@ -2763,7 +2789,7 @@ class ReaderViewModel @JvmOverloads constructor(
      *
      * @param currentChapter current chapter, which is going to be marked as read.
      */
-    private fun deleteChapterIfNeeded(route: ReaderRouteState, currentChapter: ReaderChapter) {
+    private suspend fun deleteChapterIfNeeded(route: ReaderRouteState, currentChapter: ReaderChapter) {
         val removeAfterReadSlots = downloadPreferences.removeAfterReadSlots.get()
         if (removeAfterReadSlots == -1) return
 
@@ -2789,7 +2815,7 @@ class ReaderViewModel @JvmOverloads constructor(
      * For the case where `skipDupe` = false, chapters at should be deleted normally by [deleteChapterIfNeeded]
      * based on the `removeAfterReadSlots` offset while the user is reading sequentially.
      */
-    private fun deleteDupChapterIfNeeded(route: ReaderRouteState, chapterToDelete: ReaderChapter) {
+    private suspend fun deleteDupChapterIfNeeded(route: ReaderRouteState, chapterToDelete: ReaderChapter) {
         val removeAfterReadSlots = downloadPreferences.removeAfterReadSlots.get()
         if (removeAfterReadSlots != 0) return
         enqueueDeleteReadChapters(route, chapterToDelete)
@@ -2807,20 +2833,19 @@ class ReaderViewModel @JvmOverloads constructor(
         // SY -->
         hasExtraPage: Boolean,
         // SY <--
+        chapterCompleted: Boolean,
     ) {
         val pageIndex = page.index
         val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
         val isSyncEnabled = syncPreferences.isSyncEnabled()
 
-        if (activeRoute !== route || route.isReleased()) return
-        mutableState.update { it.copy(currentPage = pageIndex + 1) }
-        readerChapter.requestedPage = pageIndex
-        chapterPageIndex = pageIndex
-        val chapterCompleted = page.status !is Page.State.Error &&
-            (
-                readerChapter.pages?.lastIndex == pageIndex ||
-                    (hasExtraPage && readerChapter.pages?.lastIndex?.minus(1) == page.index)
-                )
+        val isCurrentRoute = activeRoute === route && !route.isReleased()
+        if (!isCurrentRoute && !(chapterCompleted && closingReadRoute === route)) return
+        if (isCurrentRoute) {
+            mutableState.update { it.copy(currentPage = pageIndex + 1) }
+            readerChapter.requestedPage = pageIndex
+            chapterPageIndex = pageIndex
+        }
 
         if (!route.incognitoMode && page.status !is Page.State.Error) {
             readerChapter.chapter.last_page_read = pageIndex
@@ -2860,6 +2885,12 @@ class ReaderViewModel @JvmOverloads constructor(
             )
             if (updated) {
                 completionEntries.forEach(exh.util.ChapterUndoJournal::record)
+                if (chapterCompleted && !route.preview) {
+                    deleteChapterIfNeeded(route, readerChapter)
+                    if (exh.download.TemporaryPreloads.take(downloadPreferences, readerChapter.chapter.id!!)) {
+                        enqueueDeleteReadChapters(route, readerChapter)
+                    }
+                }
             }
 
             // SY -->
@@ -2908,12 +2939,6 @@ class ReaderViewModel @JvmOverloads constructor(
         // SY <--
 
         updateTrackChapterRead(route, readerChapter)
-        deleteChapterIfNeeded(route, readerChapter)
-        // KMK -->
-        if (exh.download.TemporaryPreloads.take(downloadPreferences, readerChapter.chapter.id!!)) {
-            enqueueDeleteReadChapters(route, readerChapter)
-        }
-        // KMK <--
 
         val markDuplicateAsRead = libraryPreferences.markDuplicateReadChapterAsRead.get()
             .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_EXISTING)
@@ -2926,9 +2951,7 @@ class ReaderViewModel @JvmOverloads constructor(
                     chapter.isRecognizedNumber &&
                     chapter.chapterNumber.toFloat() == readerChapter.chapter.chapter_number
                 ) {
-                    // KMK -->
-                    chapter.also { deleteDupChapterIfNeeded(route, ReaderChapter(it.copy(read = true))) }
-                    // KMK <--
+                    chapter
                 } else {
                     null
                 }
@@ -2943,6 +2966,9 @@ class ReaderViewModel @JvmOverloads constructor(
         )
         if (duplicateUpdates.isNotEmpty() && updateChapter.awaitAll(duplicateUpdates)) {
             undoEntries.forEach(exh.util.ChapterUndoJournal::record)
+            if (!route.preview) {
+                duplicateUnreadChapters.forEach { deleteDupChapterIfNeeded(route, ReaderChapter(it.copy(read = true))) }
+            }
         }
     }
 
@@ -3553,7 +3579,7 @@ class ReaderViewModel @JvmOverloads constructor(
      * Enqueues this [chapter] to be deleted when [onActivityFinish] is called. The download
      * manager handles persisting it across process deaths.
      */
-    private fun enqueueDeleteReadChapters(route: ReaderRouteState, chapter: ReaderChapter) {
+    private suspend fun enqueueDeleteReadChapters(route: ReaderRouteState, chapter: ReaderChapter) {
         if (!chapter.chapter.read) return
         val mergedManga = route.mergedManga
         // SY -->
@@ -3564,8 +3590,10 @@ class ReaderViewModel @JvmOverloads constructor(
         } ?: return
         // SY <--
 
-        viewModelScope.launchNonCancellable {
-            downloadManager.enqueueChaptersToDelete(listOf(chapter.chapter.toDomainChapter()!!), manga)
+        val completed = chapter.chapter.toDomainChapter() ?: return
+        downloadCleanupLock.withLock {
+            downloadManager.enqueueChaptersToDelete(listOf(completed), manga)
+            if (downloadCleanupRequested) downloadManager.deletePendingChapters()
         }
     }
 

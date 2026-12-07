@@ -328,7 +328,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             pending.finish()
 
             assertEquals(listOf(SECOND_CHAPTER_ID), pending.queued)
-            verify(exactly = 0) { current.downloadManager.deletePendingChapters() }
+            coVerify(exactly = 0) { current.downloadManager.deletePendingChapters() }
             verify(exactly = 2) { current.tempFileManager.deleteTempFiles() }
         } finally {
             closeRetainedFixture(fixture)
@@ -358,15 +358,59 @@ class ReaderViewModelAlternateSourceGenerationTest {
             pending.finish()
 
             assertEquals(listOf(SECOND_CHAPTER_ID), pending.queued)
-            verify(exactly = 0) { current.downloadManager.deletePendingChapters() }
+            coVerify(exactly = 0) { current.downloadManager.deletePendingChapters() }
 
             coEvery { current.getChaptersByMangaId.await(MANGA_ID, any()) } returns current.originChapters
             assertTrue(current.viewModel.openFromIntent(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
             pending.finish()
             assertTrue(pending.queued.isEmpty())
-            verify(exactly = 1) { current.downloadManager.deletePendingChapters() }
+            coVerify(exactly = 1) { current.downloadManager.deletePendingChapters() }
             verify(exactly = 4) { current.tempFileManager.deleteTempFiles() }
         } finally {
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun lastReadChapterFinishingAfterReaderExitStillDrainsDownloadDeletion() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val progressStarted = CompletableDeferred<Unit>()
+        val releaseProgress = CompletableDeferred<Unit>()
+        val deletion = Channel<Long>(Channel.UNLIMITED)
+        val update = mockk<UpdateChapter>(relaxed = true)
+        coEvery { update.await(any()) } coAnswers {
+            if (firstArg<tachiyomi.domain.chapter.model.ChapterUpdate>().read == true) {
+                progressStarted.complete(Unit)
+                releaseProgress.await()
+            }
+            true
+        }
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(updateChapter = update)
+            val current = requireNotNull(fixture)
+            DownloadPreferences(current.preferenceStore).removeAfterReadSlots.set(0)
+            val pending = PendingDeletionFixture(current)
+            val queued = CopyOnWriteArrayList<Long>()
+            coEvery { current.downloadManager.enqueueChaptersToDelete(any(), current.originManga) } coAnswers {
+                queued.addAll(firstArg<List<Chapter>>().map { it.id })
+            }
+            coEvery { current.downloadManager.deletePendingChapters() } coAnswers {
+                queued.toList().forEach { check(deletion.trySend(it).isSuccess) }
+                queued.clear()
+            }
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val chapter = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            val finalPage = requireNotNull(chapter.pages).last()
+            current.viewModel.onPageSelected(finalPage, "1/1", false)
+            awaitReal(5_000) { progressStarted.await() }
+            pending.finish()
+            assertTrue(deletion.tryReceive().isFailure)
+            releaseProgress.complete(Unit)
+            assertEquals(FIRST_CHAPTER_ID, awaitReal(5_000) { deletion.receive() })
+            coVerify(exactly = 1) { current.downloadManager.enqueueChaptersToDelete(any(), current.originManga) }
+        } finally {
+            releaseProgress.complete(Unit)
             closeRetainedFixture(fixture)
         }
     }
@@ -376,7 +420,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
         private val tempCleaned = Channel<Unit>(Channel.UNLIMITED)
 
         init {
-            every { fixture.downloadManager.deletePendingChapters() } answers { queued.clear() }
+            coEvery { fixture.downloadManager.deletePendingChapters() } coAnswers { queued.clear() }
             every { fixture.tempFileManager.deleteTempFiles() } answers { check(tempCleaned.trySend(Unit).isSuccess) }
         }
 
@@ -1626,6 +1670,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
         incognito: Boolean = false,
         chapterSorting: Long = Manga.CHAPTER_SORTING_SOURCE,
         savedState: SavedStateHandle = SavedStateHandle(),
+        updateChapter: UpdateChapter = mockk(relaxed = true),
     ): Fixture {
         val application = ApplicationProvider.getApplicationContext<Application>()
         val preferenceStore = FakePreferenceStore()
@@ -1733,7 +1778,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             getChaptersByMangaId = getChaptersByMangaId,
             getNextChapters = getNextChapters,
             upsertHistory = upsertHistory,
-            updateChapter = mockk<UpdateChapter>(relaxed = true),
+            updateChapter = updateChapter,
             setMangaViewerFlags = mockk<SetMangaViewerFlags>(relaxed = true),
             getIncognitoState = incognitoState,
             libraryPreferences = LibraryPreferences(preferenceStore),

@@ -3,6 +3,7 @@ package exh.recs
 import eu.kanade.tachiyomi.extension.model.Extension
 import exh.recs.discovery.NonInstalledSourceSuggestion
 import exh.recs.discovery.NonInstalledSuggestionReason
+import exh.recs.discovery.SourcesToTrySortMode
 import exh.recs.discovery.SuggestionConfidence
 import mihon.domain.extension.model.ExtensionStore
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -122,6 +123,21 @@ class SuggestedExtensionsTest {
             ),
         )
         assertEquals(listOf(row(multi, english) to SourceEvaluationVerdict.STRONG_FIT), picked)
+    }
+
+    @Test
+    fun `see all keeps the best matching source per signed extension`() {
+        val en = Extension.Available.Source(id = 11L, lang = "en", name = "Shared name", baseUrl = "")
+        val es = en.copy(id = 12L, lang = "es")
+        val multi = ext("multi").copy(sources = listOf(en, es))
+        val strong = suggestion(multi, 0.9, NonInstalledSuggestionReason.EvaluatedStrongFit)
+        val worth = suggestion(multi, 0.8, NonInstalledSuggestionReason.EvaluatedWorthTrying).copy(source = es)
+        val otherSigner = suggestion(multi.copy(signatureHash = "other"), 0.7, NonInstalledSuggestionReason.EvaluatedWorthTrying)
+        val languageOnly = suggestion(ext("only-language"), 1.0, NonInstalledSuggestionReason.LanguageMatch("en"))
+        val suggestions = listOf(worth, languageOnly, otherSigner, strong)
+
+        assertEquals(listOf(strong, otherSigner), SuggestedExtensions.all(suggestions, "", SourcesToTrySortMode.BEST_FIT))
+        assertEquals(listOf(worth), SuggestedExtensions.all(suggestions, "es", SourcesToTrySortMode.LANGUAGE))
     }
 
     @Test

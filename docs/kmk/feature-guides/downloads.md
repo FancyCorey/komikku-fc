@@ -53,6 +53,6 @@ On a manga's chapter list, turning on the **Downloaded** filter also checks its 
 
 ## Removing chapters after reading
 
-**Settings > Downloads > After reading automatically delete** chooses which chapter is removed when you finish one. **Last read chapter** removes the chapter you just finished, and **Second to last read chapter** the one before it; neither removes every read chapter. Bookmarked chapters are kept when **Allow deleting bookmarked chapters** is off.
+**Settings > Downloads > After reading automatically delete** chooses which chapter is removed when you finish one. **Last read chapter** removes the chapter you just finished when you leave the reader. **Second to last read chapter** removes the chapter before it. **Exclude categories** keeps downloads in the categories you choose. Turn off **Allow deleting bookmarked chapters** to keep bookmarks downloaded.
 
 See [Troubleshooting](troubleshooting.md) when a source keeps failing.

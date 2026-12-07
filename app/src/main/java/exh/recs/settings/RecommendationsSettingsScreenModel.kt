@@ -1428,10 +1428,19 @@ class RecommendationsSettingsScreenModel(
 
     fun dismissSuggestion(suggestion: NonInstalledSourceSuggestion) {
         installRecoverySuggestions.remove(suggestion.dismissalKey)
+        dismissSuggestionKey(suggestion.dismissalKey)
+    }
+
+    fun dismissExtensionSuggestion(suggestion: NonInstalledSourceSuggestion) {
+        installRecoverySuggestions.values.removeAll { it.installPackageKey == suggestion.installPackageKey }
+        dismissSuggestionKey(suggestion.installPackageKey)
+    }
+
+    private fun dismissSuggestionKey(key: String) {
         val pref = sourcePreferences.dismissedNonInstalledRecommendationSources()
         val current = NonInstalledSourceSuggestionStore.parse(pref.get())
-        val newValue = NonInstalledSourceSuggestionStore.serialize(NonInstalledSourceSuggestionStore.dismiss(current, suggestion.dismissalKey))
-        journalPreferenceChange(exh.util.PreferenceJournalActionType.SUGGESTION_DISMISSAL, suggestion.dismissalKey, pref, newValue) {
+        val newValue = NonInstalledSourceSuggestionStore.serialize(NonInstalledSourceSuggestionStore.dismiss(current, key))
+        journalPreferenceChange(exh.util.PreferenceJournalActionType.SUGGESTION_DISMISSAL, key, pref, newValue) {
             pref.set(newValue)
         }
     }

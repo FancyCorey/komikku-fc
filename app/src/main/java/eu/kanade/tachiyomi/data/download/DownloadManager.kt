@@ -24,6 +24,7 @@ import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.manga.model.Manga
@@ -32,6 +33,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import uy.kohesive.injekt.injectLazy
 
 internal data class DownloadEnqueueResult(
     val requested: Int = 0,
@@ -80,6 +82,7 @@ class DownloadManager(
      * Queue to delay the deletion of a list of chapters until triggered.
      */
     private val pendingDeleter = DownloadPendingDeleter(context)
+    private val getChapter: GetChapter by injectLazy()
 
     val queueState
         get() = downloader.queueState
@@ -402,11 +405,19 @@ class DownloadManager(
     /**
      * Triggers the execution of the deletion of pending chapters.
      */
-    fun deletePendingChapters() {
+    suspend fun deletePendingChapters() {
         val pendingChapters = pendingDeleter.getPendingChapters()
         for ((manga, chapters) in pendingChapters) {
             val source = sourceManager.get(manga.source) ?: continue
-            deleteChapters(chapters, manga, source)
+            if (source.isLocal()) continue
+
+            // Use the live chapter so ownership, the latest read status and bookmarks can be checked.
+            val readChapters = chapters.mapNotNull { queued ->
+                getChapter.await(queued.id)?.takeIf { current ->
+                    current.mangaId == manga.id && current.url == queued.url && current.read
+                }
+            }
+            if (readChapters.isNotEmpty()) deleteChapters(readChapters, manga, source).join()
         }
     }
 

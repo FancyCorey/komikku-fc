@@ -4,13 +4,18 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 ## Release status
 
-**v0.9.1** is a release candidate. The latest published Komikku FC feature version is **v0.9.0**.
+The latest published Komikku FC release is **v0.9.1**.
 
-[Download v0.9.0](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.0) or read the [v0.9.1 candidate notes](releases/v0.9.1.md).
+[Download v0.9.1](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.1) or read the [v0.9.1-fix1 candidate notes](releases/v0.9.1-fix1.md).
 
 ## App Updates
 
 Choose an APK for your device on the [Releases page](https://github.com/FancyCorey/komikku-fc/releases). Published releases share one signing certificate, so a newer APK installs over your current app. Back up your library before updating. You can [back up and restore locally](feature-guides/backups.md) on any supported device.
+
+## What changed in v0.9.1-fix1
+
+- **Suggested extensions.** **See all** in **Browse > Extensions** lists each suggested extension once. Source check results show the language or extension details when names match.
+- **Delete after reading.** With automatic deletion on, finished chapter downloads are removed when you leave the reader. Category exclusions and bookmark settings still apply.
 
 ## What changed in v0.9.1
 
@@ -34,7 +39,7 @@ Choose an APK for your device on the [Releases page](https://github.com/FancyCor
 
 ### Fixed in v0.9.1
 
-- **Google Drive sign-in.** The candidate uses Google Play services to connect Drive sync. Reconnect your Google account after upgrading if you used Drive before.
+- **Google Drive sign-in.** Drive sync uses Google Play services to connect your Google account. Reconnect your Google account after upgrading if you used Drive before.
 
 - **For You.** An empty page can be pulled to refresh instead of moving to the next tab. For You checks again for recommendations when you return after rating manga.
 - **Best Version Copy or Migrate.** The prompt is shorter. Each choice has one line, and it still says when **Migrate** deletes downloads and that the change can’t be undone.

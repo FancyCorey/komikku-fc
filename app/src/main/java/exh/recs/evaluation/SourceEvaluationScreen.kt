@@ -215,6 +215,12 @@ class SourceEvaluationScreen(
         val sortedEvaluations = remember(state.filteredEvaluations, state.recommendationFitsByEvalKey, state.resultSortMode, now) {
             SourceEvaluationResultList.sort(state.filteredEvaluations, state.recommendationFitsByEvalKey, state.resultSortMode, now)
         }
+        val repeatedSourceNames = remember(sortedEvaluations) {
+            sortedEvaluations.groupingBy { it.sourceName.trim().lowercase(Locale.ROOT) }
+                .eachCount()
+                .filterValues { it > 1 }
+                .keys
+        }
         var pastEvaluationsVisibleCount by rememberSaveable(
             state.resultSortMode,
             state.filteredEvaluations.size,
@@ -791,6 +797,7 @@ class SourceEvaluationScreen(
                             EvaluationResultRow(
                                 evaluation = evaluation,
                                 recFit = state.recommendationFitsByEvalKey[evaluation.evaluationKey],
+                                showSourceIdentity = evaluation.sourceName.trim().lowercase(Locale.ROOT) in repeatedSourceNames,
                                 // KMK --> v0.7.42-fix2: shared `now` so row labels agree with the queue/sort
                                 now = now,
                                 // KMK <--
@@ -1813,6 +1820,7 @@ private fun EvaluationResultRow(
     installEligibility: SourceEvaluationRowActionPolicy.InstallEligibility = SourceEvaluationRowActionPolicy.InstallEligibility.UNAVAILABLE,
     isInstalling: Boolean = false,
     onInstall: () -> Unit = {},
+    showSourceIdentity: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // KMK --> v0.8.19: evaluation mode source/extension-name obfuscation
@@ -1938,6 +1946,20 @@ private fun EvaluationResultRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (showSourceIdentity && !evaluationModeEnabled) {
+                val identity = listOf(
+                    evaluation.lang.uppercase(Locale.ROOT),
+                    displayExt.takeUnless { it.equals(displaySource, ignoreCase = true) }.orEmpty(),
+                    evaluation.repoName.orEmpty(),
+                ).filter { it.isNotBlank() }.joinToString(" · ")
+                if (identity.isNotEmpty()) {
+                    Text(
+                        text = identity,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             // KMK v0.8.16-fix1: bumped from bodySmall to bodyMedium -- this is the row's user-facing
             // status line (plan: "Second line: user-facing summary"), not a secondary diagnostic, and
             // the audit found it read as too small even on tablet.
