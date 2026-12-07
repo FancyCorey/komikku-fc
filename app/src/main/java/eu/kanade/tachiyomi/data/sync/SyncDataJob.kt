@@ -14,8 +14,10 @@ import androidx.work.WorkInfo
 import androidx.work.WorkQuery
 import androidx.work.WorkerParameters
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.SyncStatus
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.data.sync.service.GoogleDriveAuthorizationRequired
 import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
@@ -57,13 +59,20 @@ class SyncDataJob(private val context: Context, workerParams: WorkerParameters) 
         return try {
             SyncManager(context).syncData()
             Result.success()
+        } catch (e: GoogleDriveAuthorizationRequired) {
+            val message = when {
+                e.servicesAvailable -> R.string.kmk_google_drive_reconnect
+                else -> R.string.kmk_google_drive_sign_in_unavailable
+            }
+            notifier.showSyncError(context.getString(message))
+            Result.failure()
         } catch (e: CancellationException) {
             // KMK: previously caught here and converted into Result.success() -- see
             // LibraryUpdateJob.doWork() for the identical fix and its full rationale. Rethrowing
             // lets CoroutineWorker report the run as actually cancelled instead of succeeded.
             throw e
         } catch (e: Exception) {
-            notifier.showSyncError(context.getString(eu.kanade.tachiyomi.R.string.sync_error))
+            notifier.showSyncError(context.getString(R.string.sync_error))
             when (SyncDataJobResultPolicy.classify(runAttemptCount, MAX_RUN_ATTEMPTS)) {
                 SyncDataJobResultPolicy.Outcome.Retry -> {
                     logcat(LogPriority.ERROR) { "Sync failed; retrying with WorkManager backoff" }

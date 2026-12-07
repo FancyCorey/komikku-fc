@@ -23,6 +23,7 @@ class BackupSensitivePreferencesTest {
         val sync = SyncPreferences(store)
         sync.clientAPIKey.set("dummy-sync-key")
         sync.webDavPassword.set("dummy-webdav-password")
+        sync.googleDriveAccount.set("example@example.invalid")
         sync.googleDriveAccessToken.set("dummy-drive-access")
         sync.googleDriveRefreshToken.set("dummy-drive-refresh")
         val tracker = Preference.privateKey("dummy_tracker_token")
@@ -57,8 +58,29 @@ class BackupSensitivePreferencesTest {
         assertEquals("dummy-webdav-password", SyncPreferences(restored).webDavPassword.get())
         assertEquals("dummy-tracker-token", restored.getString(tracker).get())
         assertEquals("ordinary", restored.getString("ordinary_setting").get())
+        assertEquals("", SyncPreferences(restored).googleDriveAccount.get())
         assertEquals("", SyncPreferences(restored).googleDriveAccessToken.get())
         assertEquals("", SyncPreferences(restored).googleDriveRefreshToken.get())
+    }
+
+    @Test
+    fun `restore cannot change the connected Drive account or legacy tokens`() = runTest {
+        val store = FakePreferenceStore()
+        val sync = SyncPreferences(store)
+        sync.googleDriveAccount.set("original@example.invalid")
+        sync.googleDriveAccessToken.set("old-token")
+        sync.googleDriveRefreshToken.set("old-refresh")
+        val restorer = PreferenceRestorer(mockk(relaxed = true), mockk(relaxed = true), store)
+        val injected = listOf(
+            "connection_google_drive_account",
+            "connection_google_drive_access_token",
+            "connection_google_drive_refresh_token",
+        ).map { BackupPreference(Preference.appStateKey(it), StringPreferenceValue("unexpected")) }
+
+        assertEquals(0, restorer.restorePreferences(injected, store))
+        assertEquals("original@example.invalid", sync.googleDriveAccount.get())
+        assertEquals("old-token", sync.googleDriveAccessToken.get())
+        assertEquals("old-refresh", sync.googleDriveRefreshToken.get())
     }
 
     @Test

@@ -646,13 +646,15 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
-    fun `release notes point to the stable v0_9_1 download`() {
+    fun `release notes distinguish the Drive candidate from the stable download`() {
         val status = publicReleaseNotes.substringAfter("## Release status").substringBefore("## What changed in v0.9.1")
-        assertTrue(status.contains("latest published Komikku FC feature version is **v0.9.1**"))
-        assertFalse(status.contains("release candidate"))
-        assertTrue(status.contains("releases/tag/v0.9.1)"))
+        assertTrue(status.contains("latest published Komikku FC feature version is **v0.9.0**"))
+        assertTrue(status.contains("release candidate"))
+        assertFalse(status.contains("releases/tag/v0.9.1)"))
         assertTrue(status.contains("releases/tag/v0.9.0)"))
-        assertFalse(File("../docs/kmk/releases/v0.9.1.md").readText().contains("Release candidate."))
+        val candidate = File("../docs/kmk/releases/v0.9.1.md").readText()
+        assertTrue(candidate.contains("Google Drive sync requires Google Play services"))
+        assertTrue(sectionBodies().first().second.contains("**Google Drive sign-in:**"))
         assertTrue(publicReleaseNotes.contains("### Known limitations in v0.8.25"))
         val currentRelease = publicReleaseNotes.substringAfter("## What changed in v0.9.0").substringBefore("## What changed in v0.8.25")
         assertFalse(currentRelease.contains("earlier development build"))

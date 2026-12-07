@@ -104,6 +104,16 @@ val continuityFixtureTestSources = tasks.register<Sync>("prepareContinuityFixtur
 }
 
 android {
+    androidResources {
+        // Preserve the default asset exclusions and keep legacy Drive credentials out of APKs.
+        ignoreAssetsPatterns.addAll(
+            listOf(
+                "!.svn", "!.git", "!.ds_store", "!*.scc", ".*", "<dir>_*",
+                "!CVS", "!thumbs.db", "!picasa.ini", "!*~", "!client_secrets.json",
+            ),
+        )
+    }
+
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
@@ -129,8 +139,6 @@ android {
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
         buildConfigField("boolean", "GOOGLE_DRIVE_SYNC_ENABLED", "${Config.enableGoogleDriveSync}")
-        buildConfigField("String", "GOOGLE_DRIVE_CLIENT_SECRETS_ASSET", buildConfigString("client_secrets.json"))
-        buildConfigField("String", "GOOGLE_DRIVE_CLIENT_ID", buildConfigString(""))
         // KMK v0.8.24: OAuth client ID of Komikku's own MangaBaka application; empty hides MangaBaka in Settings
         buildConfigField("String", "MANGABAKA_CLIENT_ID", configuredGoogleDriveValue("kmk.mangabaka.clientId", ""))
         buildConfigField("String", "SOURCES_TO_TRY_FIXTURE_SIGNER_SHA256", buildConfigString(""))
@@ -160,27 +168,10 @@ android {
             isPseudoLocalesEnabled = true
 
             buildConfigField("boolean", "UPDATER_ENABLED", "false")
-            // KMK --> Release flags never reach this variant. Drive sync needs its own opt-in plus the
-            // development client ID, so a local build can't turn it on by accident or half-configured.
+            // Development sign-in uses a separately registered debug package and certificate.
             val debugGoogleDriveEnabled = providers.gradleProperty("kmk.googleDrive.debug.enabled").orNull == "true"
-            val debugGoogleDriveClientId = providers.gradleProperty("kmk.googleDrive.debug.clientId").orNull
-            require(!debugGoogleDriveEnabled || !debugGoogleDriveClientId.isNullOrBlank()) {
-                "kmk.googleDrive.debug.enabled=true also needs kmk.googleDrive.debug.clientId, " +
-                    "the client ID from the client_secrets.json in app/src/main/assets"
-            }
             buildConfigField("boolean", "GOOGLE_DRIVE_SYNC_ENABLED", "$debugGoogleDriveEnabled")
-            // KMK <--
 
-            buildConfigField(
-                "String",
-                "GOOGLE_DRIVE_CLIENT_SECRETS_ASSET",
-                configuredGoogleDriveValue("kmk.googleDrive.debug.asset", "client_secrets.json"),
-            )
-            buildConfigField(
-                "String",
-                "GOOGLE_DRIVE_CLIENT_ID",
-                configuredGoogleDriveValue("kmk.googleDrive.debug.clientId", ""),
-            )
             buildConfigField(
                 "String",
                 "SOURCES_TO_TRY_FIXTURE_SIGNER_SHA256",
@@ -202,17 +193,6 @@ android {
             isShrinkResources = Config.enableCodeShrink
 
             proguardFiles("proguard-android-optimize.txt", "proguard-rules.pro")
-
-            buildConfigField(
-                "String",
-                "GOOGLE_DRIVE_CLIENT_SECRETS_ASSET",
-                configuredGoogleDriveValue("kmk.googleDrive.release.asset", "client_secrets.json"),
-            )
-            buildConfigField(
-                "String",
-                "GOOGLE_DRIVE_CLIENT_ID",
-                configuredGoogleDriveValue("kmk.googleDrive.release.clientId", ""),
-            )
         }
 
         val commonMatchingFallbacks = listOf(release.name)
@@ -281,17 +261,6 @@ android {
             isShrinkResources = false
 
             signingConfig = debug.signingConfig
-
-            buildConfigField(
-                "String",
-                "GOOGLE_DRIVE_CLIENT_SECRETS_ASSET",
-                configuredGoogleDriveValue("kmk.googleDrive.publicTest.asset", "client_secrets.json"),
-            )
-            buildConfigField(
-                "String",
-                "GOOGLE_DRIVE_CLIENT_ID",
-                configuredGoogleDriveValue("kmk.googleDrive.publicTest.clientId", ""),
-            )
 
             matchingFallbacks.addAll(commonMatchingFallbacks)
         }
@@ -639,6 +608,8 @@ dependencies {
 
     // Google drive
     implementation(sylibs.google.api.services.drive)
+    implementation(sylibs.google.play.services.auth)
+    implementation(libs.kotlinx.coroutines.play.services)
 
     // ZXing Android Embedded
     implementation(sylibs.zxing.android.embedded)

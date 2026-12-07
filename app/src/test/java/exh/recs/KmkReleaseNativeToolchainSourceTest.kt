@@ -216,16 +216,22 @@ class KmkReleaseNativeToolchainSourceTest {
         assertTrue(debugBlock.contains("buildConfigField(\"boolean\", \"UPDATER_ENABLED\", \"false\")"))
         assertTrue(debugBlock.contains("buildConfigField(\"boolean\", \"GOOGLE_DRIVE_SYNC_ENABLED\", \"\$debugGoogleDriveEnabled\")"))
         assertTrue(debugBlock.contains("providers.gradleProperty(\"kmk.googleDrive.debug.enabled\").orNull == \"true\""))
-        assertTrue(debugBlock.contains("providers.gradleProperty(\"kmk.googleDrive.debug.clientId\")"))
         assertFalse(debugBlock.contains("Config.enableGoogleDriveSync"))
     }
 
     @Test
-    fun `release workflow builds in the client ID of the bundled Drive client file`() {
+    fun `release enables Android Drive without bundling the old client file`() {
         val workflow = File("../.github/workflows/build_release.yml").readText()
+        val prWorkflow = File("../.github/workflows/build_pull_request.yml").readText()
+        val appBuild = File("../app/build.gradle.kts").readText()
 
-        assertTrue(workflow.contains("(.installed.client_id // .web.client_id)"))
-        assertTrue(workflow.contains("-Pkmk.googleDrive.publicTest.clientId=\${{ steps.google_drive.outputs.client_id }}"))
+        assertTrue(workflow.contains("-Penable-google-drive-sync"))
+        assertTrue(workflow.contains("GOOGLE_DRIVE_ENABLED: ${'$'}{{ steps.google_drive.outputs.enabled }}"))
+        assertTrue(workflow.contains("GoogleDriveAuthorizationPolicy.kt"))
+        assertTrue(workflow.contains("assets/client_secrets.json"))
+        assertFalse(workflow.contains("secrets.GOOGLE_CLIENT_SECRETS_JSON"))
+        assertFalse(prWorkflow.contains("secrets.GOOGLE_CLIENT_SECRETS_JSON"))
+        assertTrue(appBuild.contains("!client_secrets.json"))
     }
 
     @Test

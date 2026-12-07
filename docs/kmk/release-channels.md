@@ -24,7 +24,7 @@ The workflow checks the tag against the feature version, runs formatting and uni
 
 Before creating the draft, the workflow checks that the remote tag still points to the commit it built. If the tag moved or was deleted during the build, it stops and keeps the signed build artifact in the Actions run for review. It also leaves any existing release or draft alone. If a draft was created but an upload failed, review the signed build record and finish the upload to that draft explicitly.
 
-### Signing and optional Google Drive support
+### Signing and Google Drive sync
 
 Keep the release keystore and its passwords outside the repository. Preserve the same signing identity for future public updates.
 
@@ -35,7 +35,7 @@ Set these GitHub repository secrets:
 - `KEY_STORE_PASSWORD`: the keystore password.
 - `KEY_PASSWORD`: the key password.
 
-Google Drive sync is separate from updates. Supplying `GOOGLE_CLIENT_SECRETS_JSON` configures this fork's Google Drive sign-in. Without it, Drive sync is unavailable in that build, but the public updater can still work. Never put secret values in source files, issues, or documentation.
+Google Drive sync requires Google Play services and an Android OAuth client registered for the application's ID and signing certificate. Use the same Google Cloud project to keep access to existing Drive app data. App updates and local backups work without Google Play services.
 
 ### Release checklist
 

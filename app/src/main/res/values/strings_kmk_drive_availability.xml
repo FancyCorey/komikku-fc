@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="kmk_google_drive_sign_in_unavailable">Google Drive sync is unavailable in this build.</string>
-    <string name="kmk_google_drive_browser_unavailable">Android couldn’t open a browser. Enable a browser and try signing in again.</string>
+    <string name="kmk_google_drive_play_services_required">Install or update Google Play services to use Drive sync.</string>
+    <string name="kmk_google_drive_reconnect">Open Data and storage and sign in to Google Drive again.</string>
+    <string name="kmk_google_drive_reconnect_title">Reconnect Google Drive</string>
+    <string name="kmk_google_drive_disconnect">Disconnect Google Drive</string>
+    <string name="kmk_google_drive_disconnect_prompt">Backups stay in Drive. If you connect a different account, sync can copy your selected data to that account.</string>
+    <string name="kmk_google_drive_disconnect_busy">Wait for Drive sync to finish, then try again.</string>
 </resources>

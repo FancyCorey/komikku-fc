@@ -68,7 +68,11 @@ class PreferenceRestorer(
         val prefs = preferenceStore.getAll()
         var failed = 0
         toRestore.forEach { (key, value) ->
-            if (key == SyncPreferences.TASTE_PROFILE_SYNC_KEY) return@forEach
+            if (key == SyncPreferences.TASTE_PROFILE_SYNC_KEY ||
+                SyncPreferences.isDriveAuthorizationPreference(key)
+            ) {
+                return@forEach
+            }
             // Old backups included this device-local journal as an ordinary preference.
             if (exh.recs.matching.GroupJoinConfirmations.isOwnershipPreference(key)) return@forEach
             try {
