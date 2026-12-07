@@ -1,0 +1,15 @@
+html { font: 100%/1.6 system-ui, sans-serif; }
+body { margin: 0; background: Canvas; color: CanvasText; }
+.wrap { width: min(68ch, calc(100% - 2.5rem)); margin-inline: auto; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding-block: 1.25rem; border-bottom: 1px solid GrayText; }
+nav { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; }
+a { color: LinkText; text-underline-offset: .18em; }
+a:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
+.brand { font-weight: 700; color: CanvasText; }
+main { padding-block: clamp(2rem, 6vw, 4rem); }
+h1, h2 { line-height: 1.2; }
+h1 { font-size: clamp(2rem, 6vw, 3.4rem); margin-top: 0; }
+h2 { font-size: 1.3rem; margin-top: 2rem; }
+.lead { font-size: 1.2rem; }
+.button { display: inline-block; padding: .6em 1em; background: #4b40a7; border-radius: .5rem; color: white; font-weight: 650; }
+footer { padding-block: 1.25rem; border-top: 1px solid GrayText; }
