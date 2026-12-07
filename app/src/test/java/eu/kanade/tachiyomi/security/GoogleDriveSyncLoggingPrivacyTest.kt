@@ -53,4 +53,17 @@ class GoogleDriveSyncLoggingPrivacyTest {
             "Authorization failure must use the stable localized fallback",
         )
     }
+
+    @Test
+    fun `Google Drive restore and cleanup use the same private backup lookup`() {
+        val source = File(
+            "src/main/java/eu/kanade/tachiyomi/data/sync/service/GoogleDriveSyncService.kt",
+        ).readText()
+
+        assertTrue(source.contains("val fileList = getAppDataFileList(drive)"))
+        assertTrue(source.contains("val appDataFileList = getAppDataFileList(drive)"))
+        assertTrue(source.contains(".setSpaces(\"appDataFolder\")"))
+        assertTrue(source.contains("name = '\$remoteFileName' and trashed = false"))
+        assertTrue(source.contains("(mimeType = 'application/x-gzip' or mimeType = 'application/octet-stream')"))
+    }
 }

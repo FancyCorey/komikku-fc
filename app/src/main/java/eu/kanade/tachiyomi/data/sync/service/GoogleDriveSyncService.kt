@@ -71,7 +71,7 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
     }
 
     private fun pullSyncData(drive: Drive, deviceId: String): SyncRemoteSnapshot? {
-        val fileList = getAppDataFileList(drive, forSync = true)
+        val fileList = getAppDataFileList(drive)
         if (fileList.isEmpty()) {
             logcat(LogPriority.INFO) { "No files found in app data" }
             return null
@@ -146,12 +146,8 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
         }
     }
 
-    private fun getAppDataFileList(drive: Drive, forSync: Boolean = false): List<File> {
-        val mimeFilter = if (forSync) {
-            "(mimeType = 'application/x-gzip' or mimeType = 'application/octet-stream')"
-        } else {
-            "mimeType = 'application/x-gzip'"
-        }
+    private fun getAppDataFileList(drive: Drive): List<File> {
+        val mimeFilter = "(mimeType = 'application/x-gzip' or mimeType = 'application/octet-stream')"
         val request = drive.files().list()
             .setSpaces("appDataFolder")
             .setQ("$mimeFilter and name = '$remoteFileName' and trashed = false")

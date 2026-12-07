@@ -45,7 +45,9 @@ That disclosure covers Google's latest SDKs. This app uses text recognition vers
 
 The inherited analytics and crash-reporting code is not enabled for the public Komikku FC app, `app.komikku.kmk`. This is separate from ML Kit's technical metrics and requests made by extensions or trackers.
 
-Komikku FC v0.9.0 does not include Google Drive sync. The v0.9.1 candidate uses Google Play services for Drive sign-in. Komikku FC keeps your selected account on the device and uses short-lived access to its private folder in Drive. The account and Drive authorization are excluded from backups. Drive sync does not enable analytics or crash reporting.
+Drive sync is optional. The v0.9.1 candidate uses Google Play services to sign in to the Google account you choose. Komikku FC uses a short-lived access token to read and write its private app-data folder in your Google Drive. The app uses this folder to sync the backup sections you select, such as your library, chapters and categories. Your selected account stays on your device. The account and Drive authorization are excluded from exported backups. Komikku FC does not use Drive data for advertising or analytics.
+
+To remove your cloud backup, use **Clear Sync Data from Google Drive** in **Settings > Data and storage**. Use **Disconnect Google Drive** to stop syncing on that device. Your local library remains available.
 
 The updater is available only in builds that enable it. When enabled, it checks this fork's repository, not the original app's repository.
 
