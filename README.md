@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://github.com/FancyCorey/komikku-fc">
-  <img width="160" height="160" src="./app/src/main/res/drawable-nodpi/ic_launcher_fc_full.png" alt="Komikku FC logo"/>
+  <img width="160" height="160" src="./docs/kmk/assets/komikku-fc-round.svg" alt="Komikku FC logo"/>
 </a>
 
 # Komikku FC
