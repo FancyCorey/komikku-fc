@@ -5,6 +5,7 @@ Use the [feature and code map](../feature-and-code-map.md) to find implementatio
 ## Files
 
 - [Feature reference](feature-reference.xml) lists routes, screen states, privacy notes, guides, and source files.
+- [v0.9.1 screenshots](screenshot-manifest-v0.9.1.xml) show backup options, online chapter preloading, and release highlights.
 - [v0.9.0 screenshots](screenshot-manifest-v0.9.0.xml) show setup, the Library checklist, Tracked manga groups, Find new sources, and What's New in development builds.
 - [v0.8.25 screenshots](screenshot-manifest-v0.8.25.xml) show a development build.
 - [v0.8.24 screenshots](screenshot-manifest-v0.8.24.xml) show Recommendation Settings, For You, Focus, source evaluation, tracking, the reader, and What's New.

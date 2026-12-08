@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<kmk-screenshot-manifest hash-algorithm="SHA-256" version="1" release="0.9.1" inventory="v0.9.1-screenshots">
+  <candidate-binding>
+    <capture-environment>Published v0.9.1 backup capture on Android. Earlier v0.9.1 settings and release highlights checked against the published build’s strings.</capture-environment>
+    <git-commit>7be034c3f0226963b3a9836e60daacbff91d0a03</git-commit>
+  </candidate-binding>
+  <artifact id="create-backup-v0.9.1" type="screenshot" path="../visual-guide/v0.9.1/create-backup.png" sha256="C13F4470C2C6756A14F55E2D50156EAE08D1472D1D368D19D324B3B3F13967EC" width="1080" height="1920">
+    <route>settings/data-and-storage/create-backup</route>
+    <state>backup-sections</state>
+    <sanitization>no-account; no-local-path; no-source-name; no-manga-art</sanitization>
+  </artifact>
+  <artifact id="preload-while-reading-v0.9.1" type="screenshot" path="../visual-guide/v0.9.1/preload-while-reading.png" sha256="8066796085B9CF7CCD9220D9FA6A6C33832783D8721384E17782B7B9E449C7E6" width="1080" height="1920">
+    <route>settings/downloads</route>
+    <state>preload-online-enabled</state>
+    <sanitization>no-account; no-local-path; no-source-name; no-manga-art</sanitization>
+  </artifact>
+  <artifact id="whats-new-v0.9.1" type="screenshot" path="../visual-guide/v0.9.1/whats-new.png" sha256="CC5BA06213A09565FD6BEA16FCE245386AE9A13BBCB1375AD3C37B477A1B2B86" width="1080" height="1920">
+    <route>more/about/whats-new-in-komikku-fc</route>
+    <state>v0.9.1-highlights</state>
+    <sanitization>no-account; no-local-path; no-source-name; no-manga-art</sanitization>
+  </artifact>
+</kmk-screenshot-manifest>

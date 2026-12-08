@@ -1,8 +1,29 @@
 # Visual guide to Komikku FC
 
+- [Komikku FC v0.9.1](#komikku-fc-v091)
 - [Komikku FC v0.9.0](#komikku-fc-v090)
 - [More feature guides](#more-feature-guides)
 - [Screens from earlier versions](#screens-from-earlier-versions)
+
+## Komikku FC v0.9.1
+
+### Back up your library
+
+Open **Settings > Data and storage > Create backup** and choose what to include. [Backups and restores](../feature-guides/backups.md)
+
+<p align="center"><img src="v0.9.1/create-backup.png" width="420" alt="Create backup showing Ratings, tags and manga groups and Local tracking as separate options"></p>
+
+### Preload chapters while reading
+
+Open **Settings > Downloads** and turn on **Preload while reading online**. [Download ahead](../feature-guides/downloads.md#download-ahead)
+
+<p align="center"><img src="v0.9.1/preload-while-reading.png" width="420" alt="Downloads settings with Preload while reading online turned on"></p>
+
+### What's new
+
+Open **More > About > What's new in Komikku FC** for the highlights. [v0.9.1 release notes](../releases/v0.9.1.md)
+
+<p align="center"><img src="v0.9.1/whats-new.png" width="420" alt="What's new in Komikku FC showing the v0.9.1 highlights"></p>
 
 ## Komikku FC v0.9.0
 

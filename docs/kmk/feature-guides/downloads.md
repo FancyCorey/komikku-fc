@@ -16,6 +16,8 @@ Turn **Settings > Downloads > Download one copy of each chapter** off to let eli
 
 In **Settings > Downloads > Download ahead**, choose how many unread chapters to queue with **Auto download while reading**. The check starts once you pass about a quarter of a downloaded chapter, and requires the next chapter to be downloaded too.
 
+Turn on **Preload while reading online** to save upcoming chapters of manga in your library as you read. The app removes the preloaded chapters after you read them. Downloads you start yourself follow your usual delete settings.
+
 ## Recheck downloaded chapters
 
 **Settings > Downloads > How often to check for downloaded chapters** controls when the app can rescan chapter files on this device. When the interval has elapsed, the app can rescan the next time it needs an updated download index. Choose **Manual** to skip interval-based scans. If you moved files yourself and the download badges still look wrong, use **Settings > Advanced > Reindex downloads** to rescan now.

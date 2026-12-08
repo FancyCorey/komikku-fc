@@ -46,11 +46,15 @@ With **Local tracking** selected for backup and restore, a file can carry your c
 
 Cancelling stops the remaining work and keeps entries already restored. Check the result notification for errors, then review the affected sections before retrying. You may need to reinstall a source extension or sign in again. A backup can restore only fields it saved.
 
+## Google Drive sync
+
+In **Settings > Data and storage**, select **Google Drive** and sign in. Use the same Google account to restore on another device. Under **Choose what to sync**, select the parts of your library to keep in Drive.
+
+Drive sync requires Google Play services. You can back up and restore a local file on any supported device. Local backups exclude your Drive account and its authorization.
+
 ## Protect your backup
 
 Keep the backup somewhere you trust. It can reveal your library, ratings, reading preferences, and any sensitive settings you included. Hiding its location in a settings summary does not encrypt the file or make it safe to share publicly.
-
-The v0.9.1 candidate uses Google Play services for Google Drive sync. Sign in from Data and storage and use the same Google account on the device you’re restoring to. Backup files exclude the selected Drive account and its authorization. Sync has its own choice for including sensitive settings.
 
 If a manual backup fails after the app has registered its destination, the file may be incomplete. If prompted, choose **Keep** to leave it in place or **Remove** to delete that file. If the app cannot verify the destination after returning from the file picker, it leaves the file in place. Check a kept file before relying on it.
 

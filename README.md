@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://github.com/FancyCorey/komikku-fc">
-  <img width="160" height="160" src="./.github/readme-images/app-icon.png" alt="Komikku FC app icon"/>
+  <img width="160" height="160" src="./app/src/main/res/drawable-nodpi/ic_launcher_fc_full.png" alt="Komikku FC logo"/>
 </a>
 
 # Komikku FC
@@ -39,21 +39,26 @@ manage compatible source extensions themselves.
   requiring an external tracking account.
 - **Reader tools:** configurable reading modes, timers, schedules, and
   continuity options.
+- **Backups:** save your library to a file or [sync it with Google Drive](./docs/kmk/feature-guides/backups.md#google-drive-sync).
 
 These additions sit alongside Komikku's library, downloads, local reading,
 categories, themes, backups, updates, and supported external trackers.
 
 ## Screenshots
 
-These screens show the **v0.9.0 development build**. The [visual guide](./docs/kmk/visual-guide/README.md) also includes examples from earlier releases.
+Komikku FC **v0.9.1**
 
-### Find your first manga
+### Back up your library
 
-<img src="./docs/kmk/visual-guide/v0.9.0/library-get-started.png" width="280" alt="Empty Library with a checklist for getting started"/>
+<img src="./docs/kmk/visual-guide/v0.9.1/create-backup.png" width="300" alt="Create backup with separate options for ratings and manga groups, and local tracking"/>
 
-### Manage tracked manga groups
+[Backups and restores](./docs/kmk/feature-guides/backups.md)
 
-<img src="./docs/kmk/visual-guide/v0.9.0/tracked-manga-groups.png" width="280" alt="Tracked manga groups with search, reading status filters and Tidy up"/>
+### Preload chapters while reading
+
+<img src="./docs/kmk/visual-guide/v0.9.1/preload-while-reading.png" width="300" alt="Downloads settings with Preload while reading online turned on"/>
+
+[Download ahead](./docs/kmk/feature-guides/downloads.md#download-ahead) · [More screenshots](./docs/kmk/visual-guide/README.md#komikku-fc-v091)
 
 ## Get Started
 
