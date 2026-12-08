@@ -603,7 +603,7 @@ class AppUpdateDownloadJobPackageInstallerInstrumentedTest {
             .single { it.name == "startInstalling" }
             .apply { isAccessible = true }
         try {
-            function.callSuspend(worker, apk, "KMK installer route", attemptId)
+            function.callSuspend(worker, apk, "KMK installer route", attemptId, "https://updates.invalid/test.apk")
         } catch (error: InvocationTargetException) {
             throw error.cause ?: error
         }

@@ -4,11 +4,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -18,6 +20,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkInfo
 import androidx.work.WorkerParameters
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.notification.Notifications
@@ -35,6 +38,8 @@ import exh.source.ExhPreferences
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.internal.http2.ErrorCode
 import okhttp3.internal.http2.StreamResetException
 import tachiyomi.core.common.i18n.stringResource
@@ -77,7 +82,11 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
         val idleRun = inputData.getBoolean(SCHEDULED_RUN, false)
         if (idleRun) {
             if (!context.packageManager.canRequestPackageInstalls()) {
-                cleanupDownloadedApk()
+                return Result.failure()
+            }
+            // Auto-download can be turned off after this run was queued: cancelScheduled() cancels
+            // what is queued then, but an update check already under way can still queue it after
+            if (AppUpdatePolicy.DISABLE_AUTO_DOWNLOAD in exhPreferences.appShouldAutoUpdate.get()) {
                 return Result.failure()
             }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
@@ -101,14 +110,23 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
         val title = inputData.getString(EXTRA_DOWNLOAD_TITLE) ?: context.stringResource(MR.strings.app_name)
 
         if (url.isNullOrEmpty()) {
-            cleanupDownloadedApk()
+            apkTransferMutex.withLock {
+                attemptStore.runIfCurrentAndRun(attemptId) {
+                    val apk = updateApk(context)
+                    if (apk.url == null) apk.delete()
+                }
+            }
             return Result.failure()
         }
 
         setForegroundSafely()
 
         val result = withIOContext {
-            downloadApk(title, url, attemptId)
+            apkTransferMutex.withLock {
+                if (!attemptStore.isCurrent(attemptId)) return@withLock DownloadOutcome.Cancelled
+                if (idleRun && updateApk(context).isRejected(url)) return@withLock DownloadOutcome.Failure
+                downloadApk(title, url, attemptId)
+            }
         }
 
         return when (result) {
@@ -137,7 +155,9 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
      * @param url url location of file
      */
     private suspend fun downloadApk(title: String, url: String, attemptId: String): DownloadOutcome = coroutineScope {
-        val apkFile = File(context.externalCacheDir, UPDATE_FILE_NAME)
+        val updateApk = updateApk(context)
+        val apkFile = updateApk.file
+        val attemptStore = AppUpdateAttemptStore(context)
 
         // Show notification download starting.
         with(notifier) {
@@ -181,17 +201,29 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
 
         try {
             // KMK -->
-            network.downloadFileWithResume(url, apkFile, progressListener)
-            if (isStopped) {
-                cancel()
-                return@coroutineScope DownloadOutcome.Cancelled
+            if (!updateApk.isDownloaded(url)) {
+                if (!attemptStore.runIfCurrentAndRun(attemptId) { updateApk.prepare(url) }) {
+                    return@coroutineScope DownloadOutcome.Cancelled
+                }
+                network.downloadFileWithResume(url, apkFile, progressListener)
+                if (isStopped) {
+                    cancel()
+                    return@coroutineScope DownloadOutcome.Cancelled
+                }
+                if (!attemptStore.runIfCurrentAndRun(attemptId) { updateApk.markDownloaded(url) }) {
+                    return@coroutineScope DownloadOutcome.Cancelled
+                }
+            } else if (!isValidUpdateApk(context, apkFile)) {
+                attemptStore.runIfCurrentAndRun(attemptId) { updateApk.reject(url) }
+                throw java.io.IOException("The saved update is no longer a valid APK")
             }
+            if (!attemptStore.isCurrent(attemptId)) return@coroutineScope DownloadOutcome.Cancelled
             // KMK <--
 
             notifier.cancel()
             // KMK -->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                startInstalling(apkFile, title, attemptId)
+                startInstalling(apkFile, title, attemptId, url)
             } else {
                 // KMK <--
                 notifier.promptInstall(apkFile.getUriCompat(context))
@@ -213,6 +245,7 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
                     // KMK <--
                 )
             }
+            if (updateApk.isRejected(url)) return@coroutineScope DownloadOutcome.Failure
             when (
                 AppUpdateDownloadResultPolicy.classify(
                     error = e,
@@ -222,7 +255,9 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
             ) {
                 AppUpdateDownloadResultPolicy.Outcome.Retry -> DownloadOutcome.Retry
                 AppUpdateDownloadResultPolicy.Outcome.Failure -> {
-                    cleanupDownloadedApk()
+                    attemptStore.runIfCurrentAndRun(attemptId) {
+                        if (updateApk.url == url && !updateApk.isRejected(url)) updateApk.delete()
+                    }
                     DownloadOutcome.Failure
                 }
                 AppUpdateDownloadResultPolicy.Outcome.Cancelled -> DownloadOutcome.Cancelled
@@ -232,7 +267,7 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
 
     // KMK -->
     @RequiresApi(31)
-    private suspend fun startInstalling(file: File, title: String, attemptId: String) {
+    private suspend fun startInstalling(file: File, title: String, attemptId: String, url: String) {
         val attemptStore = AppUpdateAttemptStore(context)
         if (!attemptStore.isCurrent(attemptId)) return
         val packageInstaller = context.packageManager.packageInstaller
@@ -257,6 +292,7 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
                         .putExtra(EXTRA_FILE_URI, file.getUriCompat(context).toString())
                         .putExtra(EXTRA_DOWNLOAD_TITLE, title)
                         .putExtra(EXTRA_ATTEMPT_ID, attemptId)
+                        .putExtra(EXTRA_DOWNLOAD_URL, url)
                         .putExtra(EXTRA_SESSION_ID, createdSessionId)
 
                     val pendingIntent = PendingIntent.getBroadcast(
@@ -276,7 +312,8 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
                 }
             }
 
-            if (!attemptStore.runIfCurrentAndRun(attemptId) {
+            val installerSessionId = checkNotNull(sessionId)
+            if (!attemptStore.runIfPendingSession(attemptId, installerSessionId) {
                     notifier.onInstalling(file.getUriCompat(context))
                 }
             ) {
@@ -284,12 +321,12 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
             }
             launchUI {
                 delay(1000)
-                attemptStore.runIfCurrentAndRun(attemptId) {
+                attemptStore.runIfPendingSession(attemptId, installerSessionId) {
                     val hasNotification = context.notificationManager
                         .activeNotifications.any { it.id == Notifications.ID_APP_INSTALL }
                     // If the package manager crashes for whatever reason (china phone)
                     // set a timeout and let the user manually install
-                    if (packageInstaller.getSessionInfo(sessionId!!) == null && !hasNotification) {
+                    if (packageInstaller.getSessionInfo(installerSessionId) == null && !hasNotification) {
                         notifier.cancelInstallNotification()
                         notifier.promptInstall(file.getUriCompat(context))
                     }
@@ -310,24 +347,24 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
             }
             // Either install package can't be found (probably bots) or there's a security exception
             // with the download manager. Nothing we can workaround.
-            attemptStore.runIfCurrentAndRun(attemptId) {
+            val showManualInstall = {
                 context.toast(context.stringResource(MR.strings.update_check_notification_download_error))
                 notifier.cancelInstallNotification()
                 notifier.promptInstall(file.getUriCompat(context))
+            }
+            val installerSessionId = sessionId
+            if (installerSessionId == null) {
+                attemptStore.runIfCurrentAndRun(attemptId, showManualInstall)
+            } else {
+                attemptStore.runIfPendingSession(attemptId, installerSessionId, showManualInstall)
             }
         }
     }
     // KMK <--
 
-    private fun cleanupDownloadedApk() {
-        val apkFile = context.externalCacheDir?.resolve(UPDATE_FILE_NAME) ?: return
-        if (apkFile.exists() && !apkFile.delete()) {
-            xLogE("Unable to remove failed app update download: ${apkFile.absolutePath}")
-        }
-    }
-
     companion object {
         private const val TAG = "AppUpdateDownload"
+        private val apkTransferMutex = Mutex()
 
         // KMK -->
         const val PACKAGE_INSTALLED_ACTION =
@@ -337,12 +374,15 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
         internal const val EXTRA_SESSION_ID = "${BuildConfig.APPLICATION_ID}.AppInstaller.SESSION_ID"
         internal const val EXTRA_ATTEMPT_INPUT = "update_attempt_id"
         private const val SCHEDULED_RUN = "scheduled_run"
+
+        /** Marks an auto-download, which follows the auto-update restrictions. */
+        private const val SCHEDULED_TAG = "$TAG:scheduled"
         // KMK <--
 
         const val EXTRA_DOWNLOAD_URL = "DOWNLOAD_URL"
         const val EXTRA_DOWNLOAD_TITLE = "DOWNLOAD_TITLE"
         const val MAX_RUN_ATTEMPTS = 3
-        private const val UPDATE_FILE_NAME = "update.apk"
+        private val scheduleLock = Any()
 
         fun start(
             context: Context,
@@ -351,7 +391,8 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
             // KMK -->
             scheduled: Boolean = false,
             // KMK <--
-        ) {
+        ) = synchronized(scheduleLock) {
+            if (scheduled && isQueuedOrDownloaded(context, url)) return@synchronized
             val attemptId = java.util.UUID.randomUUID().toString()
             val data = Data.Builder()
             data.putString(EXTRA_DOWNLOAD_URL, url)
@@ -359,9 +400,13 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
             data.putString(EXTRA_ATTEMPT_INPUT, attemptId)
             val request = OneTimeWorkRequestBuilder<AppUpdateDownloadJob>()
                 .addTag(TAG)
+                // KMK -->
+                .addTag(urlTag(url))
+                // KMK <--
                 .apply {
                     // KMK -->
                     if (scheduled) {
+                        addTag(SCHEDULED_TAG)
                         data.putBoolean(SCHEDULED_RUN, true)
                         val restrictions = Injekt.get<ExhPreferences>().appShouldAutoUpdate.get()
                         val networkType = if (AppUpdatePolicy.DEVICE_NETWORK_NOT_METERED in restrictions) {
@@ -417,6 +462,114 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
                 context.workManager.cancelUniqueWork(TAG)
             }
         }
+
+        // KMK -->
+        /** The file the update APK is downloaded to, see [downloadApk]. */
+        private fun updateApk(context: Context) = UpdateApkFile(context.externalCacheDir ?: context.cacheDir) { apk ->
+            isValidUpdateApk(context, apk)
+        }
+
+        private fun isValidUpdateApk(context: Context, apk: File): Boolean {
+            val manager = context.packageManager
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+            val candidate = manager.getPackageArchiveInfo(apk.path, flags) ?: return false
+            if (candidate.packageName != context.packageName ||
+                PackageInfoCompat.getLongVersionCode(candidate) <= BuildConfig.VERSION_CODE.toLong()
+            ) {
+                return false
+            }
+            @Suppress("DEPRECATION")
+            val installed = manager.getPackageInfo(context.packageName, flags)
+
+            @Suppress("DEPRECATION")
+            val candidateSigners = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                candidate.signingInfo?.apkContentsSigners
+            } else {
+                candidate.signatures
+            }
+
+            @Suppress("DEPRECATION")
+            val installedSigners = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                installed.signingInfo?.apkContentsSigners
+            } else {
+                installed.signatures
+            }
+            return !candidateSigners.isNullOrEmpty() && candidateSigners.toSet() == installedSigners?.toSet()
+        }
+
+        /** Cleanup stays inside the successful callback for the still-current attempt. */
+        fun deleteInstalledUpdateApk(context: Context, url: String) {
+            val apk = updateApk(context)
+            apk.deleteIfUnchanged(url)
+        }
+
+        /** Package replacement may arrive instead of the old app's install callback. */
+        fun deleteObsoleteUpdateApk(context: Context) {
+            val apk = updateApk(context)
+            val url = apk.url ?: return
+            if (!apk.isDownloaded(url)) return
+            val info = context.packageManager.getPackageArchiveInfo(apk.file.path, 0) ?: return
+            if (info.packageName == context.packageName &&
+                PackageInfoCompat.getLongVersionCode(info) <= BuildConfig.VERSION_CODE.toLong()
+            ) {
+                apk.deleteIfUnchanged(url)
+            }
+        }
+
+        /** Deletes the APK of [url] that the system found invalid, see [UpdateApkFile.reject]. */
+        fun rejectUpdateApk(context: Context, url: String) {
+            updateApk(context).reject(url)
+        }
+
+        /**
+         * Cancels an auto-download that is queued or running, so that it follows changed auto-update
+         * restrictions: [start] leaves a queued download of the same release alone, which would keep
+         * the constraints it was queued with. The next update check queues it again with the new
+         * ones, unless auto-download is now off. A download started by the user isn't affected.
+         */
+        fun cancelScheduled(context: Context) {
+            context.workManager.cancelAllWorkByTag(SCHEDULED_TAG)
+        }
+
+        private fun urlTag(url: String) = "$TAG:$url"
+
+        /**
+         * Whether a download of [url] is queued or running, or its APK is already downloaded or was
+         * rejected as invalid.
+         *
+         * Blocks on WorkManager's database, so call it off the main thread. If WorkManager can't be
+         * read, only a downloaded or rejected APK counts, so the scheduled download replaces any
+         * other as before.
+         */
+        private fun isQueuedOrDownloaded(context: Context, url: String): Boolean {
+            // Read from the file, not the finished work: WorkManager deletes that after a day.
+            // A rejected APK counts too: downloading it again on every update check would only
+            // repeat the failure, so it is left to the user to retry.
+            val updateApk = updateApk(context)
+            if (updateApk.isDownloaded(url) || updateApk.isRejected(url)) return true
+            val infos = try {
+                context.workManager.getWorkInfosForUniqueWork(TAG).get()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            } catch (e: Exception) {
+                xLogE("Unable to read the app update download state", e)
+                return false
+            }
+            return infos.any { !it.state.isFinished && SCHEDULED_TAG !in it.tags } ||
+                hasUnfinishedDownload(infos, url)
+        }
+
+        /** Whether [infos] has a download of [url] that is queued or running. */
+        internal fun hasUnfinishedDownload(infos: List<WorkInfo>, url: String): Boolean {
+            return infos.any { info -> urlTag(url) in info.tags && !info.state.isFinished }
+        }
+        // KMK <--
     }
 
     private enum class DownloadOutcome {

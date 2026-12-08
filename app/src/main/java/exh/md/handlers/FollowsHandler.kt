@@ -9,6 +9,7 @@ import exh.md.dto.PersonalRatingDto
 import exh.md.dto.ReadingStatusDto
 import exh.md.service.MangaDexAuthService
 import exh.md.utils.FollowStatus
+import exh.md.utils.MdPreferredTitle
 import exh.md.utils.MdUtil
 import exh.md.utils.asMdMap
 import exh.md.utils.mdListCall
@@ -21,6 +22,9 @@ import tachiyomi.core.common.util.lang.withIOContext
 class FollowsHandler(
     private val lang: String,
     private val service: MangaDexAuthService,
+    // KMK -->
+    private val preferredTitle: () -> MdPreferredTitle,
+    // KMK <--
 ) {
 
     /**
@@ -53,10 +57,16 @@ class FollowsHandler(
         val comparator = compareBy<Pair<SManga, MangaDexSearchMetadata>> { it.second.followStatus }
             .thenBy { it.first.title }
 
+        // KMK -->
+        val preferredTitle = preferredTitle()
+        // KMK <--
         return response.map {
             MdUtil.createMangaEntry(
                 it,
                 lang,
+                // KMK -->
+                preferredTitle,
+                // KMK <--
             ) to MangaDexSearchMetadata().apply {
                 followStatus = FollowStatus.fromDex(statuses[it.id]).long.toInt()
             }

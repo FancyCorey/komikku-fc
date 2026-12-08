@@ -59,6 +59,9 @@ class AppUpdateAttemptStoreTest {
         assertTrue(store.handleCallback("current-attempt", 13, terminal = true) { effects++ })
         assertFalse(store.handleCallback("current-attempt", 13, terminal = true) { effects++ })
 
+        assertFalse(store.handleCallback("current-attempt", 13, terminal = false) { effects++ })
+        assertFalse(store.runIfPendingSession("current-attempt", 13) { effects++ })
+
         assertEquals(3, effects)
     }
 

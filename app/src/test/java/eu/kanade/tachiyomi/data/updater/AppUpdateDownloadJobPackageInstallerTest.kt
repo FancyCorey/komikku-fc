@@ -180,7 +180,7 @@ class AppUpdateDownloadJobPackageInstallerTest {
             .apply { isAccessible = true }
 
         try {
-            function.callSuspend(worker, apk, "Update", attemptId)
+            function.callSuspend(worker, apk, "Update", attemptId, "https://updates.invalid/app.apk")
         } catch (error: InvocationTargetException) {
             throw error.cause ?: error
         }

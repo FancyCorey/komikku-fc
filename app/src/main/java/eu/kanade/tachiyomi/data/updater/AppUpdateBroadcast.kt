@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.kmk.KMR
 
 class AppUpdateBroadcast : BroadcastReceiver() {
@@ -22,6 +23,7 @@ class AppUpdateBroadcast : BroadcastReceiver() {
             val pendingResult = goAsync()
             CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
                 try {
+                    AppUpdateDownloadJob.deleteObsoleteUpdateApk(context.applicationContext)
                     AppUpdateNotifier(context.applicationContext).onInstallFinished()
                 } finally {
                     pendingResult.finish()
@@ -67,6 +69,7 @@ class AppUpdateBroadcast : BroadcastReceiver() {
                 return
             }
             val fileUri = intent.getStringExtra(AppUpdateDownloadJob.EXTRA_FILE_URI)
+            val url = intent.getStringExtra(AppUpdateDownloadJob.EXTRA_DOWNLOAD_URL)
             val callbackAction = AppUpdateInstallStatusPolicy.callbackAction(
                 outcome = outcome,
                 hasConfirmationIntent = confirmIntent != null,
@@ -108,6 +111,7 @@ class AppUpdateBroadcast : BroadcastReceiver() {
                     }
                     AppUpdateInstallStatusPolicy.Outcome.Success -> {
                         try {
+                            url?.let { AppUpdateDownloadJob.deleteInstalledUpdateApk(context, it) }
                             appUpdateNotifier.onInstallFinished()
                         } finally {
                             AppUpdateDownloadJob.stop(context, attemptId)
@@ -122,7 +126,15 @@ class AppUpdateBroadcast : BroadcastReceiver() {
                         context.toast(KMR.strings.could_not_install_update)
                         appUpdateNotifier.cancelInstallNotification()
                         AppUpdateDownloadJob.stop(context, attemptId)
-                        if (callbackAction == AppUpdateInstallStatusPolicy.CallbackAction.ShowInstallError) {
+                        if (status == PackageInstaller.STATUS_FAILURE_INVALID) {
+                            if (url != null) {
+                                AppUpdateDownloadJob.rejectUpdateApk(context, url)
+                                appUpdateNotifier.onDownloadError(
+                                    url,
+                                    context.stringResource(KMR.strings.could_not_install_update),
+                                )
+                            }
+                        } else if (callbackAction == AppUpdateInstallStatusPolicy.CallbackAction.ShowInstallError) {
                             val title = intent.getStringExtra(AppUpdateDownloadJob.EXTRA_DOWNLOAD_TITLE)
                             appUpdateNotifier.onInstallError(fileUri!!.toUri(), title)
                         }
