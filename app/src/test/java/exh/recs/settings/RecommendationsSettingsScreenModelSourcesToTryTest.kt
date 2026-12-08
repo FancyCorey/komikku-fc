@@ -666,6 +666,38 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
     // --- dismissSuggestion / clearDismissedSuggestions ---
 
     @Test
+    fun `a late install failure cannot restore a dismissed signed package`() = runTest {
+        val item = suggestion("eu.kanade.tachiyomi.extension.en.dismissed").copy(
+            source = Extension.Available.Source(42L, "en", "Dismissed", ""),
+        )
+        val otherSigner = item.copy(extension = item.extension.copy(signatureHash = "other"))
+        val eligible = MutableStateFlow(listOf(item))
+        val fail = CompletableDeferred<Unit>()
+        val manager = fakeExtensionManager()
+        every { manager.installExtension(item.extension) } returns flow {
+            fail.await()
+            throw IllegalStateException("Install failed")
+        }
+        val holder = "dismissed-suggestion-install"
+        val model = ScreenModelStore.getOrPut(holder, null) { buildModel(manager, suggestionsFlow = eligible) }
+        try {
+            model.state.first { item in it.nonInstalledSuggestions }
+            model.installSuggestion(item)
+            model.dismissExtensionSuggestion(item)
+            model.state.first { item !in it.nonInstalledSuggestions }
+            fail.complete(Unit)
+            model.state.first { it.suggestionInstallFeedback is SourcesToTryInstallFeedback.Failed }
+            eligible.value = listOf(otherSigner)
+            val state = model.state.first { otherSigner in it.nonInstalledSuggestions }
+
+            assertEquals(listOf(otherSigner), state.nonInstalledSuggestions)
+            assertEquals(0, state.retryableSuggestionInstallFailureCount)
+        } finally {
+            ScreenModelStore.onDisposeNavigator(holder)
+        }
+    }
+
+    @Test
     fun `dismissSuggestion persists the dismissal and journals it under Evaluation Mode`() = runTest {
         val extensionManager = fakeExtensionManager()
         val sourcePreferences = SourcePreferences(FakePreferenceStore())

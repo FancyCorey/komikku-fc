@@ -14,8 +14,8 @@ Choose an APK for your device on the [Releases page](https://github.com/FancyCor
 
 ## What changed in v0.9.1-fix1
 
-- **Suggested extensions.** **See all** in **Browse > Extensions** lists each suggested extension once. Source check results show the language or extension details when names match.
-- **Delete after reading.** With automatic deletion on, finished chapter downloads are removed when you leave the reader. Category exclusions and bookmark settings still apply.
+- **Suggested extensions.** **See all** in **Browse > Extensions** lists each suggested extension once. Dismissed suggestions stay hidden if an install fails. Source check results show extra details when names match.
+- **Delete after reading.** With automatic deletion on, finished chapter downloads are removed when you leave the reader. Category exclusions and bookmark settings also apply when you tap **Mark as read** on an update notification.
 
 ## What changed in v0.9.1
 

@@ -42,9 +42,9 @@ class SourcesToTryRouteContractTest {
 
         assertTrue(
             Regex(
-                """val displayedSuggestionCount = if \(isSearching\) \{\s*filteredSuggestions\.size\s*\} else \{\s*state\.nonInstalledSuggestions\.size\s*\}""",
+                """val displayedSuggestionCount = if \(fromExtensions \|\| isSearching\) \{\s*filteredSuggestions\.size\s*\} else \{\s*state\.nonInstalledSuggestions\.size\s*\}""",
             ).containsMatchIn(route),
-            "Searching counts the filtered results. Collapsing the unfiltered list keeps its total.",
+            "See all and search count the filtered results. Collapsing the settings list keeps its total.",
         )
         assertTrue(
             Regex(
@@ -61,7 +61,8 @@ class SourcesToTryRouteContractTest {
     fun `empty suggestions and unmatched searches keep distinct messages`() {
         val route = readSource("src/main/java/exh/recs/settings/RecommendationNonInstalledDiscoverySettingsScreen.kt")
         val list = route.substringAfter("LazyColumn(state = lazyListState", "")
-        val noSuggestions = list.substringAfter("if (state.nonInstalledSuggestions.isEmpty()) {", "")
+        assertTrue(route.contains("state.nonInstalledSuggestions.any(SuggestedExtensions::isEligible)"))
+        val noSuggestions = list.substringAfter("if (!hasSuggestions) {", "")
             .substringBefore("} else {")
         assertTrue(noSuggestions.contains("item(key = \"sources_to_try_empty\")"))
         assertTrue(noSuggestions.contains("stringResource(KMR.strings.rec_sources_to_try_empty)"))

@@ -93,7 +93,11 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
         } else {
             state.nonInstalledSuggestions.size
         }
-        val hasSuggestions = if (fromExtensions && !isSearching) filteredSuggestions.isNotEmpty() else state.nonInstalledSuggestions.isNotEmpty()
+        val hasSuggestions = if (fromExtensions) {
+            state.nonInstalledSuggestions.any(SuggestedExtensions::isEligible)
+        } else {
+            state.nonInstalledSuggestions.isNotEmpty()
+        }
         val canExpandSuggestions = !fromExtensions && !isSearching && state.nonInstalledSuggestions.size > 5
 
         // KMK v0.8.10: mirrors the LazyColumn's item order below, including its conditional

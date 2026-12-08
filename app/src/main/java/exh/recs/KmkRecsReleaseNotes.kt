@@ -32,14 +32,14 @@ object KmkRecsReleaseNotes {
     val MARKDOWN = """
         ## KMK-Recs v0.9.1-fix1
 
-        Two fixes for suggested extensions and finished chapter downloads.
+        Fixes for suggested extensions and automatic download deletion.
 
         #### What's Changed
 
         ##### Fix
 
-        - **Suggested extensions:** See all lists each suggested extension once. Source check results show more detail when names match.
-        - **Delete after reading:** Finished chapter downloads are removed when you leave the reader if you’ve turned on automatic deletion. Your category and bookmark settings still apply.
+        - **Suggested extensions:** See all lists each suggested extension once. Dismissed suggestions stay hidden if an install fails. Source check results show more detail when names match.
+        - **Delete after reading:** Finished chapter downloads are removed when you leave the reader if you’ve turned on automatic deletion. Your category and bookmark settings also apply when you tap Mark as read on an update notification.
 
         ## KMK-Recs v0.9.1
 

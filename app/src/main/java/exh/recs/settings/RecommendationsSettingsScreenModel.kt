@@ -425,8 +425,11 @@ class RecommendationsSettingsScreenModel(
 
         // KMK -->
         screenModelScope.launch {
-            getNonInstalledSourceSuggestions.subscribe().collectLatest { suggestions ->
+            combine(getNonInstalledSourceSuggestions.subscribe(), dismissedPref.changes(), ::Pair).collectLatest { (suggestions, rawDismissals) ->
+                val dismissed = NonInstalledSourceSuggestionStore.parse(rawDismissals)
+                installRecoverySuggestions.values.removeAll { it.dismissalKey in dismissed || it.installPackageKey in dismissed }
                 val mergedSuggestions = (suggestions + installRecoverySuggestions.values)
+                    .filterNot { it.dismissalKey in dismissed || it.installPackageKey in dismissed }
                     .distinctBy { it.dismissalKey }
                 val currentKeys = mergedSuggestions.mapTo(mutableSetOf()) { it.dismissalKey }
                 retryableSuggestions = retryableSuggestions.filter { it.dismissalKey in currentKeys }

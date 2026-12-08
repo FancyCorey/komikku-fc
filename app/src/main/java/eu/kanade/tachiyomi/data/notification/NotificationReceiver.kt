@@ -104,7 +104,14 @@ class NotificationReceiver : BroadcastReceiver() {
                 val urls = intent.getStringArrayExtra(EXTRA_CHAPTER_URL) ?: return
                 val mangaId = intent.getLongExtra(EXTRA_MANGA_ID, -1)
                 if (mangaId > -1) {
-                    markAsRead(urls, mangaId)
+                    val broadcast = goAsync()
+                    launchIO {
+                        try {
+                            markAsRead(urls, mangaId)
+                        } finally {
+                            broadcast.finish()
+                        }
+                    }
                 }
             }
             // Download manga chapters
@@ -213,27 +220,14 @@ class NotificationReceiver : BroadcastReceiver() {
      * @param chapterUrls URLs of chapter to mark as read
      * @param mangaId id of manga
      */
-    private fun markAsRead(chapterUrls: Array<String>, mangaId: Long) {
-        val downloadPreferences: DownloadPreferences = Injekt.get()
-        val sourceManager: SourceManager = Injekt.get()
+    internal suspend fun markAsRead(chapterUrls: Array<String>, mangaId: Long) {
+        val chapters = chapterUrls.mapNotNull { getChapter.await(it, mangaId)?.copy(read = true) }
+        if (chapters.isEmpty() || !updateChapter.awaitAll(chapters.map { it.toChapterUpdate() })) return
+        if (!Injekt.get<DownloadPreferences>().removeAfterMarkedAsRead.get()) return
 
-        launchIO {
-            val toUpdate = chapterUrls.mapNotNull { getChapter.await(it, mangaId) }
-                .map {
-                    val chapter = it.copy(read = true)
-                    if (downloadPreferences.removeAfterMarkedAsRead.get()) {
-                        val manga = getManga.await(mangaId)
-                        if (manga != null) {
-                            val source = sourceManager.get(manga.source)
-                            if (source != null) {
-                                downloadManager.deleteChapters(listOf(it), manga, source)
-                            }
-                        }
-                    }
-                    chapter.toChapterUpdate()
-                }
-            updateChapter.awaitAll(toUpdate)
-        }
+        val manga = getManga.await(mangaId) ?: return
+        val source = Injekt.get<SourceManager>().get(manga.source) ?: return
+        downloadManager.deleteChapters(chapters, manga, source).join()
     }
 
     /**
