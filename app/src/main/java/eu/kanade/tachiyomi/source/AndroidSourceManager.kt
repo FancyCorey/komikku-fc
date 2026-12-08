@@ -321,7 +321,7 @@ class AndroidSourceManager(
     ): Source? {
         // EXH -->
         // Match by source ID: extensions may obfuscate their class names.
-        val delegate = DELEGATED_SOURCES.firstOrNull { delegated -> id in delegated.originalSourceIds }
+        val delegate = findDelegate(id)
         val newSource = if (this is HttpSource && delegate != null) {
             xLogD("Delegating source")
             val enhancedSource = EnhancedHttpSource(
@@ -490,6 +490,9 @@ class AndroidSourceManager(
             ),
         )
         // KMK <--
+
+        internal fun findDelegate(sourceId: Long): DelegatedSource? =
+            DELEGATED_SOURCES.firstOrNull { sourceId in it.originalSourceIds }
 
         val currentDelegatedSources: MutableMap<Long, DelegatedSource> =
             ListenMutableMap(mutableMapOf(), ::handleSourceLibrary)
