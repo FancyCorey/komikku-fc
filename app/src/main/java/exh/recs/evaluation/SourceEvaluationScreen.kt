@@ -242,7 +242,7 @@ class SourceEvaluationScreen(
         }
         // KMK <--
 
-        SourceEvaluationDialogs(state, screenModel)
+        SourceEvaluationDialogs(state, screenModel, showScreenError = true)
 
         // KMK v0.8.11: scroll-to-anchor support for Recommendation Settings search results. The key
         // list mirrors the LazyColumn's item order below, including every conditional item that can
@@ -254,7 +254,7 @@ class SourceEvaluationScreen(
                 if (state.screenError != null) add("screen_error")
                 if (state.leftoverPkgName != null) add("leftover_ext_warning")
                 if (state.repoUnavailableWarning) add("repo_unavailable")
-                if (!queueState.isIdle) add("progress")
+                if (!queueState.isIdle || state.canContinue) add("progress")
                 if (queueState.isTerminal) add("summary")
                 add("two_checks")
                 if (queueState.isIdle) {
@@ -271,7 +271,6 @@ class SourceEvaluationScreen(
                     add("start_button")
                     add("start_button_reason")
                     if (state.runAllCandidateCount > 0) add("run_all")
-                    if (state.canContinue && !state.queueState.isRunning) add("continue_button")
                 }
                 // KMK v0.8.24: results come straight after the run controls (same keys and conditions as the list below)
                 if (state.evaluations.isEmpty() && queueState.isIdle) add("past_evaluations_empty")
@@ -382,12 +381,28 @@ class SourceEvaluationScreen(
                     // KMK <--
 
                     // Status / Progress section
-                    if (!queueState.isIdle) {
+                    if (!queueState.isIdle || state.canContinue) {
                         item(key = "progress") {
-                            EvaluationProgressCard(
-                                queueState = queueState,
-                                onCancel = screenModel::cancelEvaluation,
-                            )
+                            if (!queueState.isIdle) {
+                                EvaluationProgressCard(
+                                    queueState = queueState,
+                                    onCancel = screenModel::cancelEvaluation,
+                                )
+                            } else {
+                                OutlinedButton(
+                                    onClick = screenModel::continueEvaluation,
+                                    enabled = state.installerPolicy?.canStart == true,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
+                                ) {
+                                    Text(
+                                        pluralStringResource(
+                                            KMR.plurals.source_evaluation_continue_next_batch,
+                                            state.remainingCandidateCount,
+                                            state.remainingCandidateCount,
+                                        ),
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -565,30 +580,6 @@ class SourceEvaluationScreen(
                             installerReady = state.installerPolicy?.canStart == true,
                             onClick = screenModel::runAllEligible,
                         )
-
-                        // KMK --> v0.7.6: continue next batch button
-                        if (state.canContinue && !state.queueState.isRunning) {
-                            item(key = "continue_button") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = MaterialTheme.padding.medium),
-                                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                                ) {
-                                    val canContinue = state.installerPolicy?.canStart == true
-                                    OutlinedButton(
-                                        onClick = screenModel::continueEvaluation,
-                                        enabled = canContinue,
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        Text(
-                                            pluralStringResource(KMR.plurals.source_evaluation_continue_next_batch, count = state.remainingCandidateCount, state.remainingCandidateCount),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        // KMK <--
                     }
 
                     // Past evaluations

@@ -634,7 +634,10 @@ class SourceEvaluationScreenModel(
             PendingConsentAction.VIEW_ONLY -> false
         }
         if (!s.queueState.isIdle || evaluationJobGateway.queueState.value?.isIdle == false) {
-            if (action == PendingConsentAction.REASSESS_CURRENT_TASTE || action == PendingConsentAction.RUN_ALL_ELIGIBLE) {
+            if (action == PendingConsentAction.REASSESS_CURRENT_TASTE ||
+                action == PendingConsentAction.RUN_ALL_ELIGIBLE ||
+                action == PendingConsentAction.CONTINUE_EVALUATION
+            ) {
                 mutableState.update {
                     it.copy(screenError = ScreenErrorKey.JobConflict(ScreenErrorKey.ActiveJobKind.SOURCE_EVALUATION))
                 }
@@ -644,7 +647,9 @@ class SourceEvaluationScreenModel(
         if (!hasWork) {
             val noWork = when (action) {
                 PendingConsentAction.REASSESS_CURRENT_TASTE -> ScreenErrorKey.NoSavedResults
-                PendingConsentAction.RUN_ALL_ELIGIBLE -> ScreenErrorKey.NoEligibleSources
+                PendingConsentAction.RUN_ALL_ELIGIBLE,
+                PendingConsentAction.CONTINUE_EVALUATION,
+                -> ScreenErrorKey.NoEligibleSources
                 else -> null
             }
             if (noWork != null) mutableState.update { it.copy(screenError = noWork) }
@@ -833,7 +838,10 @@ class SourceEvaluationScreenModel(
             )
         }
         if (slice.isEmpty()) {
-            if (runAll) mutableState.update { it.copy(screenError = ScreenErrorKey.NoEligibleSources) }
+            if (runAll || isContinuation) {
+                applyOptionsAndUpdateState()
+                mutableState.update { it.copy(screenError = ScreenErrorKey.NoEligibleSources) }
+            }
             return
         }
         // KMK <--
@@ -1420,17 +1428,20 @@ class SourceEvaluationScreenModel(
                         blockExplicit = blockExplicit,
                     )
                 }
-                val canContinue = SourceEvaluationContinuationPolicy.canContinue(
-                    candidates = allCandidates,
-                    cursor = newCursor,
-                    currentFingerprint = currentFingerprint,
-                )
-                val remaining = SourceEvaluationContinuationPolicy.remainingCount(
-                    candidates = allCandidates,
-                    cursor = newCursor,
-                    currentFingerprint = currentFingerprint,
-                )
                 mutableState.update {
+                    val currentCandidates = if (staleRun) it.staleCandidates else it.candidates
+                    val canContinue = SourceEvaluationContinuationPolicy.canContinue(
+                        candidates = currentCandidates,
+                        cursor = newCursor,
+                        currentFingerprint = currentFingerprint,
+                        now = clock(),
+                    )
+                    val remaining = SourceEvaluationContinuationPolicy.remainingCount(
+                        candidates = currentCandidates,
+                        cursor = newCursor,
+                        currentFingerprint = currentFingerprint,
+                        now = clock(),
+                    )
                     if (staleRun) {
                         it.copy(
                             continuationCursorStale = newCursor,

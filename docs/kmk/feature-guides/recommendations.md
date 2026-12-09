@@ -76,7 +76,7 @@ A source that takes far longer than the other sources in the same refresh is sto
 
 Choose **Try again** on one source or **Retry** on the failure card above the rows to retry the failed sources together. If a search is still running, the retry waits for it to finish. You can open cards in For You and Top Picks while you wait.
 
-After three failures in a row, automatic searches pause for that source. Refresh For You or ask the app to try the source again.
+In v0.9.2, repeated failures pause automatic searches until you refresh For You or retry the source. In development builds, three failed retries hide the source from For You until its extension is updated. Refresh For You after installing the update. You can still open the source from Browse.
 
 A failed row explains what happened and what you can try.
 

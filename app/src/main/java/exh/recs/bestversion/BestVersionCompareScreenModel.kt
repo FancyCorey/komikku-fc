@@ -67,6 +67,8 @@ import tachiyomi.domain.taste.interactor.UpsertMangaSourceQualitySignal
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaSourceQualitySignal
+import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.UUID
@@ -235,6 +237,8 @@ class BestVersionCompareScreenModel(
     },
     private val existingSearchHits: List<Long> = emptyList(),
     private val openComparisonDirectly: Boolean = false,
+    private val useSavedGroups: Boolean = false,
+    private val localTrackerRepository: () -> LocalTrackerRepository = { Injekt.get() },
     private var requestedChapterNumber: Double? = null,
     private var requestedOriginChapterId: Long? = null,
 ) : StateScreenModel<BestVersionCompareScreenModel.State>(State()) {
@@ -282,6 +286,10 @@ class BestVersionCompareScreenModel(
         val candidates: PersistentMap<Source, SameMangaCandidateResult> = persistentMapOf(),
         val selectedKeys: Set<MangaIdentityKey> = emptySet(),
         val manuallyDeselectedKeys: Set<MangaIdentityKey> = emptySet(),
+        val needsGroupSetup: Boolean = false,
+        val groupMainKey: MangaIdentityKey? = null,
+        val unresolvedGroupMembers: List<CrossSourceMangaLink> = emptyList(),
+        val localTrackingStatus: LocalTrackedWorkStatus = LocalTrackedWorkStatus.PLANNED,
         val selectedChapterNumber: Double? = null,
         val originChapters: List<Chapter> = emptyList(),
         val candidateChapters: PersistentMap<MangaIdentityKey, CandidateChapterState> = persistentMapOf(),
@@ -364,6 +372,9 @@ class BestVersionCompareScreenModel(
                 .flatMap { it.results }
                 .filter { MangaIdentityKey(it.source, it.url) in selectedKeys }
 
+        internal val allowsMigrationConfirmation: Boolean
+            get() = step == BestVersionStep.ComparePreview || step == BestVersionStep.SelectChapter
+
         internal val activeMigrationConfirmation: BestVersionMigrationConfirmation?
             get() {
                 val key = selectedBestKey ?: return null
@@ -390,7 +401,12 @@ class BestVersionCompareScreenModel(
 
     private fun loadOrigin() {
         originLookupJob = screenModelScope.launch {
-            val manga = getMangaInteractor.await(originMangaId)
+            val initial = getMangaInteractor.await(originMangaId)
+            val manga = if (useSavedGroups && existingSearchHits.isNotEmpty() && initial != null) {
+                chooseSearchOrigin(initial)
+            } else {
+                initial
+            }
             if (!currentCoroutineContext().isActive) return@launch
             if (manga == null) {
                 mutableState.update {
@@ -412,7 +428,9 @@ class BestVersionCompareScreenModel(
                 migrationPresetFlags = binding.migrationPresetFlags
                 isCurrentMigrationTarget = binding.isCurrentTarget
             }
-            if (existingSearchHits.isEmpty()) {
+            if (useSavedGroups) {
+                openSavedGroup(manga)
+            } else if (existingSearchHits.isEmpty()) {
                 startSearch(manga)
             } else {
                 val hits = existingSearchHits.distinct().mapNotNull { getMangaInteractor.await(it) }
@@ -456,6 +474,67 @@ class BestVersionCompareScreenModel(
         if (!disposed) {
             disposed = true
             dispatcherHandle.close()
+        }
+    }
+
+    private suspend fun chooseSearchOrigin(initial: Manga): Manga {
+        if (getCrossSourceMangaLinks.awaitBySourceUrl(initial.source, initial.url) != null) return initial
+        val known = existingSearchHits.distinct().filterNot { it == initial.id }.mapNotNull { id ->
+            val manga = getMangaInteractor.await(id) ?: return@mapNotNull null
+            val link = getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url) ?: return@mapNotNull null
+            link.groupId to manga
+        }
+        if (known.map { it.first }.distinct().size != 1) return initial
+        return known.firstOrNull { it.second.favorite }?.second ?: known.first().second
+    }
+
+    fun reloadSavedGroup() {
+        val manga = originManga ?: return
+        originLookupJob?.cancel()
+        originLookupJob = screenModelScope.launch { openSavedGroup(manga) }
+    }
+
+    private suspend fun openSavedGroup(manga: Manga) {
+        try {
+            val links = GroupTrackingMembershipCoordinator.withMembershipLock {
+                val link = getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url)
+                val groupId = link?.groupId ?: return@withMembershipLock null
+                val main = getCrossSourceGroupPrimary.awaitByGroupId(groupId)
+                getCrossSourceMangaLinks.awaitByGroupId(groupId) to main
+            }
+            val tracker = localTrackerRepository()
+            val trackedStatus = tracker.getWorkIdBySourceUrl(manga.source, manga.url)
+                ?.let { tracker.getWork(it)?.status } ?: LocalTrackedWorkStatus.PLANNED
+            if (links == null) {
+                mutableState.update { it.copy(needsGroupSetup = true, localTrackingStatus = trackedStatus) }
+                return
+            }
+
+            val (members, main) = links
+            val alternatives = members.filterNot { it.source == manga.source && it.url == manga.url }
+            val membersByManga = alternatives.associateWith { getMangaInteractor.await(it.url, it.source) }
+            val versions = membersByManga.values.filterNotNull()
+            val bySource = versions.groupBy { sourceManager.getOrStub(it.source) }
+            mutableState.update {
+                it.copy(
+                    needsGroupSetup = false,
+                    groupMainKey = main?.let { MangaIdentityKey(it.source, it.url) },
+                    unresolvedGroupMembers = membersByManga.filterValues { member -> member == null }.keys.toList(),
+                    localTrackingStatus = trackedStatus,
+                    candidates = bySource.mapValues { (_, editions) -> SameMangaCandidateResult.Success(editions) }.toPersistentMap(),
+                    selectedKeys = versions.map { MangaIdentityKey(it.source, it.url) }.toSet(),
+                )
+            }
+            loadChapters(state.value.compareCandidates)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            mutableState.update {
+                it.copy(
+                    needsGroupSetup = false,
+                    step = BestVersionStep.Error(BestVersionErrorReason.Recommendation(RecommendationErrorClassifier.classify(e))),
+                )
+            }
         }
     }
 
@@ -737,6 +816,19 @@ class BestVersionCompareScreenModel(
         val source = sourceManager.get(manga.source)
         if (source == null) {
             return Triple(key, CandidateChapterState.ChapterError(BestVersionErrorReason.SourceUnavailable), null)
+        }
+        if (useSavedGroups && targetChapterNumber != null && !bypassSuppression) {
+            val localChapters = try {
+                getChaptersByMangaId.await(manga.id).map { it.toSChapter() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+            val match = BestVersionChapterMatcher.findMatch(targetChapterNumber, localChapters, manga.title)
+            if (match is BestVersionChapterMatcher.ChapterMatchResult.Exact) {
+                return Triple(key, CandidateChapterState.Available(match.chapter, localChapters.size), localChapters)
+            }
         }
         // KMK v0.8.10-fix4: use the shared SourceRuntime boundary for source exceptions.
         val sManga = manga.toSManga()

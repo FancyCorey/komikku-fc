@@ -82,12 +82,12 @@ class BestVersionSelectionPolicyTest {
     }
 
     @Test
-    fun `non-ComparePreview step suppresses dialog`() {
+    fun `search suppresses the migration dialog`() {
         val state = baseState().copy(
             step = BestVersionStep.SearchingCandidates,
             selectedBestKey = MangaIdentityKey(1L, "/url"),
         )
-        assertFalse(state.step == BestVersionStep.ComparePreview)
+        assertFalse(state.allowsMigrationConfirmation)
     }
 
     @Test
@@ -96,7 +96,7 @@ class BestVersionSelectionPolicyTest {
             step = BestVersionStep.PreparingMigration,
             selectedBestKey = MangaIdentityKey(1L, "/url"),
         )
-        assertFalse(state.step == BestVersionStep.ComparePreview)
+        assertFalse(state.allowsMigrationConfirmation)
     }
 
     @Test
@@ -105,7 +105,12 @@ class BestVersionSelectionPolicyTest {
             step = BestVersionStep.ComparePreview,
             selectedBestKey = MangaIdentityKey(1L, "/url"),
         )
-        assertTrue(state.selectedBestKey != null && state.step == BestVersionStep.ComparePreview)
+        assertTrue(state.allowsMigrationConfirmation)
+    }
+
+    @Test
+    fun `chapter results allow migration confirmation`() {
+        assertTrue(baseState().copy(step = BestVersionStep.SelectChapter).allowsMigrationConfirmation)
     }
 
     // --- SameMangaMatchSettings: preselectResults default is verified at preference level,

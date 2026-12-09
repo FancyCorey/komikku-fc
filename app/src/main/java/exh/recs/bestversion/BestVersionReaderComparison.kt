@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,21 +51,31 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import eu.kanade.domain.manga.model.readingMode
 import eu.kanade.tachiyomi.R
-import eu.kanade.tachiyomi.source.SourceRuntime
-import eu.kanade.tachiyomi.source.SourceRuntimeOperation
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
+import eu.kanade.tachiyomi.ui.reader.loader.PageLoader
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.util.system.DeviceUtil
 import exh.recs.matching.MangaIdentityKey
-import kotlinx.coroutines.withTimeoutOrNull
+import exh.util.defaultReaderType
+import exh.util.mangaType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
+import tachiyomi.domain.chapter.interactor.GetChapterByUrlAndMangaId
+import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.io.IOException
 
 internal data class BestVersionTrialTarget(val manga: Manga, val chapter: SChapter) {
     val key = MangaIdentityKey(manga.source, manga.url)
@@ -78,43 +89,35 @@ internal fun BestVersionReaderComparison(
     sourceLabel: (Long) -> String,
     onDismiss: () -> Unit,
     onFullPreview: (BestVersionTrialTarget, Int) -> Unit,
-    onRead: (BestVersionTrialTarget) -> Unit,
+    onRead: (BestVersionTrialTarget, Int) -> Unit,
+    onMigrate: ((BestVersionTrialTarget) -> Unit)?,
+    originKey: MangaIdentityKey?,
 ) {
     var partnerKey by rememberSaveable(primary.selector) { mutableStateOf<String?>(null) }
     var showingPartner by rememberSaveable(primary.selector) { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
-    val partner = alternatives.firstOrNull { it.selector == partnerKey }
-    val pages = remember(primary.selector) { mutableStateMapOf<String, Result<List<Page>>>() }
+    val partner = alternatives.firstOrNull { it.selector == partnerKey } ?: alternatives.firstOrNull()
     val positions = remember(primary.selector) { mutableStateMapOf<String, Int>() }
-    val preferences = remember { Injekt.get<ReaderPreferences>() }
-    val display = remember {
-        BestVersionReaderPreviewPolicy.resolve(
-            preferences.defaultReadingMode.get(),
-            preferences.webtoonSidePadding.get(),
-        )
-    }
+    val context = LocalContext.current
+    val allowSplit = remember(context) { !DeviceUtil.isLowRamDevice(context.applicationContext) }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         androidx.compose.material3.Surface {
             BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
-                val split = maxWidth >= 720.dp && partner != null
+                val split = allowSplit && maxWidth >= 720.dp && partner != null
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = onDismiss) { Text(stringResource(R.string.kmk_compare_close)) }
                         if (alternatives.isNotEmpty()) {
                             TextButton(onClick = { picker = true }) {
-                                Text(
-                                    stringResource(
-                                        if (partner == null) R.string.kmk_compare_with else R.string.kmk_compare_change,
-                                    ),
-                                )
+                                Text(stringResource(R.string.kmk_compare_choose_version))
                             }
                         }
                     }
                     if (!split && partner != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = !showingPartner,
                                 onClick = { showingPartner = false },
@@ -139,12 +142,12 @@ internal fun BestVersionReaderComparison(
                                     target = target,
                                     label = sourceLabel(target.manga.source),
                                     savedPage = positions[target.selector] ?: 0,
-                                    pageList = pages[target.selector],
-                                    onPages = { pages[target.selector] = it },
                                     onPageChange = { positions[target.selector] = it },
-                                    display = display,
                                     onFullPreview = { index -> onFullPreview(target, index) },
-                                    onRead = { onRead(target) },
+                                    onRead = { page -> onRead(target, page) },
+                                    onMigrate = onMigrate?.takeIf { target.key != originKey }?.let { migrate ->
+                                        { migrate(target) }
+                                    },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -157,18 +160,12 @@ internal fun BestVersionReaderComparison(
     if (picker) {
         AlertDialog(
             onDismissRequest = { picker = false },
-            title = { Text(stringResource(R.string.kmk_compare_with)) },
+            title = { Text(stringResource(R.string.kmk_compare_choose_version)) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     itemsIndexed(alternatives, key = { _, item -> item.selector }) { _, item ->
                         TextButton(
                             onClick = {
-                                if (partnerKey != item.selector) {
-                                    partnerKey?.let { previous ->
-                                        pages.remove(previous)
-                                        positions.remove(previous)
-                                    }
-                                }
                                 partnerKey = item.selector
                                 showingPartner = true
                                 picker = false
@@ -194,33 +191,73 @@ private fun BestVersionTrialPane(
     target: BestVersionTrialTarget,
     label: String,
     savedPage: Int,
-    pageList: Result<List<Page>>?,
-    onPages: (Result<List<Page>>) -> Unit,
     onPageChange: (Int) -> Unit,
-    display: BestVersionReaderPreviewPolicy.Display,
     onFullPreview: (Int) -> Unit,
-    onRead: () -> Unit,
+    onRead: (Int) -> Unit,
+    onMigrate: (() -> Unit)?,
     modifier: Modifier,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var pageDialog by remember { mutableStateOf(false) }
     var pageInput by remember { mutableStateOf("") }
     var destination by remember { mutableIntStateOf(-1) }
-    val source = remember(target.key) { Injekt.get<SourceManager>().get(target.manga.source) as? HttpSource }
-    LaunchedEffect(target.selector, attempt) {
-        if (pageList == null || attempt > 0) {
-            onPages(
-                if (source == null) {
-                    Result.failure(IOException("Source unavailable"))
-                } else {
-                    withTimeoutOrNull(15000) {
-                        SourceRuntime.run(source, SourceRuntimeOperation.PageList) { getPageList(target.chapter) }
-                    } ?: Result.failure(IOException("Chapter page list timed out"))
-                },
-            )
+    val context = LocalContext.current.applicationContext
+    val preferences = remember { Injekt.get<ReaderPreferences>() }
+    val sourceManager = remember { Injekt.get<SourceManager>() }
+    val display = remember(target.manga) {
+        val manga = target.manga
+        val readingMode = ReadingMode.fromPreference(manga.readingMode.toInt())
+        val mode = when {
+            readingMode != ReadingMode.DEFAULT -> readingMode.flagValue
+            preferences.useAutoWebtoon.get() -> manga.defaultReaderType(
+                manga.mangaType(sourceName = sourceManager.get(manga.source)?.name),
+            ) ?: preferences.defaultReadingMode.get()
+            else -> preferences.defaultReadingMode.get()
+        }
+        BestVersionReaderPreviewPolicy.resolve(mode, preferences.webtoonSidePadding.get())
+    }
+    val loaded by produceState<Result<ReaderChapter>?>(null, target.selector, attempt) {
+        value = null
+        var ownedChapter: ReaderChapter? = null
+        try {
+            val source = sourceManager.getOrStub(target.manga.source)
+            val chapter = Injekt.get<GetChapterByUrlAndMangaId>().await(target.chapter.url, target.manga.id)
+                ?: Chapter.create().copy(
+                    mangaId = target.manga.id,
+                    url = target.chapter.url,
+                    name = target.chapter.name,
+                    chapterNumber = target.chapter.chapter_number.toDouble(),
+                    scanlator = target.chapter.scanlator,
+                    dateUpload = target.chapter.date_upload,
+                )
+            val readerChapter = ReaderChapter(chapter).also {
+                it.ref()
+                ownedChapter = it
+            }
+            ChapterLoader(
+                context = context,
+                downloadManager = Injekt.get(),
+                downloadProvider = Injekt.get(),
+                manga = target.manga,
+                source = source,
+                sourceManager = sourceManager,
+                readerPrefs = preferences,
+                mergedReferences = emptyList(),
+                mergedManga = null,
+            ).loadChapter(readerChapter, savedPage)
+            value = Result.success(readerChapter)
+            awaitCancellation()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            value = Result.failure(e)
+        } finally {
+            ownedChapter?.unref()
         }
     }
-    val pages = pageList?.getOrNull().orEmpty()
+    val chapter = loaded?.getOrNull()
+    val pages = chapter?.pages.orEmpty()
+    val loader = chapter?.pageLoader
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = MaterialTheme.typography.titleMedium)
         Text(
@@ -230,12 +267,12 @@ private fun BestVersionTrialPane(
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val frame = Modifier.fillMaxSize().padding(horizontal = display.sidePaddingDp(maxWidth.value).dp)
             when {
-                pageList == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                pages.isEmpty() -> TextButton(
+                loaded == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                pages.isEmpty() || loader == null -> TextButton(
                     onClick = { attempt++ },
                     modifier = Modifier.align(Alignment.Center),
                 ) { Text(stringResource(R.string.kmk_compare_retry_chapter)) }
-                source != null && display.webtoonStyle -> {
+                display.webtoonStyle -> {
                     val state = rememberLazyListState(initialFirstVisibleItemIndex = savedPage.coerceIn(pages.indices))
                     LaunchedEffect(state.firstVisibleItemIndex) { onPageChange(state.firstVisibleItemIndex) }
                     LaunchedEffect(destination) {
@@ -244,11 +281,11 @@ private fun BestVersionTrialPane(
                     }
                     LazyColumn(frame, state) {
                         itemsIndexed(pages) { index, page ->
-                            BestVersionTrialPage(source, target.chapter, index, page, Modifier.fillMaxWidth().heightIn(min = 160.dp))
+                            BestVersionTrialPage(loader, index, page, Modifier.fillMaxWidth().heightIn(min = 160.dp))
                         }
                     }
                 }
-                source != null -> {
+                else -> {
                     val pager = rememberPagerState(initialPage = savedPage.coerceIn(pages.indices), pageCount = { pages.size })
                     LaunchedEffect(pager.currentPage) { onPageChange(pager.currentPage) }
                     LaunchedEffect(destination) {
@@ -256,7 +293,7 @@ private fun BestVersionTrialPane(
                         destination = -1
                     }
                     HorizontalPager(pager, frame) { index ->
-                        BestVersionTrialPage(source, target.chapter, index, pages[index], Modifier.fillMaxSize())
+                        BestVersionTrialPage(loader, index, pages[index], Modifier.fillMaxSize())
                     }
                 }
             }
@@ -274,7 +311,10 @@ private fun BestVersionTrialPane(
                 }
             }
             TextButton(onClick = { onFullPreview(savedPage) }) { Text(stringResource(R.string.kmk_compare_full_preview)) }
-            Button(onClick = onRead) { Text(stringResource(R.string.kmk_compare_read_named, target.chapter.name)) }
+            Button(onClick = { onRead(savedPage) }) { Text(stringResource(R.string.kmk_compare_read_named, target.chapter.name)) }
+            if (onMigrate != null && pages.isNotEmpty()) {
+                TextButton(onClick = onMigrate) { Text(stringResource(R.string.kmk_compare_copy_or_migrate)) }
+            }
         }
     }
     if (pageDialog) {
@@ -309,40 +349,28 @@ private fun BestVersionTrialPane(
 
 @Composable
 private fun BestVersionTrialPage(
-    source: HttpSource,
-    chapter: SChapter,
+    loader: PageLoader,
     index: Int,
-    page: Page,
+    page: ReaderPage,
     modifier: Modifier,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val context = LocalContext.current
-    val url by produceState<Result<BestVersionReaderImage>?>(null, page, attempt) {
-        value = null
-        value = withTimeoutOrNull(15000) {
-            SourceRuntime.run(source, SourceRuntimeOperation.ImageUrl) {
-                val current = if (attempt == 0) {
-                    page
-                } else {
-                    (this as HttpSource).getPageList(chapter).getOrNull(index) ?: throw IOException("Page unavailable")
-                }
-                val address = current.imageUrl?.takeIf(String::isNotBlank) ?: (this as HttpSource).getImageUrl(current)
-                BestVersionReaderImage(source.id, current.index, current.url, address)
-            }
-        } ?: Result.failure(IOException("Page image timed out"))
-    }
+    val status by page.statusFlow.collectAsState()
+    LaunchedEffect(loader, page) { loader.loadPage(page) }
     Box(modifier, contentAlignment = Alignment.Center) {
-        val image = url?.getOrNull()
-        when {
-            url == null -> CircularProgressIndicator()
-            image == null -> TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.kmk_compare_retry_page, index + 1)) }
-            else -> {
-                val request = remember(image, attempt) {
+        when (status) {
+            is Page.State.Error -> TextButton(onClick = { loader.retryPage(page) }) {
+                Text(stringResource(R.string.kmk_compare_retry_page, index + 1))
+            }
+            Page.State.Ready -> {
+                val request = remember(page, status, attempt) {
                     ImageRequest.Builder(context)
-                        .data(image)
-                        .memoryCacheKey("best-version:${image.sourceId}:${image.imageUrl}:${image.index}:$attempt")
+                        .data(BestVersionReaderImage(page, attempt))
+                        .allowHardware(false)
+                        .memoryCachePolicy(CachePolicy.DISABLED)
                         .build()
                 }
                 SubcomposeAsyncImage(
@@ -378,6 +406,7 @@ private fun BestVersionTrialPage(
                     ) { Text(stringResource(R.string.kmk_compare_fit_page)) }
                 }
             }
+            else -> CircularProgressIndicator()
         }
     }
 }

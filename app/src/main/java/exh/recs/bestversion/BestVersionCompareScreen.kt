@@ -196,6 +196,7 @@ class BestVersionCompareScreen(
         val fixtureRouteResolver = remember(fixtureOperationId) {
             fixtureOperationId?.let { BestVersionPairedFixtureRuntime().routeResolver }
         }
+        val useSavedGroups = fixtureOperationId == null
         val screenModel = rememberScreenModel {
             BestVersionCompareScreenModel(
                 originMangaId = originMangaId,
@@ -203,7 +204,8 @@ class BestVersionCompareScreen(
                 fixtureRouteResolver = fixtureRouteResolver,
                 restoreMigration = !returnSelection && existingSearchHits.isEmpty(),
                 existingSearchHits = existingSearchHits,
-                openComparisonDirectly = fixtureOperationId == null,
+                openComparisonDirectly = useSavedGroups,
+                useSavedGroups = useSavedGroups,
                 requestedChapterNumber = requestedChapterNumber,
                 requestedOriginChapterId = requestedOriginChapterId,
             )
@@ -218,6 +220,33 @@ class BestVersionCompareScreen(
         var reviewingMatches by rememberSaveable { mutableStateOf(false) }
         var trialMangaId by rememberSaveable { mutableStateOf<Long?>(null) }
         var launchingChapter by remember { mutableStateOf(false) }
+        var addingSources by rememberSaveable { mutableStateOf(false) }
+
+        if (state.needsGroupSetup || addingSources) {
+            val back: () -> Unit = {
+                when {
+                    addingSources -> addingSources = false
+                    returnSelection -> (context as? android.app.Activity)?.finish()
+                    else -> navigator.pop()
+                }
+            }
+            androidx.activity.compose.BackHandler(onBack = back)
+            exh.recs.matching.CrossExtensionMatchScreen.fromMode(
+                state.originManga?.id ?: originMangaId,
+                exh.recs.matching.CrossExtensionMatchMode.LocalTracking(state.localTrackingStatus),
+            ).MatchContent(
+                onBack = back,
+                onComplete = {
+                    addingSources = false
+                    screenModel.reloadSavedGroup()
+                },
+                forComparison = true,
+                initialSearchHits = existingSearchHits.takeUnless { addingSources }.orEmpty(),
+                modelTag = if (addingSources) "comparison_add_sources" else "comparison_create_group",
+                modelOwner = this,
+            )
+            return
+        }
 
         fun playChapter(target: BestVersionTrialTarget, preview: Boolean, page: Int? = null) {
             if (launchingChapter) return
@@ -269,7 +298,13 @@ class BestVersionCompareScreen(
                 sourceLabel = screenModel::sourceName,
                 onDismiss = { trialMangaId = null },
                 onFullPreview = { target, page -> playChapter(target, preview = true, page = page) },
-                onRead = { playChapter(it, preview = false) },
+                onRead = { target, page -> playChapter(target, preview = false, page = page) },
+                onMigrate = if (!returnSelection && (existingSearchHits.isEmpty() || state.originManga?.favorite == true)) {
+                    { target -> screenModel.selectBestVersion(target.key) }
+                } else {
+                    null
+                },
+                originKey = state.originKey,
             )
         }
         // KMK v0.8.25: opened from the reader, the top-bar arrow and system Back both return to the reader
@@ -405,8 +440,13 @@ class BestVersionCompareScreen(
                                 onStartPreview = screenModel::startPreview.takeIf { fixtureOperationId != null },
                                 onPreview = { manga -> trialMangaId = manga.id },
                                 onRead = { manga, chapter -> playChapter(BestVersionTrialTarget(manga, chapter), preview = false) },
-                                onMigrate = screenModel::selectBestVersion.takeUnless { returnSelection || existingSearchHits.isNotEmpty() },
-                                onReviewMatches = { reviewingMatches = true },
+                                onMigrate = screenModel::selectBestVersion.takeUnless {
+                                    returnSelection || (existingSearchHits.isNotEmpty() && state.originManga?.favorite != true)
+                                },
+                                onReviewMatches = {
+                                    if (useSavedGroups) addingSources = true else reviewingMatches = true
+                                },
+                                usesSavedGroup = useSavedGroups,
                                 onChooseComparisonChapter = screenModel::chooseComparisonChapter,
                                 onSelectManualChapter = screenModel::selectManualChapter,
                                 onRetryFailedChapterLoads = screenModel::retryFailedChapterLoads,
@@ -576,24 +616,27 @@ class BestVersionCompareScreen(
                 }
 
                 val confirmation = state.activeMigrationConfirmation
-                if (state.selectedBestKey != null && confirmation == null && state.step == BestVersionStep.ComparePreview) {
+                if (state.selectedBestKey != null && confirmation == null && state.allowsMigrationConfirmation) {
                     LaunchedEffect(state.migrationConfirmation) {
                         screenModel.dismissStaleMigrationConfirmation(state.migrationConfirmation)
                     }
                 }
-                if (confirmation != null && state.step == BestVersionStep.ComparePreview) {
+                if (confirmation != null && state.allowsMigrationConfirmation) {
                     val hideSourceName = rememberEvaluationModeEnabled()
                     MigrationConfirmDialog(
                         confirmation = confirmation,
-                        sourceLabel = if (confirmation.alreadyInLibrary) {
-                            val sourceId = confirmation.target.source
-                            BestVersionSourceLabelPolicy.resolve(hideSourceName, sourceId) { screenModel.sourceName(sourceId) }
-                        } else {
-                            null
+                        sourceLabel = BestVersionSourceLabelPolicy.resolve(hideSourceName, confirmation.target.source) {
+                            screenModel.sourceName(confirmation.target.source)
                         },
                         onDismiss = screenModel::dismissMigrationDialog,
-                        onMigrate = { screenModel.confirmMigration(replace = true, confirmation = confirmation) },
-                        onCopy = { screenModel.confirmMigration(replace = false, confirmation = confirmation) },
+                        onMigrate = {
+                            trialMangaId = null
+                            screenModel.confirmMigration(replace = true, confirmation = confirmation)
+                        },
+                        onCopy = {
+                            trialMangaId = null
+                            screenModel.confirmMigration(replace = false, confirmation = confirmation)
+                        },
                     )
                 }
             }
@@ -855,6 +898,7 @@ internal fun SelectChapterContent(
     onChooseComparisonChapter: (SChapter) -> Unit,
     onSelectManualChapter: (MangaIdentityKey, SChapter) -> Unit,
     onRetryFailedChapterLoads: () -> Unit,
+    usesSavedGroup: Boolean = false,
 ) {
     var manualPickerKey by remember { mutableStateOf<MangaIdentityKey?>(null) }
     val origin = state.originManga
@@ -921,6 +965,9 @@ internal fun SelectChapterContent(
                             if (isOrigin) {
                                 Text(stringResource(KMR.strings.best_version_current_version_label), color = MaterialTheme.colorScheme.primary)
                             }
+                            if (key == state.groupMainKey) {
+                                Text(androidStringResource(R.string.kmk_compare_main_version), style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                     when (chapterState) {
@@ -949,7 +996,11 @@ internal fun SelectChapterContent(
                             ) {
                                 if (canReadComparedChapter(chapterState, candidateChapters)) {
                                     TextButton(onClick = { onPreview(manga) }) {
-                                        Text(androidStringResource(R.string.kmk_compare_preview))
+                                        Text(
+                                            androidStringResource(
+                                                if (usesSavedGroup) R.string.kmk_compare_chapter else R.string.kmk_compare_preview,
+                                            ),
+                                        )
                                     }
                                     Button(onClick = { onRead(manga, chapterState.chapter) }) {
                                         Text(androidStringResource(R.string.kmk_compare_read_named, chapterState.chapter.name))
@@ -960,7 +1011,7 @@ internal fun SelectChapterContent(
                                         Text(androidStringResource(R.string.kmk_compare_choose_chapter))
                                     }
                                 }
-                                if (!isOrigin && onMigrate != null) {
+                                if (!isOrigin && onMigrate != null && canReadComparedChapter(chapterState, candidateChapters)) {
                                     TextButton(onClick = { onMigrate(key) }) {
                                         Text(androidStringResource(R.string.kmk_compare_copy_or_migrate))
                                     }
@@ -980,8 +1031,22 @@ internal fun SelectChapterContent(
                 }
             }
         }
+        items(state.unresolvedGroupMembers, key = { "${it.source}|${it.url}" }) { member ->
+            Card(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.extraSmall),
+            ) {
+                Column(Modifier.padding(MaterialTheme.padding.medium)) {
+                    Text(member.title, style = MaterialTheme.typography.titleSmall)
+                    Text(sourceName(member.source), style = MaterialTheme.typography.bodySmall)
+                    Text(androidStringResource(R.string.kmk_compare_manga_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         item(key = "review-comparison-matches") {
-            TextButton(onClick = onReviewMatches) { Text(androidStringResource(R.string.kmk_compare_review_matches)) }
+            TextButton(onClick = onReviewMatches) {
+                Text(androidStringResource(if (usesSavedGroup) R.string.kmk_compare_add_source else R.string.kmk_compare_review_matches))
+            }
             if (onStartPreview != null) {
                 Button(onClick = onStartPreview) { Text(stringResource(KMR.strings.best_version_start_preview_action)) }
             }

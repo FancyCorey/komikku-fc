@@ -538,6 +538,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     @Volatile private var lastExposureRecordedGeneration: Long = -1L
     // KMK <--
 
+    private val sourceRetryHistory by lazy { ForYouSourceRetryHistory(sourcePreferences.forYouSourceRetryHistory()) }
+
     /** Outcome returned by [searchSource] — carries result, status, and strategy for the caller. */
     private data class SourceSearchOutcome(
         val source: Source,
@@ -546,6 +548,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val status: RecommendationSourceRunStatus,
         val isUseful: Boolean,
         val observation: List<ForYouNaturalRequestObservation.Contribution> = emptyList(),
+        val fromCache: Boolean = false,
     )
 
     init {
@@ -663,7 +666,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     }
 
     // KMK -->
-    /** Refresh asked for by the user (pull down or the refresh button): sources that kept failing get another chance. */
+    /** Pull to refresh or the toolbar button releases the shared runtime cooldown. */
     fun userRefresh() {
         eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry.releaseHeld()
         refresh()
@@ -795,8 +798,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     fun retrySource(sourceId: Long, generation: Long) = retryFailedSources(setOf(sourceId), generation)
 
     fun retryFailedSources(sourceIds: Set<Long>, generation: Long) {
-        // KMK: a retry the user asked for tries these sources now, even ones that were waiting for a refresh
-        sourceIds.forEach(eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry::clear)
         synchronized(loadLaunchLock) {
             val state = mutableState.value
             if (disposed || generation != state.resultGeneration || state.isOffline || state.loadFailed) return
@@ -1009,7 +1010,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     // Fail-open: any problem reading results means nothing is skipped.
     private data class AutomaticSourceCheck(val skipped: Set<Long> = emptySet(), val recovery: Set<Long> = emptySet())
 
-    private suspend fun loadAutomaticSourceCheck(): AutomaticSourceCheck {
+    private suspend fun loadAutomaticSourceCheck(
+        installed: Map<Long, SourceAutoRecheckPolicy.InstalledSourceIdentity>,
+    ): AutomaticSourceCheck {
         val reader = getSourceRecommendationFit ?: return AutomaticSourceCheck()
         if (!sourcePreferences.recommendationAutoRecheckEnabled().get() ||
             !sourcePreferences.recommendationAutoRecheckApplyToForYou().get()
@@ -1017,7 +1020,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             return AutomaticSourceCheck()
         }
         return try {
-            val installed = readInstalledSourceIdentities()
             val fits = reader.awaitAll()
             val history = SourceFitStatsStore.parse(sourcePreferences.recommendationSourceFitStats().get())
             val now = clock()
@@ -1209,11 +1211,19 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         // KMK <--
 
         ForYouStartupTrace.mark("sources_selected")
-        val sourceCheck = loadAutomaticSourceCheck()
+        val installed = try {
+            if (fixtureMode == ForYouDebugFixtureMode.OFF) readInstalledSourceIdentities() else emptyMap()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        val retryHistory = sourceRetryHistory.snapshot(installed.orEmpty())
+        val sourceCheck = installed?.let { loadAutomaticSourceCheck(it) } ?: AutomaticSourceCheck()
         currentCoroutineContext().ensureActive()
         val eligibleSources = exh.recs.evaluation.SourceAutoRecheckPolicy.withoutSkipped(
-            orderedEnabledSources,
-            sourceCheck.skipped - retryOnly.orEmpty(),
+            orderedEnabledSources.filterNot { it.id in retryHistory.hidden },
+            sourceCheck.skipped - retryOnly.orEmpty() - retryHistory.updated,
             Source::id,
         )
         // The user's first eligible sources keep priority. Recovery only changes scheduling.
@@ -1388,6 +1398,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             }
             searchJob = screenModelScope.launch(effectiveSearchDispatcher + handleSearchFailure) {
                 val allStatuses = mutableMapOf<Long, RecommendationSourceRunStatus>()
+                val hiddenAfterRetry = mutableSetOf<Long>()
                 var usefulCount = 0
                 val refreshFocus = activeFocusCriteria.value
 
@@ -1517,7 +1528,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                                     withLooserMatches(scoringProfile, aliasMap) {
                                         searchSource(
                                             source, queryKey, fingerprint, topTags, scoringProfile, aliasMap, aliasCandidates,
-                                            tasteByKey, visibility, hideKnownManga, seenKeys, forceRefresh,
+                                            tasteByKey, visibility, hideKnownManga, seenKeys,
+                                            forceRefresh = forceRefresh || source.id in retryHistory.updated,
                                             source.id in boostedSourceIds,
                                             lastStrategy = strategyMap[source.id],
                                             // KMK v0.8.13
@@ -1530,9 +1542,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                                             latestBudgetState = latestBudgetState,
                                             // KMK <--
                                             refreshGeneration = refreshGeneration,
-                                            // An inline Retry is an explicit user-requested attempt and must bypass
-                                            // automatic suppression for the selected failed sources only.
-                                            bypassSourceFailureSuppression = retryOnly != null,
+                                            // A retry or new extension version should reach the provider.
+                                            bypassSourceFailureSuppression = retryOnly != null || source.id in retryHistory.updated,
                                             dataSaving = dataSaving,
                                         )
                                     }
@@ -1572,7 +1583,29 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                         // for this source -- remove only this source's entry, never the whole map.
                         synchronized(strategyMap) { strategyMap.remove(outcome.source.id) }
                     }
-                    allStatuses[outcome.source.id] = outcome.status
+                    val sourceId = outcome.source.id
+                    allStatuses[sourceId] = outcome.status
+                    val identity = installed?.get(sourceId)
+                    if (identity != null && !outcome.fromCache && (retryOnly != null || sourceId in retryHistory.recorded)) {
+                        val failedRetry = retryOnly != null && outcome.result is PersonalRecommendationResult.Error && isOnline()
+                        val hidden = synchronized(loadLaunchLock) {
+                            if (!isActive || activeRefreshGeneration.get() != refreshGeneration) return@launch
+                            val hide = sourceRetryHistory.recordResult(
+                                sourceId = sourceId,
+                                identity = identity,
+                                succeeded = outcome.result is PersonalRecommendationResult.Success,
+                                failedRetry = failedRetry,
+                            )
+                            if (hide) {
+                                mutableState.update { it.withoutSourceRows(setOf(sourceId)) }
+                            }
+                            hide
+                        }
+                        if (hidden) {
+                            hiddenAfterRetry += sourceId
+                            continue
+                        }
+                    }
                     if (outcome.isUseful) usefulCount++
                     updateItem(
                         refreshGeneration,
@@ -1613,7 +1646,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     allStatuses.putAll(adjusted)
                     mutableState.update { state ->
                         if (state.resultGeneration != refreshGeneration) return@update state
-                        state.copy(sourceStatuses = state.sourceStatuses.mutate { it.putAll(adjusted) })
+                        state.copy(sourceStatuses = state.sourceStatuses.mutate { it.putAll(adjusted - hiddenAfterRetry) })
                     }
 
                     // KMK v0.8.14-fix1: persist a read-only preview snapshot for Recommendation Settings'
@@ -1832,6 +1865,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                             evaluatedCount = progressRecords.sumOf { it.rawCount }.coerceAtLeast(0),
                         ),
                         isUseful = true,
+                        fromCache = true,
                     )
                 }
             }

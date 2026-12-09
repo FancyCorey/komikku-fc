@@ -1,6 +1,9 @@
 package exh.recs
 
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.network.HttpException
+import exh.recs.evaluation.SourceAutoRecheckPolicy.InstalledSourceIdentity
+import exh.util.FakePreferenceStore
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -64,6 +67,28 @@ class ForYouSourceFailurePolicyTest {
         assertFalse(ForYouSourceFailurePolicy.advise(HttpException(403), stats(runs = 152, errors = 43)).keepsFailing)
         assertFalse(ForYouSourceFailurePolicy.advise(HttpException(403), stats(runs = 2, errors = 2)).keepsFailing, "too few runs")
         assertFalse(ForYouSourceFailurePolicy.advise(HttpException(403), null).keepsFailing)
+    }
+
+    @Test
+    fun `only an updated version of the same extension receives recovery priority`() {
+        val preferences = SourcePreferences(FakePreferenceStore())
+        val history = ForYouSourceRetryHistory(preferences.forYouSourceRetryHistory())
+        val installed = InstalledSourceIdentity("pkg", "certificate", 1L)
+        repeat(3) { history.recordResult(1L, installed, succeeded = false, failedRetry = true) }
+        assertEquals(setOf(1L), history.snapshot(mapOf(1L to installed)).hidden)
+
+        val replacementPackage = installed.copy(pkgName = "replacement", versionCode = 2L)
+        val replacementSigner = installed.copy(signatureHash = "replacement-certificate", versionCode = 2L)
+        for (replacement in listOf(replacementPackage, replacementSigner)) {
+            val snapshot = history.snapshot(mapOf(1L to replacement))
+            assertTrue(snapshot.hidden.isEmpty())
+            assertTrue(snapshot.updated.isEmpty())
+        }
+
+        val updated = installed.copy(versionCode = 2L)
+        assertEquals(setOf(1L), history.snapshot(mapOf(1L to updated)).updated)
+        assertFalse(history.recordResult(1L, updated, succeeded = true, failedRetry = false))
+        assertTrue(history.snapshot(mapOf(1L to updated)).updated.isEmpty())
     }
 
     @Test

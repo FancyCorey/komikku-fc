@@ -4,28 +4,28 @@ Find the same manga on other sources, confirm the correct matches, and compare t
 
 ## Where you find it
 
-On a manga page, tap **More** below the title, then **Find best version**. To group versions and share ratings, use **Share rating with other sources** from the rating menu.
+On a manga page, tap **More** below the title, then **Find best version**. If the manga is already in a group, its saved versions open right away. Otherwise, check which results are the same manga and tap **Group and compare**. Use **Add a source** to look for more versions later.
 
 ## Compare from search or the reader
 
-- **Global Search.** When the same title appears on multiple sources, tap **Compare versions** above the results. Choose the chapter to compare. **Review matches** lets you check the versions in the comparison.
+- **Global Search.** When the same title appears on multiple sources, tap **Compare versions** above the results. Open the saved group or choose matching versions from your search.
 - **Reader.** Open the source chooser and tap **Compare versions** to compare your current chapter. If **Next** offers other sources, use **Compare versions** to check the next chapter. Use **Continue** when you already know which source to read.
 
 The comparison shows the chapter, source, and translation group when known. If a source uses different chapter numbers, use **Choose chapter** and check the number shown before you tap **Read**. If a chapter list fails to load, tap **Retry**. The other results stay available.
 
 <p align="center"><img src="../visual-guide/v0.9.2/best-version-comparison-phone.png" width="320" alt="Phone comparison with a missing chapter, an exact match and a chapter to check manually"></p>
 
-*v0.9.2 candidate*.
+*v0.9.2. In this screenshot, **Preview** is the button now called **Compare chapter**.*
 
 [See the tablet layout from the same version](../visual-guide/v0.9.2/best-version-comparison-tablet.png).
 
 ## Preview pages
 
-Tap **Preview** on a version. Tap **Compare with…** to pick another version and **Change comparison** to try a different one. On a phone, switch between the source buttons. A wide tablet can show both versions together. Each version keeps its own page position.
+Tap **Compare chapter** on a version. On a phone, tap a source to switch. Tap **Versions** to choose a different source. A wide tablet can show two versions side by side. Each version keeps its place when you switch.
 
 Use **Go to page** to find the same scene if two releases place it on different pages. Zoom to check the lettering and use **Fit page** to restore the view. If one page fails, retry that page. Use **Full preview** to open the regular reader with your reader settings. Previewing leaves your reading progress and history as they were.
 
-Tap **Read** to start reading the selected chapter. Use **Copy or migrate** on the manga’s comparison screen if you want to transfer library data. Those actions open a separate confirmation.
+Tap **Read** to start reading the selected version. When a library transfer is available, tap **Copy or migrate** beside the version you want and check the destination before you confirm.
 
 ## Migration result
 
@@ -51,6 +51,6 @@ When **Rate a group together** is on, an unrated destination can receive the gro
 
 ## Data, privacy, and recovery
 
-Back up your library before replacing entries. Supported backups can include the links between versions and your preferred version for a linked group. Small page previews are not downloaded chapters for offline reading. Name hiding replaces source names on screen without changing which manga you compare or choose. A backup cannot undo changes made to a connected tracker account.
+Back up your library before replacing entries. Supported backups can include the links between versions and your preferred version for a linked group. The comparison can open existing downloads and cached pages. To keep a chapter for offline reading, download it from its manga page. Name hiding replaces source names on screen without changing which manga you compare or choose. A backup cannot undo changes made to a connected tracker account.
 
 Komikku FC handles finding, linking, and comparing versions. If you choose another version, Komikku then takes you through its normal library-migration steps.

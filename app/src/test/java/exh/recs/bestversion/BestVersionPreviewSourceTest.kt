@@ -38,7 +38,7 @@ class BestVersionPreviewSourceTest {
         assertTrue(screen.contains("ReaderActivity.newIntent(context, manga.id, localChapter.id, preview = true)"))
         assertTrue(screen.contains("onFullPreview = { target, page -> playChapter(target, preview = true, page = page) }"))
         assertTrue(screen.contains("ReaderActivity.newIntent(context, target.manga.id, localChapter.id, page, preview)"))
-        assertTrue(screen.contains("onRead = { playChapter(it, preview = false) }"))
+        assertTrue(screen.contains("onRead = { target, page -> playChapter(target, preview = false, page = page) }"))
     }
 
     @Test

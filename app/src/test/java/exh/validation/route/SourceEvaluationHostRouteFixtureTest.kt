@@ -407,6 +407,43 @@ class SourceEvaluationHostRouteFixtureTest {
     }
 
     @Test
+    fun `continue refreshes to the current pool when a batch ends and ignores duplicate taps`() {
+        HostRouteTestEnvironment().use { environment ->
+            val first = candidate("first")
+            val second = candidate("second")
+            val removed = candidate("removed")
+            val added = candidate("added")
+            val addedLater = candidate("added-later")
+            val candidates = MutableStateFlow(pool(first, second, removed))
+            val prefs = continuationPreferences(first).apply { sourceEvaluationConsentGiven().set(true) }
+            val fixture = fixture(environment, candidates, sourcePreferences = prefs)
+            environment.advanceUntilIdle()
+            fixture.model.setBatchSize(1)
+
+            fixture.model.continueEvaluation()
+            fixture.model.continueEvaluation()
+            environment.advanceUntilIdle()
+            val run = fixture.gateway.starts.single()
+            assertEquals(listOf(second), run.candidates)
+            assertTrue(fixture.model.state.value.screenError is ScreenErrorKey.JobConflict)
+
+            candidates.value = pool(second, added, addedLater)
+            environment.advanceUntilIdle()
+            fixture.gateway.emit(
+                run.runId,
+                SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Completed),
+                completedKeys = setOf(SourceEvaluationContinuationPolicy.candidateKey(second)),
+            )
+            environment.advanceUntilIdle()
+
+            assertEquals(2, fixture.model.state.value.remainingCandidateCount)
+            fixture.model.continueEvaluation()
+            environment.advanceUntilIdle()
+            assertEquals(listOf(added), fixture.gateway.starts.last().candidates)
+        }
+    }
+
+    @Test
     fun `installer confirmation rechecks connectivity without losing the cursor`() {
         HostRouteTestEnvironment().use { environment ->
             val first = candidate("first")

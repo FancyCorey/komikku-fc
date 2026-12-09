@@ -147,6 +147,8 @@ class CrossExtensionMatchScreenModel(
     },
     // KMK <--
     private val showAutomaticSummary: Boolean = false,
+    private val initialSearchHits: List<Long> = emptyList(),
+    private val preserveTrackedStatus: Boolean = false,
 ) : StateScreenModel<CrossExtensionMatchScreenModel.State>(State()) {
 
     private data class PendingSharing(
@@ -199,7 +201,20 @@ class CrossExtensionMatchScreenModel(
             // KMK v0.8.25: groups you already have for this title come first, so a version joins them instead of a new group
             launch { loadExistingGroups(manga) }
             // KMK --> v0.7.0: Phase 2 – multi-query alternate-title matching
-            search(CrossExtensionMatchQueryPlanner.buildQueries(manga))
+            val hits = initialSearchHits.distinct().mapNotNull { getMangaInteractor.await(it) }.filterNot(::isOrigin)
+            if (hits.isEmpty()) {
+                search(CrossExtensionMatchQueryPlanner.buildQueries(manga))
+            } else {
+                val preselection = SameMangaPreselectionMode.resolve(
+                    sourcePreferences.sameMangaMatchPreselectionMode().get(),
+                    sourcePreferences.sameMangaMatchPreselectResults().get(),
+                )
+                hits.groupBy { it.source }.forEach { (id, matches) ->
+                    sourceManager.get(id)?.let { source ->
+                        updateItem(source, MatchItemResult.Success(matches), preselection)
+                    }
+                }
+            }
             // KMK <--
         }
         screenModelScope.launch {
@@ -473,6 +488,10 @@ class CrossExtensionMatchScreenModel(
     }
     // KMK <--
 
+    fun dismissAutomaticSummary() {
+        mutableState.update { it.copy(automaticSummary = null) }
+    }
+
     private fun reportAutomaticSummary(summary: AutomaticTrackSummary) {
         if (showAutomaticSummary && summary.needsReview) {
             mutableState.update { it.copy(automaticSummary = summary) }
@@ -712,14 +731,16 @@ class CrossExtensionMatchScreenModel(
             val existingId = localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url)
             if (existingId != null) {
                 val work = localTrackerRepository.getWork(existingId) ?: continue
-                localTrackerRepository.upsertWork(
-                    work.copy(
-                        status = m.status,
-                        startDate = work.startDate ?: now.takeIf { m.status != LocalTrackedWorkStatus.PLANNED },
-                        finishDate = LocalTrackingActionPolicy.finishDateForStatus(m.status, now),
-                        updatedAt = now,
-                    ),
-                )
+                if (!preserveTrackedStatus) {
+                    localTrackerRepository.upsertWork(
+                        work.copy(
+                            status = m.status,
+                            startDate = work.startDate ?: now.takeIf { m.status != LocalTrackedWorkStatus.PLANNED },
+                            finishDate = LocalTrackingActionPolicy.finishDateForStatus(m.status, now),
+                            updatedAt = now,
+                        ),
+                    )
+                }
                 if (sharedWorkId == null) sharedWorkId = existingId
                 localTrackerRepository.upsertSource(
                     LocalTrackedWorkSource(
@@ -931,11 +952,11 @@ class CrossExtensionMatchScreenModel(
      * marked "Not the same manga" as one already in the group is not added. Versions picked afterwards join the same group,
      * because the manga is then in it.
      */
-    fun joinExistingGroup(group: ExistingGroup) {
+    fun joinExistingGroup(group: ExistingGroup, onComplete: (() -> Unit)? = null) {
         if (state.value.isApplying) return
         pendingSharing?.let { pending ->
             if (pending.groupId == group.groupId && pending.suggestedGroupLabel != null) {
-                retryGroupSetup {}
+                retryGroupSetup(onComplete ?: {})
             }
             return
         }
@@ -993,6 +1014,7 @@ class CrossExtensionMatchScreenModel(
                     }
                 }
                 if (mode is CrossExtensionMatchMode.LocalTracking) loadGroupRating(origin)
+                onComplete?.invoke()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

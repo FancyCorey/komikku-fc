@@ -2,20 +2,18 @@ package exh.recs
 
 // KMK -->
 object KmkRecsReleaseNotes {
-    const val VERSION_CODE = 794
-    const val VERSION_NAME = "KMK-Recs v0.9.2"
-    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.2"
+    const val VERSION_CODE = 795
+    const val VERSION_NAME = "KMK-Recs v0.9.2-fix1"
+    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.2-fix1"
 
     /**
      * KMK v0.8.25: the short list shown first on What's new, one line each. The full notes below still say everything. Keep it to
      * the changes most people will notice, in plain words, and update it with each version.
      */
     val HIGHLIGHTS = listOf(
-        "Compare chapter previews across sources.",
-        "Track several manga straight from For You.",
-        "Open Action history from History, with clearer prompts before you clear data.",
-        "Suggested extensions show strong fits first.",
-        "For You sorts sources by best fit by default.",
+        "Best Version opens the versions in your saved group.",
+        "Source checks show progress when you continue a batch.",
+        "For You hides sources after three failed retries until their extension updates.",
     )
 
     /** Projects the retained historical notes into the current public product name. */
@@ -33,6 +31,18 @@ object KmkRecsReleaseNotes {
     // ...") that is now expressed by its category heading instead. See the v0.8.10-fix9
     // implementation report for the exact conversion approach and verification.
     val MARKDOWN = """
+        ## KMK-Recs v0.9.2-fix1
+
+        Compare saved versions and see what happens when a source check or retry runs.
+
+        #### What's Changed
+
+        ##### Fix
+
+        - **Best Version:** Compare versions in your saved group, or group matching versions first. Switch previews and choose which version to copy or migrate to.
+        - **Source checks:** Continue next batch shows progress by the button and updates the remaining count when the batch finishes.
+        - **For You:** After three failed retries, For You hides the source and its error until the extension updates.
+
         ## KMK-Recs v0.9.2
 
         Compare versions from search or the reader, and track several manga from For You.

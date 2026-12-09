@@ -25,7 +25,7 @@ Open **Recommendation Settings** and choose the check you need.
 3. In **Find new sources > Installer and cleanup**, review how extensions will be installed and removed. If the installer is already ready, expand **Installer details** to see the mode. Android may ask you to confirm installs or removals.
 4. Back on **Check new sources against your taste**, tap **Check N sources** for one batch. The button shows how many sources it can check in that batch. To check all remaining eligible sources in successive batches, choose the separate **Run all eligible sources** button instead.
 
-You can leave the page while the check runs. Return to see progress or tap **Cancel**. After a single batch, tap **Continue next batch** if more sources are waiting. It resumes saved work when the settings and extensions still match. **Run all eligible sources** moves to the next batch automatically.
+You can leave the page while the check runs. Return to see progress or tap **Cancel**. After a single batch, tap **Continue next batch** if more sources are waiting. Progress appears where you tapped. The results and remaining count update when the batch finishes. **Run all eligible sources** moves to the next batch automatically.
 
 Check the summary for extensions left installed. If removal needs confirmation, tap **Start uninstall for N leftover extensions** and follow Android's prompts. If cleanup failed, open **Browse > Extensions** to check what is still installed.
 

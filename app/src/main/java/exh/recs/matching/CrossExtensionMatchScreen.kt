@@ -93,7 +93,19 @@ class CrossExtensionMatchScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        MatchContent(onBack = { navigator.pop() }, onComplete = { navigator.pop() })
+    }
 
+    @Composable
+    internal fun MatchContent(
+        onBack: () -> Unit,
+        onComplete: () -> Unit,
+        forComparison: Boolean = false,
+        initialSearchHits: List<Long> = emptyList(),
+        modelTag: String? = null,
+        modelOwner: cafe.adriel.voyager.core.screen.Screen = this,
+    ) {
+        val navigator = LocalNavigator.currentOrThrow
         val mode = remember(modeKey, ratingValue, localStatus) {
             CrossExtensionMatchRouteMode.toMode(modeKey, ratingValue, localStatus)
         }
@@ -108,12 +120,24 @@ class CrossExtensionMatchScreen(
             return
         }
 
-        val screenModel = rememberScreenModel { CrossExtensionMatchScreenModel(originMangaId, mode, showAutomaticSummary = true) }
+        val screenModel = modelOwner.rememberScreenModel(tag = modelTag) {
+            CrossExtensionMatchScreenModel(
+                originMangaId,
+                mode,
+                showAutomaticSummary = true,
+                initialSearchHits = initialSearchHits,
+                preserveTrackedStatus = forComparison,
+            )
+        }
         val state by screenModel.state.collectAsState()
+        val complete = {
+            screenModel.dismissAutomaticSummary()
+            onComplete()
+        }
         state.automaticSummary?.let { summary ->
             val lines = AutomaticTrackSummaryText.lines(LocalContext.current, summary)
             AlertDialog(
-                onDismissRequest = { navigator.pop() },
+                onDismissRequest = complete,
                 title = { Text(androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.kmk_bulk_tracking_results)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
@@ -121,7 +145,7 @@ class CrossExtensionMatchScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { navigator.pop() }) { Text(stringResource(KMR.strings.link_group_management_done)) }
+                    TextButton(onClick = complete) { Text(stringResource(KMR.strings.link_group_management_done)) }
                 },
             )
         }
@@ -156,6 +180,8 @@ class CrossExtensionMatchScreen(
         }
 
         val confirmLabel = when {
+            forComparison && state.isApplying -> stringResource(KMR.strings.rec_match_applying)
+            forComparison -> androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.kmk_group_and_compare)
             // KMK --> v0.7.0: Favorite confirm label
             state.isApplying && mode == CrossExtensionMatchMode.Favorite -> stringResource(KMR.strings.rec_match_applying_favorite)
             mode == CrossExtensionMatchMode.Favorite -> pluralStringResource(KMR.plurals.rec_match_apply_favorite, count = state.selectedKeys.size, state.selectedKeys.size)
@@ -183,7 +209,7 @@ class CrossExtensionMatchScreen(
                 AppBar(
                     title = screenTitle,
                     subtitle = selectionSubtitle,
-                    navigateUp = navigator::pop,
+                    navigateUp = onBack,
                     actions = {
                         AppBarActions(
                             persistentListOf(
@@ -270,7 +296,7 @@ class CrossExtensionMatchScreen(
                         )
                         if (state.canRetryGroupSetup) {
                             TextButton(
-                                onClick = { screenModel.retryGroupSetup { navigator.pop() } },
+                                onClick = { screenModel.retryGroupSetup(complete) },
                                 enabled = !state.isApplying,
                             ) {
                                 Text(
@@ -344,7 +370,7 @@ class CrossExtensionMatchScreen(
                         )
                     }
                     Button(
-                        onClick = { screenModel.applyRating { navigator.pop() } },
+                        onClick = { screenModel.applyRating(complete) },
                         enabled = !state.isApplying &&
                             state.selectedKeys.isNotEmpty() && !state.canRetryGroupSetup,
                         modifier = Modifier.fillMaxWidth(),
@@ -356,7 +382,7 @@ class CrossExtensionMatchScreen(
         ) { contentPadding ->
             CrossExtensionMatchContent(
                 state = state,
-                onJoin = screenModel::joinExistingGroup,
+                onJoin = { group -> screenModel.joinExistingGroup(group, complete.takeIf { forComparison }) },
                 modifier = Modifier.padding(contentPadding),
                 search = {
                     OutlinedTextField(

@@ -19,19 +19,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.StubSource
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.ReplaceCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 
 // KMK R2-AUG-05-ACTUAL-BEST-VERSION-FAILURE-PATH -->
 /**
@@ -79,27 +87,73 @@ class BestVersionManualChapterSelectionTest {
         )
     }
 
-    private fun buildModel(): BestVersionCompareScreenModel {
-        val getManga = mockk<GetManga>(relaxed = true)
-        coEvery { getManga.await(1L) } returns null
+    private fun buildModel(
+        getManga: GetManga = mockk<GetManga>(relaxed = true).apply { coEvery { await(1L) } returns null },
+        links: GetCrossSourceMangaLinks = mockk(relaxed = true),
+        sourceManager: SourceManager = mockk(relaxed = true),
+        chapters: GetChaptersByMangaId = mockk(relaxed = true),
+        useSavedGroups: Boolean = false,
+    ): BestVersionCompareScreenModel {
         return BestVersionCompareScreenModel(
             originMangaId = 1L,
             sourcePreferences = SourcePreferences(FakePreferenceStore()),
-            sourceManager = mockk(relaxed = true),
+            sourceManager = sourceManager,
             getMangaInteractor = getManga,
-            getChaptersByMangaId = mockk(relaxed = true),
+            getChaptersByMangaId = chapters,
             networkToLocalManga = mockk(relaxed = true),
             migrateMangaUseCase = mockk(relaxed = true),
             upsertQualitySignal = mockk(relaxed = true),
             isLowRamDevice = false,
             dispatcherHandle = DispatcherHandle(StandardTestDispatcher()),
             candidateSearchGateway = mockk(relaxed = true),
-            getCrossSourceMangaLinks = mockk(relaxed = true),
+            getCrossSourceMangaLinks = links,
             getCrossSourceGroupPrimary = mockk(relaxed = true),
             restoreCrossSourceGroupState = mockk(relaxed = true),
             identityController = identityController(),
             confirmedGroupTasteRatingActions = NoOpConfirmedGroupTasteRatingActions,
+            useSavedGroups = useSavedGroups,
+            localTrackerRepository = { mockk<LocalTrackerRepository>(relaxed = true) },
         )
+    }
+
+    @Test
+    fun `saved group bypasses search and keeps editions with different titles and unavailable entries`() = runTest {
+        val origin = manga(1L, "/origin")
+        val alternate = manga(2L, "/different-name")
+        val missing = CrossSourceMangaLink(3L, "/missing", "group", "Missing edition", 1L, 1L)
+        val originLink = CrossSourceMangaLink(origin.source, origin.url, "group", origin.title, 1L, 1L)
+        val alternateLink = CrossSourceMangaLink(alternate.source, alternate.url, "group", alternate.title, 1L, 1L)
+        val getManga = mockk<GetManga> {
+            coEvery { await(origin.id) } returns origin
+            coEvery { await(alternate.url, alternate.source) } returns alternate
+            coEvery { await(missing.url, missing.source) } returns null
+        }
+        val links = mockk<GetCrossSourceMangaLinks> {
+            coEvery { awaitBySourceUrl(origin.source, origin.url) } returns originLink
+            coEvery { awaitByGroupId("group") } returns listOf(originLink, alternateLink, missing)
+        }
+        val sourceManager = mockk<SourceManager> {
+            io.mockk.every { getOrStub(alternate.source) } returns StubSource(alternate.source, "en", "Alternate")
+            io.mockk.every { get(alternate.source) } returns null
+        }
+        val chapters = mockk<GetChaptersByMangaId> {
+            coEvery { await(origin.id) } returns listOf(Chapter.create().copy(id = 5L, name = "Chapter 5", chapterNumber = 5.0))
+        }
+        val model = buildModel(getManga, links, sourceManager, chapters, useSavedGroups = true)
+        try {
+            runCurrent()
+            val state = model.state.value
+            assertEquals(false, state.needsGroupSetup)
+            assertEquals(BestVersionStep.SelectChapter, state.step)
+            assertEquals(listOf(origin, alternate), state.compareCandidates)
+            assertEquals(listOf(missing), state.unresolvedGroupMembers)
+            assertEquals(
+                CandidateChapterState.ChapterError(BestVersionErrorReason.SourceUnavailable),
+                state.candidateChapters[MangaIdentityKey(alternate.source, alternate.url)],
+            )
+        } finally {
+            model.onDispose()
+        }
     }
 
     @Test

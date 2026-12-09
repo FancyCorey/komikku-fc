@@ -95,21 +95,23 @@ class BestVersionCompareScreenBackStackContractTest {
         assertOnDismissNeverNavigates(callSite, "MigrationConfirmDialog")
     }
 
-    // KMK: bounds the blast radius the other way -- proves every real workflow-exit call site is one
-    // of the three intentional ones (app bar Up, terminal Error's back button, terminal Done's
-    // Open/fallback action), so a stray navigator.pop()/replace() added to some new step later would
-    // fail this count instead of silently slipping in unexamined.
+    // The comparison may exit from the initial group setup, app bar, Error, or Done.
+    // Add a source and the dialogs must return to the comparison.
     @Test
-    fun `navigator pop or replace appears only at the four intentional terminal exit points`() {
+    fun `navigator pop or replace appears only at the five intentional exit references`() {
         // KMK: the app bar's Up action is a method reference (navigator::pop, double-colon), not a
         // call (navigator.pop(), dot) -- matched separately since the two use different separators.
         val exitCallSites = Regex("navigator\\.(pop\\(|replace\\()|navigator::pop\\b").findAll(screenText).count()
         assertTrue(
-            exitCallSites == 4,
-            "expected exactly 4 navigator exit references (app bar Up via navigator::pop, the Done " +
-                "step's navigator.replace()/pop() fallback, and the Error step's navigator.pop()) but " +
-                "found $exitCallSites -- a new one may have been added inside a dialog dismiss path",
+            exitCallSites == 5,
+            "Expected the group setup, app bar, Error, and two Done exit references. Found $exitCallSites.",
         )
+    }
+
+    @Test
+    fun `back from adding sources keeps the saved comparison open`() {
+        val back = screenText.substringAfter("if (state.needsGroupSetup || addingSources)").substringBefore("BackHandler(onBack = back)")
+        assertTrue(back.indexOf("addingSources -> addingSources = false") in 0 until back.indexOf("else -> navigator.pop()"))
     }
 
     private fun assertOnDismissNeverNavigates(callSiteBody: String, dialogName: String) {

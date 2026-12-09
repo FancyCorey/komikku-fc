@@ -1407,6 +1407,9 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         minChapterCount: Int? = null,
         disabled: GetDisabledRecommendationSources = mockk(relaxed = true),
         memory: GetRecommendationCandidateMemory = mockk(relaxed = true),
+        preferences: SourcePreferences = SourcePreferences(FakePreferenceStore()),
+        installedSourceIdentities: Map<Long, SourceAutoRecheckPolicy.InstalledSourceIdentity> =
+            fixture.sources.associate { it.id to SourceAutoRecheckPolicy.InstalledSourceIdentity("pkg", "sig", 1L) },
         duringRefresh: suspend (BrowsePersonalRecommendationsScreenModel) -> Unit = {},
         afterRefresh: suspend (BrowsePersonalRecommendationsScreenModel) -> Unit = {},
     ): BrowsePersonalRecommendationsScreenModel.State {
@@ -1424,7 +1427,6 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         coEvery { localize.invoke(any<List<Manga>>(), any()) } answers {
             firstArg<List<Manga>>().map { manga -> manga.copy(id = nextId++) }
         }
-        val preferences = SourcePreferences(FakePreferenceStore())
         dataSaving?.let { preferences.recommendationDataSaving().set(it) }
         looserMatches?.let { preferences.recommendationLooserMatches().set(it) }
         minChapterCount?.let { preferences.recommendationMinChapterCount().set(it) }
@@ -1457,7 +1459,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             preferences = preferences,
             isNetworkConstrained = { constrained },
             getSourceRecommendationFit = fitReader,
-            installedSourceIdentities = fixture.sources.associate { it.id to SourceAutoRecheckPolicy.InstalledSourceIdentity("pkg", "sig", 1L) },
+            installedSourceIdentities = installedSourceIdentities,
             getMemory = memory,
             getDisabledSources = disabled,
         )
@@ -1610,6 +1612,105 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             assertEquals(mapOf(fixture.sources[0] to before.items[fixture.sources[0]]), after.items)
             assertEquals(after.total, after.progress)
             assertFalse(after.isLoading)
+        }
+    }
+
+    @Test
+    fun `three failed retries hide only that source until its installed version changes`() = runTest {
+        val failingId = 81_002L
+        var failing = true
+        val fixture = queueFixture(count = 2, firstSourceId = 81_001L, beforeFirstPage = { id ->
+            if (id == failingId && failing) error("Unavailable source")
+        })
+        val (healthy, broken) = fixture.sources
+        val installed = fixture.sources.associate { it.id to SourceAutoRecheckPolicy.InstalledSourceIdentity("pkg", "sig", 1L) }.toMutableMap()
+        val preferences = SourcePreferences(FakePreferenceStore())
+        val memory = mockk<GetRecommendationCandidateMemory>(relaxed = true)
+        try {
+            refreshQueue(fixture, preferences = preferences, installedSourceIdentities = installed, memory = memory) { model ->
+                val initial = model.state.value
+                assertTrue(initial.items[broken] is PersonalRecommendationResult.Error)
+                repeat(3) { index ->
+                    val state = model.state.value
+                    assertTrue(state.items[broken] is PersonalRecommendationResult.Error, "retry ${index + 1} is offered")
+                    if (index == 1) {
+                        model.retryFailedSources(setOf(healthy.id, broken.id), state.resultGeneration)
+                    } else {
+                        model.retrySource(broken.id, state.resultGeneration)
+                    }
+                    advanceUntilIdle()
+                }
+                val hidden = model.state.value
+                assertFalse(broken in hidden.items || broken in hidden.sourceOrder || broken.id in hidden.sourceStatuses)
+                assertEquals(initial.items[healthy], hidden.items[healthy])
+                assertEquals(initial.combinedResult, hidden.combinedResult)
+                assertFalse(hidden.isLoading)
+                verifySourceAttempts(memory, failingId, 4)
+
+                model.retrySource(broken.id, hidden.resultGeneration)
+                model.userRefresh()
+                advanceUntilIdle()
+                assertFalse(broken in model.state.value.items)
+                verifySourceAttempts(memory, failingId, 4)
+            }
+
+            val reopened = refreshQueue(fixture, preferences = preferences, installedSourceIdentities = installed, memory = memory)
+            assertFalse(broken in reopened.items)
+            verifySourceAttempts(memory, failingId, 4)
+
+            installed[failingId] = installed.getValue(failingId).copy(versionCode = 2L)
+            failing = false
+            val afterUpdate = refreshQueue(fixture, preferences = preferences, installedSourceIdentities = installed, memory = memory)
+            assertTrue(afterUpdate.items[broken] is PersonalRecommendationResult.Success)
+            verifySourceAttempts(memory, failingId, 5)
+        } finally {
+            SourceRuntimeFailureRegistry.clear(failingId)
+        }
+    }
+
+    @Test
+    fun `successful retry resets the streak and ordinary refreshes do not count as retries`() = runTest {
+        val sourceId = 81_101L
+        var failing = true
+        val fixture = queueFixture(count = 1, firstSourceId = sourceId, beforeFirstPage = {
+            if (failing) error("Unavailable source")
+        })
+        val source = fixture.sources.single()
+        try {
+            refreshQueue(fixture) { model ->
+                suspend fun retry() {
+                    model.retrySource(sourceId, model.state.value.resultGeneration)
+                    advanceUntilIdle()
+                }
+
+                repeat(3) {
+                    model.userRefresh()
+                    advanceUntilIdle()
+                    assertTrue(model.state.value.items[source] is PersonalRecommendationResult.Error)
+                }
+                repeat(2) { retry() }
+                failing = false
+                retry()
+                assertTrue(model.state.value.items[source] is PersonalRecommendationResult.Success)
+
+                failing = true
+                model.userRefresh()
+                advanceUntilIdle()
+                repeat(2) {
+                    retry()
+                    assertTrue(model.state.value.items[source] is PersonalRecommendationResult.Error)
+                }
+                retry()
+                assertFalse(source in model.state.value.items)
+
+                val previousRequests = fixture.pagesRequested.size
+                model.userRefresh()
+                advanceUntilIdle()
+                assertFalse(source in model.state.value.items, "the last hidden source must stay hidden")
+                assertEquals(previousRequests, fixture.pagesRequested.size)
+            }
+        } finally {
+            SourceRuntimeFailureRegistry.clear(sourceId)
         }
     }
 

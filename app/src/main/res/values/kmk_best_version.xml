@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="kmk_compare_versions">Compare versions</string>
+    <string name="kmk_compare_chapter">Compare chapter</string>
+    <string name="kmk_group_and_compare">Group and compare</string>
+    <string name="kmk_compare_add_source">Add a source</string>
+    <string name="kmk_compare_main_version">Main version</string>
+    <string name="kmk_compare_choose_version">Versions</string>
+    <string name="kmk_compare_manga_unavailable">Manga details unavailable</string>
     <string name="kmk_compare_with">Compare with…</string>
     <string name="kmk_compare_change">Change comparison</string>
     <string name="kmk_compare_close">Back to versions</string>

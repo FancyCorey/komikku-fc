@@ -4,15 +4,23 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 ## Release status
 
-The latest published Komikku FC release is **v0.9.1-fix1**.
+The latest published Komikku FC release is **v0.9.2**.
 
-[Download v0.9.1-fix1](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.1-fix1) or read the [v0.9.2 candidate notes](releases/v0.9.2.md).
-
-The v0.9.2 candidate carries forward the Fix 2 development changes, such as [Action history in History](feature-guides/reading.md#action-history) and [automatic source ordering](feature-guides/recommendations.md#arrange-sources-on-the-page).
+[Download v0.9.2](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.2) or read the [v0.9.2 Fix 1 candidate notes](releases/v0.9.2-fix1.md).
 
 ## App Updates
 
 Choose an APK for your device on the [Releases page](https://github.com/FancyCorey/komikku-fc/releases). Published releases share one signing certificate, so a newer APK installs over your current app. Back up your library before updating. You can [back up and restore locally](feature-guides/backups.md) on any supported device.
+
+## In development for v0.9.2 Fix 1
+
+- **[For You retries](feature-guides/recommendations.md#when-a-source-fails).** After three failed retries, For You hides a source until its extension is updated.
+- **[Find Best Version](feature-guides/versions.md#preview-pages).** Compare saved versions directly, or group matching manga first. Switch versions while comparing and transfer your library entry when you decide.
+- **[Source checks](feature-guides/source-evaluation.md#start-a-check).** Continuing a batch shows progress where you tapped and updates the remaining count when the batch finishes.
+
+## What changed in v0.9.2
+
+See the [v0.9.2 release notes](releases/v0.9.2.md) for version comparison, bulk tracking, Action history and automatic source order.
 
 ## What changed in v0.9.1-fix1
 
