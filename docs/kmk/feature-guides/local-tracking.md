@@ -9,7 +9,7 @@ Local tracking remembers your reading status and chapter progress in Komikku FC.
 3. Select the reading status, chapter number, score, or date to change it. In v0.9.0, chapter numbers and scores accept either a period or your decimal separator. An invalid entry stays in the field for correction. Clear the field to remove the saved value.
 
 <p align="center"><img src="../visual-guide/v0.8.24/tracker-sheet.png" width="360" alt="Tracking sheet with the Local tracking entry"></p>
-<p align="center"><em>The Local tracking entry in an earlier layout. Tap the manga title to open Confirmed sources.</em></p>
+<p align="center"><em>v0.8.24 · The Local tracking entry in an earlier layout. Tap the manga title to open Confirmed sources.</em></p>
 
 The chapter picker lets you scroll to a chapter. You can also enter a number, including zero or a decimal such as `4.1`.
 
@@ -97,6 +97,18 @@ Sources in the group that were never confirmed as the same manga stay in it but 
 
 If the tracking screen asks you to confirm saved sources, use the confirmation list to choose the same manga. When **Review group** is offered, it opens the saved group. Go back to return to your search.
 
+## Track several manga from For You
+
+Hold a manga in **For You**, then select the others and tap **Track locally** in the bottom bar. Titles under **Not in a group** are shown first. **Already tracked** means the edition already has a tracking record. Use **Find group** or **Other versions** to connect it to the same manga on another source.
+
+<p align="center"><img src="../visual-guide/v0.9.2/for-you-track-locally-phone.png" width="320" alt="For You selection bar with Track locally, Rate and More"></p>
+
+*v0.9.2 candidate*.
+
+[See the selection bar at tablet width](../visual-guide/v0.9.2/for-you-track-locally-tablet.png).
+
+Check the cover, title and source before choosing a group. A version can have its own local tracking record while it is outside a group. After starting a batch, you can go back to For You while tracking continues. Tap **View progress** or **View results** to open the same batch. Tap **Done** when you finish reviewing the results. If you chose **Other versions**, wait for **Tracking results** to see which versions were added and which were left separate.
+
 ### Track locally with your groups
 
 For a manga outside **Local**, **Track locally** offers matching groups when the manga is on its own.
@@ -108,14 +120,14 @@ For a manga outside **Local**, **Track locally** offers matching groups when the
 - A group holding a title you marked **Not the same manga** as this one cannot be chosen.
 - **On its own** tracks only this manga. **Track locally** uses this option when no group matches. If automatic tracking status is off, pick a status to start. Cancelling leaves this manga unchanged. Use **Track it on other sources** to add sources later.
 
-To track several manga, select them in For You, the library or a rated list, then choose **More > Track locally**.
+In the library or a rated list, select several manga and choose **More > Track locally**. In For You, **Track locally** is in the bottom bar.
 
 - Tap **Choose a group** to pick a saved group. If several groups share a name, **Review groups with this name** shows their members before you decide whether to merge.
 - If a manga says **On its own**, tap **Track it on other sources** to find a match. You can do this before or after tracking it. Your other choices stay in place when you return.
 - Choose **Skip** from a row’s menu to leave that manga out. Tap the tracking button to save the ready sources. When only some are ready, the button shows how many.
 - If a manga is in the wrong group, tap **Already in** or open the row’s menu. Choose **Move to another group** to pick the right one, or **Remove from group** to take it out. This is saved straight away and works whether or not the manga is tracked yet. A manga you remove keeps its tracking on its own. Tap **Undo** to put it back.
 
-Each row shows what happened. If you cancel a status prompt, earlier changes stay saved and the remaining manga wait. Tap **Done** to go back.
+When the batch finishes, check which manga were newly tracked, already tracked, or still need your attention. If you cancel a status prompt, earlier changes stay saved. Tap **Done** to go back.
 
 If tracking setup stops after a manga joins a group, the membership is already saved. For one manga, choose **Retry setup** in its open Trackers dialog, or **Undo** to reverse the join. For a batch, tap **Retry setup** on the affected row. Other rows keep their results.
 
@@ -124,6 +136,9 @@ If tracking setup stops after a manga joins a group, the membership is already s
 A group holds the same manga on several sources. From a manga's **Trackers**, tap **Manga group** to open its group. For a manga that is not in a group, you can choose an existing group or create one.
 
 Open **Library → Tracked manga groups** and search for a title. Saved groups can include manga you haven’t rated or tracked locally. Titles you track locally on their own appear under **Locally tracked**. Groups show as a cover grid, like the library, with the number of sources and your chapter on each cover; the button at the top switches to a list, where each row also shows the rating and reading status. Use the filters under the search box to show only **Reading**, **Plan to read**, **Completed**, **Love**, **Like**, **Dislike** or **Not interested**. To merge groups, long-press one, tap the others, then choose **Merge**: the group with the most sources stays unless you pick another, and **Undo merge** reverses it. If artwork is hidden or missing, use the title and source count to identify it. **New group** starts a group from your library. Select a group to open it. On wide screens the list stays beside the selected group.
+
+<p align="center"><img src="../visual-guide/v0.9.0/tracked-manga-groups.png" width="360" alt="Tracked manga groups with Search groups, status filters, a Tidy up card with Review, and a New group button"></p>
+<p align="center"><em>v0.9.0 development build · Search and filter your groups. When Tidy up appears, tap Review to check possible matches.</em></p>
 
 - The group page shows its cover and title, a rating and progress summary, and **Open manga**. Each source row shows the title and source, and **Main** marks the Main source. When two copies on one source share a name, the second reads **Source 2**.
 - Tap a source's cover or title to open its manga page. Go back to compare another source. Use the three dots beside a source to choose **Use as main**, **Move** or **Remove**. If only the link is saved, tapping the row opens that manga through its installed source. The Main source supplies the group’s title and cover. A version from a missing source can still show a custom cover or a copy the app already saved. See [Missing-source covers](troubleshooting.md#a-cover-is-missing-after-removing-an-extension).
@@ -166,7 +181,7 @@ If the groups represent different manga, choose **Keep apart** to hide the sugge
 3. Clear **Keep reading progress in sync** for that source. Select it again to rejoin progress sharing.
 
 <p align="center"><img src="../visual-guide/v0.8.24/confirmed-versions.png" width="260" alt="Confirmed versions dialog with Keep reading progress in sync for each version"></p>
-<p align="center"><em>Confirmed sources, each with Keep reading progress in sync (earlier layout).</em></p>
+<p align="center"><em>v0.8.24 · Confirmed sources, each with Keep reading progress in sync.</em></p>
 
 This changes progress sharing for that source, not your rating, whether the manga is in your library, or an external tracker account.
 

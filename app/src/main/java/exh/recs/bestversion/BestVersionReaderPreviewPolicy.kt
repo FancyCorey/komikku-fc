@@ -29,8 +29,10 @@ object BestVersionReaderPreviewPolicy {
         /** True when the user's own reader default reading mode is a webtoon/strip-style mode. */
         val webtoonStyle: Boolean,
         /** Horizontal side padding (dp) to apply around full-screen preview pages. */
-        val sidePaddingDp: Int,
-    )
+        val sidePaddingPercent: Int,
+    ) {
+        fun sidePaddingDp(viewportWidthDp: Float): Float = viewportWidthDp * sidePaddingPercent / 100f
+    }
 
     /**
      * @param defaultReadingModeValue raw value from `ReaderPreferences.defaultReadingMode.get()`.
@@ -43,8 +45,8 @@ object BestVersionReaderPreviewPolicy {
         // KMK v0.8.18: only apply the user's own side-padding preference when they actually read in
         // a webtoon-style mode -- a paged-mode reader user's webtoon padding preference (often 0,
         // since they rarely see it) shouldn't visually squeeze a page-style comparison.
-        val sidePaddingDp = if (webtoonStyle) webtoonSidePaddingPercent.coerceIn(0, 25) else 0
-        return Display(webtoonStyle = webtoonStyle, sidePaddingDp = sidePaddingDp)
+        val sidePaddingPercent = if (webtoonStyle) webtoonSidePaddingPercent.coerceIn(0, 25) else 0
+        return Display(webtoonStyle = webtoonStyle, sidePaddingPercent = sidePaddingPercent)
     }
 }
 // KMK <--

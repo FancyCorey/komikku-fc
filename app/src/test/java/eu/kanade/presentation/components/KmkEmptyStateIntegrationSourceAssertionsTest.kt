@@ -92,17 +92,17 @@ class KmkEmptyStateIntegrationSourceAssertionsTest {
     }
 
     @Test
-    fun `Action History illustration is wired only into the rows-isEmpty branch, history rows are preserved`() {
+    fun `Action history uses the History tab icon only when the list is empty`() {
         val source = readSource("src/main/java/exh/util/EvaluationModeActionHistoryScreen.kt")
+        val historyTab = readSource("src/main/java/eu/kanade/tachiyomi/ui/history/HistoryTab.kt")
+        val historyIcon = "R.drawable.anim_history_enter"
 
-        assertTrue(source.contains("if (rows.isEmpty()) {"))
-        assertTrue(source.contains("KmkEmptyStateArtwork.ACTION_HISTORY"))
-        assertTrue(source.contains("} else {"), "the non-empty rows-rendering branch must still exist")
-        // The illustration call must appear before the "} else {" that renders the actual rows.
+        assertTrue(historyTab.contains(historyIcon))
         val emptyBranchIndex = source.indexOf("if (rows.isEmpty()) {")
-        val illustrationIndex = source.indexOf("KmkEmptyStateArtwork.ACTION_HISTORY")
         val elseBranchIndex = source.indexOf("} else {", emptyBranchIndex)
-        assertTrue(emptyBranchIndex < illustrationIndex && illustrationIndex < elseBranchIndex)
+        val iconIndex = source.indexOf(historyIcon)
+        assertTrue(emptyBranchIndex >= 0 && emptyBranchIndex < iconIndex && iconIndex < elseBranchIndex)
+        assertTrue(source.substring(iconIndex, elseBranchIndex).contains("contentDescription = null"))
     }
 
     @Test

@@ -619,8 +619,8 @@
     <!-- KMK -->
     <!-- KMK v0.6.14 Timeout resilience and priority reset safety -->
     <!-- KMK --> <string name="rec_restore_default_source_order">Restore default source order</string>
-    <!-- KMK --> <string name="rec_reset_source_order_dialog_title">Restore default source order?</string>
-    <!-- KMK --> <string name="rec_reset_source_order_dialog_message">This will replace your custom source priority order with the default order for the selected recommendation languages.</string>
+    <!-- KMK --> <string name="rec_reset_source_order_dialog_title">Restore best-fit order?</string>
+    <!-- KMK --> <string name="rec_reset_source_order_dialog_message">For You will sort sources automatically and remove your pins.</string>
     <!-- KMK --> <string name="rec_reset_source_order_confirm">Restore</string>
     <!-- KMK v0.6.13 Source Evaluation private install verification and cleanup -->
     <!-- KMK A15A.4: installer-mode display labels are resource-backed rather than enum-derived. -->
@@ -752,7 +752,7 @@
     <!-- KMK H2A --> <string name="eval_undo_diagnostic_counts">Reads: %1$d; writes: %2$d; affected: %3$d</string>
     <!-- KMK H2A --> <string name="eval_undo_diagnostic_write">Write status: %1$s</string>
     <!-- KMK --> <string name="eval_undo_clear_all">Clear action history</string>
-    <!-- KMK --> <string name="eval_undo_clear_all_confirm">Clear all recorded actions and their recovery options? The changes you made stay in place.</string>
+    <!-- KMK --> <string name="eval_undo_clear_all_confirm">Removes all action records and their Undo options. Changes you already made stay in place.</string>
     <!-- KMK -->
     <!-- KMK -->
     <!-- KMK -->
@@ -1642,7 +1642,7 @@
     <!-- KMK --> <string name="source_quality_clear_for_you_preference">Clear For You preference</string>
     <!-- KMK --> <string name="source_quality_mark_poor">Mark source as poor</string>
     <!-- KMK --> <string name="source_quality_mark_explicit">Mark source as too explicit</string>
-    <!-- KMK --> <string name="source_quality_clear_mark">Clear source mark</string>
+    <!-- KMK --> <string name="source_quality_clear_mark">Clear quality mark</string>
     <!-- KMK --> <string name="source_quality_badge_poor">Marked poor quality</string>
     <!-- KMK --> <string name="source_quality_badge_explicit">Marked too explicit</string>
     <!-- KMK --> <string name="source_quality_show_disliked_sources">Show sources with quality marks</string>
@@ -2363,4 +2363,21 @@
     <string name="browse_tabs_move_down">Move %1$s down</string>
     <string name="browse_tabs_show">Show %1$s</string>
     <string name="extensions_suggested_see_all">See all</string>
+    <string name="history_clear_selected_description">Clears last-read dates for the selected entries. Chapter progress and downloads stay.</string>
+    <string name="history_clear_selected_all_chapters">Include every chapter of each selected manga</string>
+    <string name="history_clear_selected_all_chapters_description">Clears last-read dates for every chapter of each selected manga. Chapter progress and downloads stay.</string>
+    <string name="history_clear_all_title">Clear all reading history?</string>
+    <string name="history_clear_all_description">Clears your reading history and recorded reading time. Chapter progress and downloads stay.</string>
+    <string name="eval_undo_clear_all_title">Clear action history?</string>
+    <string name="rec_repeat_history_clear_all_title">Clear all repeat history?</string>
+    <string name="rec_repeat_history_clear_all_message">For You forgets which manga it showed before. Previously shown manga can appear normally again.</string>
+    <string name="rec_repeat_history_clear_one_title">Clear repeat history for “%1$s”?</string>
+    <string name="rec_repeat_history_clear_one_message">For You forgets that it showed this manga before.</string>
+    <string name="source_quality_clear_mark_title">Clear quality mark for %1$s?</string>
+    <string name="source_quality_clear_mark_message">This source may appear in suggestions again.</string>
+    <string name="source_quality_clear_extension_mark_message">Removes the extension-wide mark. Its sources may appear in suggestions again.</string>
+    <string name="source_clear_dismissed_title">Clear dismissed source suggestions?</string>
+    <string name="source_clear_dismissed_message">Forgets which source suggestions you dismissed. Eligible sources may appear in Suggested for you again.</string>
+    <string name="source_clear_all_quality_marks_title">Clear all source quality marks?</string>
+    <string name="source_clear_all_quality_marks_message">Removes the quality labels you set across all sources. Those sources can appear in suggestions again.</string>
 </resources>

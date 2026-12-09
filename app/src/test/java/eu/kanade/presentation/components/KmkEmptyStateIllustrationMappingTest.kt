@@ -21,12 +21,11 @@ import org.junit.jupiter.api.Test
 class KmkEmptyStateIllustrationMappingTest {
 
     @Test
-    fun `the artwork enum has exactly five stable identities`() {
+    fun `the artwork enum has exactly four stable identities`() {
         assertEquals(
             setOf(
                 KmkEmptyStateArtwork.FOR_YOU,
                 KmkEmptyStateArtwork.SOURCE_EVALUATION,
-                KmkEmptyStateArtwork.ACTION_HISTORY,
                 KmkEmptyStateArtwork.FIND_BEST_VERSION_UNAVAILABLE,
                 KmkEmptyStateArtwork.READER_SCHEDULE,
             ),

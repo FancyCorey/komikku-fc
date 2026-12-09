@@ -78,6 +78,7 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.ClearDataConfirmationDialog
 import eu.kanade.presentation.components.KmkEmptyStateArtwork
 import eu.kanade.presentation.components.KmkEmptyStateIllustration
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
@@ -794,6 +795,11 @@ class SourceEvaluationScreen(
                                 isBlocked = isBlocked,
                                 isAvailable = evaluation.extensionKey in state.availableExtensionKeys,
                             )
+                            val extensionQualityKey = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.availableKey(
+                                evaluation.signatureHash,
+                                evaluation.extensionPkgName,
+                                null,
+                            )
                             EvaluationResultRow(
                                 evaluation = evaluation,
                                 recFit = state.recommendationFitsByEvalKey[evaluation.evaluationKey],
@@ -815,7 +821,11 @@ class SourceEvaluationScreen(
                                 ),
                                 onMarkQualityPoor = { screenModel.markSourceQualityPoor(evaluation) },
                                 onMarkQualityExplicit = { screenModel.markSourceQualityExplicit(evaluation) },
-                                onClearQualityMark = { screenModel.clearSourceQualityMark(evaluation) },
+                                onClearQualityMark = { extensionWide ->
+                                    screenModel.clearSourceQualityMark(evaluation, extensionWide)
+                                },
+                                qualityMarkAppliesToExtension = extensionQualityKey in state.qualityDislikedSourceKeys ||
+                                    extensionQualityKey in state.qualityExplicitSourceKeys,
                                 // KMK v0.8.14: row label policy -- only claim "reassess needed" for rows the
                                 // reassessment queue can actually reach this run.
                                 isActionableOutdated = evaluation.extensionKey in state.outdatedReconciliation.workableOutdatedExtensionKeys,
@@ -1807,7 +1817,8 @@ private fun EvaluationResultRow(
     isQualityExplicit: Boolean = false,
     onMarkQualityPoor: () -> Unit = {},
     onMarkQualityExplicit: () -> Unit = {},
-    onClearQualityMark: () -> Unit = {},
+    onClearQualityMark: (Boolean) -> Unit = {},
+    qualityMarkAppliesToExtension: Boolean = false,
     // KMK v0.8.14: whether this row's extension is in the current reassessment queue's eligible pool
     // (SourceEvaluationOutdatedReconciliation.Result.workableOutdatedExtensionKeys) -- distinguishes
     // "Outdated - reassess needed" (actionable now) from "Outdated - not included in this run"
@@ -2249,6 +2260,7 @@ private fun EvaluationResultRow(
         // KMK v0.8.1-fix4: source/library-quality overflow menu -- kept out of the always-visible
         // row content so phone UI stays compact.
         var showQualityMenu by rememberSaveable(evaluation.evaluationKey) { mutableStateOf(false) }
+        var pendingClearExtensionWide by rememberSaveable(evaluation.evaluationKey) { mutableStateOf<Boolean?>(null) }
         Box {
             // KMK v0.8.14-fix1: was a 28dp IconButton, under Material's 48dp minimum touch target --
             // default IconButton size (no explicit override) so the tap target is normal size on
@@ -2276,16 +2288,33 @@ private fun EvaluationResultRow(
                         showQualityMenu = false
                     },
                 )
-                if (isQualityDisliked) {
+                if (isQualityDisliked || isQualityExplicit) {
                     DropdownMenuItem(
                         text = { Text(stringResource(KMR.strings.source_quality_clear_mark)) },
                         onClick = {
-                            onClearQualityMark()
+                            pendingClearExtensionWide = qualityMarkAppliesToExtension
                             showQualityMenu = false
                         },
                     )
                 }
             }
+        }
+        pendingClearExtensionWide?.let { extensionWide ->
+            ClearDataConfirmationDialog(
+                title = stringResource(
+                    KMR.strings.source_quality_clear_mark_title,
+                    if (extensionWide) displayExt else displaySource,
+                ),
+                message = stringResource(
+                    if (extensionWide) {
+                        KMR.strings.source_quality_clear_extension_mark_message
+                    } else {
+                        KMR.strings.source_quality_clear_mark_message
+                    },
+                ),
+                onDismissRequest = { pendingClearExtensionWide = null },
+                onClear = { onClearQualityMark(extensionWide) },
+            )
         }
         // KMK <--
     }

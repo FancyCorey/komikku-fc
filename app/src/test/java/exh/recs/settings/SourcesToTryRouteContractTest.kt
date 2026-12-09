@@ -1,6 +1,7 @@
 package exh.recs.settings
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -100,9 +101,22 @@ class SourcesToTryRouteContractTest {
             "onMarkQualityPoor()",
             "onMarkQualityExplicit()",
             "if (isQualityDisliked || isQualityExplicit)",
-            "onClearQualityMark()",
         ).forEach { contract ->
             assertTrue(overflow.contains(contract), "suggestion overflow must retain $contract")
+        }
+
+        val clearMenu = overflow.substringAfter("KMR.strings.source_quality_clear_mark))", "")
+            .substringBefore("if (confirmClearMark)")
+        assertTrue(clearMenu.contains("confirmClearMark = true"), "the menu must ask before clearing a mark")
+        assertFalse(clearMenu.contains("onClearQualityMark"), "opening the dialog must not clear the mark")
+        val confirmation = overflow.substringAfter("if (confirmClearMark) {", "").substringBefore("val reactionLabel")
+        listOf(
+            "ClearDataConfirmationDialog(",
+            "KMR.strings.source_quality_clear_mark_title",
+            "onDismissRequest = { confirmClearMark = false }",
+            "onClear = onClearQualityMark",
+        ).forEach { contract ->
+            assertTrue(confirmation.contains(contract), "the source mark confirmation must retain $contract")
         }
 
         val route = readSource("src/main/java/exh/recs/settings/RecommendationNonInstalledDiscoverySettingsScreen.kt")

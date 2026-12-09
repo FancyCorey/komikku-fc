@@ -34,6 +34,7 @@ import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import exh.util.ActionHistoryScreen
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -106,6 +107,7 @@ data object HistoryTab : Tab {
             onInvertSelection = screenModel::invertSelection,
             onHistorySelected = screenModel::toggleSelection,
             onFilterClicked = screenModel::showFilterDialog,
+            onOpenActionHistory = { navigator.push(ActionHistoryScreen()) },
             hasActiveFilters = state.hasActiveFilters,
             usePanoramaCover = usePanoramaCover,
             // KMK <--
@@ -115,6 +117,7 @@ data object HistoryTab : Tab {
         when (val dialog = state.dialog) {
             is HistoryScreenModel.Dialog.Delete -> {
                 HistoryDeleteDialog(
+                    entryCount = dialog.histories.size,
                     onDismissRequest = onDismissRequest,
                     onDelete = { all ->
                         // KMK -->

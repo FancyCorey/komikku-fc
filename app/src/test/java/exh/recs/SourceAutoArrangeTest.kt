@@ -1,9 +1,54 @@
 package exh.recs
 
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.StubSource
 
 class SourceAutoArrangeTest {
+
+    @Test
+    fun `finished refresh ranks useful visible matches while keeping pins and manual order`() {
+        val weak = StubSource(1, "en", "Weak")
+        val pinned = StubSource(2, "en", "Pinned")
+        val useful = StubSource(3, "en", "Useful")
+        val order = persistentListOf(weak, pinned, useful)
+        fun matches(source: StubSource, scores: List<Double>, looser: Boolean = false) =
+            PersonalRecommendationResult.Success(
+                scores.mapIndexed { index, score ->
+                    val title = "Work with identity ${source.id}-$index"
+                    PersonalRecommendation(Manga.create().copy(source = source.id, url = "/$index", ogTitle = title), score, emptyList(), looser = looser)
+                },
+            )
+        val state = BrowsePersonalRecommendationsScreenModel.State(
+            items = persistentMapOf(
+                weak to matches(weak, listOf(0.2)),
+                pinned to matches(pinned, List(12) { 100.0 }),
+                useful to matches(useful, List(12) { 1.0 }),
+            ),
+            sourceOrder = order,
+            automaticSourceOrder = true,
+            pinnedSourceIds = setOf(pinned.id),
+            isLoading = false,
+        )
+        fun ordered(state: BrowsePersonalRecommendationsScreenModel.State) =
+            ForYouDerived.build(state, RecommendationFocusPolicy.FocusCriteria.EMPTY).orderedSources
+
+        assertEquals(listOf(useful, pinned, weak), ordered(state))
+        assertEquals(order, ordered(state.copy(automaticSourceOrder = false)))
+        assertEquals(order, ordered(state.copy(isLoading = true)))
+        val weakOnlyRefresh = state.copy(items = state.items.put(useful, matches(useful, List(12) { 100.0 }, looser = true)))
+        assertEquals(order, ordered(weakOnlyRefresh))
+
+        val highQualityRefresh = state.copy(
+            items = state.items
+                .put(weak, matches(weak, listOf(2.0)))
+                .put(useful, matches(useful, List(40) { 0.3 })),
+        )
+        assertEquals(order, ordered(highQualityRefresh))
+    }
 
     @Test
     fun `pinned sources keep their positions and the rest sort by score`() {

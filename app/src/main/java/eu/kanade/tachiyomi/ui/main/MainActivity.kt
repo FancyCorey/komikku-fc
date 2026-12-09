@@ -885,6 +885,10 @@ class MainActivity : BaseActivity() {
                         exh.recs.bestversion.BestVersionCompareScreen(
                             originMangaId = mangaId,
                             returnSelection = intent.getBooleanExtra(EXTRA_ALTERNATE_SOURCE_RETURN_SELECTION, false),
+                            requestedChapterNumber = intent.getDoubleExtra(EXTRA_COMPARE_CHAPTER_NUMBER, Double.NaN)
+                                .takeIf { it.isFinite() },
+                            requestedOriginChapterId = intent.getLongExtra(EXTRA_COMPARE_CHAPTER_ID, -1L)
+                                .takeIf { it > 0L },
                         ),
                     )
                 }
@@ -940,6 +944,9 @@ class MainActivity : BaseActivity() {
         const val INTENT_SEARCH_QUERY = "query"
         const val INTENT_SEARCH_FILTER = "filter"
         const val EXTRA_ALTERNATE_SOURCE_RETURN_SELECTION = "alternate_source_return_selection"
+        const val EXTRA_ALTERNATE_SOURCE_CHAPTER_URL = "alternate_source_chapter_url"
+        const val EXTRA_COMPARE_CHAPTER_NUMBER = "compare_chapter_number"
+        const val EXTRA_COMPARE_CHAPTER_ID = "compare_chapter_id"
         const val EXTRA_ALTERNATE_SOURCE_MANGA_ID = "alternate_source_manga_id"
     }
 }

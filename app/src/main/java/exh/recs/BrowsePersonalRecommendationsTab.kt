@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -738,195 +740,230 @@ fun Screen.personalRecommendationsTab(): TabContent {
             // placement for the panel formerly on Recommendation Settings detail screens. This tab's
             // content is rendered inside BrowseTab's own shared Scaffold (TabContent, not a
             // screen-owned Scaffold), so the overlay is layered here around just this tab's content.
-            if (arrangingSources) {
-                // KMK v0.8.25: same rows and model as Recommendation Settings > For You feed; Done refreshes if order or eligibility changed
-                val arrangeModel = rememberScreenModel { exh.recs.settings.RecommendationsSettingsScreenModel() }
-                ForYouArrangeSources(
-                    screenModel = arrangeModel,
-                    modifier = Modifier.padding(contentPadding),
-                    onDone = { arrangementChanged ->
-                        arrangingSources = false
-                        if (arrangementChanged) screenModel.refresh()
-                    },
-                )
-            } else if (exclusions == null) {
-                ForYouExclusionStatus(exclusionRead, retryExclusions, Modifier.padding(contentPadding))
-            } else {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    PersonalRecommendationsContent(
-                        derived = derived,
-                        modifier = Modifier.fillMaxSize(),
-                        state = state,
-                        focusCriteria = focusCriteria,
-                        showBroaderResults = showBroaderResults,
-                        onShowBroaderResults = { showBroaderResults = true },
-                        onShowFilteredOnly = { showBroaderResults = false },
-                        getManga = { manga -> screenModel.getManga(manga, state.resultGeneration) },
-                        onVisibleResultsRendered = { cards ->
-                            screenModel.recordVisibleExposure(state, cards)
-                            screenModel.autoGroupDisplayedCandidates(state.resultGeneration, cards)
-                        },
-                        onClickItem = { manga -> navigator.push(MangaScreen(manga.id, true)) },
-                        onClickSource = { source ->
-                            val ctx = state.searchContexts[source.id]
-                            navigator.push(
-                                BrowseSourceScreen(
-                                    sourceId = source.id,
-                                    listingQuery = ctx?.textQuery,
-                                    filtersJson = ctx?.filtersJson,
-                                    forYouRestrictionsJson = ctx?.restrictionsJson ?: "{}",
-                                ),
-                            )
-                        },
-                        onClickTopPicks = {
-                            val detail = if (showBroaderResults || !focusCriteria.isActive) {
-                                state.combinedDetailResult
+            val batchProgress by exh.recs.links.TrackLocallyBatchRunner.progress.collectAsState()
+            val activeBatch = batchProgress.takeUnless { arrangingSources || exclusions == null }
+            Column(modifier = Modifier.fillMaxSize().padding(top = if (activeBatch == null) 0.dp else contentPadding.calculateTopPadding())) {
+                activeBatch?.let { batch ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (batch.running) {
+                                androidStringResource(R.string.kmk_bulk_tracking_progress, batch.completed, batch.mangaIds.size)
                             } else {
-                                state.focusedTopPicks(focusCriteria, detail = true)
-                            }
-                            if (detail is PersonalRecommendationResult.Success && detail.result.isNotEmpty()) {
-                                val isPartial = state.isLoading
-                                navigator.push(TopPicksScreen(ArrayList(detail.result.map { it.manga.id }), isPartial))
-                            }
-                        },
-                        // KMK --> v0.7.5: long-press source row to export
-                        onLongClickSource = { source ->
-                            val operationId = screenModel.exportCoordinator.beginOperation()
-                            if (operationId == null) {
-                                context.toast(KMR.strings.saf_export_operation_pending)
-                            } else {
-                                screenModel.pendingExportSource = source
-                                screenModel.pendingExportIsTopPicks = false
-                                screenModel.exportInputSnapshot = state
-                                exportPendingOperationId = operationId
-                                val filename = if (hideSourceNamesForExport) {
-                                    "kmk_recommendations.json"
-                                } else {
-                                    "kmk_${source.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_")}.json"
-                                }
-                                val launched = screenModel.exportCoordinator.launchPicker(
-                                    operationId = operationId,
-                                    clearPending = {
-                                        exportPendingOperationId = null
-                                        screenModel.exportInputSnapshot = null
-                                        screenModel.pendingExportSource = null
-                                        screenModel.pendingExportIsTopPicks = false
-                                    },
-                                ) { exportLauncher.launch(filename) }
-                                if (!launched) context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed)
-                            }
-                        },
-                        // KMK <--
-                        // KMK v0.8.16: For You long-press selection mode
-                        selectedManga = selectedManga,
-                        onSelectedRecommendation = { key, card -> selectedRecommendationCards = selectedRecommendationCards + (key to card) },
-                        onLongClickManga = { manga ->
-                            val key = MangaIdentityKey(manga.source, manga.url)
-                            selectedManga = ForYouSelectionPolicy.longPress(selectedManga, key, manga)
-                        },
-                        onToggleSelectManga = { manga ->
-                            val key = MangaIdentityKey(manga.source, manga.url)
-                            selectedManga = ForYouSelectionPolicy.toggle(selectedManga, key, manga)
-                        },
-                        onCloseSelection = { selectedManga = ForYouSelectionPolicy.clear() },
-                        // KMK v0.8.17-fix1: rateSelected/markSelectedNotInterested/clearSelectedRatings are
-                        // now suspend functions returning a BulkTasteActionOutcome instead of fire-and-forget
-                        // -- awaited here so a real success/failure toast can be shown and errors are never
-                        // silently swallowed. Selection is cleared once the action is accepted (before the
-                        // suspend call returns), matching the app's existing bulk-action convention.
-                        onRateSelected = { rating ->
-                            val targets = selectedManga.values.toList()
-                            val single = targets.singleOrNull()
-                            selectedManga = ForYouSelectionPolicy.clear()
-                            scope.launch {
-                                val outcome = screenModel.rateSelected(targets, rating)
-                                showBulkActionFeedback(context, bulkTasteActionRatingType(rating), outcome)
-                                if (single != null && outcome.successCount > 0) {
-                                    pendingRateOtherVersions = single.id to rating
-                                }
-                            }
-                        },
-                        onNotInterestedSelected = {
-                            val targets = selectedManga.values.toList()
-                            selectedManga = ForYouSelectionPolicy.clear()
-                            scope.launch {
-                                val outcome = screenModel.markSelectedNotInterested(targets)
-                                showBulkActionFeedback(context, BulkTasteActionType.NOT_INTERESTED, outcome)
-                            }
-                        },
-                        onClearRatingSelected = {
-                            val targets = selectedManga.values.toList()
-                            selectedManga = ForYouSelectionPolicy.clear()
-                            scope.launch {
-                                val outcome = screenModel.clearSelectedRatings(targets)
-                                showBulkActionFeedback(context, BulkTasteActionType.CLEAR_RATING, outcome)
-                            }
-                        },
-                        onFindBestVersionSelected = {
-                            val target = selectedManga.values.singleOrNull()
-                            selectedManga = ForYouSelectionPolicy.clear()
-                            if (target != null) navigator.push(BestVersionCompareScreen(target.id))
-                        },
-                        onOpenSelected = {
-                            val target = selectedManga.values.singleOrNull()
-                            selectedManga = ForYouSelectionPolicy.clear()
-                            if (target != null) navigator.push(MangaScreen(target.id, true))
-                        },
-                        // KMK v0.9.0
-                        onWhyThisSelected = {
-                            val target = selectedManga.values.singleOrNull()
-                            if (target != null) {
-                                whyThis = selectedManga.keys.singleOrNull()?.let(selectedRecommendationCards::get)
-                                    ?: PersonalRecommendation(target, 0.0, emptyList())
-                            }
-                        },
-                        onTrackLocallySelected = {
-                            val ids = selectedManga.values.map { it.id }
-                            selectedManga = ForYouSelectionPolicy.clear()
-                            if (ids.isNotEmpty()) navigator.push(exh.recs.links.TrackLocallyBatchScreen(ids))
-                        },
-                        onRetrySource = screenModel::retrySource,
-                        onRetryFailedSources = screenModel::retryFailedSources,
-                        // KMK v0.8.24
-                        onStopUsingSource = { source, onDone -> screenModel.stopUsingSourceInForYou(source.id, onDone) },
-                        onCheckSource = screenModel::checkSource,
-                        onManageExtension = { pkgName ->
-                            navigator.push(eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsScreen(pkgName))
-                        },
-                        onRefresh = screenModel::userRefresh,
-                        onClearFocus = {
-                            focusInclude = emptySet()
-                            focusExclude = emptySet()
-                            focusMatchAll = true
-                            screenModel.setActiveFocus(RecommendationFocusPolicy.FocusCriteria.EMPTY)
-                            showBroaderResults = false
-                        },
-                        // KMK <--
-                        contentPadding = contentPadding,
-                    )
-                    // KMK v0.9.0: the side panel over the covers is gone; Recommendation settings is in the menu.
-                    // One quiet summary when a refresh put the same manga from other sources into their groups
-                    val autoGrouped by screenModel.autoGrouped.collectAsState()
-                    val undoInProgress by screenModel.autoGroupUndoInProgress.collectAsState()
-                    if (autoGrouped.isNotEmpty() && !state.isLoading) {
-                        AutoGroupedNotice(
-                            joined = autoGrouped,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(contentPadding)
-                                .padding(16.dp),
-                            undoInProgress = undoInProgress,
-                            onUndo = {
-                                val recovery = autoGrouped.filter { it.recoveryPending }
-                                screenModel.undoAutoGrouped(recovery.ifEmpty { autoGrouped })
+                                androidStringResource(R.string.kmk_bulk_tracking_results)
                             },
-                            onDismiss = screenModel::autoGroupedShown,
-                            onOpenGroup = { groupId ->
-                                navigator.push(exh.recs.links.LinkGroupManagementScreen(focusedGroupId = groupId))
-                            },
-                            // KMK v0.9.0: the manga that joined, on the bulk tracking page, to change or remove a group
-                            onSeeAll = { ids -> navigator.push(exh.recs.links.TrackLocallyBatchScreen(ids)) },
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
                         )
+                        TextButton(onClick = {
+                            exh.recs.links.TrackLocallyBatchRunner.screen(batch.runId)?.let(navigator::push)
+                        }) {
+                            Text(androidStringResource(if (batch.running) R.string.kmk_bulk_tracking_view_progress else R.string.kmk_bulk_tracking_view_results))
+                        }
+                    }
+                }
+                val feedPadding = if (activeBatch == null) {
+                    contentPadding
+                } else {
+                    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+                    androidx.compose.foundation.layout.PaddingValues(
+                        start = contentPadding.calculateStartPadding(direction),
+                        end = contentPadding.calculateEndPadding(direction),
+                        bottom = contentPadding.calculateBottomPadding(),
+                    )
+                }
+                if (arrangingSources) {
+                    // KMK v0.8.25: same rows and model as Recommendation Settings > For You feed; Done refreshes if order or eligibility changed
+                    val arrangeModel = rememberScreenModel { exh.recs.settings.RecommendationsSettingsScreenModel() }
+                    ForYouArrangeSources(
+                        screenModel = arrangeModel,
+                        modifier = Modifier.padding(contentPadding),
+                        onDone = { arrangementChanged ->
+                            arrangingSources = false
+                            if (arrangementChanged) screenModel.refresh()
+                        },
+                    )
+                } else if (exclusions == null) {
+                    ForYouExclusionStatus(exclusionRead, retryExclusions, Modifier.padding(contentPadding))
+                } else {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        PersonalRecommendationsContent(
+                            derived = derived,
+                            modifier = Modifier.fillMaxSize(),
+                            state = state,
+                            focusCriteria = focusCriteria,
+                            showBroaderResults = showBroaderResults,
+                            onShowBroaderResults = { showBroaderResults = true },
+                            onShowFilteredOnly = { showBroaderResults = false },
+                            getManga = { manga -> screenModel.getManga(manga, state.resultGeneration) },
+                            onVisibleResultsRendered = { cards ->
+                                screenModel.recordVisibleExposure(state, cards)
+                                screenModel.autoGroupDisplayedCandidates(state.resultGeneration, cards)
+                            },
+                            onClickItem = { manga -> navigator.push(MangaScreen(manga.id, true)) },
+                            onClickSource = { source ->
+                                val ctx = state.searchContexts[source.id]
+                                navigator.push(
+                                    BrowseSourceScreen(
+                                        sourceId = source.id,
+                                        listingQuery = ctx?.textQuery,
+                                        filtersJson = ctx?.filtersJson,
+                                        forYouRestrictionsJson = ctx?.restrictionsJson ?: "{}",
+                                    ),
+                                )
+                            },
+                            onClickTopPicks = {
+                                val detail = if (showBroaderResults || !focusCriteria.isActive) {
+                                    state.combinedDetailResult
+                                } else {
+                                    state.focusedTopPicks(focusCriteria, detail = true)
+                                }
+                                if (detail is PersonalRecommendationResult.Success && detail.result.isNotEmpty()) {
+                                    val isPartial = state.isLoading
+                                    navigator.push(TopPicksScreen(ArrayList(detail.result.map { it.manga.id }), isPartial))
+                                }
+                            },
+                            // KMK --> v0.7.5: long-press source row to export
+                            onLongClickSource = { source ->
+                                val operationId = screenModel.exportCoordinator.beginOperation()
+                                if (operationId == null) {
+                                    context.toast(KMR.strings.saf_export_operation_pending)
+                                } else {
+                                    screenModel.pendingExportSource = source
+                                    screenModel.pendingExportIsTopPicks = false
+                                    screenModel.exportInputSnapshot = state
+                                    exportPendingOperationId = operationId
+                                    val filename = if (hideSourceNamesForExport) {
+                                        "kmk_recommendations.json"
+                                    } else {
+                                        "kmk_${source.name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_")}.json"
+                                    }
+                                    val launched = screenModel.exportCoordinator.launchPicker(
+                                        operationId = operationId,
+                                        clearPending = {
+                                            exportPendingOperationId = null
+                                            screenModel.exportInputSnapshot = null
+                                            screenModel.pendingExportSource = null
+                                            screenModel.pendingExportIsTopPicks = false
+                                        },
+                                    ) { exportLauncher.launch(filename) }
+                                    if (!launched) context.toast(eu.kanade.tachiyomi.R.string.kmk_export_picker_launch_failed)
+                                }
+                            },
+                            // KMK <--
+                            // KMK v0.8.16: For You long-press selection mode
+                            selectedManga = selectedManga,
+                            onSelectedRecommendation = { key, card -> selectedRecommendationCards = selectedRecommendationCards + (key to card) },
+                            onLongClickManga = { manga ->
+                                val key = MangaIdentityKey(manga.source, manga.url)
+                                selectedManga = ForYouSelectionPolicy.longPress(selectedManga, key, manga)
+                            },
+                            onToggleSelectManga = { manga ->
+                                val key = MangaIdentityKey(manga.source, manga.url)
+                                selectedManga = ForYouSelectionPolicy.toggle(selectedManga, key, manga)
+                            },
+                            onCloseSelection = { selectedManga = ForYouSelectionPolicy.clear() },
+                            // KMK v0.8.17-fix1: rateSelected/markSelectedNotInterested/clearSelectedRatings are
+                            // now suspend functions returning a BulkTasteActionOutcome instead of fire-and-forget
+                            // -- awaited here so a real success/failure toast can be shown and errors are never
+                            // silently swallowed. Selection is cleared once the action is accepted (before the
+                            // suspend call returns), matching the app's existing bulk-action convention.
+                            onRateSelected = { rating ->
+                                val targets = selectedManga.values.toList()
+                                val single = targets.singleOrNull()
+                                selectedManga = ForYouSelectionPolicy.clear()
+                                scope.launch {
+                                    val outcome = screenModel.rateSelected(targets, rating)
+                                    showBulkActionFeedback(context, bulkTasteActionRatingType(rating), outcome)
+                                    if (single != null && outcome.successCount > 0) {
+                                        pendingRateOtherVersions = single.id to rating
+                                    }
+                                }
+                            },
+                            onNotInterestedSelected = {
+                                val targets = selectedManga.values.toList()
+                                selectedManga = ForYouSelectionPolicy.clear()
+                                scope.launch {
+                                    val outcome = screenModel.markSelectedNotInterested(targets)
+                                    showBulkActionFeedback(context, BulkTasteActionType.NOT_INTERESTED, outcome)
+                                }
+                            },
+                            onClearRatingSelected = {
+                                val targets = selectedManga.values.toList()
+                                selectedManga = ForYouSelectionPolicy.clear()
+                                scope.launch {
+                                    val outcome = screenModel.clearSelectedRatings(targets)
+                                    showBulkActionFeedback(context, BulkTasteActionType.CLEAR_RATING, outcome)
+                                }
+                            },
+                            onFindBestVersionSelected = {
+                                val target = selectedManga.values.singleOrNull()
+                                selectedManga = ForYouSelectionPolicy.clear()
+                                if (target != null) navigator.push(BestVersionCompareScreen(target.id))
+                            },
+                            onOpenSelected = {
+                                val target = selectedManga.values.singleOrNull()
+                                selectedManga = ForYouSelectionPolicy.clear()
+                                if (target != null) navigator.push(MangaScreen(target.id, true))
+                            },
+                            // KMK v0.9.0
+                            onWhyThisSelected = {
+                                val target = selectedManga.values.singleOrNull()
+                                if (target != null) {
+                                    whyThis = selectedManga.keys.singleOrNull()?.let(selectedRecommendationCards::get)
+                                        ?: PersonalRecommendation(target, 0.0, emptyList())
+                                }
+                            },
+                            onTrackLocallySelected = {
+                                val ids = selectedManga.values.map { it.id }
+                                selectedManga = ForYouSelectionPolicy.clear()
+                                if (ids.isNotEmpty()) navigator.push(exh.recs.links.TrackLocallyBatchScreen(ids))
+                            },
+                            onRetrySource = screenModel::retrySource,
+                            onRetryFailedSources = screenModel::retryFailedSources,
+                            // KMK v0.8.24
+                            onStopUsingSource = { source, onDone -> screenModel.stopUsingSourceInForYou(source.id, onDone) },
+                            onCheckSource = screenModel::checkSource,
+                            onManageExtension = { pkgName ->
+                                navigator.push(eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsScreen(pkgName))
+                            },
+                            onRefresh = screenModel::userRefresh,
+                            onClearFocus = {
+                                focusInclude = emptySet()
+                                focusExclude = emptySet()
+                                focusMatchAll = true
+                                screenModel.setActiveFocus(RecommendationFocusPolicy.FocusCriteria.EMPTY)
+                                showBroaderResults = false
+                            },
+                            // KMK <--
+                            contentPadding = feedPadding,
+                        )
+                        // KMK v0.9.0: the side panel over the covers is gone; Recommendation settings is in the menu.
+                        // One quiet summary when a refresh put the same manga from other sources into their groups
+                        val autoGrouped by screenModel.autoGrouped.collectAsState()
+                        val undoInProgress by screenModel.autoGroupUndoInProgress.collectAsState()
+                        if (autoGrouped.isNotEmpty() && !state.isLoading) {
+                            AutoGroupedNotice(
+                                joined = autoGrouped,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(feedPadding)
+                                    .padding(16.dp),
+                                undoInProgress = undoInProgress,
+                                onUndo = {
+                                    val recovery = autoGrouped.filter { it.recoveryPending }
+                                    screenModel.undoAutoGrouped(recovery.ifEmpty { autoGrouped })
+                                },
+                                onDismiss = screenModel::autoGroupedShown,
+                                onOpenGroup = { groupId ->
+                                    navigator.push(exh.recs.links.LinkGroupManagementScreen(focusedGroupId = groupId))
+                                },
+                                // KMK v0.9.0: the manga that joined, on the bulk tracking page, to change or remove a group
+                                onSeeAll = { ids -> navigator.push(exh.recs.links.TrackLocallyBatchScreen(ids)) },
+                            )
+                        }
                     }
                 }
             }
@@ -1101,7 +1138,7 @@ internal fun PersonalRecommendationsContent(
             val originalDedupedMap = display.originalDeduped
             val effectiveMap = if (showBroaderResults || !focusCriteria.isActive) originalDedupedMap else display.focusedDeduped
             val visibleOrderedSources = RecommendationSourceOrdering.prioritizeHealthySources(
-                orderedSources = state.sourceOrder.filter { source ->
+                orderedSources = display.orderedSources.filter { source ->
                     val original = originalDedupedMap[source]
                     val effective = effectiveMap[source]
                     effective != null && (
@@ -1495,7 +1532,7 @@ internal fun PersonalRecommendationsContent(
 }
 
 @Composable
-private fun ForYouSelectionBottomBar(
+internal fun ForYouSelectionBottomBar(
     selectedCount: Int,
     onRateLove: () -> Unit,
     onRateLike: () -> Unit,
@@ -1505,7 +1542,6 @@ private fun ForYouSelectionBottomBar(
     onClearRating: () -> Unit,
     onFindBestVersion: () -> Unit,
     onOpen: () -> Unit,
-    // KMK v0.9.0: always in More
     onTrackLocally: () -> Unit,
     isSingleSelection: Boolean,
     // KMK v0.9.0: one manga only, always in More
@@ -1524,23 +1560,43 @@ private fun ForYouSelectionBottomBar(
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 ForYouActionButton(
-                    icon = Icons.Outlined.Favorite,
-                    label = stringResource(KMR.strings.taste_love),
-                    onClick = onRateLove,
+                    icon = Icons.Outlined.Sync,
+                    label = stringResource(KMR.strings.track_locally),
+                    onClick = onTrackLocally,
                     enabled = selectedCount > 0,
                 )
-                ForYouActionButton(
-                    icon = Icons.Outlined.ThumbUp,
-                    label = stringResource(KMR.strings.taste_like),
-                    onClick = onRateLike,
-                    enabled = selectedCount > 0,
-                )
-                ForYouActionButton(
-                    icon = Icons.Outlined.ThumbDown,
-                    label = stringResource(KMR.strings.taste_dislike),
-                    onClick = onRateDislike,
-                    enabled = selectedCount > 0,
-                )
+                var showRatings by remember { mutableStateOf(false) }
+                Box {
+                    ForYouActionButton(
+                        icon = Icons.Outlined.Favorite,
+                        label = androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.kmk_for_you_rate_selection),
+                        onClick = { showRatings = true },
+                        enabled = selectedCount > 0,
+                    )
+                    DropdownMenu(expanded = showRatings, onDismissRequest = { showRatings = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(KMR.strings.taste_love)) },
+                            onClick = {
+                                showRatings = false
+                                onRateLove()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(KMR.strings.taste_like)) },
+                            onClick = {
+                                showRatings = false
+                                onRateLike()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(KMR.strings.taste_dislike)) },
+                            onClick = {
+                                showRatings = false
+                                onRateDislike()
+                            },
+                        )
+                    }
+                }
                 if (!overflow.notInterested) {
                     ForYouActionButton(
                         icon = Icons.Outlined.VisibilityOff,
@@ -1634,14 +1690,6 @@ private fun ForYouSelectionBottomBar(
                                     },
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text(stringResource(KMR.strings.track_locally)) },
-                                leadingIcon = { Icon(Icons.Outlined.Sync, contentDescription = null) },
-                                onClick = {
-                                    showMore = false
-                                    onTrackLocally()
-                                },
-                            )
                         }
                     }
                 }

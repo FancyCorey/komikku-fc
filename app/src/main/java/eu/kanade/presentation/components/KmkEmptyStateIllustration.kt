@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 enum class KmkEmptyStateArtwork {
     FOR_YOU,
     SOURCE_EVALUATION,
-    ACTION_HISTORY,
     FIND_BEST_VERSION_UNAVAILABLE,
     READER_SCHEDULE,
 }
@@ -92,7 +91,6 @@ fun KmkEmptyStateIllustration(
 /** `internal` (not `private`) so [KmkEmptyStateIllustrationMappingTest] can exercise it directly. */
 internal fun kmkEmptyStateImageVector(artwork: KmkEmptyStateArtwork): ImageVector = when (artwork) {
     KmkEmptyStateArtwork.FOR_YOU -> KmkForYouImageVectorFallback
-    KmkEmptyStateArtwork.ACTION_HISTORY -> KmkActionHistoryIllustration
     KmkEmptyStateArtwork.FIND_BEST_VERSION_UNAVAILABLE -> KmkFindBestVersionIllustration
     KmkEmptyStateArtwork.READER_SCHEDULE -> KmkReaderScheduleIllustration
     KmkEmptyStateArtwork.SOURCE_EVALUATION ->
@@ -205,72 +203,6 @@ private object ForYouEmptyArtGeometry {
         lineTo(171f, 52f)
         lineTo(187f, 52f)
     }
-}
-
-/**
- * Action History empty state: a standalone clock face plus a separate undo arrow -- deliberately no
- * connector line, partial ring, or orbit between them (both shapes' bounding boxes are non-overlapping:
- * the clock occupies roughly x=[98,222] and the arrow x=[38,84], keeping the symbols separate.
- */
-private val KmkActionHistoryIllustration: ImageVector by lazy {
-    Builder(
-        name = "KmkEmptyActionHistory",
-        defaultWidth = 96.dp,
-        defaultHeight = 96.dp,
-        viewportWidth = 256f,
-        viewportHeight = 256f,
-    ).apply {
-        // Clock ring
-        path(
-            fill = null,
-            stroke = PlaceholderPathColor,
-            strokeLineWidth = 10f,
-            strokeLineCap = StrokeCap.Butt,
-            strokeLineJoin = StrokeJoin.Miter,
-            pathFillType = PathFillType.NonZero,
-        ) {
-            circle(160f, 132f, 62f)
-        }
-        // Clock hands
-        path(
-            fill = null,
-            stroke = PlaceholderPathColor,
-            strokeLineWidth = 9f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-            pathFillType = PathFillType.NonZero,
-        ) {
-            moveTo(160f, 90f)
-            lineTo(160f, 132f)
-            lineTo(194f, 150f)
-        }
-        // Clock center dot
-        path(
-            fill = PlaceholderPathColor,
-            stroke = null,
-            strokeLineWidth = 0f,
-            strokeLineCap = StrokeCap.Butt,
-            strokeLineJoin = StrokeJoin.Miter,
-            pathFillType = PathFillType.NonZero,
-        ) {
-            circle(160f, 132f, 7f)
-        }
-        // Undo arrow (shaft + arrowhead), standalone -- no connector to the clock
-        path(
-            fill = null,
-            stroke = PlaceholderPathColor,
-            strokeLineWidth = 10f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-            pathFillType = PathFillType.NonZero,
-        ) {
-            moveTo(84f, 84f)
-            lineTo(38f, 84f)
-            lineTo(56f, 66f)
-            moveTo(38f, 84f)
-            lineTo(56f, 102f)
-        }
-    }.build()
 }
 
 /**

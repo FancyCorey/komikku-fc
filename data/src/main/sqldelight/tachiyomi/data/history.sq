@@ -97,4 +97,13 @@ WHERE H.last_read > 0
 AND CAST(H.last_read AS INTEGER) >= :sinceMillis
 AND (H.time_read > 0 OR C.read = 1)
 GROUP BY C.manga_id;
+
+getRecentMangaCountsBySource:
+SELECT M.source, COUNT(DISTINCT M._id) AS manga_count
+FROM history H
+JOIN chapters C ON C._id = H.chapter_id
+JOIN mangas M ON M._id = C.manga_id
+WHERE H.last_read > 0
+AND CAST(H.last_read AS INTEGER) >= :sinceMillis
+GROUP BY M.source;
 -- KMK <--

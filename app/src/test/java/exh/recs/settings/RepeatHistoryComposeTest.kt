@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -63,8 +66,16 @@ class RepeatHistoryComposeTest {
         compose.onNodeWithText("Source A · Shown 3 times", substring = true).assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Clear Nano Machine from repeat history").performClick()
+        compose.onNodeWithText("Clear repeat history for “Nano Machine”?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(emptyList<String>(), cleared) }
+        compose.onNodeWithContentDescription("Clear Nano Machine from repeat history").performClick()
+        compose.onNodeWithText("For You forgets that it showed this manga before.").assertIsDisplayed()
+        compose.onNode(hasText("Clear") and hasAnyAncestor(isDialog())).performClick()
         compose.runOnIdle { assertEquals(listOf("/a"), cleared) }
         compose.onNodeWithText("Clear all").performClick()
+        compose.onNodeWithText("Clear all repeat history?").assertIsDisplayed()
+        compose.onNode(hasText("Clear") and hasAnyAncestor(isDialog())).performClick()
         compose.runOnIdle { assertEquals(true, clearedAll) }
 
         val removed = RepeatHistoryScreenModel.Cleared(listOf(repeated.exposure), "Nano Machine", 1)

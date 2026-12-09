@@ -275,7 +275,7 @@ The prompt appears after leaving the reader, not over the final page. Declining 
 
 **In v0.8.25:** the reading schedule dialog in the reader has an **Enable reading schedule** switch, so you can turn the schedule on without leaving the manga. When it is off, the dialog says the schedule will not apply until enabled. Back returns to the reader. Adding the first time window while the schedule is off switches it on, and you can switch it off again before saving. Settings > Reader keeps its own switch.
 
-After saving a schedule edit, open **Settings > Advanced > Action history** and choose **Undo**. This restores the previous time windows, mode and enable switch together. If you changed the schedule again, the app keeps your newer settings.
+After saving a schedule edit, open [Action history](#action-history) and choose **Undo**. This restores the previous time windows, mode and enable switch together. If you changed the schedule again, the app keeps your newer settings.
 
 <p align="center"><img src="../visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="260" alt="Reading schedule dialog with the Enable reading schedule switch and the note about what it does"></p>
 <p align="center"><em>The reading schedule dialog with its enable switch.</em></p>
@@ -285,3 +285,12 @@ Switching sources does not bypass a schedule restriction. The schedule is off by
 ## Switching a source pair
 
 **Choose another source** opens the other source's chapter list while a pair is active. Review the suggested number and translation-group label, then choose **Read this chapter** or **Stay on this source**. You can switch back the same way. If the pages do not correspond, correct the chapter match rather than trusting the number alone.
+
+## Action history
+
+Open **History** and tap the clock at the top to see recent app actions. The chapters you’ve read stay on the main History screen. You can also open **Action history** from **More > Settings > Advanced**.
+
+<p align="center"><img src="../visual-guide/v0.9.2/action-history-empty.png" width="280" alt="Action history with a clock icon and the message No recent actions recorded"></p>
+<p align="center"><em>Action history in the Fix 2 development build. This screen is included in v0.9.2.</em></p>
+
+When you clear reading history, action history, or saved source marks, the prompt explains what will be removed. Choose **Cancel** to keep it. See [what you can undo](safety.md#undoing-supported-changes).

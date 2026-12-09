@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.source.service.RecommendationSourcePriority
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.InstallStep
@@ -497,8 +498,10 @@ class RecommendationsSettingsScreenModel(
             combine(
                 sourcePreferences.recommendationSourceAutoArrange().changes(),
                 sourcePreferences.recommendationPinnedSourceIds().changes(),
-            ) { enabled, pinned ->
-                enabled to pinned.mapNotNullTo(mutableSetOf()) { it.toLongOrNull() }.toImmutableSet()
+                sourceOrderPref.changes(),
+            ) { _, pinned, _ ->
+                sourcePreferences.recommendationSourceAutoArrange().get() to
+                    pinned.mapNotNullTo(mutableSetOf()) { it.toLongOrNull() }.toImmutableSet()
             }.collectLatest { (enabled, pinned) ->
                 mutableState.update { it.copy(autoArrangeSources = enabled, pinnedSourceIds = pinned) }
             }
@@ -960,10 +963,10 @@ class RecommendationsSettingsScreenModel(
 
     // --- Source ordering actions ---
 
-    fun setSourceOrder(sourceIds: List<Long>, /* KMK --> */ movedSourceId: Long? = null /* KMK <-- */) {
+    fun setSourceOrder(sourceIds: List<Long>, movedSourceId: Long? = null) = synchronized(sourcePreferences) {
         val currentById = state.value.orderedSources.associateBy { it.id }
         val ordered = sourceIds.mapNotNull { currentById[it] }
-        if (ordered.size != state.value.orderedSources.size) return
+        if (ordered.size != state.value.orderedSources.size) return@synchronized
         // KMK -->
         // A source the user moves stays where they put it; auto-arrange works around it.
         if (movedSourceId != null) setSourcePinned(movedSourceId, pinned = true)
@@ -982,7 +985,7 @@ class RecommendationsSettingsScreenModel(
         )
         val serializedOrder = RecommendationSourceOrdering.serialize(mergedOrder)
         journalPreferenceChange(exh.util.PreferenceJournalActionType.SOURCE_ORDER, "sourceOrder", sourceOrderPref, serializedOrder) {
-            sourceOrderPref.set(serializedOrder)
+            sourcePreferences.saveRecommendationSourceOrder(serializedOrder)
         }
 
         val disabledIds = state.value.disabledSourceIds
@@ -992,19 +995,19 @@ class RecommendationsSettingsScreenModel(
     }
 
     // KMK -->
-    fun setAutoArrangeSources(enabled: Boolean) {
+    fun setAutoArrangeSources(enabled: Boolean) = synchronized(sourcePreferences) {
         sourcePreferences.recommendationSourceAutoArrange().set(enabled)
     }
 
-    fun setSourcePinned(sourceId: Long, pinned: Boolean) {
+    fun setSourcePinned(sourceId: Long, pinned: Boolean) = synchronized(sourcePreferences) {
         val pref = sourcePreferences.recommendationPinnedSourceIds()
         val key = sourceId.toString()
         val current = pref.get()
-        if (pinned == (key in current)) return
+        if (pinned == (key in current)) return@synchronized
         pref.set(if (pinned) current + key else current - key)
     }
 
-    fun clearSourcePins() {
+    fun clearSourcePins() = synchronized(sourcePreferences) {
         sourcePreferences.recommendationPinnedSourceIds().set(emptySet())
     }
     // KMK <--
@@ -1019,24 +1022,31 @@ class RecommendationsSettingsScreenModel(
     }
 
     fun confirmResetSourceOrder() {
-        mutableState.update { it.copy(showResetSourceOrderDialog = false) }
-        journalPreferenceChange(
-            exh.util.PreferenceJournalActionType.SOURCE_ORDER,
-            "sourceOrder",
-            sourceOrderPref,
-            "",
-        ) {
-            sourceOrderPref.set("")
+        synchronized(sourcePreferences) {
+            val previous = sourcePreferences.recommendationSourcePriority()
+            val automaticDefault = RecommendationSourcePriority()
+            sourcePreferences.setRecommendationSourcePriority(automaticDefault)
+            if (previous != automaticDefault) {
+                exh.util.PreferenceUndoJournal.record(
+                    exh.util.PreferenceUndoEntry(
+                        id = exh.util.PreferenceUndoEntry.newId(),
+                        timestamp = System.currentTimeMillis(),
+                        actionType = exh.util.PreferenceJournalActionType.SOURCE_ORDER,
+                        identityKey = "sourceOrder",
+                        previousValue = previous,
+                        expectedPostValue = automaticDefault,
+                        readCurrent = {
+                            val current = sourcePreferences.recommendationSourcePriority()
+                            // Ranking can refill the order while the default mode and empty pins still hold.
+                            if (current.automatic && current.pins.isEmpty()) automaticDefault else current
+                        },
+                        restore = sourcePreferences::setRecommendationSourcePriority,
+                    ),
+                )
+            }
         }
-        // KMK: the default order has no hand-placed sources
-        clearSourcePins()
-        val languages = state.value.recommendationLanguages
-        val filteredSources = RecommendationSourceFilter.filterForRecommendations(sourceManager.getVisibleSources(), languages.toSet())
-        val fresh = filteredSources.toImmutableList()
-        val disabledIds = state.value.disabledSourceIds
-        val enabledOrdered = fresh.filter { it.id !in disabledIds }
-        val boosted = RecommendationSourceOrdering.boostedSourceIds(enabledOrdered).toImmutableSet()
-        mutableState.update { it.copy(orderedSources = fresh, boostedSourceIds = boosted) }
+        mutableState.update { it.copy(showResetSourceOrderDialog = false) }
+        refreshVisibleSources()
     }
     // KMK <--
 

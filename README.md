@@ -46,6 +46,12 @@ categories, themes, backups, updates, and supported external trackers.
 
 ## Screenshots
 
+### Compare chapters across sources
+
+<img src="./docs/kmk/visual-guide/v0.9.2/best-version-comparison-phone.png" width="300" alt="Compare manga editions with an exact chapter match, a nearby chapter and an unavailable chapter"/>
+
+*Komikku FC v0.9.2 candidate.* [Compare versions](./docs/kmk/feature-guides/versions.md#compare-from-search-or-the-reader) · [More v0.9.2 screens](./docs/kmk/visual-guide/README.md#komikku-fc-v092-candidate)
+
 Komikku FC **v0.9.1**
 
 ### Back up your library
@@ -58,7 +64,7 @@ Komikku FC **v0.9.1**
 
 <img src="./docs/kmk/visual-guide/v0.9.1/preload-while-reading.png" width="300" alt="Downloads settings with Preload while reading online turned on"/>
 
-[Download ahead](./docs/kmk/feature-guides/downloads.md#download-ahead) · [More screenshots](./docs/kmk/visual-guide/README.md#komikku-fc-v091)
+[Download ahead](./docs/kmk/feature-guides/downloads.md#preload-while-reading-online) · [More screenshots](./docs/kmk/visual-guide/README.md#komikku-fc-v091)
 
 ## Get Started
 

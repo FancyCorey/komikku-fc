@@ -22,6 +22,8 @@ The installer controls how the extension is added. Private installation keeps it
 
 Confirmation prompts depend on the method and permissions. A missing prompt does not by itself mean an operation failed.
 
+If more than one installed extension needs your approval, **Review all** lets you check them in one list and trust them together at the end.
+
 Set the installer for source checks under **Recommendation Settings > Find new sources > Installer and cleanup**. Changing either installer choice does not install an extension. See [Check new sources against your taste](source-evaluation.md) for cleanup warnings.
 
 - **Install or update:** get the selected extension using your installer choice. Read permission, trust, and compatibility warnings.

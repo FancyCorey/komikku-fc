@@ -4,9 +4,11 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 ## Release status
 
-The latest published Komikku FC release is **v0.9.1**.
+The latest published Komikku FC release is **v0.9.1-fix1**.
 
-[Download v0.9.1](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.1) or read the [v0.9.1-fix1 candidate notes](releases/v0.9.1-fix1.md).
+[Download v0.9.1-fix1](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.1-fix1) or read the [v0.9.2 candidate notes](releases/v0.9.2.md).
+
+The v0.9.2 candidate carries forward the Fix 2 development changes, such as [Action history in History](feature-guides/reading.md#action-history) and [automatic source ordering](feature-guides/recommendations.md#arrange-sources-on-the-page).
 
 ## App Updates
 
@@ -14,35 +16,35 @@ Choose an APK for your device on the [Releases page](https://github.com/FancyCor
 
 ## What changed in v0.9.1-fix1
 
-- **Suggested extensions.** **See all** in **Browse > Extensions** lists each suggested extension once. Dismissed suggestions stay hidden if an install fails. Source check results show extra details when names match.
-- **Delete after reading.** With automatic deletion on, finished chapter downloads are removed when you leave the reader. Category exclusions and bookmark settings also apply when you tap **Mark as read** on an update notification.
+- **[Suggested extensions](feature-guides/sources.md#find-a-source-to-try).** **See all** in **Browse > Extensions** lists each suggested extension once. Dismissed suggestions stay hidden if an install fails. Source check results show extra details when names match.
+- **[Delete after reading](feature-guides/downloads.md#removing-chapters-after-reading).** With automatic deletion on, finished chapter downloads are removed when you leave the reader. Category exclusions and bookmark settings also apply when you tap **Mark as read** on an update notification.
 
 ## What changed in v0.9.1
 
 ### Added in v0.9.1
 
-- **Rate sources.** **Love**, **Like** or **Dislike** a source from its menu in **Extensions** or **Recommendation Settings**. Love searches it first in **For You**, Like gives it a little more room, and Dislike stops For You searching it. Suggested extensions can also be marked **Not interested**.
-- **Arrange sources automatically.** In **Arrange sources**, turn on **Arrange automatically** to order sources by match quality and how often you read from each. Sources you move stay where you put them.
-- **Preload while reading online.** Under **Settings > Downloads**, library entries you read online save the next chapters ahead and delete each one after you read it. Chapters you download yourself follow your delete settings.
-- **Dropped when you lose interest.** **Dislike** or **Not interested** on an unfinished tracked manga sets it to Dropped in local tracking and your online trackers. Taking the rating back restores the previous status.
-- **Suggested extensions.** **Browse > Extensions** lists up to five extensions you haven't installed that **Find new sources** rated a Strong fit or Worth trying, under **Suggested for you**. The Sources menu also opens **Recommendation Settings**.
-- **Trust extensions together.** With two or more untrusted extensions, tap **Review all** in **Extensions**. Check each one, then trust them together at the end of the list.
-- **Arrange Browse.** Long-press any Browse tab to reorder the tabs or hide **Feed**, **For You** and **Migrate**. **Reset** restores the usual order.
-- **More recommendations.** A manga’s suggestions page has **See more recommendations**. Back returns you to the manga.
-- **New group searches your sources.** In a manga’s group panel, **New group** looks for the manga in your other sources, so you can pick several versions at once.
+- **[Rate sources](feature-guides/sources.md#rate-a-source).** **Love**, **Like** or **Dislike** a source from its menu in **Extensions** or **Recommendation Settings**. Love searches it first in **For You**, Like gives it a little more room, and Dislike stops For You searching it. Suggested extensions can also be marked **Not interested**.
+- **[Arrange sources automatically](feature-guides/recommendations.md#arrange-sources-on-the-page).** In **Arrange sources**, turn on **Arrange automatically** to order sources by match quality and how often you read from each. Sources you move stay where you put them.
+- **[Preload while reading online](feature-guides/downloads.md#preload-while-reading-online).** Under **Settings > Downloads**, library entries you read online save the next chapters ahead and delete each one after you read it. Chapters you download yourself follow your delete settings.
+- **[Dropped when you lose interest](feature-guides/ratings.md#when-a-rating-changes-tracking).** **Dislike** or **Not interested** on an unfinished tracked manga sets it to Dropped in local tracking and your online trackers. Taking the rating back restores the previous status.
+- **[Suggested extensions](feature-guides/sources.md#find-a-source-to-try).** **Browse > Extensions** lists up to five extensions you haven't installed that **Find new sources** rated a Strong fit or Worth trying, under **Suggested for you**. The Sources menu also opens **Recommendation Settings**.
+- **[Trust extensions together](feature-guides/extensions.md#installation-and-trust).** With two or more untrusted extensions, tap **Review all** in **Extensions**. Check each one, then trust them together at the end of the list.
+- **[Arrange Browse](feature-guides/recommendations.md#arrange-browse-tabs).** Long-press any Browse tab to reorder the tabs or hide **Feed**, **For You** and **Migrate**. **Reset** restores the usual order.
+- **[More recommendations](feature-guides/recommendations.md#more-recommendations-for-a-manga).** A manga’s suggestions page has **See more recommendations**. Back returns you to the manga.
+- **[New group searches your sources](feature-guides/local-tracking.md#manage-groups-you-already-have).** In a manga’s group panel, **New group** looks for the manga in your other sources, so you can pick several versions at once.
 
 ### Improved in v0.9.1
 
-- **Migration.** Each selected step is tried on its own, so the manga still moves when one fails, and the message names what didn’t carry over. Old downloads stay if chapters didn’t move.
-- **Share rating with other sources.** Finding versions for a new group is faster. Each source stops searching once it finds the exact title.
-- **Sources that keep failing.** After three failures in a row, a source waits until you refresh **For You**, search, or retry it, instead of being retried again and again.
+- **[Migration](feature-guides/versions.md#migration-result).** Each selected step is tried on its own, so the manga still moves when one fails, and the message names what didn’t carry over. Old downloads stay if chapters didn’t move.
+- **[Share rating with other sources](feature-guides/ratings.md#rate-a-whole-group-at-once).** Finding versions for a new group is faster. Each source stops searching once it finds the exact title.
+- **[Sources that keep failing](feature-guides/recommendations.md#when-a-source-fails).** After three failures in a row, a source waits until you refresh **For You**, search, or retry it, instead of being retried again and again.
 
 ### Fixed in v0.9.1
 
-- **Google Drive sign-in.** Drive sync uses Google Play services to connect your Google account. Reconnect your Google account after upgrading if you used Drive before.
+- **[Google Drive sign-in](feature-guides/backups.md#google-drive-sync).** Drive sync uses Google Play services to connect your Google account. Reconnect your Google account after upgrading if you used Drive before.
 
-- **For You.** An empty page can be pulled to refresh instead of moving to the next tab. For You checks again for recommendations when you return after rating manga.
-- **Best Version Copy or Migrate.** The prompt is shorter. Each choice has one line, and it still says when **Migrate** deletes downloads and that the change can’t be undone.
+- **[For You](feature-guides/recommendations.md#how-a-refresh-finds-manga).** An empty page can be pulled to refresh instead of moving to the next tab. For You checks again for recommendations when you return after rating manga.
+- **[Best Version Copy or Migrate](feature-guides/versions.md#before-you-confirm).** The prompt is shorter. Each choice has one line, and it still says when **Migrate** deletes downloads and that the change can’t be undone.
 
 ## What changed in v0.9.0
 

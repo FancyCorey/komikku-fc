@@ -36,9 +36,12 @@ Result cards can show recognized page text, manga and chapter titles, source nam
 ## Entry and indexing
 
 1. Open **More > Search text in downloads**.
-2. For a first scan, set a page limit and choose **Make downloads searchable**. For a short run, choose 50.
+2. For a first scan, tap **Pages to read** to set a limit, then choose **Make downloads searchable**. For a short run, choose 50.
 3. To scan again, open **Manage searchable text**, set the limit, and choose **Make all downloads searchable** or **Read all pages again**.
-4. Read the warning and confirm. Watch the progress on screen or in the notification. **Cancel indexing** is available while the scan runs, and already saved text remains searchable.
+4. Read the warning and confirm. Watch the progress on screen or in the notification. Tap **Stop** to end the scan. Text already saved remains searchable.
+
+<p align="center"><img src="../visual-guide/v0.9.2/guide-examples/ocr-first-scan.png" width="360" alt="Search text in downloads before the first scan, with Pages to read set to 50 and the Make downloads searchable button"></p>
+<p align="center"><em>UI mockup · v0.9.2 candidate · Start your first scan with a 50-page limit.</em></p>
 
 Leaving the screen does not itself cancel the background run. Android can still stop work; do not assume every download was processed just because you left it running.
 
@@ -48,9 +51,14 @@ Only recognized text can supply a search match. An empty or failed result does n
 
 ## Search and navigation
 
+<p align="center"><img src="../visual-guide/v0.9.2/guide-examples/ocr-search-result.png" width="360" alt="Search words on pages field with blue lantern entered. A matching card shows Sample manga, Chapter 4, Page 7, an exact match, a short text excerpt, and a three-dot menu"></p>
+<p align="center"><em>UI mockup · v0.9.2 candidate · Tap the result to open its page. The result’s three-dot menu has options to clear searchable text.</em></p>
+
 <img src="../diagrams/ocr/search-result.svg" width="420" alt="Search recognized words, select a result and open its saved page. If it is no longer available, check your downloads and process them again.">
 
-When you select a result, the screen shows that it is checking the saved page before opening the reader. If the page was moved, replaced, or removed, check the chapter files and process them again. A result saved without file details can also require reprocessing. To clear old matches without opening the page, use the result’s **More actions** button and choose **Clear searchable text for this chapter** or **Clear searchable text for this manga**. The selected chapter opens from local storage. Moving to another chapter uses the reader's usual loading behavior. Reading can update your progress.
+*Behavior diagram · Opening a saved page in the v0.9.2 candidate.*
+
+When you select a result, the screen shows that it is checking the saved page before opening the reader. If the page was moved, replaced, or removed, check the chapter files and process them again. A result saved without file details can also require reprocessing. To clear old matches without opening the page, use the result’s three-dot menu (**More actions**) and choose **Clear searchable text for this chapter** or **Clear searchable text for this manga**. The selected chapter opens from local storage. Moving to another chapter uses the reader's usual loading behavior. Reading can update your progress.
 
 ## Privacy and cleanup
 

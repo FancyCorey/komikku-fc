@@ -1262,7 +1262,7 @@ class SourceEvaluationScreenModel(
 
     fun markSourceQualityExplicit(evaluation: SourceEvaluation) = applySourceQualityMark(evaluation, poor = false)
 
-    fun clearSourceQualityMark(evaluation: SourceEvaluation) {
+    fun clearSourceQualityMark(evaluation: SourceEvaluation, extensionWide: Boolean) {
         val likedPref = sourcePreferences.likedSourceQualityKeys()
         val dislikedPref = sourcePreferences.dislikedSourceQualityKeys()
         val explicitPref = sourcePreferences.explicitSourceQualityKeys()
@@ -1271,18 +1271,13 @@ class SourceEvaluationScreenModel(
             disliked = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(dislikedPref.get()),
             explicit = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(explicitPref.get()),
         )
-        val packageKey = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.availableKey(
+        val key = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.availableKey(
             evaluation.signatureHash,
             evaluation.extensionPkgName,
-            null,
+            if (extensionWide) null else evaluation.sourceId,
         )
-        val sourceKey = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.availableKey(
-            evaluation.signatureHash,
-            evaluation.extensionPkgName,
-            evaluation.sourceId,
-        )
-        val key = if (packageKey in current.disliked) packageKey else sourceKey
         val next = exh.recs.sourceprefs.SourceQualityMarkPolicy.clear(current, key)
+        if (next == current) return
         likedPref.set(exh.recs.sourceprefs.RecommendationSourcePreferenceStore.serialize(next.liked))
         dislikedPref.set(exh.recs.sourceprefs.RecommendationSourcePreferenceStore.serialize(next.disliked))
         explicitPref.set(exh.recs.sourceprefs.RecommendationSourcePreferenceStore.serialize(next.explicit))

@@ -108,8 +108,23 @@ class CrossExtensionMatchScreen(
             return
         }
 
-        val screenModel = rememberScreenModel { CrossExtensionMatchScreenModel(originMangaId, mode) }
+        val screenModel = rememberScreenModel { CrossExtensionMatchScreenModel(originMangaId, mode, showAutomaticSummary = true) }
         val state by screenModel.state.collectAsState()
+        state.automaticSummary?.let { summary ->
+            val lines = AutomaticTrackSummaryText.lines(LocalContext.current, summary)
+            AlertDialog(
+                onDismissRequest = { navigator.pop() },
+                title = { Text(androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.kmk_bulk_tracking_results)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                        lines.forEach { Text(it) }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { navigator.pop() }) { Text(stringResource(KMR.strings.link_group_management_done)) }
+                },
+            )
+        }
         val rating = (mode as? CrossExtensionMatchMode.Rating)?.rating
         var manualGroupTargets by remember { mutableStateOf<List<Manga>?>(null) }
         manualGroupTargets?.let { targets ->

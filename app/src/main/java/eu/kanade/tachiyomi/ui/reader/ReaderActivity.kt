@@ -107,6 +107,7 @@ import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibra
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Error
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Success
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderNotice
+import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderPresentation
 import eu.kanade.tachiyomi.ui.reader.loader.ArchiveReaderDegradation
 import eu.kanade.tachiyomi.ui.reader.loader.ArchiveReaderResourcePolicy
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
@@ -171,7 +172,7 @@ import java.io.ByteArrayOutputStream
 import kotlin.time.Duration.Companion.seconds
 import androidx.compose.ui.graphics.Color as ComposeColor
 
-class ReaderActivity : BaseActivity() {
+open class ReaderActivity : BaseActivity() {
 
     companion object {
         /** v0.8.25: read-only preview of a chapter (see [newIntent]). */
@@ -185,14 +186,18 @@ class ReaderActivity : BaseActivity() {
             // KMK v0.8.25: a preview leaves no trace: no reading history, no read progress, no tracker update
             preview: Boolean = false,
         ): Intent {
-            return Intent(context, ReaderActivity::class.java).apply {
+            val activity = if (preview) ReaderPreviewActivity::class.java else ReaderActivity::class.java
+            return Intent(context, activity).apply {
                 putExtra("manga", mangaId)
                 putExtra("chapter", chapterId)
                 // SY -->
                 putExtra("page", page)
                 // SY <--
-                if (preview) putExtra(EXTRA_PREVIEW, true)
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                if (preview) {
+                    putExtra(EXTRA_PREVIEW, true)
+                } else {
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
             }
         }
     }
@@ -217,7 +222,10 @@ class ReaderActivity : BaseActivity() {
         if (result.resultCode == RESULT_OK) {
             result.data?.getLongExtra(MainActivity.EXTRA_ALTERNATE_SOURCE_MANGA_ID, -1L)
                 ?.takeIf { it > 0L }
-                ?.let(viewModel::acceptAlternateSourceSearchResult)
+                ?.let { mangaId ->
+                    val chapterUrl = result.data?.getStringExtra(MainActivity.EXTRA_ALTERNATE_SOURCE_CHAPTER_URL)
+                    viewModel.acceptAlternateSourceSearchResult(mangaId, chapterUrl)
+                }
         }
     }
     private var assistUrl: String? = null
@@ -283,7 +291,10 @@ class ReaderActivity : BaseActivity() {
                 finish()
                 return
             }
-            NotificationReceiver.dismissNotification(this, route.mangaId.hashCode(), Notifications.ID_NEW_CHAPTERS)
+            val preview = intent.getBooleanExtra(EXTRA_PREVIEW, false)
+            if (!preview) {
+                NotificationReceiver.dismissNotification(this, route.mangaId.hashCode(), Notifications.ID_NEW_CHAPTERS)
+            }
 
             val ocrTarget = OcrReaderTarget.fromIntent(intent, route.chapterId)
             launchReaderIntent(ocrTarget) {
@@ -292,6 +303,7 @@ class ReaderActivity : BaseActivity() {
                     route.chapterId,
                     route.page,
                     ocrTarget = ocrTarget,
+                    preview = preview,
                 )
                 if (!initResult.getOrDefault(false)) {
                     val exception = initResult.exceptionOrNull() ?: IllegalStateException("Unknown err")
@@ -1487,11 +1499,17 @@ class ReaderActivity : BaseActivity() {
     // same result as the in-app search, so the reader goes on to choose a chapter on that source.
     private fun compareAlternateSourceVersions() {
         val manga = viewModel.state.value.manga ?: return
+        val current = viewModel.currentChapter
+        val chooser = viewModel.alternateSourcePresentation.value as? AlternateSourceReaderPresentation.ChoosingSource
+        val continuing = chooser?.continuation == true
+        val target = if (continuing) chooser?.comparisonChapterNumber else current?.chapterNumber
         alternateSourceSearchLauncher.launch(
             Intent(this@ReaderActivity, MainActivity::class.java).apply {
                 action = MainActivity.INTENT_BEST_VERSION
                 putExtra(Constants.MANGA_EXTRA, manga.id)
                 putExtra(MainActivity.EXTRA_ALTERNATE_SOURCE_RETURN_SELECTION, true)
+                target?.let { putExtra(MainActivity.EXTRA_COMPARE_CHAPTER_NUMBER, it) }
+                current?.id?.takeUnless { continuing }?.let { putExtra(MainActivity.EXTRA_COMPARE_CHAPTER_ID, it) }
             },
         )
     }

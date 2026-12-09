@@ -37,7 +37,7 @@ object SuggestedExtensions {
     ): List<Pick> {
         if (available.isEmpty() || suggestions.isEmpty()) return emptyList()
         val rows = available.associateBy { it.pkgName to it.signatureHash }
-        return SourcesToTrySearchAndSort.sort(suggestions, SourcesToTrySortMode.BEST_FIT)
+        return inBestFitOrder(suggestions)
             .asSequence()
             .mapNotNull { suggestion ->
                 val verdict = verdict(suggestion) ?: return@mapNotNull null
@@ -58,10 +58,15 @@ object SuggestedExtensions {
         sortMode: SourcesToTrySortMode,
     ): List<NonInstalledSourceSuggestion> {
         val matches = SourcesToTrySearchAndSort.search(suggestions, query)
-            .filter(::isEligible)
-        val packages = SourcesToTrySearchAndSort.sort(matches, SourcesToTrySortMode.BEST_FIT)
-            .distinctBy { it.installPackageKey }
+        val packages = inBestFitOrder(matches).distinctBy { it.installPackageKey }
         return if (sortMode == SourcesToTrySortMode.BEST_FIT) packages else SourcesToTrySearchAndSort.sort(packages, sortMode)
+    }
+
+    private fun inBestFitOrder(suggestions: List<NonInstalledSourceSuggestion>): List<NonInstalledSourceSuggestion> {
+        val (strong, worthTrying) = suggestions.filter(::isEligible)
+            .partition { verdict(it) == SourceEvaluationVerdict.STRONG_FIT }
+        return SourcesToTrySearchAndSort.sort(strong, SourcesToTrySortMode.BEST_FIT) +
+            SourcesToTrySearchAndSort.sort(worthTrying, SourcesToTrySortMode.BEST_FIT)
     }
 
     internal fun isEligible(suggestion: NonInstalledSourceSuggestion): Boolean =

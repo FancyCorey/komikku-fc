@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import cafe.adriel.voyager.core.model.rememberNavigatorScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.components.ClearDataConfirmationDialog
 import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.presentation.more.settings.widget.PrefsHorizontalPadding
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
@@ -72,6 +73,8 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
         // sort mode applies regardless of whether a search is active.
         var searchQuery by rememberSaveable { mutableStateOf<String?>(null) }
         var sortMode by rememberSaveable { mutableStateOf(SourcesToTrySortMode.BEST_FIT) }
+        var confirmClearDismissed by rememberSaveable { mutableStateOf(false) }
+        var confirmClearMarks by rememberSaveable { mutableStateOf(false) }
         val isSearching = !searchQuery.isNullOrBlank()
         val filteredSuggestions = remember(state.nonInstalledSuggestions, searchQuery, sortMode) {
             if (fromExtensions) {
@@ -99,6 +102,8 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
             state.nonInstalledSuggestions.isNotEmpty()
         }
         val canExpandSuggestions = !fromExtensions && !isSearching && state.nonInstalledSuggestions.size > 5
+        val qualityMarkCount = state.qualityDislikedSourceKeys.size +
+            state.qualityExplicitSourceKeys.count { it !in state.qualityDislikedSourceKeys }
 
         // KMK v0.8.10: mirrors the LazyColumn's item order below, including its conditional
         // sections and the dynamic suggestion-row count, so a static control key placed after the
@@ -111,7 +116,7 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
             filteredSuggestions.isEmpty(),
             canExpandSuggestions,
             state.dismissedSuggestionCount,
-            state.qualityDislikedSourceKeys.size,
+            qualityMarkCount,
             state.suggestionInstallFeedback,
         ) {
             buildList {
@@ -130,7 +135,7 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                         add("suggestions_bulk_install")
                         add("suggestions_scope_note")
                         if (state.dismissedSuggestionCount > 0) add("suggestions_clear_dismissed")
-                        if (state.qualityDislikedSourceKeys.isNotEmpty()) add("quality_marks_clear")
+                        if (qualityMarkCount > 0) add("quality_marks_clear")
                     }
                 }
             }
@@ -369,21 +374,37 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
                             item(key = "suggestions_clear_dismissed") {
                                 TextPreferenceWidget(
                                     title = stringResource(KMR.strings.rec_clear_dismissed_suggestions) + " (${state.dismissedSuggestionCount})",
-                                    onPreferenceClick = screenModel::clearDismissedSuggestions,
+                                    onPreferenceClick = { confirmClearDismissed = true },
                                 )
                             }
                         }
-                        if (state.qualityDislikedSourceKeys.isNotEmpty()) {
+                        if (qualityMarkCount > 0) {
                             item(key = "quality_marks_clear") {
                                 TextPreferenceWidget(
-                                    title = stringResource(KMR.strings.source_quality_clear_all_marks) + " (${state.qualityDislikedSourceKeys.size})",
-                                    onPreferenceClick = screenModel::clearAllSourceQualityMarks,
+                                    title = stringResource(KMR.strings.source_quality_clear_all_marks) + " ($qualityMarkCount)",
+                                    onPreferenceClick = { confirmClearMarks = true },
                                 )
                             }
                         }
                     }
                 }
             }
+        }
+        if (confirmClearDismissed) {
+            ClearDataConfirmationDialog(
+                title = stringResource(KMR.strings.source_clear_dismissed_title),
+                message = stringResource(KMR.strings.source_clear_dismissed_message),
+                onDismissRequest = { confirmClearDismissed = false },
+                onClear = screenModel::clearDismissedSuggestions,
+            )
+        }
+        if (confirmClearMarks) {
+            ClearDataConfirmationDialog(
+                title = stringResource(KMR.strings.source_clear_all_quality_marks_title),
+                message = stringResource(KMR.strings.source_clear_all_quality_marks_message),
+                onDismissRequest = { confirmClearMarks = false },
+                onClear = screenModel::clearAllSourceQualityMarks,
+            )
         }
     }
 }

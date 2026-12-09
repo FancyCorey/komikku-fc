@@ -80,7 +80,7 @@ fun AlternateSourceReaderDialog(
             onConfirm = onConfirmSource,
             extraAction = onSearchMore.takeUnless { presentation.continuation },
             inAppAction = onSearchInApp.takeUnless { presentation.continuation },
-            compareAction = onCompareVersions.takeUnless { presentation.continuation },
+            compareAction = onCompareVersions,
             retryAction = onRetry,
         )
         is AlternateSourceReaderPresentation.ChoosingChapter -> SelectionDialog(

@@ -60,6 +60,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -546,6 +547,20 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     init {
         // KMK v0.8.25: debug-only start-up stage trace; see ForYouStartupTrace
         ForYouStartupTrace.mark("model_created")
+        screenModelScope.launch {
+            combine(
+                sourcePreferences.recommendationSourceOrder().changes(),
+                sourcePreferences.recommendationSourceAutoArrange().changes(),
+                sourcePreferences.recommendationPinnedSourceIds().changes(),
+            ) { _, _, _ -> sourcePreferences.recommendationSourcePriority() }
+                .collect { priority ->
+                    val order = RecommendationSourceOrdering.parse(priority.order).toPersistentList()
+                    val pins = priority.pins.mapNotNull(String::toLongOrNull).toSet()
+                    mutableState.update {
+                        it.copy(configuredSourceOrder = order, automaticSourceOrder = priority.automatic, pinnedSourceIds = pins)
+                    }
+                }
+        }
         if (autoLoad) {
             requestLoad(forceRefresh = false)
         }
@@ -4511,7 +4526,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             }
         }
 
-        for (source in mutableState.value.sourceOrder) {
+        for (source in mutableState.value.forYouSourceDisplayOrder(dedupedMap, settled = true)) {
             val result = dedupedMap[source] as? PersonalRecommendationResult.Success ?: continue
             if (result.isEmpty) continue
             rows += RecommendationForYouPreviewRow(
@@ -4552,8 +4567,12 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val items: PersistentMap<Source, PersonalRecommendationResult> = persistentMapOf(),
         val searchContexts: PersistentMap<Long, RecommendationSearchContext> = persistentMapOf(),
         // KMK -->
-        /** Sources in priority order — used to render For You rows in the correct sequence. */
+        /** Sources with rows from the active search. */
         val sourceOrder: PersistentList<Source> = persistentListOf(),
+        /** Current priority can change as evidence arrives, without fetching these rows again. */
+        val configuredSourceOrder: PersistentList<Long> = persistentListOf(),
+        val automaticSourceOrder: Boolean = false,
+        val pinnedSourceIds: Set<Long> = emptySet(),
         /** Top Picks row — up to [TOP_PICKS_ROW_CAP] results derived from all fetched source results. */
         val combinedResult: PersonalRecommendationResult? = null,
         /** Full Top Picks detail — up to [TOP_PICKS_DETAIL_CAP] results for the drill-down screen. */

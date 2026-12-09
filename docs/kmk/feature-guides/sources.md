@@ -6,6 +6,8 @@ Open **Recommendation Settings**, then choose **Find new sources > Suggested for
 
 ## Find a source to try
 
+Open **Browse > Extensions** and look for **Suggested for you**. It shows up to five suggestions rated **Strong fit** or **Worth trying**. **See all** opens the full list. In **Best fit** order, strong fits come first.
+
 Suggestions use your recommendation languages, content filters, source preferences, and available information about the source. Already-installed and untrusted extensions are not suggested. Dismissed, disliked, and poor-quality-marked suggestions are also excluded.
 
 <p align="center"><img src="../visual-guide/sources-to-try-evaluation-mode.png" width="260" alt="Sources to Try suggestions with neutral labels"></p>
@@ -49,7 +51,7 @@ After installation, open **For You feed** to see whether the source is enabled. 
 In **For You feed**, use the source switch to include or exclude it from recommendations. **Don't use in For You** on a failing For You row turns the same switch off. Reorder rows by dragging or using the move actions. You can reset the order, or apply a fit-based suggested order when that action is available.
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed-sources.png" width="260" alt="Source priority with reorder handles and switches"></p>
-<p align="center"><em>Drag a row to change its priority, or use its switch.</em></p>
+<p align="center"><em>Source priority in v0.8.24.</em></p>
 
 Refresh For You after changing enabled sources or their order.
 
@@ -63,13 +65,17 @@ Opening a source from For You carries its blocked-tag choices, hidden manga link
 
 Recommendation searches use a source's selector only when its label identifies a **genre**, **tag**, **category**, or **theme**. Format and status selectors are left unchanged. Unmatched labels are not guessed as genre filters; the requested terms remain in the source-search text.
 
+## Rate a source
+
+In **Browse > Extensions** or the source list in **Recommendation Settings**, open a source’s menu. **Love** gives it first priority in For You searches. **Like** gives it more room for results. **Dislike** keeps it out of For You.
+
 ## Keep preference and quality separate
 
-**Like** and **Dislike** describe whether you want recommendations from a source. Quality marks describe a problem with that source's catalogue, such as poor quality or explicit content. They are separate choices; clearing one does not necessarily clear the other.
+A source rating describes whether you want recommendations from a source. Quality marks describe a problem with that source's catalogue, such as poor quality or explicit content. They are separate choices; clearing one does not necessarily clear the other.
 
 | Choice | What it changes |
 | --- | --- |
-| Like, Dislike, or neutral | Your recommendation preference for the source. |
+| Love, Like, Dislike, or no rating | Your recommendation preference for the source. |
 | Poor quality or explicit-content mark | A separate source-quality choice. Clear the mark to return that choice to neutral. |
 | Dismiss | Hides the suggestion from Suggested for you. |
 | For You source switch | Enables or disables an installed source for recommendations. |

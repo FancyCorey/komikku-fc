@@ -114,7 +114,7 @@ See [Ratings and linked versions](feature-guides/ratings.md) to manage your choi
 4. Use **Clear rating** or **Undo not interested** to return to neutral.
 5. Open the corresponding Loved, Liked, Disliked, or Not interested collection from the heart icon in For You to review those entries.
 
-Supported changes can be reversed from **Settings > Advanced > Action history**, including bulk For You ratings. Name hiding does not need to be on. The short confirmation message after a bulk action does not currently have its own **Undo** button.
+Open **History** and tap the clock to [undo supported changes](feature-guides/reading.md#action-history), including bulk For You ratings.
 
 Action History keeps a limited record in memory, not a permanent backup. Undo is available only while its entry remains, and can refuse to overwrite a newer choice.
 

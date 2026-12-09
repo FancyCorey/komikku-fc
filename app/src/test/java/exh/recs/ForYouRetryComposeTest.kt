@@ -34,6 +34,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -117,6 +118,46 @@ class ForYouRetryComposeTest {
             topPadding = 8.dp
         }
         compose.runOnIdle { assertEquals(listOf(listOf(newManga.id)), rendered) }
+    }
+
+    @Test
+    fun rankedSourceOrderReordersAlreadyLoadedRows() {
+        installPreferenceBindings()
+        val first = StubSource(10L, "en", "First source")
+        val second = StubSource(20L, "en", "Second source")
+        val firstManga = Manga.create().copy(id = 101L, source = first.id, url = "/first", ogTitle = "First manga")
+        val secondManga = Manga.create().copy(id = 102L, source = second.id, url = "/second", ogTitle = "Second manga")
+        var state by mutableStateOf(
+            BrowsePersonalRecommendationsScreenModel.State(
+                items = persistentMapOf(first to success(firstManga), second to success(secondManga)),
+                sourceOrder = persistentListOf(first, second),
+                isLoading = false,
+            ),
+        )
+
+        compose.setContent {
+            MaterialTheme {
+                PersonalRecommendationsContent(
+                    state = state,
+                    getManga = { rememberUpdatedState(it) },
+                    onClickItem = {},
+                    onClickSource = {},
+                    onClickTopPicks = {},
+                    onRetrySource = { _, _ -> },
+                    onRetryFailedSources = { _, _ -> },
+                    contentPadding = PaddingValues(),
+                )
+            }
+        }
+
+        fun rowTop(title: String) = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(rowTop("First source") < rowTop("Second source"))
+        compose.runOnIdle {
+            state = state.copy(configuredSourceOrder = persistentListOf(second.id, first.id))
+        }
+        assertTrue(rowTop("Second source") < rowTop("First source"))
+        compose.onNodeWithText("First manga").assertIsDisplayed()
+        compose.onNodeWithText("Second manga").assertIsDisplayed()
     }
 
     private fun installPreferenceBindings() {

@@ -143,6 +143,7 @@ class CrossExtensionMatchScreenModel(
         app.toast(AutomaticTrackSummaryText.format(app, summary), android.widget.Toast.LENGTH_LONG)
     },
     // KMK <--
+    private val showAutomaticSummary: Boolean = false,
 ) : StateScreenModel<CrossExtensionMatchScreenModel.State>(State()) {
 
     private data class PendingSharing(
@@ -466,8 +467,16 @@ class CrossExtensionMatchScreenModel(
     )
     // KMK <--
 
+    private fun reportAutomaticSummary(summary: AutomaticTrackSummary) {
+        if (showAutomaticSummary) {
+            mutableState.update { it.copy(automaticSummary = summary) }
+        } else {
+            notify(summary)
+        }
+    }
+
     private fun apply(onComplete: () -> Unit) {
-        if (state.value.isApplying || pendingSharing != null) return
+        if (state.value.isApplying || pendingSharing != null || state.value.automaticSummary != null) return
         val selectedKeys = state.value.selectedKeys
         val selectedTargets = state.value.items.values
             .filterIsInstance<MatchItemResult.Success>()
@@ -515,10 +524,9 @@ class CrossExtensionMatchScreenModel(
                 val keptKeys = targets.map { MangaIdentityKey(it.source, it.url) }.toSet()
                 val selectedForWrite = if (plan == null) resolvedTargets else resolvedTargets.filter { MangaIdentityKey(it.source, it.url) in keptKeys }
                 if (plan != null && targets.isEmpty()) {
-                    // Nothing to track: say why and return to the manga without writing.
-                    notify(AutomaticTrackSummary(false, 0, plan.otherGroup.size, plan.notSame.size, 0, true))
+                    reportAutomaticSummary(AutomaticTrackSummary(false, 0, plan.otherGroup.size, plan.notSame.size, 0, true))
                     mutableState.update { it.copy(isApplying = false) }
-                    onComplete()
+                    if (!showAutomaticSummary) onComplete()
                     return@launch
                 }
                 var savedSharing: PendingSharing? = null
@@ -657,7 +665,7 @@ class CrossExtensionMatchScreenModel(
                     pendingSharing = null
                     // This manga joining a group tracks every kept source with it; already grouped, only the newcomers count.
                     val added = if (plan.originInGroup) targets.size - plan.alreadyInGroup.size else targets.size
-                    notify(
+                    reportAutomaticSummary(
                         AutomaticTrackSummary(
                             alreadyTracked = plan.originInGroup && added == 0,
                             added = added,
@@ -678,7 +686,7 @@ class CrossExtensionMatchScreenModel(
             } finally {
                 mutableState.update { it.copy(isApplying = false) }
             }
-            if (completed) onComplete()
+            if (completed && state.value.automaticSummary == null) onComplete()
         }
     }
 
@@ -1051,6 +1059,7 @@ class CrossExtensionMatchScreenModel(
         val joinedGroupLabel: String? = null,
         val originLoaded: Boolean = false,
         val manualOriginGrouped: Boolean = false,
+        val automaticSummary: AutomaticTrackSummary? = null,
     ) {
         internal val needsGroupReview: Boolean
             get() = groupFeedback == MatchGroupFeedback.REVIEW_REQUIRED || groupFeedback == MatchGroupFeedback.MERGE_REQUIRED

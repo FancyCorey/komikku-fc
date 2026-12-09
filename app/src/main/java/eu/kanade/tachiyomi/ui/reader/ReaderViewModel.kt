@@ -1094,6 +1094,7 @@ class ReaderViewModel @JvmOverloads constructor(
         initialChapterId: Long,
         page: Int?,
         ocrTarget: OcrReaderTarget? = null,
+        preview: Boolean = false,
     ): Result<Boolean> {
         if (!needsInit()) return Result.success(true)
         val requestedChapterId = chapterId.takeUnless { it == -1L } ?: initialChapterId
@@ -1104,6 +1105,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 requestedChapterId,
                 page,
                 restoredPage,
+                preview = preview,
                 ocrTarget = ocrTarget,
             )
         ) {
@@ -1565,7 +1567,7 @@ class ReaderViewModel @JvmOverloads constructor(
         )
     }
 
-    fun acceptAlternateSourceSearchResult(mangaId: Long) {
+    fun acceptAlternateSourceSearchResult(mangaId: Long, chapterUrl: String? = null) {
         val request = lastAlternateSourceCandidateRequest ?: return
         launchAlternateSourceCandidateWork {
             val manga = getManga.await(mangaId)
@@ -1580,6 +1582,18 @@ class ReaderViewModel @JvmOverloads constructor(
                     canRetry = true,
                     invalidateTokens = false,
                 )
+                return@launchAlternateSourceCandidateWork
+            }
+            if (!chapterUrl.isNullOrBlank()) {
+                val selection = AlternateSourceChapterSelection(
+                    request = request,
+                    candidate = candidate,
+                    chapterUrl = chapterUrl,
+                    confirmProvisional = true,
+                    keepSavedMatch = current.continuation,
+                )
+                retainedAlternateSourceSelection = selection
+                runAlternateSourceSelection(selection)
                 return@launchAlternateSourceCandidateWork
             }
             val existing = (current.content as? AlternateSourceReaderLoadState.Content)?.items.orEmpty()
@@ -2238,6 +2252,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 }
             },
             continuation = true,
+            comparisonChapterNumber = report.aheadByKey.values.minOfOrNull { it.nextChapter }?.toDouble(),
         )
     }
 

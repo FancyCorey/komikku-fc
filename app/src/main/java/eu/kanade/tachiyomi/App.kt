@@ -78,6 +78,7 @@ import exh.log.EnhancedFilePrinter
 import exh.log.XLogLogcatLogger
 import exh.log.xLogD
 import exh.recs.KmkRecsReleaseNotes
+import exh.recs.bestversion.BestVersionReaderImage
 import exh.recs.evaluation.SourceEvaluationStartupRecovery
 import exh.util.EvaluationModeFormatter
 import kotlinx.coroutines.CancellationException
@@ -339,6 +340,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                 // SY -->
                 add(PagePreviewKeyer())
                 add(PagePreviewFetcher.Factory(callFactoryLazy))
+                add(BestVersionReaderImage.Factory())
                 // SY <--
             }
 

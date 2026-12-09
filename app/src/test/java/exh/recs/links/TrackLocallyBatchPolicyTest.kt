@@ -241,6 +241,42 @@ class TrackLocallyBatchPolicyTest {
     }
 
     @Test
+    fun newlyTrackedTitlesKeepTheirBatchResultAfterRefreshing() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val f = VisitFixture()
+            val newManga = f.mangas.first()
+            val alreadyTracked = f.mangas[1]
+            var saved = false
+            coEvery { f.finder.session() } returns f.session()
+            coEvery { f.tracker.getWorkIdBySourceUrl(newManga.source, newManga.url) } answers { if (saved) "new-work" else null }
+            coEvery { f.tracker.getWorkIdBySourceUrl(alreadyTracked.source, alreadyTracked.url) } returns "existing-work"
+            coEvery { f.start.resumeStart(any(), any()) } answers {
+                if (firstArg<Manga>() == newManga) saved = true
+                true
+            }
+            val model = f.model()
+            advanceUntilIdle()
+
+            model.trackAll()
+            advanceUntilIdle()
+
+            val rows = model.state.value.rows.associateBy { it.manga.id }
+            val newRow = rows.getValue(newManga.id)
+            val existingRow = rows.getValue(alreadyTracked.id)
+            assertTrue(saved)
+            assertEquals(TrackLocallyResult.TRACKED, newRow.result)
+            assertEquals(false, newRow.trackedBeforeBatch)
+            assertEquals(true, existingRow.trackedBeforeBatch)
+            assertTrue(TrackLocallyBatchPolicy.editable(newRow, running = false))
+            assertFalse(TrackLocallyBatchPolicy.runnable(newRow))
+            coVerify(exactly = 0) { f.start.resumeStart(alreadyTracked, any()) }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun `review without merging keeps selections and duplicate navigation is refused`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
@@ -349,7 +385,7 @@ class TrackLocallyBatchPolicyTest {
             model.trackAll()
             advanceUntilIdle()
 
-            val rows = model.state.value.rows
+            val rows = f.mangas.map { manga -> model.state.value.rows.single { it.manga.id == manga.id } }
             assertEquals(TrackLocallyResult.SETUP_INCOMPLETE, rows[0].result)
             assertEquals(saved, rows[0].pendingSetup?.saved)
             assertEquals(after, rows[0].existingGroup)
@@ -363,9 +399,9 @@ class TrackLocallyBatchPolicyTest {
             coVerify(exactly = 2) { f.finder.session() }
 
             coEvery { f.start.resumeStart(failed, pending) } returns true
-            model.retrySetup(3)
+            model.retrySetup(model.state.value.rows.indexOfFirst { it.manga.id == failed.id })
             advanceUntilIdle()
-            val recovered = model.state.value.rows
+            val recovered = f.mangas.map { manga -> model.state.value.rows.single { it.manga.id == manga.id } }
             assertEquals(TrackLocallyResult.TRACKED, recovered[3].result)
             assertNull(recovered[3].pendingStart)
             assertEquals(rows.take(3), recovered.take(3))
@@ -485,6 +521,7 @@ class TrackLocallyBatchPolicyTest {
     fun `Track all runs rows that are ready or waiting, never finished or still matching rows`() {
         assertTrue(TrackLocallyBatchPolicy.runnable(row(TrackLocallyTarget.OnItsOwn)))
         assertTrue(TrackLocallyBatchPolicy.runnable(row(TrackLocallyTarget.ChooseGroup, TrackLocallyResult.NEEDS_GROUP)))
+        assertTrue(TrackLocallyBatchPolicy.runnable(row(TrackLocallyTarget.OnItsOwn, TrackLocallyResult.NEEDS_STATUS)))
         assertTrue(TrackLocallyBatchPolicy.runnable(row(TrackLocallyTarget.OnItsOwn, TrackLocallyResult.FAILED)))
         assertFalse(TrackLocallyBatchPolicy.runnable(row(TrackLocallyTarget.OnItsOwn, TrackLocallyResult.TRACKED)))
         assertFalse(TrackLocallyBatchPolicy.runnable(row(TrackLocallyTarget.Group(choice("g1")), TrackLocallyResult.ADDED)))
@@ -514,5 +551,47 @@ class TrackLocallyBatchPolicyTest {
             row(TrackLocallyTarget.OnItsOwn, TrackLocallyResult.SETUP_INCOMPLETE),
         )
         assertEquals(4, TrackLocallyBatchPolicy.remainingWork(listOf(skipped, tracked, added) + unfinished))
+    }
+
+    @Test
+    fun ungroupedRowsComeFirstWhileEachSectionKeepsSelectionOrder() {
+        val firstGrouped = row(TrackLocallyTarget.OnItsOwn).copy(
+            manga = Manga.create().copy(id = 10),
+            existingGroup = choice("g"),
+        )
+        val firstUngrouped = row(TrackLocallyTarget.OnItsOwn).copy(manga = Manga.create().copy(id = 20))
+        val secondGrouped = firstGrouped.copy(manga = Manga.create().copy(id = 30))
+        val secondUngrouped = firstUngrouped.copy(manga = Manga.create().copy(id = 40))
+
+        val ordered = TrackLocallyBatchPolicy.orderedRows(
+            listOf(firstGrouped, firstUngrouped, secondGrouped, secondUngrouped),
+            listOf(10, 20, 30, 40),
+        )
+
+        assertEquals(listOf(20L, 40L, 10L, 30L), ordered.map { it.manga.id })
+    }
+
+    @Test
+    fun previouslyTrackedStandaloneCanBeGroupedButCannotBeTrackedAgain() {
+        val group = choice("g")
+        val tracked = row(TrackLocallyTarget.OnItsOwn, TrackLocallyResult.TRACKED).copy(
+            trackedBeforeBatch = true,
+            matches = GroupMatches(listOf(group), emptyList(), listOf(group), group.groupId),
+        )
+
+        assertFalse(TrackLocallyBatchPolicy.runnable(tracked))
+        assertTrue(TrackLocallyBatchPolicy.canFindGroup(tracked, busy = false))
+        assertFalse(TrackLocallyBatchPolicy.canFindGroup(tracked, busy = true))
+        assertTrue(TrackLocallyBatchPolicy.editable(tracked, running = false))
+        assertFalse(TrackLocallyBatchPolicy.editable(tracked, running = true))
+    }
+
+    @Test
+    fun failedTrackingLookupDoesNotOfferAnUnverifiedTrackAction() {
+        val unresolved = row(TrackLocallyTarget.OnItsOwn).copy(trackingUnavailable = true)
+
+        assertFalse(TrackLocallyBatchPolicy.runnable(unresolved))
+        assertFalse(TrackLocallyBatchPolicy.editable(unresolved, running = false))
+        assertFalse(TrackLocallyBatchPolicy.canTrack(listOf(unresolved)))
     }
 }

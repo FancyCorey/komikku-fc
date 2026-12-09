@@ -128,6 +128,7 @@ import cafe.adriel.voyager.navigator.Navigator
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.components.ClearDataConfirmationDialog
 import eu.kanade.presentation.more.settings.widget.ListPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.PreferenceGroupHeader
 import eu.kanade.presentation.more.settings.widget.PrefsHorizontalPadding
@@ -1375,6 +1376,7 @@ internal fun SourceSuggestionItem(
                             }
                         }
                         var showMenu by remember { mutableStateOf(false) }
+                        var confirmClearMark by rememberSaveable(suggestion.dismissalKey) { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { showMenu = true }) {
                                 Icon(
@@ -1417,12 +1419,29 @@ internal fun SourceSuggestionItem(
                                     DropdownMenuItem(
                                         text = { Text(stringResource(KMR.strings.source_quality_clear_mark)) },
                                         onClick = {
-                                            onClearQualityMark()
+                                            confirmClearMark = true
                                             showMenu = false
                                         },
                                     )
                                 }
                             }
+                        }
+                        if (confirmClearMark) {
+                            ClearDataConfirmationDialog(
+                                title = stringResource(
+                                    KMR.strings.source_quality_clear_mark_title,
+                                    if (evaluationModeEnabled) EvaluationModeFormatter.sourceLabel(suggestion.evaluationSourceKey) else suggestion.displayName,
+                                ),
+                                message = stringResource(
+                                    if (suggestion.source == null) {
+                                        KMR.strings.source_quality_clear_extension_mark_message
+                                    } else {
+                                        KMR.strings.source_quality_clear_mark_message
+                                    },
+                                ),
+                                onDismissRequest = { confirmClearMark = false },
+                                onClear = onClearQualityMark,
+                            )
                         }
                         val reactionLabel = exh.recs.sourceprefs.reactionLabel(reaction)
                         if (reactionLabel != null || isQualityDisliked || isQualityExplicit) {

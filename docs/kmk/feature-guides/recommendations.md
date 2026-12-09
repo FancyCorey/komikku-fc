@@ -35,14 +35,26 @@ The order can change as new results arrive and previously shown manga move lower
 
 With **Group the same manga automatically** on, For You can add eligible exact-title matches to your [saved manga groups](local-tracking.md#join-a-group-with-add-here). A single notice counts the manga that joined and lists up to three groups. Tap an **Added to** line to open its group. **See all** opens the [Track locally page](local-tracking.md) with every manga that joined. If one is in the wrong group, tap **Already in** to move it to another group or remove it from the group; that page offers its own **Undo**. On the notice, **Undo** reverses all the joins it covers. Close the notice to keep them. If group membership is restored but some shared changes still need to be undone, use **Finish restoring groups** when offered.
 
+## Arrange Browse tabs
+
+Hold a tab in **Browse** to open **Edit tabs**. Use the arrows to move a tab, or use its switch to show or hide it. **Reset** restores the usual layout.
+
+## More recommendations for a manga
+
+Open a manga’s recommendations and tap **See more recommendations** at the bottom. Press **Back** to return to the manga.
+
 ## Arrange sources on the page
+
+With **Arrange automatically** on, For You starts with your best-fitting sources. After a refresh, rows with more good matches can move up. Sources you pin stay in place. Turn automatic ordering off to keep your own order, or use **Reset priority** to go back to automatic ordering.
 
 Open **More options > Arrange sources**. Drag the handles to reorder sources, or turn a source on or off with its switch. Tap **Done** or press **Back** to refresh For You after a change. If a switch fails to save, try it again. You can also change this list under **Recommendation Settings > For You feed**.
 
 <p align="center"><img src="../visual-guide/v0.8.25/arrange-sources.png" width="260" alt="Arrange sources panel on the For You page with draggable source rows and a Done button"></p>
-<p align="center"><em>Arrange sources: drag the handles, then choose Done.</em></p>
+<p align="center"><em>Arrange sources in v0.8.25.</em></p>
 
 ## How a refresh finds manga
+
+Pull down to refresh, even when For You is empty. When you return after rating manga, For You checks for recommendations again.
 
 For You searches your enabled sources in your chosen order, a few at a time. The next source starts as soon as a search slot is free. Once enough rows are ready, sources still searching are stopped, and they do not leave a loading row behind.
 
@@ -61,6 +73,8 @@ A source that takes far longer than the other sources in the same refresh is sto
 ### When a source fails
 
 Choose **Try again** on one source or **Retry** on the failure card above the rows to retry the failed sources together. If a search is still running, the retry waits for it to finish. You can open cards in For You and Top Picks while you wait.
+
+After three failures in a row, automatic searches pause for that source. Refresh For You or ask the app to try the source again.
 
 A failed row explains what happened and what you can try.
 

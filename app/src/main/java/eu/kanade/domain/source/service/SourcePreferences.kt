@@ -13,6 +13,12 @@ import tachiyomi.core.common.preference.getLongArray
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.taste.model.RatedMangaVisibility
 
+internal data class RecommendationSourcePriority(
+    val order: String = "",
+    val automatic: Boolean = true,
+    val pins: Set<String> = emptySet(),
+)
+
 class SourcePreferences(
     private val preferenceStore: PreferenceStore,
 ) {
@@ -191,15 +197,40 @@ class SourcePreferences(
     /** Languages to search for For You recommendations. Defaults to EN-only. */
     fun recommendationSourceLanguages() = preferenceStore.getStringSet("recommendation_source_languages", setOf("en"))
 
-    /** Comma-separated source ids in user-defined priority order for For You recommendations. */
+    /** Comma-separated source ids in priority order for For You recommendations. */
     fun recommendationSourceOrder() = preferenceStore.getString("recommendation_source_order", "")
 
     // KMK -->
-    /** Keeps the For You source order sorted by match quality and reading, around the sources the user placed. */
-    fun recommendationSourceAutoArrange() = preferenceStore.getBoolean("recommendation_source_auto_arrange", false)
+    /** Without an explicit mode, a saved order belongs to an older manual arrangement. */
+    fun recommendationSourceAutoArrange() = preferenceStore.getBoolean(
+        "recommendation_source_auto_arrange",
+        recommendationSourceOrder().get().isBlank(),
+    )
 
     /** Source ids the user moved by hand. Auto-arrange never moves them. */
     fun recommendationPinnedSourceIds() = preferenceStore.getStringSet("recommendation_pinned_source_ids", emptySet())
+
+    @Synchronized
+    internal fun saveRecommendationSourceOrder(order: String) {
+        // Persist the effective mode before the first ranked order can look like a legacy manual order.
+        val automatic = recommendationSourceAutoArrange()
+        if (!automatic.isSet()) automatic.set(automatic.get())
+        recommendationSourceOrder().set(order)
+    }
+
+    @Synchronized
+    internal fun recommendationSourcePriority() = RecommendationSourcePriority(
+        order = recommendationSourceOrder().get(),
+        automatic = recommendationSourceAutoArrange().get(),
+        pins = recommendationPinnedSourceIds().get(),
+    )
+
+    @Synchronized
+    internal fun setRecommendationSourcePriority(priority: RecommendationSourcePriority) {
+        recommendationSourceAutoArrange().set(priority.automatic)
+        recommendationPinnedSourceIds().set(priority.pins)
+        recommendationSourceOrder().set(priority.order)
+    }
     // KMK <--
 
     /** Semicolon-separated "sourceId=strategyName" pairs persisting the last-successful query strategy per source. */

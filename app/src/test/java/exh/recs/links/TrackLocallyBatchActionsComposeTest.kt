@@ -159,6 +159,70 @@ class TrackLocallyBatchActionsComposeTest {
     }
 
     @Test
+    fun previouslyTrackedStandaloneOffersDistinctGroupAndVersionRecovery() {
+        val group = GroupChoice("known", "Known group", listOf("Known group", "Known alias"), 2, null, null, false)
+        val matches = GroupMatches(listOf(group), emptyList(), listOf(group), group.groupId)
+        val tracked = TrackLocallyRow(
+            Manga.create().copy(id = 8, ogTitle = "Known alias"),
+            "Source A",
+            matching = false,
+            matches = matches,
+            result = TrackLocallyResult.TRACKED,
+            trackedBeforeBatch = true,
+        )
+        val calls = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(360.dp)) {
+                    BatchRow(
+                        row = tracked,
+                        running = false,
+                        sourceLabel = "Source A",
+                        onChooseGroup = { calls += "group" },
+                        onOnItsOwn = {},
+                        onFindOtherVersions = { calls += "versions" },
+                        onSkip = {},
+                    )
+                    BatchRecoveryActions(
+                        tracked,
+                        busy = false,
+                        onFindGroup = { calls += "group" },
+                        onFindOtherVersions = { calls += "versions" },
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("Already tracked").assertIsDisplayed()
+        compose.onNodeWithText("Find group").assertIsEnabled().performClick()
+        compose.onNodeWithText("Other versions").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf("group", "versions"), calls) }
+    }
+
+    @Test
+    fun untrackedStandaloneIsClearlyLabeledAsTrackingOff() {
+        val row = TrackLocallyRow(Manga.create().copy(id = 9), "Source B", matching = false, trackedBeforeBatch = false)
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(360.dp)) {
+                    BatchRow(
+                        row = row,
+                        running = false,
+                        sourceLabel = "Source B",
+                        onChooseGroup = {},
+                        onOnItsOwn = {},
+                        onFindOtherVersions = {},
+                        onSkip = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("Tracking off").assertIsDisplayed()
+        compose.onNodeWithText("Already tracked").assertDoesNotExist()
+    }
+
+    @Test
     fun doneReturnsToCallerAndOffersStayWhenUnresolvedChoicesRemain() {
         val finished = row(1L, TrackLocallyResult.ADDED)
         val other = row(2L, TrackLocallyResult.FAILED)

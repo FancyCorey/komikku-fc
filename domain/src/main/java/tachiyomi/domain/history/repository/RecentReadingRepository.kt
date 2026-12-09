@@ -10,5 +10,8 @@ import tachiyomi.domain.history.model.RecentReadingActivity
 interface RecentReadingRepository {
     /** One row per manga that has at least one read chapter whose last read is at or after [sinceMillis]. */
     suspend fun getRecentReadingActivity(sinceMillis: Long): List<RecentReadingActivity>
+
+    /** Distinct manga opened since [sinceMillis], grouped by their current source. */
+    suspend fun getRecentMangaCountsBySource(sinceMillis: Long): Map<Long, Int>
 }
 // KMK <--

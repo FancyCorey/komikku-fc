@@ -1,18 +1,21 @@
-﻿package exh.recs
+package exh.recs
 
 // KMK -->
 object KmkRecsReleaseNotes {
-    const val VERSION_CODE = 792
-    const val VERSION_NAME = "KMK-Recs v0.9.1-fix1"
-    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.1-fix1"
+    const val VERSION_CODE = 794
+    const val VERSION_NAME = "KMK-Recs v0.9.2"
+    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.2"
 
     /**
      * KMK v0.8.25: the short list shown first on What's new, one line each. The full notes below still say everything. Keep it to
      * the changes most people will notice, in plain words, and update it with each version.
      */
     val HIGHLIGHTS = listOf(
-        "See all shows each suggested extension once.",
-        "Finished chapter downloads are removed when you leave the reader, if enabled.",
+        "Compare chapter previews across sources.",
+        "Track several manga straight from For You.",
+        "Open Action history from History, with clearer prompts before you clear data.",
+        "Suggested extensions show strong fits first.",
+        "For You sorts sources by best fit by default.",
     )
 
     /** Projects the retained historical notes into the current public product name. */
@@ -30,6 +33,24 @@ object KmkRecsReleaseNotes {
     // ...") that is now expressed by its category heading instead. See the v0.8.10-fix9
     // implementation report for the exact conversion approach and verification.
     val MARKDOWN = """
+        ## KMK-Recs v0.9.2
+
+        Compare versions from search or the reader, and track several manga from For You.
+
+        #### What's Changed
+
+        ##### New
+
+        - **Compare versions:** Check the same chapter on two sources, switch previews on a phone, or compare side by side on a tablet.
+        - **Bulk tracking:** Select several manga in For You and tap Track locally in the bottom bar.
+
+        ##### Improve
+
+        - **Action history:** Tap the clock icon at the top of History.
+        - **Clear prompts:** See which history entries, source marks, or other records will be removed before you tap Clear.
+        - **Suggested extensions:** Best fit shows Strong fit above Worth trying in Extensions and See all.
+        - **For You source order:** With automatic ordering on, fresh matches can move their source up after Refresh. Reset priority restores automatic ordering.
+
         ## KMK-Recs v0.9.1-fix1
 
         Fixes for suggested extensions and automatic download deletion.

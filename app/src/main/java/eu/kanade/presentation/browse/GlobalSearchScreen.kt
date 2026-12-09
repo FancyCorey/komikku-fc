@@ -1,6 +1,7 @@
 package eu.kanade.presentation.browse
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -8,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import eu.kanade.domain.source.model.installedExtension
 import eu.kanade.presentation.browse.components.GlobalSearchCardRow
 import eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem
@@ -44,6 +46,7 @@ fun GlobalSearchScreen(
     // KMK -->
     bulkFavoriteScreenModel: BulkFavoriteScreenModel,
     hasPinnedSources: Boolean,
+    onCompareVersions: (() -> Unit)? = null,
     // KMK <--
 ) {
     // KMK -->
@@ -105,6 +108,7 @@ fun GlobalSearchScreen(
             onLongClickItem = onLongClickItem,
             // KMK -->
             selection = bulkFavoriteState.selection,
+            onCompareVersions = onCompareVersions.takeUnless { bulkFavoriteState.selectionMode },
             // KMK <--
         )
     }
@@ -121,11 +125,24 @@ internal fun GlobalSearchContent(
     fromSourceId: Long? = null,
     // KMK -->
     selection: List<Manga>,
+    onCompareVersions: (() -> Unit)? = null,
     // KMK <--
 ) {
     LazyColumn(
         contentPadding = contentPadding,
     ) {
+        onCompareVersions?.let { compare ->
+            item(key = "compare-search-versions") {
+                androidx.compose.material3.TextButton(
+                    onClick = compare,
+                    modifier = androidx.compose.ui.Modifier.padding(horizontal = 16.dp),
+                ) {
+                    androidx.compose.material3.Text(
+                        androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.kmk_compare_versions),
+                    )
+                }
+            }
+        }
         items.forEach { (source, result) ->
             item(key = "global-search-${source.id}") {
                 // KMK -->

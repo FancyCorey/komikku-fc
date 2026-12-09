@@ -693,4 +693,8 @@
         <item quantity="one">Trust %1$d extension</item>
         <item quantity="other">Trust %1$d extensions</item>
     </plurals>
+    <plurals name="history_clear_selected_title">
+        <item quantity="one">Clear %1$d history entry?</item>
+        <item quantity="other">Clear %1$d history entries?</item>
+    </plurals>
 </resources>

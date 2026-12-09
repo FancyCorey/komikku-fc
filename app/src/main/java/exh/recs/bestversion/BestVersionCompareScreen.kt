@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -90,6 +91,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.KmkEmptyStateArtwork
 import eu.kanade.presentation.components.KmkEmptyStateIllustration
+import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.coil.previewTraceId
@@ -113,6 +115,8 @@ import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChapterByUrlAndMangaId
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
@@ -124,11 +128,13 @@ import uy.kohesive.injekt.api.get
 import androidx.compose.ui.res.stringResource as androidStringResource
 
 // KMK v0.8.25: hands the chosen version back to the reader that opened this screen, like the in-app search does
-private fun finishWithSelection(context: android.content.Context, mangaId: Long) {
+private fun finishWithSelection(context: android.content.Context, mangaId: Long, chapterUrl: String? = null) {
     val activity = context as? android.app.Activity ?: return
     activity.setResult(
         android.app.Activity.RESULT_OK,
-        android.content.Intent().putExtra(eu.kanade.tachiyomi.ui.main.MainActivity.EXTRA_ALTERNATE_SOURCE_MANGA_ID, mangaId),
+        android.content.Intent()
+            .putExtra(eu.kanade.tachiyomi.ui.main.MainActivity.EXTRA_ALTERNATE_SOURCE_MANGA_ID, mangaId)
+            .putExtra(eu.kanade.tachiyomi.ui.main.MainActivity.EXTRA_ALTERNATE_SOURCE_CHAPTER_URL, chapterUrl),
     )
     activity.finish()
 }
@@ -175,6 +181,9 @@ class BestVersionCompareScreen(
     // (the pick goes back to the reader) instead of Select as best, so nothing is migrated from a reading session, and
     // Back returns to the reader.
     internal val returnSelection: Boolean = false,
+    internal val existingSearchHits: List<Long> = emptyList(),
+    internal val requestedChapterNumber: Double? = null,
+    internal val requestedOriginChapterId: Long? = null,
 ) : Screen() {
 
     @Composable
@@ -192,14 +201,81 @@ class BestVersionCompareScreen(
                 originMangaId = originMangaId,
                 fixtureOperationId = fixtureOperationId,
                 fixtureRouteResolver = fixtureRouteResolver,
-                restoreMigration = !returnSelection,
+                restoreMigration = !returnSelection && existingSearchHits.isEmpty(),
+                existingSearchHits = existingSearchHits,
+                openComparisonDirectly = fixtureOperationId == null,
+                requestedChapterNumber = requestedChapterNumber,
+                requestedOriginChapterId = requestedOriginChapterId,
             )
         }
         val state by screenModel.state.collectAsState()
         val chapterUnavailableText = stringResource(KMR.strings.best_version_reader_chapter_unavailable)
+        val sourceManager = remember { Injekt.get<SourceManager>() }
+        val sourcePriority = remember {
+            val order = Injekt.get<eu.kanade.domain.source.service.SourcePreferences>().recommendationSourceOrder().get()
+            exh.recs.RecommendationSourceOrdering.parse(order).withIndex().associate { it.value to it.index }
+        }
+        var reviewingMatches by rememberSaveable { mutableStateOf(false) }
+        var trialMangaId by rememberSaveable { mutableStateOf<Long?>(null) }
+        var launchingChapter by remember { mutableStateOf(false) }
+
+        fun playChapter(target: BestVersionTrialTarget, preview: Boolean, page: Int? = null) {
+            if (launchingChapter) return
+            if (!preview && returnSelection) {
+                if (target.manga.id == originMangaId) {
+                    (context as? android.app.Activity)?.finish()
+                } else {
+                    finishWithSelection(context, target.manga.id, target.chapter.url)
+                }
+                return
+            }
+            launchingChapter = true
+            readerScope.launch {
+                try {
+                    val localChapter = getChapterByUrlAndMangaId.await(target.chapter.url, target.manga.id)
+                        ?: updateMangaFromRemote(manga = target.manga, fetchChapters = true)
+                            .getOrNull()?.newChapters?.firstOrNull { it.url == target.chapter.url }
+                        ?: getChapterByUrlAndMangaId.await(target.chapter.url, target.manga.id)
+                    if (localChapter == null) {
+                        Toast.makeText(context, chapterUnavailableText, Toast.LENGTH_SHORT).show()
+                    } else {
+                        context.startActivity(ReaderActivity.newIntent(context, target.manga.id, localChapter.id, page, preview))
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    Toast.makeText(context, chapterUnavailableText, Toast.LENGTH_SHORT).show()
+                } finally {
+                    launchingChapter = false
+                }
+            }
+        }
+
+        val trialTargets = remember(state.compareCandidates, state.candidateChapters, state.candidateChapterLists) {
+            state.compareCandidates.mapNotNull { manga ->
+                val key = MangaIdentityKey(manga.source, manga.url)
+                val available = state.candidateChapters[key] as? CandidateChapterState.Available ?: return@mapNotNull null
+                if (canReadComparedChapter(available, state.candidateChapterLists[key].orEmpty())) {
+                    BestVersionTrialTarget(manga, available.chapter)
+                } else {
+                    null
+                }
+            }
+        }
+        trialTargets.firstOrNull { it.manga.id == trialMangaId }?.let { primary ->
+            BestVersionReaderComparison(
+                primary = primary,
+                alternatives = trialTargets.filter { it.selector != primary.selector },
+                sourceLabel = screenModel::sourceName,
+                onDismiss = { trialMangaId = null },
+                onFullPreview = { target, page -> playChapter(target, preview = true, page = page) },
+                onRead = { playChapter(it, preview = false) },
+            )
+        }
         // KMK v0.8.25: opened from the reader, the top-bar arrow and system Back both return to the reader
         val finishToReader = { (context as? android.app.Activity)?.finish() }
         androidx.activity.compose.BackHandler(enabled = returnSelection) { finishToReader() }
+        androidx.activity.compose.BackHandler(enabled = reviewingMatches) { reviewingMatches = false }
         // KMK --> v0.7.9: local UI state for fullscreen page preview — does not affect model state
         // KMK --> v0.7.33: stored as 3 primitives so rememberSaveable survives rotation
         var fullscreenPageUrl by rememberSaveable { mutableStateOf<String?>(null) }
@@ -225,7 +301,13 @@ class BestVersionCompareScreen(
             topBar = { scrollBehavior ->
                 AppBar(
                     title = stringResource(KMR.strings.best_version_screen_title),
-                    navigateUp = { if (returnSelection) finishToReader() else navigator.pop() },
+                    navigateUp = {
+                        when {
+                            reviewingMatches -> reviewingMatches = false
+                            returnSelection -> finishToReader()
+                            else -> navigator.pop()
+                        }
+                    },
                     actions = {
                         AppBarActions(
                             persistentListOf(
@@ -301,41 +383,35 @@ class BestVersionCompareScreen(
                     }
 
                     BestVersionStep.SelectChapter -> {
-                        SelectChapterContent(
-                            state = state,
-                            sourceName = screenModel::sourceName,
-                            onStartPreview = screenModel::startPreview,
-                            onOpenReader = { manga, chapter ->
-                                if (returnSelection) {
-                                    val key = MangaIdentityKey(manga.source, manga.url)
-                                    screenModel.selectManualChapter(key, chapter)
-                                    fullscreenCandidateSource = key.source
-                                    fullscreenCandidateUrl = key.url
-                                    screenModel.openFullscreenCandidate(key)
-                                } else {
-                                    readerScope.launch {
-                                        val localChapter = getChapterByUrlAndMangaId.await(chapter.url, manga.id)
-                                            ?: updateMangaFromRemote(manga = manga, fetchChapters = true)
-                                                .getOrNull()
-                                                ?.newChapters
-                                                ?.find { it.url == chapter.url }
-                                        if (localChapter != null) {
-                                            context.startActivity(
-                                                ReaderActivity.newIntent(context, manga.id, localChapter.id, preview = true),
-                                            )
-                                        } else {
-                                            Toast.makeText(
-                                                context,
-                                                chapterUnavailableText,
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                        }
-                                    }
-                                }
-                            },
-                            onSelectManualChapter = screenModel::selectManualChapter,
-                            onRetryFailedChapterLoads = screenModel::retryFailedChapterLoads,
-                        )
+                        if (reviewingMatches) {
+                            ConfirmCandidatesContent(
+                                state = state,
+                                sourceName = screenModel::sourceName,
+                                onToggle = screenModel::toggleSelection,
+                                onConfirm = {
+                                    reviewingMatches = false
+                                    screenModel.confirmCandidates()
+                                },
+                            )
+                        } else {
+                            SelectChapterContent(
+                                state = state,
+                                sourceName = screenModel::sourceName,
+                                sourcePriority = sourcePriority,
+                                languageLabel = { id ->
+                                    sourceManager.get(id)?.lang?.takeIf { it.isNotBlank() && it != "all" }
+                                        ?.let { eu.kanade.tachiyomi.util.system.LocaleHelper.getLocalizedDisplayName(it) }
+                                },
+                                onStartPreview = screenModel::startPreview.takeIf { fixtureOperationId != null },
+                                onPreview = { manga -> trialMangaId = manga.id },
+                                onRead = { manga, chapter -> playChapter(BestVersionTrialTarget(manga, chapter), preview = false) },
+                                onMigrate = screenModel::selectBestVersion.takeUnless { returnSelection || existingSearchHits.isNotEmpty() },
+                                onReviewMatches = { reviewingMatches = true },
+                                onChooseComparisonChapter = screenModel::chooseComparisonChapter,
+                                onSelectManualChapter = screenModel::selectManualChapter,
+                                onRetryFailedChapterLoads = screenModel::retryFailedChapterLoads,
+                            )
+                        }
                     }
 
                     BestVersionStep.LoadingPreview -> {
@@ -756,159 +832,174 @@ private fun CandidateRow(
     }
 }
 
+internal fun canReadComparedChapter(available: CandidateChapterState.Available, chapters: List<SChapter>): Boolean =
+    when (available.matchDisclosure) {
+        ChapterMatchDisclosure.Manual -> true
+        is ChapterMatchDisclosure.Nearest -> false
+        ChapterMatchDisclosure.Exact -> chapters.count {
+            kotlin.math.abs(it.chapter_number - available.chapter.chapter_number) <= 0.01f
+        } <= 1
+    }
+
 @Composable
-private fun SelectChapterContent(
+internal fun SelectChapterContent(
     state: BestVersionCompareScreenModel.State,
     sourceName: (Long) -> String,
-    onStartPreview: () -> Unit,
-    onOpenReader: (Manga, eu.kanade.tachiyomi.source.model.SChapter) -> Unit,
-    onSelectManualChapter: (MangaIdentityKey, eu.kanade.tachiyomi.source.model.SChapter) -> Unit,
+    languageLabel: (Long) -> String?,
+    sourcePriority: Map<Long, Int> = emptyMap(),
+    onStartPreview: (() -> Unit)?,
+    onPreview: (Manga) -> Unit,
+    onRead: (Manga, SChapter) -> Unit,
+    onMigrate: ((MangaIdentityKey) -> Unit)?,
+    onReviewMatches: () -> Unit,
+    onChooseComparisonChapter: (SChapter) -> Unit,
+    onSelectManualChapter: (MangaIdentityKey, SChapter) -> Unit,
     onRetryFailedChapterLoads: () -> Unit,
 ) {
-    // KMK R2-AUG-05: which candidate's bounded manual chapter picker dialog is open, if any.
     var manualPickerKey by remember { mutableStateOf<MangaIdentityKey?>(null) }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            text = stringResource(KMR.strings.best_version_select_chapter_title),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(
-                horizontal = MaterialTheme.padding.medium,
-                vertical = MaterialTheme.padding.small,
-            ),
+    val origin = state.originManga
+    val chapter = state.selectedChapterNumber
+    val compareTitle = if (chapter == null) {
+        androidStringResource(R.string.kmk_compare_choose_chapter)
+    } else {
+        stringResource(KMR.strings.best_version_candidate_chapter, formatChapterNumber(chapter))
+    }
+    val comparisonChapters = state.originChapters.map { it.toSChapter() }
+        .ifEmpty { state.candidateChapterLists[state.originKey].orEmpty() }
+    val comparisonRows = remember(state.compareCandidates, state.candidateChapters, sourcePriority) {
+        state.compareCandidates.sortedWith(
+            compareBy<Manga> { MangaIdentityKey(it.source, it.url) != state.originKey }
+                .thenBy { manga ->
+                    val entry = state.candidateChapters[MangaIdentityKey(manga.source, manga.url)]
+                    entry !is CandidateChapterState.Available || entry.matchDisclosure is ChapterMatchDisclosure.Nearest
+                }
+                .thenBy { sourcePriority[it.source] ?: Int.MAX_VALUE },
         )
-        LazyColumn(modifier = Modifier.weight(1f)) {
-            // KMK v0.8.18: origin/current manga included as the comparison baseline -- see
-            // BestVersionCompareScreenModel.State.compareCandidates.
-            items(state.compareCandidates, key = { "${it.source}|${it.url}" }) { manga ->
-                val key = MangaIdentityKey(manga.source, manga.url)
-                val isOrigin = key == state.originKey
-                val chapterState = state.candidateChapters[key]
-                val candidateChapterList = state.candidateChapterLists[key].orEmpty()
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.extraSmall),
+    }
+
+    LazyColumn(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+        item(key = "comparison-controls") {
+            Column(Modifier.padding(horizontal = MaterialTheme.padding.medium)) {
+                origin?.let { Text(it.title, style = MaterialTheme.typography.titleMedium) }
+                if (comparisonChapters.isNotEmpty()) {
+                    TextButton(onClick = { manualPickerKey = state.originKey }) { Text(compareTitle) }
+                } else {
+                    Text(
+                        text = compareTitle,
+                        modifier = Modifier.padding(vertical = MaterialTheme.padding.small),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        items(comparisonRows, key = { "${it.source}|${it.url}" }) { manga ->
+            val key = MangaIdentityKey(manga.source, manga.url)
+            val isOrigin = key == state.originKey
+            val chapterState = state.candidateChapters[key]
+            val candidateChapters = state.candidateChapterLists[key].orEmpty()
+            Card(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.extraSmall),
+            ) {
+                Column(
+                    modifier = Modifier.padding(MaterialTheme.padding.medium),
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                 ) {
-                    Column(modifier = Modifier.padding(MaterialTheme.padding.small)) {
-                        Text(
-                            text = manga.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        // KMK v0.8.16: show which extension this candidate belongs to
-                        // KMK v0.8.18: origin gets a distinct "Current version" label instead of the
-                        // normal source label, so it clearly reads as the baseline, not another find.
-                        Text(
-                            text = if (isOrigin) {
-                                stringResource(KMR.strings.best_version_current_version_label)
-                            } else {
-                                stringResource(KMR.strings.best_version_candidate_source, sourceName(manga.source))
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (isOrigin) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        when (chapterState) {
-                            is CandidateChapterState.Available -> {
-                                // KMK R2-AUG-05-ACTUAL-BEST-VERSION-FAILURE-PATH: exact, nearest
-                                // (disclosed non-exact), and manually-picked chapters render with
-                                // distinct wording -- a Nearest match is never worded as if it were
-                                // the same chapter as the origin.
-                                val disclosureText = when (val disclosure = chapterState.matchDisclosure) {
-                                    ChapterMatchDisclosure.Exact ->
-                                        stringResource(KMR.strings.best_version_candidate_chapter, chapterState.chapter.name)
-                                    is ChapterMatchDisclosure.Nearest ->
-                                        stringResource(
-                                            KMR.strings.best_version_chapter_match_nearest,
-                                            formatChapterNumber(disclosure.originChapterNumber),
-                                            formatChapterNumber(disclosure.candidateChapterNumber),
-                                        )
-                                    ChapterMatchDisclosure.Manual ->
-                                        stringResource(KMR.strings.best_version_chapter_match_manual, chapterState.chapter.name)
-                                }
-                                Text(
-                                    text = disclosureText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (chapterState.matchDisclosure is ChapterMatchDisclosure.Nearest) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                                // KMK R2-AUG-05: bounded manual chapter override -- only offered for
-                                // real candidates with a fetched chapter list of their own (never the
-                                // origin, and never when there is nothing to pick from).
-                                if (!isOrigin && candidateChapterList.size > 1) {
-                                    TextButton(onClick = { manualPickerKey = key }) {
-                                        Text(stringResource(KMR.strings.best_version_choose_chapter_action))
-                                    }
-                                }
-                                TextButton(onClick = { onOpenReader(manga, chapterState.chapter) }) {
-                                    Text(stringResource(KMR.strings.best_version_open_reader_action))
-                                }
-                            }
-                            CandidateChapterState.Unavailable ->
-                                Text(
-                                    text = stringResource(KMR.strings.best_version_chapter_unavailable),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            is CandidateChapterState.ChapterError -> {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                                ) {
-                                    Text(
-                                        text = bestVersionErrorText(chapterState.reason),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TextButton(onClick = onRetryFailedChapterLoads) {
-                                        Text(stringResource(KMR.strings.best_version_retry))
-                                    }
-                                }
-                            }
-                            CandidateChapterState.Loading, null ->
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!manga.thumbnailUrl.isNullOrBlank()) {
+                            MangaCover.Book(data = manga.asMangaCover(), modifier = Modifier.width(36.dp).height(52.dp))
                         }
+                        Column(Modifier.weight(1f)) {
+                            Text(sourceName(manga.source), style = MaterialTheme.typography.titleSmall)
+                            if (!isOrigin && manga.title != origin?.title) {
+                                Text(manga.title, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (isOrigin) {
+                                Text(stringResource(KMR.strings.best_version_current_version_label), color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                    when (chapterState) {
+                        is CandidateChapterState.Available -> {
+                            val label = when (val disclosure = chapterState.matchDisclosure) {
+                                ChapterMatchDisclosure.Exact -> chapterState.chapter.name
+                                is ChapterMatchDisclosure.Nearest -> stringResource(
+                                    KMR.strings.best_version_chapter_match_nearest,
+                                    formatChapterNumber(disclosure.originChapterNumber),
+                                    formatChapterNumber(disclosure.candidateChapterNumber),
+                                )
+                                ChapterMatchDisclosure.Manual -> stringResource(
+                                    KMR.strings.best_version_chapter_match_manual,
+                                    chapterState.chapter.name,
+                                )
+                            }
+                            Text(
+                                listOfNotNull(label, languageLabel(manga.source), chapterState.chapter.scanlator)
+                                    .filter(String::isNotBlank).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                            ) {
+                                if (canReadComparedChapter(chapterState, candidateChapters)) {
+                                    TextButton(onClick = { onPreview(manga) }) {
+                                        Text(androidStringResource(R.string.kmk_compare_preview))
+                                    }
+                                    Button(onClick = { onRead(manga, chapterState.chapter) }) {
+                                        Text(androidStringResource(R.string.kmk_compare_read_named, chapterState.chapter.name))
+                                    }
+                                }
+                                if (!isOrigin && candidateChapters.isNotEmpty()) {
+                                    TextButton(onClick = { manualPickerKey = key }) {
+                                        Text(androidStringResource(R.string.kmk_compare_choose_chapter))
+                                    }
+                                }
+                                if (!isOrigin && onMigrate != null) {
+                                    TextButton(onClick = { onMigrate(key) }) {
+                                        Text(androidStringResource(R.string.kmk_compare_copy_or_migrate))
+                                    }
+                                }
+                            }
+                        }
+                        CandidateChapterState.Unavailable -> Text(
+                            stringResource(KMR.strings.best_version_chapter_unavailable),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        is CandidateChapterState.ChapterError -> {
+                            Text(bestVersionErrorText(chapterState.reason), color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = onRetryFailedChapterLoads) { Text(stringResource(KMR.strings.best_version_retry)) }
+                        }
+                        CandidateChapterState.Loading, null -> CircularProgressIndicator(Modifier.size(16.dp))
                     }
                 }
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(MaterialTheme.padding.medium),
-        ) {
-            Button(
-                onClick = onStartPreview,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(KMR.strings.best_version_start_preview_action))
+        item(key = "review-comparison-matches") {
+            TextButton(onClick = onReviewMatches) { Text(androidStringResource(R.string.kmk_compare_review_matches)) }
+            if (onStartPreview != null) {
+                Button(onClick = onStartPreview) { Text(stringResource(KMR.strings.best_version_start_preview_action)) }
             }
         }
     }
-
-    // KMK R2-AUG-05: bounded chapter picker -- scoped to exactly the candidate's own fetched chapter
-    // list (state.candidateChapterLists[key]), never any other candidate's/source's chapters.
     manualPickerKey?.let { key ->
-        val manga = state.compareCandidates.find { MangaIdentityKey(it.source, it.url) == key }
-        val chapters = state.candidateChapterLists[key].orEmpty()
+        val manga = state.compareCandidates.firstOrNull { MangaIdentityKey(it.source, it.url) == key }
+        val chapters = if (key == state.originKey) comparisonChapters else state.candidateChapterLists[key].orEmpty()
         if (manga != null && chapters.isNotEmpty()) {
             ManualChapterPickerDialog(
                 mangaTitle = manga.title,
                 chapters = chapters,
                 onSelect = { chapter ->
-                    onSelectManualChapter(key, chapter)
+                    if (key == state.originKey) onChooseComparisonChapter(chapter) else onSelectManualChapter(key, chapter)
                     manualPickerKey = null
                 },
                 onDismiss = { manualPickerKey = null },
             )
-        } else {
-            LaunchedEffect(key) { manualPickerKey = null }
         }
     }
 }
@@ -1686,7 +1777,11 @@ private fun FullscreenCandidatePreviewDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 120.dp)
-                                        .padding(horizontal = readerDisplay.sidePaddingDp.dp)
+                                        .padding(
+                                            horizontal = readerDisplay.sidePaddingDp(
+                                                androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat(),
+                                            ).dp,
+                                        )
                                         .padding(bottom = 2.dp),
                                     contentScale = ContentScale.Fit,
                                 )

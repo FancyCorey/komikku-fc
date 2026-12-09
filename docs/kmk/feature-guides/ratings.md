@@ -20,6 +20,10 @@ Each manga has one current rating. Choosing Like after Love replaces Love; choos
 
 Open the Loved, Liked, Disliked, or Not interested collection from For You to review your choices. A manga appears in the collection for its current rating. Linking versions does not merge their chapter lists or make them a single library entry.
 
+## When a rating changes tracking
+
+**Dislike** or **Not interested** can set an unfinished tracked manga to **Dropped**. This applies to local tracking and connected trackers that support that status. Clearing or changing the rating restores the previous status if it is still **Dropped**. If an online tracker cannot update, check its status before trying again.
+
 ## Settings that affect rating
 
 | Setting | What it does |
@@ -63,7 +67,7 @@ In v0.8.25, confirming a version through **Best Version** gives it the group's r
 
 ## What Action History can restore
 
-After a supported rating change, open **Action history** and use **Undo** if it is offered. The app checks for later changes before restoring the earlier choice. If you changed the rating again, Undo may report a conflict rather than overwrite your newer rating.
+After a supported rating change, open [Action history](reading.md#action-history) and use **Undo** if it is offered. The app checks for later changes before restoring the earlier choice. If you changed the rating again, Undo may report a conflict rather than overwrite your newer rating.
 
 <p align="center"><img src="../visual-guide/action-history-undo.png" width="360" alt="Action history with an Undo action"></p>
 <p align="center"><em>A supported change listed in Action history with Undo.</em></p>
@@ -100,7 +104,7 @@ Every rating replaces the previous choice in one action and moves the manga to t
 ## Change a rating and revisit it
 
 1. Choose or clear a rating and check its saved value and collection.
-2. To reverse a supported change, open **Settings > Advanced > Action history** and select **Undo** if offered.
+2. To reverse a supported change, open [Action history](reading.md#action-history) and select **Undo** if offered.
 3. Read the result. If Undo reports a conflict or is unavailable, check the current rating and change it directly if needed.
 
 Only supported saved changes can have an Undo action. Read any failure or conflict message; a message about one action does not mean every related setting or progress change was reversed.

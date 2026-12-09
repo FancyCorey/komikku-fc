@@ -1,6 +1,9 @@
 package exh.util
 
 // KMK -->
+import androidx.compose.animation.graphics.res.animatedVectorResource
+import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
+import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,9 +41,9 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.KmkEmptyStateArtwork
-import eu.kanade.presentation.components.KmkEmptyStateIllustration
+import eu.kanade.presentation.components.ClearDataConfirmationDialog
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import exh.recs.links.GroupUndoNotice
 import exh.recs.links.GroupUndoRecoveryNotice
@@ -201,10 +204,14 @@ class ActionHistoryScreen : Screen() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        KmkEmptyStateIllustration(
-                            artwork = KmkEmptyStateArtwork.ACTION_HISTORY,
+                        Icon(
+                            painter = rememberAnimatedVectorPainter(
+                                AnimatedImageVector.animatedVectorResource(R.drawable.anim_history_enter),
+                                atEnd = false,
+                            ),
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(96.dp),
+                            modifier = Modifier.size(64.dp),
                         )
                         Text(
                             text = stringResource(KMR.strings.eval_undo_history_empty),
@@ -341,22 +348,11 @@ class ActionHistoryScreen : Screen() {
         }
 
         if (confirmClearAll) {
-            AlertDialog(
+            ClearDataConfirmationDialog(
+                title = stringResource(KMR.strings.eval_undo_clear_all_title),
+                message = stringResource(KMR.strings.eval_undo_clear_all_confirm),
                 onDismissRequest = { confirmClearAll = false },
-                title = { Text(stringResource(KMR.strings.eval_undo_clear_all)) },
-                text = { Text(stringResource(KMR.strings.eval_undo_clear_all_confirm)) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            val result = commandController.clear(confirmed = true)
-                            rows = result.rows
-                            confirmClearAll = false
-                        },
-                    ) { Text(stringResource(KMR.strings.eval_undo_clear_all)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmClearAll = false }) { Text(stringResource(tachiyomi.i18n.MR.strings.action_cancel)) }
-                },
+                onClear = { rows = commandController.clear(confirmed = true).rows },
             )
         }
 

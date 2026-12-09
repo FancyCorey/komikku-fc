@@ -21,6 +21,7 @@ internal class ForYouDerived(
     val focusOptions: List<String>,
     val focusShownNow: Set<String>,
     val originalDeduped: PersistentMap<Source, PersonalRecommendationResult>,
+    val orderedSources: List<Source>,
     val focusedDeduped: PersistentMap<Source, PersonalRecommendationResult>,
     val focusedTopPicks: PersonalRecommendationResult?,
 ) {
@@ -47,10 +48,23 @@ internal class ForYouDerived(
                 focusOptions = options,
                 focusShownNow = shownNow,
                 originalDeduped = original,
+                orderedSources = state.forYouSourceDisplayOrder(original),
                 focusedDeduped = if (focus.isActive) state.dedupedItems(focus) else original,
                 focusedTopPicks = if (focus.isActive) state.focusedTopPicks(focus) else state.combinedResult,
             )
         }
+    }
+}
+
+internal fun BrowsePersonalRecommendationsScreenModel.State.forYouSourceDisplayOrder(
+    rows: Map<Source, PersonalRecommendationResult>,
+    settled: Boolean = !isLoading && progress == total,
+): List<Source> {
+    val configuredOrder = RecommendationSourceOrdering.applyAll(sourceOrder, configuredSourceOrder)
+    return if (automaticSourceOrder && settled) {
+        SourceAutoArrange.arrangeVisibleRows(configuredOrder, rows, pinnedSourceIds)
+    } else {
+        configuredOrder
     }
 }
 

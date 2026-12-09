@@ -182,6 +182,37 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
     }
 
     @Test
+    fun `reset restores automatic priority and Undo recovers the manual mode order and pins`() = runTest {
+        val sourcePreferences = SourcePreferences(FakePreferenceStore()).apply {
+            recommendationSourceAutoArrange().set(false)
+            recommendationSourceOrder().set("20,10")
+            recommendationPinnedSourceIds().set(setOf("20"))
+            recommendationSourceLanguages().set(setOf("en", "es"))
+        }
+        val priorPriority = sourcePreferences.recommendationSourcePriority()
+        val model = buildModel(fakeExtensionManager(), sourcePreferences)
+        model.requestResetSourceOrder()
+        assertTrue(model.state.value.showResetSourceOrderDialog)
+        model.dismissResetSourceOrderDialog()
+        assertEquals(priorPriority, sourcePreferences.recommendationSourcePriority())
+        assertTrue(PreferenceUndoJournal.snapshot().isEmpty())
+
+        model.requestResetSourceOrder()
+        model.confirmResetSourceOrder()
+        val automatic = sourcePreferences.recommendationSourcePriority()
+        assertTrue(automatic.automatic)
+        assertEquals("", automatic.order)
+        assertTrue(automatic.pins.isEmpty())
+        assertEquals(setOf("en", "es"), sourcePreferences.recommendationSourceLanguages().get())
+
+        // Once the arranger stores its result, it must still be possible to undo the reset.
+        sourcePreferences.saveRecommendationSourceOrder("10,20")
+        val entry = PreferenceUndoJournal.snapshot().single()
+        assertEquals(exh.util.GroupUndoResult.RESTORED, exh.util.PreferenceUndoService().undo(entry.id))
+        assertEquals(priorPriority, sourcePreferences.recommendationSourcePriority())
+    }
+
+    @Test
     fun `source toggle reports a failed write and confirms a retry only after persistence`() = runBlocking {
         val sourceId = 42L
         val disabledIds = MutableStateFlow<List<Long>>(emptyList())

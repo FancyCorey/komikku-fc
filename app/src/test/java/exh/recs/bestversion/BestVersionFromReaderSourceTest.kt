@@ -56,7 +56,10 @@ class BestVersionFromReaderSourceTest {
         assertTrue(finish.contains("android.app.Activity.RESULT_OK"))
         assertTrue(finish.contains("activity.finish()"))
         assertTrue(screen.contains("androidx.activity.compose.BackHandler(enabled = returnSelection) { finishToReader() }"))
-        assertTrue(screen.contains("navigateUp = { if (returnSelection) finishToReader() else navigator.pop() }"))
+        val navigateUp = screen.substringAfter("navigateUp = {").substringBefore("actions =")
+        assertTrue(navigateUp.contains("reviewingMatches -> reviewingMatches = false"))
+        assertTrue(navigateUp.contains("returnSelection -> finishToReader()"))
+        assertTrue(navigateUp.contains("else -> navigator.pop()"))
         assertFalse(screen.contains("navigateUp = navigator::pop"))
     }
 

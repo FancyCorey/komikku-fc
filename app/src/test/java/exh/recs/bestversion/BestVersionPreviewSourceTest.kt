@@ -1,6 +1,5 @@
 package exh.recs.bestversion
 
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -20,7 +19,10 @@ class BestVersionPreviewSourceTest {
     fun `a preview intent is opt in and carries one extra`() {
         assertTrue(activity.contains("preview: Boolean = false"))
         assertTrue(activity.contains("const val EXTRA_PREVIEW = \"preview\""))
-        assertTrue(activity.contains("if (preview) putExtra(EXTRA_PREVIEW, true)"))
+        assertTrue(activity.contains("if (preview) ReaderPreviewActivity::class.java else ReaderActivity::class.java"))
+        val previewIntent = activity.substringAfter("return Intent(context, activity)").substringAfter("if (preview) {").substringBefore("} else {")
+        assertTrue(previewIntent.contains("putExtra(EXTRA_PREVIEW, true)"))
+        assertTrue(!previewIntent.contains("FLAG_ACTIVITY_CLEAR_TOP"))
     }
 
     @Test
@@ -33,8 +35,10 @@ class BestVersionPreviewSourceTest {
 
     @Test
     fun `every Open in reader from Best Version is a preview`() {
-        assertEquals(2, Regex("ReaderActivity\\.newIntent\\(context, manga\\.id, localChapter\\.id, preview = true\\)").findAll(screen).count())
-        assertTrue(!Regex("ReaderActivity\\.newIntent\\(context, manga\\.id, localChapter\\.id\\)").containsMatchIn(screen))
+        assertTrue(screen.contains("ReaderActivity.newIntent(context, manga.id, localChapter.id, preview = true)"))
+        assertTrue(screen.contains("onFullPreview = { target, page -> playChapter(target, preview = true, page = page) }"))
+        assertTrue(screen.contains("ReaderActivity.newIntent(context, target.manga.id, localChapter.id, page, preview)"))
+        assertTrue(screen.contains("onRead = { playChapter(it, preview = false) }"))
     }
 
     @Test

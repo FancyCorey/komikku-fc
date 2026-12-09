@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.FlipToBack
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import eu.kanade.tachiyomi.ui.history.HistoryScreenModel.HistorySelectionOptions
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.ListGroupHeader
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -57,6 +59,7 @@ fun HistoryScreen(
     onInvertSelection: () -> Unit,
     onHistorySelected: (HistoryWithRelations, HistorySelectionOptions) -> Unit,
     onFilterClicked: () -> Unit,
+    onOpenActionHistory: () -> Unit,
     hasActiveFilters: Boolean,
     usePanoramaCover: Boolean,
     // KMK <--
@@ -98,6 +101,11 @@ fun HistoryScreen(
                                     icon = Icons.Outlined.Checklist,
                                     onClick = toggleSelectionMode,
                                     // KMK <--
+                                ),
+                                AppBar.Action(
+                                    title = stringResource(KMR.strings.eval_undo_history_title),
+                                    icon = Icons.Outlined.History,
+                                    onClick = onOpenActionHistory,
                                 ),
                             ),
                         )
@@ -306,6 +314,7 @@ internal fun HistoryScreenPreviews(
             onInvertSelection = {},
             onHistorySelected = { _, _ -> },
             onFilterClicked = {},
+            onOpenActionHistory = {},
             hasActiveFilters = true,
             usePanoramaCover = true,
             // KMK <--

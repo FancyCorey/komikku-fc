@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader
 
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -65,10 +66,15 @@ class ReaderCompletionRatingFollowUpSourceTest {
     fun `alternate-version failure keeps the action recoverable`() {
         val source = File("src/main/java/exh/recs/matching/CrossExtensionMatchScreenModel.kt").readText()
 
-        assertTrue(source.contains("catch (e: CancellationException)"))
-        assertTrue(source.contains("throw e"))
-        assertTrue(source.contains("CrossSourceIdentityMutationResult.FAILED"))
-        assertTrue(source.contains("if (completed) onComplete()"))
+        val apply = source.substringAfter("private fun apply(onComplete: () -> Unit) {")
+            .substringBefore("if (completed && state.value.automaticSummary == null) onComplete()")
+        assertTrue(apply.contains("var completed = false"))
+        val failure = apply.substringAfter("catch (e: CancellationException)").substringBefore("} finally {")
+        assertTrue(failure.contains("throw e"))
+        assertTrue(failure.contains("CrossSourceIdentityMutationResult.FAILED"))
+        assertFalse(failure.contains("onComplete()"))
+        assertFalse(failure.contains("completed = true"))
+        assertTrue(source.contains("if (completed && state.value.automaticSummary == null) onComplete()"))
     }
 
     @Test

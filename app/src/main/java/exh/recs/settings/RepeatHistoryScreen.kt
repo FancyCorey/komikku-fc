@@ -25,7 +25,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +41,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.ClearDataConfirmationDialog
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
 import exh.recs.RecommendationExposurePolicy
@@ -214,6 +217,8 @@ internal fun RepeatHistoryContent(
     onCleared: (RepeatHistoryScreenModel.Cleared) -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
+    var clearTarget by remember { mutableStateOf<RepeatHistoryScreenModel.Row?>(null) }
+    var confirmClearAll by remember { mutableStateOf(false) }
     val clearedOne = state.cleared?.title?.let { stringResource(KMR.strings.rec_repeat_history_cleared_one, it) }
     val clearedAll = stringResource(KMR.strings.rec_repeat_history_cleared_all)
     val undoLabel = stringResource(tachiyomi.i18n.MR.strings.action_undo)
@@ -239,7 +244,7 @@ internal fun RepeatHistoryContent(
                 scrollBehavior = scrollBehavior,
                 actions = {
                     if (state.rows.isNotEmpty()) {
-                        TextButton(onClick = onClearAll) { Text(stringResource(KMR.strings.rec_repeat_history_clear_all)) }
+                        TextButton(onClick = { confirmClearAll = true }) { Text(stringResource(KMR.strings.rec_repeat_history_clear_all)) }
                     }
                 },
             )
@@ -267,10 +272,27 @@ internal fun RepeatHistoryContent(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
-                section("lower", KMR.strings.rec_repeat_history_lower, state.lower, onClear)
-                section("others", KMR.strings.rec_repeat_history_others, state.others, onClear)
+                section("lower", KMR.strings.rec_repeat_history_lower, state.lower) { clearTarget = it }
+                section("others", KMR.strings.rec_repeat_history_others, state.others) { clearTarget = it }
             }
         }
+    }
+
+    if (confirmClearAll) {
+        ClearDataConfirmationDialog(
+            title = stringResource(KMR.strings.rec_repeat_history_clear_all_title),
+            message = stringResource(KMR.strings.rec_repeat_history_clear_all_message),
+            onDismissRequest = { confirmClearAll = false },
+            onClear = onClearAll,
+        )
+    }
+    clearTarget?.let { target ->
+        ClearDataConfirmationDialog(
+            title = stringResource(KMR.strings.rec_repeat_history_clear_one_title, target.title ?: target.sourceName),
+            message = stringResource(KMR.strings.rec_repeat_history_clear_one_message),
+            onDismissRequest = { clearTarget = null },
+            onClear = { onClear(target) },
+        )
     }
 }
 

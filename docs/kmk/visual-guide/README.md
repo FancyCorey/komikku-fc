@@ -1,9 +1,26 @@
 # Visual guide to Komikku FC
 
+- [Komikku FC v0.9.2 candidate](#komikku-fc-v092-candidate)
 - [Komikku FC v0.9.1](#komikku-fc-v091)
 - [Komikku FC v0.9.0](#komikku-fc-v090)
 - [More feature guides](#more-feature-guides)
 - [Screens from earlier versions](#screens-from-earlier-versions)
+
+## Komikku FC v0.9.2 candidate
+
+### Compare chapters
+
+<p align="center"><img src="v0.9.2/best-version-comparison-phone.png" width="320" alt="Phone edition comparison showing an exact chapter match and a nearby chapter"></p>
+
+[Compare versions from search or the reader](../feature-guides/versions.md#compare-from-search-or-the-reader) · [See the comparison at tablet width](v0.9.2/best-version-comparison-tablet.png)
+
+### Track several manga from For You
+
+<p align="center"><img src="v0.9.2/for-you-track-locally-phone.png" width="320" alt="For You selection bar with Track locally, Rate and More"></p>
+
+[Track several manga from For You](../feature-guides/local-tracking.md#track-several-manga-from-for-you) · [See the selection bar at tablet width](v0.9.2/for-you-track-locally-tablet.png)
+
+The [Action history guide](../feature-guides/reading.md#action-history) includes the screen from the Fix 2 development build. The [Search text in downloads guide](../feature-guides/ocr.md#entry-and-indexing) shows examples of starting a scan and opening a result.
 
 ## Komikku FC v0.9.1
 
@@ -76,7 +93,7 @@ Open **More > About > What's new in Komikku FC** for the highlights. Scroll down
 | Export an extension or review an installation error | [Managing extensions](../feature-guides/extensions.md) |
 | Export Top Picks, import a recommendation bundle, or share a screenshot | [Sharing and exports](../feature-guides/sharing.md) |
 | Back up or restore your library | [Backups and restores](../feature-guides/backups.md) |
-| Undo a supported local change | [Action History](../user-guide.md#name-hiding-and-action-history) |
+| Undo a supported local change | [Action history](../feature-guides/reading.md#action-history) |
 | Find help when a source or action fails | [Troubleshooting](../feature-guides/troubleshooting.md) |
 
 ## Screens from earlier versions

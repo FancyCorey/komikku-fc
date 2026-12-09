@@ -9,17 +9,32 @@ import java.io.File
 /** Wiring checks complement the real ViewModel preview/normal request regression. */
 class ReaderPreviewRouteTest {
     @Test
-    fun `both handback chapter actions stay in the comparison fullscreen owner`() {
+    fun `comparison reads return the chosen chapter to the active reader`() {
         val source = File("src/main/java/exh/recs/bestversion/BestVersionCompareScreen.kt").readText()
-        val actions = source.split("onOpenReader = { manga, chapter ->").drop(1)
-        assertEquals(2, actions.size)
-        actions.forEach { action ->
-            val handback = action.substringBefore("} else {")
-            assertTrue(handback.contains("if (returnSelection)"))
-            assertTrue(handback.contains("screenModel.selectManualChapter(key, chapter)"))
-            assertTrue(handback.contains("screenModel.openFullscreenCandidate(key)"))
-            assertFalse(handback.contains("startActivity"))
-            assertFalse(handback.contains("updateMangaFromRemote"))
-        }
+        val play = source.substringAfter("fun playChapter(").substringBefore("val trialTargets =")
+        val handback = play.substringAfter("if (!preview && returnSelection) {").substringBefore("launchingChapter = true")
+
+        assertTrue(play.contains("if (!preview && returnSelection) {"))
+        assertTrue(handback.contains("finishWithSelection(context, target.manga.id, target.chapter.url)"))
+        assertTrue(handback.contains("return"))
+        assertFalse(handback.contains("startActivity"))
+        assertFalse(handback.contains("updateMangaFromRemote"))
+        assertTrue(source.contains("onRead = { playChapter(it, preview = false) }"))
+        assertTrue(source.contains("playChapter(BestVersionTrialTarget(manga, chapter), preview = false)"))
+    }
+
+    @Test
+    fun `full preview and the legacy comparison stay separate from reader handback`() {
+        val source = File("src/main/java/exh/recs/bestversion/BestVersionCompareScreen.kt").readText()
+        val legacy = source.split("onOpenReader = { manga, chapter ->").drop(1)
+        assertEquals(1, legacy.size)
+        val handback = legacy.single().substringBefore("} else {")
+        assertTrue(handback.contains("if (returnSelection)"))
+        assertTrue(handback.contains("screenModel.selectManualChapter(key, chapter)"))
+        assertTrue(handback.contains("screenModel.openFullscreenCandidate(key)"))
+        assertFalse(handback.contains("startActivity"))
+        assertFalse(handback.contains("updateMangaFromRemote"))
+        assertTrue(source.contains("onFullPreview = { target, page -> playChapter(target, preview = true, page = page) }"))
+        assertTrue(source.contains("ReaderActivity.newIntent(context, target.manga.id, localChapter.id, page, preview)"))
     }
 }

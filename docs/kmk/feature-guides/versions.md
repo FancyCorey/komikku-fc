@@ -4,68 +4,28 @@ Find the same manga on other sources, confirm the correct matches, and compare t
 
 ## Where you find it
 
-On a manga page, open the rating menu and choose **Share rating with other sources** to find and group matches. To compare chapters and pages, open the manga’s three-dot menu and choose **Find Best Version**.
+On a manga page, tap **More** below the title, then **Find best version**. To group versions and share ratings, use **Share rating with other sources** from the rating menu.
 
-Find Best Version searches sources available to global search, using your enabled-language and disabled-source settings, and honors your **Results per source** limit. Previously confirmed versions start selected; your title-matching default applies to other results. Your preview sample size and **Avoid first pages in preview** setting control automatic page samples. You can change every selection before confirming the comparison.
+## Compare from search or the reader
 
-## What the workflow helps you decide
+- **Global Search.** When the same title appears on multiple sources, tap **Compare versions** above the results. Choose the chapter to compare. **Review matches** lets you check the versions in the comparison.
+- **Reader.** Open the source chooser and tap **Compare versions** to compare your current chapter. If **Next** offers other sources, use **Compare versions** to check the next chapter. Use **Continue** when you already know which source to read.
 
-The matching screen answers “are these the same manga?” The Best Version screen answers “which confirmed version is more useful to me?” Keeping those questions separate prevents a search result from becoming trusted merely because its title looks similar. The reader can inspect candidates, reject mismatches, compare chapter samples, retry failed previews, and keep the current version without starting migration.
+The comparison shows the chapter, source, and translation group when known. If a source uses different chapter numbers, use **Choose chapter** and check the number shown before you tap **Read**. If a chapter list fails to load, tap **Retry**. The other results stay available.
 
-| Action | What it changes |
-| --- | --- |
-| Share rating with other sources | Select and confirm genuine matches to save their links. Your library entry stays where it is. |
-| Choose chapters | Pick samples covering the same part of the story. Only the comparison changes. |
-| Review previews | Compare pages; each source's temporary preview can succeed or fail separately. |
-| Keep current version | End the comparison without migrating. |
-| Select as best version | Review **Migrate**, **Copy**, or **Cancel**. Migrate replaces the current library entry; Copy keeps it too; Cancel applies neither library change. |
+<p align="center"><img src="../visual-guide/v0.9.2/best-version-comparison-phone.png" width="320" alt="Phone comparison with a missing chapter, an exact match and a chapter to check manually"></p>
 
-## From the reader
+*v0.9.2 candidate*.
 
-The reader’s alternate-source chooser has **Compare sources**, which opens this comparison for the manga you are reading. Each other version shows **Choose a chapter on this source** instead of Select as best. Choosing it goes back to the reader to pick a chapter on that source. Nothing is migrated, and the comparison does not change your library. On a current comparison card, **Preview chapter** opens a chapter without recording reading history, chapter progress or tracker updates.
+[See the tablet layout from the same version](../visual-guide/v0.9.2/best-version-comparison-tablet.png).
 
-<p align="center"><img src="../visual-guide/v0.8.25/best-version-from-reader.png" width="260" alt="Best Version opened from the reader with a note that nothing is migrated"></p>
-<p align="center"><em>Best Version opened from the reader; it says nothing is migrated.</em></p>
+## Preview pages
 
-## What the comparison looks like
+Tap **Preview** on a version. Tap **Compare with…** to pick another version and **Change comparison** to try a different one. On a phone, switch between the source buttons. A wide tablet can show both versions together. Each version keeps its own page position.
 
-<p align="center"><img src="../visual-guide/best-version-chapter-selection.png" width="300" alt="Best Version screen with comparable chapter choices under neutral source labels"></p>
-<p align="center"><em>Chapter selection: choose comparable chapters from each version.</em></p>
+Use **Go to page** to find the same scene if two releases place it on different pages. Zoom to check the lettering and use **Fit page** to restore the view. If one page fails, retry that page. Use **Full preview** to open the regular reader with your reader settings. Previewing leaves your reading progress and history as they were.
 
-<p align="center"><img src="../visual-guide/best-version-preview-comparison.png" width="300" alt="Best Version screen with loaded page previews under neutral source labels"></p>
-<p align="center"><em>Preview comparison: sample pages from each version side by side.</em></p>
-
-With name hiding enabled, source names appear as neutral labels. Chapter choices and page previews work the same way.
-
-These are older captures and do not show **Preview chapter**, which current builds offer on the comparison cards.
-
-## Read a chapter before choosing
-
-Choose **Preview chapter** on the current version or another version to inspect its selected chapter. This action is available even when the small previews fail. From a manga page, Best Version opens the chapter in the reader’s preview mode. From an open reader, it shows a full-screen preview with page navigation and zoom.
-
-Press **Back** to return to the comparison. Previewing leaves your history, chapter progress, trackers, and downloads as they were. To transfer library data, choose **Select as best version** and review the confirmation.
-
-If a candidate's chapter list cannot be loaded, use **Retry** for the failed candidates; successful and unavailable candidates keep their own results. If a chapter cannot be found, choose a chapter from that candidate's own list. A failed thumbnail alone does not mean that the full reader will fail.
-
-## Matching and comparison overview
-
-Find matches, confirm which ones belong together, then compare chapters and pages. Only choose another version if you want to continue to migration or copying. Confirm matches yourself; a similar title is not enough.
-
-## Prepare comparable versions
-
-1. Search from your current manga and select the correct versions.
-2. Wait for their chapter lists, then choose samples covering the same part of the story.
-3. Read any unavailable or failure message. Choose another chapter, or retry a failed list when offered.
-
-A missing chapter or preview is displayed as unavailable; it is not treated as a failed migration.
-
-Automatic chapter matching helps you find a starting point; it does not guarantee that two translations divide the story into the same chapters. When numbering or availability differs, choose a chapter that covers the same part of the story. A failure from one source does not stop you comparing the others.
-
-## Check pages or open the reader
-
-Compare loaded previews or open them full screen. Use **Retry failed previews** to retry the failed versions, or **Preview chapter** to inspect the full chapter. If the chapter cannot open there either, read the message and choose another chapter or source. Press Back to return to comparison; see [Read a chapter before choosing](#read-a-chapter-before-choosing).
-
-Each linked version tracks its own preview. If one preview fails, the other comparisons remain visible.
+Tap **Read** to start reading the selected chapter. Use **Copy or migrate** on the manga’s comparison screen if you want to transfer library data. Those actions open a separate confirmation.
 
 ## Migration result
 

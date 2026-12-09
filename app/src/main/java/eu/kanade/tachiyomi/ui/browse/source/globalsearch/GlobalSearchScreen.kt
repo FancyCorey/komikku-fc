@@ -21,6 +21,9 @@ import eu.kanade.tachiyomi.ui.browse.BulkFavoriteScreenModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import exh.recs.bestversion.BestVersionCompareScreen
+import exh.recs.links.LibraryGroupSuggestionPlanner
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 class GlobalSearchScreen(
@@ -47,6 +50,16 @@ class GlobalSearchScreen(
             )
         }
         val state by screenModel.state.collectAsState()
+        val compareHits = remember(state.filteredItems, state.searchQuery) {
+            if (returnSelection) {
+                emptyList()
+            } else {
+                bestVersionSearchHits(
+                    state.searchQuery,
+                    state.filteredItems.values.filterIsInstance<SearchItemResult.Success>().flatMap { it.result },
+                )
+            }
+        }
         var showSingleLoadingScreen by remember {
             mutableStateOf(
                 searchQuery.isNotEmpty() &&
@@ -142,6 +155,11 @@ class GlobalSearchScreen(
                 // KMK -->
                 bulkFavoriteScreenModel = bulkFavoriteScreenModel,
                 hasPinnedSources = screenModel.hasPinnedSources(),
+                onCompareVersions = compareHits.takeIf { it.size > 1 }?.let { matches ->
+                    {
+                        navigator.push(BestVersionCompareScreen(matches.first().id, existingSearchHits = matches.map { it.id }))
+                    }
+                },
                 // KMK <--
             )
         }
@@ -162,4 +180,16 @@ class GlobalSearchScreen(
         )
         activity.finish()
     }
+}
+
+/** Compare a concrete title using the hits already fetched by Global Search. */
+internal fun bestVersionSearchHits(query: String?, hits: List<Manga>): List<Manga> {
+    val title = LibraryGroupSuggestionPlanner.normalize(query.orEmpty())
+    if (title.isBlank()) return emptyList()
+    val matches = hits.filter { manga ->
+        title == LibraryGroupSuggestionPlanner.normalize(manga.title) ||
+            title == LibraryGroupSuggestionPlanner.normalize(manga.ogTitle)
+    }.distinctBy { it.source to it.url }
+    if (matches.map { it.source }.distinct().size < 2) return emptyList()
+    return matches.take(24)
 }

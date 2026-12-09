@@ -44,6 +44,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -232,6 +233,10 @@ class BestVersionCompareScreenModel(
     private val groupTransaction: suspend (suspend () -> Boolean) -> Boolean = { operation ->
         Injekt.get<DatabaseHandler>().await(inTransaction = true) { operation() }
     },
+    private val existingSearchHits: List<Long> = emptyList(),
+    private val openComparisonDirectly: Boolean = false,
+    private var requestedChapterNumber: Double? = null,
+    private var requestedOriginChapterId: Long? = null,
 ) : StateScreenModel<BestVersionCompareScreenModel.State>(State()) {
 
     // KMK V3 Phase B: kept as a plain val (not a computed property) so every existing SourceRuntime.run
@@ -251,6 +256,7 @@ class BestVersionCompareScreenModel(
     private var migrationSelectionJob: Job? = null
     private var observedMigration: BestVersionMigrationOperations.Operation? = null
     private var chapterLoadGeneration = 0L
+    private val directComparisonStarted = java.util.concurrent.atomic.AtomicBoolean()
     private var previewRunGeneration = 0L
     private var originManga: Manga? = null
     private var disposed = false
@@ -406,7 +412,23 @@ class BestVersionCompareScreenModel(
                 migrationPresetFlags = binding.migrationPresetFlags
                 isCurrentMigrationTarget = binding.isCurrentTarget
             }
-            startSearch(manga)
+            if (existingSearchHits.isEmpty()) {
+                startSearch(manga)
+            } else {
+                val hits = existingSearchHits.distinct().mapNotNull { getMangaInteractor.await(it) }
+                currentCoroutineContext().ensureActive()
+                val grouped = hits.groupBy { it.source }.mapNotNull { (id, matches) ->
+                    sourceManager.get(id)?.let { it to SameMangaCandidateResult.Success(matches) }
+                }.toMap()
+                mutableState.update {
+                    it.copy(
+                        candidates = grouped.toPersistentMap(),
+                        selectedKeys = hits.filterNot { it.id == manga.id }
+                            .map { MangaIdentityKey(it.source, it.url) }.toSet(),
+                    )
+                }
+                loadChapters(state.value.compareCandidates)
+            }
         }
     }
 
@@ -464,17 +486,24 @@ class BestVersionCompareScreenModel(
                 ) { result ->
                     if (isActive && !disposed) {
                         updateCandidate(result.source, result.result, settings.preselectionMode)
+                        if (openComparisonDirectly && state.value.selectedCandidates.isNotEmpty() &&
+                            directComparisonStarted.compareAndSet(false, true)
+                        ) {
+                            loadChapters(state.value.compareCandidates)
+                        }
                     }
                 }
                 if (isActive) {
-                    mutableState.update {
-                        it.copy(step = BestVersionStep.ConfirmCandidates)
+                    if (openComparisonDirectly) {
+                        if (directComparisonStarted.compareAndSet(false, true)) loadChapters(state.value.compareCandidates)
+                    } else {
+                        mutableState.update { it.copy(step = BestVersionStep.ConfirmCandidates) }
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (isActive && !disposed) {
+                if (isActive && !disposed && !directComparisonStarted.get()) {
                     mutableState.update {
                         it.copy(
                             step = BestVersionStep.Error(
@@ -493,7 +522,8 @@ class BestVersionCompareScreenModel(
         val origin = originManga
         mutableState.update { current ->
             val newCandidates = current.candidates.mutate { it[source] = result }
-            val newSelected = if (result is SameMangaCandidateResult.Success) {
+            // Later results remain in Review matches. Keep the open chapter and ready rows stable.
+            val newSelected = if (result is SameMangaCandidateResult.Success && !directComparisonStarted.get()) {
                 val newKeys = result.results.mapNotNull { manga ->
                     val key = MangaIdentityKey(manga.source, manga.url)
                     if (origin != null && manga.source == origin.source && manga.url == origin.url) return@mapNotNull null
@@ -567,7 +597,7 @@ class BestVersionCompareScreenModel(
         val candidates = current.compareCandidates.filter { MangaIdentityKey(it.source, it.url) in retryableKeys }
         val targetChapterNumber = current.selectedChapterNumber
         chapterRetryJob?.cancel()
-        val retryGeneration = ++chapterLoadGeneration
+        val retryGeneration = chapterLoadGeneration
         mutableState.update {
             it.copy(
                 candidateChapters = it.candidateChapters.mutate { chapters ->
@@ -599,7 +629,16 @@ class BestVersionCompareScreenModel(
         }
     }
 
-    private fun loadChapters(candidates: List<Manga>) {
+    fun chooseComparisonChapter(chapter: SChapter) {
+        val current = state.value
+        val fromLibrary = current.originChapters.firstOrNull { it.url == chapter.url }
+        requestedOriginChapterId = fromLibrary?.id
+        requestedChapterNumber = fromLibrary?.chapterNumber
+            ?: BestVersionChapterMatcher.normalizeChapter(chapter, current.originManga?.title.orEmpty()).chapter_number.toDouble()
+        loadChapters(current.compareCandidates, chapter.url)
+    }
+
+    private fun loadChapters(candidates: List<Manga>, requestedOriginUrl: String? = null) {
         val origin = originManga ?: return
         chapterLoadJob?.cancel()
         chapterRetryJob?.cancel()
@@ -614,20 +653,32 @@ class BestVersionCompareScreenModel(
             } catch (e: Exception) {
                 emptyList()
             }
-            val defaultChapter = BestVersionChapterMatcher.selectDefaultChapter(originChapters)
-            // Preserve a finite negative chapter number (the normal special/prologue sentinel).
-            // Null means the origin has no chapter to match; it must remain distinct from -1.0.
-            val targetChapterNumber = defaultChapter?.chapterNumber
-
-            // KMK v0.8.18: origin's own chapter state is derived directly from the already-fetched
-            // local `originChapters`/`defaultChapter` above -- never searched through extensions, and
-            // never routed through the per-candidate SourceRuntime/getMangaUpdate fetch below (that
-            // path is for real, externally-matched candidates only).
             val originKey = MangaIdentityKey(origin.source, origin.url)
-            val originChapterState: CandidateChapterState = if (defaultChapter != null) {
-                CandidateChapterState.Available(defaultChapter.toSChapter(), originChapters.size)
+            val requestedNumber = requestedChapterNumber
+            val targetOriginId = requestedOriginChapterId
+            // Search hits may never have been opened. Reuse the same chapter lookup used for other versions.
+            val (_, remoteOriginState, remoteOriginChapters) = if (originChapters.isEmpty() && openComparisonDirectly) {
+                loadCandidateChapter(origin, requestedNumber)
             } else {
-                CandidateChapterState.Unavailable
+                Triple(originKey, CandidateChapterState.Unavailable, null)
+            }
+            val localChapter = originChapters.firstOrNull { chapter ->
+                chapter.id == targetOriginId || (requestedOriginUrl != null && chapter.url == requestedOriginUrl)
+            } ?: if (requestedNumber == null) {
+                BestVersionChapterMatcher.selectDefaultChapter(originChapters)
+            } else {
+                originChapters.firstOrNull { chapter -> chapter.chapterNumber == requestedNumber }
+            }
+            val remoteChapter = remoteOriginChapters?.firstOrNull { it.url == requestedOriginUrl }
+                ?: (remoteOriginState as? CandidateChapterState.Available)
+                    ?.takeIf { it.matchDisclosure == ChapterMatchDisclosure.Exact }?.chapter
+            val targetChapterNumber = requestedNumber ?: localChapter?.chapterNumber
+                ?: remoteChapter?.chapter_number?.toDouble()
+            val originChapter = localChapter?.toSChapter() ?: remoteChapter
+            val originChapterState = if (originChapter != null) {
+                CandidateChapterState.Available(originChapter, remoteOriginChapters?.size ?: originChapters.size)
+            } else {
+                remoteOriginState.takeUnless { it is CandidateChapterState.Available } ?: CandidateChapterState.Unavailable
             }
 
             val nonOriginCandidates = candidates.filterNot { it.source == origin.source && it.url == origin.url }
@@ -647,7 +698,11 @@ class BestVersionCompareScreenModel(
                     originChapters = originChapters,
                     selectedChapterNumber = targetChapterNumber,
                     candidateChapters = initialChapterStates.toPersistentMap(),
-                    candidateChapterLists = persistentMapOf(),
+                    candidateChapterLists = if (remoteOriginChapters == null) {
+                        persistentMapOf()
+                    } else {
+                        persistentMapOf(originKey to remoteOriginChapters)
+                    },
                     step = BestVersionStep.SelectChapter,
                 )
             }

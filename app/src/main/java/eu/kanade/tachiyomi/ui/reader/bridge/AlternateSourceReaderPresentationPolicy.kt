@@ -86,6 +86,7 @@ sealed interface AlternateSourceReaderPresentation {
         val currentSourceLabel: String? = null,
         // KMK v0.8.25: the short list from the last chapter's Next row: only versions that can continue, no search or compare
         val continuation: Boolean = false,
+        val comparisonChapterNumber: Double? = null,
     ) : AlternateSourceReaderPresentation
     data class ChoosingChapter(
         val sourceToken: AlternateSourceReaderOpaqueToken,

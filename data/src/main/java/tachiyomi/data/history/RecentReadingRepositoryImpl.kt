@@ -22,5 +22,11 @@ class RecentReadingRepositoryImpl(
             }
         }
     }
+
+    override suspend fun getRecentMangaCountsBySource(sinceMillis: Long): Map<Long, Int> {
+        return handler.awaitList {
+            historyQueries.getRecentMangaCountsBySource(sinceMillis) { sourceId, mangaCount -> sourceId to mangaCount.toInt() }
+        }.toMap()
+    }
 }
 // KMK <--

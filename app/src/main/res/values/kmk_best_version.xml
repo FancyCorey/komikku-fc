@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_compare_versions">Compare versions</string>
+    <string name="kmk_compare_with">Compare with…</string>
+    <string name="kmk_compare_change">Change comparison</string>
+    <string name="kmk_compare_close">Back to versions</string>
+    <string name="kmk_compare_full_preview">Full preview</string>
+    <string name="kmk_compare_read_named">Read %1$s</string>
+    <string name="kmk_compare_page_count">Page %1$d of %2$d</string>
+    <string name="kmk_compare_go_to_page">Go to page</string>
+    <string name="kmk_compare_retry_chapter">Retry loading chapter</string>
+    <string name="kmk_compare_retry_page">Retry page %1$d</string>
+    <string name="kmk_compare_page_image">Page %1$d</string>
+    <string name="kmk_compare_fit_page">Fit page</string>
+    <string name="kmk_compare_review_matches">Review matches</string>
+    <string name="kmk_compare_preview">Preview</string>
+    <string name="kmk_compare_choose_chapter">Choose chapter</string>
+    <string name="kmk_compare_copy_or_migrate">Copy or migrate</string>
+    <string name="kmk_for_you_rate_selection">Rate</string>
+</resources>

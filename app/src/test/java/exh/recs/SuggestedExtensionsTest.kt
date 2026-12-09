@@ -3,6 +3,7 @@ package exh.recs
 import eu.kanade.tachiyomi.extension.model.Extension
 import exh.recs.discovery.NonInstalledSourceSuggestion
 import exh.recs.discovery.NonInstalledSuggestionReason
+import exh.recs.discovery.SourcesToTryRankingEvidence
 import exh.recs.discovery.SourcesToTrySortMode
 import exh.recs.discovery.SuggestionConfidence
 import mihon.domain.extension.model.ExtensionStore
@@ -67,18 +68,36 @@ class SuggestedExtensionsTest {
     fun `only checked strong fits and worth trying are suggested, strong fits first`() {
         val strong = ext("strong")
         val worth = ext("worth")
+        val betterStrong = ext("better-strong")
         val languageOnly = ext("language")
-        val picked = pickPairs(
-            available = listOf(row(strong), row(worth), row(languageOnly)),
-            suggestions = listOf(
-                suggestion(worth, 0.9, NonInstalledSuggestionReason.EvaluatedWorthTrying),
-                suggestion(languageOnly, 0.99, NonInstalledSuggestionReason.LanguageMatch("en")),
-                suggestion(strong, 0.5, NonInstalledSuggestionReason.EvaluatedStrongFit),
+        val worthTrying = suggestion(worth, 0.9, NonInstalledSuggestionReason.EvaluatedWorthTrying).copy(
+            loved = true,
+            affinity = 1.0,
+            rankingEvidence = SourcesToTryRankingEvidence(
+                recommendationQualityScore = 1.0,
+                compatibilityNewMatchCount = 20,
             ),
         )
+        val strongMatch = suggestion(strong, 0.5, NonInstalledSuggestionReason.EvaluatedStrongFit)
+        val betterStrongMatch = suggestion(betterStrong, 0.6, NonInstalledSuggestionReason.EvaluatedStrongFit)
+        val suggestions = listOf(
+            worthTrying,
+            suggestion(languageOnly, 0.99, NonInstalledSuggestionReason.LanguageMatch("en")),
+            strongMatch,
+            betterStrongMatch,
+        )
+        val available = listOf(row(worth), row(strong), row(languageOnly), row(betterStrong))
         assertEquals(
-            listOf(row(strong) to SourceEvaluationVerdict.STRONG_FIT, row(worth) to SourceEvaluationVerdict.WORTH_TRYING),
-            picked,
+            listOf(
+                row(betterStrong) to SourceEvaluationVerdict.STRONG_FIT,
+                row(strong) to SourceEvaluationVerdict.STRONG_FIT,
+                row(worth) to SourceEvaluationVerdict.WORTH_TRYING,
+            ),
+            pickPairs(available, suggestions),
+        )
+        assertEquals(
+            listOf(betterStrongMatch, strongMatch, worthTrying),
+            SuggestedExtensions.all(suggestions, "", SourcesToTrySortMode.BEST_FIT),
         )
     }
 
@@ -131,7 +150,7 @@ class SuggestedExtensionsTest {
         val es = en.copy(id = 12L, lang = "es")
         val multi = ext("multi").copy(sources = listOf(en, es))
         val strong = suggestion(multi, 0.9, NonInstalledSuggestionReason.EvaluatedStrongFit)
-        val worth = suggestion(multi, 0.8, NonInstalledSuggestionReason.EvaluatedWorthTrying).copy(source = es)
+        val worth = suggestion(multi, 0.8, NonInstalledSuggestionReason.EvaluatedWorthTrying).copy(source = es, loved = true)
         val otherSigner = suggestion(multi.copy(signatureHash = "other"), 0.7, NonInstalledSuggestionReason.EvaluatedWorthTrying)
         val languageOnly = suggestion(ext("only-language"), 1.0, NonInstalledSuggestionReason.LanguageMatch("en"))
         val suggestions = listOf(worth, languageOnly, otherSigner, strong)
