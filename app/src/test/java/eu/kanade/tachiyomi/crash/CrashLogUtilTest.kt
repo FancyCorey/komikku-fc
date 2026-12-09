@@ -11,6 +11,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,10 +22,20 @@ import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.addSingleton
 import uy.kohesive.injekt.api.addSingletonFactory
 import uy.kohesive.injekt.registry.default.DefaultRegistrar
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [30])
 class CrashLogUtilTest {
+    @Test
+    fun startupLoggingDoesNotCollectCrashReportDiagnostics() {
+        val loggingSetup = File("src/main/java/eu/kanade/tachiyomi/App.kt").readText()
+            .substringAfter("private fun setupExhLogging() {", missingDelimiterValue = "")
+            .substringBefore("private inner class DisableIncognitoReceiver", missingDelimiterValue = "")
+        assertTrue(loggingSetup.contains("XLog.init("))
+        assertFalse(loggingSetup.contains("CrashLogUtil"))
+    }
+
     @Test
     fun debugInfoDefersExtensionLookupUntilTheFirstExtensionReport() {
         val context = ApplicationProvider.getApplicationContext<Application>()
