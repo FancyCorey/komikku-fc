@@ -23,6 +23,7 @@ internal class ForYouDerived(
     val originalDeduped: PersistentMap<Source, PersonalRecommendationResult>,
     val orderedSources: List<Source>,
     val focusedDeduped: PersistentMap<Source, PersonalRecommendationResult>,
+    val focusedOrder: List<Source>,
     val focusedTopPicks: PersonalRecommendationResult?,
 ) {
     companion object {
@@ -42,14 +43,17 @@ internal class ForYouDerived(
                 .toSortedSet()
                 .toList()
             val original = state.dedupedItems()
+            val originalOrder = state.forYouSourceDisplayOrder(original)
+            val focused = if (focus.isActive) state.dedupedItems(focus) else original
             return ForYouDerived(
                 state = state,
                 focus = focus,
                 focusOptions = options,
                 focusShownNow = shownNow,
                 originalDeduped = original,
-                orderedSources = state.forYouSourceDisplayOrder(original),
-                focusedDeduped = if (focus.isActive) state.dedupedItems(focus) else original,
+                orderedSources = originalOrder,
+                focusedDeduped = focused,
+                focusedOrder = if (focus.isActive) state.forYouSourceDisplayOrder(focused) else originalOrder,
                 focusedTopPicks = if (focus.isActive) state.focusedTopPicks(focus) else state.combinedResult,
             )
         }
@@ -60,9 +64,16 @@ internal fun BrowsePersonalRecommendationsScreenModel.State.forYouSourceDisplayO
     rows: Map<Source, PersonalRecommendationResult>,
     settled: Boolean = !isLoading && progress == total,
 ): List<Source> {
-    val configuredOrder = RecommendationSourceOrdering.applyAll(sourceOrder, configuredSourceOrder)
+    val order = if (automaticSourceOrder && !settled) inFlightSourceOrder ?: configuredSourceOrder else configuredSourceOrder
+    val configuredOrder = RecommendationSourceOrdering.applyAll(sourceOrder, order)
     return if (automaticSourceOrder && settled) {
-        SourceAutoArrange.arrangeVisibleRows(configuredOrder, rows, pinnedSourceIds)
+        SourceAutoArrange.arrangeVisibleRows(
+            configuredOrder,
+            rows,
+            pinnedSourceIds,
+            sourceOrderQuality,
+            sourceOrderPreferenceBonuses,
+        )
     } else {
         configuredOrder
     }

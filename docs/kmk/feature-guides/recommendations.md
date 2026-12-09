@@ -45,7 +45,9 @@ Open a manga’s recommendations and tap **See more recommendations** at the bot
 
 ## Arrange sources on the page
 
-With **Arrange automatically** on, For You starts with your best-fitting sources. After a refresh, rows with more good matches can move up. Sources you pin stay in place. Turn automatic ordering off to keep your own order, or use **Reset priority** to go back to automatic ordering.
+With **Arrange automatically** on, For You uses past source results, your source ratings, and how well new suggestions match your taste. After a refresh, sources with stronger matches can move up. **Love** lifts a source more than **Like**. **Dislike** keeps it out of For You.
+
+Pinned sources keep their places. Turn automatic ordering off to keep your own order, or use **Reset priority** to go back to automatic ordering.
 
 Open **More options > Arrange sources**. Drag the handles to reorder sources, or turn a source on or off with its switch. Tap **Done** or press **Back** to refresh For You after a change. If a switch fails to save, try it again. You can also change this list under **Recommendation Settings > For You feed**.
 

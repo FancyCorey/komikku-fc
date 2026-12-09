@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.source.SourceRuntime
 import eu.kanade.tachiyomi.source.SourceRuntimeOperation
 import eu.kanade.tachiyomi.source.getOrThrowSourceRuntimeException
 import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.rethrowIfFatal
 import eu.kanade.tachiyomi.util.export.SafArtifactOutcome
@@ -57,10 +58,12 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -320,6 +323,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     private val isNetworkConstrained: () -> Boolean = { false },
     // v0.8.24 automatic check results acting on For You: explicit and nullable (the production tab passes it).
     private val getSourceRecommendationFit: tachiyomi.domain.taste.interactor.GetSourceRecommendationFit? = null,
+    sourceOrderQuality: Flow<Map<Long, Double>> = flowOf(emptyMap()),
     private val readInstalledSourceIdentities: () -> Map<Long, SourceAutoRecheckPolicy.InstalledSourceIdentity> = {
         val extensions = Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().installedExtensionsFlow.value
         SourceAutoRecheckPolicy.installedSourceIdentities(extensions)
@@ -559,6 +563,16 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     mutableState.update {
                         it.copy(configuredSourceOrder = order, automaticSourceOrder = priority.automatic, pinnedSourceIds = pins)
                     }
+                }
+        }
+        screenModelScope.launch {
+            combine(
+                sourceOrderQuality,
+                sourcePreferences.lovedRecommendationSourceKeys().changes(),
+                sourcePreferences.likedRecommendationSourceKeys().changes(),
+            ) { quality, loved, liked -> quality to SourceAutoArrange.preferenceBonuses(loved, liked) }
+                .collect { (quality, bonuses) ->
+                    mutableState.update { it.copy(sourceOrderQuality = quality, sourceOrderPreferenceBonuses = bonuses) }
                 }
         }
         if (autoLoad) {
@@ -1433,6 +1447,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                         state.copy(
                             items = persistentMapOf(),
                             sourceOrder = persistentListOf(),
+                            inFlightSourceOrder = orderedEnabledSources.map { it.id },
                             combinedResult = null,
                             combinedDetailResult = null,
                             sourceStatuses = persistentMapOf(),
@@ -2576,6 +2591,25 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
      * Never throws for a per-source problem: cancellation and fatal errors propagate (via
      * [SourceRuntime] and [rethrowIfFatal]); everything else becomes a bounded outcome.
      */
+    private suspend fun readLatestCataloguePage(source: Source, budget: LatestExplorationBudgetState): MangasPage? {
+        if (budget.attemptsUsed.get() >= budget.limit) return null
+        return SourceRuntime.run(source, SourceRuntimeOperation.Latest, coroutineDispatcher) {
+            // The capability getter also runs extension code. Guard it along with the request.
+            if (!RecommendationCatalogueLanePolicy.shouldAttempt(
+                    supportsLatest = supportsLatest,
+                    sourceIsEligible = true,
+                    latestAttemptsUsed = budget.attemptsUsed.get(),
+                    latestBudget = budget.limit,
+                )
+            ) {
+                return@run null
+            }
+            // Claim the slot atomically before the call, since other sources share this budget.
+            if (budget.attemptsUsed.getAndIncrement() >= budget.limit) return@run null
+            getLatestUpdates(RecommendationCatalogueLanePolicy.LATEST_PAGE)
+        }.getOrNull()
+    }
+
     private suspend fun tryLatestCatalogueLane(
         source: Source,
         queryKey: String,
@@ -2605,27 +2639,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             return CatalogueFallbackOutcome(null, hadRawResults)
         }
 
-        val budget = latestBudgetState.limit
-        val eligible = RecommendationCatalogueLanePolicy.shouldAttempt(
-            supportsLatest = source.supportsLatest,
-            sourceIsEligible = true,
-            latestAttemptsUsed = latestBudgetState.attemptsUsed.get(),
-            latestBudget = budget,
-        )
-        if (!eligible) return CatalogueFallbackOutcome(null, hadRawResults)
-        // Claim the budget slot before the call so concurrent per-source coroutines in the same batch
-        // cannot collectively overshoot it.
-        if (latestBudgetState.attemptsUsed.getAndIncrement() >= budget) return CatalogueFallbackOutcome(null, hadRawResults)
-
         var rawFound = hadRawResults
         try {
-            val pageResult = SourceRuntime.run(source, SourceRuntimeOperation.Latest, coroutineDispatcher) {
-                getLatestUpdates(RecommendationCatalogueLanePolicy.LATEST_PAGE)
-            }
-            // A recoverable per-source failure (including UnsupportedOperationException from a source
-            // that declared supportsLatest but never implemented it) is a bounded outcome, never an
-            // error for this refresh -- the Popular fallback below still gets its turn.
-            val page = pageResult.getOrElse { return CatalogueFallbackOutcome(null, rawFound) }
+            val page = readLatestCataloguePage(source, latestBudgetState) ?: return CatalogueFallbackOutcome(null, rawFound)
 
             val rawSMangas = RecommendationRawCandidatePolicy.distinctWithinLimit(
                 page.mangas.filter { RecommendationCatalogueLanePolicy.isUsableEntry(it.url, it.title) },
@@ -2787,22 +2803,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         )
         if (quota <= 0) return emptyList()
 
-        val budget = latestBudgetState.limit
-        val eligible = RecommendationCatalogueLanePolicy.shouldAttempt(
-            supportsLatest = source.supportsLatest,
-            sourceIsEligible = true,
-            latestAttemptsUsed = latestBudgetState.attemptsUsed.get(),
-            latestBudget = budget,
-        )
-        if (!eligible) return emptyList()
-        // Claim the shared budget slot before the call, same contract as tryLatestCatalogueLane.
-        if (latestBudgetState.attemptsUsed.getAndIncrement() >= budget) return emptyList()
-
         return try {
-            val pageResult = SourceRuntime.run(source, SourceRuntimeOperation.Latest, coroutineDispatcher) {
-                getLatestUpdates(RecommendationCatalogueLanePolicy.LATEST_PAGE)
-            }
-            val page = pageResult.getOrElse { return emptyList() }
+            val page = readLatestCataloguePage(source, latestBudgetState) ?: return emptyList()
 
             val rawSMangas = RecommendationRawCandidatePolicy.distinctWithinLimit(
                 page.mangas.filter { RecommendationCatalogueLanePolicy.isUsableEntry(it.url, it.title) },
@@ -4573,6 +4575,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val configuredSourceOrder: PersistentList<Long> = persistentListOf(),
         val automaticSourceOrder: Boolean = false,
         val pinnedSourceIds: Set<Long> = emptySet(),
+        val inFlightSourceOrder: List<Long>? = null,
+        val sourceOrderQuality: Map<Long, Double> = emptyMap(),
+        val sourceOrderPreferenceBonuses: Map<Long, Double> = emptyMap(),
         /** Top Picks row — up to [TOP_PICKS_ROW_CAP] results derived from all fetched source results. */
         val combinedResult: PersonalRecommendationResult? = null,
         /** Full Top Picks detail — up to [TOP_PICKS_DETAIL_CAP] results for the drill-down screen. */

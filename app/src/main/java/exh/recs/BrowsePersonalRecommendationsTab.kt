@@ -150,6 +150,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
             getRecentReadingTagWeights = Injekt.get(),
             isNetworkConstrained = { ForYouDataSavingPolicy.isConstrained(context) },
             getSourceRecommendationFit = Injekt.get(),
+            sourceOrderQuality = Injekt.get<SourceAutoArrangeRunner>().quality,
             // KMK v0.8.25: the load does its own work off the main thread; see the constructor
             loadDispatcher = kotlinx.coroutines.Dispatchers.Default,
         )
@@ -1137,8 +1138,9 @@ internal fun PersonalRecommendationsContent(
             val display = derived ?: remember(IdentityKey(state), focusCriteria) { ForYouDerived.build(state, focusCriteria) }
             val originalDedupedMap = display.originalDeduped
             val effectiveMap = if (showBroaderResults || !focusCriteria.isActive) originalDedupedMap else display.focusedDeduped
+            val order = if (showBroaderResults || !focusCriteria.isActive) display.orderedSources else display.focusedOrder
             val visibleOrderedSources = RecommendationSourceOrdering.prioritizeHealthySources(
-                orderedSources = display.orderedSources.filter { source ->
+                orderedSources = order.filter { source ->
                     val original = originalDedupedMap[source]
                     val effective = effectiveMap[source]
                     effective != null && (

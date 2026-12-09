@@ -51,15 +51,63 @@ class SourceAutoArrangeTest {
     }
 
     @Test
+    fun `settled rows use source preference quality and fresh taste and keep the in flight order`() {
+        val neutral = StubSource(1, "en", "Neutral")
+        val liked = StubSource(2, "en", "Liked")
+        val loved = StubSource(3, "en", "Loved")
+        val order = persistentListOf(neutral, liked, loved)
+        fun row(source: StubSource, score: Double) = PersonalRecommendationResult.Success(
+            listOf(
+                PersonalRecommendation(
+                    Manga.create().copy(source = source.id, url = "/work", ogTitle = "Distinct work ${source.id}"),
+                    score,
+                    emptyList(),
+                ),
+            ),
+        )
+        val sourcePreference = exh.recs.sourceprefs.RecommendationSourcePreferenceStore
+        val reaction = SourceAutoArrange.preferenceBonuses(
+            loved = sourcePreference.serialize(setOf(sourcePreference.installedKey(loved.id))),
+            liked = sourcePreference.serialize(setOf(sourcePreference.installedKey(liked.id))),
+        )
+        val rows = persistentMapOf<eu.kanade.tachiyomi.source.Source, PersonalRecommendationResult>(
+            neutral to row(neutral, 1.0),
+            liked to row(liked, 1.0),
+            loved to row(loved, 1.0),
+        )
+        val state = BrowsePersonalRecommendationsScreenModel.State(
+            items = rows,
+            sourceOrder = order,
+            automaticSourceOrder = true,
+            isLoading = false,
+            sourceOrderPreferenceBonuses = reaction,
+        )
+        assertEquals(listOf(loved, liked, neutral), state.forYouSourceDisplayOrder(rows))
+
+        val dependable = state.copy(sourceOrderQuality = mapOf(neutral.id to 0.8, loved.id to 0.1))
+        assertEquals(listOf(neutral, loved, liked), dependable.forYouSourceDisplayOrder(rows))
+
+        val fresh = rows.put(liked, row(liked, 4.0))
+        assertEquals(listOf(liked, neutral, loved), dependable.forYouSourceDisplayOrder(fresh))
+
+        val loading = dependable.copy(
+            isLoading = true,
+            configuredSourceOrder = persistentListOf(loved.id, liked.id, neutral.id),
+            inFlightSourceOrder = order.map { it.id },
+        )
+        assertEquals(order, loading.forYouSourceDisplayOrder(fresh))
+    }
+
+    @Test
     fun `pinned sources keep their positions and the rest sort by score`() {
         val order = listOf(1L, 2L, 3L, 4L)
 
         val arranged = SourceAutoArrange.arrange(
             order = order,
             movable = setOf(1L, 3L, 4L),
-            measuredQuality = mapOf(1L to 0.1, 3L to 0.5, 4L to 1.0),
-            fitScores = emptyMap(),
+            quality = mapOf(1L to 0.1, 3L to 0.5, 4L to 1.0),
             reading = emptyMap(),
+            preferenceBonuses = emptyMap(),
         )
 
         assertEquals(listOf(4L, 2L, 3L, 1L), arranged)
@@ -70,9 +118,9 @@ class SourceAutoArrangeTest {
         val arranged = SourceAutoArrange.arrange(
             order = listOf(1L, 2L, 3L),
             movable = setOf(1L, 2L, 3L),
-            measuredQuality = mapOf(1L to 1.0, 2L to 0.0, 3L to 0.6),
-            fitScores = emptyMap(),
+            quality = mapOf(1L to 1.0, 2L to 0.0, 3L to 0.6),
             reading = mapOf(1L to 0, 2L to 10, 3L to 6),
+            preferenceBonuses = emptyMap(),
         )
 
         // 3 scores 0.6, 1 and 2 score 0.5 each and keep their order.
@@ -81,16 +129,15 @@ class SourceAutoArrangeTest {
 
     @Test
     fun `a fit label counts half when nothing was measured`() {
-        val arranged = SourceAutoArrange.arrange(
-            order = listOf(1L, 2L),
-            movable = setOf(1L, 2L),
-            measuredQuality = mapOf(2L to 0.3),
-            fitScores = mapOf(1L to 6),
-            reading = emptyMap(),
+        val quality = SourceAutoArrange.qualityScores(
+            sources = setOf(1L, 2L, 3L),
+            measuredQuality = mapOf(2L to 0.6, 3L to 0.6),
+            fitScores = mapOf(1L to 6, 2L to 6, 3L to 0),
         )
 
-        // 1: fit 6/6 at half weight = 0.5 quality; 2: measured 0.3/0.3 = 1.0 quality.
-        assertEquals(listOf(2L, 1L), arranged)
+        assertEquals(0.5, quality.getValue(1L), 0.001)
+        assertEquals(0.7, quality.getValue(2L), 0.001)
+        assertEquals(0.45, quality.getValue(3L), 0.001)
     }
 
     @Test

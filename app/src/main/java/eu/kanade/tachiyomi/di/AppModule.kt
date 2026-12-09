@@ -178,6 +178,7 @@ class AppModule(val app: Application) : InjektModule {
             AndroidSourceManager(app, get(), get(), lazy { get() }, get(), get())
         }
         addSingletonFactory { ExtensionManager(app) }
+        addSingletonFactory { exh.recs.SourceAutoArrangeRunner() }
 
         addSingletonFactory { DownloadProvider(app) }
         addSingletonFactory { DownloadManager(app) }

@@ -11,6 +11,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -38,12 +40,22 @@ import java.util.concurrent.TimeUnit
  */
 internal object SourceAutoArrange {
     private const val MAX_VISIBLE_MATCHES = 5
+    private const val LOVE_BONUS = 0.16
+    private const val LIKE_BONUS = 0.08
 
-    /** Prioritize useful matches from this run, bounded so a long row cannot win on size alone. */
+    fun preferenceBonuses(loved: String, liked: String): Map<Long, Double> {
+        val lovedIds = RecommendationSourcePreferenceStore.installedSourceIds(RecommendationSourcePreferenceStore.parse(loved))
+        val likedIds = RecommendationSourcePreferenceStore.installedSourceIds(RecommendationSourcePreferenceStore.parse(liked))
+        return likedIds.associateWith { LIKE_BONUS } + lovedIds.associateWith { LOVE_BONUS }
+    }
+
+    /** Blend the fresh matches with the source's quality and the reader's explicit preference. */
     fun arrangeVisibleRows(
         order: List<Source>,
         rows: Map<Source, PersonalRecommendationResult>,
         pinned: Set<Long>,
+        quality: Map<Long, Double>,
+        preferenceBonuses: Map<Long, Double>,
     ): List<Source> {
         val evidence = order.mapNotNull { source ->
             if (source.id in pinned) return@mapNotNull null
@@ -58,41 +70,61 @@ internal object SourceAutoArrange {
             source to score
         }.toMap()
         if (evidence.size < 2) return order
-        val ranked = evidence.keys.sortedByDescending(evidence::getValue).iterator()
+        val bestMatch = evidence.values.maxOrNull()?.takeIf { it > 0.0 } ?: return order
+        val ranked = evidence.keys.sortedWith(
+            compareByDescending<Source> { evidence.getValue(it) > 0.0 }
+                .thenByDescending { source ->
+                    val tasteFit = evidence.getValue(source) / bestMatch
+                    QUALITY_WEIGHT * quality.getOrDefault(source.id, 0.0) +
+                        TASTE_WEIGHT * tasteFit +
+                        preferenceBonuses.getOrDefault(source.id, 0.0)
+                },
+        ).iterator()
         return order.map { if (it in evidence) ranked.next() else it }
     }
 
-    const val QUALITY_WEIGHT = 0.5
-    const val READING_WEIGHT = 0.5
+    private const val QUALITY_WEIGHT = 0.5
+    private const val TASTE_WEIGHT = 0.5
+    private const val HISTORY_SHARE_WITH_EVALUATION = 0.25
+    private const val HISTORY_SHARE_WITHOUT_EVALUATION = 0.5
 
-    /** A source without measured discovery scores counts its rolling fit label at this share. */
-    const val FIT_LABEL_SHARE = 0.5
+    fun qualityScores(
+        sources: Set<Long>,
+        measuredQuality: Map<Long, Double>,
+        fitScores: Map<Long, Int>,
+    ): Map<Long, Double> = buildMap {
+        for (id in sources) {
+            // The evaluation score already accounts for how many distinct new works surfaced.
+            val measured = measuredQuality[id]?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
+            val historical = fitScores[id]?.takeIf { it >= 0 }
+                ?.toDouble()?.div(SourceFitLabel.GreatFit.fitScore)
+            val quality = when {
+                measured != null && historical != null ->
+                    measured * (1.0 - HISTORY_SHARE_WITH_EVALUATION) + historical * HISTORY_SHARE_WITH_EVALUATION
+                measured != null -> measured
+                historical != null -> historical * HISTORY_SHARE_WITHOUT_EVALUATION
+                else -> continue
+            }
+            put(id, quality)
+        }
+    }
 
     fun arrange(
         order: List<Long>,
         movable: Set<Long>,
-        measuredQuality: Map<Long, Double>,
-        fitScores: Map<Long, Int>,
+        quality: Map<Long, Double>,
         reading: Map<Long, Int>,
+        preferenceBonuses: Map<Long, Double>,
     ): List<Long> {
         val candidates = order.filter { it in movable }
         if (candidates.size < 2) return order
-        val maxMeasured = candidates.maxOf { measuredQuality[it] ?: 0.0 }
-        val maxFit = candidates.maxOf { fitScores[it] ?: 0 }
         val maxReading = candidates.maxOf { reading[it] ?: 0 }
-        fun quality(id: Long): Double {
-            val measured = measuredQuality[id]
-            return when {
-                measured != null && maxMeasured > 0.0 -> (measured / maxMeasured).coerceIn(0.0, 1.0)
-                maxFit > 0 -> ((fitScores[id] ?: 0).coerceAtLeast(0).toDouble() / maxFit) * FIT_LABEL_SHARE
-                else -> 0.0
-            }
-        }
-        fun readingShare(id: Long): Double =
-            if (maxReading > 0) (reading[id] ?: 0).toDouble() / maxReading else 0.0
-        val sorted = candidates
-            .sortedByDescending { QUALITY_WEIGHT * quality(it) + READING_WEIGHT * readingShare(it) }
-            .iterator()
+        val sorted = candidates.sortedByDescending { id ->
+            val readingFit = if (maxReading > 0) (reading[id] ?: 0).toDouble() / maxReading else 0.0
+            QUALITY_WEIGHT * quality.getOrDefault(id, 0.0) +
+                TASTE_WEIGHT * readingFit +
+                preferenceBonuses.getOrDefault(id, 0.0)
+        }.iterator()
         return order.map { if (it in movable) sorted.next() else it }
     }
 }
@@ -110,6 +142,9 @@ class SourceAutoArrangeRunner(
     private val getDisabledRecommendationSources: GetDisabledRecommendationSources = Injekt.get(),
     private val recentReadingRepository: RecentReadingRepository = Injekt.get(),
 ) {
+    private val mutableQuality = MutableStateFlow<Map<Long, Double>>(emptyMap())
+    internal val quality = mutableQuality.asStateFlow()
+
     @OptIn(FlowPreview::class)
     fun start(scope: CoroutineScope) {
         combine(
@@ -118,6 +153,10 @@ class SourceAutoArrangeRunner(
                 sourcePreferences.recommendationPinnedSourceIds().changes(),
                 sourcePreferences.recommendationSourceOrder().changes().map { it.isBlank() }.distinctUntilChanged(),
                 sourcePreferences.recommendationSourceFitStats().changes(),
+                sourcePreferences.lovedRecommendationSourceKeys().changes(),
+                sourcePreferences.likedRecommendationSourceKeys().changes(),
+                sourcePreferences.dislikedRecommendationSourceKeys().changes(),
+                sourcePreferences.dislikedSourceQualityKeys().changes(),
                 getSourceEvaluations.subscribeAll(),
                 getDisabledRecommendationSources.subscribe(),
                 extensionManager.installedExtensionsFlow,
@@ -125,7 +164,10 @@ class SourceAutoArrangeRunner(
         ) { Unit }
             .debounce(DEBOUNCE_MS)
             .onEach {
-                if (!sourcePreferences.recommendationSourceAutoArrange().get()) return@onEach
+                if (!sourcePreferences.recommendationSourceAutoArrange().get()) {
+                    mutableQuality.value = emptyMap()
+                    return@onEach
+                }
                 try {
                     arrangeNow()
                 } catch (e: CancellationException) {
@@ -140,7 +182,10 @@ class SourceAutoArrangeRunner(
 
     private suspend fun arrangeNow() {
         val installed = SourceAutoRecheckPolicy.installedSourceIdentities(extensionManager.installedExtensionsFlow.value)
-        if (installed.size < 2) return
+        if (installed.size < 2) {
+            mutableQuality.value = emptyMap()
+            return
+        }
         val disabled = getDisabledRecommendationSources.await().toSet()
         val measured = SourceEvidenceSelectionPolicy.installedDiscoveryScores(
             installed,
@@ -149,6 +194,7 @@ class SourceAutoArrangeRunner(
         )
         val fitScores = SourceFitStatsStore.parse(sourcePreferences.recommendationSourceFitStats().get())
             .mapValues { (_, stats) -> stats.fitLabel.fitScore }
+        val quality = SourceAutoArrange.qualityScores(installed.keys, measured, fitScores)
         val reading = readingBySource()
         // The reader can drag, pin, switch modes, or reset while the evidence is being read.
         synchronized(sourcePreferences) {
@@ -164,7 +210,12 @@ class SourceAutoArrangeRunner(
             val movable = order.filterTo(mutableSetOf()) {
                 it in installed && it !in pinned && it !in disabled && it !in disliked
             }
-            val arranged = SourceAutoArrange.arrange(order, movable, measured, fitScores, reading)
+            val preferenceBonuses = SourceAutoArrange.preferenceBonuses(
+                sourcePreferences.lovedRecommendationSourceKeys().get(),
+                sourcePreferences.likedRecommendationSourceKeys().get(),
+            )
+            mutableQuality.value = quality
+            val arranged = SourceAutoArrange.arrange(order, movable, quality, reading, preferenceBonuses)
             if (arranged != order) {
                 val merged = RecommendationSourceOrdering.mergeVisibleOrder(stored, arranged, order.toSet())
                 sourcePreferences.saveRecommendationSourceOrder(RecommendationSourceOrdering.serialize(merged))

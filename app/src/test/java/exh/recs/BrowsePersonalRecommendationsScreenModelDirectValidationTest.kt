@@ -7,6 +7,8 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.SourceRuntimeFailureKind
+import eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.SManga
@@ -1370,6 +1372,28 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             )
         }
         return QueueFixture(sources, started, pages)
+    }
+
+    @Test
+    fun `a broken Latest capability leaves personalized results and other sources usable`() = runTest {
+        val fixture = queueFixture(count = 3, searchFindsNothing = setOf(71_001L), firstSourceId = 71_001L)
+        val (empty, matched, healthy) = fixture.sources
+        for (source in listOf(empty, matched)) {
+            every { source.supportsLatest } throws NoClassDefFoundError("missing extension dependency")
+        }
+
+        try {
+            val result = refreshQueue(fixture)
+            assertFalse(result.isLoading)
+            assertFalse(result.loadFailed)
+            assertTrue(result.items[matched] is PersonalRecommendationResult.Success)
+            assertTrue(result.items[healthy] is PersonalRecommendationResult.Success)
+            assertEquals(SourceRuntimeFailureKind.ExtensionIncompatible, SourceRuntimeFailureRegistry.get(empty.id)?.kind)
+            assertEquals(SourceRuntimeFailureKind.ExtensionIncompatible, SourceRuntimeFailureRegistry.get(matched.id)?.kind)
+        } finally {
+            SourceRuntimeFailureRegistry.clear(empty.id)
+            SourceRuntimeFailureRegistry.clear(matched.id)
+        }
     }
 
     private suspend fun kotlinx.coroutines.test.TestScope.refreshQueue(
