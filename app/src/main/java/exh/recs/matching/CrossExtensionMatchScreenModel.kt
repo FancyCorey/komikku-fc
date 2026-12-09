@@ -140,7 +140,10 @@ class CrossExtensionMatchScreenModel(
     // KMK v0.9.0: one message saying what Track it on other sources did
     private val notify: (AutomaticTrackSummary) -> Unit = { summary ->
         val app = Injekt.get<android.app.Application>()
-        app.toast(AutomaticTrackSummaryText.format(app, summary), android.widget.Toast.LENGTH_LONG)
+        app.toast(
+            AutomaticTrackSummaryText.format(app, summary),
+            if (summary.needsReview) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT,
+        )
     },
     // KMK <--
     private val showAutomaticSummary: Boolean = false,
@@ -464,11 +467,14 @@ class CrossExtensionMatchScreenModel(
         val notSame: Int,
         val leftOut: Int,
         val sharingComplete: Boolean,
-    )
+    ) {
+        internal val needsReview: Boolean
+            get() = otherGroup > 0 || notSame > 0 || leftOut > 0 || !sharingComplete
+    }
     // KMK <--
 
     private fun reportAutomaticSummary(summary: AutomaticTrackSummary) {
-        if (showAutomaticSummary) {
+        if (showAutomaticSummary && summary.needsReview) {
             mutableState.update { it.copy(automaticSummary = summary) }
         } else {
             notify(summary)
@@ -526,7 +532,7 @@ class CrossExtensionMatchScreenModel(
                 if (plan != null && targets.isEmpty()) {
                     reportAutomaticSummary(AutomaticTrackSummary(false, 0, plan.otherGroup.size, plan.notSame.size, 0, true))
                     mutableState.update { it.copy(isApplying = false) }
-                    if (!showAutomaticSummary) onComplete()
+                    if (state.value.automaticSummary == null) onComplete()
                     return@launch
                 }
                 var savedSharing: PendingSharing? = null

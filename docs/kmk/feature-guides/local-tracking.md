@@ -93,7 +93,7 @@ If **Already in your groups** doesn’t appear, you can also open **Library > Tr
 
 When you track selected results, **Track it on other sources** does what it can and moves on. Sources already in this manga’s group are kept. A selected source that belongs to a different group stays in that group; to combine the groups, open **Tracked manga groups** and choose **Merge with another group**. A selected source marked **Not the same manga** is skipped.
 
-Sources in the group that were never confirmed as the same manga stay in it but don’t share rating or progress. Selecting a source and tracking it confirms that one. A short message then says what was tracked and what was left alone, for example when everything was already tracked together, and the app returns to the manga. If some rating or progress could not be copied, the message says so; open the group and choose **Share rating and progress again**.
+Sources in the group that were never confirmed as the same manga stay in it but don’t share rating or progress. Selecting a source and tracking it confirms that one. When everything is already tracked together, a short message appears as you return. **Tracking results** stays open if a version was skipped or sharing is incomplete. If some rating or progress could not be copied, open the group and choose **Share rating and progress again**.
 
 If the tracking screen asks you to confirm saved sources, use the confirmation list to choose the same manga. When **Review group** is offered, it opens the saved group. Go back to return to your search.
 
@@ -107,7 +107,7 @@ Hold a manga in **For You**, then select the others and tap **Track locally** in
 
 [See the selection bar at tablet width](../visual-guide/v0.9.2/for-you-track-locally-tablet.png).
 
-Check the cover, title and source before choosing a group. A version can have its own local tracking record while it is outside a group. After starting a batch, you can go back to For You while tracking continues. Tap **View progress** or **View results** to open the same batch. Tap **Done** when you finish reviewing the results. If you chose **Other versions**, wait for **Tracking results** to see which versions were added and which were left separate.
+Check the cover, title and source before choosing a group. A version can have its own local tracking record while it is outside a group. After starting a batch, you can go back to For You while tracking continues. Tap **View progress** or **View results** to open the same batch. Tap **Done** when you finish reviewing the results. After **Other versions**, you return to the batch when tracking is finished. If a version needs your attention, **Tracking results** explains what happened.
 
 ### Track locally with your groups
 
