@@ -12,13 +12,11 @@ class KmkReleaseNativeToolchainSourceTest {
     @Test
     fun `Android plugin classpath provides Kotlin 2_4 compatible R8`() {
         val settings = File("../settings.gradle.kts").readText()
-        val pluginManagement = settings.substringAfter("pluginManagement {").substringBefore("resolutionStrategy {")
-
-        assertTrue(pluginManagement.contains("buildscript {"))
-        assertTrue(pluginManagement.contains("google()"))
-        assertTrue(pluginManagement.contains("classpath(\"com.android.tools:r8:9.1.31\")"))
+        assertFalse(settings.contains("classpath(\"com.android.tools:r8:"))
         val appBuild = File("../app/build.gradle.kts").readText()
         assertTrue(appBuild.contains("com.android.tools.r8.Version.getVersionString()"))
+        assertTrue(appBuild.contains("GradleVersion.version(\"9.1.29\")"))
+        assertTrue(appBuild.contains(">= minimum"))
         assertTrue(appBuild.contains("dependsOn(verifyAndroidCompiler)"))
         val kotlinCatalog = File("../gradle/libs.versions.toml").readText()
         assertTrue(kotlinCatalog.contains("kotlin-gradle = \"2.4.20\""))
@@ -211,7 +209,9 @@ class KmkReleaseNativeToolchainSourceTest {
     @Test
     fun `release properties do not enable services in the development variant`() {
         val appBuild = File("../app/build.gradle.kts").readText()
-        val debugBlock = appBuild.substringAfter("val debug by getting {").substringBefore("val release by getting {")
+        val debugBlock = appBuild.substringAfter("val debug = getByName(\"debug\") {", missingDelimiterValue = "")
+            .substringBefore("val release = getByName(\"release\") {", missingDelimiterValue = "")
+        assertTrue(debugBlock.isNotBlank())
 
         assertTrue(debugBlock.contains("buildConfigField(\"boolean\", \"UPDATER_ENABLED\", \"false\")"))
         assertTrue(debugBlock.contains("buildConfigField(\"boolean\", \"GOOGLE_DRIVE_SYNC_ENABLED\", \"\$debugGoogleDriveEnabled\")"))

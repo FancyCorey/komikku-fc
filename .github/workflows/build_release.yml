@@ -147,7 +147,7 @@ jobs:
         run: |
           set -euo pipefail
           # Keep development-test and public compilation out of the same compiler heap.
-          ./gradlew spotlessCheck :app:testDebugUnitTest :source-local:testDebugUnitTest :domain:testDebugUnitTest :data:testDebugUnitTest --max-workers=1 --no-parallel
+          ./gradlew spotlessCheck :app:testDebugUnitTest :source-local:testAndroidHostTest :domain:testDebugUnitTest :data:testDebugUnitTest --max-workers=1 --no-parallel
           gradle_args=(:app:assembleKmkPublicTest -Penable-updater "-Pkmk.releaseVersionCode=${{ steps.identity.outputs.version_code }}" --max-workers=1 --no-parallel)
           if [[ "${{ steps.google_drive.outputs.enabled }}" == true ]]; then
             gradle_args+=(-Penable-google-drive-sync)

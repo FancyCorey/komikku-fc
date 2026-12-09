@@ -5,7 +5,7 @@ Use this guide to build the app on your computer and run its automated checks. T
 ## Requirements
 
 - JDK 21, as recorded in [the Java version file](../../.github/.java-version). The inherited pull-request workflow still uses JDK 17; it is not the local setup described here.
-- The Android SDK, with the platform and native tools required by [the app build](../../app/build.gradle.kts) and [image decoder build](../../core/image-decoder/build.gradle.kts). Install them through Android Studio's SDK Manager.
+- The Android SDK, with the compile platform listed in [the version catalog](../../gradle/mihon.versions.toml) and native tools required by [the app build](../../app/build.gradle.kts) and [image decoder build](../../core/image-decoder/build.gradle.kts). Install them through Android Studio's SDK Manager.
 - Git and a checkout of this repository.
 - Python and Meson for the native image decoder. CI installs Meson 1.12.0. Keep `meson` available on your command path.
 - The Android SDK's CMake and NDK tools, including Ninja. NASM is needed for x86-family native decoder assembly; CI installs it separately.
@@ -28,7 +28,7 @@ The public app's package ID is `app.komikku.kmk`; the debug app uses `app.komikk
 Run the formatting and unit tests before sharing a code change:
 
 ```shell
-./gradlew spotlessCheck :app:testDebugUnitTest :source-local:testDebugUnitTest :domain:testDebugUnitTest :data:testDebugUnitTest --max-workers=1 --no-parallel
+./gradlew spotlessCheck :app:testDebugUnitTest :source-local:testAndroidHostTest :domain:testDebugUnitTest :data:testDebugUnitTest --max-workers=1 --no-parallel
 ```
 
 For a small change, use the relevant feature tests while working, then run the checks above before sharing it. Rebuild with the Build command above if the code changed after your last APK. A successful build or unit test does not prove device navigation, Android's file picker, or extension compatibility; check affected device behavior separately. Remove private information from screenshots before sharing them.
@@ -47,7 +47,7 @@ Before distributing an APK:
 
 The `CI` workflow runs on pushes to `master` and manual requests. It checks formatting, app and local-source unit tests, then assembles a debug APK without release signing keys. The manually started development workflow also produces a debug APK. These APKs use `app.komikku.dev` and do not create public releases or in-app updates.
 
-The inherited `PR build check` workflow is different: it excludes Markdown-only changes, checks dependencies and formatting, assembles a preview build, and runs release unit tests. Same-repository pull requests can use configured Google service files, enable the updater, and sign preview APKs; pull requests from another repository do not take those conditional steps. A preview artifact is not the public `app.komikku.kmk` release. Check that workflow before relying on it for a particular change; it does not run the exact debug/local-source command above.
+The inherited `PR build check` workflow is different: it excludes Markdown-only changes, checks dependencies and formatting, assembles a preview build, and runs debug unit tests. Same-repository pull requests can use configured Google service files, enable the updater, and sign preview APKs; pull requests from another repository do not take those conditional steps. A preview artifact is not the public `app.komikku.kmk` release. Check that workflow before relying on it for a particular change; it does not run the exact debug/local-source command above.
 
 Stable release tags match the Komikku FC feature version in `KmkRecsReleaseNotes`, such as `v0.8.25` or the earlier numeric follow-up `v0.8.23.1`. The workflow also accepts `-fixNUMBER` and `-fc-bridge` tag formats. These feature versions are separate from Android's `versionName`, currently `1.14.2`. Android's `versionCode` must increase for each public update.
 

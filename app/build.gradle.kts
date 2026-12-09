@@ -162,7 +162,7 @@ android {
     }
 
     buildTypes {
-        val debug by getting {
+        val debug = getByName("debug") {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-${getLatestCommitCount()}"
             isPseudoLocalesEnabled = true
@@ -188,7 +188,7 @@ android {
                 buildConfigString(providers.gradleProperty("kmk.alternateSourceReaderFixture.profile").orNull ?: ""),
             )
         }
-        val release by getting {
+        val release = getByName("release") {
             isMinifyEnabled = Config.enableCodeShrink
             isShrinkResources = Config.enableCodeShrink
 
@@ -268,15 +268,15 @@ android {
     }
 
     sourceSets {
-        getByName("preview").res.srcDirs("src/beta/res")
-        getByName("benchmark").res.srcDirs("src/debug/res")
+        getByName("preview").res.directories.add("src/beta/res")
+        getByName("benchmark").res.directories.add("src/debug/res")
         // The fixture implementation is compiled into the seed carrier, not the measured APK.
-        getByName("benchmarkSeed").res.srcDirs("src/debug/res")
-        getByName("benchmarkSeed").java.srcDirs("src/debug/java")
-        getByName("test").java.srcDir("src/testSupport/java")
-        getByName("androidTest").java.srcDir("src/testSupport/java")
+        getByName("benchmarkSeed").res.directories.add("src/debug/res")
+        getByName("benchmarkSeed").kotlin.directories.add("src/debug/java")
+        getByName("test").kotlin.directories.add("src/testSupport/java")
+        getByName("androidTest").kotlin.directories.add("src/testSupport/java")
         if (providers.gradleProperty("kmk.benchmark.fixture").isPresent) {
-            getByName("androidTest").java.srcDir(continuityFixtureTestSourceDir.get().asFile)
+            getByName("androidTest").kotlin.directories.add(continuityFixtureTestSourceDir.get().asFile.absolutePath)
         }
         // These integration tests require owners compiled only into debug/benchmarkSeed.
         // Keep them in ordinary debug and benchmark-fixture runs; omit only from the
@@ -303,7 +303,7 @@ android {
             }
         }
         // KMK --> R-026: expose migration .sqm files as test classpath resources
-        getByName("test").resources.srcDirs("../data/src/main/sqldelight/tachiyomi/migrations")
+        getByName("test").resources.directories.add("../data/src/main/sqldelight/tachiyomi/migrations")
         // KMK <--
     }
 
@@ -354,10 +354,6 @@ android {
         viewBinding = true
         buildConfig = true
         aidl = true
-
-        // Disable some unused things
-        renderScript = false
-        shaders = false
     }
 
     lint {
@@ -641,17 +637,12 @@ androidComponents {
     }
 }
 
-buildscript {
-    dependencies {
-        classpath(libs.kotlin.gradle)
-    }
-}
-
 val verifyAndroidCompiler = tasks.register("verifyAndroidCompiler") {
     doLast {
         val version = com.android.tools.r8.Version.getVersionString()
-        check(version.substringBefore(" ") == "9.1.31") {
-            "Expected Kotlin 2.4-compatible R8 9.1.31, found $version"
+        val minimum = org.gradle.util.GradleVersion.version("9.1.29")
+        check(org.gradle.util.GradleVersion.version(version.substringBefore(" ")) >= minimum) {
+            "Kotlin 2.4 requires R8 $minimum or newer, found $version"
         }
         logger.lifecycle("Android bytecode compiler: R8 $version")
     }

@@ -43,7 +43,7 @@ jobs:
           nasm --version
 
       - name: Format, test, and build
-        run: ./gradlew spotlessCheck :app:testDebugUnitTest :source-local:testDebugUnitTest :app:assembleDebug --max-workers=1 --no-parallel
+        run: ./gradlew spotlessCheck :app:testDebugUnitTest :source-local:testAndroidHostTest :app:assembleDebug --max-workers=1 --no-parallel
 
       - name: Upload debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -8,10 +8,14 @@ plugins {
 kotlin {
     android {
         namespace = "tachiyomi.source.local"
+
+        withHostTest {
+            // UniFile calls Android TextUtils from these JVM tests.
+            isReturnDefaultValues = true
+        }
     }
 
     @OptIn(ExperimentalKotlinGradlePluginApi::class)
-    @Suppress("UnstableApiUsage")
     dependencies {
         implementation(projects.sourceApi)
         api(projects.i18n)
@@ -35,7 +39,7 @@ kotlin {
                 implementation(libs.bundles.serialization)
             }
         }
-        val androidUnitTest by getting {
+        getByName("androidHostTest") {
             dependencies {
                 implementation(libs.bundles.test)
                 implementation(libs.kotlinx.coroutines.test)
@@ -50,16 +54,5 @@ kotlin {
             "-Xexpect-actual-classes",
             "-opt-in=kotlinx.serialization.ExperimentalSerializationApi",
         )
-    }
-}
-
-android {
-    defaultConfig {
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    // UniFile's RawFile calls TextUtils.isEmpty; these JVM tests pass non-empty names.
-    testOptions {
-        unitTests.isReturnDefaultValues = true
     }
 }

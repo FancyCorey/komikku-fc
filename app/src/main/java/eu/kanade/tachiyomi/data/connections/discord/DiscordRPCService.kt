@@ -33,6 +33,8 @@ import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.model.Category.Companion.UNCATEGORIZED_ID
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.i18n.sy.SYMR
 import timber.log.Timber
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -160,10 +162,12 @@ class DiscordRPCService : Service() {
             setSmallIcon(R.drawable.ic_discord_24dp)
             setColor(ContextCompat.getColor(context, R.color.ic_launcher))
             setLargeIcon(BitmapFactory.decodeResource(context.resources, R.drawable.ic_launcher_fc_full))
-            setContentText(context.getString(R.string.pref_discord_rpc))
             // KMK -->
-            setContentTitle(context.getString(R.string.app_name))
-            addAction(R.drawable.ic_close_24dp, context.getString(R.string.action_stop), stopIntent)
+            setContentText(context.stringResource(KMR.strings.pref_discord_rpc))
+            // KMK <--
+            // KMK -->
+            setContentTitle(context.stringResource(MR.strings.app_name))
+            addAction(R.drawable.ic_close_24dp, context.stringResource(SYMR.strings.action_stop), stopIntent)
             // KMK <--
             setAutoCancel(false)
             setOngoing(true)
@@ -287,7 +291,9 @@ class DiscordRPCService : Service() {
                 )
                 else -> Triple(
                     null,
-                    context.getString(discordScreen.text),
+                    // KMK -->
+                    context.stringResource(discordScreen.text),
+                    // KMK <--
                     discordScreen.imageUrl,
                 )
             }
@@ -325,7 +331,7 @@ class DiscordRPCService : Service() {
             imageUrl: String,
             timestamps: Activity.Timestamps?,
             sinceTime: Long = since,
-            appName: String = context.getString(R.string.app_name),
+            appName: String = context.stringResource(MR.strings.app_name),
             // KMK <--
         ) {
             val customMessage = connectionsPreferences.discordCustomMessage.get()
@@ -336,12 +342,14 @@ class DiscordRPCService : Service() {
             val name = title ?: appName
             val details = customMessage.takeIf { it.isNotBlank() }
                 ?: title
-                ?: context.getString(discordScreen.details)
+                // KMK -->
+                ?: context.stringResource(discordScreen.details)
+            // KMK <--
 
             // Build buttons only if needed
             val buttonLabels = mutableListOf<String>().apply {
                 if (showButtons) {
-                    if (showDownloadButton) add(context.getString(DOWNLOAD_BUTTON_LABEL_RES, appName))
+                    if (showDownloadButton) add(/* KMK --> */context.stringResource(DOWNLOAD_BUTTON_LABEL_RES, appName)/* KMK <-- */)
                     if (showDiscordButton) add(DISCORD_BUTTON_LABEL)
                 }
             }
@@ -369,12 +377,14 @@ class DiscordRPCService : Service() {
                     assets = Activity.Assets(
                         largeImage = "$MP_PREFIX$imageUrl",
                         smallImage = "$MP_PREFIX${DiscordScreen.APP.imageUrl}",
-                        largeText = context.getString(
-                            R.string.discord_status_description,
-                            context.getString(discordScreen.details),
-                            title ?: context.getString(discordScreen.text),
+                        // KMK -->
+                        largeText = context.stringResource(
+                            KMR.strings.discord_status_description,
+                            context.stringResource(discordScreen.details),
+                            title ?: context.stringResource(discordScreen.text),
                         ),
-                        smallText = context.getString(R.string.discord_app_description),
+                        smallText = context.stringResource(KMR.strings.discord_app_description),
+                        // KMK <--
                     ),
                     buttons = buttonLabels.takeIf { it.isNotEmpty() },
                     metadata = metadata,

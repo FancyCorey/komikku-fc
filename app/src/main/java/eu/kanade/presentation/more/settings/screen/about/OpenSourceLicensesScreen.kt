@@ -9,6 +9,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.mikepenz.aboutlibraries.ui.compose.android.produceLibraries
 import com.mikepenz.aboutlibraries.ui.compose.m3.LibrariesContainer
+import com.mikepenz.aboutlibraries.ui.compose.variant.LibraryDetailMode
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
@@ -37,24 +38,32 @@ class OpenSourceLicensesScreen : Screen() {
                 modifier = Modifier
                     .fillMaxSize(),
                 contentPadding = contentPadding,
-                onLibraryClick = {
-                    val noticeResource = OpenSourceLicenseNotices.forLibrary(it.uniqueId)
-                    val notice = noticeResource?.let { resource ->
-                        OpenSourceLicenseNotice(
-                            title = resource.title,
-                            content = context.resources.openRawResource(resource.resourceId)
-                                .bufferedReader(Charsets.UTF_8)
-                                .use { reader -> reader.readText() },
+                detailMode = LibraryDetailMode.Sheet,
+                onLibraryClick = { library ->
+                    val noticeResource = OpenSourceLicenseNotices.forLibrary(library.uniqueId)
+                    val licenses = library.licenses.toOpenSourceLicenseEntries()
+                    val originalUrl = library.licenses.singleOrNull()?.url?.takeUnless(String::isBlank)
+                    val needsDetailScreen = noticeResource != null || library.licenses.size > 1 ||
+                        (originalUrl != null && originalUrl != licenses.singleOrNull()?.url)
+                    if (needsDetailScreen) {
+                        val notice = noticeResource?.let { resource ->
+                            OpenSourceLicenseNotice(
+                                title = resource.title,
+                                content = context.resources.openRawResource(resource.resourceId)
+                                    .bufferedReader(Charsets.UTF_8)
+                                    .use { reader -> reader.readText() },
+                            )
+                        }
+                        navigator.push(
+                            OpenSourceLibraryLicenseScreen(
+                                name = library.name,
+                                website = library.website,
+                                licenses = licenses,
+                                notice = notice,
+                            ),
                         )
                     }
-                    navigator.push(
-                        OpenSourceLibraryLicenseScreen(
-                            name = it.name,
-                            website = it.website,
-                            licenses = it.licenses.toOpenSourceLicenseEntries(),
-                            notice = notice,
-                        ),
-                    )
+                    needsDetailScreen
                 },
             )
         }

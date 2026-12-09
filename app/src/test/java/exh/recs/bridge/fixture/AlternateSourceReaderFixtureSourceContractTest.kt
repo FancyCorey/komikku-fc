@@ -17,7 +17,9 @@ class AlternateSourceReaderFixtureSourceContractTest {
             ).containsMatchIn(source),
         )
         assertEquals(1, source.lineSequence().count { "kmk.alternateSourceReaderFixture.profile" in it })
-        val debugBlock = source.substringAfter("val debug by getting {").substringBefore("val release by getting {")
+        val debugBlock = source.substringAfter("val debug = getByName(\"debug\") {", missingDelimiterValue = "")
+            .substringBefore("val release = getByName(\"release\") {", missingDelimiterValue = "")
+        assertTrue(debugBlock.isNotBlank())
         assertTrue("kmk.alternateSourceReaderFixture.profile" in debugBlock)
     }
 

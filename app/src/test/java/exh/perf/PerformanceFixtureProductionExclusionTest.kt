@@ -61,7 +61,7 @@ class PerformanceFixtureProductionExclusionTest {
         assertTrue(Files.isDirectory(appSrcDir), "app/src must exist")
 
         val buildScript = String(Files.readAllBytes(repoRelative("app/build.gradle.kts")))
-        val supportMapping = Regex("""getByName\(\s*"([^"]+)"\s*\)\s*\.java\.srcDir\(\s*"src/testSupport/java"\s*\)""")
+        val supportMapping = Regex("""getByName\(\s*"([^"]+)"\s*\)\s*\.kotlin\.directories\.add\(\s*"src/testSupport/java"\s*\)""")
         val supportSourceSets = supportMapping.findAll(buildScript).map { it.groupValues[1] }.toList()
         assertEquals(listOf("test", "androidTest"), supportSourceSets)
         assertEquals(2, Regex("src/testSupport/java").findAll(buildScript).count())
@@ -91,8 +91,8 @@ class PerformanceFixtureProductionExclusionTest {
         assertFalse(measuredBlock.contains("isMinifyEnabled = false"), "Measured benchmark must not disable R8")
         assertFalse(measuredBlock.contains("isShrinkResources = false"), "Measured benchmark must not disable resource shrinking")
 
-        val debugJavaMapping = Regex("""getByName\(\s*"benchmark"\s*\)\s*\.java\.srcDirs\(\s*"src/debug/java"\s*\)""")
-        val seedJavaMapping = Regex("""getByName\(\s*"benchmarkSeed"\s*\)\s*\.java\.srcDirs\(\s*"src/debug/java"\s*\)""")
+        val debugJavaMapping = Regex("""getByName\(\s*"benchmark"\s*\)\s*\.(?:java|kotlin)\.directories\.add\(\s*"src/debug/java"\s*\)""")
+        val seedJavaMapping = Regex("""getByName\(\s*"benchmarkSeed"\s*\)\s*\.kotlin\.directories\.add\(\s*"src/debug/java"\s*\)""")
         assertFalse(debugJavaMapping.containsMatchIn(buildScript), "Measured benchmark must not compile fixture Java")
         assertTrue(seedJavaMapping.containsMatchIn(buildScript), "Only the seed carrier needs fixture Java")
     }
