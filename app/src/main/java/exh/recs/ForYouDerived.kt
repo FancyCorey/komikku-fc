@@ -64,12 +64,16 @@ internal fun BrowsePersonalRecommendationsScreenModel.State.forYouSourceDisplayO
     rows: Map<Source, PersonalRecommendationResult>,
     settled: Boolean = !isLoading && progress == total,
 ): List<Source> {
-    val order = if (automaticSourceOrder && !settled) inFlightSourceOrder ?: configuredSourceOrder else configuredSourceOrder
+    val retrying = !settled && activeRetrySourceIds.isNotEmpty()
+    val loadingNewRows = automaticSourceOrder && !settled && !retrying
+    val order = if (loadingNewRows) inFlightSourceOrder ?: configuredSourceOrder else configuredSourceOrder
     val configuredOrder = RecommendationSourceOrdering.applyAll(sourceOrder, order)
-    return if (automaticSourceOrder && settled) {
+    return if (automaticSourceOrder && !loadingNewRows) {
+        // A targeted retry keeps the healthy rows ranked by their existing evidence until it settles.
+        val rankingRows = if (retrying) rows.filterKeys { it.id !in activeRetrySourceIds } else rows
         SourceAutoArrange.arrangeVisibleRows(
             configuredOrder,
-            rows,
+            rankingRows,
             pinnedSourceIds,
             sourceOrderQuality,
             sourceOrderPreferenceBonuses,

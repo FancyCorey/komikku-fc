@@ -4664,7 +4664,11 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             val selectedBySource = mutableMapOf<Pair<Long, String>, PersonalRecommendation>()
             val selectedWorks = mutableMapOf<String, MutableList<Manga>>()
             candidates.sortedWith { a, b ->
+                val aRetrying = a.manga.source in activeRetrySourceIds
+                val bRetrying = b.manga.source in activeRetrySourceIds
                 when {
+                    // Keep visible copies usable until a targeted retry finishes.
+                    aRetrying != bRetrying -> aRetrying.compareTo(bRetrying)
                     a.looser != b.looser -> a.looser.compareTo(b.looser)
                     isBetterRec(a, b) -> -1
                     isBetterRec(b, a) -> 1

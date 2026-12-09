@@ -99,6 +99,65 @@ class SourceAutoArrangeTest {
     }
 
     @Test
+    fun `filtering by Focus uses its own matches and retry keeps healthy rows in order`() {
+        val broad = StubSource(1, "en", "Broad")
+        val focused = StubSource(2, "en", "Focused")
+        val retried = StubSource(3, "en", "Retried")
+        fun result(source: StubSource, vararg candidates: Pair<String, Double>) =
+            PersonalRecommendationResult.Success(
+                candidates.map { (genre, score) ->
+                    val manga = Manga.create().copy(
+                        source = source.id,
+                        url = "/$genre",
+                        ogTitle = "Work ${source.id} $genre",
+                        ogAuthor = "Sample author",
+                        ogGenre = listOf(genre),
+                    )
+                    PersonalRecommendation(manga, score, listOf(genre))
+                },
+            )
+
+        val broadResults = result(broad, "Action" to 9.0, "Romance" to 1.0)
+        val focusResults = result(focused, "Romance" to 3.0)
+        val rows = persistentMapOf<eu.kanade.tachiyomi.source.Source, PersonalRecommendationResult>(
+            broad to broadResults,
+            focused to focusResults,
+            retried to PersonalRecommendationResult.Error(java.io.IOException("Source unavailable")),
+        )
+        val state = BrowsePersonalRecommendationsScreenModel.State(
+            items = rows,
+            sourceOrder = persistentListOf(broad, focused, retried),
+            inFlightSourceOrder = listOf(broad.id, focused.id, retried.id),
+            automaticSourceOrder = true,
+            isLoading = false,
+        )
+        val focus = RecommendationFocusPolicy.FocusCriteria(include = setOf("romance"))
+        val before = ForYouDerived.build(state, focus)
+        assertEquals(listOf(broad, focused, retried), before.orderedSources)
+        assertEquals(listOf(focused, broad, retried), before.focusedOrder)
+
+        val previousMatch = focusResults.result.single()
+        val retryMatch = previousMatch.copy(
+            manga = previousMatch.manga.copy(source = retried.id, url = "/same-work"),
+            score = 50.0,
+        )
+        val retrying = state.copy(
+            items = rows.put(retried, PersonalRecommendationResult.Success(listOf(retryMatch))),
+            isLoading = true,
+            activeRetrySourceIds = setOf(retried.id),
+        )
+        val during = ForYouDerived.build(retrying, focus)
+        assertEquals(before.orderedSources, during.orderedSources)
+        assertEquals(before.focusedOrder, during.focusedOrder)
+        assertEquals(focusResults, during.focusedDeduped[focused])
+
+        val after = ForYouDerived.build(retrying.settled(), focus)
+        assertEquals(retried, after.orderedSources.first())
+        assertEquals(retried, after.focusedOrder.first())
+        assertEquals(PersonalRecommendationResult.Success(listOf(retryMatch)), after.focusedDeduped[retried])
+    }
+
+    @Test
     fun `pinned sources keep their positions and the rest sort by score`() {
         val order = listOf(1L, 2L, 3L, 4L)
 
