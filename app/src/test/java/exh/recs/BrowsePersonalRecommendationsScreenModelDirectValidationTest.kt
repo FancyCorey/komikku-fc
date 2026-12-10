@@ -159,6 +159,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         exactNameJoin: Lazy<AutomaticExactNameGroupJoin> = lazy { error("Unexpected automatic group join") },
         naturalObservationSink: ((String) -> Unit)? = null,
         debugBuild: Boolean = eu.kanade.tachiyomi.BuildConfig.DEBUG,
+        autoLoad: Boolean = false,
         holder: String = "for-you-direct-${UUID.randomUUID()}",
     ): Harness {
         // Match rememberScreenModel: construction itself starts preference collectors on the Voyager scope.
@@ -170,7 +171,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                 clock = clock,
                 searchDispatcher = searchDispatcher,
                 isLowRamDevice = false,
-                autoLoad = false,
+                autoLoad = autoLoad,
                 naturalObservationSink = naturalObservationSink,
                 isDebugBuild = debugBuild,
                 getTasteProfile = getTasteProfile,
@@ -344,7 +345,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         advanceUntilIdle()
         coVerify(exactly = 1) { action.onCandidatesFound(any(), any(), any()) }
 
-        model.autoGroupedShown()
+        model.autoGroupedShown(batch.mapTo(mutableSetOf()) { it.entryId })
         assertTrue(model.autoGrouped.value.isEmpty())
         model.autoGroupDisplayedCandidates(1L, listOf(first))
         advanceUntilIdle()
@@ -360,7 +361,9 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         advanceUntilIdle()
         assertEquals(listOf(later.entryId), model.autoGrouped.value.map { it.entryId })
 
-        model.autoGroupedShown()
+        model.autoGroupedShown(batch.mapTo(mutableSetOf()) { it.entryId })
+        assertEquals(listOf(later.entryId), model.autoGrouped.value.map { it.entryId })
+        model.autoGroupedShown(setOf(later.entryId))
         model.autoGroupDisplayedCandidates(3L, listOf(next))
         advanceUntilIdle()
         assertTrue(model.autoGrouped.value.isEmpty())
@@ -1010,30 +1013,60 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
     }
 
     @Test
+    fun `opening For You without ratings exposes the common Focus tags`() = runTest {
+        val profile = mockk<GetTasteProfile>()
+        coEvery { profile.await() } returns TasteProfile.EMPTY
+        val aliases = mockk<GetTagAliases>(relaxed = true)
+        coEvery { aliases.awaitAll() } returns emptyList()
+
+        val harness = buildHarness(getTasteProfile = profile, getTagAliases = aliases, autoLoad = true)
+        advanceUntilIdle()
+
+        val state = harness.model.state.value
+        assertFalse(state.loadFailed)
+        assertTrue(state.profileIsEmpty)
+        assertTrue("comedy" in state.focusKnownGroups)
+    }
+
+    @Test
     fun `focused refresh fills matching rows within the forty source limit and preserves broader results`() = runTest {
         val searched = java.util.concurrent.ConcurrentLinkedQueue<Long>()
+        val loadingRestrictions = java.util.concurrent.ConcurrentLinkedQueue<ForYouBrowseRestrictionContext>()
+        lateinit var harness: Harness
         val sources = (1L..41L).map { index ->
             mockk<Source>(relaxed = true).also { source ->
                 every { source.id } returns index
                 every { source.name } returns "Focus Source $index"
                 every { source.lang } returns "en"
                 every { source.supportsLatest } returns false
-                every { source.getFilterList() } returns FilterList()
+                every { source.getFilterList() } answers {
+                    val state = harness.model.state.value
+                    val search = state.searchContexts[index]
+                    if (state.items[source] == PersonalRecommendationResult.Loading) {
+                        loadingRestrictions.add(ForYouBrowseRestrictionContext.decode(search?.restrictionsJson))
+                    }
+                    FilterList()
+                }
                 val manga = SManga.create().apply {
                     url = "/focus/$index"
                     title = "Focus candidate $index"
-                    genre = if (index <= 20L) "Action" else "Action, Romance"
+                    genre = if (index <= 20L) "Action" else "Romance"
                     status = SManga.ONGOING
                     initialized = true
                 }
                 coEvery { source.getSearchManga(1, any(), any()) } coAnswers {
                     searched += index
-                    MangasPage(listOf(manga), false)
+                    val query = arg<String>(1)
+                    val available = if (index <= 20L) query.contains("action", ignoreCase = true) else query.contains("romance", ignoreCase = true)
+                    MangasPage(if (available) listOf(manga) else emptyList(), false)
                 }
             }
         }
         val profile = mockk<GetTasteProfile>()
-        coEvery { profile.await() } returns TasteProfile.EMPTY.copy(learnedTagWeights = mapOf("action" to 1.0))
+        coEvery { profile.await() } returns TasteProfile.EMPTY.copy(
+            learnedTagWeights = mapOf("action" to 8.0),
+            blockedGroups = setOf("gore"),
+        )
         val aliases = mockk<GetTagAliases>(relaxed = true)
         coEvery { aliases.awaitAll() } returns emptyList()
         val tastes = mockk<GetMangaTaste>(relaxed = true)
@@ -1042,7 +1075,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         every { manager.getVisibleSources() } returns sources
         val localize = mockk<NetworkToLocalManga>()
         coEvery { localize.invoke(any<List<Manga>>(), any()) } answers { firstArg<List<Manga>>() }
-        val harness = buildHarness(
+        harness = buildHarness(
             getTasteProfile = profile,
             getTagAliases = aliases,
             getMangaTaste = tastes,
@@ -1050,16 +1083,31 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             networkToLocalManga = localize,
         )
         val focus = RecommendationFocusPolicy.FocusCriteria(include = setOf("romance"))
+        harness.model.setMinChapterCount(20)
         harness.model.setActiveFocus(focus)
         advanceUntilIdle()
         assertEquals((1L..40L).toSet(), searched.toSet())
         assertEquals(40, searched.distinct().size)
         assertFalse(harness.model.state.value.items.keys.any { it.id == 41L })
-        val raw = harness.model.state.value.items[sources.first()] as PersonalRecommendationResult.Success
-        assertEquals(1, raw.result.size)
-        val presentation = RecommendationFocusPresentationPolicy.apply(raw, focus, harness.model.state.value.focusAliasMap)
-        assertTrue((presentation.filtered as PersonalRecommendationResult.Success).isEmpty)
-        assertFalse((presentation.broader as PersonalRecommendationResult.Success).isEmpty)
+        assertTrue(loadingRestrictions.isNotEmpty())
+        assertTrue(
+            loadingRestrictions.all {
+                !it.isInvalid && it.restrictions?.blockedGroups == setOf("gore") && it.restrictions.minimumKnownChapterCount == 20
+            },
+        )
+        val results = harness.model.state.value.items.values.filterIsInstance<PersonalRecommendationResult.Success>()
+            .flatMap { it.result }
+        assertTrue(results.isNotEmpty())
+        assertTrue(results.all { it.manga.genre == listOf("Romance") })
+
+        harness.model.setShowBroaderResults(true)
+        advanceUntilIdle()
+
+        val broaderResults = harness.model.state.value.items.values.filterIsInstance<PersonalRecommendationResult.Success>()
+            .flatMap { it.result }
+        assertTrue(broaderResults.isNotEmpty())
+        assertTrue(broaderResults.all { it.manga.genre == listOf("Action") })
+        assertEquals(focus, harness.model.activeFocusCriteria.value)
     }
 
     // KMK --> v0.8.24 B4: a candidate remembered from an earlier refresh must be re-checked against the

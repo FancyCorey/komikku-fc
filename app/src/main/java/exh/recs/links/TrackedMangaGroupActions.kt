@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -23,10 +24,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -44,6 +47,7 @@ import eu.kanade.domain.track.model.LocalTrackingActionPolicy
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
+import exh.util.rememberEvaluationModeEnabled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -51,12 +55,14 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.source.local.LocalSource
 import uy.kohesive.injekt.Injekt
@@ -130,7 +136,12 @@ internal fun LazyListScope.standaloneTrackedMangaItems(
     items(matches, key = { "standalone-tracked-manga-${it.id}" }) { entry ->
         val edition = entry.edition
         val label = managedEditionLabels(listOf(edition)).getValue(edition.key)
+        val masked = rememberEvaluationModeEnabled()
+        val manga by produceState<Manga?>(null, entry.id, masked) {
+            value = if (masked) null else Injekt.get<GetManga>().await(entry.id)
+        }
         ListItem(
+            leadingContent = { ManageGroupThumbnail(masked = masked) { manga?.asMangaCover() } },
             headlineContent = { Text(label) },
             supportingContent = { Text(stringResource(LocalTrackingActionPolicy.statusLabel(entry.status))) },
             modifier = Modifier.clickable(role = Role.Button) { onOpen(entry.id) },
@@ -500,24 +511,23 @@ private fun TrackedMangaGroupActions(
 }
 
 @Composable
-private fun <T> TrackedGroupChoiceDialog(
+private fun TrackedGroupChoiceDialog(
     title: String,
-    choices: List<Pair<T, String>>,
+    choices: List<Pair<LinkGroup, String>>,
     query: String,
     onQueryChange: (String) -> Unit,
     onDismiss: () -> Unit,
-    onChoose: (T, String) -> Unit,
-    explanation: String? = null,
-    subtitle: (@Composable (T) -> String)? = null,
-    confirmationLabel: (@Composable (T) -> String)? = null,
+    onChoose: (LinkGroup, String) -> Unit,
+    subtitle: @Composable (LinkGroup) -> String,
+    confirmationLabel: @Composable (LinkGroup) -> String,
 ) {
+    val masked = rememberEvaluationModeEnabled()
     val visible = choices.filter { (_, label) -> label.contains(query.trim(), ignoreCase = true) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                explanation?.let { Text(it) }
                 if (choices.isNotEmpty()) {
                     OutlinedTextField(
                         value = query,
@@ -536,12 +546,23 @@ private fun <T> TrackedGroupChoiceDialog(
                 } else {
                     LazyColumn(Modifier.heightIn(max = 320.dp)) {
                         items(visible) { (choice, label) ->
-                            val reference = confirmationLabel?.invoke(choice) ?: label
+                            val reference = confirmationLabel(choice)
                             TextButton(onClick = { onChoose(choice, reference) }, modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.fillMaxWidth()) {
-                                    Text(label)
-                                    subtitle?.let {
-                                        Text(it(choice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ManageGroupThumbnail(masked = masked) {
+                                        (choice.primary?.manga ?: choice.members.firstNotNullOfOrNull { it.manga })?.asMangaCover()
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(label)
+                                        Text(
+                                            subtitle(choice),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                     }
                                 }
                             }

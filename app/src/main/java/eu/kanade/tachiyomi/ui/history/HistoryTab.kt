@@ -24,13 +24,16 @@ import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.history.HistoryScreen
 import eu.kanade.presentation.history.components.HistoryDeleteAllDialog
 import eu.kanade.presentation.history.components.HistoryDeleteDialog
+import eu.kanade.presentation.history.components.HistoryDownloadShortcut
 import eu.kanade.presentation.history.components.HistoryFilterDialog
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
+import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
+import eu.kanade.tachiyomi.ui.download.LocalOpenDownloadQueue
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
@@ -91,6 +94,12 @@ data object HistoryTab : Tab {
         // KMK -->
         val settingsScreenModel = rememberScreenModel { HistorySettingsScreenModel() }
         val usePanoramaCover by settingsScreenModel.historyPreferences.usePanoramaCover.collectAsState()
+        val openDownloadQueue = LocalOpenDownloadQueue.current
+        val downloads = remember { Injekt.get<DownloadManager>() }
+        val queue by downloads.queueState.collectAsState()
+        val running by remember(downloads) { downloads.isDownloaderRunning }.collectAsState(initial = false)
+        val active by downloads.leadingActiveDownload.collectAsState()
+        val currentDownload = active?.takeIf { running && it in queue } ?: queue.firstOrNull()
         // KMK <--
 
         HistoryScreen(
@@ -110,6 +119,16 @@ data object HistoryTab : Tab {
             onOpenActionHistory = { navigator.push(ActionHistoryScreen()) },
             hasActiveFilters = state.hasActiveFilters,
             usePanoramaCover = usePanoramaCover,
+            downloadShortcut = currentDownload?.let { item ->
+                { modifier ->
+                    HistoryDownloadShortcut(
+                        item = item,
+                        running = running,
+                        onOpenQueue = openDownloadQueue,
+                        modifier = modifier,
+                    )
+                }
+            },
             // KMK <--
         )
 

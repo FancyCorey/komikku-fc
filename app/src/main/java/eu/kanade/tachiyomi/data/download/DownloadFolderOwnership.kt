@@ -10,6 +10,7 @@ import tachiyomi.core.common.preference.PreferenceStore
 internal class DownloadFolderOwnership(preferences: PreferenceStore) {
     private val preference = preferences.getStringSet(Preference.appStateKey("download_folder_ownership"), emptySet())
     private var loaded: Claims? = null
+    private val cleaningTitles = mutableSetOf<Pair<Long, String>>()
 
     @Synchronized
     fun snapshot(): Claims? {
@@ -52,10 +53,23 @@ internal class DownloadFolderOwnership(preferences: PreferenceStore) {
     @Synchronized
     fun recordTitles(candidates: List<TitleFolder>): Claims? {
         val claims = snapshot() ?: return null
+        if (candidates.any { (it.source to it.name.lowercase()) in cleaningTitles }) return null
         // Existing claims describe the physical location. A later catalogue row cannot take it over.
         val unassigned = candidates.filterNot { claims.isTitleClaimed(it.source, it.name) }
         val next = Claims(claims.sources, claims.titles + unassigned)
         return next.takeIf { persist(claims, it) }
+    }
+
+    fun <T> cleanUnclaimedTitle(source: Long, name: String, delete: () -> T): T? {
+        val key = source to name.lowercase()
+        synchronized(this) {
+            if (snapshot()?.isTitleClaimed(source, name) != false || !cleaningTitles.add(key)) return null
+        }
+        return try {
+            delete()
+        } finally {
+            synchronized(this) { cleaningTitles.remove(key) }
+        }
     }
 
     private fun persist(old: Claims, next: Claims): Boolean {

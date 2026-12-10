@@ -42,7 +42,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,15 +64,19 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.TabbedDialogPaddings
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.manga.components.MangaCoverHide
 import eu.kanade.presentation.manga.components.RatioSwitchToPanorama
 import eu.kanade.presentation.more.settings.LocalPreferenceMinHeight
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
+import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SManga
 import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaWithChapterCount
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
@@ -84,6 +90,7 @@ import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.io.File
 
 @Composable
 fun DuplicateMangaDialog(
@@ -133,11 +140,18 @@ fun DuplicateMangaDialog(
             )
 
             // KMK -->
-            Text(
-                text = targetManga.title,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.then(horizontalPaddingModifier),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth().then(horizontalPaddingModifier),
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CachedMangaBookCover(targetManga, modifier = Modifier.width(32.dp))
+                Text(
+                    text = targetManga.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             // KMK <--
 
             Text(
@@ -287,6 +301,31 @@ fun DuplicateMangaDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun CachedMangaBookCover(manga: Manga?, modifier: Modifier = Modifier) {
+    val coverFile = if (manga == null) {
+        null
+    } else {
+        key(manga.id, manga.thumbnailUrl, manga.coverLastModified, manga.favorite) {
+            val file by produceState<File?>(initialValue = null) {
+                value = withIOContext {
+                    val cache = Injekt.get<CoverCache>()
+                    cache.getCustomCoverFile(manga.id).takeIf { it.isFile }
+                        ?: cache.getCoverFile(manga.asMangaCover().url)?.takeIf { it.isFile }
+                }
+            }
+            file
+        }
+    }
+
+    // Give Coil only a file from the app's cover cache, including for older imported entries.
+    if (coverFile == null) {
+        MangaCoverHide.Book(modifier = modifier, size = MangaCover.Size.Medium)
+    } else {
+        MangaCover.Book(data = coverFile, modifier = modifier, size = MangaCover.Size.Medium)
     }
 }
 

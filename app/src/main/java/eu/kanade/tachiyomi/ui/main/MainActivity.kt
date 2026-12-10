@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.ui.main
 import android.animation.ValueAnimator
 import android.app.SearchManager
 import android.app.assist.AssistContent
-import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
@@ -11,7 +10,6 @@ import android.os.Bundle
 import android.os.Looper
 import android.view.View
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.enableEdgeToEdge
@@ -30,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,6 +39,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ComposeUiFlags
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.luminance
@@ -50,7 +51,6 @@ import androidx.core.animation.doOnEnd
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.util.Consumer
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 import androidx.lifecycle.lifecycleScope
@@ -100,6 +100,8 @@ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.feed.SourceFeedScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.deeplink.DeepLinkScreen
+import eu.kanade.tachiyomi.ui.download.DownloadQueueSheet
+import eu.kanade.tachiyomi.ui.download.LocalOpenDownloadQueue
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
@@ -118,12 +120,16 @@ import eu.kanade.tachiyomi.util.view.setComposeContent
 import exh.debug.DebugToggles
 import exh.eh.EHentaiUpdateWorker
 import exh.log.DebugModeOverlay
+import exh.recs.evaluation.SOURCE_CHECK_STATUS_ANCHOR
+import exh.recs.evaluation.SourceCheckNotificationTarget
+import exh.recs.evaluation.SourceCheckScreen
 import exh.recs.evaluation.SourceEvaluationScreen
+import exh.recs.settings.FindNewSourcesScreen
+import exh.recs.settings.RecommendationTasteTagsSettingsScreen
 import exh.source.ExhPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -153,6 +159,13 @@ import uy.kohesive.injekt.injectLazy
 import java.util.LinkedList
 
 class MainActivity : BaseActivity() {
+
+    private val incomingIntents = Channel<Intent>(Channel.BUFFERED)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        incomingIntents.trySend(intent)
+    }
 
     private val libraryPreferences: LibraryPreferences by injectLazy()
     private val preferences: BasePreferences by injectLazy()
@@ -221,15 +234,22 @@ class MainActivity : BaseActivity() {
     }
 
     private var runExhConfigureDialog by mutableStateOf(false)
+    private var downloadQueueExpanded by mutableStateOf(false)
     // SY <--
 
+    @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            // Clear focus before embedded Android views detach during Compose updates.
+            ComposeUiFlags.isViewFocusFixEnabled = true
+        }
         val isLaunch = savedInstanceState == null
 
         // Prevent splash screen showing up on configuration changes
         val splashScreen = if (isLaunch) installSplashScreen() else null
 
         super.onCreate(savedInstanceState)
+        downloadQueueExpanded = savedInstanceState?.getBoolean("downloadQueueExpanded") == true
 
         val didMigration = if (isLaunch) {
             Migrator.awaitAndRelease()
@@ -404,12 +424,17 @@ class MainActivity : BaseActivity() {
                     // Consume insets already used by app state banners
                     Box {
                         // Shows current screen
-                        DefaultNavigatorScreenTransition(
-                            navigator = navigator,
-                            modifier = Modifier
-                                .padding(contentPadding)
-                                .consumeWindowInsets(contentPadding),
-                        )
+                        CompositionLocalProvider(LocalOpenDownloadQueue provides { downloadQueueExpanded = true }) {
+                            DefaultNavigatorScreenTransition(
+                                navigator = navigator,
+                                modifier = Modifier
+                                    .padding(contentPadding)
+                                    .consumeWindowInsets(contentPadding),
+                            )
+                        }
+                        if (downloadQueueExpanded) {
+                            DownloadQueueSheet(navigator) { downloadQueueExpanded = false }
+                        }
 
                         // Draw navigation bar scrim when needed
                         if (remember { isNavigationBarNeedsScrim() }) {
@@ -463,7 +488,7 @@ class MainActivity : BaseActivity() {
                     // <-- AM (DISCORD)
                 }
 
-                HandleOnNewIntent(context = context, navigator = navigator)
+                HandleOnNewIntent(navigator)
 
                 // KMK -->
                 RearmJobs()
@@ -600,16 +625,17 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("downloadQueueExpanded", downloadQueueExpanded)
+    }
+
     @Composable
-    private fun HandleOnNewIntent(context: Context, navigator: Navigator) {
-        LaunchedEffect(Unit) {
-            callbackFlow {
-                val componentActivity = context as ComponentActivity
-                val consumer = Consumer<Intent> { trySend(it) }
-                componentActivity.addOnNewIntentListener(consumer)
-                awaitClose { componentActivity.removeOnNewIntentListener(consumer) }
+    private fun HandleOnNewIntent(navigator: Navigator) {
+        LaunchedEffect(navigator) {
+            for (intent in incomingIntents) {
+                handleIntentAction(intent, navigator)
             }
-                .collectLatest { handleIntentAction(it, navigator) }
         }
     }
 
@@ -786,6 +812,11 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    private inline fun <reified T : SourceCheckScreen> Navigator.focusSourceCheck(screen: () -> T) {
+        val current = lastItem
+        if (current is T) current.focusSourceCheckStatus() else push(screen())
+    }
+
     private fun handleIntentAction(intent: Intent, navigator: Navigator): Boolean {
         val notificationId = intent.getIntExtra("notificationId", -1)
         if (notificationId > -1) {
@@ -808,18 +839,27 @@ class MainActivity : BaseActivity() {
             Constants.SHORTCUT_SOURCES -> HomeScreen.Tab.Browse(false)
             Constants.SHORTCUT_EXTENSIONS -> HomeScreen.Tab.Browse(true)
             Constants.SHORTCUT_DOWNLOADS -> {
-                navigator.popUntilRoot()
-                HomeScreen.Tab.More(toDownloads = true)
+                downloadQueueExpanded = true
+                return true
             }
             // KMK -->
             Constants.SHORTCUT_LIBRARY_UPDATE_ERRORS -> {
                 navigator.popUntilRoot()
                 HomeScreen.Tab.More(toDownloads = false, toLibraryUpdateErrors = true)
             }
-            Constants.OPEN_SOURCE_EVALUATION -> {
-                navigator.popUntilRoot()
-                navigator.push(SourceEvaluationScreen())
-                null
+            SourceCheckNotificationTarget.EVALUATION.action -> {
+                navigator.focusSourceCheck<SourceEvaluationScreen> { SourceEvaluationScreen(SOURCE_CHECK_STATUS_ANCHOR) }
+                return true
+            }
+            SourceCheckNotificationTarget.REFRESH_SUGGESTIONS.action -> {
+                navigator.focusSourceCheck<FindNewSourcesScreen> { FindNewSourcesScreen(SOURCE_CHECK_STATUS_ANCHOR) }
+                return true
+            }
+            SourceCheckNotificationTarget.SOURCE_MATCH.action -> {
+                navigator.focusSourceCheck<RecommendationTasteTagsSettingsScreen> {
+                    RecommendationTasteTagsSettingsScreen(SOURCE_CHECK_STATUS_ANCHOR)
+                }
+                return true
             }
             // KMK v0.9.0: from the "can't open the download folder" notice
             Constants.OPEN_STORAGE_LOCATION_SETTINGS -> {

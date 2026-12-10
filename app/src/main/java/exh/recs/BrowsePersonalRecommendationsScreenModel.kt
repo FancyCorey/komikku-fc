@@ -84,6 +84,8 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.ClearRecommendationCache
 import tachiyomi.domain.taste.interactor.GetChapterCountsByMangaIds
@@ -538,6 +540,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     @Volatile private var lastExposureRecordedGeneration: Long = -1L
     // KMK <--
 
+    private val mutableShowBroaderResults = MutableStateFlow(false)
+    internal val showBroaderResults = mutableShowBroaderResults.asStateFlow()
+
     private val sourceRetryHistory by lazy { ForYouSourceRetryHistory(sourcePreferences.forYouSourceRetryHistory()) }
 
     /** Outcome returned by [searchSource] — carries result, status, and strategy for the caller. */
@@ -616,9 +621,15 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
 
     internal fun setActiveFocus(criteria: RecommendationFocusPolicy.FocusCriteria) {
         sourcePreferences.activeForYouFocus().set(ActiveFocusStore.serialize(criteria))
-        // Applying or clearing focus is a new discovery request, not only a presentation filter.
-        // Reuse the existing refresh owner so every eligible source gets a fresh bounded search.
+        mutableShowBroaderResults.value = false
         refresh()
+    }
+
+    internal fun setShowBroaderResults(show: Boolean) {
+        if (!mutableShowBroaderResults.compareAndSet(!show, show)) return
+        if (ActiveFocusStore.parse(sourcePreferences.activeForYouFocus().get()).include.isNotEmpty()) {
+            requestLoad(forceRefresh = false)
+        }
     }
 
     /** No-ops on a blank [name], per [SavedFocusModeStore.create]'s own contract. */
@@ -683,6 +694,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val undoFailed: Boolean = false,
         // KMK v0.9.0: See all opens these manga on the bulk tracking page
         val mangaId: Long? = null,
+        val cover: MangaCover? = null,
     )
 
     private data class AutoGroupRequest(val generation: Long, val cards: List<PersonalRecommendation>)
@@ -697,8 +709,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     /** Unacknowledged automatic joins and their Undo entries. */
     val autoGrouped: kotlinx.coroutines.flow.StateFlow<List<AutoGrouped>> = autoGroupedNow.asStateFlow()
 
-    fun autoGroupedShown() {
-        autoGroupedNow.value = emptyList()
+    fun autoGroupedShown(entryIds: Set<String>) {
+        autoGroupedNow.update { entries -> entries.filterNot { it.entryId in entryIds } }
     }
 
     /** The journal owns restoration and keeps any pending follow-up available for a retry. */
@@ -782,7 +794,13 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     emptyList()
                 }
                 if (joined.isNotEmpty()) {
-                    autoGroupedNow.update { current -> current + joined.map { AutoGrouped(it.title, it.entryId, it.groupId, mangaId = it.mangaId) } }
+                    val receipts = withContext(coroutineDispatcher) {
+                        joined.map { match ->
+                            val cover = cards.firstOrNull { it.manga.id == match.mangaId }?.manga?.asMangaCover()
+                            AutoGrouped(match.title, match.entryId, match.groupId, mangaId = match.mangaId, cover = cover)
+                        }
+                    }
+                    autoGroupedNow.update { it + receipts }
                 }
             }
         }
@@ -906,6 +924,11 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     private fun requestLoad(forceRefresh: Boolean, retrySourceIds: Set<Long>? = null) {
         synchronized(loadLaunchLock) {
             if (disposed) return
+            val focus = if (mutableShowBroaderResults.value) {
+                RecommendationFocusPolicy.FocusCriteria.EMPTY
+            } else {
+                ActiveFocusStore.parse(sourcePreferences.activeForYouFocus().get())
+            }
             val previousGeneration = mutableState.value.resultGeneration
             naturalObservation.supersession(previousGeneration, previousGeneration + 1)
             ForYouRefreshTelemetry.superseded(previousGeneration)
@@ -935,6 +958,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                         forceRefresh = forceRefresh,
                         retrySourceIds = retrySourceIds,
                         refreshGeneration = refreshGeneration,
+                        focus = focus,
                     )
                 } catch (e: CancellationException) {
                     throw e
@@ -1064,6 +1088,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         forceRefresh: Boolean,
         retrySourceIds: Set<Long>? = null,
         refreshGeneration: Long,
+        focus: RecommendationFocusPolicy.FocusCriteria,
     ) {
         if (activeRefreshGeneration.get() != refreshGeneration) return
         val retryOnly = retrySourceIds?.takeIf { it.isNotEmpty() }
@@ -1119,23 +1144,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         ForYouStartupTrace.mark("recent_reading_loaded")
         currentCoroutineContext().ensureActive()
         // KMK <--
-        if (profile.isEmpty()) {
-            if (retryOnly == null) {
-                mutableState.update {
-                    if (it.resultGeneration != refreshGeneration) {
-                        it
-                    } else {
-                        it.settled().copy(profileIsEmpty = true)
-                    }
-                }
-            } else {
-                mutableState.update {
-                    if (it.resultGeneration != refreshGeneration) it else it.settled()
-                }
-            }
-            return
-        }
-
         val groupToAliases = aliasMap.entries.groupBy({ it.value }) { it.key }
         val disabledSourceIds = getDisabledSources.await().toSet()
         currentCoroutineContext().ensureActive()
@@ -1158,14 +1166,29 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         )
         // KMK <--
 
-        val topTags = topSearchTags(profile)
+        val baseFocusAliasMap = buildFocusAliasMap(aliasMap)
+        val baseFocusKnownGroups = buildFocusKnownGroups(
+            groupToAliases,
+            exh.recs.sources.SourceGenreCatalogCache.snapshot(),
+            baseFocusAliasMap,
+        )
+        val focusAliasMap = FocusPickerLayout.withPluralMerges(baseFocusAliasMap, baseFocusKnownGroups)
+        val focusKnownGroups = baseFocusKnownGroups.map { canonicalFocusGroup(it, focusAliasMap) }.toSet()
+        val focusDiscovery = RecommendationFocusPolicy.Discovery(focus, focusAliasMap).takeIf { it.tags.isNotEmpty() }
+        val topTags = focusDiscovery?.tags ?: topSearchTags(profile)
         if (topTags.isEmpty()) {
             if (retryOnly == null) {
                 mutableState.update {
                     if (it.resultGeneration != refreshGeneration) {
                         it
                     } else {
-                        it.settled().copy(profileIsEmpty = true)
+                        it.settled().copy(
+                            profileIsEmpty = true,
+                            focusAliasMap = focusAliasMap,
+                            focusKnownGroups = focusKnownGroups + FocusTagCategory.commonGenres.map {
+                                canonicalFocusGroup(it, focusAliasMap)
+                            },
+                        )
                     }
                 }
             } else {
@@ -1176,24 +1199,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             return
         }
 
-        val aliasCandidates = buildAliasCandidates(topTags, groupToAliases)
-        // Reuse the same aliasMap/groupToAliases
-        // already fetched above (no second GetTagAliases call) to build the Focus feature's own
-        // alias map + known-group universe -- see buildFocusAliasMap/buildFocusKnownGroups.
-        val baseFocusAliasMap = buildFocusAliasMap(aliasMap)
-        // KMK C3 (HR-2026-08-26-FOCUS-CRITERION-CATALOG-COMPLETENESS, E4.3): third union input --
-        // genre-like labels extracted from eligible sources' own FilterList, accumulated across this
-        // process's lifetime (not just this load) via SourceGenreCatalogCache. See its own doc for
-        // why this makes the catalog a real source-filter-style contract instead of only loaded-
-        // result genres plus the alias/synonym systems.
-        val baseFocusKnownGroups = buildFocusKnownGroups(
-            groupToAliases,
-            exh.recs.sources.SourceGenreCatalogCache.snapshot(),
-            baseFocusAliasMap,
-        )
-        // KMK v0.8.24: plural spellings of a tag that the user's sources show in both forms are one Focus tag
-        val focusAliasMap = FocusPickerLayout.withPluralMerges(baseFocusAliasMap, baseFocusKnownGroups)
-        val focusKnownGroups = baseFocusKnownGroups.map { canonicalFocusGroup(it, focusAliasMap) }.toSet()
+        val searchAliases = if (focusDiscovery == null) groupToAliases else focusAliasMap.entries.groupBy({ it.value }) { it.key }
+        val aliasCandidates = buildAliasCandidates(topTags, searchAliases)
 
         val recommendationLanguages = sourcePreferences.recommendationSourceLanguages().get()
         val storedOrder = RecommendationSourceOrdering.parse(sourcePreferences.recommendationSourceOrder().get())
@@ -1329,9 +1336,11 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             resultBudget,
             seenKeys,
         )
-        val queryKey = topTags.sorted().joinToString(",")
+        val queryKey = focusDiscovery?.queryKey ?: topTags.sorted().joinToString(",")
+        val matchProfile = focusDiscovery?.negativeTaste(scoringProfile) ?: scoringProfile
 
         val tasteByKey = allTastes.associate { MangaTasteKey(it.source, it.url) to it }
+        val hiddenTastesBySource = tasteByKey.values.filter { it.rating < 0 }.groupBy { it.source }
         // Legacy Show all rated still allows Love and Like. Negative choices are always excluded from For You.
         val visibility = when (val savedVisibility = sourcePreferences.recommendationRatedMangaVisibility().get()) {
             RatedMangaVisibility.SHOW_ALL_RATED -> RatedMangaVisibility.HIDE_DISLIKED_ONLY
@@ -1400,7 +1409,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 val allStatuses = mutableMapOf<Long, RecommendationSourceRunStatus>()
                 val hiddenAfterRetry = mutableSetOf<Long>()
                 var usefulCount = 0
-                val refreshFocus = activeFocusCriteria.value
+                val refreshFocus = focus
 
                 // Give one due source a recovery attempt out of the existing request allowance.
                 val recovery = if (retryOnly == null) eligibleSources.firstOrNull { it.id in sourceCheck.recovery } else null
@@ -1429,7 +1438,11 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 )
                 // KMK v0.8.25: the same refresh-owned carrier also holds this refresh's exploration searches
                 val latestBudgetState = baseLatestBudgetState.copy(
-                    exploration = buildExplorationPlan(profile, aliasMap, dataSaving, candidateSources.size),
+                    exploration = if (focusDiscovery == null) {
+                        buildExplorationPlan(profile, aliasMap, dataSaving, candidateSources.size)
+                    } else {
+                        RecommendationExplorationPlanner.Plan.NONE
+                    },
                 )
                 currentRefreshTimestamp = clock()
 
@@ -1440,7 +1453,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 val slots = Semaphore(SOURCE_BATCH_SIZE)
                 // KMK v0.8.24: adaptive per-source limit for this refresh
                 val sourceDeadline = ForYouSourceDeadlinePolicy()
-                val looserMatchesEnabled = sourcePreferences.recommendationLooserMatches().get()
+                val looserMatchesEnabled = focusDiscovery == null && sourcePreferences.recommendationLooserMatches().get()
                 val outcomeChannel = Channel<SourceSearchOutcome>(capacity = candidateSources.size.coerceAtLeast(1))
                 val enoughRows = AtomicBoolean(false)
                 val visibleRowCap = if (dataSaving) {
@@ -1489,7 +1502,18 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                             if (enoughRows.get()) return@withPermit
 
                             // Register this source in the UI as Loading when its search actually starts
-                            val initialContext = RecommendationSearchContext(fallbackQuery, topTags)
+                            val restrictions = ForYouBrowseRestrictions.fromProfile(
+                                sourceId = source.id,
+                                blockedGroups = profile.blockedGroups,
+                                tastes = hiddenTastesBySource[source.id].orEmpty(),
+                                aliases = aliasMap,
+                                minimumKnownChapterCount = minChapterCount,
+                            )
+                            val initialContext = RecommendationSearchContext(
+                                fallbackQuery,
+                                topTags,
+                                restrictionsJson = Json.encodeToString(restrictions),
+                            )
                             mutableState.update { state ->
                                 if (state.resultGeneration != refreshGeneration) return@update state
                                 state.copy(
@@ -1524,16 +1548,17 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                             )
                             val running = this@launch.async {
                                 // KMK v0.8.24: one pool per source search, only when looser matches are on
-                                withContext(enrichmentBudget + if (looserMatchesEnabled) LooserCandidatePool() else EmptyCoroutineContext) {
-                                    withLooserMatches(scoringProfile, aliasMap) {
+                                val looserPool = if (looserMatchesEnabled) LooserCandidatePool() else EmptyCoroutineContext
+                                withContext(enrichmentBudget + looserPool + (focusDiscovery ?: EmptyCoroutineContext)) {
+                                    withLooserMatches(matchProfile, aliasMap) {
                                         searchSource(
-                                            source, queryKey, fingerprint, topTags, scoringProfile, aliasMap, aliasCandidates,
+                                            source, queryKey, fingerprint, topTags, matchProfile, aliasMap, aliasCandidates,
                                             tasteByKey, visibility, hideKnownManga, seenKeys,
                                             forceRefresh = forceRefresh || source.id in retryHistory.updated,
                                             source.id in boostedSourceIds,
-                                            lastStrategy = strategyMap[source.id],
+                                            lastStrategy = if (focusDiscovery == null) strategyMap[source.id] else null,
                                             // KMK v0.8.13
-                                            lastRunStatus = lastStatusMap[source.id],
+                                            lastRunStatus = if (focusDiscovery == null) lastStatusMap[source.id] else null,
                                             // KMK --> v0.7.26
                                             minChapterCount = minChapterCount,
                                             // KMK <--
@@ -1586,7 +1611,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     val sourceId = outcome.source.id
                     allStatuses[sourceId] = outcome.status
                     val identity = installed?.get(sourceId)
-                    if (identity != null && !outcome.fromCache && (retryOnly != null || sourceId in retryHistory.recorded)) {
+                    if (focusDiscovery == null && identity != null && !outcome.fromCache &&
+                        (retryOnly != null || sourceId in retryHistory.recorded)
+                    ) {
                         val failedRetry = retryOnly != null && outcome.result is PersonalRecommendationResult.Error && isOnline()
                         val hidden = synchronized(loadLaunchLock) {
                             if (!isActive || activeRefreshGeneration.get() != refreshGeneration) return@launch
@@ -1654,7 +1681,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     // RecommendationForYouPreviewSnapshotStore. Built from already-finalized display state
                     // (dedupedMap/combinedResult), not raw fetch data, so the preview matches exactly what
                     // this run's real For You page shows.
-                    persistForYouPreviewSnapshot(dedupedMap)
+                    if (focusDiscovery == null) persistForYouPreviewSnapshot(dedupedMap)
 
                     // KMK F2-03 (KFC-V0.8.21-FIX2-CORRECTIVE-RECHECK-AND-RELEASE-PROGRAM) correction:
                     // the EARLIER focusKnownGroups written into State (below, before searchJob was even
@@ -1683,28 +1710,30 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 // overwrite the newer refresh's durable state.
                 if (!isActive) return@launch
 
-                // Persist strategy map and source run statuses
-                sourcePreferences.recommendationSourceStrategies().set(
-                    RecommendationQueryPlanner.serializeStrategies(strategyMap),
-                )
-                sourcePreferences.recommendationLastSourceRunStatuses().set(
-                    RecommendationSourceRunStatusStore.serialize(allStatuses.values),
-                )
-                // KMK --> v0.7.19: merge this run into rolling source fit stats
-                val currentFitStats = SourceFitStatsStore.parse(sourcePreferences.recommendationSourceFitStats().get())
-                // KMK --> v0.7.32: D2 — collect source IDs that ended up in the final Top Picks row
-                val topPicksContributors = (mutableState.value.combinedResult as? PersonalRecommendationResult.Success)
-                    ?.result?.map { it.manga.source }?.toSet() ?: emptySet()
-                // KMK <--
-                val updatedFitStats = SourceFitStatsStore.mergeRun(
-                    currentFitStats,
-                    allStatuses.values,
-                    // KMK --> v0.7.32: D2
-                    topPicksContributors,
+                if (focusDiscovery == null) {
+                    // Persist strategy map and source run statuses
+                    sourcePreferences.recommendationSourceStrategies().set(
+                        RecommendationQueryPlanner.serializeStrategies(strategyMap),
+                    )
+                    sourcePreferences.recommendationLastSourceRunStatuses().set(
+                        RecommendationSourceRunStatusStore.serialize(allStatuses.values),
+                    )
+                    // KMK --> v0.7.19: merge this run into rolling source fit stats
+                    val currentFitStats = SourceFitStatsStore.parse(sourcePreferences.recommendationSourceFitStats().get())
+                    // KMK --> v0.7.32: D2 — collect source IDs that ended up in the final Top Picks row
+                    val topPicksContributors = (mutableState.value.combinedResult as? PersonalRecommendationResult.Success)
+                        ?.result?.map { it.manga.source }?.toSet() ?: emptySet()
                     // KMK <--
-                )
-                sourcePreferences.recommendationSourceFitStats().set(SourceFitStatsStore.serialize(updatedFitStats.values))
-                // KMK <--
+                    val updatedFitStats = SourceFitStatsStore.mergeRun(
+                        currentFitStats,
+                        allStatuses.values,
+                        // KMK --> v0.7.32: D2
+                        topPicksContributors,
+                        // KMK <--
+                    )
+                    sourcePreferences.recommendationSourceFitStats().set(SourceFitStatsStore.serialize(updatedFitStats.values))
+                    // KMK <--
+                }
 
                 // KMK v0.8.25: after the page is shown, check the chapter counts of every shown pick whose count is unknown,
                 // or only the ones on screen while saving data, and take out the ones that are too short
@@ -1851,6 +1880,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     latestSlots = latestSlots,
                     explorationSlots = explorationSlots,
                     onPlacement = { rec, placement -> placements[rec.manga.id] = placement },
+                    focus = currentCoroutineContext()[RecommendationFocusPolicy.Discovery],
                 ).map { it.withPlacement(placements[it.manga.id]) }
                 // KMK <--
                 if (merged.isNotEmpty()) {
@@ -1887,7 +1917,10 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         // first so a stale terminal TEXT_ONLY_TOP_TAGS lock or a strategy already disproved by a
         // recent failed run does not skip the strict-to-lenient chain.
         val effectiveStrategy = resolveEffectiveStrategy(lastStrategy, progressRecords, remembered.size, lastRunStatus)
-        val plans = RecommendationQueryPlanner.buildPlans(topTags, effectiveStrategy)
+        val defaultPlans = RecommendationQueryPlanner.buildPlans(topTags, effectiveStrategy)
+        val focus = currentCoroutineContext()[RecommendationFocusPolicy.Discovery]
+        val planCap = if (dataSaving) ForYouDataSavingPolicy.SAVING_MAX_PLANS_PER_SOURCE else RecommendationQueryPlanner.MAX_STRATEGIES_PER_SOURCE
+        val plans = focus?.plans(defaultPlans, source.id, refreshGeneration, planCap) ?: defaultPlans
         // KMK v0.8.10-fix2: widened from Exception? to Throwable? -- this loop previously only
         // caught Exception, so a broken/incompatible extension's LinkageError (e.g. the confirmed
         // NoClassDefFoundError: okhttp3.zstd.Zstd from the Asura Scans extension constructing its
@@ -2016,7 +2049,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         var hadRawResults = false
         val admitted = linkedMapOf<Pair<Long, String>, PersonalRecommendation>()
         val contributions = mutableListOf<ForYouNaturalRequestObservation.Contribution>()
-        val additionalPages = if (dataSaving) {
+        val focus = currentCoroutineContext()[RecommendationFocusPolicy.Discovery]
+        val additionalPages = if (dataSaving || focus?.usesSeparateQueries == true) {
             0
         } else {
             exh.recs.memory.DiscoveryEffortLevel.resolve(sourcePreferences.recommendationDiscoveryEffortLevel().get())
@@ -2209,23 +2243,13 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 // KMK <--
             )
 
+            val filtersJson = serializeRecommendationFilters(searchParams.filters, filterSerializer)
             if (currentCoroutineContext().isActive) {
-                val ctx = RecommendationSearchContext(
-                    textQuery = searchParams.textQuery,
-                    topTags = plan.tags,
-                    filtersJson = serializeRecommendationFilters(searchParams.filters, filterSerializer),
-                    restrictionsJson = Json.encodeToString(
-                        ForYouBrowseRestrictions.fromProfile(
-                            sourceId = source.id,
-                            blockedGroups = profile.blockedGroups,
-                            tastes = tasteByKey.values,
-                            aliases = aliasMap,
-                            minimumKnownChapterCount = minChapterCount,
-                        ),
-                    ),
-                )
-                mutableState.update { s ->
-                    s.copy(searchContexts = s.searchContexts.mutate { it[source.id] = ctx })
+                mutableState.update { state ->
+                    val current = state.searchContexts[source.id]
+                    if (state.resultGeneration != refreshGeneration || current == null) return@update state
+                    val search = current.copy(textQuery = searchParams.textQuery, topTags = plan.tags, filtersJson = filtersJson)
+                    state.copy(searchContexts = state.searchContexts.mutate { it[source.id] = search })
                 }
             }
 
@@ -2237,8 +2261,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             // catch(Error) below. A genuinely fatal error or CancellationException still
             // propagates directly out of SourceRuntime.run() itself, before ever reaching this
             // line.
-            val concreteQuery = plan.type.name + ":" + searchParams.textQuery + ":" +
-                serializeRecommendationFilters(searchParams.filters, filterSerializer)
+            val concreteQuery = plan.type.name + ":" + searchParams.textQuery + ":" + filtersJson
             val observationQuery = if (naturalObservationEnabled()) concreteQuery else ""
             val pageCursorDigest = MessageDigest.getInstance("SHA-256").digest(concreteQuery.toByteArray()).joinToString("") {
                 "%02x".format(it)
@@ -2320,7 +2343,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             }
             // Retain short results for the next strategy. When a viable later page is available,
             // let this strategy use the reserved enrichment allowance before moving on.
-            val underfilled = admitted.size < minUseful && !isLastPlan
+            val separateFocusQueries = currentCoroutineContext()[RecommendationFocusPolicy.Discovery]?.usesSeparateQueries == true
+            val underfilled = (admitted.size < minUseful || separateFocusQueries) && !isLastPlan
             if (underfilled && (!discoveryEnabled || rawSMangas.isEmpty())) {
                 return PersonalizedPlanAttemptResult(null, hadRawResults, null, shouldContinue = true)
             }
@@ -2986,6 +3010,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             aliasMap,
             displayLimit,
             allowNeutralCandidates = allowNeutralCandidates,
+            focus = currentCoroutineContext()[RecommendationFocusPolicy.Discovery],
         )
         val recommendations = scored.map { sc ->
             PersonalRecommendation(sc.manga, sc.score, sc.matchedGroups, scoreSnapshot = ForYouWhyThis.snapshot(sc, aliasMap, profile))
@@ -3065,6 +3090,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             latestSlots = latestSlots,
             explorationSlots = explorationSlots,
             onPlacement = { rec, placement -> placements[rec.manga.id] = placement },
+            focus = currentCoroutineContext()[RecommendationFocusPolicy.Discovery],
         ).map { it.withPlacement(placements[it.manga.id]) }
     }
 
@@ -4058,6 +4084,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     profile,
                     aliasMap,
                     rawSMangas.size,
+                    focus = currentCoroutineContext()[RecommendationFocusPolicy.Discovery],
                 )
                 scoredCount = scored.size
 

@@ -3,7 +3,6 @@ package exh.recs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +25,24 @@ internal class ForYouDerived(
     val focusedOrder: List<Source>,
     val focusedTopPicks: PersonalRecommendationResult?,
 ) {
+    private val visibleOriginalOrder = visibleOrder(originalDeduped, orderedSources)
+    private val visibleFocusedOrder = if (focus.isActive) visibleOrder(focusedDeduped, focusedOrder) else visibleOriginalOrder
+
+    fun visibleSourceOrder(useFocusedResults: Boolean): List<Source> =
+        if (useFocusedResults) visibleFocusedOrder else visibleOriginalOrder
+
+    private fun visibleOrder(rows: Map<Source, PersonalRecommendationResult>, order: List<Source>): List<Source> {
+        return RecommendationSourceOrdering.prioritizeHealthySources(
+            orderedSources = order.filter { source ->
+                val effective = rows[source] ?: return@filter false
+                val original = originalDeduped[source]
+                effective !is PersonalRecommendationResult.Success || !effective.isEmpty ||
+                    (original is PersonalRecommendationResult.Success && !original.isEmpty)
+            },
+            statuses = state.sourceStatuses,
+        )
+    }
+
     companion object {
         fun build(
             state: BrowsePersonalRecommendationsScreenModel.State,
@@ -84,20 +101,17 @@ internal fun BrowsePersonalRecommendationsScreenModel.State.forYouSourceDisplayO
 }
 
 /**
- * The derived display for [state] and [focus], rebuilt on a background thread whenever either changes. A newer update
- * cancels a build still running. The first composition builds once synchronously so a returning tab never shows empty rows.
+ * Build the display off the main thread, including the first snapshot. Keep the last completed snapshot visible while
+ * its replacement is built. A result from a cancelled effect cannot replace it.
  */
 @Composable
 internal fun rememberForYouDerived(
     state: BrowsePersonalRecommendationsScreenModel.State,
     focus: RecommendationFocusPolicy.FocusCriteria,
-): State<ForYouDerived> {
-    val initial = remember { ForYouDerived.build(state, focus) }
+): State<ForYouDerived?> {
     // Keyed by identity: comparing two states structurally walks every card on the main thread.
-    return produceState(initial, IdentityKey(state), focus) {
-        if (value.state !== state || value.focus != focus) {
-            value = withContext(Dispatchers.Default) { ForYouDerived.build(state, focus) }
-        }
+    return produceState<ForYouDerived?>(null, IdentityKey(state), focus) {
+        value = withContext(Dispatchers.Default) { ForYouDerived.build(state, focus) }
     }
 }
 /** Equal only to itself, so a Compose key never compares large values structurally. */

@@ -2,8 +2,10 @@ package eu.kanade.tachiyomi.ui.manga.track
 
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress
+import eu.kanade.domain.track.interactor.ReuseConfirmedGroupTrackerLink
 import eu.kanade.domain.track.interactor.SyncLocalTrackingFromExternal
 import eu.kanade.domain.track.model.LocalTrackingActionPolicy
+import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
@@ -13,7 +15,11 @@ import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
 import exh.recs.matching.GroupTrackingMembershipCoordinator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
+import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.history.interactor.GetHistory
@@ -31,6 +37,7 @@ import tachiyomi.source.local.LocalSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 // KMK v0.9.0 -->
 /**
@@ -60,7 +67,43 @@ class StartLocalTracking(
     },
     private val links: Lazy<GetCrossSourceMangaLinks> = lazy { Injekt.get<GetCrossSourceMangaLinks>() },
     private val groupSync: Lazy<ConfirmedGroupJoinSynchronizer> = lazy { ConfirmedGroupJoinSynchronizer() },
+    private val autoLinkExternalEnabled: () -> Boolean = {
+        Injekt.get<TrackPreferences>().autoLinkExternalTrackersFromLocalTracking().get()
+    },
 ) {
+    private val reuseExternalLink by lazy {
+        ReuseConfirmedGroupTrackerLink(Injekt.get(), Injekt.get(), confirmedMangaGroupTargets, sourcePreferences)
+    }
+
+    // A slow tracker should not keep a local tracking action or a bulk run open.
+    private fun scheduleExternalLinks(manga: Manga, workId: String?) {
+        if (workId == null || !autoLinkExternalEnabled()) return
+        val key = manga.id to workId
+        if (!pendingExternalLinks.add(key)) return
+        launchIO {
+            try {
+                externalLinkSlots.withPermit {
+                    for (tracker in trackerManager.loggedInTrackers()) {
+                        if (!autoLinkExternalEnabled()) break
+                        withTimeoutOrNull(10_000) {
+                            reuseExternalLink.await(manga.id, tracker) {
+                                autoLinkExternalEnabled() &&
+                                    localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url) == workId &&
+                                    !localTrackerRepository.isLocalTrackingExcluded(manga.source, manga.url)
+                            }
+                        }
+                    }
+                }
+            } finally {
+                pendingExternalLinks.remove(key)
+            }
+        }
+    }
+
+    private companion object {
+        val pendingExternalLinks = ConcurrentHashMap.newKeySet<Pair<Long, String>>()
+        val externalLinkSlots = Semaphore(2)
+    }
     /** The status a new record starts with, from reading history and the source's status. */
     suspend fun inferStatus(manga: Manga): LocalTrackedWorkStatus {
         val targets = if (localTrackerRepository.isLocalTrackingExcluded(manga.source, manga.url)) {
@@ -229,11 +272,22 @@ class StartLocalTracking(
     suspend fun finish(manga: Manga, targets: List<Manga>) {
         syncLocalTrackingFromExternal.synchronizeFor(manga)
         if (targets.size > 1) syncTrackedVersions(manga, targets)
+        if (autoLinkExternalEnabled()) {
+            for (edition in targets) {
+                scheduleExternalLinks(edition, localTrackerRepository.getWorkIdBySourceUrl(edition.source, edition.url))
+            }
+        }
     }
 
     suspend fun start(manga: Manga, status: LocalTrackedWorkStatus) {
         // A restart only changes this edition. Replaying or importing here could update siblings.
-        val targets = create(manga, status, trackingTargets(manga), null) ?: return
+        val targets = create(manga, status, trackingTargets(manga), null)
+        if (targets == null) {
+            if (autoLinkExternalEnabled()) {
+                scheduleExternalLinks(manga, localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url))
+            }
+            return
+        }
         importCachedTracks(manga)
         finish(manga, targets)
     }
@@ -257,7 +311,9 @@ class StartLocalTracking(
     /** A source mapping can exist before importing cached trackers and replaying progress finish. */
     suspend fun resumeStart(manga: Manga, pending: PendingStart): Boolean {
         pending.restartedWorkId?.let { workId ->
-            return localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url) == workId
+            val unchanged = localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url) == workId
+            if (unchanged) scheduleExternalLinks(manga, workId)
+            return unchanged
         }
         val targets = trackingTargets(manga)
         val keys = targets.map { it.source to it.url }.toSet()
@@ -267,7 +323,10 @@ class StartLocalTracking(
             localTrackerRepository.getWorkIdBySourceUrl(source.first, source.second) == workId
         }
         if (!sameSources()) return false
-        if (pending.savedSources.keys != keys && create(manga, pending.status, targets, pending) == null) return true
+        if (pending.savedSources.keys != keys && create(manga, pending.status, targets, pending) == null) {
+            scheduleExternalLinks(manga, pending.restartedWorkId)
+            return true
+        }
         if (!pending.importsComplete) {
             val workId = pending.savedSources.getValue(manga.source to manga.url)
             for (item in cachedTrackItems(manga)) {
@@ -300,6 +359,9 @@ class StartLocalTracking(
             check(outcome.sharingComplete) { "Tracked versions sharing is incomplete" }
             pending.sharingComplete = true
         }
+        for (edition in targets) {
+            scheduleExternalLinks(edition, pending.savedSources[edition.source to edition.url])
+        }
         return true
     }
 
@@ -313,6 +375,47 @@ class StartLocalTracking(
     }
 
     enum class BatchSetupResult { NEEDS_STATUS, MEMBERSHIP_CHANGED, COMPLETE }
+
+    /** Start only the reviewed editions in this group. Existing local works and their progress stay intact. */
+    suspend fun startNewGroupMembers(
+        groupId: String,
+        editions: List<Manga>,
+        status: LocalTrackedWorkStatus,
+    ): Set<tachiyomi.domain.taste.model.CrossSourceRecordKey> =
+        GroupTrackingMembershipCoordinator.withMembershipLock {
+            val members = links.value.awaitByGroupId(groupId)
+            val memberKeys = members.map { it.source to it.url }.toSet()
+            val candidates = editions.distinctBy { it.source to it.url }
+                .filter { (it.source to it.url) in memberKeys }
+                .filter {
+                    localTrackerRepository.getWorkIdBySourceUrl(it.source, it.url) == null &&
+                        !localTrackerRepository.isLocalTrackingExcluded(it.source, it.url)
+                }
+            val existingWorkIds = members.mapNotNull { localTrackerRepository.getWorkIdBySourceUrl(it.source, it.url) }.toSet()
+            val shareNewWork = existingWorkIds.isEmpty() &&
+                sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()
+            val now = System.currentTimeMillis()
+            var sharedWork: LocalTrackedWork? = null
+            buildSet {
+                for (manga in candidates) {
+                    try {
+                        val work = sharedWork ?: newWork(manga, UUID.randomUUID().toString(), status, seed(listOf(manga), now), now)
+                        localTrackerRepository.migrateSourceRelationship(
+                            sourceFor(manga, work.id, work.createdAt, now),
+                            progress = null,
+                            work = work.takeIf { sharedWork == null },
+                        )
+                        if (shareNewWork) sharedWork = work
+                        add(tachiyomi.domain.taste.model.CrossSourceRecordKey(manga.source, manga.url))
+                        scheduleExternalLinks(manga, work.id)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        logcat(LogPriority.WARN) { "Could not start tracking a selected group member" }
+                    }
+                }
+            }
+        }
 
     /** Retry missing local writes while preserving work and source rows that already exist. */
     suspend fun completeBatchSetup(
@@ -369,7 +472,11 @@ class StartLocalTracking(
             }
             BatchSetupResult.COMPLETE
         }
-        if (saved != BatchSetupResult.COMPLETE || setup.restartedWorkId != null) return saved
+        if (saved != BatchSetupResult.COMPLETE) return saved
+        setup.restartedWorkId?.let { workId ->
+            scheduleExternalLinks(manga, workId)
+            return saved
+        }
         if (ownsWork) {
             for (item in cachedTrackItems(manga)) {
                 val track = item.track ?: continue
@@ -381,12 +488,13 @@ class StartLocalTracking(
             }
         }
         // Cross-source replay may attach existing versions. Fold setup only owns the incoming title.
-        if (setup.originOnly) return BatchSetupResult.COMPLETE
-        return if (batchProgressReplay(manga, isCurrentLocked)) {
-            BatchSetupResult.COMPLETE
-        } else {
-            BatchSetupResult.MEMBERSHIP_CHANGED
+        if (!setup.originOnly && !batchProgressReplay(manga, isCurrentLocked)) {
+            return BatchSetupResult.MEMBERSHIP_CHANGED
         }
+        if (autoLinkExternalEnabled()) {
+            scheduleExternalLinks(manga, localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url))
+        }
+        return BatchSetupResult.COMPLETE
     }
 
     private suspend fun trackingTargets(manga: Manga): List<Manga> {
@@ -457,7 +565,7 @@ class StartLocalTracking(
     private suspend fun syncTrackedVersions(manga: Manga, targets: List<Manga>) {
         try {
             val groupId = links.value.awaitBySourceUrl(manga.source, manga.url)?.groupId ?: return
-            groupSync.value.onMembersJoined(groupId, targets.map { it.source to it.url })
+            groupSync.value.onLocalTrackingStarted(groupId, targets.map { it.source to it.url })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

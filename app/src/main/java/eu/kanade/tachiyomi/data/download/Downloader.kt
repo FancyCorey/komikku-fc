@@ -5,6 +5,7 @@ import com.hippo.unifile.UniFile
 import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.manga.model.getComicInfo
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.library.LibraryUpdateNotifier
@@ -100,9 +101,16 @@ class Downloader(
      */
     private val _queueState = MutableStateFlow<List<Download>>(emptyList())
     val queueState = _queueState.asStateFlow()
+    private val _leadingActiveDownload = MutableStateFlow<Download?>(null)
+    val leadingActiveDownload = _leadingActiveDownload.asStateFlow()
     private val queueLock = Any()
     private var restoringQueue = true
+    private var queueRestoredSuccessfully = false
+    private val cleaningManga = mutableSetOf<Long>()
+    private val enqueueingManga = mutableMapOf<Long, Int>()
     private var startAfterRestore = false
+    private var retryAllErrorsOnStart = true
+    private val queueRetryGeneration = MutableStateFlow(0L)
     private var startGeneration = 0L
     // Cold startup may have a worker already dispatched by WorkManager.
     private var workerStartsAllowed = true
@@ -144,6 +152,7 @@ class Downloader(
                 store.replaceAll(queue)
                 _queueState.value = queue
                 restoredSuccessfully = true
+                queueRestoredSuccessfully = true
             }
         } catch (e: CancellationException) {
             throw e
@@ -164,6 +173,23 @@ class Downloader(
     }
 
     internal fun requestStart() = synchronized(queueLock) {
+        retryAllErrorsOnStart = true
+        requestStartLocked()
+    }
+
+    internal fun retrySource(sourceId: Long) = synchronized(queueLock) {
+        val retry = queueState.value.filter { it.source.id == sourceId && it.status == Download.State.ERROR }
+        if (retry.isEmpty()) return@synchronized
+        retry.forEach { it.status = Download.State.QUEUE }
+        if (isRunning) {
+            queueRetryGeneration.value++
+        } else if (!isPaused) {
+            retryAllErrorsOnStart = false
+            requestStartLocked()
+        }
+    }
+
+    private fun requestStartLocked() {
         if (!isRunning) {
             if (restoringQueue) startAfterRestore = true else dispatchStart()
         }
@@ -185,11 +211,14 @@ class Downloader(
         return synchronized(queueLock) {
             workerContext.ensureActive()
             if (!workerStartsAllowed || generation != startGeneration || isStopped()) return false
-            isNetworkUsable() && start()
+            if (!isNetworkUsable()) return@synchronized false
+            val retryErrors = retryAllErrorsOnStart
+            retryAllErrorsOnStart = true
+            start(retryErrors)
         }
     }
 
-    private fun start(): Boolean {
+    private fun start(retryErrors: Boolean = true): Boolean {
         if (isRunning || queueState.value.isEmpty()) {
             return false
         }
@@ -208,7 +237,9 @@ class Downloader(
             return false
         }
 
-        val pending = queueState.value.filter { it.status != Download.State.DOWNLOADED }
+        val pending = queueState.value.filter {
+            it.status != Download.State.DOWNLOADED && (retryErrors || it.status != Download.State.ERROR)
+        }
         pending.forEach { if (it.status != Download.State.QUEUE) it.status = Download.State.QUEUE }
 
         isPaused = false
@@ -288,15 +319,19 @@ class Downloader(
             val activeDownloadsFlow = combine(
                 queueState,
                 downloadPreferences.parallelSourceLimit.changes(),
-            ) { a, b -> a to b }.transformLatest { (queue, parallelCount) ->
+                queueRetryGeneration,
+            ) { queue, limit, _ -> queue to limit }.transformLatest { (queue, parallelCount) ->
                 while (true) {
                     val activeDownloads = queue.asSequence()
                         // Ignore completed downloads, leave them in the queue
                         .filter { it.status.value <= Download.State.DOWNLOADING.value }
                         .groupBy { it.source }
                         .toList()
+                        .map { (_, downloads) ->
+                            downloads.firstOrNull { it.status == Download.State.DOWNLOADING } ?: downloads.first()
+                        }
+                        .sortedByDescending { it.status == Download.State.DOWNLOADING }
                         .take(parallelCount)
-                        .map { (_, downloads) -> downloads.first() }
                     emit(activeDownloads)
 
                     if (activeDownloads.isEmpty()) break
@@ -315,6 +350,7 @@ class Downloader(
                 val downloadJobs = mutableMapOf<Download, Job>()
 
                 activeDownloadsFlow.collectLatest { activeDownloads ->
+                    _leadingActiveDownload.value = activeDownloads.firstOrNull()
                     val downloadJobsToStop = downloadJobs.filter { it.key !in activeDownloads }
                     downloadJobsToStop.forEach { (download, job) ->
                         job.cancel()
@@ -364,6 +400,7 @@ class Downloader(
     private fun cancelDownloaderJob() {
         downloaderJob?.cancel()
         downloaderJob = null
+        _leadingActiveDownload.value = null
     }
 
     /**
@@ -380,7 +417,28 @@ class Downloader(
         onSettled: ((List<Long>) -> Unit)? = null,
     ): DownloadEnqueueResult {
         if (chapters.isEmpty()) return DownloadEnqueueResult()
+        synchronized(queueLock) {
+            if (manga.id in cleaningManga) {
+                return DownloadEnqueueResult(requested = chapters.size, cleaningUp = chapters.size)
+            }
+            enqueueingManga[manga.id] = enqueueingManga.getOrDefault(manga.id, 0) + 1
+        }
+        return try {
+            enqueueChapters(manga, chapters, autoStart, onSettled)
+        } finally {
+            synchronized(queueLock) {
+                val others = enqueueingManga.getValue(manga.id) - 1
+                if (others == 0) enqueueingManga.remove(manga.id) else enqueueingManga[manga.id] = others
+            }
+        }
+    }
 
+    private fun enqueueChapters(
+        manga: Manga,
+        chapters: List<Chapter>,
+        autoStart: Boolean,
+        onSettled: ((List<Long>) -> Unit)?,
+    ): DownloadEnqueueResult {
         val source = sourceManager.get(manga.source) as? HttpSource
         if (source == null || source.id == MERGED_SOURCE_ID) {
             return DownloadEnqueueResult(requested = chapters.size, unavailable = chapters.size)
@@ -935,7 +993,12 @@ class Downloader(
                     synchronized(queueLock) {
                         lookupContext.ensureActive()
                         val current = _queueState.value.firstOrNull { it.chapter.id == chapterId }
-                        promoteDownloads(listOf(current ?: download))
+                        val next = current ?: download
+                        if (next.manga.id in cleaningManga) {
+                            notifier.onWarning(context.getString(R.string.kmk_download_enqueue_during_cleanup))
+                            return@launch
+                        }
+                        promoteDownloads(listOf(next))
                         requestStart()
                     }
                 } catch (e: CancellationException) {
@@ -950,8 +1013,13 @@ class Downloader(
     internal fun prioritizeDownloads(downloads: List<Download>) {
         if (downloads.isEmpty()) return
         synchronized(queueLock) {
+            val available = downloads.filterNot { it.manga.id in cleaningManga }
+            if (available.size != downloads.size) {
+                notifier.onWarning(context.getString(R.string.kmk_download_enqueue_during_cleanup))
+            }
+            if (available.isEmpty()) return
             pendingPromotion?.cancel()
-            promoteDownloads(downloads)
+            promoteDownloads(available)
             requestStart()
         }
     }
@@ -980,15 +1048,31 @@ class Downloader(
             previous
         }
 
+    internal fun isQueueReadyForCleanup(): Boolean = synchronized(queueLock) { queueRestoredSuccessfully }
+
+    internal suspend fun <T> cleanUnqueuedManga(mangaId: Long, cleanup: suspend () -> T): T? {
+        synchronized(queueLock) {
+            if (!queueRestoredSuccessfully || mangaId in enqueueingManga || queueState.value.any { it.manga.id == mangaId }) {
+                return null
+            }
+            if (!cleaningManga.add(mangaId)) return null
+        }
+        return try {
+            cleanup()
+        } finally {
+            synchronized(queueLock) { cleaningManga.remove(mangaId) }
+        }
+    }
+
     fun updateQueue(downloads: List<Download>) {
         synchronized(queueLock) {
             val visible = _queueState.value.associateBy { it.chapter.id }
             val ordered = downloads.mapNotNull { visible[it.chapter.id] }
             if (ordered.isEmpty()) return
-            val wasRunning = isRunning
-            // A reorder is an ordering preference. Unmentioned entries may still be resolving.
-            promoteDownloads(ordered)
-            if (wasRunning) start()
+            // Reorder only current entries. Keep completed rows removed and preserve running and failed states.
+            val orderedIds = ordered.mapTo(HashSet()) { it.chapter.id }
+            store.prepend(ordered)
+            _queueState.value = ordered + _queueState.value.filterNot { it.chapter.id in orderedIds }
         }
     }
 

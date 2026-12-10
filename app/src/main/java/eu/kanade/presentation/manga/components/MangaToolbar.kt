@@ -1,10 +1,12 @@
 package eu.kanade.presentation.manga.components
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +26,7 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.AppBarTitle
 import eu.kanade.presentation.components.DownloadDropdownMenu
 import eu.kanade.presentation.manga.DownloadAction
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.feed.SourceFeedScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
@@ -36,6 +39,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.active
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 @Composable
 fun MangaToolbar(
@@ -72,6 +76,7 @@ fun MangaToolbar(
     onCancelActionMode: () -> Unit,
     onSelectAll: () -> Unit,
     onInvertSelection: () -> Unit,
+    onSelectChaptersByRead: (Boolean) -> Unit,
 
     titleAlphaProvider: () -> Float,
     backgroundAlphaProvider: () -> Float,
@@ -103,7 +108,7 @@ fun MangaToolbar(
             .copy(alpha = if (isActionMode) 1f else backgroundAlphaProvider()),
         // KMK -->
         goHome = { onHomeClicked() }.takeIf {
-            isHomeEnabled &&
+            !isActionMode && isHomeEnabled &&
                 navigator != null &&
                 (
                     navigator.size >= 5 ||
@@ -113,6 +118,11 @@ fun MangaToolbar(
         // KMK <--
         navigateUp = navigateUp,
         actions = {
+            if (isActionMode) {
+                MangaChapterSelectionActions(onSelectAll, onInvertSelection, onSelectChaptersByRead)
+                return@AppBar
+            }
+
             var downloadExpanded by remember { mutableStateOf(false) }
             if (onClickDownload != null) {
                 val onDismissRequest = { downloadExpanded = false }
@@ -127,23 +137,6 @@ fun MangaToolbar(
             val filterTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current
             AppBarActions(
                 actions = persistentListOf<AppBar.AppBarAction>().builder().apply {
-                    if (isActionMode) {
-                        add(
-                            AppBar.Action(
-                                title = stringResource(MR.strings.action_select_all),
-                                icon = Icons.Outlined.SelectAll,
-                                onClick = onSelectAll,
-                            ),
-                        )
-                        add(
-                            AppBar.Action(
-                                title = stringResource(MR.strings.action_select_inverse),
-                                icon = Icons.Outlined.FlipToBack,
-                                onClick = onInvertSelection,
-                            ),
-                        )
-                        return@apply
-                    }
                     if (onClickDownload != null) {
                         add(
                             AppBar.Action(
@@ -292,5 +285,37 @@ fun MangaToolbar(
         },
         isActionMode = isActionMode,
         onCancelActionMode = onCancelActionMode,
+    )
+}
+
+@Composable
+internal fun MangaChapterSelectionActions(
+    onSelectAll: () -> Unit,
+    onInvertSelection: () -> Unit,
+    onSelectChaptersByRead: (Boolean) -> Unit,
+) {
+    AppBarActions(
+        actionModifier = Modifier.size(48.dp),
+        actions = persistentListOf(
+            AppBar.Action(
+                title = stringResource(MR.strings.action_select_all),
+                icon = Icons.Outlined.SelectAll,
+                onClick = onSelectAll,
+            ),
+            AppBar.Action(
+                title = androidStringResource(R.string.kmk_select_read_chapters),
+                icon = Icons.Outlined.CheckCircle,
+                onClick = { onSelectChaptersByRead(true) },
+            ),
+            AppBar.Action(
+                title = androidStringResource(R.string.kmk_select_unread_chapters),
+                icon = Icons.Outlined.RadioButtonUnchecked,
+                onClick = { onSelectChaptersByRead(false) },
+            ),
+            AppBar.OverflowAction(
+                title = stringResource(MR.strings.action_select_inverse),
+                onClick = onInvertSelection,
+            ),
+        ),
     )
 }

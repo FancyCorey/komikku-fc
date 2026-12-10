@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.track.model.LocalTrackingActionPolicy
 import eu.kanade.tachiyomi.R
+import exh.util.rememberEvaluationModeEnabled
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.i18n.MR
@@ -215,28 +219,32 @@ internal fun MergeSelectedGroupsDialog(
 ) {
     var keepId by remember(groups) { mutableStateOf(groups.maxByOrNull { it.preview.count }?.groupId) }
     val total = groups.sumOf { it.preview.count }
+    val masked = rememberEvaluationModeEnabled()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(androidString(R.string.manage_group_merge_question)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(KMR.strings.manga_groups_merge_keep))
-                groups.forEach { group ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .selectable(selected = keepId == group.groupId, role = Role.RadioButton) { keepId = group.groupId }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = keepId == group.groupId, onClick = null)
-                        Column(Modifier.padding(start = 8.dp)) {
-                            Text(managedGroupLabel(catalogueCaption(group)))
-                            Text(
-                                pluralStringResource(KMR.plurals.link_group_management_source_count, group.preview.count, group.preview.count),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                    items(groups, key = { it.groupId }) { group ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .selectable(selected = keepId == group.groupId, role = Role.RadioButton) { keepId = group.groupId }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = keepId == group.groupId, onClick = null)
+                            ManageGroupThumbnail(masked = masked) { group.preview.cover }
+                            Column(Modifier.padding(start = 8.dp)) {
+                                Text(managedGroupLabel(catalogueCaption(group)))
+                                Text(
+                                    pluralStringResource(KMR.plurals.link_group_management_source_count, group.preview.count, group.preview.count),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

@@ -948,9 +948,13 @@ internal fun RatedMangaCollectionContent(
             RatedMangaChangeRatingDialog(
                 onSelect = { newRating ->
                     changeRatingTarget = false
-                    screenModel.changeSelectedRating(newRating) { outcome ->
-                        val message = bulkTasteActionMessage(context, bulkTasteActionRatingType(newRating), outcome)
-                        if (message != null) scope.launch { snackbarHostState.showSnackbar(message) }
+                    if (newRating == MangaRating.NOT_INTERESTED) {
+                        confirmAction = RatedMangaConfirmAction.NotInterested
+                    } else {
+                        screenModel.changeSelectedRating(newRating) { outcome ->
+                            val message = bulkTasteActionMessage(context, bulkTasteActionRatingType(newRating), outcome)
+                            if (message != null) scope.launch { snackbarHostState.showSnackbar(message) }
+                        }
                     }
                 },
                 onDismiss = { changeRatingTarget = false },
@@ -1306,7 +1310,7 @@ private fun RatedMangaConfirmDialog(
 }
 
 @Composable
-private fun RatedMangaChangeRatingDialog(
+internal fun RatedMangaChangeRatingDialog(
     onSelect: (MangaRating) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1315,21 +1319,17 @@ private fun RatedMangaChangeRatingDialog(
         title = { Text(stringResource(KMR.strings.rated_manga_change_rating_dialog_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                listOf(
-                    MangaRating.LOVE to KMR.strings.rated_manga_rating_love,
-                    MangaRating.LIKE to KMR.strings.rated_manga_rating_like,
-                    MangaRating.DISLIKE to KMR.strings.rated_manga_rating_dislike,
-                ).forEach { (r, labelRes) ->
+                MangaPreferencePresentationPolicy.dropdownActions().filterIsInstance<MangaPreferenceAction.Rating>().forEach { action ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .selectable(selected = false, role = Role.RadioButton, onClick = { onSelect(r) }),
+                            .selectable(selected = false, role = Role.RadioButton, onClick = { onSelect(action.value) }),
                         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = false, onClick = null)
-                        Text(stringResource(labelRes))
+                        Text(stringResource(MangaPreferencePresentationPolicy.labelFor(action)))
                     }
                 }
             }

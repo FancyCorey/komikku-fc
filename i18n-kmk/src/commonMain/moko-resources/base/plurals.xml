@@ -46,8 +46,8 @@
         <item quantity="other">%1$d extensions remaining. Checks run in batches. Your installer may ask for confirmation.</item>
     </plurals>
     <plurals name="source_evaluation_saved_results_count">
-        <item quantity="one">Run a new check on %1$d extension using your current taste.</item>
-        <item quantity="other">Run a new check on %1$d extensions using your current taste.</item>
+        <item quantity="one">Check %1$d extension again with your current ratings.</item>
+        <item quantity="other">Check %1$d extensions again with your current ratings.</item>
     </plurals>
     <plurals name="source_evaluation_full_run_processed">
         <item quantity="one">Processed %1$d of %2$d extension.</item>
@@ -205,10 +205,6 @@
             <item quantity="one">Mark %1$d manga as Not interested</item>
             <item quantity="other">Mark %1$d manga as Not interested</item>
         </plurals>
-    <plurals name="source_evaluation_reassessment_recommended">
-            <item quantity="one">%1$d more rated title since the last check. Recheck saved results to use your current ratings.</item>
-            <item quantity="other">%1$d more rated titles since the last check. Recheck saved results to use your current ratings.</item>
-        </plurals>
     <plurals name="source_evaluation_last_evaluated_days">
             <item quantity="one">Last evaluated %1$d day ago</item>
             <item quantity="other">Last evaluated %1$d days ago</item>
@@ -238,12 +234,12 @@
             <item quantity="other">Continue next batch (%1$d sources remaining)</item>
         </plurals>
     <plurals name="source_evaluation_stale_reassess_start">
-            <item quantity="one">%1$d source has an out-of-date result.</item>
-            <item quantity="other">%1$d sources have out-of-date results.</item>
+            <item quantity="one">%1$d extension has an outdated result.</item>
+            <item quantity="other">%1$d extensions have outdated results.</item>
         </plurals>
     <plurals name="source_evaluation_stale_reassess_continue">
-            <item quantity="one">%1$d out-of-date source remains to be checked.</item>
-            <item quantity="other">%1$d out-of-date sources remain to be checked.</item>
+            <item quantity="one">%1$d extension left to check.</item>
+            <item quantity="other">%1$d extensions left to check.</item>
         </plurals>
     <plurals name="source_evaluation_stale_reassess_complete_partial">
             <item quantity="one">Finished the check. %1$d extension with an out-of-date result couldn’t be checked.</item>
@@ -661,8 +657,8 @@
     </plurals>
     <!-- KMK v0.9.0: what Track it on other sources did -->
     <plurals name="rec_match_auto_added">
-        <item quantity="one">Now tracking %d more source with this manga.</item>
-        <item quantity="other">Now tracking %d more sources with this manga.</item>
+        <item quantity="one">Now tracking %d more source.</item>
+        <item quantity="other">Now tracking %d more sources.</item>
     </plurals>
     <plurals name="rec_match_auto_other_group">
         <item quantity="one">%d source is in another group and was left there.</item>
@@ -671,10 +667,6 @@
     <plurals name="rec_match_auto_not_same">
         <item quantity="one">%d source is marked Not the same manga and was skipped.</item>
         <item quantity="other">%d sources are marked Not the same manga and were skipped.</item>
-    </plurals>
-    <plurals name="rec_match_auto_left_out">
-        <item quantity="one">%d source in the group isn\'t confirmed as the same manga yet, so it won\'t share rating or progress.</item>
-        <item quantity="other">%d sources in the group aren\'t confirmed as the same manga yet, so they won\'t share rating or progress.</item>
     </plurals>
     <!-- KMK v0.9.0: Get started card progress, "1 of 3 done" -->
     <plurals name="get_started_card_progress">

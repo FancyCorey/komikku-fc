@@ -872,7 +872,7 @@ class TrackLocallyGroupsTest {
             val single = SingleJoinFixture(f, manga(9L, "/x", "Hero"))
             val retry = CompletableDeferred<ConfirmedGroupJoinSynchronizer.JoinOutcome>()
             var attempts = 0
-            coEvery { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) } coAnswers {
+            coEvery { f.synchronizer.resumeJoinForLocalTracking(any(), any(), any(), any(), any()) } coAnswers {
                 if (++attempts == 1) ConfirmedGroupJoinSynchronizer.JoinOutcome(false) else retry.await()
             }
 
@@ -902,7 +902,7 @@ class TrackLocallyGroupsTest {
             assertFalse(single.model.state.value.isLocalTrackingActionInProgress)
             coVerify(exactly = 1) { f.restore.await(any(), any(), any(), any()) }
             coVerify(exactly = 2) {
-                f.synchronizer.resumeJoin("g1", 9L to "/x", notice.entryId, pending.saved.sharing, any())
+                f.synchronizer.resumeJoinForLocalTracking("g1", 9L to "/x", notice.entryId, pending.saved.sharing, any())
             }
             coVerify(exactly = 0) { single.start.completeBatchSetup(any(), any(), any(), any()) }
         } finally {
@@ -917,7 +917,7 @@ class TrackLocallyGroupsTest {
             val f = join(listOf(link("g1", 1L, "/a", "Hero")))
             val single = SingleJoinFixture(f, manga(9L, "/x", "Hero"))
             val status = LocalTrackedWorkStatus.ON_HOLD
-            coEvery { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) } returns
+            coEvery { f.synchronizer.resumeJoinForLocalTracking(any(), any(), any(), any(), any()) } returns
                 ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
             coEvery { single.start.completeBatchSetup(single.manga, null, any(), any()) } returns
                 StartLocalTracking.BatchSetupResult.NEEDS_STATUS
@@ -952,7 +952,7 @@ class TrackLocallyGroupsTest {
             assertEquals(pending.saved.entryId, single.model.state.value.groupNotice?.entryId)
             assertNull(single.model.state.value.groupNotice?.pendingSetup)
             coVerify(exactly = 2) { single.start.completeBatchSetup(single.manga, status, pending.localSetup, any()) }
-            coVerify(exactly = 1) { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) }
+            coVerify(exactly = 1) { f.synchronizer.resumeJoinForLocalTracking(any(), any(), any(), any(), any()) }
             coVerify(exactly = 1) { f.restore.await(any(), any(), any(), any()) }
         } finally {
             Dispatchers.resetMain()
@@ -967,7 +967,7 @@ class TrackLocallyGroupsTest {
             val f = join(listOf(original))
             val single = SingleJoinFixture(f, manga(9L, "/x", "Hero"))
             val status = LocalTrackedWorkStatus.READING
-            coEvery { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) } returns
+            coEvery { f.synchronizer.resumeJoinForLocalTracking(any(), any(), any(), any(), any()) } returns
                 ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
             coEvery { single.start.completeBatchSetup(single.manga, null, any(), any()) } returns
                 StartLocalTracking.BatchSetupResult.NEEDS_STATUS
@@ -990,7 +990,7 @@ class TrackLocallyGroupsTest {
             single.model.retryGroupSetup()
             runCurrent()
             coVerify(exactly = 1) { single.start.completeBatchSetup(single.manga, status, pending.localSetup, any()) }
-            coVerify(exactly = 1) { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) }
+            coVerify(exactly = 1) { f.synchronizer.resumeJoinForLocalTracking(any(), any(), any(), any(), any()) }
             coVerify(exactly = 1) { f.restore.await(any(), any(), any(), any()) }
         } finally {
             Dispatchers.resetMain()
@@ -1003,7 +1003,7 @@ class TrackLocallyGroupsTest {
         try {
             val f = join(listOf(link("g1", 1L, "/a", "Hero")))
             val single = SingleJoinFixture(f, manga(9L, "/x", "Hero"))
-            coEvery { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) } returns
+            coEvery { f.synchronizer.resumeJoinForLocalTracking(any(), any(), any(), any(), any()) } returns
                 ConfirmedGroupJoinSynchronizer.JoinOutcome(false)
 
             single.model.addToGroup(single.choice)
@@ -1017,7 +1017,7 @@ class TrackLocallyGroupsTest {
             runCurrent()
 
             assertEquals(GroupJoinResult.Unavailable, f.action.resume(pending.saved))
-            coVerify(exactly = 1) { f.synchronizer.resumeJoin(any(), any(), any(), any(), any()) }
+            coVerify(exactly = 1) { f.synchronizer.resumeJoinForLocalTracking(any(), any(), any(), any(), any()) }
             coVerify(exactly = 0) { single.start.completeBatchSetup(any(), any(), any(), any()) }
             coVerify { f.confirmations.reverseForAction(pending.saved.entryId, requireComplete = true) }
             coVerify { f.tracker.separateSources(setOf(9L to "/x"), 42L) }

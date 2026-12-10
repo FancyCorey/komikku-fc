@@ -14,6 +14,8 @@ object KmkRecsReleaseNotes {
         "Best Version opens the versions in your saved group.",
         "Source checks show progress when you continue a batch.",
         "For You hides sources after three failed retries until their extension updates.",
+        "Start a manga group from your library or search.",
+        "All four ratings are available in For You and your rated lists.",
     )
 
     /** Projects the retained historical notes into the current public product name. */
@@ -33,15 +35,28 @@ object KmkRecsReleaseNotes {
     val MARKDOWN = """
         ## KMK-Recs v0.9.2-fix1
 
-        Compare saved versions and see what happens when a source check or retry runs.
+        Create manga groups, compare saved versions, and see when a source check or retry runs.
 
         #### What's Changed
+
+        ##### New
+
+        - **Manga groups:** Pick editions from your library or search across sources. In Track locally, use Create a group to find other versions.
+
+        ##### Improve
+
+        - **Downloads.** Open the queue from History or Updates. Cleanup can run while you use the app. Select read or unread chapters from the chapter toolbar.
+        - **Same-manga review.** Compare covers and jump to the first or last page. You can keep scrolling while the page refreshes.
+        - **External tracking.** Tracking settings can reuse a verified group match when local tracking starts.
+        - **For You grouping.** The notice clears after you open See all or its group.
 
         ##### Fix
 
         - **Best Version:** Compare versions in your saved group, or group matching versions first. Switch previews and choose which version to copy or migrate to.
-        - **Source checks:** Continue next batch shows progress by the button and updates the remaining count when the batch finishes.
-        - **For You:** After three failed retries, For You hides the source and its error until the extension updates.
+        - **For You Focus:** Find titles tagged with what you want to read now.
+        - **Source checks:** Continue next batch updates the remaining count. Tap a check notification to open its progress. How often shows when the automatic check is due.
+        - **Ratings:** Rate includes Not interested in For You and your rated lists.
+        - **For You:** After three failed retries, For You hides the source and its error until the extension updates. Arrange sources keeps pinned sources in place.
 
         ## KMK-Recs v0.9.2
 

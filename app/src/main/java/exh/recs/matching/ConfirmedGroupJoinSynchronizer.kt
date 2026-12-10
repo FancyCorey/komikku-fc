@@ -111,6 +111,22 @@ class ConfirmedGroupJoinSynchronizer(
         isCurrentLocked: suspend () -> Boolean,
     ): JoinOutcome = synchronize(groupId, listOf(joined), actionId, true, progress, isCurrentLocked = isCurrentLocked)
 
+    internal suspend fun resumeJoinForLocalTracking(
+        groupId: String,
+        joined: Pair<Long, String>,
+        actionId: String,
+        progress: JoinProgress,
+        isCurrentLocked: suspend () -> Boolean,
+    ): JoinOutcome = synchronize(
+        groupId,
+        listOf(joined),
+        actionId,
+        confirmGroup = true,
+        progress = progress,
+        shareExternalBindings = false,
+        isCurrentLocked = isCurrentLocked,
+    )
+
     /** KMK v0.9.0: an automatic join by exact title. Its confirmations belong to [actionId], so Undo takes them back. */
     internal suspend fun resumeTitleMatchedLocalJoin(
         groupId: String,
@@ -207,6 +223,10 @@ class ConfirmedGroupJoinSynchronizer(
     suspend fun onMembersJoined(groupId: String, joined: Collection<Pair<Long, String>>): Boolean =
         join(groupId, joined).sharingComplete
 
+    internal suspend fun onLocalTrackingStarted(groupId: String, members: Collection<Pair<Long, String>>) {
+        synchronize(groupId, members, actionId = null, confirmGroup = true, shareExternalBindings = false)
+    }
+
     internal suspend fun resumeTrackedVersions(
         groupId: String,
         members: Collection<Pair<Long, String>>,
@@ -219,12 +239,27 @@ class ConfirmedGroupJoinSynchronizer(
         confirmGroup = false,
         progress = progress,
         trackedVersionsOnly = true,
+        shareExternalBindings = false,
         isCurrentLocked = isCurrentLocked,
     )
 
     /** [actionId] ties the confirmations this writes to one group action, so its Undo can take them back. */
-    suspend fun join(groupId: String, joined: Collection<Pair<Long, String>>, actionId: String? = null): JoinOutcome =
-        synchronize(groupId, joined, actionId, confirmGroup = true)
+    suspend fun join(
+        groupId: String,
+        joined: Collection<Pair<Long, String>>,
+        actionId: String? = null,
+        preserveLocalTracking: Boolean = false,
+        replayProgress: Boolean = true,
+        isCurrentLocked: (suspend () -> Boolean)? = null,
+    ): JoinOutcome = synchronize(
+        groupId,
+        joined,
+        actionId,
+        confirmGroup = true,
+        preserveLocalTracking = preserveLocalTracking,
+        replayProgress = replayProgress,
+        isCurrentLocked = isCurrentLocked,
+    )
 
     /** Matcher consent is limited to the selected records. Recheck current membership without creating confirmations. */
     internal suspend fun shareConfirmedSelection(
@@ -251,6 +286,9 @@ class ConfirmedGroupJoinSynchronizer(
         matcherShare: Boolean = false,
         originOnlySetup: Boolean = false,
         trackedVersionsOnly: Boolean = false,
+        shareExternalBindings: Boolean = true,
+        preserveLocalTracking: Boolean = false,
+        replayProgress: Boolean = true,
         leftOut: Set<CrossSourceRecordKey> = emptySet(),
         isCurrentLocked: (suspend () -> Boolean)? = null,
     ): JoinOutcome {
@@ -349,13 +387,13 @@ class ConfirmedGroupJoinSynchronizer(
                                 localTrackingPropagator.propagateIfAnyTracked(
                                     allManga,
                                     enabled,
-                                    consolidateExistingWorks = confirmGroup,
+                                    consolidateExistingWorks = confirmGroup && !preserveLocalTracking,
                                 )
                             } else {
                                 localTrackingPropagator.propagateIfAnyTracked(
                                     allManga,
                                     enabled,
-                                    consolidateExistingWorks = !matcherShare && !trackedVersionsOnly,
+                                    consolidateExistingWorks = !matcherShare && !trackedVersionsOnly && !preserveLocalTracking,
                                 ) {
                                     if (!isCurrentLocked()) throw MembershipChanged()
                                 }
@@ -375,7 +413,7 @@ class ConfirmedGroupJoinSynchronizer(
                     }
                 }
             } && ok
-            if (!originOnlySetup) {
+            if (!originOnlySetup && shareExternalBindings) {
                 ok = checkpoint(JoinStep.BINDINGS) {
                     checked(locked = true) {
                         step {
@@ -391,14 +429,14 @@ class ConfirmedGroupJoinSynchronizer(
                     }
                 } && ok
             }
-            if (!originOnlySetup) {
+            if (!originOnlySetup && replayProgress) {
                 ok = checkpoint(JoinStep.PROGRESS) {
                     step { replay(allManga) }
                 } && ok
             }
 
             // Download missing chapter lists without holding the membership lock.
-            if (loadChapters) {
+            if (loadChapters && replayProgress) {
                 checkpoint(JoinStep.CHAPTERS) {
                     val needChapters = checked {
                         allManga.filter { (it.source to it.url) in joinedKeys && chapterCount(it) == 0 }

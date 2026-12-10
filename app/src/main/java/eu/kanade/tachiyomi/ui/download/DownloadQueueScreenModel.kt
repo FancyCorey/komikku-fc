@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.ui.download
 import android.view.MenuItem
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
-import cafe.adriel.voyager.navigator.Navigator
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.browse.BrowseSourceTitlePolicy
 import eu.kanade.tachiyomi.R
@@ -11,7 +10,6 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.databinding.DownloadListBinding
 import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +19,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -30,15 +29,17 @@ import uy.kohesive.injekt.api.get
 class DownloadQueueScreenModel(
     private val downloadManager: DownloadManager = Injekt.get(),
     // KMK -->
-    private val navigator: Navigator? = null,
     private val sourcePreferences: SourcePreferences = Injekt.get(),
     // KMK <--
 ) : ScreenModel {
 
     private val _state = MutableStateFlow(emptyList<DownloadHeaderItem>())
     val state = _state.asStateFlow()
+    private val _pendingCancellation = MutableStateFlow<List<Download>?>(null)
+    val pendingCancellation = _pendingCancellation.asStateFlow()
 
     var controllerBinding: DownloadListBinding? = null
+    var onOpenManga: ((Long) -> Unit)? = null
 
     /**
      * Adapter containing the active downloads.
@@ -51,6 +52,24 @@ class DownloadQueueScreenModel(
     private val progressJobs = mutableMapOf<Download, Job>()
 
     val listener = object : DownloadAdapter.DownloadItemListener {
+        override fun onItemSwipe(position: Int, direction: Int) {
+            val adapter = adapter ?: return
+            val item = adapter.getItem(position) as? DownloadItem ?: return
+            adapter.notifyItemChanged(position)
+            _pendingCancellation.value = listOf(item.download)
+        }
+
+        override fun onSourceMenuItem(sourceId: Long, menuItem: MenuItem) {
+            when (menuItem.itemId) {
+                R.id.retry_source_downloads -> downloadManager.retrySourceDownloads(sourceId)
+                R.id.cancel_source_downloads -> {
+                    _pendingCancellation.value = downloadManager.queueState.value
+                        .filter { it.source.id == sourceId }
+                        .takeIf { it.isNotEmpty() }
+                }
+            }
+        }
+
         /**
          * Called when an item is released from a drag.
          *
@@ -171,8 +190,24 @@ class DownloadQueueScreenModel(
         downloadManager.pauseDownloads()
     }
 
-    fun clearQueue() {
-        downloadManager.clearQueue()
+    suspend fun awaitQueueRestore() = downloadManager.awaitQueueRestore()
+
+    suspend fun findDownloadsOutsideLibrary(): List<Long> = downloadManager.findDownloadsOutsideLibrary()
+
+    fun startOutsideLibraryCleanup(ids: List<Long>, onComplete: (Result<Int>) -> Unit): Boolean =
+        downloadManager.startCleanup({ downloadManager.clearDownloadsOutsideLibrary(ids) }, onComplete)
+
+    fun confirmClearQueue() {
+        _pendingCancellation.value = downloadManager.queueState.value.takeIf { it.isNotEmpty() }
+    }
+
+    fun dismissCancellation() {
+        _pendingCancellation.value = null
+    }
+
+    fun confirmCancellation() {
+        val confirmed = _pendingCancellation.getAndUpdate { null } ?: return
+        cancel(confirmed)
     }
 
     fun reorder(downloads: List<Download>) {
@@ -185,7 +220,7 @@ class DownloadQueueScreenModel(
 
     // KMK -->
     fun showManga(mangaId: Long) {
-        navigator?.push(MangaScreen(mangaId))
+        onOpenManga?.invoke(mangaId)
     }
     // KMK <--
 

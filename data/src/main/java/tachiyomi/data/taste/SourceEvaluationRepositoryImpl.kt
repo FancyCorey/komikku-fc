@@ -25,6 +25,10 @@ class SourceEvaluationRepositoryImpl(
         }
     }
 
+    override fun observeChanges(): Flow<Unit> = handler.subscribeToChanges {
+        source_evaluationQueries.getAllAsFlow(sourceEvaluationMapper)
+    }
+
     override suspend fun getByKey(key: String): SourceEvaluation? {
         return handler.awaitOneOrNull {
             source_evaluationQueries.getByKey(key, sourceEvaluationMapper)

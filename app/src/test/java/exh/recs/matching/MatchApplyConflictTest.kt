@@ -408,20 +408,21 @@ class MatchApplyConflictTest {
     }
 
     @Test
-    fun `tracking leaves unconfirmed group sources out of sharing and returns to the manga`() = runAuto { dispatcher ->
+    fun `tracking confirms the selection and returns without a warning about other versions`() = runAuto { dispatcher ->
         val case = autoCase()
-        val model = case.model(dispatcher)
+        val model = case.model(dispatcher, showAutomaticSummary = true)
         var closed = false
         model.applyRating { closed = true }
         advanceUntilIdle()
 
         assertTrue(closed)
+        assertNull(model.state.value.automaticSummary)
         assertEquals("saved", case.groupOf(case.origin))
         assertTrue(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(case.decisions.await(case.pair(case.origin, case.target))))
         assertNull(case.decisions.await(case.pair(case.origin, case.sibling)))
         assertEquals(setOf(case.sibling.recordKey(), case.other.recordKey()), case.shares.single().second)
         coVerify { case.tracking.upsertSource(match { it.workId == "work" && it.url == case.target.url }) }
-        assertEquals(CrossExtensionMatchScreenModel.AutomaticTrackSummary(false, 1, 0, 0, 2, true), case.summaries.single())
+        assertEquals(CrossExtensionMatchScreenModel.AutomaticTrackSummary(false, 1, 0, 0, true), case.summaries.single())
         model.onDispose()
     }
 
@@ -479,7 +480,7 @@ class MatchApplyConflictTest {
         assertEquals(1, closeCount)
         assertNull(model.state.value.automaticSummary)
         assertNull(model.state.value.groupFeedback)
-        assertEquals(CrossExtensionMatchScreenModel.AutomaticTrackSummary(true, 0, 0, 0, 0, true), case.summaries.single())
+        assertEquals(CrossExtensionMatchScreenModel.AutomaticTrackSummary(true, 0, 0, 0, true), case.summaries.single())
         model.onDispose()
     }
 
@@ -495,7 +496,7 @@ class MatchApplyConflictTest {
         assertFalse(closed)
         assertTrue(case.summaries.isEmpty())
         assertEquals(
-            CrossExtensionMatchScreenModel.AutomaticTrackSummary(false, 0, 1, 0, 0, true),
+            CrossExtensionMatchScreenModel.AutomaticTrackSummary(false, 0, 1, 0, true),
             model.state.value.automaticSummary,
         )
         model.onDispose()
@@ -531,7 +532,7 @@ class MatchApplyConflictTest {
         assertTrue(case.decisions.awaitAll().isEmpty())
         assertTrue(case.shares.isEmpty())
         coVerify(exactly = 0) { case.tracking.upsertSource(any()) }
-        assertEquals(CrossExtensionMatchScreenModel.AutomaticTrackSummary(false, 0, 1, 0, 0, true), case.summaries.single())
+        assertEquals(CrossExtensionMatchScreenModel.AutomaticTrackSummary(false, 0, 1, 0, true), case.summaries.single())
         model.onDispose()
     }
 

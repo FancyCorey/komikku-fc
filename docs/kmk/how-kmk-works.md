@@ -44,7 +44,7 @@ After you finish the latest available chapter, the app can offer a rating when y
 
 Within an active source pair, **Choose another source** lets you move in either direction. Chapter suggestions use chapter numbers or the closest available number; check the contents yourself because matching numbers do not guarantee matching pages.
 
-Local tracking applies saved progress when a manga opens or refreshes. To join a group you’ve already saved, open **Trackers > Track it on other sources** and tap **Add here** beside the group. Confirmed versions can share progress when sharing is enabled. See [Join a group with Add here](feature-guides/local-tracking.md#join-a-group-with-add-here).
+Local tracking applies saved progress when a manga opens or refreshes. To join a group you’ve already saved, open **Trackers > Track on other sources** and tap **Add here** beside the group. Confirmed versions can share progress when sharing is enabled. See [Join a group with Add here](feature-guides/local-tracking.md#join-a-group-with-add-here).
 
 ## When work stops
 

@@ -48,7 +48,7 @@ class TrackLocallyBatchPolicyTest {
             val tracker = mockk<LocalTrackerRepository>()
             coEvery { tracker.getWorkIdBySourceUrl(any(), any()) } returns null
             coEvery { action.save(manga, group.groupId) } returns saved
-            coEvery { action.resume(saved, loadChapters = true, canShareLocked = any()) } returns GroupJoinResult.Added(saved.entryId, true)
+            coEvery { action.resume(saved, loadChapters = true, canShareLocked = any(), forLocalTracking = true) } returns GroupJoinResult.Added(saved.entryId, true)
             model = TrackLocallyBatchScreenModel(
                 listOf(manga.id),
                 get,
@@ -137,7 +137,7 @@ class TrackLocallyBatchPolicyTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
             val f = SavedJoinFixture()
-            coEvery { f.action.resume(f.saved, loadChapters = true, canShareLocked = any()) } returnsMany listOf(
+            coEvery { f.action.resume(f.saved, loadChapters = true, canShareLocked = any(), forLocalTracking = true) } returnsMany listOf(
                 GroupJoinResult.Added(f.saved.entryId, false),
                 GroupJoinResult.Unavailable,
             )
@@ -368,7 +368,7 @@ class TrackLocallyBatchPolicyTest {
             every { latest.groupOf(joined) } returns after
             coEvery { f.finder.session() } returnsMany listOf(f.session(kept, other), latest)
             coEvery { f.action.save(joined, kept.groupId) } returns saved
-            coEvery { f.action.resume(saved, loadChapters = true, canShareLocked = any()) } returns GroupJoinResult.Added(saved.entryId, false)
+            coEvery { f.action.resume(saved, loadChapters = true, canShareLocked = any(), forLocalTracking = true) } returns GroupJoinResult.Added(saved.entryId, false)
             val failed = f.mangas[3]
             coEvery { f.action.keepOnItsOwn(failed, any()) } returns true
             var savedWork: String? = null

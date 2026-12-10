@@ -552,6 +552,16 @@ class DownloadProvider(
     internal fun hasMangaFolderClaim(source: Source, mangaFolderName: String): Boolean =
         !source.isLocal() && (ownership.snapshot()?.isTitleClaimed(source.id, mangaFolderName) ?: true)
 
+    internal fun cleanUnclaimedMangaFolder(source: Source, folder: UniFile): Int {
+        val name = folder.name ?: return 0
+        if (source.isLocal()) return 0
+        return ownership.cleanUnclaimedTitle(source.id, name) {
+            val count = 1 + folder.listFiles().orEmpty().size
+            check(folder.delete()) { "The unused download folder could not be removed" }
+            count
+        } ?: 0
+    }
+
     /**
      * Returns the download directory for a source if it exists.
      *

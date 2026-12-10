@@ -75,6 +75,18 @@ internal object RecommendationSourceOrdering {
         return orderedIds.map { if (it in eligibleIds) sorted.next() else it }
     }
 
+    /**
+     * Keep unavailable sources editable while showing loaded sources in the order used by the feed.
+     * Pinned sources keep their configured slot. The feed can move a source with no matches below the others.
+     */
+    fun alignWithFeed(configured: List<Source>, displayedIds: List<Long>, pinnedIds: Set<Long> = emptySet()): List<Source> {
+        val configuredById = configured.associateBy { it.id }
+        val shown = displayedIds.distinct().filterNot { it in pinnedIds }.mapNotNull(configuredById::get)
+        val shownIds = shown.mapTo(hashSetOf()) { it.id }
+        val ordered = shown.iterator()
+        return configured.map { if (it.id in shownIds) ordered.next() else it }
+    }
+
     /** Returns the ids of the first [BOOSTED_SOURCE_COUNT] sources (the boosted set). */
     fun boostedSourceIds(orderedEnabledSources: List<Source>): Set<Long> =
         orderedEnabledSources.take(BOOSTED_SOURCE_COUNT).map { it.id }.toSet()

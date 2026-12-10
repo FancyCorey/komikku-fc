@@ -265,6 +265,12 @@ class ExtensionsScreenModel(
         ) { _, _, _ -> sourceReactions.current() }
             .onEach { reactions -> mutableState.update { it.copy(sourceReactions = reactions) } }
             .launchIn(screenModelScope)
+        preferences.dismissedNonInstalledRecommendationSources().changes()
+            .onEach { raw ->
+                val dismissed = NonInstalledSourceSuggestionStore.parse(raw)
+                mutableState.update { it.copy(dismissedSuggestions = dismissed) }
+            }
+            .launchIn(screenModelScope)
         // KMK <--
 
         preferences.extensionUpdatesCount.changes()
@@ -460,21 +466,25 @@ class ExtensionsScreenModel(
      * Sets the reader's reaction to a suggested extension, the same way Suggested for you does. Returns how to undo it,
      * or null when nothing changed.
      */
-    fun react(suggestion: NonInstalledSourceSuggestion, reaction: RecommendationSourcePreference): (() -> Unit)? {
+    fun react(suggestion: NonInstalledSourceSuggestion, reaction: RecommendationSourcePreference): (() -> Unit)? =
+        react(suggestion.extension, suggestion.source?.id, reaction)
+
+    fun react(extension: Extension, sourceId: Long?, reaction: RecommendationSourcePreference): (() -> Unit)? {
         val previous = sourceReactions.current()
-        if (!sourceReactions.set(suggestionKeys(suggestion), reaction)) return null
+        val keys = SourceReactions.availableKeys(extension.signatureHash, extension.pkgName, sourceId)
+        if (!sourceReactions.set(keys, reaction)) return null
         return { sourceReactions.write(previous) }
     }
 
-    /** "Not interested": hides this one suggestion and nothing else. Returns how to undo it. */
-    fun notInterested(suggestion: NonInstalledSourceSuggestion): () -> Unit {
+    /** A dismissal affects the suggestion list, so the same entry remains available in the catalogue. */
+    fun notInterested(suggestion: NonInstalledSourceSuggestion): () -> Unit =
+        setSuggestionHidden(suggestion.dismissalKey, true)
+
+    fun setSuggestionHidden(key: String, hidden: Boolean): () -> Unit {
         val pref = preferences.dismissedNonInstalledRecommendationSources()
         val previous = pref.get()
-        pref.set(
-            NonInstalledSourceSuggestionStore.serialize(
-                NonInstalledSourceSuggestionStore.dismiss(NonInstalledSourceSuggestionStore.parse(previous), suggestion.dismissalKey),
-            ),
-        )
+        val dismissed = NonInstalledSourceSuggestionStore.parse(previous)
+        pref.set(NonInstalledSourceSuggestionStore.serialize(if (hidden) dismissed + key else dismissed - key))
         return { pref.set(previous) }
     }
 
@@ -554,6 +564,7 @@ class ExtensionsScreenModel(
         val isBulkUninstallingExtensions: Boolean = false,
         /** The reader's Love, Like and Dislike, for the Suggested for you rows. */
         val sourceReactions: RecommendationSourcePreferenceUndoState = RecommendationSourcePreferenceUndoState(emptySet(), emptySet()),
+        val dismissedSuggestions: Set<String> = emptySet(),
         // KMK <--
     ) {
         val isEmpty = items.isEmpty()

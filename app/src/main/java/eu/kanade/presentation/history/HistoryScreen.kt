@@ -11,14 +11,20 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import eu.kanade.presentation.components.AppBar
@@ -38,10 +44,12 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.ListGroupHeader
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.active
+import tachiyomi.presentation.core.util.plus
 import java.time.LocalDate
 
 @Composable
@@ -62,13 +70,23 @@ fun HistoryScreen(
     onOpenActionHistory: () -> Unit,
     hasActiveFilters: Boolean,
     usePanoramaCover: Boolean,
+    downloadShortcut: (@Composable (Modifier) -> Unit)? = null,
     // KMK <--
 ) {
     // KMK -->
     BackHandler(enabled = state.selectionMode, onBack = toggleSelectionMode)
     // KMK <--
 
+    val showDownloadShortcut = downloadShortcut != null && !state.selectionMode
+    var downloadShortcutHeight by remember(showDownloadShortcut) { mutableIntStateOf(0) }
+
     Scaffold(
+        floatingActionButton = {
+            if (showDownloadShortcut && downloadShortcut != null) {
+                downloadShortcut(Modifier.onSizeChanged { downloadShortcutHeight = it.height })
+            }
+        },
+        floatingActionButtonPosition = FabPosition.Center,
         topBar = { scrollBehavior ->
             // KMK -->
             when {
@@ -116,6 +134,13 @@ fun HistoryScreen(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { contentPadding ->
+        val scrollPadding = if (downloadShortcutHeight > 0) {
+            contentPadding + PaddingValues(
+                bottom = with(LocalDensity.current) { downloadShortcutHeight.toDp() } + MaterialTheme.padding.medium,
+            )
+        } else {
+            contentPadding
+        }
         state.list.let {
             // KMK -->
             if (state.isLoading) {
@@ -140,7 +165,7 @@ fun HistoryScreen(
                     state = state,
                     history = uiModels,
                     // KMK <--
-                    contentPadding = contentPadding,
+                    contentPadding = scrollPadding,
                     onClickCover = { history -> onClickCover(history.mangaId) },
                     onClickResume = { history -> onClickResume(history.mangaId, history.chapterId) },
                     onClickDelete = { item -> onDialogChange(HistoryScreenModel.Dialog.Delete(item)) },

@@ -197,13 +197,14 @@ data class TrackInfoDialogHomeScreen(
     private val mangaId: Long,
     private val mangaTitle: String,
     private val sourceId: Long,
+    private val refreshOnOpen: Boolean = true,
 ) : Screen() {
 
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
-        val screenModel = rememberScreenModel { Model(mangaId, sourceId) }
+        val screenModel = rememberScreenModel { Model(mangaId, sourceId, refreshOnOpen = refreshOnOpen) }
 
         val dateFormat = remember { UiPreferences.dateFormat(Injekt.get<UiPreferences>().dateFormat.get()) }
         val state by screenModel.state.collectAsState()
@@ -361,6 +362,7 @@ data class TrackInfoDialogHomeScreen(
         state.groupPicker?.let { matches ->
             exh.recs.links.GroupPickerDialog(
                 mangaTitle = mangaTitle,
+                manga = state.groupPickerManga,
                 sourceLabel = if (exh.util.rememberEvaluationModeEnabled()) {
                     exh.util.EvaluationModeFormatter.sourceLabel(sourceId)
                 } else {
@@ -512,6 +514,7 @@ data class TrackInfoDialogHomeScreen(
         private val application: Application = Injekt.get(),
         private val getMangaById: GetManga = Injekt.get(),
         private val refreshTracks: Lazy<RefreshTracks> = lazy { Injekt.get() },
+        private val refreshOnOpen: Boolean = true,
         // KMK <--
     ) : StateScreenModel<Model.State>(State()) {
         // KMK -->
@@ -520,8 +523,8 @@ data class TrackInfoDialogHomeScreen(
         // KMK <--
 
         init {
-            screenModelScope.launch {
-                refreshTrackers()
+            if (refreshOnOpen) {
+                screenModelScope.launch { refreshTrackers() }
             }
 
             screenModelScope.launch {
@@ -621,7 +624,7 @@ data class TrackInfoDialogHomeScreen(
                     }
                     if (matches != null && matches.hasSuggestions) {
                         mutableState.update {
-                            it.copy(groupPicker = matches, groupPickerSource = sourceManager.get(manga.source)?.name)
+                            it.copy(groupPicker = matches, groupPickerManga = manga, groupPickerSource = sourceManager.get(manga.source)?.name)
                         }
                         return@launch
                     }
@@ -649,7 +652,7 @@ data class TrackInfoDialogHomeScreen(
         }
 
         fun dismissGroupPicker() {
-            mutableState.update { it.copy(groupPicker = null, showUnavailableGroupDialog = false) }
+            mutableState.update { it.copy(groupPicker = null, groupPickerManga = null, showUnavailableGroupDialog = false) }
         }
 
         fun trackOnItsOwn() {
@@ -683,7 +686,11 @@ data class TrackInfoDialogHomeScreen(
                 }
                 if (join == GroupJoinResult.Rejected) {
                     // refused (most often a title the user marked Not the same manga): show the picker again with the reason
-                    if (shown != null) mutableState.update { it.copy(groupPicker = exh.recs.links.GroupMatches.markRejected(shown, choice.groupId)) }
+                    if (shown != null) {
+                        mutableState.update {
+                            it.copy(groupPicker = exh.recs.links.GroupMatches.markRejected(shown, choice.groupId), groupPickerManga = manga)
+                        }
+                    }
                     return@runLocalTrackingAction
                 }
                 val saved = join as GroupJoinResult.Saved
@@ -699,6 +706,7 @@ data class TrackInfoDialogHomeScreen(
             mutableState.update {
                 it.copy(
                     groupPicker = fresh,
+                    groupPickerManga = manga.takeIf { fresh != null },
                     showUnavailableGroupDialog = fresh == null && session?.groupOf(manga) == null,
                 )
             }
@@ -732,7 +740,7 @@ data class TrackInfoDialogHomeScreen(
             try {
                 val isCurrent: suspend () -> Boolean = { action.isCurrentLocked(pending.saved) }
                 if (!current.sharingComplete) {
-                    when (val joined = action.resume(pending.saved)) {
+                    when (val joined = action.resume(pending.saved, forLocalTracking = true)) {
                         GroupJoinResult.Unavailable, GroupJoinResult.Rejected -> {
                             membershipChanged()
                             return
@@ -1412,6 +1420,7 @@ data class TrackInfoDialogHomeScreen(
             val localRemovalWorkId: String? = null,
             // KMK v0.9.0: Track locally with your groups
             val groupPicker: exh.recs.links.GroupMatches? = null,
+            val groupPickerManga: Manga? = null,
             val groupPickerSource: String? = null,
             val showUnavailableGroupDialog: Boolean = false,
             val groupNotice: GroupNotice? = null,

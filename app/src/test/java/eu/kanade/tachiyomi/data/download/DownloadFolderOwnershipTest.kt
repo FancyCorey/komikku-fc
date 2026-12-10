@@ -65,6 +65,20 @@ class DownloadFolderOwnershipTest {
     }
 
     @Test
+    fun orphanCleanupDoesNotLetAnUnclaimedPathBeClaimedMidDelete() {
+        val ownership = DownloadFolderOwnership(FakePreferenceStore())
+        val owner = DownloadFolderOwnership.MangaOwner(10L, "/title")
+
+        val deleted = ownership.cleanUnclaimedTitle(2L, "Title") {
+            assertNull(ownership.recordTitle(2L, "title", setOf(owner)))
+            true
+        }
+        assertEquals(true, deleted)
+        assertTrue(requireNotNull(ownership.recordTitle(2L, "Title", setOf(owner))).isTitleClaimed(2L, "title"))
+        assertNull(ownership.cleanUnclaimedTitle<Boolean>(2L, "title") { error("Claimed folder must be kept") })
+    }
+
+    @Test
     fun `equal stub still records the actual live source key before it changes`() = runBlocking<Unit> {
         val alpha = FixtureSource(1, "Stub Label", "Live: Alpha (EN)")
         val stableStub = StubSource.from(alpha)

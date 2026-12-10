@@ -20,8 +20,13 @@ import androidx.compose.runtime.LaunchedEffect
  * anchor.
  */
 @Composable
-fun ScrollToAnchorEffect(lazyListState: LazyListState, itemKeysInOrder: List<String>, anchor: String?) {
-    LaunchedEffect(anchor) {
+fun ScrollToAnchorEffect(
+    lazyListState: LazyListState,
+    itemKeysInOrder: List<String>,
+    anchor: String?,
+    focusRequest: Int = 0,
+) {
+    LaunchedEffect(anchor, focusRequest) {
         val index = resolveAnchorIndex(itemKeysInOrder, anchor) ?: return@LaunchedEffect
         lazyListState.animateScrollToItem(index)
     }

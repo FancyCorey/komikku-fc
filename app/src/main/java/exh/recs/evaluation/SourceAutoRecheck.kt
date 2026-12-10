@@ -8,10 +8,14 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ListenableWorker.Result
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkerParameters
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.guava.await
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.Injekt
@@ -35,6 +39,16 @@ object SourceAutoRecheckScheduler {
             SourceRecommendationQualityJob.cancelAutomatic(context)
             return
         }
+        enqueue(context, preferences, ExistingPeriodicWorkPolicy.UPDATE)
+    }
+
+    internal fun ensureScheduled(context: Context, preferences: SourcePreferences) {
+        if (preferences.recommendationAutoRecheckEnabled().get()) {
+            enqueue(context, preferences, ExistingPeriodicWorkPolicy.KEEP)
+        }
+    }
+
+    private fun enqueue(context: Context, preferences: SourcePreferences, policy: ExistingPeriodicWorkPolicy) {
         val days = SourceAutoRecheckPolicy.coerceIntervalDays(preferences.recommendationAutoRecheckIntervalDays().get())
         val constraints = constraints(preferences)
         val request = PeriodicWorkRequestBuilder<SourceAutoRecheckWorker>(days.toLong(), TimeUnit.DAYS)
@@ -42,8 +56,32 @@ object SourceAutoRecheckScheduler {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
             .addTag(TAG)
             .build()
-        // UPDATE keeps the existing schedule's timing where possible and applies the new interval and constraints.
-        workManager.enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+        context.workManager.enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, policy, request)
+    }
+
+    internal data class Schedule(
+        val nextMillis: Long? = null,
+        val running: Boolean = false,
+        val pendingCheck: Boolean = false,
+    ) {
+        fun isDue(nowMillis: Long): Boolean = pendingCheck || (nextMillis != null && nextMillis <= nowMillis)
+    }
+
+    internal fun observeSchedule(context: Context): Flow<Schedule> {
+        val workManager = context.workManager
+        return combine(
+            workManager.getWorkInfosForUniqueWorkFlow(UNIQUE_WORK_NAME),
+            workManager.getWorkInfosByTagFlow(SourceRecommendationQualityJob.TAG_AUTOMATIC),
+        ) { periodicWork, automaticChecks ->
+            val periodic = periodicWork.firstOrNull { !it.state.isFinished }
+            val activeChecks = automaticChecks.filterNot { it.state.isFinished }
+            Schedule(
+                nextMillis = periodic?.nextScheduleTimeMillis?.takeUnless { it == Long.MAX_VALUE },
+                running = periodic?.state == WorkInfo.State.RUNNING ||
+                    activeChecks.any { it.state == WorkInfo.State.RUNNING },
+                pendingCheck = activeChecks.isNotEmpty(),
+            )
+        }
     }
 
     /** The Wi-Fi and battery requirements, applied both to the schedule and to the check it starts. */
@@ -61,18 +99,16 @@ class SourceAutoRecheckWorker(
     workerParams: WorkerParameters,
 ) : CoroutineWorker(context, workerParams) {
 
-    override suspend fun doWork(): Result {
-        val preferences = Injekt.get<SourcePreferences>()
+    override suspend fun doWork(): Result = runScheduledCheck(Injekt.get())
+
+    internal suspend fun runScheduledCheck(preferences: SourcePreferences): Result {
         if (!preferences.recommendationAutoRecheckEnabled().get()) return Result.success()
         return try {
-            if (!SourceEvaluationJob.isRunning(context) && !SourceRecommendationQualityJob.isRunning(context)) {
-                SourceRecommendationQualityJob.start(
-                    context,
-                    SourceEvaluationInstallerPolicy.InstallerMode.CURRENT,
-                    automaticConstraints = SourceAutoRecheckScheduler.constraints(preferences),
-                )
-            }
-            Result.success()
+            val manualEvaluationPending = context.workManager.getWorkInfosForUniqueWork(SourceEvaluationJob.UNIQUE_WORK_NAME)
+                .await().any { !it.state.isFinished }
+            if (SourceEvaluationJob.isRunning(context) || manualEvaluationPending) return Result.retry()
+            val accepted = SourceRecommendationQualityJob.enqueueAutomatic(context, SourceAutoRecheckScheduler.constraints(preferences))
+            if (accepted) Result.success() else Result.retry()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

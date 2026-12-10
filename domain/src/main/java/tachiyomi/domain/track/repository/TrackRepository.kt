@@ -28,5 +28,11 @@ interface TrackRepository {
 
     suspend fun insert(track: Track)
 
+    /** Saves a refresh only if the reader or another tracker operation did not change the row. */
+    suspend fun updateIfUnchanged(expected: Track, updated: Track): Boolean
+
     suspend fun insertAll(tracks: List<Track>)
+
+    /** Adds an edition's first entry on this tracker while the confirmed sibling link is still current. */
+    suspend fun insertFromUnchangedLink(expected: Track, newTrack: Track): Boolean
 }

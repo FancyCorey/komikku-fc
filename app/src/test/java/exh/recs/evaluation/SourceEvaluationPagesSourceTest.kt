@@ -25,7 +25,7 @@ class SourceEvaluationPagesSourceTest {
         assertFalse(screen.contains("SourceEvaluationMode"))
         assertFalse(screen.contains("PAGE_DIAGNOSTICS"))
         assertTrue(screen.contains("item(key = \"start_button\")"))
-        assertTrue(screen.contains("item(key = \"reassess_header\")"))
+        assertTrue(screen.contains("item(key = \"refresh_suggestions\")"))
         assertFalse(screen.contains("item(key = \"diagnostics_header\")"))
         assertTrue(find.contains("navigator.push(SourceEvaluationScreen())"), "Find new sources opens the try-sources screen")
     }
@@ -35,14 +35,14 @@ class SourceEvaluationPagesSourceTest {
         assertTrue(find.contains("sourceEvaluationUpdateItems(evalState"))
         assertTrue(find.contains("sourceEvaluationInstallerItems(evalState, evalModel)"))
         assertTrue(find.contains("SourceEvaluationUpdateResultsDialog("))
-        assertTrue(find.contains("val anchor: String? = null"), "settings search can scroll to them")
+        assertTrue(find.contains("SourceCheckScreen(anchor)"), "settings search can pass its anchor to the screen")
         val content = screen.substringBefore("fun sourceEvaluationInstallerKeys")
-        listOf("installer_header", "installer_mode", "shizuku_setup", "reassess_header", "reassess_button", "stale_reassess_complete")
+        listOf("installer_header", "installer_mode", "shizuku_setup", "refresh_suggestions", "stale_reassess_complete")
             .forEach { assertFalse(content.contains("item(key = \"$it\")"), "$it must no longer be on the evaluation page") }
         assertTrue(content.contains("item(key = \"start_button\")"), "the run and its results stay")
         val search = File("src/main/java/exh/recs/settings/RecommendationSettingsSearchScreen.kt").readText()
         assertTrue(search.contains("FindNewSourcesScreen(anchor = \"installer_header\")"))
-        assertTrue(search.contains("FindNewSourcesScreen(anchor = \"reassess_header\")"))
+        assertTrue(search.contains("FindNewSourcesScreen(anchor = \"refresh_suggestions\")"))
     }
 
     @Test
@@ -102,13 +102,77 @@ class SourceEvaluationPagesSourceTest {
         assertTrue(screen.contains("source_evaluation_saved_results_count"), "the current-tastes choice shows how many qualify")
         assertTrue(screen.contains("source_evaluation_no_saved_results"), "the choice explains when no saved results qualify")
         listOf(
-            "source_evaluation_update_results_updated_desc",
+            "source_evaluation_updated_extensions_notice",
             "source_evaluation_stale_reassess_start",
             "source_evaluation_stale_reassess_continue",
         ).forEach {
             assertTrue(screen.contains(it), "$it is shown in the dialog")
         }
     }
+
+    // KMK v0.9.2 -->
+    @Test
+    fun `Find new sources puts the leftover notice first and Refresh suggestions right under Suggested for you`() {
+        val list = find.substringAfter("LazyColumn(state = lazyListState")
+        val order = listOf(
+            "sourceEvaluationLeftoverItem(evalState, evalModel)",
+            "item(key = \"check_my_sources\")",
+            "item(key = \"suggested_sources\")",
+            "sourceEvaluationUpdateItems(evalState, evalModel",
+            "item(key = \"auto_recheck_header\")",
+            "sourceEvaluationInstallerItems(evalState, evalModel)",
+        ).map { list.indexOf(it) }
+        assertTrue(order.all { it >= 0 } && order == order.sorted(), "page order: $order")
+        val keys = find.substringAfter("val itemKeysInOrder").substringBefore("val anchorReady")
+        val keyOrder = listOf("sourceEvaluationLeftoverKeys(", "\"suggested_sources\"", "sourceEvaluationUpdateKeys(", "\"auto_recheck_header\"", "sourceEvaluationInstallerKeys(")
+            .map { keys.indexOf(it) }
+        assertTrue(keyOrder.all { it >= 0 } && keyOrder == keyOrder.sorted(), "anchor keys mirror the page: $keyOrder")
+        assertTrue(find.contains("onSetUpInstaller = { installerScrollRequest++ }"), "Set up installer scrolls to the installer")
+        assertTrue(find.contains("resolveAnchorIndex(currentKeys, \"installer_header\")"))
+        // a search anchor is resolved once the check state has loaded, so rows that appear late can't shift it
+        assertTrue(find.contains("LaunchedEffect(resolvedAnchor, anchorReady, focus)"))
+        assertTrue(find.contains("(!fromNotification && anchorHandled) || !anchorReady"))
+    }
+
+    @Test
+    fun `the check page offers Set up installer and shows the installer in use`() {
+        val reason = screen.substringAfter("item(key = \"start_button_reason\")").substringBefore("sourceEvaluationRunAllItem(")
+        assertTrue(reason.contains("InstallerSetupPrompt("))
+        assertTrue(reason.contains("FindNewSourcesScreen(anchor = \"installer_header\")"))
+        val prompt = screen.substringAfter("private fun InstallerSetupPrompt(").substringBefore("\n}\n")
+        assertTrue(prompt.contains("installerInUseLabel(state)"))
+        assertTrue(prompt.contains("KMR.strings.source_evaluation_setup_installer"))
+        assertTrue(screen.contains("label = installerInUseLabel(state),"))
+    }
+
+    @Test
+    fun `Refresh suggestions copy names extensions, says where results go, and keeps leftover names private`() {
+        fun value(name: String) = strings.substringAfter("name=\"$name\">").substringBefore("</string>")
+        assertEquals("Refresh suggestions", value("source_evaluation_update_results_button"))
+        assertEquals("Recheck with my current ratings", value("source_evaluation_reassess_current_tastes"))
+        assertEquals("Check newer extension versions", value("source_evaluation_reassess_updated_button"))
+        assertEquals("Recheck outdated results", value("source_evaluation_update_results_check_outdated"))
+        assertEquals("Continue checking outdated results", value("source_evaluation_update_results_continue_outdated"))
+        assertEquals("Start over", value("source_evaluation_stale_reassess_restart"))
+        assertEquals("Your suggestions may be out of date.", value("source_evaluation_refresh_suggestions_stale"))
+        assertEquals("See results in Check new sources. Your suggestions may change.", value("source_evaluation_refresh_results_where"))
+        assertEquals("Checks install extensions temporarily. Android may ask you to confirm removal.", value("source_evaluation_refresh_temporary_installs"))
+        assertEquals("An extension from a check may still be installed.", value("source_evaluation_leftover_warning"))
+        assertEquals("Request uninstall", value("source_evaluation_leftover_uninstall"))
+        assertEquals("Set up installer", value("source_evaluation_setup_installer"))
+        val plurals = File("../i18n-kmk/src/commonMain/moko-resources/base/plurals.xml").readText()
+        listOf("source_evaluation_saved_results_count", "source_evaluation_stale_reassess_start", "source_evaluation_stale_reassess_continue").forEach {
+            val body = plurals.substringAfter("name=\"$it\">").substringBefore("</plurals>")
+            assertTrue(body.contains("extension"), "$it counts extensions")
+            assertFalse(body.contains("source"), "$it must not call extensions sources")
+        }
+        assertFalse(plurals.contains("source_evaluation_reassessment_recommended"), "the reminder no longer quotes a rating count")
+        val leftover = screen.substringAfter("fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationLeftoverItem(").substringBefore("\n}\n")
+        assertFalse(leftover.contains("leftoverPkgName,") || leftover.contains("leftover_warning, "), "the package name is not shown")
+        assertTrue(leftover.contains("onAction = screenModel::dismissLeftoverExtension.takeIf { idle }"), "no dead button while a check runs")
+        assertFalse(leftover.contains("isError = true"), "a leftover is a notice, not an error")
+    }
+    // KMK <--
 
     @Test
     fun `wording no longer sends people to a screen that does not hold the thing`() {

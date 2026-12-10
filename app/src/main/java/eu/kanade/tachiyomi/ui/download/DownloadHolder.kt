@@ -2,6 +2,10 @@ package eu.kanade.tachiyomi.ui.download
 
 import android.view.View
 import androidx.recyclerview.widget.ItemTouchHelper
+import coil3.load
+import coil3.request.error
+import coil3.request.fallback
+import coil3.request.placeholder
 import eu.davidea.viewholders.FlexibleViewHolder
 import eu.kanade.presentation.theme.colorscheme.AndroidViewColorScheme.Companion.setColors
 import eu.kanade.tachiyomi.R
@@ -40,6 +44,11 @@ class DownloadHolder(private val view: View, val adapter: DownloadAdapter) :
 
         // Update the manga title
         binding.mangaFullTitle.text = download.manga.title
+        binding.cover.load(download.manga) {
+            placeholder(R.drawable.cover_error)
+            error(R.drawable.cover_error)
+            fallback(R.drawable.cover_error)
+        }
 
         // Update the progress bar and the number of downloaded pages
         val pages = download.pages

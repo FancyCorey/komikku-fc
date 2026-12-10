@@ -21,9 +21,9 @@ The comparison shows the chapter, source, and translation group when known. If a
 
 ## Preview pages
 
-Tap **Compare chapter** on a version. On a phone, tap a source to switch. Tap **Versions** to choose a different source. A wide tablet can show two versions side by side. Each version keeps its place when you switch.
+Tap **Compare chapter** to open the matched chapter. Use **Next version** to try another source or **Versions** to pick one. Phones show one source at a time. A wide tablet can show two side by side. Each version keeps its place when you switch.
 
-Use **Go to page** to find the same scene if two releases place it on different pages. Zoom to check the lettering and use **Fit page** to restore the view. If one page fails, retry that page. Use **Full preview** to open the regular reader with your reader settings. Previewing leaves your reading progress and history as they were.
+Use the arrows beside the page number to move one page at a time. Tap the page number to jump to a scene. You can also scroll in webtoon mode or swipe across in paged mode. Zoom to check the lettering and use **Fit page** to restore the view. If one page fails, retry that page. Use **Full preview** to open the regular reader with your reader settings. Previewing leaves your reading progress and history as they were.
 
 Tap **Read** to start reading the selected version. When a library transfer is available, tap **Copy or migrate** beside the version you want and check the destination before you confirm.
 

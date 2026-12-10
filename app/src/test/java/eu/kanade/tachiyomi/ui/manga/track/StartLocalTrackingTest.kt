@@ -65,6 +65,7 @@ class StartLocalTrackingTest {
         )
 
         val start = StartLocalTracking(
+            autoLinkExternalEnabled = { false },
             localTrackerRepository = repository,
             sourcePreferences = mockk<SourcePreferences>().also {
                 every { it.confirmedTrackedVersionLocalTrackingPropagationEnabled().get() } returns propagationEnabled
@@ -148,6 +149,40 @@ class StartLocalTrackingTest {
     }
 
     @Test
+    fun startForANewGroupKeepsTheSavedWorkAndSkipsExcludedOrMovedEditions() = runTest {
+        val f = BatchFixture(propagationEnabled = true)
+        val existing = f.addSiblingWork(f.origin.source, f.origin.url, "original", LocalTrackedWorkStatus.COMPLETED)
+        val excluded = Manga.create().copy(id = 3, source = 3, url = "/excluded")
+        val moved = Manga.create().copy(id = 4, source = 4, url = "/moved")
+        f.memberLinks += CrossSourceMangaLink(excluded.source, excluded.url, "group", "Excluded", 1, 1)
+        coEvery { f.repository.isLocalTrackingExcluded(excluded.source, excluded.url) } returns true
+
+        val started = f.start.startNewGroupMembers("group", listOf(f.origin, f.sibling, excluded, moved), LocalTrackedWorkStatus.ON_HOLD)
+
+        assertEquals(setOf(tachiyomi.domain.taste.model.CrossSourceRecordKey(f.sibling.source, f.sibling.url)), started)
+        assertEquals(existing, f.works.getValue("original"))
+        assertEquals("original", f.sourceIds[f.origin.source to f.origin.url])
+        assertEquals(LocalTrackedWorkStatus.ON_HOLD, f.works.getValue(f.sourceIds.getValue(f.sibling.source to f.sibling.url)).status)
+        assertNull(f.sourceIds[excluded.source to excluded.url])
+        assertNull(f.sourceIds[moved.source to moved.url])
+    }
+
+    @Test
+    fun startForANewGroupCanRetryAfterAWriteFails() = runTest {
+        val f = BatchFixture(propagationEnabled = false)
+        f.failRestart = true
+        assertTrue(f.start.startNewGroupMembers("group", listOf(f.origin), LocalTrackedWorkStatus.PLANNED).isEmpty())
+        assertTrue(f.works.isEmpty())
+
+        f.failRestart = false
+        assertEquals(1, f.start.startNewGroupMembers("group", listOf(f.origin), LocalTrackedWorkStatus.PLANNED).size)
+        val saved = f.works.values.single()
+        assertEquals(LocalTrackedWorkStatus.PLANNED, saved.status)
+        assertTrue(f.start.startNewGroupMembers("group", listOf(f.origin), LocalTrackedWorkStatus.READING).isEmpty())
+        assertEquals(saved, f.works.values.single())
+    }
+
+    @Test
     fun restartPreservesBothIndependentWorksIncludingAnUnresolvedEdition() = runTest {
         val f = BatchFixture(propagationEnabled = true, useRealPropagation = true)
         f.excludeOrigin()
@@ -169,7 +204,7 @@ class StartLocalTrackingTest {
         coVerify(exactly = 0) { f.repository.upsertWork(any()) }
         coVerify(exactly = 0) { f.cached.await(any<Long>()) }
         coVerify(exactly = 0) { f.sync.synchronizeFor(any()) }
-        coVerify(exactly = 0) { f.sharing.onMembersJoined(any(), any()) }
+        coVerify(exactly = 0) { f.sharing.onLocalTrackingStarted(any(), any()) }
     }
 
     @Test
@@ -364,7 +399,7 @@ class StartLocalTrackingTest {
         coEvery { f.links.awaitBySourceUrl(f.origin.source, f.origin.url) } returns null
         f.start.finish(f.origin, listOf(f.origin, f.sibling))
         assertEquals(false, f.start.resumeStart(f.origin, StartLocalTracking.PendingStart(LocalTrackedWorkStatus.READING)))
-        coVerify(exactly = 0) { f.sharing.onMembersJoined(any(), any()) }
+        coVerify(exactly = 0) { f.sharing.onLocalTrackingStarted(any(), any()) }
         coVerify(exactly = 0) { f.sharing.resumeTrackedVersions(any(), any(), any(), any()) }
     }
 
@@ -419,6 +454,7 @@ class StartLocalTrackingTest {
         coEvery { cached.await(manga.id) } returns listOf(loggedOut, eligible)
         val sync = mockk<SyncLocalTrackingFromExternal>(relaxed = true)
         val start = StartLocalTracking(
+            autoLinkExternalEnabled = { false },
             localTrackerRepository = repository,
             sourcePreferences = preferences,
             confirmedMangaGroupTargets = mockk(),

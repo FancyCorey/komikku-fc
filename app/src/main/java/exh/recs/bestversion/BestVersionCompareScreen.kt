@@ -83,7 +83,6 @@ import androidx.compose.ui.window.DialogProperties
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
 import eu.kanade.domain.chapter.model.toSChapter
@@ -91,7 +90,6 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.KmkEmptyStateArtwork
 import eu.kanade.presentation.components.KmkEmptyStateIllustration
-import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.coil.previewTraceId
@@ -99,8 +97,10 @@ import eu.kanade.tachiyomi.data.coil.safeTypeChain
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import exh.debug.DebugToggles
 import exh.recs.RecommendationErrorKind
 import exh.recs.bestversion.fixture.BestVersionPairedFixtureRuntime
+import exh.recs.links.ManageGroupThumbnail
 import exh.recs.matching.MangaIdentityKey
 import exh.recs.matching.SameMangaCandidateResult
 import exh.recs.recommendationErrorMessageRes
@@ -284,7 +284,7 @@ class BestVersionCompareScreen(
             state.compareCandidates.mapNotNull { manga ->
                 val key = MangaIdentityKey(manga.source, manga.url)
                 val available = state.candidateChapters[key] as? CandidateChapterState.Available ?: return@mapNotNull null
-                if (canReadComparedChapter(available, state.candidateChapterLists[key].orEmpty())) {
+                if (canReadComparedChapter(available, state.candidateChapterLists[key].orEmpty(), manga.title)) {
                     BestVersionTrialTarget(manga, available.chapter)
                 } else {
                     null
@@ -846,14 +846,7 @@ private fun CandidateRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         ) {
-            AsyncImage(
-                model = manga.thumbnailUrl,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(MaterialTheme.shapes.small),
-                contentScale = ContentScale.Crop,
-            )
+            BestVersionEditionCover(manga)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = manga.title,
@@ -875,13 +868,29 @@ private fun CandidateRow(
     }
 }
 
-internal fun canReadComparedChapter(available: CandidateChapterState.Available, chapters: List<SChapter>): Boolean =
+@Composable
+internal fun BestVersionEditionCover(manga: Manga?) {
+    ManageGroupThumbnail(
+        masked = rememberEvaluationModeEnabled() || DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled,
+        modifier = Modifier.size(width = 36.dp, height = 52.dp),
+    ) { manga?.asMangaCover() }
+}
+
+internal fun canReadComparedChapter(
+    available: CandidateChapterState.Available,
+    chapters: List<SChapter>,
+    mangaTitle: String,
+): Boolean =
     when (available.matchDisclosure) {
         ChapterMatchDisclosure.Manual -> true
         is ChapterMatchDisclosure.Nearest -> false
-        ChapterMatchDisclosure.Exact -> chapters.count {
-            kotlin.math.abs(it.chapter_number - available.chapter.chapter_number) <= 0.01f
-        } <= 1
+        ChapterMatchDisclosure.Exact -> {
+            val number = BestVersionChapterMatcher.normalizeChapter(available.chapter, mangaTitle).chapter_number
+            chapters.count {
+                val candidate = BestVersionChapterMatcher.normalizeChapter(it, mangaTitle)
+                kotlin.math.abs(candidate.chapter_number - number) <= 0.01f
+            } <= 1
+        }
     }
 
 @Composable
@@ -954,9 +963,7 @@ internal fun SelectChapterContent(
                         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (!manga.thumbnailUrl.isNullOrBlank()) {
-                            MangaCover.Book(data = manga.asMangaCover(), modifier = Modifier.width(36.dp).height(52.dp))
-                        }
+                        BestVersionEditionCover(manga)
                         Column(Modifier.weight(1f)) {
                             Text(sourceName(manga.source), style = MaterialTheme.typography.titleSmall)
                             if (!isOrigin && manga.title != origin?.title) {
@@ -994,7 +1001,8 @@ internal fun SelectChapterContent(
                                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                                 verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                             ) {
-                                if (canReadComparedChapter(chapterState, candidateChapters)) {
+                                val canRead = canReadComparedChapter(chapterState, candidateChapters, manga.title)
+                                if (canRead) {
                                     TextButton(onClick = { onPreview(manga) }) {
                                         Text(
                                             androidStringResource(
@@ -1008,10 +1016,14 @@ internal fun SelectChapterContent(
                                 }
                                 if (!isOrigin && candidateChapters.isNotEmpty()) {
                                     TextButton(onClick = { manualPickerKey = key }) {
-                                        Text(androidStringResource(R.string.kmk_compare_choose_chapter))
+                                        Text(
+                                            androidStringResource(
+                                                if (canRead) R.string.kmk_compare_change_chapter else R.string.kmk_compare_choose_chapter,
+                                            ),
+                                        )
                                     }
                                 }
-                                if (!isOrigin && onMigrate != null && canReadComparedChapter(chapterState, candidateChapters)) {
+                                if (!isOrigin && onMigrate != null && canRead) {
                                     TextButton(onClick = { onMigrate(key) }) {
                                         Text(androidStringResource(R.string.kmk_compare_copy_or_migrate))
                                     }
@@ -1036,10 +1048,17 @@ internal fun SelectChapterContent(
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.extraSmall),
             ) {
-                Column(Modifier.padding(MaterialTheme.padding.medium)) {
-                    Text(member.title, style = MaterialTheme.typography.titleSmall)
-                    Text(sourceName(member.source), style = MaterialTheme.typography.bodySmall)
-                    Text(androidStringResource(R.string.kmk_compare_manga_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.padding(MaterialTheme.padding.medium),
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BestVersionEditionCover(manga = null)
+                    Column(Modifier.weight(1f)) {
+                        Text(member.title, style = MaterialTheme.typography.titleSmall)
+                        Text(sourceName(member.source), style = MaterialTheme.typography.bodySmall)
+                        Text(androidStringResource(R.string.kmk_compare_manga_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -1180,23 +1199,31 @@ private fun ComparePreviewContent(
                     .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.extraSmall),
             ) {
                 Column(modifier = Modifier.padding(MaterialTheme.padding.small)) {
-                    Text(
-                        text = manga.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    // KMK v0.8.16: show which extension this candidate belongs to
-                    // KMK v0.8.18: origin gets a distinct "Current version" label.
-                    Text(
-                        text = if (isOrigin) {
-                            stringResource(KMR.strings.best_version_current_version_label)
-                        } else {
-                            stringResource(KMR.strings.best_version_candidate_source, sourceName(manga.source))
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isOrigin) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BestVersionEditionCover(manga)
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = manga.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            // KMK v0.8.16: show which extension this candidate belongs to
+                            // KMK v0.8.18: origin gets a distinct "Current version" label.
+                            Text(
+                                text = if (isOrigin) {
+                                    stringResource(KMR.strings.best_version_current_version_label)
+                                } else {
+                                    stringResource(KMR.strings.best_version_candidate_source, sourceName(manga.source))
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isOrigin) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     when (previewState) {
                         // KMK v0.8.18: a chapter that was already unavailable before preview even
                         // started -- never sent to page-list fetching, never a spinner, never an
@@ -1522,19 +1549,25 @@ internal fun MigrationConfirmDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column {
-                    Text(confirmation.target.title, style = MaterialTheme.typography.titleSmall)
-                    val subtitle = listOfNotNull(
-                        sourceLabel,
-                        androidStringResource(R.string.kmk_best_version_already_in_library)
-                            .takeIf { confirmation.alreadyInLibrary },
-                    )
-                    subtitle.forEach {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BestVersionEditionCover(target)
+                    Column(Modifier.weight(1f)) {
+                        Text(target.title, style = MaterialTheme.typography.titleSmall)
+                        val subtitle = listOfNotNull(
+                            sourceLabel,
+                            androidStringResource(R.string.kmk_best_version_already_in_library)
+                                .takeIf { confirmation.alreadyInLibrary },
                         )
+                        subtitle.forEach {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
                 Column(Modifier.selectableGroup()) {

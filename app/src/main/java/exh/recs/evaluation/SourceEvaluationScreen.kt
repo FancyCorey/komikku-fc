@@ -82,7 +82,6 @@ import eu.kanade.presentation.components.ClearDataConfirmationDialog
 import eu.kanade.presentation.components.KmkEmptyStateArtwork
 import eu.kanade.presentation.components.KmkEmptyStateIllustration
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
-import eu.kanade.presentation.util.Screen
 import exh.recs.discovery.SourceDiscoveryEvidenceText
 import exh.recs.settings.RecommendationSettingsDetailActions
 import exh.recs.settings.RecommendationSettingsSearchScreen
@@ -122,6 +121,8 @@ private fun ScreenErrorKey.toLocalString(): String = when (this) {
     ScreenErrorKey.InstallerUnavailable -> stringResource(KMR.strings.source_evaluation_installer_unavailable)
     ScreenErrorKey.NoSavedResults -> stringResource(KMR.strings.source_evaluation_no_saved_results)
     ScreenErrorKey.NoEligibleSources -> stringResource(KMR.strings.source_evaluation_run_all_empty)
+    is ScreenErrorKey.InstallerChangedDuringApproval ->
+        stringResource(KMR.strings.source_evaluation_installer_changed_during_approval, installerModeLabel(mode))
     is ScreenErrorKey.CandidateLoadFailed -> {
         val kind = SourceEvaluationProbeErrorKind.fromStorageKey(detail)
         if (kind == null) {
@@ -167,8 +168,8 @@ class SourceEvaluationScreen(
     // KMK v0.8.11: optional stable item key to scroll to on open, set when this screen is opened
     // from a Recommendation Settings search result -- same contract as
     // exh.recs.settings.RecommendationForYouSettingsScreen.anchor.
-    val anchor: String? = null,
-) : Screen() {
+    anchor: String? = null,
+) : SourceCheckScreen(anchor) {
 
     @Composable
     override fun Content() {
@@ -290,12 +291,23 @@ class SourceEvaluationScreen(
                 }
             }
         }
-        exh.recs.settings.ScrollToAnchorEffect(lazyListState, itemKeysInOrder, anchor)
+        val focus = notificationFocus
+        val fromNotification = anchor == SOURCE_CHECK_STATUS_ANCHOR || focus != 0
+        val resolvedAnchor = if (fromNotification) {
+            when {
+                queueState.isTerminal -> "summary"
+                !queueState.isIdle || state.canContinue -> "progress"
+                else -> "two_checks"
+            }
+        } else {
+            anchor
+        }
+        exh.recs.settings.ScrollToAnchorEffect(lazyListState, itemKeysInOrder, resolvedAnchor, focus)
         // A notice that loads after the list (screen error, leftover extension, extension list) is added above the
         // first row; keep a list that is still at the top showing it instead of leaving it scrolled out of view.
         val topNoticeShown = state.screenError != null || state.leftoverPkgName != null || state.repoUnavailableWarning
         LaunchedEffect(topNoticeShown) {
-            if (topNoticeShown && anchor == null && lazyListState.firstVisibleItemIndex <= 1) {
+            if (topNoticeShown && !fromNotification && anchor == null && lazyListState.firstVisibleItemIndex <= 1) {
                 lazyListState.scrollToItem(0)
             }
         }
@@ -351,17 +363,7 @@ class SourceEvaluationScreen(
                     // KMK <-- v0.7.18
 
                     // KMK --> SEC-01 v0.7.16: leftover extension warning (process-death survivor)
-                    state.leftoverPkgName?.let { pkgName ->
-                        item(key = "leftover_ext_warning") {
-                            InfoCard(
-                                message = stringResource(KMR.strings.source_evaluation_leftover_warning, pkgName),
-                                isError = true,
-                                actionLabel = stringResource(KMR.strings.source_evaluation_leftover_uninstall),
-                                onAction = screenModel::dismissLeftoverExtension,
-                                modifier = Modifier.padding(MaterialTheme.padding.medium),
-                            )
-                        }
-                    }
+                    sourceEvaluationLeftoverItem(state, screenModel)
                     // KMK <--
 
                     // KMK --> v0.6.19: unsafe_sources and blocked_packages cards demoted to safety diagnostics row below options.
@@ -556,8 +558,16 @@ class SourceEvaluationScreen(
                         // KMK v0.8.24: a disabled Start button always says why
                         item(key = "start_button_reason") {
                             val ready = state.installerPolicy?.canStart == true
+                            // KMK v0.9.2: the installer is set up on Find new sources; say which one is in use and go there
+                            if (!ready) {
+                                InstallerSetupPrompt(
+                                    state = state,
+                                    onSetUp = { navigator.push(exh.recs.settings.FindNewSourcesScreen(anchor = "installer_header")) },
+                                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                                )
+                                return@item
+                            }
                             val reason = when {
-                                !ready -> KMR.strings.source_evaluation_start_reason_installer
                                 // The extension-list card at the top already says why; do not repeat it here.
                                 state.candidates.isEmpty() && state.repoUnavailableWarning -> null
                                 state.candidates.isEmpty() && state.evaluations.isEmpty() ->
@@ -1229,18 +1239,7 @@ private fun InstallerModeSelector(
                     selected = selected == mode,
                     onClick = { onSelect(mode) },
                     // KMK --> v0.6.13: label Private as recommended
-                    label = {
-                        Text(
-                            when (mode) {
-                                SourceEvaluationInstallerPolicy.InstallerMode.CURRENT ->
-                                    stringResource(KMR.strings.source_evaluation_installer_current_label)
-                                SourceEvaluationInstallerPolicy.InstallerMode.PRIVATE ->
-                                    stringResource(KMR.strings.source_evaluation_installer_private_label)
-                                SourceEvaluationInstallerPolicy.InstallerMode.SHIZUKU ->
-                                    stringResource(KMR.strings.source_evaluation_installer_shizuku_label)
-                            },
-                        )
-                    },
+                    label = { Text(installerModeLabel(mode)) },
                     // KMK <--
                 )
             }
@@ -2975,7 +2974,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceMatchItems(
     // KMK v0.8.11: "For You search compatibility" section -- moved out of the
     // past-evaluations block so it reads as its own concept, with an explainer that
     // distinguishes it from catalogue Source Evaluation. Content/actions unchanged.
-    if (recQualityQueue.totalPromising > 0) {
+    if (recQualityQueue.totalPromising > 0 || state.recQualityRunning) {
         item(key = "rec_quality_section") {
             Column(
                 modifier = Modifier
@@ -3097,9 +3096,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceMatchItems(
                 }
             }
         }
-    }
-    // KMK <--
-    if (recQualityQueue.totalPromising <= 0) {
+    } else {
         item(key = "source_match_empty") {
             Column(Modifier.padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small)) {
                 Text(
@@ -3119,8 +3116,11 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceMatchItems(
 // KMK v0.8.25 -->
 /** Keys of the items in [sourceEvaluationInstallerItems], in order, for scroll-to-anchor. */
 fun sourceEvaluationInstallerKeys(state: SourceEvaluationScreenModel.State): List<String> = buildList {
-    if (!state.queueState.isIdle) return@buildList
     add("installer_header")
+    if (!state.queueState.isIdle) {
+        add("installer_busy")
+        return@buildList
+    }
     val ready = state.installerPolicy?.canStart == true
     if (ready) add("installer_details_toggle")
     if (state.showInstallerDetails || !ready) add("installer_mode")
@@ -3131,23 +3131,36 @@ fun sourceEvaluationInstallerKeys(state: SourceEvaluationScreenModel.State): Lis
 
 /** Keys of the items in [sourceEvaluationUpdateItems], in order, for scroll-to-anchor. */
 fun sourceEvaluationUpdateKeys(state: SourceEvaluationScreenModel.State): List<String> = buildList {
-    add("reassess_header")
+    add("refresh_suggestions")
     if (!state.queueState.isIdle) {
         add("reassess_progress")
         return@buildList
     }
     if (state.queueState.isTerminal) add("reassess_summary")
-    add("reassess_button")
-    if (
-        state.currentRatedCount - state.reassessmentBaselineCount >= REASSESSMENT_THRESHOLD &&
-        state.savedResultsCandidates.isNotEmpty()
-    ) {
-        add("reassessment_prompt")
-    }
     if (state.updatedEvaluatedExtensionCount > 0) add("updated_evaluated_notice")
     if (staleCompletionDisplayState(state) != SourceEvaluationStaleCompletionDisplayPolicy.DisplayState.Hidden) {
         add("stale_reassess_complete")
     }
+}
+
+/** Keys of [sourceEvaluationLeftoverItem], for scroll-to-anchor on the pages that show it first. */
+fun sourceEvaluationLeftoverKeys(state: SourceEvaluationScreenModel.State): List<String> =
+    if (state.leftoverPkgName != null) listOf("leftover_ext_warning") else emptyList()
+
+/**
+ * KMK v0.9.2: what the Refresh suggestions row says, first that applies. The 100-rating reminder only changes the
+ * wording; the row can be opened whenever any of the three rechecks has work.
+ */
+internal enum class RefreshSuggestionsRowState { RUNNING, LOADING, NOTHING, STALE_REMINDER, AVAILABLE }
+
+internal fun refreshSuggestionsRowState(state: SourceEvaluationScreenModel.State): RefreshSuggestionsRowState = when {
+    !state.queueState.isIdle -> RefreshSuggestionsRowState.RUNNING
+    state.isLoadingCandidates -> RefreshSuggestionsRowState.LOADING
+    state.savedResultsCandidates.isEmpty() && state.updatedEvaluatedExtensionCount == 0 && state.staleCandidates.isEmpty() ->
+        if (state.isLoadingExtensionCatalogue) RefreshSuggestionsRowState.LOADING else RefreshSuggestionsRowState.NOTHING
+    state.currentRatedCount - state.reassessmentBaselineCount >= REASSESSMENT_THRESHOLD && state.savedResultsCandidates.isNotEmpty() ->
+        RefreshSuggestionsRowState.STALE_REMINDER
+    else -> RefreshSuggestionsRowState.AVAILABLE
 }
 
 private fun staleCompletionDisplayState(state: SourceEvaluationScreenModel.State) =
@@ -3163,13 +3176,20 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationInstallerItem
     state: SourceEvaluationScreenModel.State,
     screenModel: SourceEvaluationScreenModel,
 ) {
-    if (state.queueState.isIdle) {
-        // KMK v0.8.11: "Installer and cleanup" section -- installer mode, Shizuku setup,
-        // and installer-related warnings, grouped instead of interleaved with run options.
-        item(key = "installer_header") {
-            SectionHeader(stringResource(KMR.strings.source_evaluation_section_installer))
+    // KMK v0.9.2: the header stays while a check runs, so Set up installer always lands here and says why the
+    // controls are hidden.
+    item(key = "installer_header") {
+        SectionHeader(stringResource(KMR.strings.source_evaluation_section_installer))
+    }
+    if (!state.queueState.isIdle) {
+        item(key = "installer_busy") {
+            InfoCard(
+                message = stringResource(KMR.strings.source_evaluation_installer_busy),
+                modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+            )
         }
-
+    }
+    if (state.queueState.isIdle) {
         // KMK v0.8.14: Phase E -- the installer-mode selector is secondary setup detail once
         // the installer is already ready; force it visible (not collapsible) whenever it
         // isn't ready, since that's exactly the critical-setup case the plan says must stay
@@ -3179,7 +3199,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationInstallerItem
         if (installerReady) {
             item(key = "installer_details_toggle") {
                 DisclosureToggleRow(
-                    label = stringResource(KMR.strings.source_evaluation_installer_details_toggle),
+                    label = installerInUseLabel(state),
                     expanded = state.showInstallerDetails,
                     onToggle = screenModel::toggleInstallerDetails,
                 )
@@ -3287,21 +3307,51 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationRunA
     }
 }
 
-/** Saved result actions and the active evaluation queue on Find new sources. */
+/** Refresh suggestions and the active evaluation queue on Find new sources, directly under Suggested for you. */
 fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateItems(
     state: SourceEvaluationScreenModel.State,
     screenModel: SourceEvaluationScreenModel,
     onShowUpdateResults: () -> Unit,
 ) {
-    item(key = "reassess_header") {
-        SectionHeader(stringResource(KMR.strings.source_evaluation_section_reassessment))
-    }
+    sourceEvaluationRefreshRow(state, onShowUpdateResults)
     if (!state.queueState.isIdle) {
         item(key = "reassess_progress") {
             EvaluationProgressCard(state.queueState, screenModel::cancelEvaluation)
         }
         return
     }
+    sourceEvaluationUpdateResultItems(state, screenModel)
+}
+
+/** The Refresh suggestions row on its own. */
+internal fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationRefreshRow(
+    state: SourceEvaluationScreenModel.State,
+    onShowUpdateResults: () -> Unit,
+) {
+    item(key = "refresh_suggestions") {
+        val rowState = refreshSuggestionsRowState(state)
+        val enabled = rowState != RefreshSuggestionsRowState.RUNNING && rowState != RefreshSuggestionsRowState.NOTHING
+        TextPreferenceWidget(
+            modifier = if (enabled) Modifier else Modifier.secondaryItemAlpha(),
+            title = stringResource(KMR.strings.source_evaluation_update_results_button),
+            subtitle = stringResource(
+                when (rowState) {
+                    RefreshSuggestionsRowState.RUNNING -> KMR.strings.source_evaluation_refresh_running
+                    RefreshSuggestionsRowState.LOADING -> KMR.strings.source_evaluation_candidates_loading
+                    RefreshSuggestionsRowState.NOTHING -> KMR.strings.source_evaluation_nothing_to_update
+                    RefreshSuggestionsRowState.STALE_REMINDER -> KMR.strings.source_evaluation_refresh_suggestions_stale
+                    RefreshSuggestionsRowState.AVAILABLE -> KMR.strings.source_evaluation_update_results_summary
+                },
+            ),
+            onPreferenceClick = onShowUpdateResults.takeIf { enabled },
+        )
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateResultItems(
+    state: SourceEvaluationScreenModel.State,
+    screenModel: SourceEvaluationScreenModel,
+) {
     if (state.queueState.isTerminal) {
         item(key = "reassess_summary") {
             EvaluationSummaryCard(
@@ -3309,34 +3359,6 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateItems(
                 onReset = screenModel::resetEvaluation,
                 onCompleteCleanup = screenModel::cleanupPromptRequiredExtensions,
                 onRetry = screenModel::retryEvaluation,
-            )
-        }
-    }
-    item(key = "reassess_button") {
-        val nothingToUpdate = !state.isLoadingCandidates && state.savedResultsCandidates.isEmpty() &&
-            state.updatedEvaluatedExtensionCount == 0 && state.staleCandidates.isEmpty()
-        TextPreferenceWidget(
-            modifier = if (nothingToUpdate) Modifier.secondaryItemAlpha() else Modifier,
-            title = stringResource(KMR.strings.source_evaluation_update_results_button),
-            subtitle = stringResource(
-                if (nothingToUpdate) {
-                    KMR.strings.source_evaluation_nothing_to_update
-                } else {
-                    KMR.strings.source_evaluation_update_results_summary
-                },
-            ),
-            onPreferenceClick = onShowUpdateResults.takeUnless { nothingToUpdate },
-        )
-    }
-    val ratingsSinceBaseline = state.currentRatedCount - state.reassessmentBaselineCount
-    if (ratingsSinceBaseline >= REASSESSMENT_THRESHOLD && state.savedResultsCandidates.isNotEmpty()) {
-        item(key = "reassessment_prompt") {
-            InfoCard(
-                message = pluralStringResource(KMR.plurals.source_evaluation_reassessment_recommended, ratingsSinceBaseline, ratingsSinceBaseline),
-                modifier = Modifier.padding(
-                    horizontal = MaterialTheme.padding.medium,
-                    vertical = MaterialTheme.padding.extraSmall,
-                ),
             )
         }
     }
@@ -3365,6 +3387,8 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateItems(
                 } else {
                     stringResource(KMR.strings.source_evaluation_stale_reassess_complete)
                 },
+                // KMK v0.9.2: the notice outlives the run it reports, so the reader can put it away
+                onDismiss = screenModel::dismissStaleCompletion,
                 modifier = Modifier.padding(
                     horizontal = MaterialTheme.padding.medium,
                     vertical = MaterialTheme.padding.extraSmall,
@@ -3374,11 +3398,81 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateItems(
     }
 }
 
+/**
+ * KMK v0.9.2: an extension a check installed may still be on the device. The name stays private; the button asks
+ * Android to remove it through the same checked cleanup path as before, and is left out while a check runs.
+ */
+fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationLeftoverItem(
+    state: SourceEvaluationScreenModel.State,
+    screenModel: SourceEvaluationScreenModel,
+) {
+    if (state.leftoverPkgName == null) return
+    item(key = "leftover_ext_warning") {
+        val idle = state.queueState.isIdle
+        InfoCard(
+            message = if (idle) {
+                stringResource(KMR.strings.source_evaluation_leftover_warning)
+            } else {
+                stringResource(KMR.strings.source_evaluation_leftover_warning) + " " +
+                    stringResource(KMR.strings.source_evaluation_leftover_running)
+            },
+            actionLabel = stringResource(KMR.strings.source_evaluation_leftover_uninstall).takeIf { idle },
+            onAction = screenModel::dismissLeftoverExtension.takeIf { idle },
+            modifier = Modifier.padding(MaterialTheme.padding.medium),
+        )
+    }
+}
+
+/** KMK v0.9.2: "Installer: X", or "Installer for the next check: X" while a one-run choice is in place. */
+@Composable
+private fun installerInUseLabel(state: SourceEvaluationScreenModel.State): String {
+    val label = installerModeLabel(state.options.installerMode)
+    return if (state.oneRunInstallerMode != null) {
+        stringResource(KMR.strings.source_evaluation_installer_next_check, label)
+    } else {
+        stringResource(KMR.strings.source_evaluation_installer_in_use, label)
+    }
+}
+
+@Composable
+internal fun installerModeLabel(mode: SourceEvaluationInstallerPolicy.InstallerMode): String = when (mode) {
+    SourceEvaluationInstallerPolicy.InstallerMode.CURRENT -> stringResource(KMR.strings.source_evaluation_installer_current_label)
+    SourceEvaluationInstallerPolicy.InstallerMode.PRIVATE -> stringResource(KMR.strings.source_evaluation_installer_private_label)
+    SourceEvaluationInstallerPolicy.InstallerMode.SHIZUKU -> stringResource(KMR.strings.source_evaluation_installer_shizuku_label)
+}
+
+/** KMK v0.9.2: why a check can't start, the installer in use, and a way to set it up. */
+@Composable
+private fun InstallerSetupPrompt(
+    state: SourceEvaluationScreenModel.State,
+    onSetUp: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = state.installerPolicy?.messageKey?.toLocalString()
+                ?: stringResource(KMR.strings.source_evaluation_start_reason_installer),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = installerInUseLabel(state),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = MaterialTheme.padding.extraSmall),
+        )
+        OutlinedButton(onClick = onSetUp, modifier = Modifier.padding(top = MaterialTheme.padding.small)) {
+            Text(stringResource(KMR.strings.source_evaluation_setup_installer))
+        }
+    }
+}
+
 @Composable
 fun SourceEvaluationUpdateResultsDialog(
     state: SourceEvaluationScreenModel.State,
     screenModel: SourceEvaluationScreenModel,
     onDismiss: () -> Unit,
+    onSetUpInstaller: () -> Unit,
 ) {
     val installerReady = state.installerPolicy?.canStart == true
     val canStart = installerReady && state.queueState.isIdle && !state.isLoadingCandidates
@@ -3411,7 +3505,15 @@ fun SourceEvaluationUpdateResultsDialog(
                 when {
                     !state.queueState.isIdle -> Text(stringResource(KMR.strings.source_evaluation_already_running))
                     state.isLoadingCandidates -> Text(stringResource(KMR.strings.source_evaluation_candidates_loading))
-                    !installerReady -> Text(stringResource(KMR.strings.source_evaluation_start_reason_installer))
+                    // KMK v0.9.2: the installer blocks every choice below; set it up without hunting for it
+                    !installerReady -> InstallerSetupPrompt(
+                        state = state,
+                        onSetUp = {
+                            onDismiss()
+                            onSetUpInstaller()
+                        },
+                        modifier = Modifier.padding(bottom = MaterialTheme.padding.small),
+                    )
                 }
                 if (!state.isLoadingCandidates) {
                     Choice(
@@ -3431,7 +3533,11 @@ fun SourceEvaluationUpdateResultsDialog(
                     if (state.updatedEvaluatedExtensionCount > 0) {
                         Choice(
                             label = stringResource(KMR.strings.source_evaluation_reassess_updated_button),
-                            description = stringResource(KMR.strings.source_evaluation_update_results_updated_desc),
+                            description = pluralStringResource(
+                                KMR.plurals.source_evaluation_updated_extensions_notice,
+                                state.updatedEvaluatedExtensionCount,
+                                state.updatedEvaluatedExtensionCount,
+                            ),
                             onClick = screenModel::startReassessUpdated,
                         )
                     }
@@ -3466,6 +3572,19 @@ fun SourceEvaluationUpdateResultsDialog(
                             }
                         }
                     }
+                    // KMK v0.9.2: where the result appears, and what a check does to the device
+                    Text(
+                        text = stringResource(KMR.strings.source_evaluation_refresh_results_where),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium).padding(top = MaterialTheme.padding.small),
+                    )
+                    Text(
+                        text = stringResource(KMR.strings.source_evaluation_refresh_temporary_installs),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium).padding(top = MaterialTheme.padding.extraSmall),
+                    )
                 }
             }
         },

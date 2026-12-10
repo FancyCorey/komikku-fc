@@ -127,7 +127,7 @@ class RecommendationSettingsScreenAnchorKeysTest {
         "installer_header",
         "installer_details_toggle",
         "installer_mode",
-        "reassess_header",
+        "refresh_suggestions",
         "rec_quality_section",
         "diagnostics_header",
     )
@@ -198,7 +198,7 @@ class RecommendationSettingsScreenAnchorKeysTest {
         )
         val discoveryAnchors = listOf("suggestions_bulk_install", "suggestions_clear_dismissed", "quality_marks_clear")
         // KMK v0.8.11: Source Evaluation control search entries now carry real anchors (Phase A/F).
-        val sourceEvaluationAnchors = listOf("batch_size", "reassess_header", "diagnostics_header", "installer_header")
+        val sourceEvaluationAnchors = listOf("batch_size", "refresh_suggestions", "diagnostics_header", "installer_header")
 
         tasteTagsAnchors.forEach { assertEquals(true, it in tasteTagsKeys, "taste-filters anchor '$it' missing from tasteTagsKeys") }
         forYouSourcesAnchors.forEach { assertEquals(true, it in forYouSourcesKeys, "for-you-sources anchor '$it' missing from forYouSourcesKeys") }

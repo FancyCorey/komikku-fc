@@ -106,9 +106,10 @@ class SameMangaCandidateSearcher(
     suspend fun search(
         queries: List<String>,
         settings: SameMangaMatchSettings,
-        originManga: Manga,
+        originManga: Manga?,
         sources: List<Source>? = null,
         scope: SameMangaSearchScope = SameMangaSearchScope.MATCHING,
+        retryFailed: Boolean = false,
         onResult: suspend (SameMangaSourceResult) -> Unit,
     ) = coroutineScope {
         val cap = when (scope) {
@@ -137,6 +138,7 @@ class SameMangaCandidateSearcher(
                         cap = cap,
                         originManga = originManga,
                         retainAllCandidates = scope != SameMangaSearchScope.MATCHING,
+                        retryFailed = retryFailed,
                     )
                 }
                 val timeoutJob = launch(timeoutDispatcher) {
@@ -177,8 +179,9 @@ class SameMangaCandidateSearcher(
         source: Source,
         queries: List<String>,
         cap: Int?,
-        originManga: Manga,
+        originManga: Manga?,
         retainAllCandidates: Boolean,
+        retryFailed: Boolean,
     ): SameMangaCandidateResult {
         // KMK v0.8.10-fix4: routed through SourceRuntime instead of a local
         // catch(Exception)/catch(Error) pair -- one shared boundary classifies both,
@@ -207,8 +210,8 @@ class SameMangaCandidateSearcher(
                 if (cap != null && seen.size >= cap) break
                 // KMK: alternate titles only help a source that hasn't found this title yet. Without this, an
                 // uncapped search sent every query to every source, up to three requests each.
-                if (cap == null && SameMangaCandidateEvidenceAttacher.hasExactTitle(originManga, seen.values)) break
-                var searchResult = attempt(query)
+                if (originManga != null && cap == null && SameMangaCandidateEvidenceAttacher.hasExactTitle(originManga, seen.values)) break
+                var searchResult = attempt(query, bypassSuppression = retryFailed)
                 // KMK v0.8.21-fix4: R2/AUG-05 correction -- the reproduced live failure was a
                 // transient HTTP 502 during this exact discovery search with no retry of any kind,
                 // so a source having one bad moment permanently failed for the whole comparison. A
@@ -249,19 +252,19 @@ class SameMangaCandidateSearcher(
                             .map { it.toDomainManga(source.id) }
                             .distinctBy { it.url }
                             .let { networkToLocalManga(it) }
-                            .filterNot { it.source == originManga.source && it.url == originManga.url }
+                            .filterNot { originManga != null && it.source == originManga.source && it.url == originManga.url }
                         for (manga in resolved) {
                             if (cap != null && seen.size >= cap) break
-                            val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(
-                                CrossSourceRecordKey(originManga.source, originManga.url),
-                                CrossSourceRecordKey(manga.source, manga.url),
-                            )
-                            val identityDecision = getIdentityDecisions.await(pair)
-                            if (CrossSourceIdentityDecisionPolicy.isCurrentRejection(identityDecision)) {
-                                continue
-                            }
-                            if (CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(identityDecision)) {
-                                confirmedKeys += MangaIdentityKey(manga.source, manga.url)
+                            if (originManga != null) {
+                                val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(
+                                    CrossSourceRecordKey(originManga.source, originManga.url),
+                                    CrossSourceRecordKey(manga.source, manga.url),
+                                )
+                                val identityDecision = getIdentityDecisions.await(pair)
+                                if (CrossSourceIdentityDecisionPolicy.isCurrentRejection(identityDecision)) continue
+                                if (CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(identityDecision)) {
+                                    confirmedKeys += MangaIdentityKey(manga.source, manga.url)
+                                }
                             }
                             seen.putIfAbsent(CrossSourceRecordKey(manga.source, manga.url), manga)
                         }
@@ -270,8 +273,9 @@ class SameMangaCandidateSearcher(
                 )
             }
             when {
+                originManga == null && seen.isNotEmpty() -> SameMangaCandidateResult.Success(seen.values.toList())
                 seen.isNotEmpty() -> SameMangaCandidateEvidenceAttacher.attach(
-                    origin = originManga,
+                    origin = checkNotNull(originManga),
                     candidates = seen.values.toList(),
                     confirmedKeys = confirmedKeys,
                     retainAllCandidates = retainAllCandidates,

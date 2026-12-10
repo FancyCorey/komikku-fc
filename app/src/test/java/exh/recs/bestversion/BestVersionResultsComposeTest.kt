@@ -16,12 +16,17 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.model.SChapter
+import exh.recs.links.GroupingFixtureCoverShadow
 import exh.recs.matching.MangaIdentityKey
 import exh.recs.matching.SameMangaCandidateResult
+import exh.util.FakePreferenceStore
 import kotlinx.collections.immutable.persistentMapOf
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,14 +34,37 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.StubSource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.InjektScope
+import uy.kohesive.injekt.api.addSingleton
+import uy.kohesive.injekt.registry.default.DefaultRegistrar
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = Application::class, sdk = [30], qualifiers = "w360dp-h780dp")
+@Config(
+    application = Application::class,
+    sdk = [30],
+    qualifiers = "w360dp-h780dp",
+    shadows = [GroupingFixtureCoverShadow::class],
+)
 class BestVersionResultsComposeTest {
     @get:Rule
     val compose = createComposeRule()
+
+    private lateinit var previousBindings: InjektScope
+
+    @Before
+    fun setUpCoverPreferences() {
+        previousBindings = Injekt
+        Injekt = InjektScope(DefaultRegistrar())
+        Injekt.addSingleton(SourcePreferences(FakePreferenceStore()))
+    }
+
+    @After
+    fun restoreCoverPreferences() {
+        Injekt = previousBindings
+    }
 
     @Test
     fun showsDirectReadOnlyForResolvedEdition() = render("best-version-comparison-phone")

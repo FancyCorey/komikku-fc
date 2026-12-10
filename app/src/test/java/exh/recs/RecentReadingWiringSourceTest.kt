@@ -36,7 +36,8 @@ class RecentReadingWiringSourceTest {
     fun `recent weights are merged before the empty check, skipped for fixtures and part of the cache fingerprint`() {
         val model = source("src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt")
         val merge = model.indexOf("baseProfile.copy(recentTagWeights = recentReading.await(baseProfile, aliasMap))")
-        val emptyCheck = model.indexOf("if (profile.isEmpty()) {", merge)
+        // Focus can search with no taste profile, so the empty check is on the search tags.
+        val emptyCheck = model.indexOf("if (topTags.isEmpty()) {", merge)
         assertTrue(merge in 0 until emptyCheck, "merged before the profile-empty check")
         assertTrue(model.contains("fixtureMode == ForYouDebugFixtureMode.OFF"))
         assertTrue(model.contains("profile.recentTagWeights.entries.sortedBy { it.key }.forEach { update(\"recent:\${it.key}=\${it.value}\") }"))

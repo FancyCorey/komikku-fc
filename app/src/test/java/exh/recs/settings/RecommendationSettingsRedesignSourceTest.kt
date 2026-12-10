@@ -120,7 +120,7 @@ class RecommendationSettingsRedesignSourceTest {
         val list = content.substringAfter("LazyColumn(")
         val results = list.indexOf("item(key = \"eval_header\")")
         assertTrue(list.indexOf("item(key = \"start_button\")") in 0 until results, "the run action stays above the results")
-        listOf("installer_header", "reassess_header", "diagnostics_header").forEach { key ->
+        listOf("installer_header", "refresh_suggestions", "diagnostics_header").forEach { key ->
             assertFalse(list.contains("item(key = \"$key\")"), "$key moved off the evaluation page")
         }
         val keys = content.substringAfter("val itemKeysInOrder").substringBefore("ScrollToAnchorEffect(")

@@ -42,8 +42,8 @@ class DownloadLoggingPrivacyTest {
             assertTrue(provider.contains(marker), "Expected provider marker is missing: $marker")
         }
 
+        // Cleanup now removes an empty download folder without a separate mismatch log.
         listOf(
-            "Download cache and folder mismatch",
             "Downloaded chapter rename failed",
         ).forEach { marker ->
             assertTrue(manager.contains(marker), "Expected manager marker is missing: $marker")

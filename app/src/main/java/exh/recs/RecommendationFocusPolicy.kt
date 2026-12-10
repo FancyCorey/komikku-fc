@@ -1,12 +1,15 @@
 package exh.recs
 
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.taste.model.TasteProfile
 import tachiyomi.domain.taste.model.normalizeTag
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 // KMK -->
 /**
- * Applies a temporary For You focus to candidates that have already passed visibility and taste
- * scoring. This policy deliberately does not own candidate generation, hard exclusions, durable
- * taste, persistence, or source/network behavior.
+ * Defines which candidates match a For You focus and how an include focus guides discovery.
+ * The search and visibility policies still own network requests and persistent exclusions.
  *
  * KMK v0.8.21-fix5: R4/AUG-14 completion -- direct product correction (2026-08-25). The prior
  * "rerank, never filter" implementation (every candidate preserved, just reordered) was rejected
@@ -42,6 +45,62 @@ internal object RecommendationFocusPolicy {
 
         companion object {
             val EMPTY = FocusCriteria()
+        }
+    }
+
+    /**
+     * The explicit search behind an include focus. The same rules apply to live results and to remembered titles,
+     * before either path limits the row to its display budget.
+     */
+    internal class Discovery(
+        criteria: FocusCriteria,
+        private val aliases: Map<String, String>,
+    ) : AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<Discovery>
+
+        val tags = criteria.include.map { canonicalFocusGroup(it, aliases) }.filter { it.isNotBlank() }.distinct().sorted()
+        private val excluded = criteria.exclude.map { canonicalFocusGroup(it, aliases) }.toSet()
+        private val matchAll = criteria.matchAll
+        val queryKey = "focus:$matchAll:${tags.joinToString(",")}:${excluded.sorted().joinToString(",")}"
+
+        val usesSeparateQueries get() = !matchAll && tags.size > 1
+
+        fun plans(defaults: List<RecommendationQueryPlan>, sourceId: Long, generation: Long, cap: Int): List<RecommendationQueryPlan> {
+            if (!usesSeparateQueries) return defaults
+            val start = if (tags.size <= cap) 0 else Math.floorMod(sourceId + generation, tags.size.toLong()).toInt()
+            return (tags.drop(start) + tags.take(start)).take(cap).map { tag ->
+                RecommendationQueryPlan(RecommendationQueryStrategyType.SINGLE_STRONGEST_TAG, listOf(tag))
+            }
+        }
+
+        fun matches(manga: Manga): List<String>? {
+            val groups = manga.genre.orEmpty().mapTo(hashSetOf()) { canonicalFocusGroup(it, aliases) }
+            if (excluded.any { it in groups }) return null
+            val matched = tags.filter { it in groups }
+            return matched.takeIf { it.isNotEmpty() && (!matchAll || it.size == tags.size) }
+        }
+
+        fun negativeTaste(profile: TasteProfile): TasteProfile = profile.copy(
+            learnedTagWeights = profile.learnedTagWeights.filterValues { it < 0.0 },
+            explicitTagPreferences = profile.explicitTagPreferences.filterValues { it < 0 },
+            recentTagWeights = emptyMap(),
+            lovedTitles = emptyList(),
+            sourceAffinity = emptyMap(),
+        )
+
+        fun score(
+            manga: Manga,
+            profile: TasteProfile,
+            aliasMap: Map<String, String>,
+        ): PersonalRecommendationScorer.ScoredCandidate? {
+            val matching = matches(manga) ?: return null
+            val taste = PersonalRecommendationScorer.score(manga, profile, aliasMap)
+            if (taste.blocked) return null
+            // Each matched focus tag contributes equally. Negative evidence can lower a result within the focus.
+            return taste.copy(
+                score = matching.size / (1.0 - taste.score.coerceAtMost(0.0)),
+                matchedGroups = matching,
+            )
         }
     }
 

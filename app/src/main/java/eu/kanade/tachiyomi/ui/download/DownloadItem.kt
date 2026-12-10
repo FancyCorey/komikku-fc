@@ -50,6 +50,8 @@ class DownloadItem(
     /**
      * Returns true if this item is draggable.
      */
+    override fun isSwipeable(): Boolean = true
+
     override fun isDraggable(): Boolean {
         return true
     }

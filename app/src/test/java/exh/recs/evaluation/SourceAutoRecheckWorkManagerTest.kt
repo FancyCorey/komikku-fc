@@ -5,8 +5,10 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -22,6 +24,9 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -41,6 +46,7 @@ import uy.kohesive.injekt.api.InjektModule
 import uy.kohesive.injekt.api.InjektRegistrar
 import uy.kohesive.injekt.api.addSingletonFactory
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 
 // KMK --> v0.8.24: the automatic source check carries its Wi-Fi/battery requirements into the check it starts, and turning
 // the automatic check off cancels that check but never a manual one. Work is enqueued through the production start/sync
@@ -123,6 +129,58 @@ class SourceAutoRecheckWorkManagerTest {
         coVerify(exactly = 1) { evaluations.awaitAll() }
         coVerify(exactly = 1) { fits.awaitAll() }
         assertEquals(0L, preferences.recommendationAutoRecheckLastRunMillis().get())
+    }
+
+    @Test
+    fun `an enabled schedule is restored without resetting an existing periodic job`() = runBlocking {
+        preferences.recommendationAutoRecheckEnabled().set(true)
+        SourceAutoRecheckScheduler.ensureScheduled(context, preferences)
+        val first = context.workManager.getWorkInfosByTag("SourceAutoRecheck").get().single()
+
+        preferences.recommendationAutoRecheckLastRunMillis().set(1L)
+        SourceAutoRecheckScheduler.ensureScheduled(context, preferences)
+        val current = context.workManager.getWorkInfosByTag("SourceAutoRecheck").get().single()
+        val schedule = SourceAutoRecheckScheduler.observeSchedule(context).first()
+
+        assertEquals(first.id, current.id)
+        assertEquals(first.nextScheduleTimeMillis, schedule.nextMillis)
+    }
+
+    @Test
+    fun `a scheduled check retries when a manual evaluation is running`() = runBlocking {
+        preferences.recommendationAutoRecheckEnabled().set(true)
+        mockkObject(SourceEvaluationJob.Companion)
+        try {
+            every { SourceEvaluationJob.isRunning(context) } returns true
+            val worker = TestListenableWorkerBuilder.from(context, SourceAutoRecheckWorker::class.java).build()
+
+            assertTrue(worker.runScheduledCheck(preferences) is ListenableWorker.Result.Retry)
+            assertTrue(qualityJobs().isEmpty())
+        } finally {
+            unmockkObject(SourceEvaluationJob.Companion)
+        }
+    }
+
+    @Test
+    fun `a queued manual quality check delays the automatic check instead of skipping it`() = runBlocking {
+        preferences.recommendationAutoRecheckEnabled().set(true)
+        fun worker() = TestListenableWorkerBuilder.from(context, SourceAutoRecheckWorker::class.java).build()
+
+        val workManager = context.workManager
+        val manual = OneTimeWorkRequestBuilder<SourceRecommendationQualityJob>()
+            .addTag("SourceRecommendationQualityJob")
+            .setInitialDelay(1, TimeUnit.HOURS)
+            .build()
+        // Hold the manual request in the unique slot while the periodic worker tries to use it.
+        workManager.enqueueUniqueWork("SourceRecommendationQualityJob:active", ExistingWorkPolicy.KEEP, manual)
+            .result.get(15, TimeUnit.SECONDS)
+        assertEquals(WorkInfo.State.ENQUEUED, workManager.getWorkInfoById(manual.id).get()?.state)
+        assertTrue(worker().runScheduledCheck(preferences) is ListenableWorker.Result.Retry)
+        assertTrue(qualityJobs().none { SourceRecommendationQualityJob.TAG_AUTOMATIC in it.tags })
+
+        workManager.cancelWorkById(manual.id).result.get(15, TimeUnit.SECONDS)
+        assertTrue(worker().runScheduledCheck(preferences) is ListenableWorker.Result.Success)
+        assertTrue(qualityJobs().any { SourceRecommendationQualityJob.TAG_AUTOMATIC in it.tags })
     }
 
     @Test

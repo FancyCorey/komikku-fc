@@ -10,6 +10,7 @@ import exh.recs.PersonalRecommendationScorer
 import exh.recs.RecommendationCandidateVisibilityPolicy
 import exh.recs.RecommendationDiscoveryLane
 import exh.recs.RecommendationExplorationPlanner
+import exh.recs.RecommendationFocusPolicy
 import exh.recs.RecommendationLatestBudgetPolicy
 import exh.recs.SeenMangaKey
 import tachiyomi.domain.manga.model.Manga
@@ -77,6 +78,7 @@ object RecommendationCandidateMemoryRanker {
         // The results cache has no lane column. A matching memory entry can recover known provenance.
         restoreCachedLanes: Boolean = false,
         onPlacement: ((PersonalRecommendation, ForYouSourcePlacement) -> Unit)? = null,
+        focus: RecommendationFocusPolicy.Discovery? = null,
     ): List<PersonalRecommendation> {
         // Build deduped candidate set: local id → (manga, source, lane)
         val candidateById = mutableMapOf<Long, Triple<Manga, Long, RecommendationDiscoveryLane>>()
@@ -118,7 +120,11 @@ object RecommendationCandidateMemoryRanker {
             ) == CandidateVisibility.VISIBLE
             if (!visible) return@mapNotNull null
 
-            val result = PersonalRecommendationScorer.score(manga, profile, aliasMap)
+            val result = if (focus == null) {
+                PersonalRecommendationScorer.score(manga, profile, aliasMap)
+            } else {
+                focus.score(manga, profile, aliasMap) ?: return@mapNotNull null
+            }
             // Match fresh ranking's source-row gate. Source affinity alone is insufficient except
             // for enabled exploration lanes, which can carry a neutral result.
             val allowNeutral = (

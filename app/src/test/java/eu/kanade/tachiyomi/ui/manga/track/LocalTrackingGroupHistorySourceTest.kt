@@ -113,6 +113,8 @@ class LocalTrackingGroupHistorySourceTest {
             trackerManager = mockk<TrackerManager>().also { every { it.loggedInTrackers() } returns emptyList() },
             sourceManager = mockk<SourceManager>(relaxed = true),
             syncLocalTrackingFromExternal = mockk(relaxed = true),
+            // The external-link opt-in is off; do not read whichever TrackPreferences another test registered.
+            autoLinkExternalEnabled = { false },
             batchProgressReplay = { _, isCurrent -> isCurrent() },
         )
 

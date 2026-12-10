@@ -1,19 +1,15 @@
 package exh.recs.evaluation
 
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.graphics.BitmapFactory
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.notification.Notifications
-import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
-import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.kmk.KMR
@@ -21,24 +17,11 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 // KMK -->
-class SourceEvaluationNotifier(
+internal class SourceEvaluationNotifier(
     private val context: Context,
     private val sourcePreferences: SourcePreferences = Injekt.get(),
+    private val notificationTarget: () -> SourceCheckNotificationTarget = { SourceCheckNotificationTarget.EVALUATION },
 ) : SourceEvaluationWorkerNotifier {
-
-    // KMK --> v0.6.19 follow-up: deep link — tap notification opens Source Evaluation screen
-    private val openSourceEvaluationIntent: PendingIntent by lazy {
-        PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java).apply {
-                action = Constants.OPEN_SOURCE_EVALUATION
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-    // KMK <--
 
     private val progressBuilder = context.notificationBuilder(
         Notifications.CHANNEL_SOURCE_EVALUATION,
@@ -50,9 +33,6 @@ class SourceEvaluationNotifier(
         setOngoing(true)
         setOnlyAlertOnce(true)
         setContentTitle(context.stringResource(KMR.strings.source_evaluation_job_notification_title))
-        // KMK --> v0.6.19 follow-up: tap opens Source Evaluation screen
-        setContentIntent(openSourceEvaluationIntent)
-        // KMK <--
     }
 
     fun buildProgressNotification(queueState: SourceEvaluationQueueState): NotificationCompat.Builder {
@@ -62,6 +42,7 @@ class SourceEvaluationNotifier(
             ?: context.stringResource(KMR.strings.source_evaluation_starting)
         return progressBuilder.apply {
             setContentText(currentName)
+            setContentIntent(notificationTarget().pendingIntent(context))
             if (queueState.totalCount > 0) {
                 setProgress(queueState.totalCount, queueState.completedCount, false)
             } else {
@@ -88,9 +69,7 @@ class SourceEvaluationNotifier(
             setColor(ContextCompat.getColor(context, R.color.ic_launcher))
             setAutoCancel(true)
             setContentTitle(context.stringResource(KMR.strings.source_evaluation_completed))
-            // KMK --> v0.6.19 follow-up: tap opens Source Evaluation screen
-            setContentIntent(openSourceEvaluationIntent)
-            // KMK <--
+            setContentIntent(notificationTarget().pendingIntent(context))
             if (strongFitCount > 0) {
                 setContentText(
                     context.pluralStringResource(KMR.plurals.source_evaluation_strong_fit_count, count = strongFitCount, strongFitCount),

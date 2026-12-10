@@ -83,15 +83,25 @@ class DownloadPendingDeleter(
      */
     @Synchronized
     fun getPendingChapters(): Map<Manga, List<Chapter>> {
-        val entries = decodeAll()
-        preferences.edit {
-            clear()
-        }
-        lastAddedEntry = null
-
-        return entries.associate { (chapters, manga) ->
+        return decodeAll().associate { (chapters, manga) ->
             manga.toModel() to chapters.map { it.toModel() }
         }
+    }
+
+    /** Acknowledge only the entries we processed. An enqueue may have added more in the meantime. */
+    @Synchronized
+    fun removeChapters(chapters: List<Chapter>, manga: Manga) {
+        val key = manga.id.toString()
+        val value = preferences.getString(key, null) ?: return
+        val entry = json.decodeFromString<Entry>(value)
+        if (entry.manga.source != manga.source || entry.manga.url != manga.url) return
+        val processed = chapters.mapTo(hashSetOf()) { it.id to it.url }
+        val remaining = entry.chapters.filterNot { (it.id to it.url) in processed }
+        val updated = entry.copy(chapters = remaining).takeIf { remaining.isNotEmpty() }
+        preferences.edit {
+            if (updated == null) remove(key) else putString(key, json.encodeToString(updated))
+        }
+        if (lastAddedEntry?.manga?.id == manga.id) lastAddedEntry = updated
     }
 
     /**

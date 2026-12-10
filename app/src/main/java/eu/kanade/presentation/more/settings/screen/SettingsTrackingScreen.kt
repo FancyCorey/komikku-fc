@@ -164,6 +164,11 @@ object SettingsTrackingScreen : SearchableSettings {
                 subtitle = stringResource(KMR.strings.pref_auto_sync_local_tracking_from_trackers_summary),
             ),
             Preference.PreferenceItem.SwitchPreference(
+                preference = trackPreferences.autoLinkExternalTrackersFromLocalTracking(),
+                title = stringResource(KMR.strings.pref_auto_link_external_from_local),
+                subtitle = stringResource(KMR.strings.pref_auto_link_external_from_local_summary),
+            ),
+            Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.autoCreateLocalTrackingFromRating(),
                 title = stringResource(KMR.strings.pref_auto_create_local_tracking_from_rating),
                 subtitle = stringResource(KMR.strings.pref_auto_create_local_tracking_from_rating_summary),

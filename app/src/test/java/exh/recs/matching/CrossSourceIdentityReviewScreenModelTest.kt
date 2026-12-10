@@ -6,19 +6,72 @@ import exh.validation.route.HostRouteTestEnvironment
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionValue
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 
 class CrossSourceIdentityReviewScreenModelTest {
+    @Test
+    fun refreshKeepsCoversAndRowsVisibleAndDoesNotReadTheSameEditionTwicePerPage() {
+        HostRouteTestEnvironment().use { environment ->
+            val decisions = mockk<GetCrossSourceIdentityDecisions>()
+            val getManga = mockk<GetManga>()
+            val coverManga = Manga.create().copy(id = 1, ogTitle = "Fixture", ogThumbnailUrl = "https://example.test/cover")
+            val confirmed = listOf("/b", "/c").map { url ->
+                CrossSourceIdentityDecisionPolicy.userDecision(
+                    CrossSourceIdentityDecisionPolicy.canonicalPair(CrossSourceRecordKey(1, "/a"), CrossSourceRecordKey(2, url)),
+                    CrossSourceIdentityDecisionValue.USER_CONFIRMED,
+                    previous = null,
+                    timestamp = 1,
+                )
+            }
+            coEvery { decisions.awaitAll() } returns confirmed
+            coEvery { getManga.await(any<String>(), any<Long>()) } returns null
+            coEvery { getManga.await("/a", 1) } returns coverManga
+            val model = environment.createScreenModel {
+                CrossSourceIdentityReviewScreenModel(
+                    getDecisions = decisions,
+                    getLinks = mockk(),
+                    getManga = getManga,
+                    sourceManager = mockk(relaxed = true),
+                    sourcePreferences = SourcePreferences(FakePreferenceStore()),
+                    controller = mockk(),
+                    loadDispatcher = environment.dispatcher,
+                )
+            }
+
+            model.reload()
+            environment.advanceUntilIdle()
+            val firstLoad = model.state.value.rows
+            assertEquals(2, firstLoad.size)
+            assertEquals(coverManga.asMangaCover(), firstLoad.first().firstCover)
+            coVerify(exactly = 1) { getManga.await("/a", 1) }
+
+            val pending = CompletableDeferred<List<CrossSourceIdentityDecision>>()
+            coEvery { decisions.awaitAll() } coAnswers { pending.await() }
+            model.reload()
+            environment.runCurrent()
+            assertTrue(model.state.value.isLoading)
+            assertEquals(firstLoad, model.state.value.rows)
+            pending.complete(confirmed)
+            environment.advanceUntilIdle()
+            assertEquals(firstLoad, model.state.value.rows)
+            assertFalse(model.state.value.isLoading)
+        }
+    }
+
     @Test
     fun selectedPageResolvesOnlyItsRowsAndLegacyRetryKeepsMasks() {
         HostRouteTestEnvironment().use { environment ->
@@ -58,6 +111,7 @@ class CrossSourceIdentityReviewScreenModelTest {
                     sourceManager = mockk(relaxed = true),
                     sourcePreferences = preferences,
                     controller = mockk(),
+                    loadDispatcher = environment.dispatcher,
                 )
             }
 
@@ -65,6 +119,7 @@ class CrossSourceIdentityReviewScreenModelTest {
             environment.advanceUntilIdle()
             assertEquals(limit, model.state.value.rows.size)
             assertTrue(model.state.value.hasNextPage)
+            assertEquals(2, model.state.value.pageCount)
             coVerify(exactly = limit * 2) { getManga.await(any<String>(), any<Long>()) }
             coVerify(exactly = 0) { links.awaitAll() }
             val staleToken = model.state.value.rows.first().token
@@ -97,6 +152,8 @@ class CrossSourceIdentityReviewScreenModelTest {
             assertTrue(row.firstTitle.isEmpty() && row.secondTitle.isEmpty())
             assertEquals(null, row.firstSource)
             assertEquals(null, row.secondSource)
+            assertEquals(null, row.firstCover)
+            assertEquals(null, row.secondCover)
             assertFalse(model.state.value.failed)
             coVerify(exactly = (limit + 2) * 2) { getManga.await(any<String>(), any<Long>()) }
         }

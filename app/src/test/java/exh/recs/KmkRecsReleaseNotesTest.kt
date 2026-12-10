@@ -158,12 +158,15 @@ class KmkRecsReleaseNotesTest {
     @Test
     fun `the patch highlights cover the user-visible fixes`() {
         val highlights = KmkRecsReleaseNotes.HIGHLIGHTS
-        assertEquals(3, highlights.size)
+        assertEquals(5, highlights.size)
         assertTrue("Best Version opens the versions in your saved group." in highlights)
         assertTrue("Source checks show progress when you continue a batch." in highlights)
         assertTrue("For You hides sources after three failed retries until their extension updates." in highlights)
+        assertTrue("Start a manga group from your library or search." in highlights)
+        assertTrue("All four ratings are available in For You and your rated lists." in highlights)
         val patch = sectionBodies().first { it.first == "v0.9.2-fix1" }.second
-        listOf("**Best Version:**", "**Source checks:**", "**For You:**").forEach { assertTrue(patch.contains(it)) }
+        listOf("**Best Version:**", "**Source checks:**", "**For You:**", "**Manga groups:**", "**Ratings:**").forEach { assertTrue(patch.contains(it)) }
+        assertTrue(patch.contains("Arrange sources keeps pinned sources in place."))
         val section = sectionBodies().first { it.first == "v0.9.2" }.second
         assertTrue(section.contains("**Action history:** Tap the clock icon at the top of History."))
         assertTrue(section.contains("**Suggested extensions:** Best fit shows Strong fit above Worth trying in Extensions and See all."))

@@ -7,6 +7,7 @@
     <string name="kmk_bulk_tracking_off">Tracking off</string>
     <string name="kmk_bulk_tracking_find_group">Find group</string>
     <string name="kmk_bulk_tracking_other_versions">Other versions</string>
+    <string name="kmk_bulk_tracking_create_group">Create a group</string>
     <string name="kmk_bulk_tracking_complete_review">%1$d titles complete · %2$d titles need review</string>
     <string name="kmk_bulk_tracking_results_summary">%1$d titles newly tracked · %2$d titles already tracked · %3$d source versions added to groups · %4$d titles need review</string>
     <string name="kmk_bulk_tracking_progress">Tracking %1$d of %2$d</string>
@@ -15,4 +16,18 @@
     <string name="kmk_bulk_tracking_view_results">View results</string>
     <string name="kmk_bulk_tracking_needs_status">Choose a tracking status to retry this title.</string>
     <string name="kmk_bulk_tracking_lookup_failed">Could not check tracking. Reopen this list to try again.</string>
+    <string name="kmk_bulk_tracking_include">Include</string>
+    <string name="kmk_bulk_tracking_no_matching_group">No matching group</string>
+    <string name="kmk_bulk_external_tracking">External tracking</string>
+    <string name="kmk_bulk_external_tracking_empty">Sign in to a tracker in Settings → Tracking.</string>
+    <string name="kmk_bulk_external_sync">Sync</string>
+    <string name="kmk_bulk_external_syncing">Syncing…</string>
+    <string name="kmk_bulk_external_synced">Synced</string>
+    <string name="kmk_bulk_external_linked">Linked from your group</string>
+    <string name="kmk_bulk_external_sync_failed">Couldn’t sync. Try again.</string>
+    <string name="kmk_bulk_external_link_missing">The tracker entry couldn’t be found.</string>
+    <string name="kmk_bulk_external_find_match">Find a match</string>
+    <string name="kmk_bulk_external_manage">Manage</string>
+    <string name="kmk_bulk_external_confirm_account">Confirm tracker account</string>
+    <string name="kmk_bulk_external_confirm_account_message">Sync %1$s from your current %2$s account?</string>
 </resources>

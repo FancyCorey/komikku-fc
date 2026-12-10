@@ -14,9 +14,11 @@ Choose an APK for your device on the [Releases page](https://github.com/FancyCor
 
 ## In development for v0.9.2 Fix 1
 
-- **[For You retries](feature-guides/recommendations.md#when-a-source-fails).** After three failed retries, For You hides a source until its extension is updated.
+- **[For You retries](feature-guides/recommendations.md#when-a-source-fails).** After three failed retries, For You hides a source until its extension is updated. **Arrange sources** keeps pinned sources in place.
 - **[Find Best Version](feature-guides/versions.md#preview-pages).** Compare saved versions directly, or group matching manga first. Switch versions while comparing and transfer your library entry when you decide.
-- **[Source checks](feature-guides/source-evaluation.md#start-a-check).** Continuing a batch shows progress where you tapped and updates the remaining count when the batch finishes.
+- **[Source checks](feature-guides/source-evaluation.md#start-a-check).** Continue a batch or tap its notification to see its progress.
+- **[Downloads](feature-guides/downloads.md#open-the-download-queue-from-history).** Open the queue from History, or select read and unread chapters from the chapter toolbar.
+- **[Same-manga review](feature-guides/local-tracking.md#review-same-manga-matches).** Compare covers, jump between pages, and keep scrolling during a refresh.
 
 ## What changed in v0.9.2
 

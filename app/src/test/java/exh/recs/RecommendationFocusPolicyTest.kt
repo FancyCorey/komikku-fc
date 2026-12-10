@@ -1,9 +1,11 @@
 package exh.recs
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.taste.model.TasteProfile
 import tachiyomi.domain.taste.model.normalizeTag
 
 class RecommendationFocusPolicyTest {
@@ -45,6 +47,36 @@ class RecommendationFocusPolicyTest {
         exclude: Set<String> = emptySet(),
         matchAll: Boolean = true,
     ) = RecommendationFocusPolicy.FocusCriteria(include, exclude, matchAll)
+
+    @Test
+    fun `focus gives neutral matches a score and keeps blocks and exclusions`() {
+        val focus = RecommendationFocusPolicy.Discovery(
+            criteria(include = setOf("comedy"), exclude = setOf("horror")),
+            emptyMap(),
+        )
+        val profile = focus.negativeTaste(
+            TasteProfile.EMPTY.copy(
+                learnedTagWeights = mapOf("action" to 10.0, "war" to -3.0),
+                blockedGroups = setOf("gore"),
+            ),
+        )
+        val comedy = focus.score(recommendation(1, listOf("Comedy")).manga, profile, emptyMap())!!
+        val actionComedy = focus.score(recommendation(2, listOf("Action", "Comedy")).manga, profile, emptyMap())!!
+        val warComedy = focus.score(recommendation(3, listOf("War", "Comedy")).manga, profile, emptyMap())!!
+        assertEquals(comedy.score, actionComedy.score)
+        assertTrue(comedy.score > warComedy.score)
+        assertNull(focus.score(recommendation(4, listOf("Comedy", "Gore")).manga, profile, emptyMap()))
+        assertNull(focus.score(recommendation(5, listOf("Comedy", "Horror")).manga, profile, emptyMap()))
+    }
+
+    @Test
+    fun `Match Any rotates all included tags through a two-plan request budget`() {
+        val tags = setOf("comedy", "drama", "romance", "sports")
+        val focus = RecommendationFocusPolicy.Discovery(criteria(include = tags, matchAll = false), emptyMap())
+        val plans = (1L..4L).map { generation -> focus.plans(emptyList(), sourceId = 1, generation = generation, cap = 2) }
+        assertTrue(plans.all { it.size == 2 })
+        assertEquals(tags, plans.flatten().flatMap { it.tags }.toSet())
+    }
 
     @Test
     fun `an inactive criteria (no include, no exclude) is a cleared focus`() {

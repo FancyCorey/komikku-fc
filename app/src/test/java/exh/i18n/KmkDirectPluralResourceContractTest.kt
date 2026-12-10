@@ -146,7 +146,6 @@ class KmkDirectPluralResourceContractTest {
             "source_evaluation_full_run_skipped",
             "source_evaluation_last_evaluated_days",
             "source_evaluation_metadata_sample_count",
-            "source_evaluation_reassessment_recommended",
             "source_evaluation_rec_quality_missing",
             "source_evaluation_rec_quality_outdated_count",
             "source_evaluation_rec_quality_private_required_message",

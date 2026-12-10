@@ -55,10 +55,12 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.NavigatorAdaptiveSheet
 import eu.kanade.presentation.manga.components.LocalTrackStatusDialog
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.ui.manga.track.BatchExternalTrackingScreen
 import eu.kanade.tachiyomi.ui.manga.track.StartLocalTracking
 import exh.recs.matching.CrossExtensionMatchMode
 import exh.recs.matching.CrossExtensionMatchScreen
@@ -500,7 +502,17 @@ class TrackLocallyBatchScreenModel internal constructor(
         }
     }
 
-    fun setTarget(index: Int, target: TrackLocallyTarget) {
+    fun includeSkipped(index: Int) {
+        val row = state.value.rows.getOrNull(index) ?: return
+        if (row.target != TrackLocallyTarget.Skip) return
+        setTarget(index, TrackLocallyBatchPolicy.defaultTarget(row.matches), keepSeparate = false)
+    }
+
+    fun setTarget(
+        index: Int,
+        target: TrackLocallyTarget,
+        keepSeparate: Boolean = target == TrackLocallyTarget.OnItsOwn,
+    ) {
         mutableState.update { state ->
             val rows = state.rows.toMutableList()
             val row = rows.getOrNull(index) ?: return@update state
@@ -509,7 +521,7 @@ class TrackLocallyBatchScreenModel internal constructor(
                 target = target,
                 result = null,
                 groupChanged = false,
-                keepSeparate = target == TrackLocallyTarget.OnItsOwn && row.existingGroup == null,
+                keepSeparate = keepSeparate && row.existingGroup == null,
             )
             state.copy(rows = rows)
         }
@@ -638,7 +650,7 @@ class TrackLocallyBatchScreenModel internal constructor(
         val pending = requireNotNull(row.pendingSetup)
         mutableState.update { it.copy(finishingSetup = row.manga.id) }
         try {
-            when (val joined = joinAction.value.resume(pending.saved)) {
+            when (val joined = joinAction.value.resume(pending.saved, forLocalTracking = true)) {
                 GroupJoinResult.Unavailable, GroupJoinResult.Rejected -> {
                     invalidateSetup(index, row)
                     return
@@ -832,10 +844,16 @@ class TrackLocallyBatchScreenModel internal constructor(
 
 /** Track locally for several manga at once, laid out like the original Komikku migration list. */
 class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
+    // The batch stays on the back stack while a child edits one title.
+    @Transient
+    private var batchModel: TrackLocallyBatchScreenModel? = null
+
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val model = remember(mangaIds) { TrackLocallyBatchRunner.model(mangaIds) }
+        val model = remember {
+            batchModel ?: TrackLocallyBatchRunner.model(mangaIds).also { batchModel = it }
+        }
         val state by model.state.collectAsState()
         val visible = navigator.lastItem.key == key
         DisposableEffect(model, visible) {
@@ -847,6 +865,7 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
         }
         val scope = rememberCoroutineScope()
         var picking by remember { mutableStateOf<Long?>(null) }
+        var externalTrackingManga by remember { mutableStateOf<Manga?>(null) }
         val hideNames = exh.util.rememberEvaluationModeEnabled()
 
         fun findOtherVersions(mangaId: Long) {
@@ -905,11 +924,12 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
                             running = state.busy,
                             sourceLabel = if (hideNames) exh.util.EvaluationModeFormatter.sourceLabel(row.manga.source) else row.sourceLabel,
                             onChooseGroup = { picking = row.manga.id },
-                            onOnItsOwn = { model.setTarget(index, TrackLocallyTarget.OnItsOwn) },
+                            onInclude = { model.includeSkipped(index) },
                             onFindOtherVersions = { findOtherVersions(row.manga.id) },
                             onSkip = { model.setTarget(index, TrackLocallyTarget.Skip) },
                             onChangeGroup = { model.prepareMove(row.manga.id) },
                             onRemoveFromGroup = { model.moveTo(row.manga.id, null) },
+                            onExternalTracking = { externalTrackingManga = row.manga },
                         )
                         BatchRecoveryActions(
                             row = row,
@@ -930,6 +950,14 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
             }
         }
 
+        externalTrackingManga?.let { manga ->
+            NavigatorAdaptiveSheet(
+                screen = BatchExternalTrackingScreen(manga.id, manga.title, manga.source),
+                enableSwipeDismiss = { it.lastItem is BatchExternalTrackingScreen },
+                onDismissRequest = { externalTrackingManga = null },
+            )
+        }
+
         picking?.let { mangaId ->
             val index = state.rows.indexOfFirst { it.manga.id == mangaId }
             val row = state.rows.getOrNull(index)
@@ -939,6 +967,7 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
             } else {
                 GroupPickerDialog(
                     mangaTitle = row.manga.title,
+                    manga = row.manga,
                     sourceLabel = if (hideNames) exh.util.EvaluationModeFormatter.sourceLabel(row.manga.source) else row.sourceLabel,
                     matches = matches.copy(preselected = (row.target as? TrackLocallyTarget.Group)?.choice?.groupId),
                     onAddToGroup = { choice ->
@@ -976,6 +1005,7 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
             } else {
                 GroupPickerDialog(
                     mangaTitle = row.manga.title,
+                    manga = row.manga,
                     sourceLabel = if (hideNames) exh.util.EvaluationModeFormatter.sourceLabel(row.manga.source) else row.sourceLabel,
                     matches = request.matches,
                     onAddToGroup = { model.moveTo(request.mangaId, it) },
@@ -1277,12 +1307,13 @@ internal fun BatchRow(
     running: Boolean,
     sourceLabel: String,
     onChooseGroup: () -> Unit,
-    onOnItsOwn: () -> Unit,
+    onInclude: () -> Unit,
     onFindOtherVersions: () -> Unit,
     onSkip: () -> Unit,
     // KMK v0.9.0: for a manga already in a group
     onChangeGroup: () -> Unit = {},
     onRemoveFromGroup: () -> Unit = {},
+    onExternalTracking: (() -> Unit)? = null,
 ) {
     val recoveryChoice = TrackLocallyBatchPolicy.requiresRecoveryChoice(row)
     val editable = TrackLocallyBatchPolicy.editable(row, running)
@@ -1394,7 +1425,7 @@ internal fun BatchRow(
         }
         var menu by remember { mutableStateOf(false) }
         Box {
-            IconButton(onClick = { menu = true }, enabled = editable || regroup) {
+            IconButton(onClick = { menu = true }, enabled = editable || regroup || (!running && onExternalTracking != null)) {
                 Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(KMR.strings.link_group_management_member_actions, row.manga.title))
             }
             DropdownMenu(expanded = menu && !running, onDismissRequest = { menu = false }) {
@@ -1408,29 +1439,44 @@ internal fun BatchRow(
                         onRemoveFromGroup()
                     })
                 }
-                if (editable && canChooseGroup && (!recoveryChoice || row.existingGroup == null)) {
+                if (onExternalTracking != null && !running) {
+                    DropdownMenuItem(
+                        text = { Text(androidStringResource(R.string.kmk_bulk_external_tracking)) },
+                        onClick = {
+                            menu = false
+                            onExternalTracking()
+                        },
+                    )
+                }
+                val canCreateGroup = row.existingGroup == null && TrackLocallyBatchPolicy.canFindOtherVersions(row, running)
+                if (canCreateGroup) {
+                    DropdownMenuItem(text = { Text(androidStringResource(R.string.kmk_bulk_tracking_create_group)) }, onClick = {
+                        menu = false
+                        onFindOtherVersions()
+                    })
+                } else if (editable && canChooseGroup && (!recoveryChoice || row.existingGroup == null)) {
                     DropdownMenuItem(text = { Text(stringResource(KMR.strings.track_locally_choose_group)) }, onClick = {
                         menu = false
                         onChooseGroup()
                     })
                 }
-                if (editable && row.existingGroup == null) {
-                    DropdownMenuItem(text = { Text(stringResource(KMR.strings.group_picker_on_its_own)) }, onClick = {
-                        menu = false
-                        onOnItsOwn()
-                    })
-                }
-                if (!TrackLocallyBatchPolicy.showOtherVersionsInline(row) && TrackLocallyBatchPolicy.canFindOtherVersions(row, running)) {
-                    DropdownMenuItem(text = { Text(stringResource(KMR.strings.local_tracking_other_versions)) }, onClick = {
-                        menu = false
-                        onFindOtherVersions()
-                    })
-                }
                 if (editable) {
-                    DropdownMenuItem(text = { Text(stringResource(KMR.strings.track_locally_skip)) }, onClick = {
-                        menu = false
-                        onSkip()
-                    })
+                    val skipped = row.target == TrackLocallyTarget.Skip
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (skipped) {
+                                    androidStringResource(R.string.kmk_bulk_tracking_include)
+                                } else {
+                                    stringResource(KMR.strings.track_locally_skip)
+                                },
+                            )
+                        },
+                        onClick = {
+                            menu = false
+                            if (skipped) onInclude() else onSkip()
+                        },
+                    )
                 }
             }
         }

@@ -135,6 +135,8 @@
     <string name="pref_auto_sync_progress_from_trackers">Sync reading progress from connected trackers</string>
     <string name="pref_auto_sync_progress_from_trackers_summary">Use newer tracker progress to mark chapters as read when you open or refresh a manga.</string>
     <string name="pref_auto_update_manga_sync_summary">Send your reading progress to connected trackers.</string>
+    <string name="pref_auto_link_external_from_local">Link external trackers when local tracking starts</string>
+    <string name="pref_auto_link_external_from_local_summary">Reuse a confirmed match from the same group. If the match is unclear, choose it yourself.</string>
     <string name="pref_auto_sync_local_tracking_from_trackers">Update local progress from trackers</string>
     <string name="local_tracking_chapter_dialog_title">Edit local chapter progress</string>
     <string name="local_tracking_chapter_picker_hint">Scroll to pick a chapter, or type a number below. Decimals are allowed.</string>
@@ -262,17 +264,27 @@
     <string name="reset_confirm_action">Reset</string>
     <string name="source_evaluation_run_all">Run all eligible sources</string>
     <string name="source_evaluation_run_all_empty">No more sources to check.</string>
-    <!-- KMK --> <string name="source_evaluation_nothing_to_update">No saved results are available to recheck.</string>
+    <!-- KMK --> <string name="source_evaluation_nothing_to_update">Nothing to refresh right now.</string>
     <string name="source_evaluation_no_saved_results">No saved results match your filters.</string>
     <string name="source_evaluation_completed_with_warnings">Check finished with problems</string>
     <string name="source_evaluation_full_run_no_results">No results could be saved.</string>
     <string name="source_evaluation_already_running">A source check is already running.</string>
-    <string name="source_evaluation_update_results_button">Update results</string>
-    <string name="source_evaluation_update_results_title">Update results</string>
-    <string name="source_evaluation_update_results_summary">Choose which results to check again.</string>
-    <string name="source_evaluation_update_results_updated_desc">Test extensions with a newer version available.</string>
-    <string name="source_evaluation_update_results_check_outdated">Check outdated</string>
-    <string name="source_evaluation_update_results_continue_outdated">Continue check</string>
+    <string name="source_evaluation_update_results_button">Refresh suggestions</string>
+    <string name="source_evaluation_update_results_title">Refresh suggestions</string>
+    <string name="source_evaluation_update_results_summary">Check extensions again so your suggestions stay current.</string>
+    <string name="source_evaluation_update_results_check_outdated">Recheck outdated results</string>
+    <string name="source_evaluation_update_results_continue_outdated">Continue checking outdated results</string>
+    <!-- KMK v0.9.2: Refresh suggestions says where results appear and what a check does -->
+    <string name="source_evaluation_refresh_suggestions_stale">Your suggestions may be out of date.</string>
+    <string name="source_evaluation_refresh_results_where">See results in Check new sources. Your suggestions may change.</string>
+    <string name="source_evaluation_refresh_temporary_installs">Checks install extensions temporarily. Android may ask you to confirm removal.</string>
+    <string name="source_evaluation_setup_installer">Set up installer</string>
+    <string name="source_evaluation_installer_in_use">Installer: %1$s</string>
+    <string name="source_evaluation_installer_next_check">Installer for the next check: %1$s</string>
+    <string name="source_evaluation_installer_busy">You can change the installer when the current check ends.</string>
+    <string name="source_evaluation_installer_changed_during_approval">The installer changed to %1$s. Start the check again to review it.</string>
+    <string name="source_evaluation_refresh_running">Available when the current check ends.</string>
+    <string name="source_evaluation_leftover_running">You can request the uninstall when the current check ends.</string>
     <!-- KMK v0.8.25 Best Version from the reader -->
     <string name="alternate_source_reader_compare_versions">Compare sources</string>
     <string name="best_version_read_from_here_action">Choose a chapter on this source</string>
@@ -526,13 +538,12 @@
     <!-- KMK --> <string name="source_evaluation_options">Check options</string>
     <!-- KMK v0.8.11 section headers and search-entry text -->
     <!-- KMK --> <string name="source_evaluation_section_run">Check sources</string>
-    <!-- KMK --> <string name="source_evaluation_section_installer">Installer and cleanup</string>
-    <!-- KMK --> <string name="source_evaluation_section_reassessment">Check older results again</string>
+    <!-- KMK --> <string name="source_evaluation_section_installer">How checks install extensions</string>
     <!-- KMK --> <string name="source_evaluation_section_diagnostics">Diagnostics and recovery</string>
     <!-- KMK --> <string name="source_evaluation_rec_quality_explainer">Test whether For You can find manga on sources you’ve checked.</string>
     <!-- KMK --> <string name="rec_search_entry_batch_size_summary">How many sources are checked at once.</string>
-    <!-- KMK --> <string name="rec_search_entry_reassess_outdated_title">Update results</string>
-    <!-- KMK --> <string name="rec_search_entry_reassess_outdated_summary">Recheck saved source results.</string>
+    <!-- KMK --> <string name="rec_search_entry_reassess_outdated_title">Refresh suggestions</string>
+    <!-- KMK --> <string name="rec_search_entry_reassess_outdated_summary">Recheck extensions with your current ratings, newer versions or outdated results.</string>
     <!-- KMK --> <string name="rec_search_entry_evaluation_diagnostics_title">Source check details</string>
     <!-- KMK --> <string name="rec_search_entry_evaluation_diagnostics_summary">See blocked sources, failed extensions, and source problems</string>
     <!-- KMK --> <string name="rec_search_entry_installer_mode_summary">Choose how to install and remove temporary extensions.</string>
@@ -858,7 +869,7 @@
     <!-- v0.6.20: source reassessment UI -->
     <!-- KMK -->
     <!-- KMK --> <string name="source_evaluation_reassess_button">Recheck sources</string>
-    <!-- KMK --> <string name="source_evaluation_reassess_current_tastes">Recheck saved results</string>
+    <!-- KMK --> <string name="source_evaluation_reassess_current_tastes">Recheck with my current ratings</string>
     <!-- KMK --> <string name="source_evaluation_last_evaluated_today">Last evaluated today</string>
     <!-- KMK -->
     <!-- v0.6.20: evidence strength labels -->
@@ -888,7 +899,6 @@
     <!-- KMK --> <string name="source_evaluation_verdict_review">Review</string>
     <!-- v0.6.20: management section -->
     <!-- KMK v0.8.14: Phase E disclosure toggles for secondary setup detail --> <string name="source_evaluation_setup_options_toggle">More setup options</string>
-    <!-- KMK v0.8.14 --> <string name="source_evaluation_installer_details_toggle">Installer details</string>
     <!-- v0.6.20: source status group labels -->
     <!-- KMK --> <string name="source_status_group_matches">With results</string>
     <!-- KMK --> <string name="source_status_group_no_matches">No results</string>
@@ -930,7 +940,7 @@
     <!-- KMK --> <string name="rec_match_mode_invalid">Couldn’t open this. Go back and try again.</string>
     <!-- v0.7.4: update reassessment notice and button -->
     <!-- KMK -->
-    <!-- KMK --> <string name="source_evaluation_reassess_updated_button">Check updates</string>
+    <!-- KMK --> <string name="source_evaluation_reassess_updated_button">Check newer extension versions</string>
     <!-- v0.7.5: Recommendation bundle export/import -->
     <!-- KMK --> <string name="rec_bundle_import_title">Import recommendations</string>
     <!-- KMK --> <string name="rec_bundle_import_loading">Loading recommendation bundle…</string>
@@ -979,9 +989,9 @@
     <!-- KMK v0.8.1-fix3: stale/outdated reassessment queue, separate from the unassessed queue -->
     <!-- KMK -->
     <!-- KMK -->
-    <!-- KMK --> <string name="source_evaluation_stale_reassess_restart">Restart check from the beginning</string>
+    <!-- KMK --> <string name="source_evaluation_stale_reassess_restart">Start over</string>
     <!-- KMK v0.8.1-fix4: stale/outdated reassessment completion feedback -->
-    <!-- KMK --> <string name="source_evaluation_stale_reassess_complete">Finished checking out-of-date results</string>
+    <!-- KMK --> <string name="source_evaluation_stale_reassess_complete">Finished checking outdated results.</string>
     <!-- KMK v0.8.16-fix1: split the completion feedback into two short sentences so partial results
          do not read as full success. Skipped reasons remain in the existing collapsed disclosure. -->
     <!-- KMK -->
@@ -1073,8 +1083,8 @@
     <!-- KMK -->
     <!-- KMK v0.8.15-fix1: shown when the stale-row cleanup step itself failed for one or more sources; those sources stay outdated and will be retried on the next reassessment run. -->
     <!-- KMK SEC-02 v0.7.16 -->
-    <!-- KMK SEC-01 v0.7.16 --> <string name="source_evaluation_leftover_warning">%1$s stayed installed after the check stopped. Tap below to uninstall it.</string>
-    <!-- KMK SEC-01 v0.7.16 --> <string name="source_evaluation_leftover_uninstall">Uninstall leftover extension</string>
+    <!-- KMK SEC-01 v0.7.16 --> <string name="source_evaluation_leftover_warning">An extension from a check may still be installed.</string>
+    <!-- KMK SEC-01 v0.7.16 --> <string name="source_evaluation_leftover_uninstall">Request uninstall</string>
     <!-- KMK v0.7.8: same-manga matching settings -->
     <!-- KMK v0.8.14: renamed from "Same manga matching" to plain user-facing wording -->
     <!-- KMK --> <string name="same_manga_matching_settings_header">Find on other sources</string>
@@ -1315,7 +1325,7 @@
          an explicit, transient "Show Broader Results" toggle rather than the old blocking screen. -->
     <string name="rec_for_you_focus_section_empty">No matches for this focus.</string>
     <string name="rec_for_you_focus_show_broader">Show broader results</string>
-    <string name="rec_for_you_focus_show_filtered">Show filtered only</string>
+    <string name="rec_for_you_focus_show_filtered">Show focus results</string>
     <string name="rec_for_you_focus_include">Include</string>
     <string name="rec_for_you_focus_exclude">Exclude</string>
     <string name="rec_for_you_focus_match_all">Match all</string>
@@ -1469,7 +1479,7 @@
     <string name="rec_match_group_manga">Group this manga</string>
     <!-- KMK v0.9.0 --> <string name="rec_match_auto_already_tracked">Already tracked together in one group.</string>
     <!-- KMK v0.9.0 --> <string name="rec_match_auto_nothing_added">Nothing new to track.</string>
-    <!-- KMK v0.9.0 --> <string name="rec_match_auto_sharing_incomplete">Some rating or progress couldn\'t be copied yet. Open the group and choose Share rating and progress again.</string>
+    <!-- KMK v0.9.0 --> <string name="rec_match_auto_sharing_incomplete">Some rating or progress couldn\'t be copied yet. Open the group and choose Sync group.</string>
     <string name="rec_match_group_changed">The group changed. Review its current sources before trying again.</string>
     <string name="best_version_group_review_required">Review the groups before trying again. They may have changed, been kept apart, or still need you to confirm a match.</string>
     <string name="rec_match_group_conflict">Some of these sources are marked Not the same manga. Change your selection or review that decision before trying again.</string>
@@ -2042,7 +2052,7 @@
     <string name="local_tracking_score_error">Enter a score from 1 to 100.</string>
     <string name="local_tracking_date_order_error">The finish date can’t be before the start date.</string>
     <string name="local_tracking_reconcile">Sync with your trackers</string>
-    <string name="local_tracking_other_versions">Track it on other sources</string>
+    <string name="local_tracking_other_versions">Track on other sources</string>
     <string name="local_tracking_group_rating_button">Group rating: %1$s</string>
     <string name="local_tracking_group_rating_not_rated">Not rated</string>
     <string name="local_tracking_group_rating_loading">Loading group rating…</string>
@@ -2096,7 +2106,8 @@
     <string name="rec_auto_recheck_summary">See if For You can still find manga on your installed sources.</string>
     <string name="rec_auto_recheck_interval">How often</string>
     <string name="rec_auto_recheck_interval_next">%1$s. Next check around %2$s</string>
-    <string name="rec_auto_recheck_interval_first">%1$s. The first check runs soon</string>
+    <string name="rec_auto_recheck_interval_due">%1$s. Waiting to check</string>
+    <string name="rec_auto_recheck_interval_running">%1$s. Checking now</string>
     <string name="rec_auto_recheck_unmetered">Only on connections that don’t count data</string>
     <string name="rec_auto_recheck_unmetered_summary">Wait for Wi-Fi or another connection Android treats as unmetered.</string>
     <string name="rec_auto_recheck_battery">Only when battery is not low</string>
@@ -2111,7 +2122,7 @@
     <string name="rec_hub_troubleshooting_summary_issues">Needs attention: %1$s</string>
     <string name="source_evaluation_runtime_health_neutral">Other sources keep working.</string>
     <string name="source_evaluation_start_reason_no_candidates">No new sources match your settings. To rerun a saved check, open Find new sources and choose Update results.</string>
-    <string name="source_evaluation_start_reason_installer">Set up an extension installer under Installer and cleanup in Find new sources to run a check.</string>
+    <string name="source_evaluation_start_reason_installer">Set up an installer to run a check.</string>
     <string name="rec_show_for_you_tab">Show For You tab</string>
     <string name="rec_show_for_you_tab_on">Shown in Browse</string>
     <string name="rec_show_for_you_tab_off">Hidden. These settings apply again when you show it</string>

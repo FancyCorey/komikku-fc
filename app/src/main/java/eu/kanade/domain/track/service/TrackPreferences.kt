@@ -79,6 +79,11 @@ class TrackPreferences(
         true,
     )
 
+    fun autoLinkExternalTrackersFromLocalTracking() = preferenceStore.getBoolean(
+        "auto_link_external_trackers_from_local_tracking",
+        false,
+    )
+
     fun autoCreateLocalTrackingFromRating() = preferenceStore.getBoolean(
         "pref_auto_create_local_tracking_from_rating_key",
         true,

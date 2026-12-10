@@ -82,6 +82,8 @@ internal enum class FocusTagCategory(
         /** Display order in the picker. */
         val displayOrder = listOf(GENRE, STORY, SETTING, CHARACTERS, MATURE, OTHER)
 
+        val commonGenres: Set<String> = GENRE.phrases + GENRE.words
+
         fun classify(group: String): FocusTagCategory {
             matchOrder.firstOrNull { group in it.phrases }?.let { return it }
             val tagWords = group.split(" ").filter { it.isNotEmpty() }

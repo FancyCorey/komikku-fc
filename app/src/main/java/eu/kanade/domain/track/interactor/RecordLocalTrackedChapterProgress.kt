@@ -183,6 +183,36 @@ class RecordLocalTrackedChapterProgress(
 
     suspend fun synchronizeFor(manga: Manga) = synchronizeFor(listOf(manga))
 
+    /** A new group may inherit progress without updating any already-tracked edition. */
+    internal suspend fun shareWithNewGroupMembers(
+        donors: List<Manga>,
+        recipients: List<Manga>,
+        isCurrentLocked: suspend () -> Boolean,
+    ): Boolean = GroupTrackingMembershipCoordinator.withMembershipLock {
+        if (!isCurrentLocked()) return@withMembershipLock false
+        val donorsByWork = donors.mapNotNull { manga ->
+            localTrackerRepository.getWorkIdBySourceUrl(manga.source, manga.url)?.let { it to manga }
+        }.groupBy({ it.first }, { it.second })
+        for ((workId, editions) in donorsByWork) {
+            val work = localTrackerRepository.getWork(workId) ?: continue
+            val targets = recipients.filter {
+                localTrackerRepository.getWorkIdBySourceUrl(it.source, it.url) == workId
+            }.mapTo(mutableSetOf()) { it.source to it.url }
+            if (targets.isEmpty()) continue
+            val saved = localTrackerRepository.getSourceProgressForWork(workId).associateBy { it.source to it.url }
+            for (edition in editions) {
+                val progress = saved[edition.source to edition.url]
+                if (progress != null) {
+                    propagate(edition, work, progress.chapterUrl, progress.chapterNumber, progress.progressAt, recipients = targets)
+                } else if (work.lastChapterSource == edition.source) {
+                    val progressAt = work.lastProgressAt ?: continue
+                    propagate(edition, work, work.lastChapterUrl, work.lastChapterNumber, progressAt, recipients = targets)
+                }
+            }
+        }
+        true
+    }
+
     /**
      * Replays persisted local progress after refresh or after a new confirmed mapping is added: for every tracked work, or only
      * for [onlyWorkIds] (see [synchronizeFor]). The whole library is replayed once per library update and after a restore.

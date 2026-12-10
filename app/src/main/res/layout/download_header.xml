@@ -38,6 +38,16 @@
             app:tint="?android:attr/textColorHint"
             tools:ignore="ContentDescription" />
 
+        <ImageButton
+            android:id="@+id/source_menu"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="center_vertical"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/kmk_download_source_actions"
+            android:src="@drawable/ic_overflow_24dp"
+            app:tint="?android:attr/textColorHint" />
+
     </LinearLayout>
 
 </com.google.android.material.card.MaterialCardView>

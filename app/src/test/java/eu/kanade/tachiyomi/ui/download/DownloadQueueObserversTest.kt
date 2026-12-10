@@ -1,9 +1,12 @@
 package eu.kanade.tachiyomi.ui.download
 
 import android.app.Application
+import android.view.MenuItem
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import eu.davidea.flexibleadapter.FlexibleAdapter
 import eu.kanade.tachiyomi.data.download.model.Download
 import io.mockk.every
 import io.mockk.mockk
@@ -19,6 +22,18 @@ import org.robolectric.annotation.Config
 class DownloadQueueObserversTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun endingASwipeAllowsAnEmptyViewHolderFromAndroid() {
+        val callback: FlexibleAdapter.OnItemSwipeListener = object : DownloadAdapter.DownloadItemListener {
+            override fun onItemReleased(position: Int) = Unit
+            override fun onItemSwipe(position: Int, direction: Int) = Unit
+            override fun onMenuItemClick(position: Int, menuItem: MenuItem) = Unit
+            override fun onSourceMenuItem(sourceId: Long, menuItem: MenuItem) = Unit
+        }
+
+        callback.onActionStateChanged(null, ItemTouchHelper.ACTION_STATE_IDLE)
+    }
 
     @Test
     fun refillingTheQueueStartsExactlyOnePairOfObservers() {

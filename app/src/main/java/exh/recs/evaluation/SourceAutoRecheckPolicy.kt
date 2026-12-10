@@ -11,7 +11,6 @@ import kotlinx.serialization.json.longOrNull
 import tachiyomi.domain.taste.model.RecommendationQualityVerdict
 import tachiyomi.domain.taste.model.SourceEvaluation
 import tachiyomi.domain.taste.model.SourceRecommendationFit
-import java.util.concurrent.TimeUnit
 
 // KMK v0.8.24 -->
 /** Selection and evidence freshness for installed-only automatic For You compatibility checks. */
@@ -33,10 +32,6 @@ object SourceAutoRecheckPolicy {
     fun coerceIntervalDays(days: Int): Int = days.coerceIn(MIN_INTERVAL_DAYS, MAX_INTERVAL_DAYS)
 
     fun isPreset(days: Int): Boolean = days in PRESET_DAYS
-
-    /** Epoch millis of the next check, or null when no check has run yet (the first one is due as soon as WorkManager allows). */
-    fun nextDueMillis(lastRunMillis: Long, intervalDays: Int): Long? =
-        if (lastRunMillis <= 0L) null else lastRunMillis + TimeUnit.DAYS.toMillis(coerceIntervalDays(intervalDays).toLong())
 
     /** Matches the reassessment threshold on the Source Evaluation screen. */
     const val TASTE_CHANGE_RATED_THRESHOLD = 100

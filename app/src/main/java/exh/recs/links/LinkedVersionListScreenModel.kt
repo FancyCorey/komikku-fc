@@ -7,6 +7,8 @@ import exh.recs.loved.RatedMangaKey
 import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
@@ -35,6 +37,7 @@ data class LinkedVersionRow(
     val updatedAt: Long,
     val isPrimary: Boolean,
     val mangaId: Long?,
+    val cover: MangaCover? = null,
 )
 
 /** Pure builder — no Android/DB access — for [LinkedVersionRow] rows. Fully unit-testable. */
@@ -61,6 +64,7 @@ internal object LinkedVersionListBuilder {
                 updatedAt = m.link.updatedAt,
                 isPrimary = primary != null && key == primary,
                 mangaId = m.manga?.id,
+                cover = m.manga?.asMangaCover(),
             )
         }.sortedWith(compareByDescending<LinkedVersionRow> { it.isPrimary }.thenByDescending { it.updatedAt })
     }

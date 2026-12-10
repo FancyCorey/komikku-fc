@@ -125,7 +125,7 @@ Action History keeps a limited record in memory, not a permanent backup. Undo is
 3. Open or refresh a manga to apply its saved local progress to its available chapters.
 4. To keep confirmed copies from other sources caught up, enable **Share progress across a group** in **Settings > Tracking**. Select the local tracker title to open **Confirmed sources** and turn **Keep reading progress in sync** off for a version you want to keep separate.
 
-To add this manga to a group you already have, choose **Track it on other sources** and tap **Add here** beside the matching group. To add more versions, select them from the results and tap the button that says how many sources you’ll track. See [Join a group with Add here](feature-guides/local-tracking.md#join-a-group-with-add-here).
+To add this manga to a group you already have, choose **Track on other sources** and tap **Add here** beside the matching group. To add more versions, select them from the results and tap the button that says how many sources you’ll track. See [Join a group with Add here](feature-guides/local-tracking.md#join-a-group-with-add-here).
 
 For example, progress at chapter 15 can mark available chapters through the matching point read on another participating version. A confirmed chapter match takes priority; otherwise the app uses the highest available number at or below 15. This does not download pages, make later chapters unread, or send an outside tracker update. If you mark an earlier chapter unread but leave saved progress farther ahead, loading or refreshing can mark it read again. See [Local tracking](feature-guides/local-tracking.md) for matching limits and separate external-tracker settings.
 
@@ -137,7 +137,7 @@ Komikku samples manga from extensions you haven’t installed yet. To check For 
 2. For one batch, choose a size under **Sources to check at once** and tap **Check N sources**. For all remaining eligible sources, use **Run all eligible sources** when available. See [Start a check](feature-guides/source-evaluation.md#before-starting-a-check) for filters, installer setup, and cleanup.
 3. Review the results and any cleanup warnings. After a single batch, use **Continue next batch** if more sources are waiting.
 
-In **Find new sources**, use **Check older results again > Update results** to recheck eligible saved results. To repeat For You search checks on a schedule, turn on **Check sources automatically**. The scheduled check runs only on installed sources with eligible saved evaluations.
+In **Find new sources**, use **Refresh suggestions** to recheck eligible saved results. To repeat For You search checks on a schedule, turn on **Check sources automatically**. The scheduled check runs only on installed sources with eligible saved evaluations.
 
 <p align="center"><img src="visual-guide/v0.8.24/source-evaluation.png" width="260" alt="v0.8.24 Source evaluation screen with the older Start evaluation button disabled and an extension-list warning"></p>
 

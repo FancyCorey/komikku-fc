@@ -90,7 +90,6 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import okhttp3.Headers
@@ -623,67 +622,65 @@ object SettingsAdvancedScreen : SearchableSettings {
 
     @Composable
     private fun getDownloaderGroup(): Preference.PreferenceGroup {
-        val scope = rememberCoroutineScope()
-        val context = LocalContext.current
+        val context = LocalContext.current.applicationContext
         var dialogOpen by remember { mutableStateOf(false) }
         if (dialogOpen) {
             CleanupDownloadsDialog(
                 onDismissRequest = { dialogOpen = false },
                 onCleanupDownloads = { removeRead, removeNonFavorite ->
                     dialogOpen = false
-                    if (job?.isActive == true) return@CleanupDownloadsDialog
-                    context.toast(SYMR.strings.starting_cleanup)
-                    job = scope.launchNonCancellable {
-                        val mangaList = Injekt.get<GetAllManga>().await()
-                        val downloadManager: DownloadManager = Injekt.get()
-                        var foldersCleared = 0
-                        Injekt.get<SourceManager>().getOnlineSources().forEach { source ->
-                            val mangaFolders = downloadManager.getMangaFolders(source)
-                            val sourceManga = mangaList
-                                .asSequence()
-                                .filter { it.source == source.id }
-                                .map { it to DiskUtil.buildValidFilename(it.ogTitle) }
-                                .toList()
+                    val downloadManager = Injekt.get<DownloadManager>()
+                    val started = downloadManager.startCleanup(
+                        cleanup = {
+                            val mangaList = Injekt.get<GetAllManga>().await()
+                            var foldersCleared = 0
+                            Injekt.get<SourceManager>().getOnlineSources().forEach { source ->
+                                val mangaFolders = downloadManager.getMangaFolders(source)
+                                val sourceManga = mangaList
+                                    .asSequence()
+                                    .filter { it.source == source.id }
+                                    .map { it to DiskUtil.buildValidFilename(it.ogTitle) }
+                                    .toList()
 
-                            mangaFolders.forEach mangaFolder@{ mangaFolder ->
-                                val manga =
-                                    sourceManga.find { (_, folderName) ->
-                                        folderName == mangaFolder.name
-                                    }?.first
-                                if (manga == null) {
-                                    val name = mangaFolder.name ?: return@mangaFolder
-                                    if (downloadManager.hasMangaDownloadFolderClaim(source, name)) return@mangaFolder
-                                    // download is orphaned delete it
-                                    foldersCleared += 1 + (
-                                        mangaFolder.listFiles()
-                                            .orEmpty().size
+                                mangaFolders.forEach mangaFolder@{ mangaFolder ->
+                                    val manga =
+                                        sourceManga.find { (_, folderName) ->
+                                            folderName == mangaFolder.name
+                                        }?.first
+                                    if (manga == null) {
+                                        foldersCleared += downloadManager.cleanUnclaimedMangaFolder(source, mangaFolder)
+                                    } else {
+                                        val chapterList = Injekt.get<GetChaptersByMangaId>().await(manga.id)
+                                        foldersCleared += downloadManager.cleanupChapters(
+                                            chapterList,
+                                            manga,
+                                            source,
+                                            removeRead,
+                                            removeNonFavorite,
                                         )
-                                    mangaFolder.delete()
-                                } else {
-                                    val chapterList = Injekt.get<GetChaptersByMangaId>().await(manga.id)
-                                    foldersCleared += downloadManager.cleanupChapters(
-                                        chapterList,
-                                        manga,
-                                        source,
-                                        removeRead,
-                                        removeNonFavorite,
-                                    )
+                                    }
                                 }
                             }
-                        }
-                        withUIContext {
-                            val cleanupString =
-                                if (foldersCleared == 0) {
-                                    context.stringResource(SYMR.strings.no_folders_to_cleanup)
-                                } else {
-                                    context.pluralStringResource(
-                                        SYMR.plurals.cleanup_done,
-                                        foldersCleared,
-                                        foldersCleared,
-                                    )
-                                }
-                            context.toast(cleanupString, Toast.LENGTH_LONG)
-                        }
+                            foldersCleared
+                        },
+                        onComplete = { result ->
+                            val message = result.fold(
+                                onSuccess = { count ->
+                                    if (count == 0) {
+                                        context.stringResource(SYMR.strings.no_folders_to_cleanup)
+                                    } else {
+                                        context.pluralStringResource(SYMR.plurals.cleanup_done, count, count)
+                                    }
+                                },
+                                onFailure = { context.getString(R.string.kmk_download_cleanup_failed) },
+                            )
+                            context.toast(message, Toast.LENGTH_LONG)
+                        },
+                    )
+                    if (started) {
+                        context.toast(SYMR.strings.starting_cleanup)
+                    } else {
+                        context.toast(context.getString(R.string.kmk_download_cleanup_in_progress))
                     }
                 },
             )
@@ -1224,6 +1221,5 @@ object SettingsAdvancedScreen : SearchableSettings {
         )
     }
 
-    private var job: Job? = null
     // SY <--
 }

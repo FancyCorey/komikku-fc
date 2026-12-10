@@ -13,6 +13,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.NetworkState
 import eu.kanade.tachiyomi.util.system.activeNetworkState
@@ -42,6 +43,7 @@ class DownloadJob(private val context: Context, workerParams: WorkerParameters) 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         val notification = applicationContext.notificationBuilder(Notifications.CHANNEL_DOWNLOADER_PROGRESS) {
             setContentTitle(applicationContext.getString(R.string.download_notifier_downloader_title))
+            setContentIntent(NotificationHandler.openDownloadManagerPendingActivity(applicationContext))
             setSmallIcon(android.R.drawable.stat_sys_download)
             setColor(ContextCompat.getColor(applicationContext, eu.kanade.tachiyomi.R.color.ic_launcher))
             setLargeIcon(BitmapFactory.decodeResource(context.resources, eu.kanade.tachiyomi.R.drawable.ic_launcher_fc_full))

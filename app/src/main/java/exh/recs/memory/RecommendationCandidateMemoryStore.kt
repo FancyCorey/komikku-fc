@@ -2,7 +2,9 @@ package exh.recs.memory
 
 // KMK --> v0.7.38: For You candidate discovery memory
 import exh.recs.PersonalRecommendation
+import exh.recs.RecommendationFocusPolicy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.interactor.GetRecommendationCandidateMemory
 import tachiyomi.domain.taste.interactor.PruneRecommendationCandidateMemory
@@ -47,6 +49,8 @@ class RecommendationCandidateMemoryStore(
         profileFingerprint: String,
         recommendations: List<PersonalRecommendation>,
     ) {
+        // Focus uses a separate result cache. Memory has only one row per edition, shared by the usual feed.
+        if (currentCoroutineContext()[RecommendationFocusPolicy.Discovery] != null) return
         val now = System.currentTimeMillis()
         for (rec in recommendations) {
             val entry = RecommendationCandidateMemory(
@@ -91,6 +95,7 @@ class RecommendationCandidateMemoryStore(
         profileFingerprint: String,
         filteredReason: String,
     ) {
+        if (currentCoroutineContext()[RecommendationFocusPolicy.Discovery] != null) return
         val now = System.currentTimeMillis()
         val entry = RecommendationCandidateMemory(
             sourceId = sourceId,
@@ -123,6 +128,7 @@ class RecommendationCandidateMemoryStore(
 
     /** Prune stored candidates for [sourceId] if over the cap. */
     suspend fun pruneIfNeeded(sourceId: Long) {
+        if (currentCoroutineContext()[RecommendationFocusPolicy.Discovery] != null) return
         try {
             pruneMemory.awaitIfNeeded(sourceId)
         } catch (e: CancellationException) {

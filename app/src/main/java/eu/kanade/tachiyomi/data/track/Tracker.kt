@@ -54,12 +54,21 @@ interface Tracker {
 
     suspend fun refresh(track: Track): Track
 
+    /** Reads an existing library entry without creating a new one. */
+    suspend fun refreshExisting(track: Track): Track? = refresh(track)
+
+    /** Whether refreshExisting returns the library ID from the signed-in account's response. */
+    val refreshConfirmsLibraryId: Boolean get() = false
+
     suspend fun login(username: String, password: String)
 
     @CallSuper
     fun logout()
 
     val isLoggedIn: Boolean
+
+    /** An in-memory revision that changes when the service signs in or out. */
+    val signInRevision: Long get() = 0L
 
     val isLoggedInFlow: Flow<Boolean>
 

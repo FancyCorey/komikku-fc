@@ -11,7 +11,7 @@ Open **Settings > Recommendation Settings**, or tap the gear in the For You tool
 | Your taste | Ratings and manga you already know, minimum chapter count, recent reading, preferred and blocked tags, taste suggestions, recommendation languages, and **Source match**. |
 | For You feed | Showing the For You tab, looser matches, the For You preview, new-release exploration, repeat display, and source order. |
 | Focus modes | Saved Focus modes used by For You's Focus control. |
-| Find new sources | [Check new sources against your taste](source-evaluation.md), [Suggested for you](sources.md), **Check sources automatically**, **Check older results again**, and **Installer and cleanup**. |
+| Find new sources | [Check new sources against your taste](source-evaluation.md), [Suggested for you](sources.md), **Refresh suggestions**, **Check sources automatically**, and **How checks install extensions**. |
 | Check new sources against your taste | The [evaluation page](source-evaluation.md), with run options, progress, and saved results. |
 | Speed and data | Data saving, result limits, extra details, extra pages, and discovery history. |
 | Groups and ratings | Rating prompts, tracking a group together, same-manga matching, and Best Version previews. |
@@ -96,9 +96,10 @@ Use this page to choose or check sources.
 
 - **Check new sources against your taste** opens the run screen. Use **Check N sources** for one batch or **Run all eligible sources** for all remaining eligible sources. See [Start a check](source-evaluation.md#before-starting-a-check) for setup and cleanup.
 - **Suggested for you** shows extensions you can choose to install. See [Sources](sources.md).
+- **Refresh suggestions**, directly under **Suggested for you**, checks saved results again with your current ratings, newer extension versions or outdated results. It is unavailable while a check runs and when there is nothing to recheck. See [Refresh suggestions](source-evaluation.md#update-results).
 - **Check sources automatically** repeats For You search checks on a schedule.
-- **Update results** under **Check older results again** opens the available reassessment choices. It is disabled when there is nothing eligible to recheck. See [Update results](source-evaluation.md#update-results).
-- **Installer and cleanup** controls how the app installs extensions for checks and tries to remove them afterward. Expand **Installer details** if the installer is already ready.
+- **How checks install extensions** controls how the app installs extensions for checks and tries to remove them afterward. When the installer is ready, the row shows the one in use; tap it to change it.
+- If a check left an extension installed, a notice at the top offers **Request uninstall**.
 
 <p align="center"><img src="../visual-guide/v0.8.24/find-new-sources.png" width="260" alt="Find new sources page with Source evaluation, Suggested for you and Automatic check"></p>
 <p align="center"><em>Find new sources in v0.8.24, when the switch was labelled Check automatically.</em></p>

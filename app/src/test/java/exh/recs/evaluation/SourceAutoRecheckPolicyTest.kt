@@ -2,13 +2,11 @@ package exh.recs.evaluation
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.taste.model.RecommendationQualityVerdict
 import tachiyomi.domain.taste.model.SourceRecommendationFit
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 class SourceAutoRecheckPolicyTest {
 
@@ -32,10 +30,13 @@ class SourceAutoRecheckPolicyTest {
     }
 
     @Test
-    fun `next check is the last run plus the interval, and unknown before the first run`() {
-        assertNull(SourceAutoRecheckPolicy.nextDueMillis(0L, 14))
-        assertEquals(1_000L + TimeUnit.DAYS.toMillis(14), SourceAutoRecheckPolicy.nextDueMillis(1_000L, 14))
-        assertEquals(1_000L + TimeUnit.DAYS.toMillis(90), SourceAutoRecheckPolicy.nextDueMillis(1_000L, 500))
+    fun `an overdue automatic check stays due, and a queued check takes priority over the next date`() {
+        val future = SourceAutoRecheckScheduler.Schedule(nextMillis = 2_000L)
+        assertFalse(future.isDue(1_999L))
+        assertTrue(future.isDue(2_000L))
+        assertTrue(future.isDue(10_000L))
+        assertTrue(future.copy(pendingCheck = true).isDue(1_999L))
+        assertFalse(SourceAutoRecheckScheduler.Schedule().isDue(10_000L))
     }
 
     private fun fit(

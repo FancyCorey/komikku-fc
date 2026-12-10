@@ -701,9 +701,9 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             title = stringResource(KMR.strings.rec_search_entry_reassess_outdated_title),
             summary = stringResource(KMR.strings.rec_search_entry_reassess_outdated_summary),
             category = evaluation,
-            synonyms = listOf("stale", "outdated", "continue reassessing", "reassess outdated"),
-            destination = FindNewSourcesScreen(anchor = "reassess_header"),
-            anchor = "reassess_header",
+            synonyms = listOf("stale", "outdated", "continue reassessing", "reassess outdated", "update results", "recheck"),
+            destination = FindNewSourcesScreen(anchor = "refresh_suggestions"),
+            anchor = "refresh_suggestions",
         ),
         RecommendationSettingsSearchIndex.Entry(
             key = "evaluation_diagnostics",

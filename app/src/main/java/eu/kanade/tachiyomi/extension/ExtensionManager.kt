@@ -47,11 +47,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.extension.model.ChangedExtensionStore
 import mihon.domain.extension.model.label
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.model.StubSource
@@ -112,6 +115,8 @@ class ExtensionManager(
         installedExtensionMapFlow.value.values.toList()
 
     private val availableExtensionMapFlow = MutableStateFlow(emptyMap<String, Extension.Available>())
+    private val availableExtensionsLock = Mutex()
+    private var availableExtensionsLoaded = false
 
     // SY -->
     val availableExtensionsFlow = availableExtensionMapFlow.map { it.filterNotBlacklisted().values.toList() }
@@ -250,7 +255,10 @@ class ExtensionManager(
     /**
      * Finds the available extensions in the [api] and updates [availableExtensionMapFlow].
      */
-    suspend fun findAvailableExtensions() {
+    suspend fun findAvailableExtensionsIfNeeded() = withIOContext { findAvailableExtensions(onlyIfUnloaded = true) }
+
+    suspend fun findAvailableExtensions(onlyIfUnloaded: Boolean = false) = availableExtensionsLock.withLock {
+        if (onlyIfUnloaded && availableExtensionsLoaded) return@withLock
         val extensions: List<Extension.Available> = try {
             awaitInitialization()
             api.findExtensions()
@@ -263,7 +271,7 @@ class ExtensionManager(
         } catch (_: Exception) {
             logcat(LogPriority.ERROR) { "Extension list loading failed" }
             withUIContext { context.toast(MR.strings.extension_api_error) }
-            return
+            return@withLock
         }
 
         enableAdditionalSubLanguages(extensions)
@@ -277,6 +285,7 @@ class ExtensionManager(
         // KMK <--
         updatedInstalledExtensionsStatuses(extensions)
         setupAvailableExtensionsSourcesDataMap(extensions)
+        availableExtensionsLoaded = true
     }
 
     // KMK -->

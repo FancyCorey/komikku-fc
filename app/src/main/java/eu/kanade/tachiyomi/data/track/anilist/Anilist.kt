@@ -212,6 +212,19 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
         return track
     }
 
+    override val refreshConfirmsLibraryId: Boolean get() = true
+
+    override suspend fun refreshExisting(track: Track): Track? {
+        val remote = api.findLibManga(track, getUsername().toInt()) ?: return null
+        return track.apply {
+            library_id = remote.library_id
+            remote_id = remote.remote_id
+            copyPersonalFrom(remote)
+            title = remote.title
+            total_chapters = remote.total_chapters
+        }
+    }
+
     override suspend fun login(username: String, password: String) = login(password)
 
     suspend fun login(token: String) {

@@ -480,11 +480,10 @@ class CrossExtensionMatchScreenModel(
         val added: Int,
         val otherGroup: Int,
         val notSame: Int,
-        val leftOut: Int,
         val sharingComplete: Boolean,
     ) {
         internal val needsReview: Boolean
-            get() = otherGroup > 0 || notSame > 0 || leftOut > 0 || !sharingComplete
+            get() = otherGroup > 0 || notSame > 0 || !sharingComplete
     }
     // KMK <--
 
@@ -549,7 +548,7 @@ class CrossExtensionMatchScreenModel(
                 val keptKeys = targets.map { MangaIdentityKey(it.source, it.url) }.toSet()
                 val selectedForWrite = if (plan == null) resolvedTargets else resolvedTargets.filter { MangaIdentityKey(it.source, it.url) in keptKeys }
                 if (plan != null && targets.isEmpty()) {
-                    reportAutomaticSummary(AutomaticTrackSummary(false, 0, plan.otherGroup.size, plan.notSame.size, 0, true))
+                    reportAutomaticSummary(AutomaticTrackSummary(false, 0, plan.otherGroup.size, plan.notSame.size, true))
                     mutableState.update { it.copy(isApplying = false) }
                     if (state.value.automaticSummary == null) onComplete()
                     return@launch
@@ -696,7 +695,6 @@ class CrossExtensionMatchScreenModel(
                             added = added,
                             otherGroup = plan.otherGroup.size,
                             notSame = plan.notSame.size,
-                            leftOut = leftOut.size,
                             sharingComplete = shared,
                         ),
                     )

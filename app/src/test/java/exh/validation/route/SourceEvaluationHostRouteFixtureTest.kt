@@ -12,10 +12,13 @@ import exh.recs.evaluation.ShizukuSetupHelper
 import exh.recs.evaluation.SourceEvaluationCandidateFilter
 import exh.recs.evaluation.SourceEvaluationContinuationMetadata
 import exh.recs.evaluation.SourceEvaluationContinuationPolicy
+import exh.recs.evaluation.SourceEvaluationInstallerModeStore
+import exh.recs.evaluation.SourceEvaluationInstallerPolicy
 import exh.recs.evaluation.SourceEvaluationJobGateway
 import exh.recs.evaluation.SourceEvaluationOptions
 import exh.recs.evaluation.SourceEvaluationProgressLabelPolicy
 import exh.recs.evaluation.SourceEvaluationQueueState
+import exh.recs.evaluation.SourceEvaluationRunKind
 import exh.recs.evaluation.SourceEvaluationRunnerContract
 import exh.recs.evaluation.SourceEvaluationScreenModel
 import exh.recs.evaluation.SourceEvaluationWorkerNotifier
@@ -61,7 +64,39 @@ import tachiyomi.domain.taste.model.SourceEvaluation
 import tachiyomi.domain.taste.model.SourceEvaluationVerdict
 import tachiyomi.domain.taste.model.TasteProfile
 
+private val PRIVATE = SourceEvaluationInstallerPolicy.InstallerMode.PRIVATE
+private val SHIZUKU = SourceEvaluationInstallerPolicy.InstallerMode.SHIZUKU
+
 class SourceEvaluationHostRouteFixtureTest {
+    @Test
+    fun `opening the check directly loads the extension catalogue before reporting no results to refresh`() {
+        HostRouteTestEnvironment().use { environment ->
+            val releaseCatalogue = CompletableDeferred<Unit>()
+            val fixture = fixture(
+                environment,
+                flowOf(pool()),
+                configureExtensions = { manager ->
+                    coEvery { manager.findAvailableExtensionsIfNeeded() } coAnswers { releaseCatalogue.await() }
+                },
+            )
+            environment.advanceUntilIdle()
+
+            assertFalse(fixture.model.state.value.isLoadingCandidates)
+            assertTrue(fixture.model.state.value.isLoadingExtensionCatalogue)
+            assertEquals(
+                exh.recs.evaluation.RefreshSuggestionsRowState.LOADING,
+                exh.recs.evaluation.refreshSuggestionsRowState(fixture.model.state.value),
+            )
+
+            releaseCatalogue.complete(Unit)
+            environment.advanceUntilIdle()
+            assertEquals(
+                exh.recs.evaluation.RefreshSuggestionsRowState.NOTHING,
+                exh.recs.evaluation.refreshSuggestionsRowState(fixture.model.state.value),
+            )
+        }
+    }
+
     @Test
     fun `route remains loading until candidates arrive then reaches empty idle state`() {
         HostRouteTestEnvironment().use { environment ->
@@ -740,6 +775,325 @@ class SourceEvaluationHostRouteFixtureTest {
         }
     }
 
+    // KMK v0.9.2 -->
+    @Test
+    fun `an installer chosen on one page is used by the next check started on another page`() {
+        HostRouteTestEnvironment().use { environment ->
+            val store = SourceEvaluationInstallerModeStore()
+            val gateway = FakeSourceEvaluationJobGateway()
+            val preferences = preferences()
+            val settingsPage = fixture(environment, flowOf(pool(candidate("a"))), gateway, preferences, installerModeStore = store, shizukuReady = true, pageTag = "settings")
+            val checkPage = fixture(environment, flowOf(pool(candidate("a"))), gateway, preferences, installerModeStore = store, shizukuReady = true, pageTag = "check")
+            environment.advanceUntilIdle()
+
+            assertTrue(settingsPage.model !== checkPage.model, "two pages hold two screen models")
+            settingsPage.model.setInstallerMode(SHIZUKU)
+            environment.advanceUntilIdle()
+
+            assertEquals(SHIZUKU, store.mode.value)
+            assertEquals(SHIZUKU, checkPage.model.state.value.options.installerMode)
+            assertFalse(preferences.sourceEvaluationConsentGiven().get(), "a non-Private installer asks for consent again")
+
+            checkPage.model.startEvaluation()
+            assertTrue(checkPage.model.state.value.showConsentDialog)
+            assertTrue(gateway.starts.isEmpty())
+            checkPage.model.confirmConsent()
+            assertTrue(checkPage.model.state.value.showPromptHeavyWarningDialog, "Shizuku cleanup prompts are warned about")
+            checkPage.model.confirmAndStartWithPrompts()
+            environment.advanceUntilIdle()
+
+            assertEquals(1, gateway.starts.size)
+            assertEquals(SHIZUKU, gateway.starts.single().options.installerMode)
+            assertTrue(gateway.starts.single().options.promptHeavyCleanupAllowed)
+        }
+    }
+
+    @Test
+    fun `Use for this run applies to one run, asks for consent, and later checks use the setting again`() {
+        HostRouteTestEnvironment().use { environment ->
+            val store = SourceEvaluationInstallerModeStore()
+            val gateway = FakeSourceEvaluationJobGateway()
+            val preferences = preferences()
+            val checkPage = fixture(environment, flowOf(pool(candidate("a"))), gateway, preferences, installerModeStore = store, shizukuReady = true, pageTag = "check")
+            val settingsPage = fixture(environment, flowOf(pool(candidate("a"))), gateway, preferences, installerModeStore = store, shizukuReady = true, pageTag = "settings")
+            environment.advanceUntilIdle()
+
+            checkPage.model.useShizukuForEvaluation()
+            environment.advanceUntilIdle()
+
+            assertEquals(SHIZUKU, checkPage.model.state.value.options.installerMode)
+            assertEquals(SHIZUKU, checkPage.model.state.value.oneRunInstallerMode)
+            assertEquals(PRIVATE, store.mode.value, "the setting is unchanged")
+            assertEquals(PRIVATE, settingsPage.model.state.value.options.installerMode, "other pages keep the setting")
+            assertFalse(preferences.sourceEvaluationConsentGiven().get(), "the shortcut follows the same consent rule")
+
+            checkPage.model.startEvaluation()
+            checkPage.model.confirmConsent()
+            checkPage.model.confirmAndStartWithPrompts()
+            environment.advanceUntilIdle()
+
+            assertEquals(SHIZUKU, gateway.starts.single().options.installerMode)
+            assertEquals(PRIVATE, checkPage.model.state.value.options.installerMode, "the one-run choice ended with its run")
+            assertNull(checkPage.model.state.value.oneRunInstallerMode)
+
+            gateway.emit(gateway.activeRunId, SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Completed))
+            environment.advanceUntilIdle()
+            checkPage.model.startEvaluation()
+            environment.advanceUntilIdle()
+
+            assertEquals(2, gateway.starts.size)
+            assertEquals(PRIVATE, gateway.starts.last().options.installerMode, "the next check falls back to the setting")
+        }
+    }
+
+    @Test
+    fun `a one-run approval does not carry over to Current for the next check`() {
+        HostRouteTestEnvironment().use { environment ->
+            val gateway = FakeSourceEvaluationJobGateway()
+            val page = fixture(environment, flowOf(pool(candidate("a"))), gateway, shizukuReady = true)
+            environment.advanceUntilIdle()
+            page.model.setInstallerMode(SourceEvaluationInstallerPolicy.InstallerMode.CURRENT)
+            page.model.useShizukuForEvaluation()
+            page.model.startEvaluation()
+            page.model.confirmConsent()
+            page.model.confirmAndStartWithPrompts()
+            environment.advanceUntilIdle()
+
+            assertEquals(SHIZUKU, gateway.starts.single().options.installerMode)
+            gateway.emit(gateway.activeRunId, SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Completed))
+            environment.advanceUntilIdle()
+
+            page.model.startEvaluation()
+            assertTrue(page.model.state.value.showConsentDialog)
+            assertEquals(1, gateway.starts.size)
+        }
+    }
+
+    @Test
+    fun `Stop using after a one-run choice goes back to the setting without changing it`() {
+        HostRouteTestEnvironment().use { environment ->
+            val store = SourceEvaluationInstallerModeStore()
+            val preferences = preferences()
+            val page = fixture(environment, flowOf(pool(candidate("a"))), sourcePreferences = preferences, installerModeStore = store, shizukuReady = true)
+            environment.advanceUntilIdle()
+
+            page.model.useShizukuForEvaluation()
+            page.model.stopUsingShizukuForEvaluation()
+
+            assertEquals(PRIVATE, page.model.state.value.options.installerMode)
+            assertNull(page.model.state.value.oneRunInstallerMode)
+            assertEquals(PRIVATE, store.mode.value)
+        }
+    }
+
+    @Test
+    fun `Stop using the Shizuku setting falls back with the same consent rule as the selector`() {
+        HostRouteTestEnvironment().use { environment ->
+            val store = SourceEvaluationInstallerModeStore()
+            val preferences = preferences()
+            val page = fixture(environment, flowOf(pool(candidate("a"))), sourcePreferences = preferences, installerModeStore = store, shizukuReady = true)
+            environment.advanceUntilIdle()
+            page.model.setInstallerMode(SHIZUKU)
+            preferences.sourceEvaluationConsentGiven().set(true)
+
+            page.model.stopUsingShizukuForEvaluation()
+
+            val fallback = page.model.state.value.options.installerMode
+            assertTrue(fallback == PRIVATE || fallback == SourceEvaluationInstallerPolicy.InstallerMode.CURRENT)
+            assertEquals(fallback, store.mode.value, "the fallback is the new setting for every page")
+            assertEquals(fallback == PRIVATE, preferences.sourceEvaluationConsentGiven().get(), "Current asks for consent again")
+        }
+    }
+
+    @Test
+    fun `consent shown for one installer does not start a check after another page changes it`() {
+        HostRouteTestEnvironment().use { environment ->
+            val store = SourceEvaluationInstallerModeStore()
+            val gateway = FakeSourceEvaluationJobGateway()
+            val preferences = preferences().apply { sourceEvaluationConsentGiven().set(false) }
+            val checkPage = fixture(environment, flowOf(pool(candidate("a"))), gateway, preferences, installerModeStore = store, shizukuReady = true, pageTag = "check")
+            val settingsPage = fixture(environment, flowOf(pool(candidate("a"))), gateway, preferences, installerModeStore = store, shizukuReady = true, pageTag = "settings")
+            environment.advanceUntilIdle()
+
+            checkPage.model.startEvaluation()
+            assertEquals(PRIVATE, checkPage.model.state.value.approvalInstallerMode)
+            settingsPage.model.setInstallerMode(SHIZUKU)
+            // Confirm before the collector on the check page receives the settings change.
+            checkPage.model.confirmConsent()
+            environment.advanceUntilIdle()
+
+            assertTrue(gateway.starts.isEmpty(), "nothing starts on an approval for another installer")
+            assertFalse(preferences.sourceEvaluationConsentGiven().get())
+            assertEquals(ScreenErrorKey.InstallerChangedDuringApproval(SHIZUKU), checkPage.model.state.value.screenError)
+
+            // Starting again asks for consent for the installer now in use.
+            checkPage.model.startEvaluation()
+            assertEquals(SHIZUKU, checkPage.model.state.value.approvalInstallerMode)
+        }
+    }
+
+    @Test
+    fun `approval for Current does not authorize another global installer`() {
+        HostRouteTestEnvironment().use { environment ->
+            val preferences = preferences().apply { sourceEvaluationConsentGiven().set(false) }
+            val page = fixture(
+                environment,
+                flowOf(pool(candidate("a"))),
+                sourcePreferences = preferences,
+                globalInstaller = BasePreferences.ExtensionInstaller.PRIVATE,
+                installerModeStore = SourceEvaluationInstallerModeStore(SourceEvaluationInstallerPolicy.InstallerMode.CURRENT),
+            )
+            environment.advanceUntilIdle()
+
+            page.model.startEvaluation()
+            assertTrue(page.model.state.value.showConsentDialog)
+            page.basePreferences.extensionInstaller.set(BasePreferences.ExtensionInstaller.PACKAGEINSTALLER)
+            page.model.confirmConsent()
+
+            assertTrue(page.gateway.starts.isEmpty())
+            assertFalse(preferences.sourceEvaluationConsentGiven().get())
+            assertEquals(
+                ScreenErrorKey.InstallerChangedDuringApproval(SourceEvaluationInstallerPolicy.InstallerMode.CURRENT),
+                page.model.state.value.screenError,
+            )
+        }
+    }
+
+    @Test
+    fun `a prompt warning for Shizuku does not start a Private check after the setting changes`() {
+        HostRouteTestEnvironment().use { environment ->
+            val store = SourceEvaluationInstallerModeStore(SHIZUKU)
+            val gateway = FakeSourceEvaluationJobGateway()
+            val preferences = preferences()
+            val checkPage = fixture(environment, flowOf(pool(candidate("a"))), gateway, preferences, installerModeStore = store, shizukuReady = true, pageTag = "check")
+            val settingsPage = fixture(environment, flowOf(pool(candidate("a"))), gateway, preferences, installerModeStore = store, shizukuReady = true, pageTag = "settings")
+            environment.advanceUntilIdle()
+
+            checkPage.model.startEvaluation()
+            assertTrue(checkPage.model.state.value.showPromptHeavyWarningDialog)
+            settingsPage.model.setInstallerMode(PRIVATE)
+            environment.advanceUntilIdle()
+            checkPage.model.confirmAndStartWithPrompts()
+            environment.advanceUntilIdle()
+
+            assertTrue(gateway.starts.isEmpty())
+            assertEquals(ScreenErrorKey.InstallerChangedDuringApproval(PRIVATE), checkPage.model.state.value.screenError)
+        }
+    }
+
+    @Test
+    fun `Retry after an interrupted outdated check continues the outdated check from where it stopped`() {
+        HostRouteTestEnvironment().use { environment ->
+            val gateway = FakeSourceEvaluationJobGateway()
+            val first = candidate("first")
+            val second = candidate("second")
+            val evaluations = mapOf(
+                "signature-first|invalid.synthetic.first" to listOf(outdatedEvaluation()),
+                "signature-second|invalid.synthetic.second" to listOf(outdatedEvaluation()),
+            )
+            val page = fixture(environment, flowOf(pool(evaluations, first, second)), gateway)
+            environment.advanceUntilIdle()
+            assertEquals(2, page.model.state.value.staleCandidates.size)
+
+            page.model.startOrContinueStaleReassessment()
+            environment.advanceUntilIdle()
+            assertEquals(SourceEvaluationRunKind.OUTDATED, gateway.starts.single().metadata.runKind)
+            gateway.emit(
+                gateway.activeRunId,
+                SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Cancelled),
+                completedKeys = setOf(SourceEvaluationContinuationPolicy.candidateKey(first)),
+            )
+            environment.advanceUntilIdle()
+
+            page.model.retryEvaluation()
+            environment.advanceUntilIdle()
+
+            val retry = gateway.starts.last()
+            assertEquals(2, gateway.starts.size)
+            assertEquals(SourceEvaluationRunKind.OUTDATED, retry.metadata.runKind)
+            assertTrue(retry.metadata.isStaleRun, "Retry stays in the outdated queue")
+            assertEquals(listOf(second), retry.candidates, "and continues after the finished extension")
+        }
+    }
+
+    @Test
+    fun `Retry after an interrupted newer-version check checks newer versions again`() {
+        HostRouteTestEnvironment().use { environment ->
+            val gateway = FakeSourceEvaluationJobGateway()
+            val updated = candidate("updated")
+            val fresh = candidate("fresh")
+            val evaluations = mapOf("signature-updated|invalid.synthetic.updated" to listOf(outdatedEvaluation()))
+            val page = fixture(environment, flowOf(pool(evaluations, updated, fresh)), gateway)
+            environment.advanceUntilIdle()
+            assertEquals(1, page.model.state.value.updatedEvaluatedExtensionCount)
+
+            page.model.startReassessUpdated()
+            environment.advanceUntilIdle()
+            gateway.emit(gateway.activeRunId, SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Failed))
+            environment.advanceUntilIdle()
+
+            page.model.retryEvaluation()
+            environment.advanceUntilIdle()
+
+            val retry = gateway.starts.last()
+            assertEquals(2, gateway.starts.size)
+            assertEquals(SourceEvaluationRunKind.UPDATED_VERSIONS, retry.metadata.runKind)
+            assertTrue(retry.options.onlyUpdatedEvaluated)
+            assertEquals(listOf(updated), retry.candidates, "not the new-source queue")
+        }
+    }
+
+    @Test
+    fun `Start over and Continue stay different for the outdated check`() {
+        HostRouteTestEnvironment().use { environment ->
+            val gateway = FakeSourceEvaluationJobGateway()
+            val first = candidate("first")
+            val second = candidate("second")
+            val evaluations = mapOf(
+                "signature-first|invalid.synthetic.first" to listOf(outdatedEvaluation()),
+                "signature-second|invalid.synthetic.second" to listOf(outdatedEvaluation()),
+            )
+            val page = fixture(environment, flowOf(pool(evaluations, first, second)), gateway)
+            environment.advanceUntilIdle()
+            page.model.startOrContinueStaleReassessment()
+            environment.advanceUntilIdle()
+            gateway.emit(
+                gateway.activeRunId,
+                SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Cancelled),
+                completedKeys = setOf(SourceEvaluationContinuationPolicy.candidateKey(first)),
+            )
+            environment.advanceUntilIdle()
+
+            page.model.restartStaleReassessment()
+            environment.advanceUntilIdle()
+
+            assertEquals(listOf(first, second), gateway.starts.last().candidates, "Start over begins at the first extension")
+            assertEquals(SourceEvaluationRunKind.OUTDATED, gateway.starts.last().metadata.runKind)
+        }
+    }
+
+    @Test
+    fun `the finished outdated notice can be dismissed once nothing outdated is left`() {
+        HostRouteTestEnvironment().use { environment ->
+            val preferences = preferences()
+            val page = fixture(environment, flowOf(pool(candidate("a"))), sourcePreferences = preferences)
+            environment.advanceUntilIdle()
+            preferences.sourceEvaluationContinuationCursorStale().set("{}")
+
+            page.model.dismissStaleCompletion()
+
+            assertEquals("", preferences.sourceEvaluationContinuationCursorStale().get())
+            assertNull(page.model.state.value.continuationCursorStale)
+        }
+    }
+
+    private fun outdatedEvaluation(): SourceEvaluation = mockk(relaxed = true) {
+        // expired and saved for an older extension version: outdated, and the extension has a newer version
+        every { expiresAt } returns 0L
+        every { extensionVersionCode } returns 0L
+    }
+    // KMK <--
+
     private fun fixture(
         environment: HostRouteTestEnvironment,
         candidateFlow: Flow<SourceEvaluationCandidateFilter.CandidatePoolResult>,
@@ -749,6 +1103,11 @@ class SourceEvaluationHostRouteFixtureTest {
         connectionAvailable: () -> Boolean = { online },
         globalInstaller: BasePreferences.ExtensionInstaller? = null,
         installed: MutableStateFlow<List<Extension.Installed>> = MutableStateFlow(emptyList()),
+        // KMK v0.9.2: each test gets its own installer store; pass one store to two fixtures to model two pages
+        installerModeStore: SourceEvaluationInstallerModeStore = SourceEvaluationInstallerModeStore(),
+        shizukuReady: Boolean = false,
+        // KMK v0.9.2: models are keyed by tag, so two pages in one environment need different tags
+        pageTag: String? = null,
         configureExtensions: (ExtensionManager) -> Unit = {},
     ): Fixture {
         val context = mockk<Context>(relaxed = true)
@@ -784,12 +1143,13 @@ class SourceEvaluationHostRouteFixtureTest {
             coEvery { awaitAll() } returns emptyList()
         }
 
-        val model = environment.createScreenModel {
+        val basePreferences = BasePreferences(context, FakePreferenceStore()).apply {
+            globalInstaller?.let { extensionInstaller.set(it) }
+        }
+        val model = environment.createScreenModel(tag = pageTag) {
             SourceEvaluationScreenModel(
                 context = context,
-                basePreferences = BasePreferences(context, FakePreferenceStore()).apply {
-                    globalInstaller?.let { extensionInstaller.set(it) }
-                },
+                basePreferences = basePreferences,
                 extensionManager = extensionManager,
                 getSourceEvaluations = getEvaluations,
                 clearSourceEvaluations = mockk<ClearSourceEvaluations>(relaxed = true),
@@ -815,15 +1175,16 @@ class SourceEvaluationHostRouteFixtureTest {
                 clock = { 1_000_000L },
                 readShizukuState = {
                     ShizukuSetupHelper.State(
-                        installed = false,
-                        binderAlive = false,
-                        permissionGranted = false,
+                        installed = shizukuReady,
+                        binderAlive = shizukuReady,
+                        permissionGranted = shizukuReady,
                     )
                 },
+                installerModeStore = installerModeStore,
             )
         }
         environment.registerCleanup(environment::disposeScreenModels)
-        return Fixture(model, gateway)
+        return Fixture(model, gateway, basePreferences)
     }
 
     private fun preferences() = SourcePreferences(FakePreferenceStore()).apply {
@@ -832,10 +1193,12 @@ class SourceEvaluationHostRouteFixtureTest {
         evaluationMode().set(true)
     }
 
-    private fun pool(vararg candidates: EvaluationCandidate) =
+    private fun pool(vararg candidates: EvaluationCandidate) = pool(emptyMap(), *candidates)
+
+    private fun pool(evaluations: Map<String, List<SourceEvaluation>>, vararg candidates: EvaluationCandidate) =
         SourceEvaluationCandidateFilter.CandidatePoolResult(
             allEligible = candidates.toList(),
-            evaluationsByExtensionKey = emptyMap(),
+            evaluationsByExtensionKey = evaluations,
             explicitExtensionKeys = emptySet(),
             dislikedHiddenCount = 0,
             blockExplicit = false,
@@ -881,6 +1244,7 @@ class SourceEvaluationHostRouteFixtureTest {
     private data class Fixture(
         val model: SourceEvaluationScreenModel,
         val gateway: FakeSourceEvaluationJobGateway,
+        val basePreferences: BasePreferences,
     )
 
     private class FakeSourceEvaluationJobGateway : SourceEvaluationJobGateway {
@@ -895,6 +1259,7 @@ class SourceEvaluationHostRouteFixtureTest {
         override val queueState: StateFlow<SourceEvaluationQueueState?> = mutableQueueState
         override var lastCompletedCandidateKeys: Set<String> = emptySet()
         override var continuationMetadata: SourceEvaluationContinuationMetadata? = null
+        override var lastRunKind: SourceEvaluationRunKind? = null
         val starts = mutableListOf<Start>()
         var activeRunId = 0L
             private set
@@ -913,6 +1278,7 @@ class SourceEvaluationHostRouteFixtureTest {
             running = true
             lastCompletedCandidateKeys = emptySet()
             this.continuationMetadata = continuationMetadata
+            lastRunKind = continuationMetadata.runKind
             starts += Start(activeRunId, candidates, options, continuationMetadata)
             mutableQueueState.value = SourceEvaluationQueueState(
                 status = SourceEvaluationQueueState.Status.Running,
@@ -938,6 +1304,7 @@ class SourceEvaluationHostRouteFixtureTest {
             running = false
             lastCompletedCandidateKeys = emptySet()
             continuationMetadata = null
+            lastRunKind = null
             mutableQueueState.value = null
         }
 

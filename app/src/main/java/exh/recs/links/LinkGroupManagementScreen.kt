@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -104,6 +105,15 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         }
         val state by model.state.collectAsState()
         val pendingEdits by model.pendingEdits.collectAsState()
+        val creating = rememberScreenModel(tag = "new_group_draft") { NewGroupDraftModel(model) }
+        var createOpen by remember { mutableStateOf(false) }
+        var newGroupNotice by rememberSaveable { mutableStateOf<Int?>(null) }
+        var newGroupNoticeNames by rememberSaveable { mutableStateOf("") }
+        var trackingRecoveryGroup by rememberSaveable { mutableStateOf<String?>(null) }
+        var trackingStatusName by rememberSaveable { mutableStateOf<String?>(null) }
+        var showGroupTracking by remember { mutableStateOf(false) }
+        var startingGroupTracking by remember { mutableStateOf(false) }
+        val wideLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
         // KMK v0.9.0: back from Group library automatically or Groups with the same name, read the groups again
         LaunchedEffect(model) { model.onCatalogueShown() }
         var dialog by remember { mutableStateOf<GroupDialog?>(null) }
@@ -160,6 +170,22 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
             }
         }
         val selectedName = (selectedNameRead as? CatalogueRead.Loaded)?.value
+        val trackingManga = selected?.members?.mapNotNull { it.manga }.orEmpty()
+        val groupTrackingPlan by androidx.compose.runtime.produceState<NewGroupTrackingPlan?>(null, selectedId, trackingManga, pendingEdits) {
+            if (pendingEdits != 0) return@produceState
+            value = trackingManga.takeIf { it.isNotEmpty() }?.let {
+                try {
+                    model.newGroupTrackingPlan(it)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+        val groupTrackingChoices = trackingManga.filter {
+            groupTrackingPlan?.editions?.get(it.newGroupKey())?.let { result -> result.workId == null && !result.excluded } == true
+        }
         val canMove = selectedName?.hasDestinations == true
         // KMK v0.9.0: what the Tidy up card offers, counted in the background whenever the groups are read again
         var tidy by remember { mutableStateOf<ManageGroupTidyCounts?>(null) }
@@ -180,6 +206,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         }
 
         fun back() {
+            newGroupNotice = null
             if (focusedGroupId == null && selectedId != null) {
                 focusRow = invokingRow ?: selectedId
                 invokingRow = null
@@ -237,6 +264,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         }
 
         Scaffold(topBar = { scroll ->
+            if (createOpen && !wideLayout) return@Scaffold
             AppBar(
                 title = if (selectedId != null) stringResource(KMR.strings.rated_manga_action_manage_group) else androidString(R.string.kmk_manage_catalogue),
                 navigateUp = ::back,
@@ -264,13 +292,25 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                     }
                     selected?.takeIf { selectedName != null }?.let { group ->
                         OverflowMenu(stringResource(KMR.strings.link_group_management_group_actions)) { close ->
-                            DropdownMenuItem(text = { Text(stringResource(KMR.strings.link_group_management_sync)) }, onClick = {
+                            DropdownMenuItem(enabled = pendingEdits == 0, text = { Text(androidString(R.string.new_group_sync)) }, onClick = {
                                 close()
                                 fun sync() {
-                                    model.syncGroup(group.groupId) { handle(it, ::sync) }
+                                    model.syncGroup(group.groupId, preserveLocalTracking = true) { result ->
+                                        handle(result, ::sync)
+                                        newGroupNotice = if (result.sharing == LinkGroupSharing.COMPLETE) R.string.new_group_synced else R.string.new_group_sync_failed
+                                    }
                                 }
                                 sync()
                             })
+                            if (groupTrackingChoices.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text(androidString(R.string.new_group_start_tracking)) },
+                                    onClick = {
+                                        close()
+                                        showGroupTracking = true
+                                    },
+                                )
+                            }
                             if (canMove) {
                                 DropdownMenuItem(text = { Text(stringResource(KMR.strings.link_group_management_merge_groups)) }, onClick = {
                                     close()
@@ -288,11 +328,14 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
             )
         }, floatingActionButton = {
             // KMK v0.9.0: a new group starts from the list, not from a text link above it
-            if (focusedGroupId == null && selectedId == null && catalogue != null && picked.isEmpty()) {
+            if (!createOpen && focusedGroupId == null && selectedId == null && catalogue != null && picked.isEmpty()) {
                 ExtendedFloatingActionButton(
                     text = { Text(stringResource(KMR.strings.link_group_management_create_group)) },
                     icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    onClick = { dialog = GroupDialog.Create },
+                    onClick = {
+                        creating.open()
+                        createOpen = true
+                    },
                 )
             }
         }) { padding ->
@@ -364,20 +407,23 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                     stringResource(KMR.strings.link_group_sharing_incomplete),
                                 ).joinToString(" · "),
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                color = MaterialTheme.colorScheme.error,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             TextButton(onClick = {
-                                model.syncGroup(groupId) { result -> handle(result) { model.syncGroup(groupId) { handle(it) {} } } }
-                            }) { Text(stringResource(MR.strings.action_retry)) }
+                                model.syncGroup(groupId, preserveLocalTracking = true) { result ->
+                                    handle(result) {}
+                                    newGroupNotice = if (result.sharing == LinkGroupSharing.COMPLETE) R.string.new_group_synced else R.string.new_group_sync_failed
+                                }
+                            }, enabled = pendingEdits == 0) { Text(androidString(R.string.new_group_sync)) }
                         }
                     }
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                     val twoPane = maxWidth >= 840.dp
                     // KMK v0.9.0: split only once a group is open; until then the list uses the full width (landscape report)
-                    val splitView = twoPane && selectedId != null
+                    val splitView = twoPane && (selectedId != null || createOpen)
                     val availableWidth = maxWidth
-                    val catalogueVisible = showCatalogue && (twoPane || selectedId == null)
+                    val catalogueVisible = showCatalogue && (twoPane || (selectedId == null && !createOpen))
                     val s = state
                     var standaloneRequested by remember { mutableStateOf(false) }
                     val standalone = if (snapshot != null && window != null && !window.hasMore && (standaloneRequested || term.isNotEmpty())) {
@@ -563,7 +609,40 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                     }
                                     if (splitView) VerticalDivider()
                                 }
-                                if (selected != null && catalogue != null && selectedName != null) {
+                                if (createOpen) {
+                                    NewGroupFlow(
+                                        creating,
+                                        model,
+                                        onClose = {
+                                            creating.discard()
+                                            createOpen = false
+                                        },
+                                        onSaved = { result, status ->
+                                            val pickedManga = creating.state.value.reviewed
+                                            selectedId = result.groupId
+                                            focusRow = result.groupId
+                                            focusGroup = true
+                                            query = ""
+                                            filter = GroupListFilter.ALL
+                                            sharingIncompleteGroup = result.groupId.takeIf { result.sharing == LinkGroupSharing.INCOMPLETE }
+                                            trackingRecoveryGroup = result.groupId.takeIf { result.trackingIncomplete.isNotEmpty() }
+                                            trackingStatusName = status.name
+                                            newGroupNotice = when {
+                                                result.trackingIncomplete.isNotEmpty() -> R.string.new_group_saved_partial
+                                                result.trackingStarted.isNotEmpty() -> R.string.new_group_saved_tracking
+                                                result.trackingInherited.size == 1 -> R.string.new_group_saved_inherited_one
+                                                result.trackingInherited.isNotEmpty() -> R.string.new_group_saved_inherited
+                                                else -> R.string.new_group_saved
+                                            }
+                                            newGroupNoticeNames = pickedManga
+                                                .filter { it.key in result.trackingStarted || it.key in result.trackingInherited }
+                                                .joinToString { it.manga.title }
+                                            creating.discard()
+                                            createOpen = false
+                                        },
+                                        modifier = Modifier.weight(1f).consumeWindowInsets(padding),
+                                    )
+                                } else if (selected != null && catalogue != null && selectedName != null) {
                                     val group = selected
                                     val detailState = androidx.compose.runtime.key(group.groupId) { rememberLazyListState() }
                                     LaunchedEffect(detailState, focusGroup) { if (focusGroup) detailState.scrollToItem(0) }
@@ -667,10 +746,69 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                         }
                     }
                 }
-                notices()
+                if (!createOpen) {
+                    notices()
+                    if (selectedId != null) {
+                        newGroupNotice?.let { notice ->
+                            val message = if (notice == R.string.new_group_saved_tracking || notice == R.string.new_group_started ||
+                                notice == R.string.new_group_saved_inherited || notice == R.string.new_group_saved_inherited_one
+                            ) {
+                                androidString(notice, newGroupNoticeNames)
+                            } else {
+                                androidString(notice)
+                            }
+                            Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium), verticalAlignment = Alignment.CenterVertically) {
+                                Text(message, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+                                if (trackingRecoveryGroup == selectedId && groupTrackingChoices.isNotEmpty()) {
+                                    TextButton(onClick = { showGroupTracking = true }) { Text(androidString(R.string.new_group_start_tracking)) }
+                                } else {
+                                    TextButton(onClick = { newGroupNotice = null }) { Text(androidString(R.string.new_group_dismiss)) }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
-        if (pendingEdits > 0) {
+        if (showGroupTracking && selectedId != null && groupTrackingChoices.isNotEmpty()) {
+            val groupId = requireNotNull(selectedId)
+            var status by remember(groupId) {
+                mutableStateOf(
+                    tachiyomi.domain.tracker.model.LocalTrackedWorkStatus.entries.firstOrNull {
+                        groupId == trackingRecoveryGroup && it.name == trackingStatusName
+                    } ?: tachiyomi.domain.tracker.model.LocalTrackedWorkStatus.READING,
+                )
+            }
+            AlertDialog(
+                onDismissRequest = { if (!startingGroupTracking) showGroupTracking = false },
+                title = { Text(androidString(R.string.new_group_start_tracking)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        groupTrackingChoices.forEach { Text(it.title) }
+                        NewGroupStatusChoice(status, pendingEdits == 0) { status = it }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = pendingEdits == 0, onClick = {
+                        startingGroupTracking = true
+                        model.startTrackingForGroup(groupId, groupTrackingChoices, status) { result ->
+                            startingGroupTracking = false
+                            showGroupTracking = false
+                            trackingRecoveryGroup = groupId.takeIf { result.trackingIncomplete.isNotEmpty() || !result.succeeded }
+                            trackingStatusName = status.name
+                            newGroupNotice = if (trackingRecoveryGroup != null) R.string.new_group_saved_partial else R.string.new_group_started
+                            newGroupNoticeNames = groupTrackingChoices.filter { it.newGroupKey() in result.trackingStarted }.joinToString { it.title }
+                        }
+                    }) {
+                        Text(androidString(if (startingGroupTracking) R.string.new_group_starting_tracking else R.string.new_group_start_tracking))
+                    }
+                },
+                dismissButton = {
+                    TextButton(enabled = !startingGroupTracking, onClick = { showGroupTracking = false }) { Text(stringResource(MR.strings.action_cancel)) }
+                },
+            )
+        }
+        if (pendingEdits > 0 && !createOpen) {
             AlertDialog(
                 onDismissRequest = {},
                 properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),

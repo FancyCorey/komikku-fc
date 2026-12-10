@@ -188,6 +188,7 @@ class ConfirmedGroupJoinSynchronizerTest {
             syncLocalTrackingFromExternal = sync,
             links = lazy { links },
             groupSync = lazy { sharing },
+            autoLinkExternalEnabled = { false },
         )
         val pending = StartLocalTracking.PendingStart(LocalTrackedWorkStatus.READING)
         pending.targets = captured.map { it.source to it.url }.toSet()
@@ -205,7 +206,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         assertEquals(listOf(ab), decisions.getAllCrossSourceIdentityDecisions())
         assertEquals(captured.toSet(), targets.await(a).toSet())
         coVerify(exactly = 2) { tracking.propagateIfAnyTracked(captured, any(), false, any()) }
-        coVerify(exactly = 1) { share.shareForGroupSetup(track, setOf(a.id, b.id)) }
+        coVerify(exactly = 0) { share.shareForGroupSetup(track, any()) }
         coVerify(exactly = 1) { rating.applyGroupRatingToJoinedMember(capturedLinks, a) }
         coVerify(exactly = 1) { rating.applyGroupRatingToJoinedMember(capturedLinks, b) }
         coVerify(exactly = 0) { rating.applyGroupRatingToJoinedMember(any(), c) }
@@ -559,7 +560,7 @@ class ConfirmedGroupJoinSynchronizerTest {
         val manager = File("src/main/java/exh/recs/links/LinkGroupManagementScreenModel.kt").readText()
         val rated = File("src/main/java/exh/recs/loved/LovedMangaScreenModel.kt").readText()
         // v0.8.25: the group manager uses join(), which also reports "Not the same manga" pairs and ties confirmations to the action
-        assertTrue(manager.contains("joinSynchronizer.value.join(groupId, joined, actionId)"))
+        assertTrue(manager.contains("joinSynchronizer.value.join(groupId, joined, actionId, preserveLocalTracking = preserveLocalTracking)"))
         listOf("ADD_MEMBER", "MOVE_MEMBER", "MERGE").forEach { assertTrue(manager.contains("actionType = GroupJournalActionType.$it")) }
         assertTrue(Regex("\\.joined\\(").findAll(manager).count() >= 4, "add, create, move and merge each sync")
         assertTrue(rated.contains("joinSynchronizer.value.shareRatedMerge("))

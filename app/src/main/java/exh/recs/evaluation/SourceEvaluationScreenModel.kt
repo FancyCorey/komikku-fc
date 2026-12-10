@@ -76,6 +76,8 @@ sealed interface ScreenErrorKey {
     enum class ActiveJobKind { SOURCE_EVALUATION, RECOMMENDATION_QUALITY }
     data class JobConflict(val activeJob: ActiveJobKind) : ScreenErrorKey
     // KMK <--
+    /** KMK v0.9.2: the installer changed while a consent or prompt warning was open, so nothing started. */
+    data class InstallerChangedDuringApproval(val mode: SourceEvaluationInstallerPolicy.InstallerMode) : ScreenErrorKey
 }
 // KMK <--
 
@@ -119,6 +121,8 @@ class SourceEvaluationScreenModel(
     private val isRecommendationQualityRunning: () -> Boolean = { SourceRecommendationQualityJob.isRunning(context) },
     private val clock: () -> Long = System::currentTimeMillis,
     private val readShizukuState: () -> ShizukuSetupHelper.State = { ShizukuSetupHelper.readState(context) },
+    // KMK v0.9.2: the installer chosen in settings, shared with the other source-check pages
+    private val installerModeStore: SourceEvaluationInstallerModeStore = SourceEvaluationInstallerModeStore.shared,
     // KMK <--
     // KMK <--
 ) : StateScreenModel<SourceEvaluationScreenModel.State>(State()) {
@@ -142,6 +146,7 @@ class SourceEvaluationScreenModel(
         val options: SourceEvaluationOptions = SourceEvaluationOptions(),
         val installerPolicy: SourceEvaluationInstallerPolicy.PolicyResult? = null,
         val isLoadingCandidates: Boolean = true,
+        val isLoadingExtensionCatalogue: Boolean = false,
         val candidateDiagnostics: CandidateDiagnostics = CandidateDiagnostics(),
         // KMK --> v0.6.11: real Shizuku state
         val shizukuState: ShizukuSetupHelper.State = ShizukuSetupHelper.State(
@@ -236,6 +241,11 @@ class SourceEvaluationScreenModel(
         val showConsentDialog: Boolean = false,
         val pendingConsentAction: PendingConsentAction? = null,
         // KMK <--
+        // KMK v0.9.2: the installer the open consent or prompt warning was shown for
+        val approvalInstallerMode: SourceEvaluationInstallerPolicy.InstallerMode? = null,
+        val approvalCurrentInstaller: BasePreferences.ExtensionInstaller? = null,
+        // KMK v0.9.2: set by "Use for this run"; ends when that run starts or the reader stops using it
+        val oneRunInstallerMode: SourceEvaluationInstallerPolicy.InstallerMode? = null,
         // KMK --> SEC-01 v0.7.16: leftover extension pkg name (process-death survivor, needs manual uninstall)
         val leftoverPkgName: String? = null,
         // KMK <--
@@ -294,6 +304,16 @@ class SourceEvaluationScreenModel(
     // KMK <--
 
     init {
+        // The settings shortcut can open a source check before Browse has loaded any extension listings.
+        screenModelScope.launch {
+            if (!isOnline() || debugFixtureMode() != SourceEvaluationDebugFixtureMode.OFF) return@launch
+            mutableState.update { it.copy(isLoadingExtensionCatalogue = true) }
+            try {
+                extensionManager.findAvailableExtensionsIfNeeded()
+            } finally {
+                mutableState.update { it.copy(isLoadingExtensionCatalogue = false) }
+            }
+        }
         // KMK --> v0.6.16/v0.6.17: crash recovery — screen-open fallback using shared startup helper.
         // Startup recovery in App.kt normally runs first; if the marker was already cleared there,
         // this call becomes DoNothing. Both paths share the same policy and reason strings.
@@ -546,6 +566,15 @@ class SourceEvaluationScreenModel(
             .launchIn(screenModelScope)
         // KMK <--
 
+        // KMK v0.9.2: every source-check page uses the installer chosen on any of them, so choosing one on
+        // Find new sources lets Check new sources start without being set up again.
+        mutableState.update {
+            it.copy(options = it.options.copy(installerMode = installerModeStore.mode.value))
+        }
+        installerModeStore.mode
+            .onEach { mode -> if (state.value.options.installerMode != mode) followInstallerMode(mode) }
+            .launchIn(screenModelScope)
+
         try {
             refreshInstallerPolicy()
         } catch (e: Exception) {
@@ -561,19 +590,58 @@ class SourceEvaluationScreenModel(
                 mode == SourceEvaluationInstallerPolicy.InstallerMode.CURRENT &&
                     currentInstaller == BasePreferences.ExtensionInstaller.SHIZUKU
                 )
-        mutableState.update {
-            it.copy(
-                options = it.options.copy(installerMode = mode),
-                showShizukuSetup = autoShowShizuku,
-            )
-        }
+        mutableState.update { it.copy(showShizukuSetup = autoShowShizuku) }
         // KMK <--
-        // KMK --> SEC-03 v0.7.16: reset consent when switching to a non-PRIVATE mode so the risk notice re-surfaces
+        applySettingsInstallerMode(mode)
+    }
+
+    /**
+     * KMK v0.9.2: every way of changing the installer in settings goes through here, so the consent rule is the same
+     * for the selector, "Use Private instead", and "Stop using" falling back to Current. It also ends a one-run choice.
+     */
+    private fun applySettingsInstallerMode(mode: SourceEvaluationInstallerPolicy.InstallerMode) {
+        resetConsentFor(mode)
+        mutableState.update { it.copy(options = it.options.copy(installerMode = mode), oneRunInstallerMode = null) }
+        installerModeStore.set(mode)
+        refreshInstallerPolicy()
+    }
+
+    // KMK --> SEC-03 v0.7.16: reset consent when switching to a non-PRIVATE mode so the risk notice re-surfaces
+    private fun resetConsentFor(mode: SourceEvaluationInstallerPolicy.InstallerMode) {
         if (mode != SourceEvaluationInstallerPolicy.InstallerMode.PRIVATE) {
             sourcePreferences.sourceEvaluationConsentGiven().set(false)
         }
-        // KMK <--
+    }
+    // KMK <--
+
+    /** KMK v0.9.2: after the run a one-run installer was chosen for has started, go back to the settings installer. */
+    private fun endOneRunInstaller() {
+        val oneRunMode = state.value.oneRunInstallerMode ?: return
+        val settingsMode = installerModeStore.mode.value
+        if (settingsMode != oneRunMode) resetConsentFor(settingsMode)
+        mutableState.update {
+            it.copy(options = it.options.copy(installerMode = settingsMode), oneRunInstallerMode = null)
+        }
         refreshInstallerPolicy()
+    }
+
+    /** KMK v0.9.2: true, with a message, when the installer is no longer the one an approval was given for. */
+    private fun currentInstallerFor(mode: SourceEvaluationInstallerPolicy.InstallerMode): BasePreferences.ExtensionInstaller? =
+        basePreferences.extensionInstaller.get().takeIf { mode == SourceEvaluationInstallerPolicy.InstallerMode.CURRENT }
+
+    private fun syncInstallerModeForAction(): SourceEvaluationInstallerPolicy.InstallerMode {
+        val settingsMode = installerModeStore.mode.value
+        val current = state.value
+        return current.oneRunInstallerMode ?: settingsMode.also {
+            if (current.options.installerMode != it) followInstallerMode(it)
+        }
+    }
+
+    private fun installerChangedSince(approval: State): Boolean {
+        val now = syncInstallerModeForAction()
+        if (approval.approvalInstallerMode == now && approval.approvalCurrentInstaller == currentInstallerFor(now)) return false
+        mutableState.update { it.copy(screenError = ScreenErrorKey.InstallerChangedDuringApproval(now)) }
+        return true
     }
 
     // KMK --> v0.6.19: manual Shizuku card toggle
@@ -614,15 +682,26 @@ class SourceEvaluationScreenModel(
 
     fun reassessCurrentTaste() = requestEvaluation(PendingConsentAction.REASSESS_CURRENT_TASTE)
 
+    /** Retry the same kind of check as the last run, continuing where it stopped when that kind can continue. */
     fun retryEvaluation() {
-        when {
-            state.value.queueState.runInBatches && state.value.queueState.reassessesSavedResults -> reassessCurrentTaste()
-            state.value.queueState.runInBatches -> runAllEligible()
-            else -> startEvaluation()
+        when (evaluationJobGateway.lastRunKind) {
+            SourceEvaluationRunKind.NEW_SOURCES -> startEvaluation()
+            SourceEvaluationRunKind.CONTINUED_NEW_SOURCES ->
+                if (state.value.canContinue) continueEvaluation() else startEvaluation()
+            SourceEvaluationRunKind.ALL_ELIGIBLE -> runAllEligible()
+            SourceEvaluationRunKind.SAVED_RESULTS -> reassessCurrentTaste()
+            SourceEvaluationRunKind.UPDATED_VERSIONS -> startReassessUpdated()
+            SourceEvaluationRunKind.OUTDATED -> startOrContinueStaleReassessment()
+            null -> when {
+                state.value.queueState.runInBatches && state.value.queueState.reassessesSavedResults -> reassessCurrentTaste()
+                state.value.queueState.runInBatches -> runAllEligible()
+                else -> startEvaluation()
+            }
         }
     }
 
     private fun requestEvaluation(action: PendingConsentAction, promptPermission: Boolean? = null) {
+        val mode = syncInstallerModeForAction()
         val s = state.value
         val hasWork = when (action) {
             PendingConsentAction.START_EVALUATION -> s.candidates.isNotEmpty()
@@ -656,7 +735,14 @@ class SourceEvaluationScreenModel(
             return
         }
         if (SourceEvaluationConsentPolicy.isConsentRequired(sourcePreferences.sourceEvaluationConsentGiven().get())) {
-            mutableState.update { it.copy(showConsentDialog = true, pendingConsentAction = action) }
+            mutableState.update {
+                it.copy(
+                    showConsentDialog = true,
+                    pendingConsentAction = action,
+                    approvalInstallerMode = mode,
+                    approvalCurrentInstaller = currentInstallerFor(mode),
+                )
+            }
             return
         }
         if (SourceEvaluationDebugFixture.requiresNetwork(debugFixtureMode()) && !isOnline()) {
@@ -675,7 +761,14 @@ class SourceEvaluationScreenModel(
             else -> s.options.batchSize
         }
         if (promptPermission == null && policy?.requiresPromptWarning == true && promptCandidateCount > 1) {
-            mutableState.update { it.copy(showPromptHeavyWarningDialog = true, pendingInstallerWarningAction = action) }
+            mutableState.update {
+                it.copy(
+                    showPromptHeavyWarningDialog = true,
+                    pendingInstallerWarningAction = action,
+                    approvalInstallerMode = mode,
+                    approvalCurrentInstaller = currentInstallerFor(mode),
+                )
+            }
             return
         }
 
@@ -696,7 +789,7 @@ class SourceEvaluationScreenModel(
         }
         // KMK <--
         val promptsAllowed = promptPermission == true
-        when (action) {
+        val started = when (action) {
             PendingConsentAction.START_EVALUATION -> launchEvaluation(promptsAllowed)
             PendingConsentAction.RUN_ALL_ELIGIBLE -> launchEvaluation(promptsAllowed, runAll = true)
             PendingConsentAction.REASSESS_CURRENT_TASTE -> launchEvaluation(promptsAllowed, reassessSaved = true)
@@ -712,19 +805,23 @@ class SourceEvaluationScreenModel(
                 mutableState.update { it.copy(options = previousOptions.copy(onlyUpdatedEvaluated = true, skipAlreadyEvaluated = false)) }
                 applyOptionsAndUpdateState()
                 try {
-                    if (state.value.candidates.isNotEmpty()) launchEvaluation(promptsAllowed)
+                    state.value.candidates.isNotEmpty() && launchEvaluation(promptsAllowed)
                 } finally {
                     mutableState.update { it.copy(options = previousOptions) }
                     applyOptionsAndUpdateState()
                 }
             }
-            PendingConsentAction.VIEW_ONLY -> Unit
+            PendingConsentAction.VIEW_ONLY -> false
         }
+        if (started) endOneRunInstaller()
     }
 
     fun confirmAndStartWithPrompts() {
-        val action = state.value.pendingInstallerWarningAction ?: return
+        val approval = state.value
+        val action = approval.pendingInstallerWarningAction ?: return
         dismissPromptWarningDialog()
+        // KMK v0.9.2: the warning was for another installer; the reader starts again and sees the right one
+        if (installerChangedSince(approval)) return
         requestEvaluation(action, promptPermission = true)
     }
 
@@ -737,28 +834,55 @@ class SourceEvaluationScreenModel(
 
     /** Switch to Private installer without starting evaluation. Used from Shizuku card. */
     fun switchToPrivate() {
-        mutableState.update {
-            it.copy(
-                options = it.options.copy(installerMode = SourceEvaluationInstallerPolicy.InstallerMode.PRIVATE),
-                showShizukuSetup = false, // KMK --> v0.6.19
-            )
-        }
+        mutableState.update { it.copy(showShizukuSetup = false) } // KMK --> v0.6.19
+        applySettingsInstallerMode(SourceEvaluationInstallerPolicy.InstallerMode.PRIVATE)
+    }
+
+    /**
+     * KMK v0.9.2: another source-check page changed the installer in settings to [mode]; consent was already reset
+     * there. A one-run choice made on this page stays until its run starts.
+     */
+    private fun followInstallerMode(mode: SourceEvaluationInstallerPolicy.InstallerMode) {
+        if (state.value.oneRunInstallerMode != null) return
+        mutableState.update { it.copy(options = it.options.copy(installerMode = mode)) }
         refreshInstallerPolicy()
     }
 
     fun dismissPromptWarningDialog() {
-        mutableState.update { it.copy(showPromptHeavyWarningDialog = false, pendingInstallerWarningAction = null) }
+        mutableState.update {
+            it.copy(
+                showPromptHeavyWarningDialog = false,
+                pendingInstallerWarningAction = null,
+                approvalInstallerMode = null,
+                approvalCurrentInstaller = null,
+            )
+        }
     }
 
     // KMK --> v0.7.11: consent dialog actions
 
     /** Show the consent dialog in view-only mode — never starts evaluation. */
     fun showConsentWarning() {
-        mutableState.update { it.copy(showConsentDialog = true, pendingConsentAction = PendingConsentAction.VIEW_ONLY) }
+        val mode = syncInstallerModeForAction()
+        mutableState.update {
+            it.copy(
+                showConsentDialog = true,
+                pendingConsentAction = PendingConsentAction.VIEW_ONLY,
+                approvalInstallerMode = mode,
+                approvalCurrentInstaller = currentInstallerFor(mode),
+            )
+        }
     }
 
     fun dismissConsent() {
-        mutableState.update { it.copy(showConsentDialog = false, pendingConsentAction = null) }
+        mutableState.update {
+            it.copy(
+                showConsentDialog = false,
+                pendingConsentAction = null,
+                approvalInstallerMode = null,
+                approvalCurrentInstaller = null,
+            )
+        }
     }
 
     /**
@@ -767,10 +891,13 @@ class SourceEvaluationScreenModel(
      * VIEW_ONLY closes the dialog without starting any evaluation.
      */
     fun confirmConsent() {
+        val approval = state.value
+        val pendingAction = approval.pendingConsentAction ?: return
+        dismissConsent()
+        // KMK v0.9.2: consent given for one installer is not consent for another
+        if (installerChangedSince(approval)) return
         sourcePreferences.sourceEvaluationConsentGiven().set(true)
-        val pendingAction = state.value.pendingConsentAction
-        mutableState.update { it.copy(showConsentDialog = false, pendingConsentAction = null) }
-        if (pendingAction != null && pendingAction != PendingConsentAction.VIEW_ONLY) {
+        if (pendingAction != PendingConsentAction.VIEW_ONLY) {
             requestEvaluation(pendingAction)
         }
     }
@@ -786,7 +913,7 @@ class SourceEvaluationScreenModel(
         staleRun: Boolean = false,
         runAll: Boolean = false,
         reassessSaved: Boolean = false,
-    ) {
+    ): Boolean {
         val s = state.value
         // KMK --> v0.8.1-fix3: stale reassessment always treats candidates as already-evaluated-but-
         // stale, regardless of the user's persisted skipAlreadyEvaluated/reEvaluateStale toggles —
@@ -842,7 +969,7 @@ class SourceEvaluationScreenModel(
                 applyOptionsAndUpdateState()
                 mutableState.update { it.copy(screenError = ScreenErrorKey.NoEligibleSources) }
             }
-            return
+            return false
         }
         // KMK <--
         // KMK --> v0.7.31: C3 — persist rated count so we can detect profile changes after this run
@@ -860,9 +987,18 @@ class SourceEvaluationScreenModel(
                 allCandidates = allCandidates,
                 isStaleRun = staleRun,
                 advancesCursor = !opts.onlyUpdatedEvaluated && !reassessSaved,
+                runKind = when {
+                    staleRun -> SourceEvaluationRunKind.OUTDATED
+                    reassessSaved -> SourceEvaluationRunKind.SAVED_RESULTS
+                    runAll -> SourceEvaluationRunKind.ALL_ELIGIBLE
+                    opts.onlyUpdatedEvaluated -> SourceEvaluationRunKind.UPDATED_VERSIONS
+                    isContinuation -> SourceEvaluationRunKind.CONTINUED_NEW_SOURCES
+                    else -> SourceEvaluationRunKind.NEW_SOURCES
+                },
             ),
         )
         // KMK <--
+        return true
     }
 
     private fun debugFixtureMode(): SourceEvaluationDebugFixtureMode =
@@ -877,6 +1013,16 @@ class SourceEvaluationScreenModel(
     // unassessed queue) — see plan requirement "restart/reassess-from-beginning explicit and
     // separate from continue".
     fun startOrContinueStaleReassessment() = requestEvaluation(PendingConsentAction.STALE_REASSESSMENT)
+
+    /**
+     * KMK v0.9.2: hide "Finished checking outdated results". The saved position of the finished outdated check is
+     * cleared, which is what Start over does, so it is only allowed once no outdated result is left to check.
+     */
+    fun dismissStaleCompletion() {
+        if (state.value.staleCandidates.isNotEmpty() || !state.value.queueState.isIdle) return
+        sourcePreferences.sourceEvaluationContinuationCursorStale().set("")
+        mutableState.update { it.copy(continuationCursorStale = null, canContinueStale = false) }
+    }
 
     fun restartStaleReassessment() = requestEvaluation(PendingConsentAction.RESTART_STALE_REASSESSMENT)
     // KMK <--
@@ -1650,9 +1796,14 @@ class SourceEvaluationScreenModel(
 
     // KMK --> v0.6.11: Shizuku temporary-use actions
 
-    /** Switch Source Evaluation to Shizuku installer mode for this run. */
+    /**
+     * Use Shizuku for the next check started on this page only. KMK v0.9.2: the installer in settings, which the other
+     * pages share, is unchanged, and consent is asked again as for any non-Private installer.
+     */
     fun useShizukuForEvaluation() {
-        mutableState.update { it.copy(options = it.options.copy(installerMode = SourceEvaluationInstallerPolicy.InstallerMode.SHIZUKU)) }
+        val shizuku = SourceEvaluationInstallerPolicy.InstallerMode.SHIZUKU
+        mutableState.update { it.copy(options = it.options.copy(installerMode = shizuku), oneRunInstallerMode = shizuku) }
+        resetConsentFor(shizuku)
         refreshInstallerPolicy()
     }
 
@@ -1662,11 +1813,15 @@ class SourceEvaluationScreenModel(
      * Does NOT change the global extension installer preference.
      */
     fun stopUsingShizukuForEvaluation() {
+        // KMK v0.9.2: stopping a one-run choice just goes back to the installer in settings
+        if (state.value.oneRunInstallerMode != null) {
+            endOneRunInstaller()
+            return
+        }
         val privateAvailable = BasePreferences.ExtensionInstaller.PRIVATE in
             basePreferences.extensionInstaller.entries
         val fallback = ShizukuSetupHelper.stopUsingFallbackMode(privateAvailable)
-        mutableState.update { it.copy(options = it.options.copy(installerMode = fallback)) }
-        refreshInstallerPolicy()
+        applySettingsInstallerMode(fallback)
     }
 
     /** Open the Shizuku download/setup page. */

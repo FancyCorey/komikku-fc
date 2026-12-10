@@ -477,10 +477,29 @@ class SameNameGroupsScreen(private val candidateIds: List<String> = emptyList())
                                             Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            val titles = record.groups.map { group ->
-                                                stringResource(KMR.strings.same_name_groups_numbered, group.label, group.number)
+                                            Column(
+                                                modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {},
+                                                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                                            ) {
+                                                record.groups.forEach { group ->
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        GroupThumbnail(
+                                                            listState,
+                                                            "apart_" + record.key,
+                                                            masked,
+                                                            primaryMembers[group.id],
+                                                            model.editionRecovery,
+                                                        )
+                                                        Text(
+                                                            stringResource(KMR.strings.same_name_groups_numbered, group.label, group.number),
+                                                            modifier = Modifier.weight(1f),
+                                                        )
+                                                    }
+                                                }
                                             }
-                                            Text(titles.joinToString("\n"), modifier = Modifier.weight(1f))
                                             TextButton(onClick = {
                                                 scope.launch {
                                                     GroupTrackingMembershipCoordinator.withMembershipLock {

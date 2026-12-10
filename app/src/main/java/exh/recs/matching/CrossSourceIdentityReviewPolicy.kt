@@ -24,7 +24,9 @@ object CrossSourceIdentityReviewPolicy {
         else -> CrossSourceIdentityReviewFilter.REJECTED
     }
 
-    data class Page(val index: Int, val pairs: List<CrossSourceIdentityPair>, val hasNext: Boolean)
+    data class Page(val index: Int, val pairs: List<CrossSourceIdentityPair>, val pageCount: Int) {
+        val hasNext: Boolean get() = index + 1 < pageCount
+    }
 
     /** Page identity keys before resolving any presentation labels. */
     fun page(
@@ -37,19 +39,17 @@ object CrossSourceIdentityReviewPolicy {
         require(index >= 0 && limit > 0)
         val active = decisions.asSequence().filter { it.deletedAt == null }
         val pairs = if (filter == CrossSourceIdentityReviewFilter.LEGACY) {
-            legacyPairs(links, active.map { it.pair }.toSet())
+            legacyPairs(links, active.map { it.pair }.toSet()).toList()
         } else {
             active.distinctBy { it.pair }.filter { filterFor(it) == filter }.map { it.pair }
                 .sortedWith(compareBy({ it.left.source }, { it.left.url }, { it.right.source }, { it.right.url }))
+                .toList()
         }
-
-        fun slice(pageIndex: Int) = pairs.drop(pageIndex * limit).take(limit + 1).toList()
-
-        val requested = slice(index)
+        val count = if (pairs.isEmpty()) 0 else (pairs.lastIndex / limit) + 1
         // A mutation or an external edit can remove the final page between reads.
-        val actualIndex = if (index > 0 && requested.isEmpty()) 0 else index
-        val result = if (actualIndex == index) requested else slice(actualIndex)
-        return Page(actualIndex, result.take(limit), result.size > limit)
+        val actualIndex = index.coerceAtMost((count - 1).coerceAtLeast(0))
+        val start = actualIndex * limit
+        return Page(actualIndex, pairs.subList(start, start + minOf(limit, pairs.size - start)), count)
     }
 
     private fun legacyPairs(

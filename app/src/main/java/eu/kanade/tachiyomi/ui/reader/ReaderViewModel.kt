@@ -2808,15 +2808,17 @@ class ReaderViewModel @JvmOverloads constructor(
         val removeAfterReadSlots = downloadPreferences.removeAfterReadSlots.get()
         if (removeAfterReadSlots == -1) return
 
-        // Determine which chapter should be deleted and enqueue
-        val currentChapterPosition = route.chapterList.indexOf(currentChapter)
-        val chapterToDelete = route.chapterList.getOrNull(currentChapterPosition - removeAfterReadSlots)
-
-        // If chapter is completely read, no need to download it
+        // If chapter is completely read, no need to download it.
         route.pendingDownload = null
 
-        if (chapterToDelete != null) {
-            enqueueDeleteReadChapters(route, chapterToDelete)
+        if (removeAfterReadSlots == 0) {
+            enqueueDeleteReadChapters(route, currentChapter)
+            return
+        }
+
+        val currentChapterPosition = route.chapterList.indexOf(currentChapter)
+        route.chapterList.getOrNull(currentChapterPosition - removeAfterReadSlots)?.let { chapter ->
+            enqueueDeleteReadChapters(route, chapter)
         }
     }
 

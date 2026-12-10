@@ -38,6 +38,23 @@ class RecommendationSourceOrderingTest {
     private val allSources = listOf(s1, s2, s3, s4, s5)
 
     @Test
+    fun `arrangement matches loaded feed order and keeps omitted slots editable`() {
+        assertEquals(
+            listOf(s4, s2, s3, s1, s5),
+            RecommendationSourceOrdering.alignWithFeed(allSources, listOf(4L, 3L, 1L, 120L, 4L)),
+        )
+    }
+
+    @Test
+    fun `arrangement keeps a pinned source in its slot when the feed moves it down`() {
+        // Source 1 is pinned first. The feed lists it last because it found nothing this time.
+        assertEquals(
+            listOf(s1, s3, s2, s4, s5),
+            RecommendationSourceOrdering.alignWithFeed(allSources, listOf(3L, 2L, 4L, 1L), pinnedIds = setOf(1L)),
+        )
+    }
+
+    @Test
     fun `suggested priority leaves excluded slots and unrated ties in place`() {
         val order = listOf(10L, 99L, 20L, 30L, 40L, 98L)
         val eligible = setOf(10L, 20L, 30L, 40L)

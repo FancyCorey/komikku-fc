@@ -3,6 +3,12 @@ package exh.recs
 // KMK -->
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,6 +74,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -86,6 +93,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
@@ -102,6 +110,7 @@ import eu.kanade.presentation.components.KmkEmptyStateArtwork
 import eu.kanade.presentation.components.KmkEmptyStateIllustration
 import eu.kanade.presentation.components.SafArtifactCleanupDialog
 import eu.kanade.presentation.components.TabContent
+import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.Source
@@ -110,6 +119,8 @@ import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.util.system.toast
 import exh.recs.bestversion.BestVersionCompareScreen
 import exh.recs.loved.LovedMangaScreen
+import exh.recs.loved.MangaPreferenceAction
+import exh.recs.loved.MangaPreferencePresentationPolicy
 import exh.recs.loved.RatedMangaScreen
 import exh.recs.matching.CrossExtensionMatchMode
 import exh.recs.matching.CrossExtensionMatchScreen
@@ -121,6 +132,7 @@ import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.normalizeTag
 import tachiyomi.i18n.MR
@@ -223,11 +235,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
     var focusExclude by remember(persistedFocus) { mutableStateOf(persistedFocus.exclude) }
     var focusMatchAll by remember(persistedFocus) { mutableStateOf(persistedFocus.matchAll) }
     var focusSearchQuery by remember { mutableStateOf("") }
-    // Transient-only: reveals the pre-filter candidate set for sections a filter emptied out,
-    // without weakening/mutating focusInclude/focusExclude/focusMatchAll or any saved focus mode,
-    // and without touching durable taste/learned-taste state. Reset whenever the focus dialog is
-    // confirmed or cleared so it never silently survives into the next filter selection.
-    var showBroaderResults by remember { mutableStateOf(false) }
+    val showBroaderResults by screenModel.showBroaderResults.collectAsState()
     val focusCriteria = remember(focusInclude, focusExclude, focusMatchAll) {
         RecommendationFocusPolicy.FocusCriteria(focusInclude, focusExclude, focusMatchAll)
     }
@@ -239,15 +247,6 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // ordering: alphabetical by canonical (normalizeTag()'d) key, via toSortedSet().
     // KMK v0.9.0: Focus tags, deduplicated rows and focused Top Picks are built off the main thread (ForYouDerived)
     val derived by rememberForYouDerived(state, focusCriteria)
-    val focusOptions = derived.focusOptions
-    val visibleFocusOptions = remember(focusOptions, focusSearchQuery, state.focusAliasMap) {
-        filterFocusGroups(focusOptions, focusSearchQuery, state.focusAliasMap)
-    }
-    // KMK v0.8.24: tags in what For You is showing now, and the picker sections built from them
-    val focusShownNow = derived.focusShownNow
-    val focusLayout = remember(visibleFocusOptions, state.focusPreferredGroups, focusShownNow, focusInclude, focusExclude) {
-        FocusPickerLayout.build(visibleFocusOptions, state.focusPreferredGroups, focusShownNow, focusInclude + focusExclude)
-    }
     // KMK v0.8.21-fix2: AUG-14 slice 3 UI -- saved For You focus modes.
     // KMK v0.8.21-fix4: R4/AUG-14 completion -- rename/edit/delete/reorder and a truthful
     // malformed-preset indicator, previously deferred (see Plan D's "Saved custom modes" frozen
@@ -261,6 +260,15 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // KMK v0.8.25: the minimum chapter count from Your taste, chosen here and saved with Apply like the rest of the panel
     var pendingMinChapters by remember(focusDialogOpen) { mutableIntStateOf(screenModel.minChapterCount()) }
     if (focusDialogOpen) {
+        val focusOptions = derived?.focusOptions.orEmpty()
+        val visibleFocusOptions = remember(focusOptions, focusSearchQuery, state.focusAliasMap) {
+            filterFocusGroups(focusOptions, focusSearchQuery, state.focusAliasMap)
+        }
+        // KMK v0.8.24: tags in what For You is showing now, and the picker sections built from them
+        val focusShownNow = derived?.focusShownNow.orEmpty()
+        val focusLayout = remember(visibleFocusOptions, state.focusPreferredGroups, focusShownNow, focusInclude, focusExclude) {
+            FocusPickerLayout.build(visibleFocusOptions, state.focusPreferredGroups, focusShownNow, focusInclude + focusExclude)
+        }
         AlertDialog(
             onDismissRequest = {
                 // KMK v0.8.24: closing without Apply discards the unapplied selection; it used to keep filtering the
@@ -327,7 +335,6 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                                         focusExclude = resolved.exclude
                                                         focusMatchAll = resolved.matchAll
                                                         screenModel.setActiveFocus(resolved)
-                                                        showBroaderResults = false
                                                         focusDialogOpen = false
                                                     }
                                                     .padding(vertical = MaterialTheme.padding.small),
@@ -423,14 +430,12 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         focusExclude = emptySet()
                         focusMatchAll = true
                         focusSearchQuery = ""
-                        showBroaderResults = false
                         screenModel.setActiveFocus(RecommendationFocusPolicy.FocusCriteria.EMPTY)
                         focusDialogOpen = false
                     },
                     onSaveAs = { saveAsDialogOpen = true },
                     onApply = {
                         focusSearchQuery = ""
-                        showBroaderResults = false
                         screenModel.setMinChapterCount(pendingMinChapters)
                         screenModel.setActiveFocus(focusCriteria)
                         focusDialogOpen = false
@@ -780,6 +785,11 @@ fun Screen.personalRecommendationsTab(): TabContent {
                     val arrangeModel = rememberScreenModel { exh.recs.settings.RecommendationsSettingsScreenModel() }
                     ForYouArrangeSources(
                         screenModel = arrangeModel,
+                        displayedSourceIds = remember(derived, showBroaderResults) {
+                            derived?.let { snapshot ->
+                                snapshot.visibleSourceOrder(snapshot.focus.isActive && !showBroaderResults).map { it.id }
+                            }.orEmpty()
+                        },
                         modifier = Modifier.padding(contentPadding),
                         onDone = { arrangementChanged ->
                             arrangingSources = false
@@ -789,15 +799,15 @@ fun Screen.personalRecommendationsTab(): TabContent {
                 } else if (exclusions == null) {
                     ForYouExclusionStatus(exclusionRead, retryExclusions, Modifier.padding(contentPadding))
                 } else {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         PersonalRecommendationsContent(
                             derived = derived,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
                             state = state,
                             focusCriteria = focusCriteria,
                             showBroaderResults = showBroaderResults,
-                            onShowBroaderResults = { showBroaderResults = true },
-                            onShowFilteredOnly = { showBroaderResults = false },
+                            onShowBroaderResults = { screenModel.setShowBroaderResults(true) },
+                            onShowFilteredOnly = { screenModel.setShowBroaderResults(false) },
                             getManga = { manga -> screenModel.getManga(manga, state.resultGeneration) },
                             onVisibleResultsRendered = { cards ->
                                 screenModel.recordVisibleExposure(state, cards)
@@ -805,7 +815,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                             },
                             onClickItem = { manga -> navigator.push(MangaScreen(manga.id, true)) },
                             onClickSource = { source ->
-                                val ctx = state.searchContexts[source.id]
+                                val ctx = derived?.state?.searchContexts?.get(source.id)
                                 navigator.push(
                                     BrowseSourceScreen(
                                         sourceId = source.id,
@@ -816,14 +826,14 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                 )
                             },
                             onClickTopPicks = {
-                                val detail = if (showBroaderResults || !focusCriteria.isActive) {
-                                    state.combinedDetailResult
+                                val displayed = derived ?: return@PersonalRecommendationsContent
+                                val detail = if (showBroaderResults || !displayed.focus.isActive) {
+                                    displayed.state.combinedDetailResult
                                 } else {
-                                    state.focusedTopPicks(focusCriteria, detail = true)
+                                    displayed.state.focusedTopPicks(displayed.focus, detail = true)
                                 }
                                 if (detail is PersonalRecommendationResult.Success && detail.result.isNotEmpty()) {
-                                    val isPartial = state.isLoading
-                                    navigator.push(TopPicksScreen(ArrayList(detail.result.map { it.manga.id }), isPartial))
+                                    navigator.push(TopPicksScreen(ArrayList(detail.result.map { it.manga.id }), displayed.state.isLoading))
                                 }
                             },
                             // KMK --> v0.7.5: long-press source row to export
@@ -936,7 +946,6 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                 focusExclude = emptySet()
                                 focusMatchAll = true
                                 screenModel.setActiveFocus(RecommendationFocusPolicy.FocusCriteria.EMPTY)
-                                showBroaderResults = false
                             },
                             // KMK <--
                             contentPadding = feedPadding,
@@ -945,26 +954,28 @@ fun Screen.personalRecommendationsTab(): TabContent {
                         // One quiet summary when a refresh put the same manga from other sources into their groups
                         val autoGrouped by screenModel.autoGrouped.collectAsState()
                         val undoInProgress by screenModel.autoGroupUndoInProgress.collectAsState()
-                        if (autoGrouped.isNotEmpty() && !state.isLoading) {
-                            AutoGroupedNotice(
-                                joined = autoGrouped,
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(feedPadding)
-                                    .padding(16.dp),
-                                undoInProgress = undoInProgress,
-                                onUndo = {
-                                    val recovery = autoGrouped.filter { it.recoveryPending }
-                                    screenModel.undoAutoGrouped(recovery.ifEmpty { autoGrouped })
-                                },
-                                onDismiss = screenModel::autoGroupedShown,
-                                onOpenGroup = { groupId ->
-                                    navigator.push(exh.recs.links.LinkGroupManagementScreen(focusedGroupId = groupId))
-                                },
-                                // KMK v0.9.0: the manga that joined, on the bulk tracking page, to change or remove a group
-                                onSeeAll = { ids -> navigator.push(exh.recs.links.TrackLocallyBatchScreen(ids)) },
-                            )
-                        }
+                        val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+                        AutoGroupedNotice(
+                            joined = autoGrouped,
+                            modifier = Modifier
+                                .padding(
+                                    start = feedPadding.calculateStartPadding(direction) + MaterialTheme.padding.medium,
+                                    end = feedPadding.calculateEndPadding(direction) + MaterialTheme.padding.medium,
+                                    bottom = feedPadding.calculateBottomPadding() + MaterialTheme.padding.small,
+                                )
+                                .widthIn(max = 480.dp),
+                            visible = !state.isLoading && selectedManga.isEmpty(),
+                            undoInProgress = undoInProgress,
+                            onUndo = {
+                                val recovery = autoGrouped.filter { it.recoveryPending }
+                                screenModel.undoAutoGrouped(recovery.ifEmpty { autoGrouped })
+                            },
+                            onDismiss = screenModel::autoGroupedShown,
+                            onOpenGroup = { groupId ->
+                                navigator.push(exh.recs.links.LinkGroupManagementScreen(focusedGroupId = groupId))
+                            },
+                            onSeeAll = { ids -> navigator.push(exh.recs.links.TrackLocallyBatchScreen(ids)) },
+                        )
                     }
                 }
             }
@@ -1003,6 +1014,7 @@ private fun ForYouLoadFailure(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     isOffline: Boolean = false,
+    onShowFocus: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
@@ -1017,6 +1029,16 @@ private fun ForYouLoadFailure(
             },
         )
         TextButton(onClick = onRetry) { Text(stringResource(MR.strings.action_retry)) }
+        onShowFocus?.let {
+            TextButton(onClick = it) { Text(stringResource(KMR.strings.rec_for_you_focus_show_filtered)) }
+        }
+    }
+}
+
+@Composable
+private fun ForYouLoading(modifier: Modifier) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
     }
 }
 
@@ -1025,8 +1047,7 @@ internal fun PersonalRecommendationsContent(
     modifier: Modifier = Modifier,
     state: BrowsePersonalRecommendationsScreenModel.State,
     focusCriteria: RecommendationFocusPolicy.FocusCriteria = RecommendationFocusPolicy.FocusCriteria.EMPTY,
-    // KMK v0.9.0: built off the main thread by the tab; callers without one build it here
-    derived: ForYouDerived? = null,
+    derived: ForYouDerived? = rememberForYouDerived(state, focusCriteria).value,
     // KMK v0.8.21-fix5: R4/AUG-14 completion -- transient "Show Broader Results" state, owned by
     // the caller (personalRecommendationsTab) so it survives recomposition the same way
     // focusInclude/focusExclude do, but is never persisted and never mutates focusCriteria itself.
@@ -1086,34 +1107,43 @@ internal fun PersonalRecommendationsContent(
             onSelectedRecommendation(key, it)
         }
     }
+    val canReturnToFocus = showBroaderResults && focusCriteria.isActive
     when {
         // KMK --> v0.7.25: show offline error before loading spinner
         state.loadFailed && state.items.isEmpty() && state.combinedResult == null -> {
-            ForYouLoadFailure(onRefresh, modifier.fillMaxSize().padding(contentPadding))
+            ForYouLoadFailure(
+                onRefresh,
+                modifier.fillMaxSize().padding(contentPadding),
+                onShowFocus = onShowFilteredOnly.takeIf { canReturnToFocus },
+            )
         }
         state.isOffline && state.items.isEmpty() && state.combinedResult == null -> {
-            EmptyScreen(
-                message = stringResource(KMR.strings.rec_for_you_offline),
-                modifier = modifier.fillMaxSize().padding(contentPadding),
-                actions = persistentListOf(
-                    EmptyScreenAction(
-                        stringRes = MR.strings.action_retry,
-                        icon = Icons.Outlined.Refresh,
-                        onClick = onRefresh,
+            if (canReturnToFocus) {
+                ForYouLoadFailure(
+                    onRefresh,
+                    modifier.fillMaxSize().padding(contentPadding),
+                    isOffline = true,
+                    onShowFocus = onShowFilteredOnly,
+                )
+            } else {
+                EmptyScreen(
+                    message = stringResource(KMR.strings.rec_for_you_offline),
+                    modifier = modifier.fillMaxSize().padding(contentPadding),
+                    actions = persistentListOf(
+                        EmptyScreenAction(
+                            stringRes = MR.strings.action_retry,
+                            icon = Icons.Outlined.Refresh,
+                            onClick = onRefresh,
+                        ),
                     ),
-                ),
-            )
+                )
+            }
         }
         // KMK <--
         // Keep the initial empty load as a centered spinner, but retain partial source rows once
         // batched refresh work has registered them so a slow source cannot hide completed results.
         state.isLoading && state.items.isEmpty() -> {
-            Box(
-                modifier = modifier.fillMaxSize().padding(contentPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
+            ForYouLoading(modifier.fillMaxSize().padding(contentPadding))
         }
         state.profileIsEmpty -> {
             // The profile is genuinely empty here: loading and offline states were handled above.
@@ -1130,26 +1160,24 @@ internal fun PersonalRecommendationsContent(
                 )
                 Spacer(Modifier.height(MaterialTheme.padding.medium))
                 Text(stringResource(KMR.strings.taste_recommendations_empty))
+                if (canReturnToFocus) {
+                    TextButton(onClick = onShowFilteredOnly) { Text(stringResource(KMR.strings.rec_for_you_focus_show_filtered)) }
+                }
             }
+        }
+        derived == null -> {
+            ForYouLoading(modifier.fillMaxSize().padding(contentPadding))
         }
         else -> {
             // Deduplicate after Focus filtering so a non-matching edition cannot hide a match.
             // Keep the broader rows available for the empty state and its Show Broader Results action.
-            val display = derived ?: remember(IdentityKey(state), focusCriteria) { ForYouDerived.build(state, focusCriteria) }
+            val display = derived
+            val displayedFocus = display.focus
+            val useFocusedResults = displayedFocus.isActive && !showBroaderResults
+            val canReturnToRenderedFocus = showBroaderResults && displayedFocus.isActive
             val originalDedupedMap = display.originalDeduped
-            val effectiveMap = if (showBroaderResults || !focusCriteria.isActive) originalDedupedMap else display.focusedDeduped
-            val order = if (showBroaderResults || !focusCriteria.isActive) display.orderedSources else display.focusedOrder
-            val visibleOrderedSources = RecommendationSourceOrdering.prioritizeHealthySources(
-                orderedSources = order.filter { source ->
-                    val original = originalDedupedMap[source]
-                    val effective = effectiveMap[source]
-                    effective != null && (
-                        effective !is PersonalRecommendationResult.Success || !effective.isEmpty ||
-                            (original is PersonalRecommendationResult.Success && !original.isEmpty)
-                        )
-                },
-                statuses = state.sourceStatuses,
-            )
+            val effectiveMap = if (useFocusedResults) display.focusedDeduped else originalDedupedMap
+            val visibleOrderedSources = display.visibleSourceOrder(useFocusedResults)
             val allDone = !state.isLoading && !state.loadFailed && !state.isOffline && state.total > 0 && state.progress == state.total
             // KMK v0.8.24: installed extensions, to say when a failing source's extension is outdated or no longer offered
             val installedExtensions by remember {
@@ -1169,12 +1197,8 @@ internal fun PersonalRecommendationsContent(
             }
             // Rows are derived asynchronously. A settled load can briefly render the preceding snapshot.
             val rowsReady = display.state === state && display.focus == focusCriteria
-            val combinedOriginal = state.combinedResult
-            val combinedEffective = if (showBroaderResults || !focusCriteria.isActive) {
-                combinedOriginal
-            } else {
-                display.focusedTopPicks
-            }
+            val combinedOriginal = display.state.combinedResult
+            val combinedEffective = if (useFocusedResults) display.focusedTopPicks else combinedOriginal
             LaunchedEffect(state.resultGeneration, allDone, rowsReady) {
                 if (allDone && rowsReady) {
                     val topPicks = (combinedEffective as? PersonalRecommendationResult.Success)?.result.orEmpty()
@@ -1190,14 +1214,17 @@ internal fun PersonalRecommendationsContent(
                 result is PersonalRecommendationResult.Success && !result.isEmpty
             }
             val failedSourceIds = visibleOrderedSources.mapNotNullTo(mutableSetOf()) { source ->
-                source.id.takeIf { originalDedupedMap[source] is PersonalRecommendationResult.Error }
+                source.id.takeIf {
+                    originalDedupedMap[source] is PersonalRecommendationResult.Error &&
+                        state.items[source] is PersonalRecommendationResult.Error
+                }
             }
             val canRetrySources = !state.loadFailed && !state.isOffline
             val retryableSourceIds = failedSourceIds - state.queuedRetrySourceIds - state.activeRetrySourceIds
             val displayedGeneration = state.resultGeneration
             // Classify before applying Focus so filtered lanes retain their own recovery actions.
             val settledPresentation = forYouSettledPresentation(
-                isSettled = !state.loadFailed && !state.isOffline && !state.isLoading && state.progress == state.total,
+                isSettled = rowsReady && !state.loadFailed && !state.isOffline && !state.isLoading && state.progress == state.total,
                 hasResults = hasCombinedOriginal || hasSourceResults,
                 failedSourceCount = failedSourceIds.size,
             )
@@ -1205,9 +1232,9 @@ internal fun PersonalRecommendationsContent(
             if (settledPresentation == ForYouSettledPresentation.NoMatches) {
                 // A no-results illustration is shown only after every source has finished.
                 ForYouRefreshableEmpty(onRefresh, modifier = modifier.fillMaxSize(), contentPadding = contentPadding) {
-                    if (focusCriteria.isActive) {
+                    if (displayedFocus.isActive) {
                         ActiveFocusSummary(
-                            focusCriteria = focusCriteria,
+                            focusCriteria = displayedFocus,
                             onClearFocus = onClearFocus,
                         )
                     }
@@ -1222,15 +1249,22 @@ internal fun PersonalRecommendationsContent(
                             modifier = Modifier.size(96.dp),
                         )
                         Spacer(Modifier.height(MaterialTheme.padding.medium))
-                        Text(stringResource(MR.strings.no_results_found))
+                        if (useFocusedResults) {
+                            FocusSectionEmptyState(onShowBroaderResults = onShowBroaderResults)
+                        } else {
+                            Text(stringResource(MR.strings.no_results_found))
+                            if (canReturnToRenderedFocus) {
+                                TextButton(onClick = onShowFilteredOnly) { Text(stringResource(KMR.strings.rec_for_you_focus_show_filtered)) }
+                            }
+                        }
                     }
                 }
             } else {
                 // KMK <--
                 Column(modifier = modifier.fillMaxSize()) {
-                    if (focusCriteria.isActive) {
+                    if (displayedFocus.isActive) {
                         ActiveFocusSummary(
-                            focusCriteria = focusCriteria,
+                            focusCriteria = displayedFocus,
                             onClearFocus = onClearFocus,
                         )
                     }
@@ -1355,7 +1389,7 @@ internal fun PersonalRecommendationsContent(
                             // KMK v0.8.21-fix5: R4/AUG-14 completion -- a visible, explicit banner
                             // while "Show Broader Results" is active, so the transient, filter-
                             // bypassing view is never mistaken for the real filtered state.
-                            if (showBroaderResults && focusCriteria.isActive) {
+                            if (showBroaderResults && displayedFocus.isActive) {
                                 item(key = "broader_results_banner") {
                                     Row(
                                         modifier = Modifier
@@ -1389,7 +1423,7 @@ internal fun PersonalRecommendationsContent(
                                         // KMK v0.8.21-fix5: an active filter that matches nothing in
                                         // Top Picks gets an honest empty state + "Show Broader
                                         // Results", never a silently-collapsed row.
-                                        if (combinedShown != null && combinedShown.isEmpty && focusCriteria.isActive && !showBroaderResults) {
+                                        if (combinedShown != null && combinedShown.isEmpty && useFocusedResults) {
                                             FocusSectionEmptyState(onShowBroaderResults = onShowBroaderResults)
                                         } else if (combinedShown != null) {
                                             GlobalSearchCardRow(
@@ -1455,7 +1489,7 @@ internal fun PersonalRecommendationsContent(
                                             }
                                             is PersonalRecommendationResult.Success -> {
                                                 val shown = effective as? PersonalRecommendationResult.Success
-                                                if (shown != null && shown.isEmpty && focusCriteria.isActive && !showBroaderResults) {
+                                                if (shown != null && shown.isEmpty && useFocusedResults) {
                                                     FocusSectionEmptyState(onShowBroaderResults = onShowBroaderResults)
                                                 } else if (shown != null) {
                                                     GlobalSearchCardRow(
@@ -1515,9 +1549,7 @@ internal fun PersonalRecommendationsContent(
                     if (selectionMode) {
                         ForYouSelectionBottomBar(
                             selectedCount = selectionList.size,
-                            onRateLove = { onRateSelected(MangaRating.LOVE) },
-                            onRateLike = { onRateSelected(MangaRating.LIKE) },
-                            onRateDislike = { onRateSelected(MangaRating.DISLIKE) },
+                            onRate = onRateSelected,
                             onNotInterested = onNotInterestedSelected,
                             onClearRating = onClearRatingSelected,
                             onFindBestVersion = onFindBestVersionSelected,
@@ -1536,9 +1568,7 @@ internal fun PersonalRecommendationsContent(
 @Composable
 internal fun ForYouSelectionBottomBar(
     selectedCount: Int,
-    onRateLove: () -> Unit,
-    onRateLike: () -> Unit,
-    onRateDislike: () -> Unit,
+    onRate: (MangaRating) -> Unit,
     onNotInterested: () -> Unit,
     // KMK v0.8.17-fix1: Clear Rating direct/overflow action
     onClearRating: () -> Unit,
@@ -1576,27 +1606,15 @@ internal fun ForYouSelectionBottomBar(
                         enabled = selectedCount > 0,
                     )
                     DropdownMenu(expanded = showRatings, onDismissRequest = { showRatings = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(KMR.strings.taste_love)) },
-                            onClick = {
-                                showRatings = false
-                                onRateLove()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(KMR.strings.taste_like)) },
-                            onClick = {
-                                showRatings = false
-                                onRateLike()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(KMR.strings.taste_dislike)) },
-                            onClick = {
-                                showRatings = false
-                                onRateDislike()
-                            },
-                        )
+                        MangaPreferencePresentationPolicy.dropdownActions().filterIsInstance<MangaPreferenceAction.Rating>().forEach { action ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(MangaPreferencePresentationPolicy.labelFor(action))) },
+                                onClick = {
+                                    showRatings = false
+                                    if (action.value == MangaRating.NOT_INTERESTED) onNotInterested() else onRate(action.value)
+                                },
+                            )
+                        }
                     }
                 }
                 if (!overflow.notInterested) {
@@ -1804,7 +1822,13 @@ internal fun WhyThisDialog(card: PersonalRecommendation, onDismiss: () -> Unit) 
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(card.manga.title.trim(), style = MaterialTheme.typography.titleSmall)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MangaCover.Book(data = card.manga.asMangaCover(), modifier = Modifier.width(36.dp))
+                    Text(card.manga.title.trim(), style = MaterialTheme.typography.titleSmall)
+                }
                 lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
         },
@@ -1812,93 +1836,116 @@ internal fun WhyThisDialog(card: PersonalRecommendation, onDismiss: () -> Unit) 
     )
 }
 
-/** One dismissible summary for all outstanding automatic joins, with links and batch Undo. */
+/** One receipt for the current automatic joins, with group review and Undo. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AutoGroupedNotice(
     joined: List<BrowsePersonalRecommendationsScreenModel.AutoGrouped>,
     modifier: Modifier,
     onUndo: () -> Unit,
-    onDismiss: () -> Unit,
+    onDismiss: (Set<String>) -> Unit,
     onOpenGroup: (String) -> Unit,
     undoInProgress: Boolean = false,
     onSeeAll: (List<Long>) -> Unit = {},
+    visible: Boolean = true,
 ) {
-    val recoveryPending = joined.any { it.recoveryPending }
-    val undoFailed = joined.any { it.undoFailed }
-    val newJoins = if (recoveryPending) emptyList() else joined
-    val groups = newJoins.distinctBy { it.groupId ?: it.title }
-    val shownGroups = groups.take(3)
-    val more = groups.size - shownGroups.size
-    androidx.compose.material3.Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.inverseSurface,
-        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-        tonalElevation = 6.dp,
+    var lastJoins by remember { mutableStateOf(joined) }
+    SideEffect {
+        if (joined.isNotEmpty()) lastJoins = joined
+    }
+    AnimatedVisibility(
+        visible = visible && joined.isNotEmpty(),
+        modifier = modifier,
+        enter = fadeIn(tween(180)) + expandVertically(tween(180), expandFrom = Alignment.Bottom),
+        exit = fadeOut(tween(160)) + shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom),
     ) {
-        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
-                Text(
-                    text = when {
-                        recoveryPending -> stringResource(KMR.strings.automatic_exact_name_group_join_undo_pending)
-                        undoFailed -> stringResource(KMR.strings.rated_manga_group_undo_failed)
-                        else -> pluralStringResource(KMR.plurals.for_you_auto_grouped, newJoins.size, newJoins.size)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                shownGroups.forEach { group ->
-                    val groupId = group.groupId
-                    Text(
-                        text = stringResource(KMR.strings.for_you_auto_grouped_into, group.title),
-                        maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (groupId != null) MaterialTheme.colorScheme.inversePrimary else androidx.compose.ui.graphics.Color.Unspecified,
-                        textDecoration = if (groupId != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,
-                        modifier = if (groupId != null) {
-                            Modifier
-                                .clickable(
-                                    role = androidx.compose.ui.semantics.Role.Button,
-                                    onClickLabel = stringResource(KMR.strings.for_you_auto_grouped_open),
-                                ) { onOpenGroup(groupId) }
-                                .padding(vertical = 6.dp)
-                        } else {
-                            Modifier.padding(vertical = 6.dp)
-                        },
-                    )
-                }
-                // KMK v0.9.0: every manga that joined opens on the bulk tracking page, where a wrong group can be changed or removed
-                val joinedIds = newJoins.mapNotNull { it.mangaId }.distinct()
-                if (more > 0 || joinedIds.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (more > 0) {
+        val displayed = joined.ifEmpty { lastJoins }
+        val recoveryPending = displayed.any { it.recoveryPending }
+        val undoFailed = displayed.any { it.undoFailed }
+        val newJoins = if (recoveryPending) emptyList() else displayed
+        val group = newJoins.distinctBy { it.groupId ?: it.title }.singleOrNull()
+        val groupId = group?.groupId
+        val joinedIds = newJoins.mapNotNull { it.mangaId }.distinct()
+        val actionsEnabled = visible && joined.isNotEmpty() && !undoInProgress
+        val acknowledge = { onDismiss(displayed.mapTo(mutableSetOf()) { it.entryId }) }
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                modifier = Modifier.padding(
+                    start = MaterialTheme.padding.medium,
+                    end = MaterialTheme.padding.extraSmall,
+                    bottom = MaterialTheme.padding.extraSmall,
+                ),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    group?.cover?.let { cover ->
+                        MangaCover.Book(data = cover, modifier = Modifier.width(32.dp))
+                    }
+                    Column(
+                        Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                    ) {
+                        if (recoveryPending || undoFailed || newJoins.size != 1 || group == null) {
                             Text(
-                                text = stringResource(KMR.strings.for_you_auto_grouped_more, more),
-                                style = MaterialTheme.typography.bodySmall,
+                                text = when {
+                                    recoveryPending -> stringResource(KMR.strings.automatic_exact_name_group_join_undo_pending)
+                                    undoFailed -> stringResource(KMR.strings.rated_manga_group_undo_failed)
+                                    else -> pluralStringResource(KMR.plurals.for_you_auto_grouped, newJoins.size, newJoins.size)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(vertical = MaterialTheme.padding.extraSmall),
                             )
                         }
-                        TextButton(
-                            onClick = { onSeeAll(joinedIds) },
-                            enabled = joinedIds.isNotEmpty() && !undoInProgress,
-                        ) {
-                            Text(
-                                stringResource(KMR.strings.for_you_auto_grouped_see_all),
-                                color = MaterialTheme.colorScheme.inversePrimary,
-                            )
+                        if (group != null) {
+                            val label = stringResource(KMR.strings.for_you_auto_grouped_into, group.title)
+                            if (groupId != null) {
+                                // Opening the group shows the reader these joins, the same as See all.
+                                TextButton(
+                                    onClick = {
+                                        onOpenGroup(groupId)
+                                        acknowledge()
+                                    },
+                                    enabled = actionsEnabled,
+                                ) {
+                                    Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            } else {
+                                Text(label, style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
                     }
+                    IconButton(onClick = acknowledge, enabled = actionsEnabled) {
+                        Icon(Icons.Outlined.Close, contentDescription = stringResource(MR.strings.action_close))
+                    }
                 }
-            }
-            TextButton(onClick = onUndo, enabled = !undoInProgress) {
-                val label = if (recoveryPending) {
-                    stringResource(KMR.strings.group_undo_recovery_retry)
-                } else {
-                    stringResource(MR.strings.action_undo)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    if (joinedIds.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                onSeeAll(joinedIds)
+                                acknowledge()
+                            },
+                            enabled = actionsEnabled,
+                        ) {
+                            Text(stringResource(KMR.strings.for_you_auto_grouped_see_all))
+                        }
+                    }
+                    TextButton(onClick = onUndo, enabled = actionsEnabled) {
+                        Text(
+                            if (recoveryPending) {
+                                stringResource(KMR.strings.group_undo_recovery_retry)
+                            } else {
+                                stringResource(MR.strings.action_undo)
+                            },
+                        )
+                    }
                 }
-                Text(label, color = MaterialTheme.colorScheme.inversePrimary)
-            }
-            androidx.compose.material3.IconButton(onClick = onDismiss, enabled = !undoInProgress) {
-                Icon(androidx.compose.material.icons.Icons.Outlined.Close, contentDescription = stringResource(MR.strings.action_close))
             }
         }
     }

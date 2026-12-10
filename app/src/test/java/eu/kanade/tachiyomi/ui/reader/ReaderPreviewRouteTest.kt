@@ -19,7 +19,7 @@ class ReaderPreviewRouteTest {
         assertTrue(handback.contains("return"))
         assertFalse(handback.contains("startActivity"))
         assertFalse(handback.contains("updateMangaFromRemote"))
-        assertTrue(source.contains("onRead = { playChapter(it, preview = false) }"))
+        assertTrue(source.contains("onRead = { target, page -> playChapter(target, preview = false, page = page) }"))
         assertTrue(source.contains("playChapter(BestVersionTrialTarget(manga, chapter), preview = false)"))
     }
 

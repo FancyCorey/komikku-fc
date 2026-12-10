@@ -34,7 +34,6 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -150,12 +149,18 @@ class ForYouRetryComposeTest {
             }
         }
 
-        fun rowTop(title: String) = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.top
-        assertTrue(rowTop("First source") < rowTop("Second source"))
+        fun awaitRowOrder(firstTitle: String, secondTitle: String) {
+            compose.waitUntil(timeoutMillis = 5_000) {
+                val firstRow = compose.onAllNodes(hasText(firstTitle)).fetchSemanticsNodes().singleOrNull()
+                val secondRow = compose.onAllNodes(hasText(secondTitle)).fetchSemanticsNodes().singleOrNull()
+                firstRow != null && secondRow != null && firstRow.boundsInRoot.top < secondRow.boundsInRoot.top
+            }
+        }
+        awaitRowOrder("First source", "Second source")
         compose.runOnIdle {
             state = state.copy(configuredSourceOrder = persistentListOf(second.id, first.id))
         }
-        assertTrue(rowTop("Second source") < rowTop("First source"))
+        awaitRowOrder("Second source", "First source")
         compose.onNodeWithText("First manga").assertIsDisplayed()
         compose.onNodeWithText("Second manga").assertIsDisplayed()
     }
@@ -196,6 +201,7 @@ class ForYouRetryComposeTest {
                 PersonalRecommendationsContent(
                     state = state,
                     getManga = { rememberUpdatedState(it) },
+                    derived = ForYouDerived.build(state, RecommendationFocusPolicy.FocusCriteria.EMPTY),
                     onClickItem = { opened += it.id },
                     onClickSource = {},
                     onClickTopPicks = {},
@@ -296,8 +302,14 @@ class ForYouRetryComposeTest {
         }
 
         for ((expected, next) in listOf(1 to noMatches, 2 to null)) {
-            // the empty page's own list, inside the pager
-            compose.onNode(hasScrollAction() and hasAnyAncestor(hasScrollAction())).performTouchInput { swipeDown() }
+            val pageList = hasScrollAction() and hasAnyAncestor(hasScrollAction())
+            compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodes(pageList).fetchSemanticsNodes().size == 1 }
+            if (expected == 2) {
+                compose.waitUntil(timeoutMillis = 5_000) {
+                    compose.onAllNodes(hasText("No results found")).fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            compose.onNode(pageList).performTouchInput { swipeDown() }
             compose.runOnIdle {
                 assertEquals(expected, refreshes)
                 assertEquals(0, page)

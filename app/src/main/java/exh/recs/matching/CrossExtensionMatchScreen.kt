@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -60,12 +61,14 @@ import exh.recs.links.LinkGroupDestinationList
 import exh.recs.links.LinkGroupManagementScreenModel
 import exh.recs.links.LinkGroupMutationResult
 import exh.recs.links.LinkGroupSharing
+import exh.recs.links.ManageGroupThumbnail
 import exh.recs.links.toGroupUndoNotice
 import exh.recs.settings.RecommendationDiagnosticsSettingsScreen
 import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -632,13 +635,26 @@ private fun ManualMatchGroupingDialog(
                         LazyColumn(Modifier.heightIn(max = 320.dp)) {
                             items(targets, key = { "${it.source}:${it.url}" }) { target ->
                                 TextButton(onClick = { title = target }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(targetLabel(target))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        ManageGroupThumbnail(masked = evaluation) { target.asMangaCover() }
+                                        Text(targetLabel(target), modifier = Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
                     }
                     else -> {
-                        Text(targetLabel(owner))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ManageGroupThumbnail(masked = evaluation) { owner.asMangaCover() }
+                            Text(targetLabel(owner), modifier = Modifier.weight(1f))
+                        }
                         if (available.isEmpty()) {
                             Text(
                                 stringResource(

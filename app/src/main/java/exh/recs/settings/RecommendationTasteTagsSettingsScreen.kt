@@ -21,7 +21,8 @@ import cafe.adriel.voyager.core.model.rememberNavigatorScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.util.Screen
+import exh.recs.evaluation.SOURCE_CHECK_STATUS_ANCHOR
+import exh.recs.evaluation.SourceCheckScreen
 import exh.recs.evaluation.sourceMatchItems
 import tachiyomi.domain.taste.model.TagPreference
 import tachiyomi.i18n.kmk.KMR
@@ -46,8 +47,8 @@ import tachiyomi.core.common.i18n.stringResource as contextStringResource
  */
 class RecommendationTasteTagsSettingsScreen(
     // KMK v0.8.10: see former RecommendationForYouSettingsScreen.anchor.
-    val anchor: String? = null,
-) : Screen() {
+    anchor: String? = null,
+) : SourceCheckScreen(anchor) {
 
     @Composable
     override fun Content() {
@@ -71,23 +72,33 @@ class RecommendationTasteTagsSettingsScreen(
             }
         }
         val lazyListState = rememberLazyListState()
-        val itemKeysInOrder = remember {
+        val showSourceMatchRun = recQualityQueue.totalPromising > 0 || evalState.recQualityRunning
+        val itemKeysInOrder = remember(showSourceMatchRun) {
             listOf(
                 "rated_header",
-                "rated_content",
                 "hide_known_manga",
+                "rated_content",
                 "min_chapter_count",
+                "recent_reading",
+                "recent_reading_min_chapters",
                 "tag_header",
                 "tag_content",
                 "suggestions_header",
                 "suggestions_content",
                 "source_match_section",
                 "source_match_header",
+                if (showSourceMatchRun) "rec_quality_section" else "source_match_empty",
                 "recommendation_languages_header",
                 "recommendation_languages_content",
             )
         }
-        ScrollToAnchorEffect(lazyListState, itemKeysInOrder, anchor)
+        val focus = notificationFocus
+        val resolvedAnchor = if (anchor == SOURCE_CHECK_STATUS_ANCHOR || focus != 0) {
+            if (showSourceMatchRun) "rec_quality_section" else "source_match_header"
+        } else {
+            anchor
+        }
+        ScrollToAnchorEffect(lazyListState, itemKeysInOrder, resolvedAnchor, focus)
 
         // KMK v0.8.18-fix1: the right-edge quick-access panel was removed from this and every other
         // Recommendation Settings detail screen -- see exh.recs.settings shared components for its new

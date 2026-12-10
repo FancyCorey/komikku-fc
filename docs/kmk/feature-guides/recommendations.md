@@ -33,7 +33,7 @@ The order can change as new results arrive and previously shown manga move lower
 
 ## When For You adds manga to your groups
 
-With **Group the same manga automatically** on, For You can add eligible exact-title matches to your [saved manga groups](local-tracking.md#join-a-group-with-add-here). A single notice counts the manga that joined and lists up to three groups. Tap an **Added to** line to open its group. **See all** opens the [Track locally page](local-tracking.md) with every manga that joined. If one is in the wrong group, tap **Already in** to move it to another group or remove it from the group; that page offers its own **Undo**. On the notice, **Undo** reverses all the joins it covers. Close the notice to keep them. If group membership is restored but some shared changes still need to be undone, use **Finish restoring groups** when offered.
+With **Group the same manga automatically** on, For You can add eligible exact-title matches to your [saved manga groups](local-tracking.md#join-a-group-with-add-here). The notice shows the group if all the manga joined the same one, or a count if they joined different groups. Tap **Added to** to open that group. **See all** opens the [Track locally page](local-tracking.md) with every manga that joined. Either one dismisses the notice; later joins show a new one. If one is in the wrong group, tap **Already in** to move it to another group or remove it from the group; that page offers its own **Undo**. On the notice, **Undo** reverses all the joins it covers. Close the notice to keep them. If group membership is restored but some shared changes still need to be undone, use **Finish restoring groups** when offered.
 
 ## Arrange Browse tabs
 
@@ -43,11 +43,15 @@ Hold a tab in **Browse** to open **Edit tabs**. Use the arrows to move a tab, or
 
 Open a manga’s recommendations and tap **See more recommendations** at the bottom. Press **Back** to return to the manga.
 
+## Rate a source in Extensions
+
+Open the menu on an installed or available extension to rate a source. If the extension contains several sources, pick one first. Ratings stay saved when you uninstall the extension. **Not interested** hides the source from suggestions. You can show it again from the same menu.
+
 ## Arrange sources on the page
 
-With **Arrange automatically** on, For You uses past source results, your source ratings, and how well new suggestions match your taste. After a refresh, sources with stronger matches can move up. **Love** lifts a source more than **Like**. **Dislike** keeps it out of For You.
+With **Arrange automatically** on, **Arrange sources** shows loaded sources in the same order as For You. It uses past source results, your source ratings, and how well new suggestions match your taste. After a refresh, sources with stronger matches can move up. **Love** lifts a source more than **Like**. **Dislike** keeps it out of For You.
 
-Pinned sources keep their places. Turn automatic ordering off to keep your own order, or use **Reset priority** to go back to automatic ordering.
+Pinned sources keep their places, even when For You lists them lower after they find nothing. Turn automatic ordering off to keep your own order, or use **Reset priority** to go back to automatic ordering.
 
 Open **More options > Arrange sources**. Drag the handles to reorder sources, or turn a source on or off with its switch. Tap **Done** or press **Back** to refresh For You after a change. If a switch fails to save, try it again. You can also change this list under **Recommendation Settings > For You feed**.
 
@@ -139,7 +143,7 @@ A manga's Recommendations and the library recommendation search look in at most 
 
 ## Focus on what you want now
 
-**Focus** narrows For You to your selected tags. **Apply** also saves the **Minimum chapter count** to **Your taste** if you changed it. **Clear focus** clears the active tags and keeps your saved minimum. **Save as…** saves the tag selection and match rule as a mode.
+Add a tag in **Focus** to look for it across your For You sources. For example, choose Comedy to find comedies even if you mostly read action. Your hidden titles and blocked tags still stay out. **Apply** also saves the **Minimum chapter count** to **Your taste** if you changed it. **Clear focus** clears the active tags and keeps your saved minimum. **Save as…** saves the tag selection and match rule as a mode.
 
 - Tap a tag once to include it, a second time to exclude it, and a third time to clear it.
 - When you include at least two tags, **Match all** and **Match any** appear below the search field. **Match all** shows only manga that have every included tag. **Match any** shows manga that have at least one of them.
@@ -163,7 +167,7 @@ Tags are grouped so the list stays short enough to scan:
 
 Searching shows every matching tag unfolded. The same tag from different sources appears once: numbered copies such as Adventure (157) and Adventure 27 are one Adventure tag. A plural spelling such as Monsters joins Monster when your sources use both.
 
-While a focus is active, **Show broader results** temporarily removes the Focus filter without clearing your choice.
+While a focus is active, tap **Show broader results** to return to your usual recommendations. Tap **Show focus results** to go back to your selected tags.
 
 With at least one tag included or excluded, use **Save as…** beside **Apply** to name and save the selection. It stays available when the tag search finds no matches. Rename, reorder, or delete saved modes under **Recommendation Settings > Focus modes**.
 

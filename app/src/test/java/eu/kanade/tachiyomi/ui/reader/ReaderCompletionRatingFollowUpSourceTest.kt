@@ -81,6 +81,8 @@ class ReaderCompletionRatingFollowUpSourceTest {
     fun `successful alternate-version apply returns to the reader flow`() {
         val source = File("src/main/java/exh/recs/matching/CrossExtensionMatchScreen.kt").readText()
 
-        assertTrue(source.contains("screenModel.applyRating { navigator.pop() }"))
+        // Apply closes any tracking summary, then returns through onComplete.
+        assertTrue(source.contains("screenModel.applyRating(complete)"))
+        assertTrue(source.contains("onComplete = { navigator.pop() }"))
     }
 }

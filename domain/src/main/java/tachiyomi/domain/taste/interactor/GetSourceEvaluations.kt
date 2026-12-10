@@ -12,6 +12,8 @@ class GetSourceEvaluations(
 
     fun subscribeAll(): Flow<List<SourceEvaluation>> = repository.getAllAsFlow()
 
+    fun observeChanges(): Flow<Unit> = repository.observeChanges()
+
     suspend fun awaitByPackage(pkgName: String, signatureHash: String): List<SourceEvaluation> =
         repository.getByPackage(pkgName, signatureHash)
 }

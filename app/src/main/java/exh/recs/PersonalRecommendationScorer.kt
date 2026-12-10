@@ -224,9 +224,10 @@ internal object PersonalRecommendationScorer {
         limit: Int = 10,
         requirePositiveTasteEvidence: Boolean = true,
         allowNeutralCandidates: Boolean = false,
+        focus: RecommendationFocusPolicy.Discovery? = null,
     ): List<ScoredCandidate> {
         return candidates
-            .map { score(it, profile, aliasMap) }
+            .mapNotNull { if (focus == null) score(it, profile, aliasMap) else focus.score(it, profile, aliasMap) }
             .filter { !it.blocked }
             .filter {
                 !requirePositiveTasteEvidence ||

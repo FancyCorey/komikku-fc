@@ -82,7 +82,9 @@ class RecommendationExplorationPlannerTest {
     fun `the refresh claims the searches in order, shares one budget, and the row says what it includes`() {
         val model = File("src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt").readText()
         assertTrue(model.contains("state.explorationAttemptsUsed.getAndIncrement()"))
-        assertTrue(model.contains("exploration = buildExplorationPlan(profile, aliasMap, dataSaving, candidateSources.size)"))
+        // A Focus search uses its own tags and skips exploration.
+        assertTrue(model.contains("buildExplorationPlan(profile, aliasMap, dataSaving, candidateSources.size)"))
+        assertTrue(model.contains("RecommendationExplorationPlanner.Plan.NONE"))
         assertTrue(model.contains("val candidatePool = allNew + latestAdditive + explorationAdditive"))
         val tab = File("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt").readText()
         assertTrue(tab.contains("rec_row_includes_because_loved") && tab.contains("rec_row_includes_something_different"))

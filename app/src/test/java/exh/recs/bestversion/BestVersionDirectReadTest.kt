@@ -16,14 +16,24 @@ class BestVersionDirectReadTest {
             ChapterMatchDisclosure.Nearest(originChapterNumber = 24.0, candidateChapterNumber = 23.0),
         )
         val exact = CandidateChapterState.Available(one, 2)
-        assertFalse(canReadComparedChapter(nearest, listOf(nearest.chapter)))
-        assertFalse(canReadComparedChapter(exact, listOf(one, duplicate)))
-        assertTrue(canReadComparedChapter(exact.copy(matchDisclosure = ChapterMatchDisclosure.Manual), listOf(one, duplicate)))
-        assertTrue(canReadComparedChapter(exact, listOf(one)))
+        assertFalse(canReadComparedChapter(nearest, listOf(nearest.chapter), "Title"))
+        assertFalse(canReadComparedChapter(exact, listOf(one, duplicate), "Title"))
+        assertTrue(canReadComparedChapter(exact.copy(matchDisclosure = ChapterMatchDisclosure.Manual), listOf(one, duplicate), "Title"))
+        assertTrue(canReadComparedChapter(exact, listOf(one), "Title"))
+    }
+
+    @Test
+    fun `one episode opens directly while two labels resolving to the same episode require a choice`() {
+        val episode = chapter("/29", -1f).apply { name = "Episode 29" }
+        val alternate = chapter("/29-alt", -1f).apply { name = "Episode 29" }
+        val exact = CandidateChapterState.Available(episode, 2)
+        assertTrue(canReadComparedChapter(exact, listOf(episode), "Title"))
+        assertFalse(canReadComparedChapter(exact, listOf(episode, alternate), "Title"))
     }
 
     private fun chapter(address: String, number: Float) = SChapter.create().apply {
         url = address
+        name = "Chapter $number"
         chapter_number = number
     }
 }

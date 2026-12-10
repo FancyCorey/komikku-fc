@@ -1,6 +1,5 @@
 package exh.recs.settings
 
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -39,9 +38,9 @@ class RecommendationQuickAccessPanelSourceTest {
             "For You must not draw the edge quick-access panel over its cards",
         )
         assertFalse(text.contains("EdgeQuickAccessPanelLayoutPolicy.MIN_TOUCH_TARGET_DP"), "No space is reserved for a panel that is gone")
-        assertEquals(
-            5,
-            Regex("modifier = modifier\\.fillMaxSize\\(\\)").findAll(content).count(),
+        // Each state passes the shared modifier, named or positional.
+        assertTrue(
+            Regex("\\bmodifier\\.fillMaxSize\\(\\)").findAll(content).count() >= 5,
             "Offline, loading, empty, no-results, and populated content must share the inset",
         )
     }

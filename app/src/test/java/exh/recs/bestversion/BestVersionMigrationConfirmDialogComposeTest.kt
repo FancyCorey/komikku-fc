@@ -17,20 +17,29 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import eu.kanade.domain.source.service.SourcePreferences
+import exh.recs.links.GroupingFixtureCoverShadow
+import exh.util.FakePreferenceStore
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.collections.immutable.PersistentSet
 import kotlinx.collections.immutable.persistentSetOf
 import mihon.domain.migration.models.MigrationFlag
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import tachiyomi.domain.manga.model.Manga
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.InjektScope
+import uy.kohesive.injekt.api.addSingleton
+import uy.kohesive.injekt.registry.default.DefaultRegistrar
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -39,10 +48,25 @@ import tachiyomi.domain.manga.model.Manga
     sdk = [30],
     qualifiers = "en-rUS-w320dp-h640dp-xhdpi",
     fontScale = 2f,
+    shadows = [GroupingFixtureCoverShadow::class],
 )
 class BestVersionMigrationConfirmDialogComposeTest {
     @get:Rule
     val compose = createComposeRule()
+
+    private lateinit var previousBindings: InjektScope
+
+    @Before
+    fun setUpCoverPreferences() {
+        previousBindings = Injekt
+        Injekt = InjektScope(DefaultRegistrar())
+        Injekt.addSingleton(SourcePreferences(FakePreferenceStore()))
+    }
+
+    @After
+    fun restoreCoverPreferences() {
+        Injekt = previousBindings
+    }
 
     @Test
     fun existingTargetWithZeroTransferIsShortAndStillSaysNoUndo() {

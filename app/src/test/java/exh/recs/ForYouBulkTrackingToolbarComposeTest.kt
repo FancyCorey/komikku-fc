@@ -7,6 +7,9 @@ import android.view.inspector.WindowInspector
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -17,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import tachiyomi.domain.taste.model.MangaRating
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
@@ -35,15 +39,13 @@ class ForYouBulkTrackingToolbarComposeTest {
 
     private fun render(screenshot: String) {
         var trackingTaps = 0
-        var ratingTaps = 0
+        val ratings = mutableListOf<MangaRating>()
         compose.setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 ForYouSelectionBottomBar(
                     selectedCount = 13,
-                    onRateLove = { ratingTaps++ },
-                    onRateLike = {},
-                    onRateDislike = {},
-                    onNotInterested = {},
+                    onRate = { ratings += it },
+                    onNotInterested = { ratings += MangaRating.NOT_INTERESTED },
                     onClearRating = {},
                     onFindBestVersion = {},
                     onOpen = {},
@@ -64,7 +66,11 @@ class ForYouBulkTrackingToolbarComposeTest {
             }
         }
         compose.onNodeWithText("Rate").performClick()
+        compose.onNodeWithText("Like").assertIsDisplayed()
+        compose.onNodeWithText("Dislike").assertIsDisplayed()
         compose.onNodeWithText("Love").assertIsDisplayed().performClick()
-        assertEquals(1, ratingTaps)
+        compose.onNodeWithText("Rate").performClick()
+        compose.onNode(hasText("Not interested") and hasAnyAncestor(isPopup())).assertIsDisplayed().performClick()
+        assertEquals(listOf(MangaRating.LOVE, MangaRating.NOT_INTERESTED), ratings)
     }
 }

@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.guava.await
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
@@ -238,30 +239,40 @@ class SourceRecommendationQualityJob(
             // KMK v0.8.24
             automaticConstraints: Constraints? = null,
         ) {
-            val request = OneTimeWorkRequestBuilder<SourceRecommendationQualityJob>()
-                .addTag(TAG_JOB)
-                .setInputData(
-                    androidx.work.Data.Builder()
-                        .putString(KEY_INSTALLER_MODE, installerMode.name)
-                        // KMK v0.8.24
-                        .putBoolean(KEY_AUTOMATIC, automaticConstraints != null)
-                        .build(),
-                )
-                // KMK --> v0.8.24
-                .apply {
-                    automaticConstraints?.let {
-                        addTag(TAG_AUTOMATIC)
-                        setConstraints(it)
-                    }
-                }
-                // KMK <--
-                .build()
-            context.workManager.enqueueUniqueWork(
-                UNIQUE_WORK_NAME,
-                ExistingWorkPolicy.KEEP,
-                request,
-            )
+            val request = buildRequest(installerMode, automaticConstraints)
+            context.workManager.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, request)
         }
+
+        internal suspend fun enqueueAutomatic(context: Context, constraints: Constraints): Boolean {
+            val workManager = context.workManager
+            val request = buildRequest(SourceEvaluationInstallerPolicy.InstallerMode.CURRENT, constraints)
+            workManager.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, request).result.await()
+            // KEEP may have retained a manual check. Advancing the interval then would skip this run.
+            return workManager.getWorkInfoById(request.id).await() != null ||
+                workManager.getWorkInfosByTag(TAG_AUTOMATIC).await().any { !it.state.isFinished }
+        }
+
+        private fun buildRequest(
+            installerMode: SourceEvaluationInstallerPolicy.InstallerMode,
+            automaticConstraints: Constraints?,
+        ) = OneTimeWorkRequestBuilder<SourceRecommendationQualityJob>()
+            .addTag(TAG_JOB)
+            .setInputData(
+                androidx.work.Data.Builder()
+                    .putString(KEY_INSTALLER_MODE, installerMode.name)
+                    // KMK v0.8.24
+                    .putBoolean(KEY_AUTOMATIC, automaticConstraints != null)
+                    .build(),
+            )
+            // KMK --> v0.8.24
+            .apply {
+                automaticConstraints?.let {
+                    addTag(TAG_AUTOMATIC)
+                    setConstraints(it)
+                }
+            }
+            // KMK <--
+            .build()
 
         fun cancel(context: Context) {
             context.workManager.cancelUniqueWork(UNIQUE_WORK_NAME)

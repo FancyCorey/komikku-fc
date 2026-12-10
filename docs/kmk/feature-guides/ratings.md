@@ -2,6 +2,8 @@
 
 Save how you feel about a manga with Love, Like, Dislike, or Not interested. You can revisit those choices, change them, and keep matching versions from different sources together.
 
+Select manga in **For You** and tap **Rate** to see all four ratings. Your rated collections offer the same choices when you change a rating.
+
 ## Where you find it
 
 On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. The For You menu opens each collection. Choose **Share rating with other sources** in the rating menu to find matching editions. Select the ones you recognize, then tap **Group selected sources**. Your sharing settings decide whether a newly linked edition inherits a rating or reading progress. Grouping alone leaves your library selection as it was.
@@ -53,7 +55,7 @@ When **Rate a group together** is on, clearing a rating also clears it from conf
 
 ## Rate a whole group at once
 
-Open a manga's **Trackers**, then choose **Track it on other sources** in its **Local tracking** entry. The **Group rating** button above the Track button shows the confirmed group's current rating, or **Not rated**.
+Open a manga's **Trackers**, then choose **Track on other sources** in its **Local tracking** entry. The **Group rating** button above the Track button shows the confirmed group's current rating, or **Not rated**.
 
 <p align="center"><img src="../visual-guide/v0.8.24/track-other-versions.png" width="260" alt="Track it on other sources with the Group rating button (earlier layout)"></p>
 <p align="center"><em>Track it on other sources, with Group rating above the Track button (earlier layout).</em></p>

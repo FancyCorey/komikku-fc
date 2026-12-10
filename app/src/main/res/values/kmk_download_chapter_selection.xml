@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_select_read_chapters">Select read</string>
+    <string name="kmk_select_unread_chapters">Select unread</string>
+    <string name="kmk_download_cleanup_outside_library">Clean downloads outside library</string>
+    <string name="kmk_download_cleanup_empty">No downloads to clean up outside your library.</string>
+    <string name="kmk_download_cleanup_confirm">Delete downloaded chapters from %1$d manga outside your library? Reading progress and tracking are kept.</string>
+    <string name="kmk_download_cleanup_done">Cleared downloads for %1$d manga.</string>
+    <string name="kmk_download_cleanup_started">Cleaning up downloads…</string>
+    <string name="kmk_download_cleanup_in_progress">Download cleanup is already running.</string>
+    <string name="kmk_download_cleanup_failed">Couldn’t finish cleaning up downloads.</string>
+    <string name="kmk_download_source_actions">Source download actions</string>
+    <string name="kmk_download_source_retry">Retry failed downloads from this source</string>
+    <string name="kmk_download_source_cancel">Cancel downloads from this source</string>
+    <string name="kmk_download_cancel_confirm">Remove %1$d from the download queue? Finished downloads stay on your device.</string>
+    <string name="kmk_download_cancel_confirm_action">Cancel downloads</string>
+    <string name="kmk_download_keep">Keep downloads</string>
+    <string name="kmk_download_enqueue_during_cleanup">Cleanup is using this manga’s download folder. Try downloading again when cleanup finishes.</string>
+</resources>

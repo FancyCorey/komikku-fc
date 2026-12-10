@@ -3,6 +3,10 @@ package eu.kanade.tachiyomi.ui.updates
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -10,15 +14,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.history.components.HistoryDownloadShortcut
 import eu.kanade.presentation.updates.UpdateScreen
 import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog
 import eu.kanade.presentation.updates.UpdatesFilterDialog
@@ -26,7 +33,8 @@ import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
-import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
+import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.ui.download.LocalOpenDownloadQueue
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
@@ -58,10 +66,6 @@ data object UpdatesTab : Tab {
             )
         }
 
-    override suspend fun onReselect(navigator: Navigator) {
-        navigator.push(DownloadQueueScreen)
-    }
-
     // SY -->
     @Composable
     override fun isEnabled(): Boolean {
@@ -84,39 +88,59 @@ data object UpdatesTab : Tab {
         val usePanoramaCover by settingsScreenModel.updatesPreferences.usePanoramaCover.collectAsState()
         // KMK <--
 
-        UpdateScreen(
-            state = state,
-            snackbarHostState = screenModel.snackbarHostState,
-            lastUpdated = screenModel.lastUpdated,
-            // SY -->
-            preserveReadingPosition = screenModel.preserveReadingPosition,
-            // SY <--
-            onClickCover = { item -> navigator.push(MangaScreen(item.update.mangaId)) },
-            onSelectAll = screenModel::toggleAllSelection,
-            onInvertSelection = screenModel::invertSelection,
-            onUpdateLibrary = screenModel::updateLibrary,
-            onDownloadChapter = screenModel::downloadChapters,
-            onMultiBookmarkClicked = screenModel::bookmarkUpdates,
-            onMultiMarkAsReadClicked = screenModel::markUpdatesRead,
-            onMultiDeleteClicked = screenModel::showConfirmDeleteChapters,
-            // KMK -->
-            updateSwipeStartAction = screenModel.chapterSwipeStartAction,
-            updateSwipeEndAction = screenModel.chapterSwipeEndAction,
-            onUpdateSwipe = screenModel::updateSwipe,
-            // KMK <--
-            onUpdateSelected = screenModel::toggleSelection,
-            onOpenChapter = {
-                val intent = ReaderActivity.newIntent(context, it.update.mangaId, it.update.chapterId)
-                context.startActivity(intent)
-            },
-            onCalendarClicked = { navigator.push(UpcomingScreen()) },
-            onFilterClicked = screenModel::showFilterDialog,
-            hasActiveFilters = state.hasActiveFilters,
-            // KMK -->
-            usePanoramaCover = usePanoramaCover,
-            collapseToggle = screenModel::toggleExpandedState,
-            // KMK <--
-        )
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.weight(1f)) {
+                UpdateScreen(
+                    state = state,
+                    snackbarHostState = screenModel.snackbarHostState,
+                    lastUpdated = screenModel.lastUpdated,
+                    // SY -->
+                    preserveReadingPosition = screenModel.preserveReadingPosition,
+                    // SY <--
+                    onClickCover = { item -> navigator.push(MangaScreen(item.update.mangaId)) },
+                    onSelectAll = screenModel::toggleAllSelection,
+                    onInvertSelection = screenModel::invertSelection,
+                    onUpdateLibrary = screenModel::updateLibrary,
+                    onDownloadChapter = screenModel::downloadChapters,
+                    onMultiBookmarkClicked = screenModel::bookmarkUpdates,
+                    onMultiMarkAsReadClicked = screenModel::markUpdatesRead,
+                    onMultiDeleteClicked = screenModel::showConfirmDeleteChapters,
+                    // KMK -->
+                    updateSwipeStartAction = screenModel.chapterSwipeStartAction,
+                    updateSwipeEndAction = screenModel.chapterSwipeEndAction,
+                    onUpdateSwipe = screenModel::updateSwipe,
+                    // KMK <--
+                    onUpdateSelected = screenModel::toggleSelection,
+                    onOpenChapter = {
+                        val intent = ReaderActivity.newIntent(context, it.update.mangaId, it.update.chapterId)
+                        context.startActivity(intent)
+                    },
+                    onCalendarClicked = { navigator.push(UpcomingScreen()) },
+                    onFilterClicked = screenModel::showFilterDialog,
+                    hasActiveFilters = state.hasActiveFilters,
+                    // KMK -->
+                    usePanoramaCover = usePanoramaCover,
+                    collapseToggle = screenModel::toggleExpandedState,
+                    // KMK <--
+                )
+            }
+            if (!state.selectionMode) {
+                val openDownloadQueue = LocalOpenDownloadQueue.current
+                val downloads = remember { Injekt.get<DownloadManager>() }
+                val queue by downloads.queueState.collectAsState()
+                val running by remember(downloads) { downloads.isDownloaderRunning }.collectAsState(initial = false)
+                val active by downloads.leadingActiveDownload.collectAsState()
+                val currentDownload = active?.takeIf { running && it in queue } ?: queue.firstOrNull()
+                if (currentDownload != null) {
+                    HistoryDownloadShortcut(
+                        item = currentDownload,
+                        running = running,
+                        onOpenQueue = openDownloadQueue,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
 
         val onDismissDialog = { screenModel.setDialog(null) }
         when (val dialog = state.dialog) {

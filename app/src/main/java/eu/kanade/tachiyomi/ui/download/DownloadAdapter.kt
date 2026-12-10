@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.download
 
 import android.view.MenuItem
+import androidx.recyclerview.widget.RecyclerView
 import eu.davidea.flexibleadapter.FlexibleAdapter
 import eu.davidea.flexibleadapter.items.AbstractFlexibleItem
 import eu.kanade.presentation.theme.colorscheme.AndroidViewColorScheme
@@ -26,7 +27,10 @@ class DownloadAdapter(
         return getHeaderOf(getItem(fromPosition)) == getHeaderOf(getItem(toPosition))
     }
 
-    interface DownloadItemListener {
+    interface DownloadItemListener : FlexibleAdapter.OnItemSwipeListener {
+        override fun onActionStateChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) = Unit
+
+        fun onSourceMenuItem(sourceId: Long, menuItem: MenuItem)
         fun onItemReleased(position: Int)
         fun onMenuItemClick(position: Int, menuItem: MenuItem)
     }

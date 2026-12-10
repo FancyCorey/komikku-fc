@@ -28,7 +28,7 @@ class RecommendationSettingsContextNavigationSourceTest {
 
         screens.forEach { name ->
             val text = source("src/main/java/exh/recs/settings/$name")
-            assertTrue(text.contains("val anchor: String? = null"), "$name must accept an anchor")
+            assertTrue(text.contains("anchor: String? = null"), "$name must accept an anchor")
             assertTrue(text.contains("ScrollToAnchorEffect("), "$name must consume its anchor")
         }
     }

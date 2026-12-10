@@ -122,10 +122,11 @@ class BrowsePersonalRecommendationsSourceContextTest {
     @Test
     fun `search context records serialized filters after source search parameters are built`() {
         val source = source("app/src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt")
-        val contextAssignment = source.substringAfter("val ctx = RecommendationSearchContext(")
-
-        assertTrue(contextAssignment.contains("filtersJson = serializeRecommendationFilters"))
-        assertTrue(contextAssignment.indexOf("filtersJson = serializeRecommendationFilters") < contextAssignment.indexOf("mutableState.update"))
+        val serialization = "val filtersJson = serializeRecommendationFilters(searchParams.filters, filterSerializer)"
+        val update = "state.copy(searchContexts = state.searchContexts.mutate"
+        val contextAssignment = source.substringAfter(serialization, "").substringBefore(update, "")
+        assertTrue(contextAssignment.contains("val search = current.copy(textQuery = searchParams.textQuery"))
+        assertTrue(contextAssignment.contains("filtersJson = filtersJson"))
     }
 
     @Test

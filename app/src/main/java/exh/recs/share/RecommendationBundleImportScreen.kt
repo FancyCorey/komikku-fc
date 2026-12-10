@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
@@ -37,6 +38,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.manga.CachedMangaBookCover
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.extension.model.Extension
 import exh.util.EvaluationModeFormatter
@@ -438,6 +440,7 @@ class RecommendationBundleImportScreen(
                 onCheckedChange = { if (selectable) onToggle() },
                 enabled = selectable,
             )
+            CachedMangaBookCover(entry.localManga, modifier = Modifier.width(32.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = entry.bundleItem.title, style = MaterialTheme.typography.bodyMedium)
                 entry.bundleItem.author?.let { author ->

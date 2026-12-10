@@ -503,7 +503,7 @@ class ManageGroupScreenComposeTest {
     @Test
     fun newGroupPickerUsesTheCandidateCoverAndRespectsHiddenArtwork() {
         val candidate = pickerCandidate()
-        verifyPickerArtwork("New group", candidate) {
+        verifyPickerArtwork("New group", candidate, fullScreen = true) {
             mount()
             waitFor(hasText(primary.title) and hasClickAction())
             compose.onNodeWithText("New group", useUnmergedTree = true).performClick()
@@ -545,14 +545,14 @@ class ManageGroupScreenComposeTest {
         }
     }
 
-    private fun verifyPickerArtwork(title: String, manga: Manga, openPicker: () -> Unit) {
+    private fun verifyPickerArtwork(title: String, manga: Manga, fullScreen: Boolean = false, openPicker: () -> Unit) {
         seedManga(manga)
         preferences.evaluationMode().set(true)
         withRecordedCovers { starts, successes ->
             openPicker()
             val neutral = hasTestTag("manage-group-neutral-cover")
             val picker = isDialog() and hasAnyDescendant(hasText(title))
-            val inPicker = hasAnyAncestor(picker)
+            val inPicker = if (fullScreen) hasAnyAncestor(hasAnyDescendant(hasText("Ungrouped library titles"))) else hasAnyAncestor(picker)
             val titleText = hasText(manga.title, substring = true)
             val maskedSource = hasText(EvaluationModeFormatter.sourceLabel(manga.source), substring = true)
             val row = inPicker and hasClickAction() and hasAnyDescendant(titleText)
@@ -562,8 +562,9 @@ class ManageGroupScreenComposeTest {
             // Candidates and destination pages arrive from background database reads.
             waitFor(row and hasAnyDescendant(maskedSource), "$title: masked row for ${manga.title}", unmerged = true)
             waitFor(placeholderMatcher, "$title: hidden cover for ${manga.title}", unmerged = true)
-            // The tagged Book uses a 2:3 aspect ratio within the picker's 32 x 46 dp slot.
-            placeholder.assertIsDisplayed().assertWidthIsEqualTo(32.dp).assertHeightIsEqualTo(48.dp)
+            val coverWidth = if (fullScreen) 48.dp else 32.dp
+            val coverHeight = if (fullScreen) 72.dp else 48.dp
+            placeholder.assertIsDisplayed().assertWidthIsEqualTo(coverWidth).assertHeightIsEqualTo(coverHeight)
             compose.onNode(row, useUnmergedTree = true)
                 .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(56.dp)
             assertEquals(emptyList<MangaCover>(), starts.toList())
@@ -579,7 +580,8 @@ class ManageGroupScreenComposeTest {
             compose.runOnIdle { preferences.evaluationMode().set(true) }
             waitFor(placeholderMatcher, "$title: cover hidden again for ${manga.title}", unmerged = true)
             placeholder.assertIsDisplayed()
-            compose.onNode(inPicker and hasText("Cancel") and hasClickAction()).performClick()
+            val cancel = hasText("Cancel") and hasClickAction()
+            compose.onNode(if (fullScreen) cancel else inPicker and cancel).performClick()
             compose.waitUntil(conditionDescription = "$title: dialog closed", timeoutMillis = 15_000) {
                 compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
             }

@@ -23,6 +23,7 @@ import tachiyomi.domain.track.interactor.InsertTrack
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
+import java.util.concurrent.atomic.AtomicLong
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 abstract class BaseTracker(
@@ -52,8 +53,12 @@ abstract class BaseTracker(
         return index.toDouble()
     }
 
+    private val signInChanges = AtomicLong()
+    final override val signInRevision: Long get() = signInChanges.get()
+
     @CallSuper
     override fun logout() {
+        signInChanges.incrementAndGet()
         trackPreferences.setCredentials(this, "", "")
     }
 
@@ -75,6 +80,7 @@ abstract class BaseTracker(
     override fun getPassword() = trackPreferences.trackPassword(this).get()
 
     override fun saveCredentials(username: String, password: String) {
+        signInChanges.incrementAndGet()
         trackPreferences.setCredentials(this, username, password)
     }
 

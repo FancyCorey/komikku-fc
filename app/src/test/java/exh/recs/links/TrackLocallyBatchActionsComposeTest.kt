@@ -82,6 +82,35 @@ class TrackLocallyBatchActionsComposeTest {
     }
 
     @Test
+    fun externalTrackingIsAvailableForAnAlreadyTrackedRow() {
+        val row = TrackLocallyRow(
+            manga = Manga.create().copy(ogTitle = "Tracked title"),
+            sourceLabel = "Source B",
+            matching = false,
+            result = TrackLocallyResult.TRACKED,
+        )
+        var opened = 0
+        compose.setContent {
+            MaterialTheme {
+                BatchRow(
+                    row = row,
+                    running = false,
+                    sourceLabel = row.sourceLabel,
+                    onChooseGroup = {},
+                    onInclude = {},
+                    onFindOtherVersions = {},
+                    onSkip = {},
+                    onExternalTracking = { opened++ },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Actions for Tracked title").assertIsEnabled().performClick()
+        compose.onNodeWithText("External tracking").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, opened) }
+    }
+
+    @Test
     @Config(qualifiers = "en-rUS-w411dp-h731dp-420dpi", fontScale = 1f)
     fun phoneBatchRowShowsEditionAndDestinationSuffixesBeforeSkipping() {
         val title = "Fixture Shared Work perf-group-98 (5)"
@@ -106,7 +135,7 @@ class TrackLocallyBatchActionsComposeTest {
                         running = false,
                         sourceLabel = row.value.sourceLabel,
                         onChooseGroup = {},
-                        onOnItsOwn = {},
+                        onInclude = {},
                         onFindOtherVersions = {},
                         onSkip = { row.value = row.value.copy(target = TrackLocallyTarget.Skip) },
                     )
@@ -123,10 +152,38 @@ class TrackLocallyBatchActionsComposeTest {
 
         val menu = compose.onNodeWithContentDescription("Actions for $title")
         menu.assertTouchHeightIsEqualTo(48.dp).assertTouchWidthIsEqualTo(48.dp).performClick()
+        compose.onNodeWithText("Track on its own").assertDoesNotExist()
         compose.onNodeWithText("Skip").assertIsEnabled().performClick()
         compose.onNodeWithText("Skip").assertIsDisplayed()
         compose.onNodeWithText(destination).assertDoesNotExist()
         menu.assertIsDisplayed().assertHasClickAction()
+    }
+
+    @Test
+    fun standaloneRowTracksByDefaultAndCanBeSkippedThenIncluded() {
+        val manga = Manga.create().copy(id = 94, ogTitle = "Batch title")
+        val row = mutableStateOf(TrackLocallyRow(manga, "Source", matching = false))
+        compose.setContent {
+            MaterialTheme {
+                BatchRow(
+                    row = row.value,
+                    running = false,
+                    sourceLabel = "Source",
+                    onChooseGroup = {},
+                    onInclude = { row.value = row.value.copy(target = TrackLocallyTarget.OnItsOwn) },
+                    onFindOtherVersions = {},
+                    onSkip = { row.value = row.value.copy(target = TrackLocallyTarget.Skip) },
+                )
+            }
+        }
+
+        val menu = compose.onNodeWithContentDescription("Actions for Batch title")
+        menu.performClick()
+        compose.onNodeWithText("Track on its own").assertDoesNotExist()
+        compose.onNodeWithText("Skip").performClick()
+        menu.performClick()
+        compose.onNodeWithText("Include").performClick()
+        compose.runOnIdle { assertEquals(TrackLocallyTarget.OnItsOwn, row.value.target) }
     }
 
     @Test
@@ -179,7 +236,7 @@ class TrackLocallyBatchActionsComposeTest {
                         running = false,
                         sourceLabel = "Source A",
                         onChooseGroup = { calls += "group" },
-                        onOnItsOwn = {},
+                        onInclude = {},
                         onFindOtherVersions = { calls += "versions" },
                         onSkip = {},
                     )
@@ -196,7 +253,10 @@ class TrackLocallyBatchActionsComposeTest {
         compose.onNodeWithText("Already tracked").assertIsDisplayed()
         compose.onNodeWithText("Find group").assertIsEnabled().performClick()
         compose.onNodeWithText("Other versions").assertIsEnabled().performClick()
-        compose.runOnIdle { assertEquals(listOf("group", "versions"), calls) }
+        compose.onNodeWithContentDescription("Actions for Known alias").performClick()
+        compose.onNodeWithText("Choose a group").assertDoesNotExist()
+        compose.onNodeWithText("Create a group").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf("group", "versions", "versions"), calls) }
     }
 
     @Test
@@ -210,7 +270,7 @@ class TrackLocallyBatchActionsComposeTest {
                         running = false,
                         sourceLabel = "Source B",
                         onChooseGroup = {},
-                        onOnItsOwn = {},
+                        onInclude = {},
                         onFindOtherVersions = {},
                         onSkip = {},
                     )
@@ -357,7 +417,7 @@ class TrackLocallyBatchActionsComposeTest {
                         running = false,
                         sourceLabel = "Source A",
                         onChooseGroup = { calls += "choose" },
-                        onOnItsOwn = { calls += "own" },
+                        onInclude = { calls += "include" },
                         onFindOtherVersions = {},
                         onSkip = { calls += "skip" },
                         onChangeGroup = { calls += "move" },

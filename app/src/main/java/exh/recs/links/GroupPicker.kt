@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.R
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -63,12 +64,15 @@ internal fun GroupPickerDialog(
     initiallyOnItsOwn: Boolean = false,
     // KMK v0.9.0: a manga already in a group moves to the chosen group, or leaves its group, straight away
     moving: Boolean = false,
+    manga: Manga? = null,
 ) {
     var query by remember { mutableStateOf("") }
     var selected by remember(matches) { mutableStateOf(matches.preselected) }
     var pickedStandalone by remember(matches, initiallyOnItsOwn) { mutableStateOf(initiallyOnItsOwn) }
     val standalone = selected == null && pickedStandalone
     val chosen = matches.all.firstOrNull { it.groupId == selected }
+    val offerOtherVersions = chooseForBatch && onFindOtherVersions != null &&
+        chosen == null && (matches.exact + matches.close).none { !it.rejected }
     // names used by more than one group: those rows say whether the group is on the rated lists, to tell them apart
     val repeatedNames = remember(matches) {
         matches.all.groupingBy { LibraryGroupSuggestionPlanner.normalize(it.label) }.eachCount().filterValues { it > 1 }.keys
@@ -81,11 +85,25 @@ internal fun GroupPickerDialog(
         title = { Text(if (moving) androidStringResource(R.string.manage_group_move_picker) else stringResource(KMR.strings.track_locally)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
-                Text(
-                    text = listOfNotNull(mangaTitle, sourceLabel).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MangaCover.Book(
+                        data = manga?.asMangaCover(),
+                        modifier = Modifier.width(32.dp),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(mangaTitle, style = MaterialTheme.typography.titleSmall)
+                        if (sourceLabel != null) {
+                            Text(
+                                sourceLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -93,6 +111,12 @@ internal fun GroupPickerDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (offerOtherVersions && query.isBlank()) {
+                    Text(
+                        androidStringResource(R.string.kmk_bulk_tracking_no_matching_group),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     if (query.isBlank()) {
                         matches.selectionOutsideSuggestions(selected)?.let { selectedChoice ->
@@ -133,50 +157,58 @@ internal fun GroupPickerDialog(
                             GroupChoiceRow(it, it.groupId == selected, showRated = repeated(it)) { selected = it.groupId }
                         }
                     }
-                    item(key = "own") {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .selectable(selected = standalone, role = Role.RadioButton) {
-                                    selected = null
-                                    pickedStandalone = true
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = standalone, onClick = null)
-                            Text(
-                                stringResource(if (moving) KMR.strings.rated_manga_action_remove_from_group else KMR.strings.group_picker_on_its_own),
-                                Modifier.padding(start = MaterialTheme.padding.small),
-                            )
+                    if (!offerOtherVersions) {
+                        item(key = "own") {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .selectable(selected = standalone, role = Role.RadioButton) {
+                                        selected = null
+                                        pickedStandalone = true
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = standalone, onClick = null)
+                                Text(
+                                    stringResource(if (moving) KMR.strings.rated_manga_action_remove_from_group else KMR.strings.group_picker_on_its_own),
+                                    Modifier.padding(start = MaterialTheme.padding.small),
+                                )
+                            }
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = standalone || (chosen != null && !chosen.rejected),
-                onClick = { if (chosen != null) onAddToGroup(chosen) else onTrackOnItsOwn() },
-            ) {
-                Text(
-                    when {
-                        moving && standalone -> stringResource(KMR.strings.rated_manga_action_remove_from_group)
-                        moving -> androidStringResource(R.string.manage_group_move_version)
-                        else -> stringResource(
-                            when {
-                                chooseForBatch -> MR.strings.action_apply
-                                standalone -> MR.strings.action_track
-                                else -> KMR.strings.group_picker_add
-                            },
-                        )
-                    },
-                )
+            if (offerOtherVersions) {
+                TextButton(onClick = requireNotNull(onFindOtherVersions)) {
+                    Text(stringResource(KMR.strings.local_tracking_other_versions))
+                }
+            } else {
+                TextButton(
+                    enabled = standalone || (chosen != null && !chosen.rejected),
+                    onClick = { if (chosen != null) onAddToGroup(chosen) else onTrackOnItsOwn() },
+                ) {
+                    Text(
+                        when {
+                            moving && standalone -> stringResource(KMR.strings.rated_manga_action_remove_from_group)
+                            moving -> androidStringResource(R.string.manage_group_move_version)
+                            else -> stringResource(
+                                when {
+                                    chooseForBatch -> MR.strings.action_apply
+                                    standalone -> MR.strings.action_track
+                                    else -> KMR.strings.group_picker_add
+                                },
+                            )
+                        },
+                    )
+                }
             }
         },
         dismissButton = {
             FlowRow {
-                onFindOtherVersions?.let { find ->
+                onFindOtherVersions?.takeUnless { offerOtherVersions }?.let { find ->
                     TextButton(onClick = find) { Text(stringResource(KMR.strings.local_tracking_other_versions)) }
                 }
                 TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) }

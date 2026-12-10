@@ -59,6 +59,7 @@ private val arrangementSaver = listSaver<ForYouArrangementSnapshot?, ArrayList<L
 @Composable
 internal fun ForYouArrangeSources(
     screenModel: RecommendationsSettingsScreenModel,
+    displayedSourceIds: List<Long>,
     onDone: (arrangementChanged: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -74,7 +75,15 @@ internal fun ForYouArrangeSources(
     val isSaving = state.savingSourceIds.isNotEmpty()
     val canEdit = initialArrangement != null && !finishing
     val lazyListState = rememberLazyListState()
-    val sourcesState: SnapshotStateList<eu.kanade.tachiyomi.source.Source> = remember { state.orderedSources.toMutableStateList() }
+    var reordered by rememberSaveable { mutableStateOf(false) }
+    val displayOrder = remember(state.orderedSources, displayedSourceIds, state.autoArrangeSources, state.pinnedSourceIds, reordered) {
+        if (state.autoArrangeSources && !reordered) {
+            RecommendationSourceOrdering.alignWithFeed(state.orderedSources, displayedSourceIds, state.pinnedSourceIds.toSet())
+        } else {
+            state.orderedSources
+        }
+    }
+    val sourcesState: SnapshotStateList<eu.kanade.tachiyomi.source.Source> = remember { displayOrder.toMutableStateList() }
 
     LaunchedEffect(readAttempt) {
         if (initialArrangement == null) {
@@ -91,6 +100,7 @@ internal fun ForYouArrangeSources(
     fun moveSource(fromIndex: Int, toIndex: Int) {
         if (!canEdit) return
         if (fromIndex !in sourcesState.indices || toIndex !in sourcesState.indices || fromIndex == toIndex) return
+        reordered = true
         val item = sourcesState.removeAt(fromIndex)
         sourcesState.add(toIndex, item)
         screenModel.setSourceOrder(sourcesState.map { it.id }, /* KMK --> */ movedSourceId = item.id /* KMK <-- */)
@@ -105,10 +115,10 @@ internal fun ForYouArrangeSources(
         moveSource(fromIndex, toIndex.coerceIn(0, sourcesState.lastIndex))
     }
 
-    LaunchedEffect(state.orderedSources) {
-        if (!reorderableState.isAnyItemDragging) {
+    LaunchedEffect(displayOrder, reorderableState.isAnyItemDragging) {
+        if (!reorderableState.isAnyItemDragging && sourcesState != displayOrder) {
             sourcesState.clear()
-            sourcesState.addAll(state.orderedSources)
+            sourcesState.addAll(displayOrder)
         }
     }
 

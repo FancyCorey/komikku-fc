@@ -41,6 +41,8 @@ interface DatabaseHandler {
         block: suspend Database.() -> ExecutableQuery<T>,
     ): T?
 
+    fun subscribeToChanges(block: Database.() -> Query<*>): Flow<Unit>
+
     fun <T : Any> subscribeToList(block: Database.() -> Query<T>): Flow<List<T>>
 
     fun <T : Any> subscribeToOne(block: Database.() -> Query<T>): Flow<T>

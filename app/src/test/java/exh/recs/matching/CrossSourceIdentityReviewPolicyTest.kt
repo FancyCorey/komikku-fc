@@ -88,6 +88,8 @@ class CrossSourceIdentityReviewPolicyTest {
         val first = page(CrossSourceIdentityReviewFilter.CONFIRMED)
         val second = page(CrossSourceIdentityReviewFilter.CONFIRMED, 1)
         assertEquals(limit, first.pairs.size)
+        assertEquals(2, first.pageCount)
+        assertEquals(second, page(CrossSourceIdentityReviewFilter.CONFIRMED, Int.MAX_VALUE))
         assertTrue(first.hasNext)
         assertEquals(3, second.pairs.size)
         assertEquals(confirmed.map { it.pair }.toSet(), (first.pairs + second.pairs).toSet())

@@ -1,6 +1,7 @@
 package tachiyomi.data.track
 
 import kotlinx.coroutines.flow.Flow
+import tachiyomi.data.Database
 import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.track.repository.TrackRepository
@@ -66,29 +67,67 @@ class TrackRepositoryImpl(
         insertValues(track)
     }
 
+    override suspend fun updateIfUnchanged(expected: Track, updated: Track): Boolean {
+        return handler.await(inTransaction = true) {
+            val current = manga_syncQueries.getTrackById(expected.id, TrackMapper::mapTrack).executeAsOneOrNull()
+            if (current != expected) return@await false
+            manga_syncQueries.update(
+                id = expected.id,
+                mangaId = null,
+                syncId = null,
+                mediaId = null,
+                libraryId = expected.libraryId,
+                title = updated.title,
+                lastChapterRead = updated.lastChapterRead,
+                totalChapter = updated.totalChapters,
+                status = updated.status,
+                score = updated.score,
+                trackingUrl = expected.remoteUrl,
+                startDate = updated.startDate,
+                finishDate = updated.finishDate,
+                private = updated.private,
+            )
+            true
+        }
+    }
+
     override suspend fun insertAll(tracks: List<Track>) {
         insertValues(*tracks.toTypedArray())
     }
 
+    override suspend fun insertFromUnchangedLink(expected: Track, newTrack: Track): Boolean {
+        return handler.await(inTransaction = true) {
+            val current = manga_syncQueries.getTrackById(expected.id, TrackMapper::mapTrack).executeAsOneOrNull()
+            if (current != expected) return@await false
+            val alreadyLinked = manga_syncQueries.getTracksByMangaId(newTrack.mangaId, TrackMapper::mapTrack)
+                .executeAsList().any { it.trackerId == newTrack.trackerId }
+            if (alreadyLinked) return@await false
+            insertTrack(newTrack)
+            true
+        }
+    }
+
     private suspend fun insertValues(vararg tracks: Track) {
         handler.await(inTransaction = true) {
-            tracks.forEach { mangaTrack ->
-                manga_syncQueries.insert(
-                    mangaId = mangaTrack.mangaId,
-                    syncId = mangaTrack.trackerId,
-                    remoteId = mangaTrack.remoteId,
-                    libraryId = mangaTrack.libraryId,
-                    title = mangaTrack.title,
-                    lastChapterRead = mangaTrack.lastChapterRead,
-                    totalChapters = mangaTrack.totalChapters,
-                    status = mangaTrack.status,
-                    score = mangaTrack.score,
-                    remoteUrl = mangaTrack.remoteUrl,
-                    startDate = mangaTrack.startDate,
-                    finishDate = mangaTrack.finishDate,
-                    private = mangaTrack.private,
-                )
-            }
+            tracks.forEach { insertTrack(it) }
         }
+    }
+
+    private fun Database.insertTrack(track: Track) {
+        manga_syncQueries.insert(
+            mangaId = track.mangaId,
+            syncId = track.trackerId,
+            remoteId = track.remoteId,
+            libraryId = track.libraryId,
+            title = track.title,
+            lastChapterRead = track.lastChapterRead,
+            totalChapters = track.totalChapters,
+            status = track.status,
+            score = track.score,
+            remoteUrl = track.remoteUrl,
+            startDate = track.startDate,
+            finishDate = track.finishDate,
+            private = track.private,
+        )
     }
 }

@@ -349,6 +349,7 @@ fun MangaScreen(
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
+    onSelectChaptersByRead: (Boolean) -> Unit,
 
     // KMK -->
     getMangaState: @Composable (Manga) -> State<Manga>,
@@ -430,6 +431,7 @@ fun MangaScreen(
             onChapterSelected = onChapterSelected,
             onAllChapterSelected = onAllChapterSelected,
             onInvertSelection = onInvertSelection,
+            onSelectChaptersByRead = onSelectChaptersByRead,
             // KMK -->
             getMangaState = getMangaState,
             onClickSourceSettingsClicked = onClickSourceSettingsClicked,
@@ -503,6 +505,7 @@ fun MangaScreen(
             onChapterSelected = onChapterSelected,
             onAllChapterSelected = onAllChapterSelected,
             onInvertSelection = onInvertSelection,
+            onSelectChaptersByRead = onSelectChaptersByRead,
             // KMK -->
             getMangaState = getMangaState,
             onClickSourceSettingsClicked = onClickSourceSettingsClicked,
@@ -592,6 +595,7 @@ private fun MangaScreenSmallImpl(
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
+    onSelectChaptersByRead: (Boolean) -> Unit,
 
     // KMK -->
     getMangaState: @Composable ((Manga) -> State<Manga>),
@@ -743,6 +747,7 @@ private fun MangaScreenSmallImpl(
                 onCancelActionMode = { onAllChapterSelected(false) },
                 onSelectAll = { onAllChapterSelected(true) },
                 onInvertSelection = { onInvertSelection() },
+                onSelectChaptersByRead = onSelectChaptersByRead,
                 titleAlphaProvider = { titleAlpha },
                 backgroundAlphaProvider = { backgroundAlpha },
                 // KMK -->
@@ -1119,6 +1124,7 @@ private fun MangaScreenLargeImpl(
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
+    onSelectChaptersByRead: (Boolean) -> Unit,
 
     // KMK -->
     getMangaState: @Composable ((Manga) -> State<Manga>),
@@ -1262,6 +1268,7 @@ private fun MangaScreenLargeImpl(
                 actionModeCounter = selectedChapterCount,
                 onSelectAll = { onAllChapterSelected(true) },
                 onInvertSelection = { onInvertSelection() },
+                onSelectChaptersByRead = onSelectChaptersByRead,
                 titleAlphaProvider = { 1f },
                 backgroundAlphaProvider = { 1f },
                 // KMK -->

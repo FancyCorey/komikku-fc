@@ -76,9 +76,10 @@ class KmkEmptyStateIntegrationSourceAssertionsTest {
         assertTrue(noMatchesEnd > noMatchesStart, "expected the feed branch after no matches")
         val noMatches = content.substring(noMatchesStart, noMatchesEnd)
 
-        assertTrue(error.contains("ForYouLoadFailure(onRefresh"), "load failure must offer refresh")
+        assertTrue(Regex("""ForYouLoadFailure\(\s*onRefresh""").containsMatchIn(error), "load failure must offer refresh")
         assertTrue(offline.contains("rec_for_you_offline") && offline.contains("onClick = onRefresh"), "offline must offer refresh")
-        assertTrue(loading.contains("CircularProgressIndicator()"), "initial loading must show progress")
+        val spinner = source.substringAfter("private fun ForYouLoading(").substringBefore("internal fun PersonalRecommendationsContent(")
+        assertTrue(loading.contains("ForYouLoading(") && spinner.contains("CircularProgressIndicator()"), "initial loading must show progress")
         for ((name, branch) in listOf("load failure" to error, "offline" to offline, "loading" to loading)) {
             assertFalse(branch.contains("KmkEmptyStateIllustration("), "unexpected artwork during $name")
         }

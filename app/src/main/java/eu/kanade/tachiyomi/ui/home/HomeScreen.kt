@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,8 +26,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.util.fastFilter
@@ -41,7 +45,7 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.isTabletUi
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
-import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
+import eu.kanade.tachiyomi.ui.download.LocalOpenDownloadQueue
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.libraryUpdateError.LibraryUpdateErrorScreen
@@ -62,6 +66,7 @@ import tachiyomi.presentation.core.components.material.NavigationBar
 import tachiyomi.presentation.core.components.material.NavigationRail
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
+import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -90,6 +95,7 @@ object HomeScreen : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val openDownloadQueue = LocalOpenDownloadQueue.current
 
         // SY -->
         val scope = rememberCoroutineScope()
@@ -199,7 +205,7 @@ object HomeScreen : Screen() {
                         }
                         if (it is Tab.More) {
                             if (it.toDownloads) {
-                                navigator.push(DownloadQueueScreen)
+                                openDownloadQueue()
                                 // KMK -->
                             } else if (it.toLibraryUpdateErrors) {
                                 navigator.push(LibraryUpdateErrorScreen())
@@ -223,21 +229,39 @@ object HomeScreen : Screen() {
     ) {
         val tabNavigator = LocalTabNavigator.current
         val navigator = LocalNavigator.currentOrThrow
+        val openDownloadQueue = LocalOpenDownloadQueue.current
         val scope = rememberCoroutineScope()
         val selected = tabNavigator.current::class == tab::class
+        val onClick: () -> Unit = {
+            if (!selected) {
+                tabNavigator.current = tab
+            } else if (tab == UpdatesTab) {
+                openDownloadQueue()
+            } else {
+                scope.launch { tab.onReselect(navigator) }
+            }
+        }
+        val onHold: (() -> Unit)? = if (tab == HistoryTab || tab == UpdatesTab) {
+            {
+                tabNavigator.current = tab
+                openDownloadQueue()
+            }
+        } else {
+            null
+        }
         NavigationBarItem(
             selected = selected,
-            onClick = {
-                if (!selected) {
-                    tabNavigator.current = tab
-                } else {
-                    scope.launch { tab.onReselect(navigator) }
+            onClick = onClick,
+            modifier = downloadQueueNavigationSemantics(onHold),
+            icon = {
+                Box(downloadQueueNavigationTouch(onClick, onHold)) {
+                    NavigationIconItem(tab)
                 }
             },
-            icon = { NavigationIconItem(tab) },
             label = {
                 Text(
                     text = tab.options.title,
+                    modifier = downloadQueueNavigationTouch(onClick, onHold),
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -256,21 +280,39 @@ object HomeScreen : Screen() {
     ) {
         val tabNavigator = LocalTabNavigator.current
         val navigator = LocalNavigator.currentOrThrow
+        val openDownloadQueue = LocalOpenDownloadQueue.current
         val scope = rememberCoroutineScope()
         val selected = tabNavigator.current::class == tab::class
+        val onClick: () -> Unit = {
+            if (!selected) {
+                tabNavigator.current = tab
+            } else if (tab == UpdatesTab) {
+                openDownloadQueue()
+            } else {
+                scope.launch { tab.onReselect(navigator) }
+            }
+        }
+        val onHold: (() -> Unit)? = if (tab == HistoryTab || tab == UpdatesTab) {
+            {
+                tabNavigator.current = tab
+                openDownloadQueue()
+            }
+        } else {
+            null
+        }
         NavigationRailItem(
             selected = selected,
-            onClick = {
-                if (!selected) {
-                    tabNavigator.current = tab
-                } else {
-                    scope.launch { tab.onReselect(navigator) }
+            onClick = onClick,
+            modifier = downloadQueueNavigationSemantics(onHold),
+            icon = {
+                Box(downloadQueueNavigationTouch(onClick, onHold)) {
+                    NavigationIconItem(tab)
                 }
             },
-            icon = { NavigationIconItem(tab) },
             label = {
                 Text(
                     text = tab.options.title,
+                    modifier = downloadQueueNavigationTouch(onClick, onHold),
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -278,6 +320,28 @@ object HomeScreen : Screen() {
             },
             alwaysShowLabel = /* SY --> */alwaysShowLabel, /* SY <-- */
         )
+    }
+
+    @Composable
+    private fun downloadQueueNavigationSemantics(onHold: (() -> Unit)?): Modifier {
+        if (onHold == null) return Modifier
+        val label = stringResource(MR.strings.label_download_queue)
+        return Modifier.semantics {
+            onLongClick(label) {
+                onHold()
+                true
+            }
+        }
+    }
+
+    @Composable
+    private fun downloadQueueNavigationTouch(onClick: () -> Unit, onHold: (() -> Unit)?): Modifier {
+        if (onHold == null) return Modifier
+        val tap by rememberUpdatedState(onClick)
+        val hold by rememberUpdatedState(onHold)
+        return Modifier.pointerInput(Unit) {
+            detectTapGestures(onTap = { tap() }, onLongPress = { hold() })
+        }
     }
 
     @Composable

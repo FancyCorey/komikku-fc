@@ -4,15 +4,22 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.source.service.SourcePreferences
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.model.CrossSourceIdentityPair
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.UUID
@@ -26,6 +33,8 @@ data class CrossSourceIdentityReviewRow(
     val secondTitle: String,
     val firstSource: String?,
     val secondSource: String?,
+    val firstCover: MangaCover? = null,
+    val secondCover: MangaCover? = null,
 )
 
 class CrossSourceIdentityReviewScreenModel(
@@ -35,10 +44,11 @@ class CrossSourceIdentityReviewScreenModel(
     private val sourceManager: SourceManager = Injekt.get(),
     private val sourcePreferences: SourcePreferences = Injekt.get(),
     private val controller: CrossSourceIdentityDecisionController = CrossSourceIdentityDecisionController(),
+    private val loadDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : StateScreenModel<CrossSourceIdentityReviewScreenModel.State>(State()) {
 
     companion object {
-        const val MAX_REVIEW_ROWS = 500
+        const val MAX_REVIEW_ROWS = 50
     }
 
     private var pairByToken: Map<String, CrossSourceIdentityPair> = emptyMap()
@@ -50,22 +60,19 @@ class CrossSourceIdentityReviewScreenModel(
         loadPage(filter, 0)
     }
 
-    fun nextPage() {
+    fun selectPage(index: Int) {
         val current = state.value
-        if (!current.isLoading && !current.isMutating && !current.failed && current.hasNextPage) {
-            loadPage(current.selectedFilter, current.pageIndex + 1)
+        if (!current.isLoading && !current.isMutating && index in 0 until current.pageCount && index != current.pageIndex) {
+            loadPage(current.selectedFilter, index)
         }
     }
 
-    fun previousPage() {
-        val current = state.value
-        if (!current.isLoading && !current.isMutating && current.pageIndex > 0) {
-            loadPage(current.selectedFilter, current.pageIndex - 1)
-        }
-    }
+    fun nextPage() = selectPage(state.value.pageIndex + 1)
+
+    fun previousPage() = selectPage(state.value.pageIndex - 1)
 
     fun inspect(token: String) {
-        if (token in pairByToken) mutableState.update { it.copy(inspectedToken = token) }
+        if (!state.value.isLoading && token in pairByToken) mutableState.update { it.copy(inspectedToken = token) }
     }
 
     fun dismissInspection() {
@@ -94,30 +101,47 @@ class CrossSourceIdentityReviewScreenModel(
 
     private fun loadPage(filter: CrossSourceIdentityReviewFilter, index: Int) {
         pageJob?.cancel()
-        pairByToken = emptyMap()
+        val current = state.value
+        val samePage = filter == current.selectedFilter && index == current.pageIndex
+        val previousTokens = if (samePage) pairByToken.entries.associate { (token, pair) -> pair to token } else emptyMap()
+        if (!samePage) pairByToken = emptyMap()
         mutableState.update { previous ->
             previous.copy(
-                rows = emptyList(),
+                rows = previous.rows.takeIf { samePage }.orEmpty(),
                 selectedFilter = filter,
                 pageIndex = index,
-                hasNextPage = false,
+                pageCount = previous.pageCount.takeIf { samePage || filter == previous.selectedFilter } ?: 0,
                 inspectedToken = null,
                 isLoading = true,
                 failed = false,
-                feedback = previous.feedback.takeIf { filter == previous.selectedFilter && index == previous.pageIndex },
+                feedback = previous.feedback.takeIf { samePage },
             )
         }
         pageJob = screenModelScope.launch {
             try {
-                val decisions = getDecisions.awaitAll()
-                val links = if (filter == CrossSourceIdentityReviewFilter.LEGACY) getLinks.awaitAll() else emptyList()
-                val page = CrossSourceIdentityReviewPolicy.page(filter, index, MAX_REVIEW_ROWS, decisions, links)
-                val evaluationMode = sourcePreferences.evaluationMode().get()
-                val rows = page.pairs.map { buildRow(it, filter, evaluationMode) }
+                val loaded = withContext(loadDispatcher) {
+                    val decisions = getDecisions.awaitAll()
+                    val links = if (filter == CrossSourceIdentityReviewFilter.LEGACY) getLinks.awaitAll() else emptyList()
+                    val page = CrossSourceIdentityReviewPolicy.page(filter, index, MAX_REVIEW_ROWS, decisions, links)
+                    val evaluationMode = sourcePreferences.evaluationMode().get()
+                    val keys = page.pairs.flatMap { listOf(it.left, it.right) }.distinct()
+                    val titles = if (evaluationMode) emptyMap() else keys.associateWith { safely { getManga.await(it.url, it.source) } }
+                    val sources = if (evaluationMode) {
+                        emptyMap()
+                    } else {
+                        keys.map { it.source }.distinct().associateWith {
+                            safely { sourceManager.get(it)?.name }
+                        }
+                    }
+                    val rows = page.pairs.map { pair ->
+                        buildRow(pair, filter, evaluationMode, titles, sources, previousTokens[pair] ?: UUID.randomUUID().toString())
+                    }
+                    LoadedPage(page, rows)
+                }
                 ensureActive()
-                pairByToken = rows.map { it.token }.zip(page.pairs).toMap()
+                pairByToken = loaded.rows.map { it.token }.zip(loaded.page.pairs).toMap()
                 mutableState.update {
-                    it.copy(rows = rows, pageIndex = page.index, hasNextPage = page.hasNext, isLoading = false)
+                    it.copy(rows = loaded.rows, pageIndex = loaded.page.index, pageCount = loaded.page.pageCount, isLoading = false)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -128,29 +152,41 @@ class CrossSourceIdentityReviewScreenModel(
         }
     }
 
-    private suspend fun buildRow(
+    private data class LoadedPage(
+        val page: CrossSourceIdentityReviewPolicy.Page,
+        val rows: List<CrossSourceIdentityReviewRow>,
+    )
+
+    private fun buildRow(
         pair: CrossSourceIdentityPair,
         filter: CrossSourceIdentityReviewFilter,
         evaluationMode: Boolean,
+        titles: Map<CrossSourceRecordKey, Manga?>,
+        sources: Map<Long, String?>,
+        token: String,
     ): CrossSourceIdentityReviewRow {
+        val first = titles[pair.left]
+        val second = titles[pair.right]
         val display = if (evaluationMode) {
             CrossSourceIdentityReviewPolicy.display(true, null, null, null, null)
         } else {
             CrossSourceIdentityReviewPolicy.display(
                 evaluationMode = false,
-                firstTitle = safely { getManga.await(pair.left.url, pair.left.source)?.title },
-                secondTitle = safely { getManga.await(pair.right.url, pair.right.source)?.title },
-                firstSource = safely { sourceManager.get(pair.left.source)?.name },
-                secondSource = safely { sourceManager.get(pair.right.source)?.name },
+                firstTitle = first?.title,
+                secondTitle = second?.title,
+                firstSource = sources[pair.left.source],
+                secondSource = sources[pair.right.source],
             )
         }
         return CrossSourceIdentityReviewRow(
-            token = UUID.randomUUID().toString(),
+            token = token,
             filter = filter,
             firstTitle = display.firstTitle,
             secondTitle = display.secondTitle,
             firstSource = display.firstSource,
             secondSource = display.secondSource,
+            firstCover = first?.asMangaCover(),
+            secondCover = second?.asMangaCover(),
         )
     }
 
@@ -166,13 +202,15 @@ class CrossSourceIdentityReviewScreenModel(
         val rows: List<CrossSourceIdentityReviewRow> = emptyList(),
         val selectedFilter: CrossSourceIdentityReviewFilter = CrossSourceIdentityReviewFilter.CONFIRMED,
         val pageIndex: Int = 0,
-        val hasNextPage: Boolean = false,
+        val pageCount: Int = 0,
         val inspectedToken: String? = null,
         val isLoading: Boolean = true,
         val isMutating: Boolean = false,
         val failed: Boolean = false,
         val feedback: CrossSourceIdentityMutationResult? = null,
     ) {
+        val hasNextPage: Boolean get() = pageIndex + 1 < pageCount
+
         val inspectedRow: CrossSourceIdentityReviewRow?
             get() = rows.firstOrNull { it.token == inspectedToken }
     }

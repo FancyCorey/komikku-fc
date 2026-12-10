@@ -526,7 +526,10 @@ class GroupJoinAction(
         loadChapters: Boolean = true,
         canShareLocked: suspend () -> Boolean = { true },
         confirmJoin: Boolean = false,
-    ): GroupJoinResult = saved.resume(synchronizer, loadChapters, canShareLocked, confirmJoin) { isCurrentLocked(saved) }
+        forLocalTracking: Boolean = false,
+    ): GroupJoinResult = saved.resume(synchronizer, loadChapters, canShareLocked, confirmJoin, forLocalTracking) {
+        isCurrentLocked(saved)
+    }
 
     internal suspend fun hasAutomaticJoinRejection(manga: Manga, members: List<CrossSourceMangaLink>): Boolean =
         hasAutomaticJoinRejection(manga.source, manga.url, members)
@@ -582,6 +585,7 @@ internal suspend fun GroupJoinResult.Saved.resume(
     canShareLocked: suspend () -> Boolean = { true },
     // KMK v0.9.0: an automatic join by exact title alone confirms the group under this join's undo entry
     confirmJoin: Boolean = false,
+    forLocalTracking: Boolean = false,
     isCurrentLocked: suspend () -> Boolean,
 ): GroupJoinResult {
     val current = GroupTrackingMembershipCoordinator.withMembershipLock { isCurrentLocked() }
@@ -592,6 +596,8 @@ internal suspend fun GroupJoinResult.Saved.resume(
         synchronizer.value.resumeProvenFold(groupId, joined, entryId, sharing) {
             isCurrentLocked() && canShareLocked()
         }
+    } else if (loadChapters && forLocalTracking) {
+        synchronizer.value.resumeJoinForLocalTracking(groupId, joined, entryId, sharing, isCurrentLocked)
     } else if (loadChapters) {
         synchronizer.value.resumeJoin(groupId, joined, entryId, sharing, isCurrentLocked)
     } else if (confirmJoin) {

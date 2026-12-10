@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.hippo.unifile.UniFile
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.source.Source
 import exh.util.FakePreferenceStore
@@ -12,8 +13,12 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +30,7 @@ import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.manga.interactor.GetAllManga
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
@@ -58,9 +64,11 @@ class DownloadAfterReadingTest {
             }
             DownloadPendingDeleter(context).addChapters(listOf(finished, unread, bookmark, moved), manga)
             val source = mockk<Source> { every { id } returns manga.source }
-            val sources = mockk<SourceManager> { every { get(manga.source) } returns source }
+            var sourceAvailable = false
+            val sources = mockk<SourceManager> { every { get(manga.source) } answers { source.takeIf { sourceAvailable } } }
             val chapterDir = mockk<UniFile> { every { delete() } returns true }
             val provider = mockk<DownloadProvider> {
+                every { isDownloadsDirAccessible() } returns true
                 every { findChapterDirs(listOf(finished), any(), source) } returns (null to listOf(finished to chapterDir))
             }
             val prefs = FakePreferenceStore()
@@ -76,10 +84,78 @@ class DownloadAfterReadingTest {
             )
 
             manager.deletePendingChapters()
+            verify(exactly = 0) { chapterDir.delete() }
+            sourceAvailable = true
+            manager.deletePendingChapters()
             manager.deletePendingChapters()
 
             verify(exactly = 1) { provider.findChapterDirs(listOf(finished), any(), source) }
             verify(exactly = 1) { chapterDir.delete() }
+        } finally {
+            Injekt = originalInjector
+        }
+    }
+
+    @Test
+    fun nonLibraryCleanupRechecksLibraryAndQueueAfterConfirmation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val originalInjector = Injekt
+        val eligible = Manga.create().copy(id = 101, source = 12)
+        val addedToLibrary = eligible.copy(id = 102)
+        val libraryVersion = mockk<Manga> { every { favorite } returns true }
+        val newlyQueued = eligible.copy(id = 103)
+        val source = mockk<Source> { every { id } returns eligible.source }
+        val chapters = arrayOf(mockk<UniFile>())
+        val folder = mockk<UniFile> {
+            every { listFiles() } returns chapters
+            every { uri } returns android.net.Uri.parse("file:///downloads/eligible")
+            every { delete() } returns true
+        }
+        val provider = mockk<DownloadProvider> {
+            every { findMangaDirs(any(), source) } answers { sequenceOf(folder) }
+        }
+        val queue = MutableStateFlow<List<Download>>(emptyList())
+        val prefs = FakePreferenceStore()
+        try {
+            Injekt = InjektScope(DefaultRegistrar()).apply {
+                addSingleton<Json>(Json)
+                addSingleton(
+                    mockk<GetAllManga> {
+                        coEvery { await() } returns listOf(eligible, addedToLibrary, newlyQueued)
+                    },
+                )
+                addSingleton(
+                    mockk<GetManga> {
+                        coEvery { await(eligible.id) } returns eligible
+                        coEvery { await(addedToLibrary.id) } returns libraryVersion
+                        coEvery { await(newlyQueued.id) } returns newlyQueued
+                    },
+                )
+            }
+            val manager = DownloadManager(
+                context = context,
+                provider = provider,
+                cache = mockk(relaxed = true),
+                getCategories = mockk(),
+                sourceManager = mockk { every { get(eligible.source) } returns source },
+                downloadPreferences = DownloadPreferences(prefs),
+                sourcePreferences = SourcePreferences(prefs),
+                downloader = mockk {
+                    every { queueState } returns queue.asStateFlow()
+                    every { queueRestoreJob } returns Job().apply { complete() }
+                    every { isQueueReadyForCleanup() } returns true
+                    coEvery { cleanUnqueuedManga<Int>(any(), any()) } coAnswers {
+                        val mangaId = firstArg<Long>()
+                        if (queue.value.any { it.manga.id == mangaId }) null else secondArg<suspend () -> Int>()()
+                    }
+                },
+            )
+            val confirmed = manager.findDownloadsOutsideLibrary()
+            assertEquals(listOf(eligible.id, addedToLibrary.id, newlyQueued.id), confirmed)
+
+            queue.value = listOf(Download(mockk(), newlyQueued, Chapter.create()))
+            assertEquals(1, manager.clearDownloadsOutsideLibrary(confirmed))
+            verify(exactly = 1) { folder.delete() }
         } finally {
             Injekt = originalInjector
         }

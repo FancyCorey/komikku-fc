@@ -64,8 +64,8 @@ class SourceEvaluationActionsComposeTest {
             }
         }
 
-        val label = "Update results"
-        val summary = "Choose which results to check again."
+        val label = "Refresh suggestions"
+        val summary = "Check extensions again so your suggestions stay current."
         assertWrappedDescriptionBelow(label, summary)
         compose.onNode(hasText(label) and hasText(summary)).assertIsEnabled().performClick()
         compose.runOnIdle {
@@ -73,7 +73,7 @@ class SourceEvaluationActionsComposeTest {
             state = readyState
         }
 
-        val reason = "No saved results are available to recheck."
+        val reason = "Nothing to refresh right now."
         assertWrappedDescriptionBelow(label, reason)
         compose.onNode(hasText(label) and hasText(reason)).assertIsNotEnabled().performTouchInput { click() }
         compose.runOnIdle { assertEquals(1, opens) }
@@ -85,8 +85,8 @@ class SourceEvaluationActionsComposeTest {
         val candidate = EvaluationCandidate(extension = mockk(), priorityRank = 0, savedSourceIds = setOf(1L))
         showChooser(readyState.copy(savedResultsCandidates = listOf(candidate)), events)
 
-        val label = "Recheck saved results"
-        val description = "Run a new check on 1 extension using your current taste."
+        val label = "Recheck with my current ratings"
+        val description = "Check 1 extension again with your current ratings."
         assertWrappedDescriptionBelow(label, description)
         compose.onNodeWithText("Close").assertIsDisplayed()
         compose.onNode(hasText(label) and hasText(description))
@@ -105,7 +105,7 @@ class SourceEvaluationActionsComposeTest {
 
         val reason = "No saved results match your filters."
         compose.onNodeWithText(reason, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-        compose.onNode(hasText("Recheck saved results") and hasText(reason))
+        compose.onNode(hasText("Recheck with my current ratings") and hasText(reason))
             .assertIsDisplayed()
             .assertIsNotEnabled()
             .performTouchInput { click() }
@@ -154,20 +154,202 @@ class SourceEvaluationActionsComposeTest {
     private fun showChooser(state: SourceEvaluationScreenModel.State, events: MutableList<String>) {
         val model = mockk<SourceEvaluationScreenModel>()
         every { model.reassessCurrentTaste() } answers { events += "reassess" }
+        every { model.startReassessUpdated() } answers { events += "updated" }
+        every { model.startOrContinueStaleReassessment() } answers { events += "stale" }
+        every { model.restartStaleReassessment() } answers { events += "restart" }
         compose.setContent {
             MaterialTheme {
                 var show by remember { mutableStateOf(false) }
                 TextButton(onClick = { show = true }) { Text("Open chooser") }
                 if (show) {
-                    SourceEvaluationUpdateResultsDialog(state, model) {
-                        events += "dismiss"
-                        show = false
-                    }
+                    SourceEvaluationUpdateResultsDialog(
+                        state,
+                        model,
+                        onDismiss = {
+                            events += "dismiss"
+                            show = false
+                        },
+                        onSetUpInstaller = { events += "setup" },
+                    )
                 }
             }
         }
         compose.onNodeWithText("Open chooser").performClick()
     }
+
+    private fun showRefreshRow(
+        state: SourceEvaluationScreenModel.State,
+        rowOnly: Boolean = false,
+        onOpen: () -> Unit = {},
+    ) {
+        val model = mockk<SourceEvaluationScreenModel>(relaxed = true)
+        compose.setContent {
+            MaterialTheme {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    if (rowOnly) {
+                        sourceEvaluationRefreshRow(state, onShowUpdateResults = onOpen)
+                    } else {
+                        sourceEvaluationUpdateItems(state, model, onShowUpdateResults = onOpen)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun candidate() = EvaluationCandidate(extension = mockk(), priorityRank = 0, savedSourceIds = setOf(1L))
+
+    // KMK v0.9.2 -->
+    @Test
+    fun refreshStaysAvailableBelowTheReminderThreshold() {
+        var opens = 0
+        showRefreshRow(
+            readyState.copy(savedResultsCandidates = listOf(candidate()), currentRatedCount = 99, reassessmentBaselineCount = 0),
+        ) { opens++ }
+        compose.onNodeWithText("Your suggestions may be out of date.").assertDoesNotExist()
+        compose.onNode(hasText("Refresh suggestions") and hasText("Check extensions again so your suggestions stay current."))
+            .assertIsEnabled()
+            .performClick()
+        compose.runOnIdle { assertEquals(1, opens) }
+    }
+
+    @Test
+    fun theReminderAppearsAtOneHundredNewRatingsWithoutACount() {
+        showRefreshRow(
+            readyState.copy(savedResultsCandidates = listOf(candidate()), currentRatedCount = 150, reassessmentBaselineCount = 50),
+        )
+        compose.onNode(hasText("Refresh suggestions") and hasText("Your suggestions may be out of date.")).assertIsEnabled()
+        compose.onNodeWithText("100", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun anUpdatedExtensionAloneKeepsRefreshAvailableAndCountsExtensions() {
+        val events = mutableListOf<String>()
+        showChooser(readyState.copy(updatedEvaluatedExtensionCount = 2), events)
+        compose.onNode(hasText("Check newer extension versions") and hasText("2 checked extensions have newer versions available."))
+            .assertIsEnabled()
+            .performClick()
+        compose.runOnIdle { assertEquals(listOf("dismiss", "updated"), events) }
+    }
+
+    @Test
+    fun aPausedBatchContinuesOrStartsOver() {
+        val events = mutableListOf<String>()
+        showChooser(
+            readyState.copy(staleCandidates = listOf(candidate()), canContinueStale = true, remainingStaleCandidateCount = 3),
+            events,
+        )
+        compose.onNode(hasText("Continue checking outdated results") and hasText("3 extensions left to check."))
+            .assertIsEnabled()
+        compose.onNodeWithText("Start over").performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf("dismiss", "restart"), events) }
+    }
+
+    @Test
+    fun theDialogSaysWhereResultsAppearAndThatInstallsAreTemporary() {
+        showChooser(readyState.copy(savedResultsCandidates = listOf(candidate())), mutableListOf())
+        compose.onNodeWithText("See results in Check new sources. Your suggestions may change.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Checks install extensions temporarily. Android may ask you to confirm removal.")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun anInstallerThatIsNotReadyOffersSetUpAndBlocksTheChoices() {
+        val events = mutableListOf<String>()
+        val notReady = readyState.copy(
+            savedResultsCandidates = listOf(candidate()),
+            installerPolicy = readyState.installerPolicy!!.copy(readiness = SourceEvaluationInstallerPolicy.InstallerReadiness.UNAVAILABLE),
+        )
+        showChooser(notReady, events)
+        compose.onNodeWithText("Installer: Private (recommended)").assertIsDisplayed()
+        compose.onNode(hasText("Recheck with my current ratings") and hasText("Check 1 extension again with your current ratings."))
+            .assertIsNotEnabled()
+        compose.onNodeWithText("Set up installer").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf("dismiss", "setup"), events) }
+    }
+
+    @Test
+    fun theLeftoverNoticeKeepsTheNamePrivateAndHidesItsButtonWhileACheckRuns() {
+        val model = mockk<SourceEvaluationScreenModel>(relaxed = true)
+        var state by mutableStateOf(readyState.copy(leftoverPkgName = "com.example.leftover"))
+        compose.setContent {
+            MaterialTheme {
+                LazyColumn(Modifier.fillMaxSize()) { sourceEvaluationLeftoverItem(state, model) }
+            }
+        }
+        compose.onNodeWithText("An extension from a check may still be installed.").assertIsDisplayed()
+        compose.onNodeWithText("com.example.leftover", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Request uninstall").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            io.mockk.verify(exactly = 1) { model.dismissLeftoverExtension() }
+            state = state.copy(queueState = SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Running))
+        }
+        compose.onNodeWithText("Request uninstall").assertDoesNotExist()
+        compose.onNodeWithText("You can request the uninstall when the current check ends.", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun refreshSaysWhenItComesBackWhileACheckRuns() {
+        var opens = 0
+        val running = readyState.copy(
+            savedResultsCandidates = listOf(candidate()),
+            queueState = SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Running),
+        )
+        assertEquals(RefreshSuggestionsRowState.RUNNING, refreshSuggestionsRowState(running))
+        // Only the row: the progress card below it reads app preferences this test doesn't provide.
+        showRefreshRow(running, onOpen = { opens++ }, rowOnly = true)
+        compose.onNode(hasText("Refresh suggestions") and hasText("Available when the current check ends."))
+            .assertIsNotEnabled()
+            .performTouchInput { click() }
+        compose.runOnIdle { assertEquals(0, opens) }
+    }
+
+    @Test
+    fun theFinishedOutdatedNoticeCanBeDismissed() {
+        val model = mockk<SourceEvaluationScreenModel>(relaxed = true)
+        val finished = readyState.copy(
+            continuationCursorStale = SourceEvaluationCursor("f", lastCandidateKey = "k", completedCandidateKeys = setOf("k"), updatedAt = 1L),
+        )
+        compose.setContent {
+            MaterialTheme {
+                LazyColumn(Modifier.fillMaxSize()) { sourceEvaluationUpdateItems(finished, model, onShowUpdateResults = {}) }
+            }
+        }
+        compose.onNodeWithText("Finished checking outdated results.").assertIsDisplayed()
+        compose.onNodeWithText("Dismiss").performClick()
+        compose.runOnIdle { io.mockk.verify(exactly = 1) { model.dismissStaleCompletion() } }
+    }
+
+    @Test
+    fun theInstallerSectionStaysAsALandingSpotWhileACheckRuns() {
+        val model = mockk<SourceEvaluationScreenModel>(relaxed = true)
+        val running = readyState.copy(queueState = SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Running))
+        compose.setContent {
+            MaterialTheme {
+                LazyColumn(Modifier.fillMaxSize()) { sourceEvaluationInstallerItems(running, model) }
+            }
+        }
+        compose.onNodeWithText("How checks install extensions").assertIsDisplayed()
+        compose.onNodeWithText("You can change the installer when the current check ends.").assertIsDisplayed()
+        assertEquals(listOf("installer_header", "installer_busy"), sourceEvaluationInstallerKeys(running))
+    }
+
+    @Test
+    fun aOneRunInstallerIsLabelledForTheNextCheckOnly() {
+        val model = mockk<SourceEvaluationScreenModel>(relaxed = true)
+        val shizuku = SourceEvaluationInstallerPolicy.InstallerMode.SHIZUKU
+        val oneRun = readyState.copy(
+            options = readyState.options.copy(installerMode = shizuku),
+            oneRunInstallerMode = shizuku,
+        )
+        compose.setContent {
+            MaterialTheme {
+                LazyColumn(Modifier.fillMaxSize()) { sourceEvaluationInstallerItems(oneRun, model) }
+            }
+        }
+        compose.onNodeWithText("Installer for the next check: Shizuku").assertIsDisplayed()
+    }
+    // KMK <--
 
     private val readyState = SourceEvaluationScreenModel.State(
         isLoadingCandidates = false,

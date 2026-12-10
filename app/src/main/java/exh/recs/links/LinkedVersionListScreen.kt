@@ -141,9 +141,10 @@ private fun LinkedVersionRowCard(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.small),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            ManageGroupThumbnail(masked = hideSourceNames) { row.cover }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = row.title,

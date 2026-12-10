@@ -9,7 +9,8 @@ Open **Recommendation Settings** and choose the check you need.
 | Job | Where it is |
 | --- | --- |
 | Check sources you have not installed against your taste | **Recommendation Settings > Find new sources > Check new sources against your taste**, also a row on the Recommendation Settings list and an item in the For You menu. It holds the run options, **Check N sources**, **Run all eligible sources** when available, progress, and past results. |
-| Installer and cleanup, and **Update results** (check older results again) | Under **Recommendation Settings > Find new sources**, below the automatic check. |
+| **Refresh suggestions** (check saved results again) | On **Recommendation Settings > Find new sources**, directly under **Suggested for you**. |
+| How checks install extensions | At the bottom of **Recommendation Settings > Find new sources**. |
 | Check For You searches for sources with saved evaluations (**Source match**) | At the bottom of **Recommendation Settings > Your taste**. |
 | Browse suggested extensions and choose which to install | **Recommendation Settings > Find new sources > Suggested for you**. |
 | Diagnostics and **Reset and clear** | **Recommendation Settings > Troubleshooting**, at the top and directly below. |
@@ -22,33 +23,36 @@ Open **Recommendation Settings** and choose the check you need.
 
 1. Open **Check new sources against your taste**. For a short first check, set **Sources to check at once** to **10**.
 2. To change which sources to try, open **More setup options**. **Skip sources already checked** leaves out sources with saved results. **Include explicit and hentai sources** adds sources marked as sexually explicit to this check. For You still uses its own content settings.
-3. In **Find new sources > Installer and cleanup**, review how extensions will be installed and removed. If the installer is already ready, expand **Installer details** to see the mode. Android may ask you to confirm installs or removals.
+3. In **Find new sources > How checks install extensions**, review how extensions will be installed and removed. If the installer is already ready, the row shows the one in use, for example **Installer: Private (recommended)**. Tap it to change it. Android may ask you to confirm installs or removals. Every source check uses the installer you choose there. Komikku doesn't save this choice: after Android fully closes the app, checks go back to **Private**. If you pick an installer other than Private, Komikku asks you to confirm again before the next check. In **Shizuku setup**, **Use for this run** uses Shizuku for the next check you start on that page only, and asks you to confirm first. The row then reads **Installer for the next check: Shizuku**.
 4. Back on **Check new sources against your taste**, tap **Check N sources** for one batch. The button shows how many sources it can check in that batch. To check all remaining eligible sources in successive batches, choose the separate **Run all eligible sources** button instead.
 
 You can leave the page while the check runs. Return to see progress or tap **Cancel**. After a single batch, tap **Continue next batch** if more sources are waiting. Progress appears where you tapped. The results and remaining count update when the batch finishes. **Run all eligible sources** moves to the next batch automatically.
 
-Check the summary for extensions left installed. If removal needs confirmation, tap **Start uninstall for N leftover extensions** and follow Android's prompts. If cleanup failed, open **Browse > Extensions** to check what is still installed.
+Check the summary for extensions left installed. If removal needs confirmation, tap **Start uninstall for N leftover extensions** and follow Android's prompts. If a check stopped before it could clean up, **An extension from a check may still be installed** appears at the top of **Find new sources** and of the check page. Tap **Request uninstall** and confirm the removal Android asks about. While another check is running, the button is hidden until it ends. If cleanup failed, open **Browse > Extensions** to check what is still installed.
 
 If **Check N sources** is disabled, read the message below it or check for an extension-list warning at the top of the page.
 
 | Reason | What to do |
 | --- | --- |
-| The installer needs setup | Open **Find new sources > Installer and cleanup** to set up the installer for source checks. |
-| No new sources to check with these settings | Open **Find new sources > Check older results again > Update results** to see which saved results can be checked again. |
+| The installer needs setup | The message names the installer in use. Tap **Set up installer** to open **Find new sources** at **How checks install extensions**. When you come back, the check uses the installer you chose. If a check is running, that section says you can change the installer when the check ends. |
+| No new sources to check with these settings | Open **Find new sources > Refresh suggestions** to see which saved results can be checked again. |
 | Could not load the extension list | Check your internet connection or add an extension store in **Browse > Extensions**. |
 | No sources match your settings | Check your languages, content filters and available extensions. |
 
 <a id="reassess-results"></a>
+<a id="update-results"></a>
 
-## Update results
+## Refresh suggestions
 
-Under **Find new sources > Check older results again**, tap **Update results**. The dialog shows what can be checked again. **Update results** is disabled when nothing is eligible. Rechecking uses the same installer and cleanup settings as the first check. After many new ratings, a separate notice may recommend reassessing.
+On **Find new sources**, tap **Refresh suggestions**, directly under **Suggested for you**. The dialog shows what can be checked again. The row is unavailable while a check runs (it says **Available when the current check ends.**) and when none of the three choices has anything to check (**Nothing to refresh right now.**). After you rate about 100 more titles, the row says **Your suggestions may be out of date.** You can refresh at any time before that.
 
-| Action | When you can use it | What it does |
+| Choice | When you can use it | What it does |
 | --- | --- | --- |
-| Reassess using current tastes | Eligible saved results are available. | Checks those sources again against your current taste. |
-| Reassess updated extensions | Extensions you evaluated have been updated since their result. | Checks only those updated extensions again. |
-| Reassess outdated (number of sources) | Some saved results no longer match your current settings or installed extensions. | Checks the outdated sources that the current run can process, and says how many were left out and why. **Continue reassessing outdated** resumes it. |
+| Recheck with my current ratings | Eligible saved results are available. | Checks those extensions again against your current ratings. |
+| Check newer extension versions | Extensions you checked have been updated since their result. | Checks only those updated extensions again. |
+| Recheck outdated results | Some saved results are too old to trust. | Checks those extensions in batches. If a batch stops, the choice reads **Continue checking outdated results** with the number left, and **Start over** begins again from the first. |
+
+Results appear in **Check new sources against your taste**, and **Suggested for you** may change. Checks install extensions temporarily, and Android may ask you to confirm each removal. If the installer is not ready, the dialog shows **Set up installer**, which scrolls the page to **How checks install extensions**. If a check stops early, **Retry** on its summary repeats the same kind of check: an outdated-results check continues with the extensions it had not reached. When every outdated result has been checked, the page says **Finished checking outdated results.** Tap **Dismiss** to hide it.
 
 <p align="center"><img src="../visual-guide/v0.8.25/find-new-sources-page.png" width="260" alt="Find new sources with the automatic check, Check older results again with Update results, and Installer and cleanup"></p>
 <p align="center"><em>v0.8.25 Find new sources, scrolled to Check older results again and Installer and cleanup.</em></p>
@@ -78,7 +82,7 @@ For a source that keeps failing in For You, [Check source](recommendations.md#wh
 
 ## Automatic check
 
-In **Recommendation Settings > Find new sources**, turn on **Check sources automatically** to test For You searches on a schedule. It is off by default. Choose every 7, 14, or 30 days, or set an interval from 1 to 90 days. Only installed sources with eligible saved evaluations are included.
+In **Recommendation Settings > Find new sources**, turn on **Check sources automatically** to test For You searches on a schedule. It is off by default. Choose every 7, 14, or 30 days, or set an interval from 1 to 90 days. Only installed sources with eligible saved evaluations are included. **How often** shows when Android can next run the check. If it is due and Android has yet to run it, the row says **Waiting to check**. **Refresh suggestions** updates saved extension suggestions when you ask.
 
 <p align="center"><img src="../visual-guide/v0.8.24/find-new-sources.png" width="260" alt="Automatic check settings under Find new sources"></p>
 <p align="center"><em>The automatic check settings in the v0.8.24 Find new sources layout.</em></p>

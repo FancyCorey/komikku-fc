@@ -27,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -65,6 +66,7 @@ import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsScreenModel
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
 import exh.recs.discovery.NonInstalledSourceSuggestion
+import exh.recs.discovery.buildDismissalKey
 import exh.recs.sourceprefs.RecommendationSourcePreference
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
 import exh.recs.sourceprefs.SourceNotInterestedMenuItem
@@ -72,6 +74,7 @@ import exh.recs.sourceprefs.SourceReactionMenuItems
 import exh.recs.sourceprefs.SourceReactions
 import exh.recs.sourceprefs.reactionLabel
 import exh.util.EvaluationModeFormatter
+import exh.util.RecommendationSourcePreferenceUndoState
 import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
 import mihon.domain.extension.model.ExtensionStore
@@ -116,6 +119,8 @@ fun ExtensionScreen(
     onExitSelectionMode: () -> Unit = {},
     onReactToSuggestion: (NonInstalledSourceSuggestion, RecommendationSourcePreference) -> Unit = { _, _ -> },
     onNotInterested: (NonInstalledSourceSuggestion) -> Unit = {},
+    onReactToExtensionSource: (Extension, Long?, RecommendationSourcePreference) -> Unit = { _, _, _ -> },
+    onExtensionSuggestionHidden: (String, Boolean) -> Unit = { _, _ -> },
     // KMK <--
 ) {
     val navigator = LocalNavigator.currentOrThrow
@@ -165,6 +170,8 @@ fun ExtensionScreen(
                     onExitSelectionMode = onExitSelectionMode,
                     onReactToSuggestion = onReactToSuggestion,
                     onNotInterested = onNotInterested,
+                    onReactToExtensionSource = onReactToExtensionSource,
+                    onExtensionSuggestionHidden = onExtensionSuggestionHidden,
                     // KMK <--
                 )
             }
@@ -192,6 +199,8 @@ private fun ExtensionContent(
     onExitSelectionMode: () -> Unit = {},
     onReactToSuggestion: (NonInstalledSourceSuggestion, RecommendationSourcePreference) -> Unit = { _, _ -> },
     onNotInterested: (NonInstalledSourceSuggestion) -> Unit = {},
+    onReactToExtensionSource: (Extension, Long?, RecommendationSourcePreference) -> Unit = { _, _, _ -> },
+    onExtensionSuggestionHidden: (String, Boolean) -> Unit = { _, _ -> },
     // KMK <--
 ) {
     val context = LocalContext.current
@@ -443,6 +452,19 @@ private fun ExtensionContent(
                     },
                     onReact = { reaction -> item.suggestion?.let { onReactToSuggestion(it, reaction) } },
                     onNotInterested = { item.suggestion?.let(onNotInterested) },
+                    ratingMenu = if (item.suggestion == null && !selectable && item.extension !is Extension.Untrusted) {
+                        {
+                            ExtensionCatalogueRatingMenu(
+                                item.extension,
+                                state.sourceReactions,
+                                state.dismissedSuggestions,
+                                onReact = { id, reaction -> onReactToExtensionSource(item.extension, id, reaction) },
+                                onSetHidden = onExtensionSuggestionHidden,
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     // KMK <--
                 )
             }
@@ -483,6 +505,7 @@ private fun ExtensionItem(
     reaction: RecommendationSourcePreference? = null,
     onReact: (RecommendationSourcePreference) -> Unit = {},
     onNotInterested: () -> Unit = {},
+    ratingMenu: (@Composable () -> Unit)? = null,
     // KMK <--
 ) {
     val (extension, installStep) = item
@@ -566,6 +589,8 @@ private fun ExtensionItem(
                         onReact = onReact,
                         onNotInterested = onNotInterested,
                     )
+                } else {
+                    ratingMenu?.invoke()
                 }
             }
             // KMK <--
@@ -580,6 +605,77 @@ private fun ExtensionItem(
             reaction = reaction,
             // KMK <--
         )
+    }
+}
+
+@Composable
+private fun ExtensionCatalogueRatingMenu(
+    extension: Extension,
+    reactions: RecommendationSourcePreferenceUndoState,
+    dismissed: Set<String>,
+    onReact: (Long?, RecommendationSourcePreference) -> Unit,
+    onSetHidden: (String, Boolean) -> Unit,
+) {
+    val maskSourceNames = rememberEvaluationModeEnabled()
+    val sources = remember(extension, maskSourceNames) {
+        when (extension) {
+            is Extension.Installed -> extension.sources.map { Triple(it.id, it.name, it.lang) }
+            is Extension.Available -> extension.sources.map { Triple(it.id, it.name, it.lang) }
+            is Extension.Untrusted -> emptyList()
+        }.distinctBy { it.first }
+    }
+    var expanded by remember { mutableStateOf(false) }
+    var selectedId by remember { mutableStateOf<Long?>(null) }
+    Box {
+        IconButton(onClick = {
+            selectedId = sources.singleOrNull()?.first
+            expanded = true
+        }) {
+            Icon(
+                imageVector = Icons.Outlined.MoreVert,
+                contentDescription = stringResource(
+                    KMR.strings.source_reaction_more_options,
+                    if (maskSourceNames) EvaluationModeFormatter.sourceLabel(extension.pkgName) else extension.name,
+                ),
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            val id = selectedId
+            if (id == null && sources.size > 1) {
+                sources.forEach { (sourceId, name, language) ->
+                    DropdownMenuItem(
+                        text = {
+                            val label = if (maskSourceNames) EvaluationModeFormatter.sourceLabel(sourceId) else name
+                            Text("$label · ${LocaleHelper.getSourceDisplayName(language, LocalContext.current)}")
+                        },
+                        onClick = { selectedId = sourceId },
+                    )
+                }
+            } else {
+                val keys = SourceReactions.availableKeys(extension.signatureHash, extension.pkgName, id)
+                // For You can change or clear ratings directly by source ID.
+                val reaction = SourceReactions.reactionOf(reactions, keys.last())
+                SourceReactionMenuItems(reaction, installed = extension is Extension.Installed) { choice ->
+                    expanded = false
+                    onReact(id, choice)
+                }
+                val key = buildDismissalKey(extension.signatureHash, extension.pkgName, id)
+                if (key in dismissed) {
+                    DropdownMenuItem(
+                        text = { Text(androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.kmk_extension_show_in_suggestions)) },
+                        onClick = {
+                            expanded = false
+                            onSetHidden(key, false)
+                        },
+                    )
+                } else {
+                    SourceNotInterestedMenuItem {
+                        expanded = false
+                        onSetHidden(key, true)
+                    }
+                }
+            }
+        }
     }
 }
 

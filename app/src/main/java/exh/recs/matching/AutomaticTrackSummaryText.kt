@@ -23,9 +23,6 @@ internal object AutomaticTrackSummaryText {
         if (summary.notSame > 0) {
             add(context.pluralStringResource(KMR.plurals.rec_match_auto_not_same, summary.notSame, summary.notSame))
         }
-        if (summary.leftOut > 0) {
-            add(context.pluralStringResource(KMR.plurals.rec_match_auto_left_out, summary.leftOut, summary.leftOut))
-        }
         if (!summary.sharingComplete) add(context.stringResource(KMR.strings.rec_match_auto_sharing_incomplete))
     }
 }

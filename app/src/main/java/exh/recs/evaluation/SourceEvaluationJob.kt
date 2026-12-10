@@ -231,7 +231,10 @@ class SourceEvaluationJob(
     workerParams: WorkerParameters,
 ) : CoroutineWorker(context, workerParams) {
 
-    private val notifier = SourceEvaluationNotifier(context)
+    private var activeKind: SourceEvaluationRunKind? = null
+    private val notifier = SourceEvaluationNotifier(context, notificationTarget = {
+        SourceCheckNotificationTarget.forRun(activeKind ?: SourceEvaluationJobState.pendingRunKind)
+    })
 
     override suspend fun doWork(): Result {
         val pendingRun = SourceEvaluationJobState.claimPendingRun()
@@ -249,6 +252,7 @@ class SourceEvaluationJob(
             return Result.failure()
         }
 
+        activeKind = pendingRun.kind
         val candidates = pendingRun.candidates
         val options = pendingRun.options
 
@@ -331,7 +335,7 @@ class SourceEvaluationJob(
 
     companion object {
         private const val TAG_JOB = "SourceEvaluationJob"
-        private const val UNIQUE_WORK_NAME = "SourceEvaluationJob:active"
+        internal const val UNIQUE_WORK_NAME = "SourceEvaluationJob:active"
 
         fun isRunning(context: Context): Boolean =
             SourceEvaluationJobState.activeQueueState.value?.isIdle == false || context.workManager.isRunning(TAG_JOB)

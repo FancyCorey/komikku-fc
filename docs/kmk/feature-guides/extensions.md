@@ -24,7 +24,7 @@ Confirmation prompts depend on the method and permissions. A missing prompt does
 
 If more than one installed extension needs your approval, **Review all** lets you check them in one list and trust them together at the end.
 
-Set the installer for source checks under **Recommendation Settings > Find new sources > Installer and cleanup**. Changing either installer choice does not install an extension. See [Check new sources against your taste](source-evaluation.md) for cleanup warnings.
+Set the installer for source checks under **Recommendation Settings > Find new sources > How checks install extensions**. Changing either installer choice does not install an extension. See [Check new sources against your taste](source-evaluation.md) for cleanup warnings.
 
 - **Install or update:** get the selected extension using your installer choice. Read permission, trust, and compatibility warnings.
 - **Trust:** allow an untrusted installed extension to load. Check its origin first; this is not a safety guarantee.

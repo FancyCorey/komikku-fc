@@ -2247,6 +2247,19 @@ class MangaScreenModel(
         }
     }
 
+    fun selectChaptersByRead(read: Boolean) {
+        updateSuccessState { successState ->
+            val matchingIds = successState.processedChapters
+                .filter { it.chapter.read == read }
+                .mapTo(hashSetOf()) { it.id }
+            selectedChapterIds.clear()
+            selectedChapterIds.addAll(matchingIds)
+            selectedPositions[0] = -1
+            selectedPositions[1] = -1
+            successState.copy(chapters = successState.chapters.map { it.copy(selected = it.id in matchingIds) })
+        }
+    }
+
     fun invertSelection() {
         updateSuccessState { successState ->
             val newChapters = successState.chapters.map {

@@ -182,6 +182,12 @@ fun extensionsTab(
                 onRequestUninstallSelected = { showBulkUninstallConfirmDialog = true },
                 onRequestExportSelected = { showBulkExportConfirmDialog = true },
                 onExitSelectionMode = extensionsScreenModel::exitExtensionSelectionMode,
+                onReactToExtensionSource = { extension, id, reaction ->
+                    extensionsScreenModel.react(extension, id, reaction)
+                },
+                onExtensionSuggestionHidden = { key, hidden ->
+                    extensionsScreenModel.setSuggestionHidden(key, hidden)
+                },
                 onReactToSuggestion = { suggestion, reaction ->
                     val undo = extensionsScreenModel.react(suggestion, reaction)
                     // Dislike removes the row, so it says what happened and offers Undo

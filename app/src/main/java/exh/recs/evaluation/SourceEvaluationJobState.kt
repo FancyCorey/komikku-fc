@@ -18,6 +18,7 @@ object SourceEvaluationJobState {
         val generation: Long,
         val candidates: List<EvaluationCandidate>,
         val options: SourceEvaluationOptions,
+        val kind: SourceEvaluationRunKind? = null,
     )
 
     private val lock = Any()
@@ -70,6 +71,10 @@ object SourceEvaluationJobState {
     var pendingIsStaleRun: Boolean = false
     // KMK <--
 
+    /** KMK v0.9.2: kind of the pending/active run, kept after it ends so Retry repeats the same kind. */
+    @Volatile
+    var pendingRunKind: SourceEvaluationRunKind? = null
+
     fun beginRun(
         candidates: List<EvaluationCandidate>,
         options: SourceEvaluationOptions,
@@ -84,6 +89,7 @@ object SourceEvaluationJobState {
         pendingCursorFingerprint = continuationMetadata.fingerprint.takeIf { continuationMetadata.advancesCursor }
         pendingAllCandidates = continuationMetadata.allCandidates
         pendingIsStaleRun = continuationMetadata.isStaleRun
+        pendingRunKind = continuationMetadata.runKind
         lastCompletedCandidateKeys = emptySet()
         activeQueueState.value = SourceEvaluationQueueState(
             status = SourceEvaluationQueueState.Status.Running,
@@ -100,7 +106,7 @@ object SourceEvaluationJobState {
         val generation = pendingGeneration ?: return@synchronized null
         val candidates = pendingCandidates ?: return@synchronized null
         val options = pendingOptions ?: return@synchronized null
-        PendingRun(generation, candidates, options)
+        PendingRun(generation, candidates, options, pendingRunKind)
     }
 
     internal fun claimPendingRun(): PendingRun? = synchronized(lock) {
@@ -172,6 +178,7 @@ object SourceEvaluationJobState {
             // KMK --> v0.7.6
             pendingCursorFingerprint = null
             pendingAllCandidates = null
+            pendingRunKind = null
             // KMK <--
             // KMK --> v0.8.1-fix3
             pendingIsStaleRun = false

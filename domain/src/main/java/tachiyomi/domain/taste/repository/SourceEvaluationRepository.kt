@@ -1,6 +1,7 @@
 package tachiyomi.domain.taste.repository
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import tachiyomi.domain.taste.model.SourceEvaluation
 
 // KMK -->
@@ -9,6 +10,7 @@ interface SourceEvaluationRepository {
     suspend fun getAll(): List<SourceEvaluation>
 
     fun getAllAsFlow(): Flow<List<SourceEvaluation>>
+    fun observeChanges(): Flow<Unit> = getAllAsFlow().map { Unit }
 
     suspend fun getByKey(key: String): SourceEvaluation?
 

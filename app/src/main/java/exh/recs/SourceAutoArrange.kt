@@ -157,7 +157,7 @@ class SourceAutoArrangeRunner(
                 sourcePreferences.likedRecommendationSourceKeys().changes(),
                 sourcePreferences.dislikedRecommendationSourceKeys().changes(),
                 sourcePreferences.dislikedSourceQualityKeys().changes(),
-                getSourceEvaluations.subscribeAll(),
+                getSourceEvaluations.observeChanges(),
                 getDisabledRecommendationSources.subscribe(),
                 extensionManager.installedExtensionsFlow,
             ),

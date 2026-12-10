@@ -8,6 +8,7 @@ import exh.util.GroupUndoResult
 import exh.util.GroupUndoService
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -106,6 +107,7 @@ class LinkGroupManagementScreenModelTest {
             setCrossSourceGroupPrimary = lazy { setPrimary },
             sourcePreferences = lazy { preferences },
             sameNameMergeRunner = runner,
+            newGroupTrackingRepository = lazy { tracker },
         )
         return Fixture(screen, links, primaries, confirmations, setPrimary, tracker, synchronizer)
     }
@@ -562,6 +564,71 @@ class LinkGroupManagementScreenModelTest {
         assertEquals(linkWrites.captured.first().groupId, primaryWrites.captured.single().groupId)
         assertEquals("untouched", existing.groupId)
         assertTrue(result?.succeeded == true)
+    }
+
+    @Test
+    fun `reviewed creation identifies every edition that joined an existing group without writing`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val fixture = model(emptyList(), restore)
+        val editions = listOf(manga(1L, "a"), manga(2L, "b"), manga(3L, "c"))
+        val reviewed = fixture.model.newGroupTrackingPlan(editions)
+        fixture.links += link("first", 1L, "a")
+        fixture.links += link("second", 3L, "c")
+        var result: LinkGroupMutationResult? = null
+
+        fixture.model.createReviewedGroup(editions, reviewed, null) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(mapOf(editions[0].newGroupKey() to "first", editions[2].newGroupKey() to "second"), result?.changedGroups)
+        assertFalse(result?.succeeded ?: true)
+        coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `reviewed creation asks for a fresh review when an edition starts tracking`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val fixture = model(emptyList(), restore)
+        val editions = listOf(manga(1L, "a"), manga(2L, "b"))
+        coEvery { fixture.tracker.getWorkIdBySourceUrl(any(), any()) } returns null
+        val reviewed = fixture.model.newGroupTrackingPlan(editions)
+        coEvery { fixture.tracker.getWorkIdBySourceUrl(2L, "b") } returns "a-new-work"
+        var result: LinkGroupMutationResult? = null
+
+        fixture.model.createReviewedGroup(editions, reviewed, null) { result = it }
+        advanceUntilIdle()
+
+        assertTrue(result?.stale == true)
+        assertTrue(result?.changedGroups.orEmpty().isEmpty())
+        coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `reviewed creation uses non-consolidating sync and returns a saved group without an undo prompt`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val fixture = model(emptyList(), restore)
+        persistGroupChanges(restore, fixture)
+        val editions = listOf(manga(1L, "a"), manga(2L, "b"))
+        coEvery { fixture.tracker.getWorkIdBySourceUrl(1L, "a") } returns "existing-first"
+        coEvery { fixture.tracker.getWorkIdBySourceUrl(2L, "b") } returns "existing-second"
+        coEvery { fixture.tracker.getWork("existing-first") } returns mockk {
+            every { status } returns tachiyomi.domain.tracker.model.LocalTrackedWorkStatus.READING
+        }
+        coEvery { fixture.tracker.getWork("existing-second") } returns mockk {
+            every { status } returns tachiyomi.domain.tracker.model.LocalTrackedWorkStatus.COMPLETED
+        }
+        coEvery { fixture.synchronizer.join(any(), any(), any(), true, false, any()) } returns
+            exh.recs.matching.ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
+        val reviewed = fixture.model.newGroupTrackingPlan(editions)
+        var result: LinkGroupMutationResult? = null
+
+        fixture.model.createReviewedGroup(editions, reviewed, null) { result = it }
+        advanceUntilIdle()
+
+        assertTrue(result?.succeeded == true, "Expected saved membership, got $result")
+        assertEquals(LinkGroupSharing.COMPLETE, result?.sharing)
+        assertEquals(null, result?.undoEntryId)
+        assertEquals(setOf(result?.groupId), fixture.links.map { it.groupId }.toSet())
+        coVerify { fixture.synchronizer.join(requireNotNull(result?.groupId), any(), any(), true, false, any()) }
     }
 
     @Test

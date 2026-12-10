@@ -5,6 +5,7 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.source.AndroidSourceManager
+import eu.kanade.tachiyomi.ui.manga.track.StartLocalTracking
 import exh.recs.links.SameNameGroupPlanner.SameNameSet
 import exh.recs.matching.ConfirmedGroupJoinSynchronizer
 import exh.recs.matching.GroupJoinConfirmations
@@ -39,6 +40,8 @@ import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
+import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.Locale
@@ -92,7 +95,32 @@ data class LinkGroupMutationResult(
     val stale: Boolean = false,
     internal val memberSetup: GroupJoinResult.Saved? = null,
     val keptApart: Boolean = false,
+    val changedGroups: Map<CrossSourceRecordKey, String> = emptyMap(),
+    val trackingStarted: Set<CrossSourceRecordKey> = emptySet(),
+    val trackingInherited: Set<CrossSourceRecordKey> = emptySet(),
+    val trackingIncomplete: Set<CrossSourceRecordKey> = emptySet(),
 )
+
+internal data class NewGroupTrackingEdition(
+    val workId: String?,
+    val status: LocalTrackedWorkStatus?,
+    val excluded: Boolean,
+)
+
+internal data class NewGroupTrackingPlan(
+    val sharingEnabled: Boolean,
+    val editions: Map<CrossSourceRecordKey, NewGroupTrackingEdition>,
+) {
+    private val sharedStatus = editions.values.filter { it.workId != null }
+        .distinctBy { it.workId }.singleOrNull()?.status
+    fun inherits(key: CrossSourceRecordKey): LocalTrackedWorkStatus? = editions.getValue(key).let { edition ->
+        sharedStatus.takeIf { sharingEnabled && edition.workId == null && !edition.excluded }
+    }
+
+    val startable: Set<CrossSourceRecordKey> get() = editions.filter { (key, edition) ->
+        edition.workId == null && !edition.excluded && inherits(key) == null
+    }.keys
+}
 
 internal data class ReviewedDestination(
     val name: CatalogueName,
@@ -147,6 +175,8 @@ class LinkGroupManagementScreenModel(
     },
     private val catalogueMode: Boolean = false,
     private val sameNameMergeRunner: SameNameMergeRunner = SameNameMergeRunner.process,
+    private val newGroupTrackingRepository: Lazy<LocalTrackerRepository> = lazy { Injekt.get() },
+    private val startLocalTracking: Lazy<StartLocalTracking> = lazy { StartLocalTracking() },
 ) : StateScreenModel<LinkGroupManagementScreenModel.State>(State.Loading) {
     private val membershipWrites = LinkGroupMembershipWrites(
         getCrossSourceMangaLinks,
@@ -279,6 +309,35 @@ class LinkGroupManagementScreenModel(
         reader.reviewDestination(directory.inputs, id, getCrossSourceMangaLinks)
 
     internal suspend fun candidates() = reader.candidates()
+
+    internal suspend fun newGroupMemberships(): Map<CrossSourceRecordKey, String> =
+        getCrossSourceMangaLinks.awaitAll().associate { CrossSourceRecordKey(it.source, it.url) to it.groupId }
+
+    internal suspend fun newGroupTrackingPlan(manga: List<Manga>): NewGroupTrackingPlan {
+        val repository = newGroupTrackingRepository.value
+        return NewGroupTrackingPlan(
+            sharingEnabled = sourcePreferences.value.confirmedTrackedVersionLocalTrackingPropagationEnabled().get(),
+            editions = manga.associate { edition ->
+                val workId = repository.getWorkIdBySourceUrl(edition.source, edition.url)
+                edition.key() to NewGroupTrackingEdition(
+                    workId,
+                    workId?.let { repository.getWork(it)?.status },
+                    repository.isLocalTrackingExcluded(edition.source, edition.url),
+                )
+            },
+        )
+    }
+
+    internal fun startTrackingForGroup(
+        groupId: String,
+        manga: List<Manga>,
+        status: LocalTrackedWorkStatus,
+        onResult: (LinkGroupMutationResult) -> Unit,
+    ) = mutate(onResult) {
+        val started = startLocalTracking.value.startNewGroupMembers(groupId, manga, status)
+        val missing = manga.map { it.key() }.toSet() - started
+        LinkGroupMutationResult(started.isNotEmpty(), groupId = groupId, trackingStarted = started, trackingIncomplete = missing)
+    }
     internal suspend fun window(directory: CatalogueDirectory, term: String = "", after: CatalogueName? = null, only: String? = null, exclude: String? = null) =
         reader.window(directory.inputs, term, after, only, exclude)
 
@@ -373,32 +432,103 @@ class LinkGroupManagementScreenModel(
     }
 
     /** Creates a new group from exactly the distinct, currently ungrouped selected manga. */
-    fun createGroup(manga: List<Manga>, onResult: (LinkGroupMutationResult) -> Unit = {}) {
-        mutate(onResult) {
-            val selected = manga.distinctBy { it.source to it.url }
-            if (selected.size < 2) return@mutate failed()
-            val links = getCrossSourceMangaLinks.awaitAll()
-            if (selected.any { candidate -> links.any { it.source == candidate.source && it.url == candidate.url } }) {
-                return@mutate failed()
-            }
-            membershipWrites.conflicts(selected.map { it.key() }, emptyList(), links, selected)
-                .takeIf { it.isNotEmpty() }?.let { return@mutate LinkGroupMutationResult(false, conflicts = it) }
-            val groupId = UUID.randomUUID().toString()
-            val now = System.currentTimeMillis()
-            val writes = selected.map { candidate ->
-                CrossSourceMangaLink(candidate.source, candidate.url, groupId, candidate.title, now, now)
-            }
-            val first = selected.first()
-            membershipWrites.commit(
-                actionType = GroupJournalActionType.ADD_MEMBER,
-                linkUpserts = writes,
-                linkDeletes = emptyList(),
-                primaryUpserts = listOf(CrossSourceGroupPrimary(groupId, first.source, first.url, now)),
-                primaryDeletes = emptyList(),
-                linksBefore = links,
-                primariesBefore = getCrossSourceGroupPrimary.awaitAll(),
-            ).joined(joinSynchronizer, groupId, writes.map { link -> link.source to link.url })
+    fun createGroup(manga: List<Manga>, onResult: (LinkGroupMutationResult) -> Unit = {}) =
+        createGroup(manga, null, null, onResult)
+
+    internal fun createReviewedGroup(
+        manga: List<Manga>,
+        tracking: NewGroupTrackingPlan,
+        status: LocalTrackedWorkStatus?,
+        onResult: (LinkGroupMutationResult) -> Unit,
+    ) = createGroup(manga, tracking, status, onResult)
+
+    private fun createGroup(
+        manga: List<Manga>,
+        tracking: NewGroupTrackingPlan?,
+        status: LocalTrackedWorkStatus?,
+        onResult: (LinkGroupMutationResult) -> Unit,
+    ) = mutate(onResult) {
+        val selected = manga.distinctBy { it.source to it.url }
+        if (selected.size < 2) return@mutate failed()
+        val keys = selected.map { it.key() }.toSet()
+        val links = getCrossSourceMangaLinks.awaitAll()
+        val grouped = links.filter { CrossSourceRecordKey(it.source, it.url) in keys }
+            .associate { CrossSourceRecordKey(it.source, it.url) to it.groupId }
+        if (grouped.isNotEmpty()) return@mutate LinkGroupMutationResult(false, changedGroups = grouped)
+        membershipWrites.conflicts(selected.map { it.key() }, emptyList(), links, selected)
+            .takeIf { it.isNotEmpty() }?.let { return@mutate LinkGroupMutationResult(false, conflicts = it) }
+        val groupId = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val writes = selected.map { candidate ->
+            CrossSourceMangaLink(candidate.source, candidate.url, groupId, candidate.title, now, now)
         }
+        val first = selected.first()
+        val entry = membershipWrites.commit(
+            actionType = GroupJournalActionType.ADD_MEMBER,
+            linkUpserts = writes,
+            linkDeletes = emptyList(),
+            primaryUpserts = listOf(CrossSourceGroupPrimary(groupId, first.source, first.url, now)),
+            primaryDeletes = emptyList(),
+            linksBefore = links,
+            primariesBefore = getCrossSourceGroupPrimary.awaitAll(),
+            canCommitLocked = { tracking == null || newGroupTrackingPlan(selected) == tracking },
+        ) ?: return@mutate LinkGroupMutationResult(
+            false,
+            stale = true,
+            changedGroups = newGroupMemberships().filterKeys { it in keys },
+        )
+        val joined = writes.map { it.source to it.url }
+        if (tracking == null) return@mutate entry.joined(joinSynchronizer, groupId, joined)
+        suspend fun currentMembership() = getCrossSourceMangaLinks.awaitByGroupId(groupId)
+            .mapTo(mutableSetOf()) { CrossSourceRecordKey(it.source, it.url) } == keys
+        val previouslyTracked = selected.filter { tracking.editions.getValue(it.key()).workId != null }
+        val inheriting = selected.filter { tracking.inherits(it.key()) != null }
+        val sharing = try {
+            val result = joinSynchronizer.value.join(
+                groupId,
+                joined,
+                entry.id,
+                preserveLocalTracking = true,
+                replayProgress = false,
+                isCurrentLocked = ::currentMembership,
+            )
+            if (result.sharingComplete && inheriting.isNotEmpty()) {
+                if (Injekt.get<eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress>()
+                        .shareWithNewGroupMembers(previouslyTracked, inheriting, ::currentMembership)
+                ) {
+                    LinkGroupSharing.COMPLETE
+                } else {
+                    LinkGroupSharing.INCOMPLETE
+                }
+            } else {
+                result.sharing()
+            }
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            LinkGroupSharing.INCOMPLETE
+        } catch (_: Exception) {
+            LinkGroupSharing.INCOMPLETE
+        }
+        val toStart = selected.filter { it.key() in tracking.startable }.takeIf { status != null }.orEmpty()
+        val started = if (status != null && toStart.isNotEmpty()) {
+            try {
+                startLocalTracking.value.startNewGroupMembers(groupId, toStart, status)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptySet()
+            }
+        } else {
+            emptySet()
+        }
+        LinkGroupMutationResult(
+            true,
+            groupId = groupId,
+            sharing = sharing,
+            trackingStarted = started,
+            trackingInherited = if (sharing == LinkGroupSharing.COMPLETE) inheriting.mapTo(mutableSetOf()) { it.key() } else emptySet(),
+            trackingIncomplete = toStart.map { it.key() }.toSet() - started,
+        )
     }
 
     /** Moves exactly one member. Other members of both groups keep their current group IDs. */
@@ -548,8 +678,12 @@ class LinkGroupManagementScreenModel(
      * Makes every title already in [groupId] one confirmed group and shares the group's rating, tracking, chapter progress and
      * tracker entry with the titles that lack them. For groups made before linking did this.
      */
-    fun syncGroup(groupId: String, onResult: (LinkGroupMutationResult) -> Unit = {}) {
-        screenModelScope.launch {
+    fun syncGroup(
+        groupId: String,
+        preserveLocalTracking: Boolean = false,
+        onResult: (LinkGroupMutationResult) -> Unit = {},
+    ) {
+        mutate(onResult) {
             val links = try {
                 getCrossSourceMangaLinks.awaitAll()
             } catch (e: CancellationException) {
@@ -558,15 +692,12 @@ class LinkGroupManagementScreenModel(
                 emptyList()
             }
             val members = links.filter { it.groupId == groupId }
-            val outcome = sync(joinSynchronizer, groupId, members.map { it.source to it.url }, actionId = null)
-            load()
-            onResult(
-                LinkGroupMutationResult(
-                    succeeded = members.isNotEmpty(),
-                    groupId = groupId,
-                    sharing = outcome.sharing(),
-                    conflicts = outcome?.rejected.orEmpty().map { it.toConflict(links) },
-                ),
+            val outcome = sync(joinSynchronizer, groupId, members.map { it.source to it.url }, actionId = null, preserveLocalTracking)
+            LinkGroupMutationResult(
+                succeeded = members.isNotEmpty(),
+                groupId = groupId,
+                sharing = outcome.sharing(),
+                conflicts = outcome?.rejected.orEmpty().map { it.toConflict(links) },
             )
         }
     }
@@ -1009,8 +1140,9 @@ private suspend fun sync(
     groupId: String,
     joined: List<Pair<Long, String>>,
     actionId: String?,
+    preserveLocalTracking: Boolean = false,
 ): ConfirmedGroupJoinSynchronizer.JoinOutcome? = try {
-    joinSynchronizer.value.join(groupId, joined, actionId)
+    joinSynchronizer.value.join(groupId, joined, actionId, preserveLocalTracking = preserveLocalTracking)
 } catch (e: CancellationException) {
     throw e
 } catch (_: Exception) {

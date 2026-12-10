@@ -1,6 +1,8 @@
 package exh.recs.bestversion
 
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.TransformableState
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,10 +19,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -41,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -74,8 +80,10 @@ import tachiyomi.domain.chapter.interactor.GetChapterByUrlAndMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import tachiyomi.presentation.core.i18n.stringResource as sharedStringResource
 
 internal data class BestVersionTrialTarget(val manga: Manga, val chapter: SChapter) {
     val key = MangaIdentityKey(manga.source, manga.url)
@@ -113,6 +121,17 @@ internal fun BestVersionReaderComparison(
                         if (alternatives.isNotEmpty()) {
                             TextButton(onClick = { picker = true }) {
                                 Text(stringResource(R.string.kmk_compare_choose_version))
+                            }
+                            if (alternatives.size > 1 || (!split && !showingPartner)) {
+                                TextButton(onClick = {
+                                    if (split || showingPartner) {
+                                        val current = alternatives.indexOfFirst { it.selector == partner?.selector }
+                                        partnerKey = alternatives[(current + 1) % alternatives.size].selector
+                                    }
+                                    showingPartner = true
+                                }) {
+                                    Text(stringResource(R.string.kmk_compare_next_version))
+                                }
                             }
                         }
                     }
@@ -171,9 +190,16 @@ internal fun BestVersionReaderComparison(
                                 picker = false
                             },
                         ) {
-                            Column {
-                                Text(sourceLabel(item.manga.source))
-                                Text(item.chapter.name, style = MaterialTheme.typography.bodySmall)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BestVersionEditionCover(item.manga)
+                                Column(Modifier.weight(1f)) {
+                                    Text(sourceLabel(item.manga.source))
+                                    Text(item.chapter.name, style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }
@@ -299,17 +325,26 @@ private fun BestVersionTrialPane(
             }
         }
         if (pages.isNotEmpty()) {
-            Text(stringResource(R.string.kmk_compare_page_count, savedPage + 1, pages.size))
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (pages.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { destination = savedPage - 1 }, enabled = savedPage > 0) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, sharedStringResource(MR.strings.spen_previous_page))
+                }
                 TextButton(onClick = {
                     pageInput = (savedPage + 1).toString()
                     pageDialog = true
                 }) {
-                    Text(stringResource(R.string.kmk_compare_go_to_page))
+                    Text(stringResource(R.string.kmk_compare_page_count, savedPage + 1, pages.size))
+                }
+                IconButton(onClick = { destination = savedPage + 1 }, enabled = savedPage < pages.lastIndex) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, sharedStringResource(MR.strings.spen_next_page))
                 }
             }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TextButton(onClick = { onFullPreview(savedPage) }) { Text(stringResource(R.string.kmk_compare_full_preview)) }
             Button(onClick = { onRead(savedPage) }) { Text(stringResource(R.string.kmk_compare_read_named, target.chapter.name)) }
             if (onMigrate != null && pages.isNotEmpty()) {
@@ -357,6 +392,10 @@ private fun BestVersionTrialPage(
     var attempt by remember { mutableIntStateOf(0) }
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    val transform = rememberTransformableState { _, zoom, pan, _ ->
+        scale = (scale * zoom).coerceIn(1f, 5f)
+        offset = if (scale > 1f) offset + pan else Offset.Zero
+    }
     val context = LocalContext.current
     val status by page.statusFlow.collectAsState()
     LaunchedEffect(loader, page) { loader.loadPage(page) }
@@ -378,12 +417,7 @@ private fun BestVersionTrialPage(
                     contentDescription = stringResource(R.string.kmk_compare_page_image, index + 1),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxWidth()
-                        .pointerInput(index) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                scale = (scale * zoom).coerceIn(1f, 5f)
-                                offset = if (scale > 1f) offset + pan else Offset.Zero
-                            }
-                        }
+                        .bestVersionPageZoom(transform) { scale > 1f }
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
@@ -410,3 +444,7 @@ private fun BestVersionTrialPage(
         }
     }
 }
+
+/** Pinch zoom on a preview page. Until the page is zoomed, a one-finger drag scrolls the list or turns the page. */
+internal fun Modifier.bestVersionPageZoom(state: TransformableState, zoomed: () -> Boolean): Modifier =
+    transformable(state = state, canPan = { zoomed() }, lockRotationOnZoomPan = true)

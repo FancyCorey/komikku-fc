@@ -2,6 +2,14 @@
 
 Download chapters to read without a connection. This guide covers what Komikku FC adds to downloading: one copy of each chapter when a series has several scanlators, downloading from one scanlator, and messages that say why a download failed.
 
+## Open the download queue from History
+
+When chapters are queued, **History** and **Updates** show a card with the manga cover and download status. Tap the card or swipe it up to open the queue. You can also press and hold **History** or **Updates** in the navigation bar or side rail. Close the sheet to return to the same page.
+
+Queued chapters show the manga cover when it’s available. You can also open the queue from a download notification or **More > Download queue**.
+
+Drag a chapter or source to reorder it. Use a source’s menu to retry its failed chapters or cancel its queued chapters. Swipe a chapter to bring up a cancellation prompt. Finished downloads stay on your device.
+
 ## One copy of each chapter
 
 Some series list the same chapter several times, once for each scanlator (the group that translated it). **Download next** and **Download unread**, on a manga screen and from a library selection, take each chapter number once when a series has several scanlators:
@@ -57,6 +65,12 @@ On a manga's chapter list, turning on the **Downloaded** filter also checks its 
 
 ## Removing chapters after reading
 
-**Settings > Downloads > After reading automatically delete** chooses which chapter is removed when you finish one. **Last read chapter** removes the chapter you just finished when you leave the reader. **Second to last read chapter** removes the chapter before it. **Exclude categories** keeps downloads in the categories you choose. Turn off **Allow deleting bookmarked chapters** to keep bookmarks downloaded.
+**Settings > Downloads > After reading automatically delete** chooses which chapter is removed when you finish one. **Last read chapter** removes the chapter you just finished when you leave the reader. **Second to last read chapter** removes the chapter before it. **Exclude categories** keeps downloads in the categories you choose. Turn off **Allow deleting bookmarked chapters** to keep bookmarks downloaded. **After manually marked as read** is a separate switch. It removes a downloaded chapter when you mark it read yourself, for example from the chapter list.
+
+To delete older downloads for one manga, hold a chapter, tap the **Select read** icon at the top, then tap **Delete**. Use the **Select unread** icon to select unread chapters for download. Both actions follow the chapter filters.
+
+Open **Download queue > More > Clean downloads outside library** to free space. Review the number of manga and tap **Delete**. You can leave while the app clears the files. The cleanup keeps your reading progress and tracking and skips manga with downloads in the queue.
+
+For more cleanup options, open **Settings > Advanced > Clean up downloaded chapters**.
 
 See [Troubleshooting](troubleshooting.md) when a source keeps failing.

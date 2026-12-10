@@ -17,7 +17,7 @@ class RecommendationLoadingTerminalOwnershipSourceTest {
         assertTrue(model.contains("profileIsEmpty = false"))
         assertTrue(model.contains("isOffline = false"))
         assertTrue(model.contains("it.settled().copy(isOffline = true)"))
-        assertTrue(model.contains("it.settled().copy(profileIsEmpty = true)"))
+        assertTrue(Regex("""it\.settled\(\)\.copy\(\s*profileIsEmpty = true\b""").containsMatchIn(model))
     }
 
     @Test

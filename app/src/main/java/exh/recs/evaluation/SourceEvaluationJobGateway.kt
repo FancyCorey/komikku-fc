@@ -8,12 +8,17 @@ data class SourceEvaluationContinuationMetadata(
     val allCandidates: List<EvaluationCandidate>,
     val isStaleRun: Boolean,
     val advancesCursor: Boolean = true,
+    // KMK v0.9.2: which kind of check this run is, for Retry
+    val runKind: SourceEvaluationRunKind = SourceEvaluationRunKind.NEW_SOURCES,
 )
 
 interface SourceEvaluationJobGateway {
     val queueState: StateFlow<SourceEvaluationQueueState?>
     val lastCompletedCandidateKeys: Set<String>
     val continuationMetadata: SourceEvaluationContinuationMetadata?
+
+    /** KMK v0.9.2: the kind of the last run started in this process, or null when there is none. */
+    val lastRunKind: SourceEvaluationRunKind?
 
     fun start(
         candidates: List<EvaluationCandidate>,
@@ -45,6 +50,9 @@ class WorkManagerSourceEvaluationJobGateway(
                 isStaleRun = SourceEvaluationJobState.pendingIsStaleRun,
             )
         }
+
+    override val lastRunKind: SourceEvaluationRunKind?
+        get() = SourceEvaluationJobState.pendingRunKind
 
     override fun start(
         candidates: List<EvaluationCandidate>,

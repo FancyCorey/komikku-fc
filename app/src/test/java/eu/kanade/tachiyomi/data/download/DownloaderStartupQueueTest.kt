@@ -31,6 +31,7 @@ import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -102,6 +103,43 @@ class DownloaderStartupQueueTest {
     }
 
     @Test
+    fun `cleanup waits for restore and skips an owner from the saved queue`() = runBlocking {
+        val fixture = Fixture(files)
+        fixture.seed()
+        val (downloader, loading) = fixture.startBlocked()
+        loading.duringRestore {
+            assertNull(downloader.cleanUnqueuedManga<Int>(OTHER_MANGA_ID) { error("Queue is restoring") })
+        }
+        downloader.awaitRestore()
+        assertNull(downloader.cleanUnqueuedManga<Int>(MANGA_ID) { error("Manga is queued") })
+        assertEquals(1, downloader.cleanUnqueuedManga(OTHER_MANGA_ID) { 1 })
+    }
+
+    @Test
+    fun `reorder preserves each download status and a retry is scoped to the selected source`() = runBlocking {
+        val fixture = Fixture(files)
+        fixture.seed()
+        fixture.initialized.value = true
+        val downloader = fixture.downloader()
+        downloader.awaitRestore()
+        val (first, second) = downloader.queueState.value
+        first.status = Download.State.DOWNLOADING
+        second.status = Download.State.ERROR
+
+        downloader.updateQueue(listOf(second, first))
+        assertEquals(listOf(second, first), downloader.queueState.value)
+        assertEquals(Download.State.DOWNLOADING, first.status)
+        assertEquals(Download.State.ERROR, second.status)
+
+        downloader.retrySource(SOURCE_ID + 1)
+        assertEquals(Download.State.ERROR, second.status)
+        downloader.retrySource(SOURCE_ID)
+        assertEquals(Download.State.QUEUE, second.status)
+        assertEquals(Download.State.DOWNLOADING, first.status)
+        assertEquals(1, fixture.startRequests.get())
+    }
+
+    @Test
     fun partialScanlatorAdmissionReportsOnlyTheAvailableOwnersChapters() = runBlocking {
         val fixture = Fixture(files)
         fixture.initialized.value = true
@@ -109,7 +147,10 @@ class DownloaderStartupQueueTest {
         downloader.awaitRestore()
         val accepted = fixture.chapter(1).copy(scanlator = "Branch")
         val refused = fixture.chapter(4, OTHER_MANGA_ID).copy(scanlator = "Branch")
-        val unavailableManga = mockk<Manga> { every { source } returns 20L }
+        val unavailableManga = mockk<Manga> {
+            every { id } returns OTHER_MANGA_ID
+            every { source } returns 20L
+        }
         val settledIds = mutableSetOf<Long>()
 
         val first = downloader.queueChapters(fixture.manga, listOf(accepted), autoStart = false) {

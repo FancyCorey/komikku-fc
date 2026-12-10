@@ -11,6 +11,7 @@ import app.cash.sqldelight.db.SqlDriver
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 class AndroidDatabaseHandler(
@@ -76,6 +77,9 @@ class AndroidDatabaseHandler(
     ): T? {
         return dispatch(inTransaction) { block(db).executeAsOneOrNull() }
     }
+
+    override fun subscribeToChanges(block: Database.() -> Query<*>): Flow<Unit> =
+        block(db).asFlow().map { Unit }
 
     override fun <T : Any> subscribeToList(block: Database.() -> Query<T>): Flow<List<T>> {
         return block(db).asFlow().mapToList(queryDispatcher)

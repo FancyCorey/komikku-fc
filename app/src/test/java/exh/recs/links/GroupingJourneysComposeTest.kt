@@ -493,7 +493,7 @@ class GroupingJourneysComposeTest {
         waitFor(action)
         compose.onNodeWithText(action).assertIsNotEnabled()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Review again"))
-        compose.onNodeWithText("Same displayed title (Group 1)\nSame displayed title (Group 3)").assertIsDisplayed()
+        compose.onNode(hasText("Same displayed title (Group 1)") and hasText("Same displayed title (Group 3)")).assertIsDisplayed()
         compose.onNodeWithText("Review again").assertIsDisplayed().performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodes(hasText("Merge 1 matching title") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
