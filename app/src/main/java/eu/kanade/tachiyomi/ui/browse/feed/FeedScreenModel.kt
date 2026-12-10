@@ -15,9 +15,11 @@ import eu.kanade.tachiyomi.source.SourceRuntime
 import eu.kanade.tachiyomi.source.SourceRuntimeOperation
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import exh.log.xLogE
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -287,21 +289,34 @@ open class FeedScreenModel(
                         } else {
                             SourceRuntimeOperation.Search
                         }
-                        SourceRuntime.run(itemUI.source, operation, coroutineDispatcher) {
-                            if (itemUI.savedSearch == null) {
-                                if (itemUI.source.supportsLatest) {
-                                    getLatestUpdates(1)
+                        try {
+                            SourceRuntime.run(itemUI.source, operation, coroutineDispatcher) {
+                                if (itemUI.savedSearch == null) {
+                                    if (itemUI.source.supportsLatest) {
+                                        getLatestUpdates(1)
+                                    } else {
+                                        getPopularManga(1)
+                                    }
                                 } else {
-                                    getPopularManga(1)
+                                    getSearchManga(
+                                        1,
+                                        itemUI.savedSearch.query?.sanitize().orEmpty(),
+                                        getFilterList(itemUI.savedSearch, itemUI.source),
+                                    )
                                 }
-                            } else {
-                                getSearchManga(
-                                    1,
-                                    itemUI.savedSearch.query?.sanitize().orEmpty(),
-                                    getFilterList(itemUI.savedSearch, itemUI.source),
-                                )
-                            }
-                        }.getOrNull()?.mangas ?: emptyList()
+                            }.getOrNull()?.mangas ?: emptyList()
+                        } catch (e: CancellationException) {
+                            throw e
+                            // KMK -->
+                            // SourceRuntime rethrows an Error such as TODO(). The feed only shows empty, so log it here.
+                        } catch (e: Throwable) {
+                            this@FeedScreenModel.xLogE(
+                                "Feed failed in ${itemUI.source.name} (${itemUI.source.lang}, ${itemUI.source.id})",
+                                e,
+                            )
+                            emptyList()
+                        }
+                        // KMK <--
                     } else {
                         emptyList()
                     }

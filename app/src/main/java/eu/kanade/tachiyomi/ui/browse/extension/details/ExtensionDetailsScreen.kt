@@ -23,6 +23,7 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.util.ExtensionApkExporter
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
+import eu.kanade.tachiyomi.source.baseUrlOrNull
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.toast
@@ -100,10 +101,12 @@ data class ExtensionDetailsScreen(
             onClickSourcePreferences = { navigator.push(SourcePreferencesScreen(it)) },
             // KMK -->
             onOpenWebView = if (source != null && source is HttpSource) {
-                {
+                f@{
+                    // An extension that fails to give its URL would crash the app
+                    val url = source.baseUrlOrNull() ?: return@f
                     navigator.push(
                         WebViewScreen(
-                            url = source.baseUrl,
+                            url = url,
                             initialTitle = if (evaluationModeEnabled) {
                                 EvaluationModeFormatter.sourceLabel(source.id)
                             } else {

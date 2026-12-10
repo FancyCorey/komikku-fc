@@ -11,11 +11,13 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceRuntime
 import eu.kanade.tachiyomi.source.SourceRuntimeOperation
+import exh.log.xLogE
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -58,6 +60,9 @@ abstract class SearchScreenModel(
     // KMK -->
     /** Override in subclasses to cap results per source. Null = uncapped (normal global search). */
     protected open val perSourceResultLimit: Int? = null
+
+    // Numbers the searches, so a batch from one that a newer search replaced is never written into its items
+    private var lastSearchId = 0
     // KMK <--
 
     private val enabledLanguages = sourcePreferences.enabledLanguages.get()
@@ -68,10 +73,12 @@ abstract class SearchScreenModel(
     // Sort keys are built once per source: building them on every comparison of every sort pinned
     // the CPU when hundreds of sources returned results
     private val pinnedSourceIds = pinnedSources.mapNotNullTo(HashSet()) { it.toLongOrNull() }
+    // Parsed once too: getEnabledSources() runs on the main thread each time the search screen recomposes
+    private val disabledSourceIds = disabledSources.mapNotNullTo(HashSet()) { it.toLongOrNull() }
     // Keyed by instance, not ID, so a source replaced by an extension update gets its new name
     private val sourceSortNames = ConcurrentHashMap<Source, String>()
 
-    private val Source.isPinned: Boolean
+    protected val Source.isPinned: Boolean
         get() = id in pinnedSourceIds
 
     private val Source.sortName: String
@@ -125,7 +132,9 @@ abstract class SearchScreenModel(
 
     open fun getEnabledSources(): List<Source> {
         return sourceManager.getVisibleSources()
-            .filter { it.lang in enabledLanguages && "${it.id}" !in disabledSources }
+            // KMK -->
+            .filter { it.lang in enabledLanguages && it.id !in disabledSourceIds }
+            // KMK <--
             .sortedWith(
                 compareBy(
                     // KMK -->
@@ -138,7 +147,7 @@ abstract class SearchScreenModel(
     }
 
     // KMK -->
-    fun hasPinnedSources(): Boolean = getEnabledSources().any { "${it.id}" in pinnedSources }
+    fun hasPinnedSources(): Boolean = getEnabledSources().any { it.isPinned }
 
     fun shouldPinnedSourcesHidden() {
         if (!hasPinnedSources()) {
@@ -196,6 +205,9 @@ abstract class SearchScreenModel(
         this.lastSourceFilter = sourceFilter
 
         searchJob?.cancel()
+        // KMK -->
+        val searchId = ++lastSearchId
+        // KMK <--
 
         val sources = getSelectedSources()
 
@@ -206,12 +218,18 @@ abstract class SearchScreenModel(
                 sources
                     .associateWith { existingResults[it] ?: SearchItemResult.Loading }
                     .toPersistentMap(),
+                // KMK -->
+                searchId,
+                // KMK <--
             )
         } else {
             updateItems(
                 sources
                     .associateWith { SearchItemResult.Loading }
                     .toPersistentMap(),
+                // KMK -->
+                searchId,
+                // KMK <--
             )
         }
 
@@ -219,7 +237,7 @@ abstract class SearchScreenModel(
             // KMK -->
             // Sources hand their results to a single collector, which adds them to the state in batches
             val results = Channel<Pair<Source, SearchItemResult>>(Channel.UNLIMITED)
-            launch { collectResults(results) }
+            launch { collectResults(results, searchId) }
             // KMK <--
             sources.map { source ->
                 async {
@@ -228,8 +246,20 @@ abstract class SearchScreenModel(
                     }
 
                     // Isolate recoverable extension failures before publishing their result in a batch.
-                    val result = SourceRuntime.run(source, SourceRuntimeOperation.Search, coroutineDispatcher) {
-                        getSearchManga(1, query.sanitize(), getFilterList())
+                    val result = try {
+                        SourceRuntime.run(source, SourceRuntimeOperation.Search, coroutineDispatcher) {
+                            getSearchManga(1, query.sanitize(), getFilterList())
+                        }
+                        // KMK -->
+                        // SourceRuntime rethrows an Error such as TODO(), which would fail the whole search and
+                        // crash the app. A cancelled search sends nothing, as before.
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        // Only its message is shown, so log its stack trace.
+                        this@SearchScreenModel.xLogE("Search failed in ${source.name} (${source.lang}, ${source.id})", e)
+                        Result.failure(e)
+                        // KMK <--
                     }
 
                     result.fold(
@@ -261,12 +291,20 @@ abstract class SearchScreenModel(
         }
     }
 
-    private fun updateItems(items: PersistentMap<Source, SearchItemResult>) {
+    private fun updateItems(
+        items: Map<Source, SearchItemResult>,
+        // KMK -->
+        searchId: Int,
+        // KMK <--
+    ) {
         mutableState.update {
             it.copy(
                 items = items
                     .toSortedMap(sortComparator(items))
                     .toPersistentMap(),
+                // KMK -->
+                searchId = searchId,
+                // KMK <--
             )
         }
     }
@@ -275,27 +313,31 @@ abstract class SearchScreenModel(
     /**
      * Adds each search result from [results] to the state until the channel is closed. Results that
      * arrive together are sorted into the list at once, and the list changes at most once per
-     * [RESULTS_BATCH_INTERVAL].
+     * [RESULTS_BATCH_INTERVAL]. [searchId] is the search the results belong to.
      *
      * Adding and sorting each result in its own `mutableState.update` made hundreds of sources finishing
      * together retry the sort on every IO thread, pinning the CPU, and recomposed the list once per source.
      */
-    private suspend fun collectResults(results: ReceiveChannel<Pair<Source, SearchItemResult>>) {
+    private suspend fun collectResults(results: ReceiveChannel<Pair<Source, SearchItemResult>>, searchId: Int) {
         for ((source, result) in results) {
             val batch = mutableMapOf(source to result)
             while (true) {
                 batch += results.tryReceive().getOrNull() ?: break
             }
-            putItems(batch)
+            putItems(batch, searchId)
             delay(RESULTS_BATCH_INTERVAL)
         }
     }
 
-    private fun putItems(results: Map<Source, SearchItemResult>) {
+    private fun putItems(results: Map<Source, SearchItemResult>, searchId: Int) {
         // Read the items inside update {} so a result is never lost to another update (mihonapp/mihon#4037).
         // The collector is the only writer of the items during a search, so the sort only runs again when
         // another part of the state (the query being typed, a filter) changes at the same moment.
         mutableState.update { currentState ->
+            // A batch from a search that a newer one replaced is dropped instead of being mixed into its results.
+            // Checking the state's search ID inside update {} holds even when the new search wrote items equal to
+            // the ones this batch read, which leaves the compare-and-set nothing to conflict with.
+            if (currentState.searchId != searchId) return@update currentState
             val newItems = currentState.items.putAll(results)
             currentState.copy(
                 items = newItems
@@ -325,6 +367,10 @@ abstract class SearchScreenModel(
         val onlyShowHasResults: Boolean = false,
         val items: PersistentMap<Source, SearchItemResult> = persistentMapOf(),
         val dialog: Dialog? = null,
+        // KMK -->
+        // The search the items belong to
+        val searchId: Int = 0,
+        // KMK <--
     ) {
         val progress: Int = items.count { it.value !is SearchItemResult.Loading }
         val total: Int = items.size

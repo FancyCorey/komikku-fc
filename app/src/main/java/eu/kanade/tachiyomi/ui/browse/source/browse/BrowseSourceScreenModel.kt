@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.browse.source.browse
 
+import android.app.Application
 import android.content.res.Configuration
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.runtime.Immutable
@@ -23,6 +24,7 @@ import eu.kanade.domain.source.interactor.ToggleIncognito
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.AddTracks
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.presentation.util.ioCoroutineScope
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.cache.CoverCache
@@ -37,6 +39,8 @@ import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.online.MetadataSource
 import eu.kanade.tachiyomi.source.online.all.MangaDex
 import eu.kanade.tachiyomi.util.removeCovers
+import eu.kanade.tachiyomi.util.system.toast
+import exh.log.xLogE
 import exh.metadata.metadata.RaisedSearchMetadata
 import exh.recs.ForYouBrowseRestrictionContext
 import exh.recs.ForYouBrowseRestrictions
@@ -53,6 +57,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -224,9 +229,15 @@ open class BrowseSourceScreenModel(
      * this preserves existing behavior for the non-crash case exactly.
      */
     private fun safeFilterList(src: Source = source): FilterList {
-        return SourceRuntime.runBlockingSourceCall(src, SourceRuntimeOperation.FilterList) {
-            getFilterList()
-        }.getOrElse {
+        // SourceRuntime rethrows an Error such as TODO(). Building filters starts when the screen opens, so any
+        // failure shows no filters instead of crashing the app.
+        return try {
+            SourceRuntime.runBlockingSourceCall(src, SourceRuntimeOperation.FilterList) {
+                getFilterList()
+            }.getOrThrow()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
             logcat(LogPriority.WARN) { "Browse source filter loading failed" }
             FilterList()
         }
@@ -885,8 +896,21 @@ open class BrowseSourceScreenModel(
 
     fun onMangaDexRandom(onRandomFound: (String) -> Unit) {
         screenModelScope.launchIO {
-            val random = source.getMainSource<MangaDex>()?.fetchRandomMangaUrl()
-                ?: return@launchIO
+            // KMK -->
+            // Nothing caught a failure here (offline, an error from MangaDex, an Error from the extension), which
+            // crashed the app
+            val random = try {
+                source.getMainSource<MangaDex>()?.fetchRandomMangaUrl()
+            } catch (e: Throwable) {
+                // Rethrows only this coroutine's own cancellation: a CancellationException from the extension (its
+                // own timeout) is a failure like any other
+                ensureActive()
+                this@BrowseSourceScreenModel.xLogE("Failed to get a random title from ${source.name}", e)
+                val context = Injekt.get<Application>()
+                withUIContext { context.toast(with(context) { e.formattedMessage }) }
+                null
+            } ?: return@launchIO
+            // KMK <--
             onRandomFound(random)
         }
     }

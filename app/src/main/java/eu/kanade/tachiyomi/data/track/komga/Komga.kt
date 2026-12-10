@@ -105,7 +105,11 @@ class Komga(id: Long) : BaseTracker(id, "Komga"), EnhancedTracker {
             api.getTrackSearch(getSource(manga.source), manga.url)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+            // KMK -->
+            // Throwable, not Exception: matching reads the extension (its client, its headers), where an Error
+            // (TODO(), a class missing from the app) would crash the app when adding a title to the library
+        } catch (e: Throwable) {
+            // KMK <--
             null
         }
 

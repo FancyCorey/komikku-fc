@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.source
 
 import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.CancellationException
 import okhttp3.Call
 import okhttp3.Headers
 
@@ -27,8 +28,15 @@ fun HttpSource.safeClientOrNull(): Call.Factory? {
 }
 
 fun HttpSource.safeHeadersOrNull(): Headers? {
-    return SourceRuntime.runBlockingSourceCall(this, SourceRuntimeOperation.Headers) {
-        (this as HttpSource).headers
-    }.getOrNull()
+    // SourceRuntime rethrows an Error such as TODO() from headersBuilder(). The caller then works without headers.
+    return try {
+        SourceRuntime.runBlockingSourceCall(this, SourceRuntimeOperation.Headers) {
+            (this as HttpSource).headers
+        }.getOrNull()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Throwable) {
+        null
+    }
 }
 // KMK <--

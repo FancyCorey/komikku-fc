@@ -138,7 +138,11 @@ object SettingsMangadexScreen : SearchableSettings {
                             }
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (e: Exception) {
+                            // KMK -->
+                            // Throwable, not Exception: logging out reads the extension's headers, where an Error
+                            // (TODO(), a class missing from the app) would crash the app
+                        } catch (e: Throwable) {
+                            // KMK <--
                             logcat(LogPriority.ERROR, e) { "Logout error" }
                             withUIContext {
                                 context.toast(MR.strings.unknown_error)

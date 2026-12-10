@@ -23,6 +23,7 @@ import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.presentation.components.SEARCH_DEBOUNCE_MILLIS
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import eu.kanade.presentation.manga.DownloadAction
+import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
@@ -1049,16 +1050,37 @@ class LibraryScreenModel(
     @OptIn(DelicateCoroutinesApi::class)
     fun syncMangaToDex() {
         launchIO {
+            // KMK -->
+            var failure: Throwable? = null
+            // KMK <--
             MdUtil.getEnabledMangaDex(sourcePreferences, sourceManager)?.let { mdex ->
                 state.value.selectedManga.fastFilter { it.source in mangaDexSourceIds }.fastForEach { manga ->
-                    SourceRuntime.run<Boolean>(mdex, SourceRuntimeOperation.MangaUpdate, bypassSuppression = true) {
-                        (this as MangaDex).updateFollowStatus(MdUtil.getMangaId(manga.url), FollowStatus.READING)
-                    }.onFailure { error ->
+                    // KMK -->
+                    // SourceRuntime rethrows an Error such as TODO(), which crashed the app and skipped the rest of
+                    // the titles. Every failure is shown once the rest are done.
+                    try {
+                        SourceRuntime.run<Boolean>(mdex, SourceRuntimeOperation.MangaUpdate, bypassSuppression = true) {
+                            (this as MangaDex).updateFollowStatus(MdUtil.getMangaId(manga.url), FollowStatus.READING)
+                        }.onFailure { error ->
+                            xLogE("MangaDex status sync failed")
+                            failure = error
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
                         xLogE("MangaDex status sync failed")
+                        failure = e
                     }
+                    // KMK <--
                 }
             }
             clearSelection()
+            // KMK -->
+            failure?.let { e ->
+                val context = Injekt.get<Application>()
+                withUIContext { context.toast(with(context) { e.formattedMessage }) }
+            }
+            // KMK <--
         }
     }
 

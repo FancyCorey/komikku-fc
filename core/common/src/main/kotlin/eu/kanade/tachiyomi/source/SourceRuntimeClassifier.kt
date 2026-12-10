@@ -35,7 +35,9 @@ import java.util.concurrent.ExecutionException
  * [StackOverflowError], [ThreadDeath], [AssertionError], and any unclassified [Error] -- which must
  * always propagate uncaught.
  */
-fun Throwable.isRecoverableSourceRuntimeFailure(): Boolean = this !is Error || this is LinkageError
+// An extension's unfinished TODO() throws NotImplementedError. Only that call fails, so it is recoverable too.
+fun Throwable.isRecoverableSourceRuntimeFailure(): Boolean =
+    this !is Error || this is LinkageError || this is NotImplementedError
 
 /**
  * Unwraps a failure that may have been wrapped by concurrency/reflection bridging code

@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.source.getOrThrowSourceRuntimeException
+import exh.log.xLogE
 import exh.source.MERGED_SOURCE_ID
 import exh.util.ThrottleManager
 import kotlinx.collections.immutable.ImmutableList
@@ -219,7 +220,11 @@ class MigrationListScreenModel(
                     ).getOrThrowSourceRuntimeException()
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                    // KMK -->
+                    // Throwable, not Exception: getOrThrow() rethrows an Error from the extension (TODO(), a class
+                    // missing from the app), which would crash the app instead of leaving the cover out
+                } catch (_: Throwable) {
+                    // KMK <--
                 }
             }
 
@@ -285,7 +290,14 @@ class MigrationListScreenModel(
             )
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+            // KMK -->
+            // Throwable, not Exception: an Error from the extension's search (TODO(), a class missing from the app)
+            // would crash the app. The source only counts as not found, so log the Error's stack trace.
+        } catch (e: Throwable) {
+            if (e is Error) {
+                xLogE("Migration search failed in ${source.name} (${source.lang}, ${source.id})", e)
+            }
+            // KMK <--
             null
         }
     }

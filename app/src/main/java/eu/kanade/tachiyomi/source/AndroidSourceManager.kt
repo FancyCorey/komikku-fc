@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.source.online.all.NHentai
 import eu.kanade.tachiyomi.source.online.all.Pururin
 import eu.kanade.tachiyomi.source.online.english.EightMuses
 import exh.log.xLogD
+import exh.log.xLogE
 import exh.recs.ForYouDebugFixture
 import exh.recs.links.CrossSourcePrimaryFailover
 import exh.recs.links.GroupPrimaryFailoverEvents
@@ -172,7 +173,21 @@ class AndroidSourceManager(
                     }
                     val incoming = mutableMapOf<Long, Source>()
                     extensions.forEach { extension ->
-                        extension.sources.mapNotNull { it.toInternalSource(/* KMK --> */isHentaiEnabled/* KMK <-- */) }.forEach {
+                        extension.sources.mapNotNull {
+                            // KMK -->
+                            try {
+                                // KMK <--
+                                it.toInternalSource(/* KMK --> */isHentaiEnabled/* KMK <-- */)
+                                // KMK -->
+                            } catch (e: Throwable) {
+                                // Delegating a source builds Komikku's version of it, which reads the extension (its
+                                // client, its headers). A failure there, such as an Error (TODO(), a class missing
+                                // from the app), crashed the app on every start: keep the extension's own source.
+                                this@AndroidSourceManager.xLogE("Failed to delegate source ${it.name} (${it.id})", e)
+                                it
+                            }
+                            // KMK <--
+                        }.forEach {
                             // ID 0 is reserved for the built-in Local source. An installed
                             // extension must never replace that route in the source registry.
                             if (it.id != LocalSource.ID) {

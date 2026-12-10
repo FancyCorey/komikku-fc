@@ -167,12 +167,17 @@ abstract class BaseTracker(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+            // KMK -->
+            // Throwable, not Exception: Komga and Suwayomi update through the extension (its client, its headers),
+            // where an Error (TODO(), a class missing from the app) would crash the app when editing the track
+        } catch (e: Throwable) {
             logcat(LogPriority.ERROR) { "Remote tracker update failed" }
             withUIContext {
                 with(Injekt.get<Application>()) { toast(e.formattedMessage) }
             }
-            throw e
+            // Callers still see the failure. An Error is passed on as an Exception so it cannot crash the app.
+            throw e as? Exception ?: IllegalStateException(e.message, e)
+            // KMK <--
         }
     }
 }
