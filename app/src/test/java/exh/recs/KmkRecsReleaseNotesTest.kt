@@ -695,8 +695,11 @@ class KmkRecsReleaseNotesTest {
             ),
             topics.toSet(),
         )
-        assertEquals(expected, entries(history, webEntry))
-        assertEquals(expected, entries(release, webEntry))
+        val expectedWeb = expected.map { (title, url, summary) ->
+            Triple(title, url.replace("/blob/v0.9.3/docs/kmk/", "/blob/master/docs/kmk/"), summary)
+        }
+        assertEquals(expectedWeb, entries(history, webEntry))
+        assertEquals(expectedWeb, entries(release, webEntry))
         for (notes in listOf(app, history, release)) {
             assertTrue("/compare/v0.9.2...v0.9.3)" in notes)
             assertTrue("/visual-guide/README.md#komikku-fc-v093)" in notes)
@@ -751,8 +754,9 @@ class KmkRecsReleaseNotesTest {
         assertEquals(bullets, history.lines().filter { it.startsWith("- ") })
         for (bullet in bullets) {
             val url = bullet.substringAfter("](").substringBefore(")")
-            assertTrue("/blob/v0.9.3-fix2/docs/kmk/feature-guides/" in url)
-            assertTrue(url in app && bullet.substringAfter(").** ") in app)
+            assertTrue("/blob/master/docs/kmk/feature-guides/" in url)
+            val shippedUrl = url.replace("/blob/master/docs/kmk/", "/blob/v0.9.3-fix2/docs/kmk/")
+            assertTrue(shippedUrl in app && bullet.substringAfter(").** ") in app)
         }
         assertTrue("Komikku-KMK-v0.9.3-fix2.apk" in body)
         assertTrue("/compare/v0.9.3-fix1...v0.9.3-fix2)" in app)
@@ -783,13 +787,14 @@ class KmkRecsReleaseNotesTest {
         assertEquals(bullets, patch.lines().filter { it.startsWith("- ") })
         for (bullet in bullets) {
             val url = bullet.substringAfter("](").substringBefore(")")
-            assertTrue("/blob/v0.9.3-fix1/docs/kmk/feature-guides/" in url)
-            assertTrue(url in app && bullet.substringAfter(").** ") in app)
+            assertTrue("/blob/master/docs/kmk/feature-guides/" in url)
+            val shippedUrl = url.replace("/blob/master/docs/kmk/", "/blob/v0.9.3-fix1/docs/kmk/")
+            assertTrue(shippedUrl in app && bullet.substringAfter(").** ") in app)
         }
         val candidate = File("../docs/kmk/releases/v0.9.3.md").readText()
         assertEquals("# Komikku FC v0.9.3", candidate.lineSequence().first())
         assertTrue("Komikku-KMK-v0.9.3.apk" in candidate)
-        assertTrue("/blob/v0.9.3/docs/kmk/feature-guides/" in candidate)
+        assertTrue("/blob/master/docs/kmk/feature-guides/" in candidate)
         assertFalse("v0.9.2-fix1" in candidate)
         val previousRelease = File("../docs/kmk/releases/v0.9.1-fix1.md").readText()
         assertTrue(previousRelease.contains("Google Drive sync requires Google Play services"))
