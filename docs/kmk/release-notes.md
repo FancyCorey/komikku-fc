@@ -14,13 +14,46 @@ Choose an APK for your device on the [Releases page](https://github.com/FancyCor
 
 ## What changed in v0.9.3
 
-- **[External tracking](feature-guides/local-tracking.md#connect-an-external-tracker).** Automatic linking is on by default. When you start tracking a title locally or For You saves a new version to a group you track, Komikku FC links unique matches on supported trackers you’re signed in to. It skips uncertain matches. To link manually, turn off **Settings > Tracking > Link external trackers automatically**.
-- **[For You retries](feature-guides/recommendations.md#when-a-source-fails).** After three failed retries, For You hides a source until its extension is updated. **Arrange sources** keeps pinned sources in place.
-- **[Find Best Version](feature-guides/versions.md#preview-pages).** Compare saved versions directly, or group matching manga first. Switch versions while comparing and transfer your library entry when you decide.
-- **[Source checks](feature-guides/source-evaluation.md#start-a-check).** Continue a batch or tap its notification to see its progress.
-- **[Downloads](feature-guides/downloads.md#open-the-download-queue-from-history).** Open the queue from History, or select read and unread chapters from the chapter toolbar. [Storage cleanup](feature-guides/downloads.md#free-up-space) can delete downloads outside your library while you use the app.
-- **[Reading history](feature-guides/reading.md#action-history).** If clearing entries fails, your selection stays ready to retry.
-- **[Same-manga review](feature-guides/local-tracking.md#review-same-manga-matches).** Compare covers, jump between pages, and keep scrolling during a refresh.
+Find new manga by tag, compare chapters across sources and link your local reading list to supported trackers.
+
+### New features
+
+- **[Manga groups](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/local-tracking.md#manage-groups-you-already-have).** Start a group from your library or search other sources. Review the editions before saving. You can start local tracking for new editions without changing existing progress.
+- **[External tracking](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/local-tracking.md#connect-an-external-tracker).** Automatic linking is on by default. When you start tracking a title locally or For You saves a new version to a group you track, the app looks for unique matches on supported trackers you’re signed in to. It skips uncertain matches. A new link can add the manga to your online list and sync progress. Manually grouping manga without starting local tracking won’t create an online entry. Undoing a group change won’t remove an entry already sent. To link manually, turn off **Settings > Tracking > Link external trackers automatically**.
+- **[Batch linking](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/local-tracking.md#connect-an-external-tracker).** In **Track locally**, **Link on all trackers** reuses verified group links where possible. **Try again** retries failed links only. If you see **Check link**, check your online list before trying again.
+- **[Source ratings](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/recommendations.md#rate-a-source-in-extensions).** Rate sources directly in **Extensions**, including ones you haven’t installed. Your ratings stay saved after you uninstall an extension. **Not interested** hides a suggestion.
+- **[Storage cleanup](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/downloads.md#free-up-space).** In **Data and storage > Storage cleanup**, **Delete downloads outside library** starts immediately. You can leave the screen. The app reports how many downloads it removed and skips queued titles and files it can’t identify. Cache sizes load in the background. Clearing either cache asks for confirmation.
+
+### Improvements
+
+- **[Best Version](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/versions.md#preview-pages).** Open saved versions directly, or use **Group and compare** to save your picks. Check the chapter if several match. Scroll, zoom, jump to a page or switch versions without losing your place. **Full preview** leaves history and progress alone. **Read** starts at the previewed page. You can also copy or migrate a library entry.
+- **[Track locally](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/local-tracking.md#track-several-manga-from-for-you).** Use **Create a group** to find other versions or **Find group** to join an existing one. **Track on other sources** returns to your selection after saving. Each result counts once. Empty sections stay hidden.
+- **[Group sharing](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/local-tracking.md#when-you-add-another-source).** Choosing versions to track or share a rating confirms your selection. Other unconfirmed versions no longer block saving. Groups can merge unless you chose **Keep apart** or **Not the same manga**. Use **Sync group** to retry sharing.
+- **[Finding manga](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/local-tracking.md#review-same-manga-matches).** Look under **Locally tracked (no group)** for individual titles. Search and filters work there too. In **Review same manga matches**, compare covers, jump to the first or last page and keep scrolling during a refresh.
+- **[Focus](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/recommendations.md#focus-on-what-you-want-now).** Find manga by the tags you pick, even outside your usual recommendations. Hidden titles and blocked tags stay out. Switch between focused and broader results without clearing your choices.
+- **[Ratings](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/recommendations.md#top-picks-selection-and-sharing).** **Rate** offers Love, Like, Dislike and Not interested in For You and your rated lists.
+- **[Source checks](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/source-evaluation.md#start-a-check).** **Continue next batch** shows progress and updates the remaining count. Tap the notification to return to the check. **Set up installer** opens the settings you need. If an extension stays installed, you can request removal when the check ends.
+- **[Refresh suggestions](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/source-evaluation.md#refresh-suggestions).** In **Find new sources**, recheck saved results below **Suggested for you**, even before the reminder appears. Continue a paused batch or start over. **How often** shows when an automatic check is due or says **Waiting to check**.
+- **[Download queue](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/downloads.md#open-the-download-queue-from-history).** Open the queue from History or Updates. Reorder chapters or sources, retry failures by source or cancel queued chapters. Use **Select read** and **Select unread** in the chapter toolbar.
+- **[For You](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/recommendations.md#how-a-refresh-finds-manga).** Returning reuses saved results. Changing filters checks for new matches. Arrange sources keeps pinned sources in place.
+- **[Automatic grouping](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/recommendations.md#when-for-you-adds-manga-to-your-groups).** The notice clears after you open **See all** or its group. The cover has more space around it.
+- **[Shared lists](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/sharing.md#share-a-recommendation-list).** When you import recommendations, saved covers help you identify manga.
+
+### Fixes
+
+- **[Source retries](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/recommendations.md#when-a-source-fails).** After three failed online retries, For You hides the source and its error until the extension updates. A successful search resets the count. The source is still available in Browse.
+- **[Downloaded chapters](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/downloads.md#removing-chapters-after-reading).** Before deleting a finished chapter, the app checks that it still belongs to the same manga, is still read and isn’t protected by your bookmark settings. New deletion requests stay queued while earlier ones finish.
+- **[Reading history](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/reading.md#action-history).** If clearing history fails, you can retry without selecting the entries again.
+- **[Settings and backups](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/backups.md#what-komikku-fc-adds-to-a-backup).** Changing a setting no longer rewrites large saved lists. If storage is unavailable, pending changes to those lists can be recovered later. When you include app settings, the backup stops if a saved list can’t be read or updated. For You previews stay on this device.
+
+### Upstream Komikku updates
+
+- **[Global Search](https://github.com/FancyCorey/komikku-fc/commit/12892ea7fa296b977514fef851c841b6c5f59bfb).** Results from a cancelled search no longer appear in the next search.
+- **[Source filters](https://github.com/FancyCorey/komikku-fc/commit/fe08057440d1cab4e400e3a1919cfbe7bbbd8cbb).** Global Search does less work when checking pinned and disabled sources.
+- **[Extension errors](https://github.com/FancyCorey/komikku-fc/commit/354246c79efd9a9240cac90401db879e4ae564e6).** A failing extension is less likely to crash the app during a search or while you’re reading.
+- **[Long release notes](https://github.com/FancyCorey/komikku-fc/commit/64cfa682570f612c9ca5c0931366b00a54fe95fc).** What’s New, upcoming changes and update screens scroll more smoothly.
+
+[See the screens](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/visual-guide/README.md#komikku-fc-v093) · [All changes since v0.9.2](https://github.com/FancyCorey/komikku-fc/compare/v0.9.2...v0.9.3)
 
 ## What changed in v0.9.2
 

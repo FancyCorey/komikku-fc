@@ -665,6 +665,42 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
+    fun `v093 history and release match the linked changes in the app`() {
+        val app = sectionBodies().first { it.first == "v0.9.3" }.second
+        val history = publicReleaseNotes.substringAfter("## What changed in v0.9.3").substringBefore("\n## ")
+        val release = File("../docs/kmk/releases/v0.9.3.md").readText().substringBefore("## Download and update")
+        val appEntry = Regex("""- \*\*(.+?):\*\* (.+) \[(?:Guide|Commit)]\((https://[^)]+)\)""")
+        val webEntry = Regex("""- \*\*\[(.+?)]\((https://[^)]+)\)\.\*\* (.+)""")
+
+        fun entries(text: String, pattern: Regex): List<Triple<String, String, String>> =
+            text.lineSequence().map { it.trim() }.filter { it.startsWith("- ") }.map { line ->
+                val match = requireNotNull(pattern.matchEntire(line)) { "Unlinked changelog entry $line" }
+                val (title, first, second) = match.destructured
+                if (pattern == appEntry) Triple(title, second, first) else Triple(title, first, second)
+            }.toList()
+
+        val expected = entries(app, appEntry)
+        val topics = expected.map { it.first }
+        assertEquals(topics.distinct(), topics)
+        assertEquals(
+            setOf(
+                "Manga groups", "External tracking", "Batch linking", "Source ratings", "Storage cleanup",
+                "Best Version", "Track locally", "Group sharing", "Finding manga", "Focus", "Ratings",
+                "Source checks", "Refresh suggestions", "Download queue", "For You", "Automatic grouping",
+                "Shared lists", "Source retries", "Downloaded chapters", "Reading history", "Settings and backups",
+                "Global Search", "Source filters", "Extension errors", "Long release notes",
+            ),
+            topics.toSet(),
+        )
+        assertEquals(expected, entries(history, webEntry))
+        assertEquals(expected, entries(release, webEntry))
+        for (notes in listOf(app, history, release)) {
+            assertTrue("/compare/v0.9.2...v0.9.3)" in notes)
+            assertTrue("/visual-guide/README.md#komikku-fc-v093)" in notes)
+        }
+    }
+
+    @Test
     fun `cleanup guidance identifies the immediate action and its result`() {
         val guide = File("../docs/kmk/feature-guides/downloads.md").readText()
         val draft = File("../docs/kmk/releases/v0.9.3.md").readText()
