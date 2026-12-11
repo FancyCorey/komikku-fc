@@ -17,6 +17,12 @@ data class ALSearchPage(
 @Serializable
 data class ALSearchMedia(
     val media: List<ALSearchItem>,
+    val pageInfo: ALSearchPageInfo? = null,
+)
+
+@Serializable
+data class ALSearchPageInfo(
+    val hasNextPage: Boolean?,
 )
 
 // SY -->

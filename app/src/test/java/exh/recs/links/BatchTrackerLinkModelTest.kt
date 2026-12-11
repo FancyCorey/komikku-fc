@@ -73,7 +73,8 @@ class BatchTrackerLinkModelTest {
         coEvery { getTracksByMangaIds(any()) } returns emptyList()
     }
     private val reuse = mockk<ReuseConfirmedGroupTrackerLink> {
-        coEvery { await(any(), any(), any()) } returns false
+        coEvery { canDispatch(any(), any(), any(), any()) } returns true
+        coEvery { tryReuse(any(), any(), any()) } returns ReuseConfirmedGroupTrackerLink.Decision.NO_LINK
     }
     private val titles = mockk<GetManga> {
         coEvery { await(any<Long>()) } answers {
@@ -241,6 +242,115 @@ class BatchTrackerLinkModelTest {
         }
 
         suspend fun run() = TrackerAutoLinker.linkSaved(request, worker, { enabled }, { true })
+    }
+
+    @Test
+    fun twoEditionNamesCanConfirmOneDifferentCanonicalTitleOnEverySearchableTracker() = runBlocking {
+        val group = JoinedGroup()
+        val ids = listOf(1L, 2L, 3L, 4L, 5L, 7L, 11L)
+        services = ids.map { service ->
+            mockk<Tracker> {
+                every { id } returns service
+                every { signInRevision } returns revision
+                every { isLoggedIn } returns true
+                coEvery { search(any()) } answers {
+                    listOf(result("Canonical title", 100 + service).apply { tracker_id = service })
+                }
+            }
+        }
+        coEvery { add.bind(any(), any(), 1L, recipientIds = setOf(1L, 2L, 3L), expectedRevision = revision) } coAnswers {
+            val service = firstArg<Tracker>().id
+            val hit = secondArg<TrackSearch>()
+            require(hit.tracker_id == service && hit.remote_id == 100 + service)
+            val progress = checkNotNull(currentCoroutineContext()[BatchProgressScope])
+            check(progress.persistGroup(group.saved.copy(mangaId = 1L, trackerId = service, remoteId = hit.remote_id)))
+            TrackerRegistrationResult.Linked
+        }
+        val request = group.request.copy(revisions = ids.associateWith { revision })
+        repeat(2) { TrackerAutoLinker.linkSaved(request, group.worker, { true }, { true }) }
+        for (service in services) {
+            val rows = group.rows.filter { it.trackerId == service.id }
+            assertEquals(setOf(1L, 2L, 3L), rows.map { it.mangaId }.toSet())
+            assertTrue(rows.all { it.remoteId == 100 + service.id })
+            coVerify(exactly = 1) { service.search("Original Title") }
+            coVerify(exactly = 1) { service.search("Current Alias") }
+            coVerify(exactly = 1) { add.bind(service, any(), any(), recipientIds = any(), expectedRevision = any()) }
+        }
+    }
+
+    @Test
+    fun storedAndCurrentTitleFromOneEditionCannotAloneAuthorizeAnUnrelatedName() = runBlocking {
+        val group = JoinedGroup()
+        val hits = listOf(result("Tracker title", 76))
+        coEvery { tracker.search("Saved Alias") } returns hits
+        coEvery { tracker.search("Current Alias") } returns hits
+        group.run()
+        verifyNoWrites()
+    }
+
+    @Test
+    fun conflictingOrUnverifiedSiblingCannotFallThroughToAFreshBind() = runBlocking {
+        coEvery { reuse.tryReuse(1L, tracker, any()) } returns ReuseConfirmedGroupTrackerLink.Decision.BLOCKED
+        coEvery { tracker.search(any()) } returns listOf(result("Title 1", 7))
+        TrackerAutoLinker.linkAll(listOf(1L), linker())
+        coVerify(exactly = 0) { tracker.search(any()) }
+        verifyNoWrites()
+    }
+
+    @Test
+    fun aSiblingLinkCreatedDuringSearchStopsDispatch() = runBlocking {
+        coEvery { tracker.search(any()) } answers {
+            coEvery { reuse.canDispatch(1, tracker, null, any()) } returns false
+            listOf(result("Title 1", 7))
+        }
+        TrackerAutoLinker.linkAll(listOf(1L), linker())
+        assertEquals(1, latest.failed)
+        verifyNoWrites()
+        assertTrue(newJournal().pending(setOf(TrackerAutoLinker.Key(1, 1))).isEmpty())
+    }
+
+    @Test
+    fun trackerCancellationIsContainedAndAnUncertainWriteIsNotRetried() = runBlocking {
+        services = listOf(tracker, second)
+        coEvery { tracker.search(any()) } returns listOf(result("Title 1", 7))
+        coEvery { second.search(any()) } throws kotlinx.coroutines.CancellationException("service search")
+        coEvery { add.bind(tracker, any(), any(), recipientIds = any(), expectedRevision = any()) } throws
+            kotlinx.coroutines.CancellationException("service write")
+        TrackerAutoLinker.linkAll(listOf(1L), linker())
+        assertEquals(2, latest.done)
+        assertEquals(1, latest.needsReview)
+        assertEquals(setOf(TrackerAutoLinker.Key(1, 2)), latest.failures)
+        assertEquals(setOf(TrackerAutoLinker.Key(1, 1)), latest.reviewKeys)
+    }
+
+    @Test
+    fun shortTitleNeedsSeparateEditionsAndCannotVetoTwoLongEditionNames() {
+        val short = result("Again", 7)
+        val names = listOf("Again", "First translation", "Second translation")
+        val responses = listOf(listOf(short), listOf(short))
+        assertNull(TrackerMatchPolicy.confidentMatch(names.take(2), responses, editionTitles = listOf("Again")))
+        val hit = result("Canonical Name", 7)
+        val votes = listOf(emptyList(), listOf(hit), listOf(hit))
+        assertEquals(hit, TrackerMatchPolicy.confidentMatch(names, votes))
+        assertEquals(hit, TrackerMatchPolicy.confidentMatch(names.reversed(), votes.reversed()))
+    }
+
+    @Test
+    fun differentCanonicalTitleRequiresIndependentCompleteUnambiguousEvidence() {
+        val names = listOf("First edition", "Other translation")
+        val hit = result("Official name", 99)
+        val other = result("Different title", 88)
+        val responses = listOf(listOf(hit), listOf(hit))
+        assertEquals(hit, TrackerMatchPolicy.confidentMatch(names, responses))
+        assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit), emptyList())))
+        assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit), listOf(other))))
+        assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit), listOf(hit, other))))
+        assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(listOf(result(names.first(), 99)), listOf(other))))
+        assertNull(TrackerMatchPolicy.confidentMatch(names, responses, listOf("First edition", "FIRST EDITION")))
+        assertNull(TrackerMatchPolicy.confidentMatch(listOf("Short", "Other translation"), responses))
+        assertNull(TrackerMatchPolicy.confidentMatch(listOf("First edition", "First edition!"), responses))
+        hit.remote_id = 0
+        assertNull(TrackerMatchPolicy.confidentMatch(names, responses))
     }
 
     @Test
@@ -524,7 +634,7 @@ class BatchTrackerLinkModelTest {
     @Test
     fun verifiedGroupLinkStillWinsForCompactTitle() = runBlocking {
         coEvery { titles.await(1L) } returns Manga.create().copy(id = 1L, ogTitle = "Kiss")
-        coEvery { reuse.await(1L, tracker, any()) } returns true
+        coEvery { reuse.tryReuse(1L, tracker, any()) } returns ReuseConfirmedGroupTrackerLink.Decision.LINKED
         TrackerAutoLinker.linkAll(listOf(1), linker())
         assertEquals(1, latest.linked)
         coVerify(exactly = 0) { tracker.search(any()) }
@@ -709,7 +819,7 @@ class BatchTrackerLinkModelTest {
         TrackerAutoLinker.linkAll(listOf(1), linker())
         assertTrue(latest.finished)
         assertEquals(1, latest.failed)
-        coVerify(exactly = 0) { reuse.await(any(), any(), any()) }
+        coVerify(exactly = 0) { reuse.tryReuse(any(), any(), any()) }
         coVerify(exactly = 0) { tracker.search(any()) }
         verifyNoWrites()
     }
@@ -761,7 +871,7 @@ class BatchTrackerLinkModelTest {
         TrackerAutoLinker.resetForTest()
         revision = 0L
         services = listOf(tracker, second)
-        coEvery { second.search("Title 1") } returns listOf(result("Title 1", 27))
+        coEvery { second.search("Title 1") } returns listOf(result("Title 1", 27).apply { tracker_id = 2L })
         coEvery { second.search("Title 2") } returns emptyList()
         coEvery { tracker.search("Title 2") } returns listOf(result("Title 2", 37))
         TrackerAutoLinker.linkAll(listOf(1, 2), linker())

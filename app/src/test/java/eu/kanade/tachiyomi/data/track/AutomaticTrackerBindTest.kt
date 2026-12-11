@@ -8,7 +8,12 @@ import eu.kanade.domain.track.interactor.TrackerBindNotStartedException
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
+import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMSearchResult
+import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuAlgoliaSearchResult
+import eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka
+import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdatesApi
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
+import eu.kanade.tachiyomi.data.track.shikimori.dto.SMManga
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.await
 import io.mockk.coEvery
@@ -44,12 +49,13 @@ class AutomaticTrackerBindTest {
     private val json = Json { explicitNulls = false }
     private val requests = CopyOnWriteArrayList<String>()
     private var malEntry = """{"num_chapters":12,"my_list_status":null}"""
+    private var fixture: String? = null
     private var onLookup: () -> Unit = {}
     private val client = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request()
         val body = Buffer().apply { request.body?.writeTo(this) }.readUtf8()
         requests += body
-        val result = when {
+        val result = fixture ?: when {
             request.method == "GET" -> malEntry.also { onLookup() }
             request.method == "PUT" -> """{"status":"reading","is_rereading":false,"num_chapters_read":58,"score":0}"""
             "mediaList(" in body -> privateEntry.also { onLookup() }
@@ -67,6 +73,7 @@ class AutomaticTrackerBindTest {
             every { trackUsername(any()) } returns username
             every { trackPassword(any()) } returns password
             every { trackToken(any()) } returns token
+            every { mangabakaScoreType() } returns InMemoryPreference("mb-score", null, MangaBaka.STEP_1)
             every { anilistScoreType } returns InMemoryPreference("score", null, Anilist.POINT_10)
             every { setCredentials(any(), any(), any()) } answers {
                 username.set(secondArg())
@@ -82,6 +89,94 @@ class AutomaticTrackerBindTest {
     private fun item(service: Tracker) = Track.create(service.id).apply {
         remote_id = 42
         title = "Title"
+    }
+
+    @Test
+    fun anilistKeepsLocalizedTitlesAndReportsUnseenPages() {
+        val service = Anilist(2L)
+        for (more in listOf(false, true)) {
+            fixture = """
+                {"data":{"Page":{"pageInfo":{"hasNextPage":$more},"media":[{
+                    "id":42,"title":{"userPreferred":"Main","native":"Native","romaji":"Other","english":"Third"},
+                    "synonyms":["Alias",null],"coverImage":{"large":""},"startDate":{},"staff":{"edges":[]}
+                }]}}}
+            """.trimIndent()
+            val search = AutomaticTrackerSearch { true }
+            val hit = runBlocking(search) { service.search("Alias").single() }
+            assertEquals("Main", hit.title)
+            assertEquals(listOf("Other", "Third", "Native", "Alias"), hit.alternativeTitles)
+            assertEquals(more, search.hasMoreResults)
+            assertTrue("synonyms" in requests.last() && "hasNextPage" in requests.last())
+        }
+    }
+
+    @Test
+    fun kitsuShikimoriAndBangumiKeepAlternateNamesWithoutTreatingOtherFieldsAsTitles() {
+        val kitsu = json.decodeFromString<KitsuAlgoliaSearchResult>(
+            """{"nbHits":1,"hits":[{"id":4,"canonicalTitle":"Main","titles":{"en":"English","blank":null},"abbreviatedTitles":["Alias"]}]}""",
+        )
+        assertEquals(listOf("English", "Alias"), kitsu.hits.single().toTrack().alternativeTitles)
+        val russian = json.decodeFromString<SMManga>(
+            """{"id":9,"name":"Main","russian":"Alternate","image":{"preview":""},"chapters":9,"score":2,"url":"","status":"","kind":""}""",
+        )
+        assertEquals(listOf("Alternate"), russian.toTrack(4).alternativeTitles)
+        val subject = json.decodeFromString<BGMSearchResult>(
+            """
+                {"total":1,"limit":10,"offset":0,"data":[{"id":10,"name_cn":"Main","name":"Other",
+                "infobox":[{"key":"别名","value":[{"v":"Alias"}]},{"key":"Author","value":"Not a title"}]}]}
+            """.trimIndent(),
+        )
+        assertEquals(listOf("Other", "Main", "Alias"), subject.data.single().toTrackSearch(5).alternativeTitles)
+    }
+
+    @Test
+    fun mangaUpdatesKeepsMatchedNameAndRejectsPartialSearches() {
+        val api = MangaUpdatesApi(mockk(), client)
+        for (total in listOf(1, 2)) {
+            fixture = """{"total_hits":$total,"results":[{"hit_title":"Other","record":{"series_id":3,"title":"Main"}}]}"""
+            val search = AutomaticTrackerSearch { true }
+            val hit = runBlocking(search) { api.search("Other").single() }
+            assertEquals("Main", hit.title)
+            assertEquals("Other", hit.hitTitle)
+            assertEquals(total > 1, search.hasMoreResults)
+        }
+    }
+
+    @Test
+    fun mangaBakaAutomaticQueriesAreLiteralAndReportPartialResults() {
+        withMalUri {
+            val service = MangaBaka(TrackerManager.MANGABAKA)
+            for (total in listOf(1, 2)) {
+                fixture = """
+                    {"pagination":{"count":$total},"data":[{
+                        "id":9,"cover":{"x250":{"x1":""}},"published":{},"status":"ongoing","type":"manga",
+                        "titles":[{"language":"en","traits":[],"title":"Main","is_primary":true},
+                            {"language":"ja","traits":[],"title":"Other","is_primary":true}]
+                    }]}
+                """.trimIndent()
+                val search = AutomaticTrackerSearch { true }
+                val hit = runBlocking(search) { service.search("id:42").single() }
+                assertEquals(9L, hit.remote_id)
+                assertEquals(listOf("Main", "Other"), hit.alternativeTitles)
+                assertEquals(total > 1, search.hasMoreResults)
+            }
+        }
+    }
+
+    @Test
+    fun newGroupEntryUsesSavedProgressOnlyWhenTheTrackerCanRepresentIt() {
+        val tracker = Anilist(2L)
+        val binding = BatchProgressScope.GroupBinding(listOf("Title"), 58, { true }, { true })
+        val scope = BatchProgressScope(mockk(), 10L, tracker.id, 42L, setOf(10L), group = binding) { true }
+        runBlocking(scope + AutomaticTrackerBind(tracker, tracker.signInRevision)) {
+            val newEntry = item(tracker)
+            newEntry.total_chapters = 40
+            assertFalse(newEntry.startNewEntry(false))
+            assertEquals(0.0, newEntry.last_chapter_read)
+            newEntry.total_chapters = 58
+            assertTrue(newEntry.startNewEntry(false))
+            assertEquals(58.0, newEntry.last_chapter_read)
+        }
     }
 
     @Test
@@ -152,6 +247,23 @@ class AutomaticTrackerBindTest {
     @Test
     fun malChangeDuringLookupStopsAdd() {
         withMalUri { verifyLookupChange(MyAnimeList(1L)) }
+    }
+
+    @Test
+    fun aniListGroupStartsAtSavedChapterWithoutReplacingPrivacyOrCompletingTheSeries() {
+        privateEntry = """{"data":{"Page":{"mediaList":[]}}}"""
+        val tracker = Anilist(2L)
+        val binding = BatchProgressScope.GroupBinding(listOf("Title"), 58, { true }, { true })
+        val scope = BatchProgressScope(mockk(), 10L, tracker.id, 42L, setOf(10L), group = binding) { true }
+        val bound = runBlocking(scope + AutomaticTrackerBind(tracker, tracker.signInRevision)) {
+            tracker.bind(item(tracker).apply { total_chapters = 58L }, false)
+        }
+        assertEquals(2, requests.size)
+        val variables = json.parseToJsonElement(requests.last()).jsonObject.getValue("variables").jsonObject
+        assertEquals("58", variables.getValue("progress").toString())
+        assertEquals("\"CURRENT\"", variables.getValue("status").toString())
+        assertFalse("private" in variables)
+        assertEquals(3L, bound.library_id)
     }
 
     @Test
@@ -249,7 +361,7 @@ class AutomaticTrackerBindTest {
         assertFalse(java.io.IOException("response lost").isTrackerBindNotStarted())
     }
 
-    private val privateEntry = """
+    private var privateEntry = """
         {"data":{"Page":{"mediaList":[{
           "id":3,"status":"PAUSED","scoreRaw":0,"progress":0,"private":true,
           "startedAt":{"year":2020,"month":1,"day":1},"completedAt":{},

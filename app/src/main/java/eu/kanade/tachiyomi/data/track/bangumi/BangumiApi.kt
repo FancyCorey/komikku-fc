@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.core.net.toUri
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.AutomaticTrackerBind
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMCollectionResponse
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMOAuth
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMSearchResult
@@ -112,6 +113,9 @@ class BangumiApi(
                 authClient.newCall(POST(url, body = body, headers = headersOf("Content-Type", APP_JSON)))
                     .awaitSuccess()
                     .parseAs<BGMSearchResult>()
+                    .also {
+                        currentCoroutineContext()[AutomaticTrackerSearch]?.hasMoreResults = it.offset != 0 || it.total != it.data.size
+                    }
                     .data
                     .filter { it.platform == null || it.platform == "漫画" }
                     .map { it.toTrackSearch(trackId) }

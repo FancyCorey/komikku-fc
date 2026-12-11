@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.ui.util.fastAny
 import androidx.core.net.toUri
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.newTrackerMutation
@@ -19,6 +20,7 @@ import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -91,6 +93,7 @@ class ShikimoriApi(
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
                     .parseAs<List<SMManga>>()
+                    .also { currentCoroutineContext()[AutomaticTrackerSearch]?.hasMoreResults = it.size >= 20 }
                     .map { it.toTrack(trackId) }
             }
         }

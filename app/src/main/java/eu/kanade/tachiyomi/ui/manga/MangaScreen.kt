@@ -61,6 +61,7 @@ import eu.kanade.presentation.browse.components.BulkFavoriteDialogs
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.NavigatorAdaptiveSheet
+import eu.kanade.presentation.components.TRACKING_SHEET_DISMISS_FRACTION
 import eu.kanade.presentation.manga.ChapterSettingsDialog
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.manga.EditCoverAction
@@ -609,6 +610,7 @@ class MangaScreen(
                         mangaTitle = successState.manga.title,
                         sourceId = successState.source.id,
                     ),
+                    nestedDismissFraction = TRACKING_SHEET_DISMISS_FRACTION,
                     enableSwipeDismiss = { it.lastItem is TrackInfoDialogHomeScreen },
                     onDismissRequest = onDismissRequest,
                 )

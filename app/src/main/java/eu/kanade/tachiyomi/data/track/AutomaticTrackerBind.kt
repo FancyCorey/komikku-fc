@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.track
 
 import eu.kanade.domain.track.interactor.BatchProgressScope
 import eu.kanade.domain.track.interactor.TrackerBindNotStartedException
+import eu.kanade.tachiyomi.data.database.models.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
@@ -44,6 +45,16 @@ internal class AutomaticTrackerBind(
             throw TrackerBindNotStartedException(IllegalStateException("Tracker account changed before dispatch"))
         }
     }
+}
+
+/** Only called after the service confirms that the current account has no existing entry. */
+internal suspend fun Track.startNewEntry(hasReadChapters: Boolean): Boolean {
+    val context = currentCoroutineContext()
+    val bind = context[AutomaticTrackerBind] ?: return hasReadChapters
+    check(!bind.existingEntry)
+    val chapter = context[BatchProgressScope]?.initialGroupChapter(total_chapters) ?: return hasReadChapters
+    last_chapter_read = chapter.toDouble()
+    return true
 }
 
 internal suspend fun Tracker.checkAutomaticBind(existingEntry: Boolean = false): Boolean {

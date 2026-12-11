@@ -17,10 +17,11 @@ import tachiyomi.domain.release.service.ReleaseService
 class GetApplicationReleaseTest {
 
     @Test
-    fun `v093 fix1 upgrades the base release and precedes the next feature release`() {
+    fun `v093 fixes are offered in order before the next feature release`() {
         fun parsed(tag: String) = requireNotNull(parseReleaseVersion(false, tag, allowDebugSuffix = false))
         (parsed("v0.9.3") < parsed("v0.9.3-fix1")) shouldBe true
-        (parsed("v0.9.3-fix1") < parsed("v0.9.4")) shouldBe true
+        (parsed("v0.9.3-fix1") < parsed("v0.9.3-fix2")) shouldBe true
+        (parsed("v0.9.3-fix2") < parsed("v0.9.4")) shouldBe true
     }
 
     @Test

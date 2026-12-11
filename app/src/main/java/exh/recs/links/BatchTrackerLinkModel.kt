@@ -5,6 +5,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.AddTracks
 import eu.kanade.domain.track.interactor.BatchProgressScope
 import eu.kanade.domain.track.interactor.ReuseConfirmedGroupTrackerLink
+import eu.kanade.domain.track.interactor.ReuseConfirmedGroupTrackerLink.Decision
 import eu.kanade.domain.track.interactor.TrackerBindNotStartedException
 import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
@@ -21,7 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,10 +63,12 @@ internal object TrackerMatchPolicy {
         names: List<String>,
         responses: List<List<TrackSearch>>,
         submitted: List<String> = names,
+        editionTitles: Collection<String> = names,
     ): TrackSearch? {
         if (names.isEmpty() || names.size != responses.size || submitted.size != names.size) return null
         val keys = names.map(::normalize)
         if (keys.any { it.isEmpty() }) return null
+        val editions = editionTitles.mapTo(mutableSetOf(), ::normalize)
         val supportingQueries = mutableSetOf<String>()
         var compact = keys.first().length <= SHORT_TITLE_LENGTH
         var match: TrackSearch? = null
@@ -74,12 +79,35 @@ internal object TrackerMatchPolicy {
                 if (evidence.isEmpty()) continue
                 if (result.remote_id <= 0 || (match != null && match.remote_id != result.remote_id)) return null
                 if (primary.length <= SHORT_TITLE_LENGTH || evidence.all { it.length <= SHORT_TITLE_LENGTH }) compact = true
-                supportingQueries += normalize(submitted[index])
+                if (keys[index] in editions && normalize(submitted[index]) == keys[index]) {
+                    supportingQueries += keys[index]
+                }
                 if (match == null) match = result
             }
         }
-        val candidate = match ?: return null
-        return candidate.takeIf { !compact || supportingQueries.size >= 2 }
+        val singles = responses.mapNotNull { it.singleOrNull() }
+        if (match != null) {
+            val candidate = match
+            if (singles.any { it.remote_id != candidate.remote_id }) return null
+            return candidate.takeIf { !compact || supportingQueries.size >= 2 }
+        }
+
+        // Some services return only the canonical title. Require two independent, complete
+        // searches to agree. A saved alias for the same edition is not a second vote.
+        if (responses.any { it.size > 1 }) return null
+        val candidate = singles.firstOrNull() ?: return null
+        if (candidate.remote_id <= 0 || singles.any {
+                it.remote_id != candidate.remote_id || it.tracker_id != candidate.tracker_id ||
+                    normalize(it.title).length <= SHORT_TITLE_LENGTH
+            }
+        ) {
+            return null
+        }
+        val votes = responses.indices.filter { index ->
+            responses[index].isNotEmpty() && keys[index] in editions && keys[index].length > SHORT_TITLE_LENGTH &&
+                normalize(submitted[index]) == keys[index]
+        }.map { keys[it] }.distinct()
+        return candidate.takeIf { votes.size >= 2 }
     }
 
     /** The title first, then the other names its group knows it by, without repeats. */
@@ -279,21 +307,29 @@ internal object TrackerAutoLinker {
             fun current() = enabled() && tracker.isLoggedIn && tracker.signInRevision == revision
             execution.withLock {
                 if (!current() || !eligible()) return@withLock
-                if (request.joined != null) {
-                    try {
+                try {
+                    if (request.joined != null) {
                         linker.linkJoined(request, tracker, revision, eligible, current = ::current)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // A service that cannot verify its entry must not block other signed-in services.
+                        return@withLock
                     }
-                    return@withLock
+                    val saved = linker.localTracks(listOf(request.id))
+                    if (saved.any { it.mangaId == request.id && it.trackerId == tracker.id }) return@withLock
+                    if (key in linker.journal.value.pending(setOf(key))) return@withLock
+                    linker.linkOne(
+                        request.id,
+                        tracker,
+                        Mutex(),
+                        mutableSetOf(request.id),
+                        revision,
+                        eligible,
+                        skipRecentMiss = true,
+                        current = ::current,
+                    )
+                } catch (e: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                } catch (_: Exception) {
+                    // A service that cannot verify its entry must not block other signed-in services.
                 }
-                val saved = linker.localTracks(listOf(request.id))
-                if (saved.any { it.mangaId == request.id && it.trackerId == tracker.id }) return@withLock
-                if (key in linker.journal.value.pending(setOf(key))) return@withLock
-                if (key in triedFor(listOf(tracker)) && stillMissed(key, revision, linker.currentNames(request.id))) return@withLock
-                linker.linkOne(request.id, tracker, Mutex(), mutableSetOf(request.id), revision, eligible, current = ::current)
             }
         }
     }
@@ -501,7 +537,11 @@ internal object TrackerAutoLinker {
                     }
                 },
             )
-            linkOne(request.id, tracker, Mutex(), group.members.keys.toMutableSet(), revision, ::unchanged, binding, current)
+            linkOne(
+                request.id, tracker, Mutex(), group.members.keys.toMutableSet(), revision, ::unchanged, binding,
+                editionTitles = group.editionTitles.values,
+                current = current,
+            )
         }
 
         suspend fun localTracks(mangaIds: List<Long>): List<Track> = tracks.value.getTracksByMangaIds(mangaIds)
@@ -522,19 +562,29 @@ internal object TrackerAutoLinker {
             expectedRevision: Long,
             eligible: suspend () -> Boolean = { true },
             group: BatchProgressScope.GroupBinding? = null,
+            editionTitles: Collection<String>? = null,
+            skipRecentMiss: Boolean = false,
             current: () -> Boolean,
         ): Outcome {
             val key = Key(mangaId, tracker.id)
             return try {
                 if (!current() || !eligible() || !current()) return Outcome.FAILED
-                if (group == null && groupLink.value.await(mangaId, tracker) { current() && eligible() && current() }) {
-                    return Outcome.LINKED
+                if (group == null) {
+                    val reuse = groupLink.value.tryReuse(mangaId, tracker) { current() && eligible() && current() }
+                    when (reuse) {
+                        Decision.LINKED -> return Outcome.LINKED
+                        Decision.BLOCKED -> return Outcome.FAILED
+                        Decision.NO_LINK -> Unit
+                    }
                 }
                 if (linked(key)) return if (group == null) Outcome.LINKED else Outcome.FAILED
                 // Automatic group requests revalidate the entire snapshot, including names, through eligible().
                 suspend fun queryNames() = group?.names ?: currentNames(mangaId)
                 val names = queryNames()
                 if (names.isEmpty()) return Outcome.FAILED
+                if (skipRecentMiss && key in triedFor(listOf(tracker)) && stillMissed(key, expectedRevision, names)) {
+                    return Outcome.NOT_FOUND
+                }
                 suspend fun stillEligible() = current() && eligible() && queryNames() == names && current()
                 val submitted = mutableListOf<String>()
                 val responses = mutableListOf<List<TrackSearch>>()
@@ -548,11 +598,12 @@ internal object TrackerAutoLinker {
                     } ?: return Outcome.FAILED
                     // A later page could contain a different ID with the same name.
                     if (searchContext.hasMoreResults) return Outcome.NOT_FOUND
+                    if (hits.any { it.tracker_id != tracker.id }) return Outcome.FAILED
                     submitted += searchContext.submittedQuery ?: name
                     responses.add(hits)
                 }
                 if (!current() || !eligible() || !current()) return Outcome.FAILED
-                val match = TrackerMatchPolicy.confidentMatch(names, responses, submitted)
+                val match = TrackerMatchPolicy.confidentMatch(names, responses, submitted, editionTitles ?: names)
                 // A sibling's bind can share its link while these searches are in flight.
                 binding.withLock {
                     when {
@@ -570,7 +621,8 @@ internal object TrackerAutoLinker {
                     }
                 }
             } catch (e: CancellationException) {
-                throw e
+                currentCoroutineContext().ensureActive()
+                Outcome.FAILED
             } catch (_: Exception) {
                 Outcome.FAILED
             }
@@ -580,7 +632,10 @@ internal object TrackerAutoLinker {
             val groupId = groupLinks.value.awaitBySourceUrl(manga.source, manga.url)?.groupId ?: return emptyList()
             val members = groupLinks.value.awaitByGroupId(groupId)
             check(members.any { it.source == manga.source && it.url == manga.url && it.groupId == groupId })
-            return identities.value.confirmedGroupMembers(manga.source, manga.url, members).filter { allowAlias(it.source) }.map { it.title }
+            return identities.value.confirmedGroupMembers(manga.source, manga.url, members)
+                .filter { it.source != manga.source || it.url != manga.url }
+                .filter { allowAlias(it.source) && it.title != it.groupId && it.title != it.url }
+                .map { it.title }
         }
 
         private suspend fun bind(
@@ -595,13 +650,14 @@ internal object TrackerAutoLinker {
         ): Outcome {
             val key = Key(mangaId, tracker.id)
             val writer = addTracks.value
+            suspend fun validateLinks(saved: Track?) = group != null || groupLink.value.canDispatch(mangaId, tracker, saved, recipientIds)
             match.manga_id = mangaId
             // Reserve before dispatch. A process death after acceptance must never permit another bind.
             if (!journal.value.reserve(key, match.remote_id)) return Outcome.NEEDS_REVIEW
             val skip = try {
                 when {
                     linked(key) -> if (group == null) Outcome.LINKED else Outcome.FAILED
-                    !eligible() || !current() -> Outcome.FAILED
+                    !eligible() || !validateLinks(null) || !current() -> Outcome.FAILED
                     else -> null
                 }
             } catch (e: Exception) {
@@ -613,7 +669,17 @@ internal object TrackerAutoLinker {
                 return skip
             }
             val result = try {
-                val progress = BatchProgressScope(tracks.value, mangaId, tracker.id, match.remote_id, recipientIds, eligible, group, current)
+                val progress = BatchProgressScope(
+                    tracks.value,
+                    mangaId,
+                    tracker.id,
+                    match.remote_id,
+                    recipientIds,
+                    eligible,
+                    group,
+                    ::validateLinks,
+                    current,
+                )
                 withContext(progress) {
                     writer.bind(
                         tracker,
@@ -626,7 +692,8 @@ internal object TrackerAutoLinker {
             } catch (_: TrackerBindNotStartedException) {
                 return if (journal.value.clear(key)) Outcome.FAILED else Outcome.NEEDS_REVIEW
             } catch (e: CancellationException) {
-                throw e
+                currentCoroutineContext().ensureActive()
+                return Outcome.NEEDS_REVIEW
             } catch (e: Exception) {
                 // OkHttp wraps interceptor failures. Only a proven pre-dispatch refusal is retryable.
                 if (e.isTrackerBindNotStarted()) {
@@ -645,7 +712,7 @@ internal object TrackerAutoLinker {
                         remoteId = match.remote_id,
                     )
                 } catch (e: CancellationException) {
-                    throw e
+                    currentCoroutineContext().ensureActive()
                 } catch (_: Exception) {
                     // The link is saved; only its history entry is missing.
                 }

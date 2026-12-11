@@ -61,6 +61,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.NavigatorAdaptiveSheet
+import eu.kanade.presentation.components.TRACKING_SHEET_DISMISS_FRACTION
 import eu.kanade.presentation.manga.components.LocalTrackStatusDialog
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
@@ -1029,6 +1030,7 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
         externalTrackingManga?.let { manga ->
             NavigatorAdaptiveSheet(
                 screen = BatchExternalTrackingScreen(manga.id, manga.title, manga.source),
+                nestedDismissFraction = TRACKING_SHEET_DISMISS_FRACTION,
                 enableSwipeDismiss = { it.lastItem is BatchExternalTrackingScreen },
                 onDismissRequest = { externalTrackingManga = null },
             )

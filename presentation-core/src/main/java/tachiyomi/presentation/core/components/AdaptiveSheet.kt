@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +56,7 @@ fun AdaptiveSheet(
     enableSwipeDismiss: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    nestedDismissFraction: Float? = null,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -113,6 +115,7 @@ fun AdaptiveSheet(
         val anchoredDraggableState = rememberSaveable(saver = AnchoredDraggableState.Saver()) {
             AnchoredDraggableState(initialValue = 1)
         }
+        val sheetHeight = remember { mutableIntStateOf(0) }
         val flingBehavior = AnchoredDraggableDefaults.flingBehavior(
             state = anchoredDraggableState,
             positionalThreshold = { _: Float -> with(density) { 56.dp.toPx() } },
@@ -150,13 +153,20 @@ fun AdaptiveSheet(
                     )
                     .then(
                         if (enableSwipeDismiss) {
-                            Modifier.nestedScroll(
-                                remember(anchoredDraggableState) {
-                                    anchoredDraggableState.preUpPostDownNestedScrollConnection {
+                            val connection = remember(anchoredDraggableState, nestedDismissFraction) {
+                                anchoredDraggableState.preUpPostDownNestedScrollConnection {
+                                    val height = sheetHeight.intValue
+                                    if (nestedDismissFraction == null || height == 0) {
                                         scope.launch { anchoredDraggableState.settle(sheetAnimationSpec) }
+                                    } else if (anchoredDraggableState.offset > 0f && anchoredDraggableState.settledValue == 0) {
+                                        // The hidden anchor is a screen away. Only count the pull left
+                                        // after the child scrolls to the top, relative to this surface.
+                                        val close = anchoredDraggableState.offset >= height * nestedDismissFraction
+                                        anchoredDraggableState.animateTo(if (close) 1 else 0, sheetAnimationSpec)
                                     }
-                                },
-                            )
+                                }
+                            }
+                            Modifier.onSizeChanged { sheetHeight.intValue = it.height }.nestedScroll(connection)
                         } else {
                             Modifier
                         },
@@ -204,7 +214,7 @@ fun AdaptiveSheet(
 }
 
 private fun <T> AnchoredDraggableState<T>.preUpPostDownNestedScrollConnection(
-    onFling: (velocity: Float) -> Unit,
+    onFling: suspend (velocity: Float) -> Unit,
 ) = object : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         val delta = available.toFloat()

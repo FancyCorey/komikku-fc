@@ -4,6 +4,10 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuApi
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -21,6 +25,7 @@ data class KitsuSearchResultData(
 @Serializable
 data class KitsuAlgoliaSearchResult(
     val hits: List<KitsuAlgoliaSearchItem>,
+    val nbHits: Int? = null,
 )
 
 @Serializable
@@ -34,11 +39,14 @@ data class KitsuAlgoliaSearchItem(
     val averageRating: Double?,
     val startDate: Long?,
     val endDate: Long?,
+    val titles: JsonElement? = null,
+    val abbreviatedTitles: JsonElement? = null,
 ) {
     fun toTrack(): TrackSearch {
         return TrackSearch.create(TrackerManager.KITSU).apply {
             remote_id = this@KitsuAlgoliaSearchItem.id
             title = canonicalTitle
+            alternativeTitles = titles.names() + abbreviatedTitles.names()
             total_chapters = chapterCount ?: 0
             cover_url = posterImage?.original ?: ""
             summary = synopsis ?: ""
@@ -53,3 +61,10 @@ data class KitsuAlgoliaSearchItem(
         }
     }
 }
+
+// Algolia can return a locale map or an array. Ignore non-string attributes.
+private fun JsonElement?.names(): List<String> = when (this) {
+    is JsonObject -> values
+    is JsonArray -> this
+    else -> emptyList()
+}.mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }

@@ -8,6 +8,8 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 [Komikku FC v0.9.3-fix1](releases/v0.9.3-fix1.md) is the latest stable release.
 
+[Komikku FC v0.9.3-fix2](releases/v0.9.3-fix2.md) is a release candidate.
+
 [Read the v0.9.3 notes](releases/v0.9.3.md) or [find v0.9.2](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.2).
 
 ## App Updates
@@ -21,6 +23,15 @@ Choose an APK for your device on the [Releases page](https://github.com/FancyCor
 <p align="center"><em>v0.9.3 · Open Data and storage in More to create a backup.</em></p>
 
 </details>
+
+## What changed in v0.9.3-fix2
+
+This update completes the automatic tracker linking fix and makes the tracking panel easier to close on phones.
+
+- **[Automatic tracker linking](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3-fix2/docs/kmk/feature-guides/local-tracking.md#connect-an-external-tracker).** The same matching rules now apply across seven trackers, including AniList and MyAnimeList. If two different titles in a group each find the same single entry, the app can link it. Existing entries keep their progress. If the match is unclear, you choose it.
+- **[Tracking panel on phones](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3-fix2/docs/kmk/feature-guides/local-tracking.md#close-the-tracking-panel).** Pull down about halfway and release to close the panel. You can still scroll the tracker list.
+
+[All changes since v0.9.3-fix1](https://github.com/FancyCorey/komikku-fc/compare/v0.9.3-fix1...v0.9.3-fix2)
 
 ## What changed in v0.9.3-fix1
 

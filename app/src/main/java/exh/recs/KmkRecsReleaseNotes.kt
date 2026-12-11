@@ -2,18 +2,17 @@ package exh.recs
 
 // KMK -->
 object KmkRecsReleaseNotes {
-    const val VERSION_CODE = 797
-    const val VERSION_NAME = "KMK-Recs v0.9.3-fix1"
-    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.3-fix1"
+    const val VERSION_CODE = 798
+    const val VERSION_NAME = "KMK-Recs v0.9.3-fix2"
+    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.3-fix2"
 
     /**
      * KMK v0.8.25: the short list shown first on What's new, one line each. The full notes below still say everything. Keep it to
      * the changes most people will notice, in plain words, and update it with each version.
      */
     val HIGHLIGHTS = listOf(
-        "New versions can use your group’s existing tracker entry.",
-        "MyAnimeList can match a manga by its other titles.",
-        "Feature guides now include screenshots in every section.",
+        "Automatic linking checks alternate titles across seven trackers.",
+        "Pull the tracking panel halfway down and release to close it.",
     )
 
     /** Projects the retained historical notes into the current public product name. */
@@ -31,6 +30,19 @@ object KmkRecsReleaseNotes {
     // ...") that is now expressed by its category heading instead. See the v0.8.10-fix9
     // implementation report for the exact conversion approach and verification.
     val MARKDOWN = """
+        ## KMK-Recs v0.9.3-fix2
+
+        This update completes the automatic tracker linking fix and makes the tracking panel easier to close on phones.
+
+        #### What's Changed
+
+        ##### Fix
+
+        - **Automatic tracker linking:** The same matching rules now apply across seven trackers, including AniList and MyAnimeList. If two different titles in a group each find the same single entry, the app can link it. Existing entries keep their progress. If the match is unclear, you choose it. [Guide](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3-fix2/docs/kmk/feature-guides/local-tracking.md#connect-an-external-tracker)
+        - **Tracking panel on phones:** Pull down about halfway and release to close the panel. You can still scroll the tracker list. [Guide](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3-fix2/docs/kmk/feature-guides/local-tracking.md#close-the-tracking-panel)
+
+        [All changes since v0.9.3-fix1](https://github.com/FancyCorey/komikku-fc/compare/v0.9.3-fix1...v0.9.3-fix2)
+
         ## KMK-Recs v0.9.3-fix1
 
         Keep the same tracker entry when another version joins your manga group.

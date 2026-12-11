@@ -79,6 +79,7 @@ internal class BatchProgressScope(
     private val recipients: Set<Long>,
     private val eligible: suspend () -> Boolean = { true },
     private val group: GroupBinding? = null,
+    private val validateLinks: suspend (Track?) -> Boolean = { true },
     private val current: () -> Boolean,
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<BatchProgressScope>
@@ -111,7 +112,7 @@ internal class BatchProgressScope(
                 checkFollowUp()
                 true
             } else {
-                current() && eligible() && current()
+                current() && eligible() && validateLinks(saved) && current()
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

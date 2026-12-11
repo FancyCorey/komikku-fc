@@ -16,11 +16,15 @@ import eu.kanade.presentation.util.ScreenTransition
 import eu.kanade.presentation.util.isTabletUi
 import tachiyomi.presentation.core.components.AdaptiveSheet as AdaptiveSheetImpl
 
+// The scrollable tracking panels can be almost as tall as the phone.
+const val TRACKING_SHEET_DISMISS_FRACTION = 0.4f
+
 @OptIn(InternalVoyagerApi::class)
 @Composable
 fun NavigatorAdaptiveSheet(
     screen: Screen,
     enableSwipeDismiss: (Navigator) -> Boolean = { true },
+    nestedDismissFraction: Float? = null,
     onDismissRequest: () -> Unit,
 ) {
     Navigator(
@@ -29,6 +33,7 @@ fun NavigatorAdaptiveSheet(
             AdaptiveSheet(
                 onDismissRequest = onDismissRequest,
                 enableSwipeDismiss = enableSwipeDismiss(sheetNavigator),
+                nestedDismissFraction = nestedDismissFraction,
             ) {
                 ScreenTransition(
                     navigator = sheetNavigator,
@@ -64,6 +69,7 @@ fun AdaptiveSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     enableSwipeDismiss: Boolean = true,
+    nestedDismissFraction: Float? = null,
     content: @Composable () -> Unit,
 ) {
     val isTabletUi = isTabletUi()
@@ -75,6 +81,7 @@ fun AdaptiveSheet(
         AdaptiveSheetImpl(
             isTabletUi = isTabletUi,
             enableSwipeDismiss = enableSwipeDismiss,
+            nestedDismissFraction = nestedDismissFraction,
             onDismissRequest = onDismissRequest,
             modifier = modifier,
         ) {

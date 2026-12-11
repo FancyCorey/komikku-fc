@@ -14,6 +14,7 @@ data class ALSearchItem(
     val chapters: Long?,
     val averageScore: Int?,
     val staff: ALStaff,
+    val synonyms: List<String?>? = null,
 ) {
     fun toALManga(): ALManga = ALManga(
         remoteId = id,
@@ -26,12 +27,16 @@ data class ALSearchItem(
         totalChapters = chapters ?: 0,
         averageScore = averageScore ?: -1,
         staff = staff,
+        alternativeTitles = listOfNotNull(title.romaji, title.english, title.native) + synonyms.orEmpty().filterNotNull(),
     )
 }
 
 @Serializable
 data class ALItemTitle(
     val userPreferred: String,
+    val romaji: String? = null,
+    val english: String? = null,
+    val native: String? = null,
 )
 
 @Serializable

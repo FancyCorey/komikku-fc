@@ -20,10 +20,12 @@ data class ALManga(
     val totalChapters: Long,
     val averageScore: Int,
     val staff: ALStaff,
+    val alternativeTitles: List<String> = emptyList(),
 ) {
     fun toTrack() = TrackSearch.create(TrackerManager.ANILIST).apply {
         remote_id = remoteId
         title = this@ALManga.title
+        alternativeTitles = this@ALManga.alternativeTitles
         total_chapters = totalChapters
         cover_url = imageUrl
         summary = description?.htmlDecode() ?: ""

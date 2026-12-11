@@ -1,11 +1,10 @@
 package exh.recs.links
 
-import eu.kanade.domain.track.model.toDbTrack
-import eu.kanade.domain.track.model.toDomainTrack
+import eu.kanade.domain.track.interactor.singleConfirmedTrackerLink
+import eu.kanade.domain.track.interactor.verifyConfirmedTrackerLink
 import eu.kanade.tachiyomi.data.track.Tracker
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.recs.matching.GroupTrackingMembershipCoordinator
-import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
@@ -28,6 +27,7 @@ internal class AutomaticGroupTrackerLinks(
         val members: Map<Long, CrossSourceMangaLink>,
         val names: List<String>,
         val readingChapter: Int?,
+        val editionTitles: Map<Long, String>,
     )
 
     suspend fun resolve(request: LocalLinkRequest): Group? {
@@ -39,15 +39,16 @@ internal class AutomaticGroupTrackerLinks(
         val confirmed = identities.confirmedGroupMembers(joined.source, joined.url, links)
         if (confirmed.size != links.size) return null
         val members = linkedMapOf<Long, CrossSourceMangaLink>()
-        val names = mutableListOf<String>()
+        val titles = linkedMapOf<Long, String>()
+        val aliases = mutableListOf<String>()
         for (link in confirmed.sortedByDescending { it == joined }) {
             if (!allowed(link.source) || local.isLocalTrackingExcluded(link.source, link.url)) continue
             if (local.getWorkIdBySourceUrl(link.source, link.url) != work) continue
             val edition = manga.await(link.url, link.source) ?: continue
             if (edition.id <= 0L) continue
             members[edition.id] = link
-            names += edition.title
-            if (link.title != link.url && link.title != link.groupId) names += link.title
+            titles[edition.id] = edition.title
+            if (link.title != link.url && link.title != link.groupId) aliases += link.title
         }
         if (members[request.id] != joined || members.size < 2) return null
         // The new edition can end well before the group's last read chapter. Only share a
@@ -61,7 +62,8 @@ internal class AutomaticGroupTrackerLinks(
                     row.url == origin.url && !row.inheritanceOptedOut
                 } == true
         }?.toInt()
-        return Group(members, TrackerMatchPolicy.searchNames(names.first(), names.drop(1)), chapter)
+        val names = TrackerMatchPolicy.searchNames(titles.values.first(), titles.values.drop(1) + aliases)
+        return Group(members, names, chapter, titles)
     }
 
     suspend fun bindings(group: Group, tracker: Tracker): List<Track> =
@@ -69,16 +71,8 @@ internal class AutomaticGroupTrackerLinks(
 
     /** Only a read of the current account can authorize reuse. Never call bind to verify a saved link. */
     suspend fun verify(rows: List<Track>, tracker: Tracker): Track? {
-        val remote = rows.map { it.remoteId }.distinct().singleOrNull()?.takeIf { it > 0L } ?: return null
-        val libraryIds = rows.mapNotNull { it.libraryId?.takeIf { id -> id > 0L } }.distinct()
-        if (libraryIds.size > 1 || (tracker.refreshConfirmsLibraryId && libraryIds.isEmpty())) return null
-        val donor = rows.first { libraryIds.isEmpty() || it.libraryId == libraryIds.single() }
-        // Clear the cached library ID so an adapter cannot appear to verify it by echoing the input.
-        val query = donor.copy(libraryId = null, startDate = 0L, finishDate = 0L).toDbTrack()
-        val fresh = withTimeoutOrNull(20_000L) { tracker.refreshExisting(query) }?.toDomainTrack(false) ?: return null
-        if (fresh.trackerId != tracker.id || fresh.remoteId != remote || fresh.mangaId != donor.mangaId) return null
-        if (libraryIds.isNotEmpty() && fresh.libraryId != libraryIds.single()) return null
-        return fresh
+        val donor = singleConfirmedTrackerLink(rows, tracker) ?: return null
+        return verifyConfirmedTrackerLink(donor, tracker)
     }
 
     suspend fun share(

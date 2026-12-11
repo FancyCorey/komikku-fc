@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.track.mangaupdates
 
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.AutomaticTrackerBind
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
 import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.Companion.READING_LIST
 import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.Companion.WISH_LIST
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUContext
@@ -69,12 +70,16 @@ class MangaUpdatesApi(
 
     suspend fun addSeriesToList(track: Track, hasReadChapters: Boolean) {
         val status = if (hasReadChapters) READING_LIST else WISH_LIST
+        val automatic = currentCoroutineContext()[AutomaticTrackerBind] != null
         val body = buildJsonArray {
             addJsonObject {
                 putJsonObject("series") {
                     put("id", track.remote_id)
                 }
                 put("list_id", status)
+                if (automatic && track.last_chapter_read > 0) {
+                    putJsonObject("status") { put("chapter", track.last_chapter_read.toInt()) }
+                }
             }
         }
         authClient.newTrackerMutation(
@@ -87,7 +92,7 @@ class MangaUpdatesApi(
             .let {
                 if (it.code == 200) {
                     track.status = status
-                    track.last_chapter_read = 1.0
+                    if (!automatic) track.last_chapter_read = 1.0
                 }
             }
     }
@@ -183,8 +188,9 @@ class MangaUpdatesApi(
             )
                 .awaitSuccess()
                 .parseAs<MUSearchResult>()
+                .also { currentCoroutineContext()[AutomaticTrackerSearch]?.hasMoreResults = it.totalHits != it.results.size }
                 .results
-                .map { it.record }
+                .map { it.record.copy(hitTitle = it.hitTitle) }
         }
     }
 

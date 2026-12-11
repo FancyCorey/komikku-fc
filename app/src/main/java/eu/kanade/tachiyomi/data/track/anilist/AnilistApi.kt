@@ -5,6 +5,7 @@ import androidx.core.net.toUri
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.AutomaticTrackerBind
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALAddMangaResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALCurrentUserResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALError
@@ -205,6 +206,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
             val query = $$"""
             |query Search($query: String) {
                 |Page (perPage: 50) {
+                    |pageInfo { hasNextPage }
                     |media(search: $query, type: MANGA, format_not_in: [NOVEL]) {
                         |id
                         |staff {
@@ -222,7 +224,11 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                         |}
                         |title {
                             |userPreferred
+                            |romaji
+                            |english
+                            |native
                         |}
+                        |synonyms
                         |coverImage {
                             |large
                         |}
@@ -256,8 +262,11 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                 )
                     .awaitALSuccess()
                     .parseAs<ALSearchResult>()
-                    .data.page.media
-                    .map { it.toALManga().toTrack() }
+                    .data.page
+                    .let { page ->
+                        currentCoroutineContext()[AutomaticTrackerSearch]?.hasMoreResults = page.pageInfo?.hasNextPage != false
+                        page.media.map { it.toALManga().toTrack() }
+                    }
             }
         }
     }

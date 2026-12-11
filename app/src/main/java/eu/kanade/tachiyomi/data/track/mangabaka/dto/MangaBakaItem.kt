@@ -14,6 +14,12 @@ data class MangaBakaItemResult(
 @Serializable
 data class MangaBakaSearchResult(
     val data: List<MangaBakaItem>,
+    val pagination: MangaBakaPagination? = null,
+)
+
+@Serializable
+data class MangaBakaPagination(
+    val count: Int? = null,
 )
 
 @Serializable

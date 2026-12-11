@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.data.track.mangaupdates.dto.copyTo
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.toTrackSearch
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.data.track.startNewEntry
 import eu.kanade.tachiyomi.util.lang.htmlDecode
 import exh.log.xLogW
 import kotlinx.collections.immutable.ImmutableList
@@ -98,7 +99,7 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
         checkAutomaticBind(existingEntry = existing != null)
         if (existing != null) return track.copyFrom(existing.first, existing.second)
         track.score = 0.0
-        api.addSeriesToList(track, hasReadChapters)
+        api.addSeriesToList(track, track.startNewEntry(hasReadChapters))
         return track
     }
 

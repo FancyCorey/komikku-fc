@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.inspector.WindowInspector
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.kanade.presentation.components.AdaptiveSheet
+import eu.kanade.presentation.components.TRACKING_SHEET_DISMISS_FRACTION
 import eu.kanade.tachiyomi.ui.manga.track.LocalTrackingRemovalDialog
 import eu.kanade.tachiyomi.ui.manga.track.TrackItem
 import eu.kanade.tachiyomi.ui.manga.track.TrackerEntry
@@ -155,6 +157,89 @@ class TrackInfoDialogHomeSettingsComposeTest {
             assertEquals(1, groups)
             assertEquals(0, dismissals)
         }
+    }
+
+    @Test
+    fun releasingHalfwayDownTheTrackingListClosesThePhoneSheetOnce() {
+        checkTrackingPull(onlineRows = 9, shouldClose = true)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun halfwayPullWithLargeTextStillClosesTheSheet() {
+        checkTrackingPull(onlineRows = 9, shouldClose = true)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h880dp-xhdpi")
+    fun aShorterTrackingSheetUsesItsOwnHeight() {
+        checkTrackingPull(onlineRows = 1, shouldClose = true)
+    }
+
+    @Test
+    fun aTrackerSubpageWithSwipeDisabledStaysOpen() {
+        checkTrackingPull(onlineRows = 9, shouldClose = false, enableSwipe = false)
+    }
+
+    @Test
+    @Config(qualifiers = "sw800dp-w800dp-h1120dp-xhdpi")
+    fun aCenteredTabletTrackingDialogStaysOpen() {
+        checkTrackingPull(onlineRows = 1, shouldClose = false)
+    }
+
+    private fun checkTrackingPull(onlineRows: Int, shouldClose: Boolean, enableSwipe: Boolean = true) {
+        val entries = TrackerEntry.build(
+            List(onlineRows) { TrackItem(null, DummyTracker(it + 2L, "Online tracker $it")) },
+            null,
+        )
+        var closed = 0
+        composeTestRule.setContent {
+            AdaptiveSheet(
+                onDismissRequest = { closed++ },
+                enableSwipeDismiss = enableSwipe,
+                nestedDismissFraction = TRACKING_SHEET_DISMISS_FRACTION,
+            ) {
+                TrackInfoDialogHome(
+                    entries = entries, dateFormat = DateTimeFormatter.ISO_LOCAL_DATE,
+                    onStatusClick = {}, onChapterClick = {}, onScoreClick = {}, onStartDateEdit = {}, onEndDateEdit = {},
+                    onNewSearch = {}, onOpenInBrowser = {}, onRemoved = {}, onCopyLink = {}, onTogglePrivate = {}, onLocalClick = {},
+                )
+            }
+        }
+        val list = composeTestRule.onNode(hasScrollAction())
+        list.assertIsDisplayed()
+        fun pull(start: Float, end: Float) {
+            list.performTouchInput {
+                down(Offset(center.x, height * start))
+                for (step in 1..20) {
+                    moveTo(Offset(center.x, height * (start + (end - start) * step / 20)), 32L)
+                }
+                // Pause so the distance alone must complete the gesture.
+                advanceEventTime(180L)
+                up()
+            }
+            composeTestRule.waitForIdle()
+        }
+        pull(0.2f, 0.3f)
+        composeTestRule.runOnIdle { assertEquals("A small pull should snap back", 0, closed) }
+        pull(0.2f, 0.55f)
+        composeTestRule.runOnIdle { assertEquals("A partial pull should snap back", 0, closed) }
+        list.performTouchInput {
+            down(Offset(center.x, height * 0.2f))
+            moveTo(Offset(center.x, height * 0.75f), 200L)
+            moveTo(Offset(center.x, height * 0.35f), 200L)
+            advanceEventTime(180L)
+            up()
+        }
+        composeTestRule.runOnIdle { assertEquals("Reversing the drag should cancel dismissal", 0, closed) }
+        if (onlineRows > 1) {
+            pull(0.8f, 0.2f)
+            pull(0.2f, 0.7f)
+            composeTestRule.runOnIdle { assertEquals("Scrolling back through trackers should keep the sheet open", 0, closed) }
+            pull(0.2f, 0.35f)
+        }
+        pull(0.2f, 0.7f)
+        composeTestRule.runOnIdle { assertEquals("Halfway release", if (shouldClose) 1 else 0, closed) }
     }
 
     @Test

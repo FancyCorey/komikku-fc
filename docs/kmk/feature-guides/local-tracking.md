@@ -307,6 +307,10 @@ When you link a new tracker entry, the app can send your reading progress and st
 
 </details>
 
+### Close the tracking panel
+
+On a phone, scroll to the top of the tracking panel, pull it about halfway down and let go. A short pull leaves it open. You can also use Back.
+
 ### Connect an external tracker
 
 **Settings > Tracking > Link external trackers automatically** is on by default. When you start local tracking or For You adds a version to a tracked group, the app looks for a match on your signed-in trackers. You don’t need to open **See all**. If the match is clear, it can add the manga to your tracker list and sync progress. Ambiguous matches stay manual.
@@ -314,6 +318,10 @@ When you link a new tracker entry, the app can send your reading progress and st
 **From v0.9.3-fix1** · When a version automatically joins a tracked group in For You or when you open a manga, the app waits 12 seconds before checking trackers. Tap **Undo** during that time to cancel the join. To share links, turn on **Link external trackers automatically** in Tracking and **Track a group together** in Groups and ratings.
 
 For each signed-in tracker, the app first checks whether a version already has a link. If it can verify that entry, it fills in missing links for the other eligible versions. If nobody has a link, it checks up to four distinct titles from the group. MyAnimeList also checks the alternative titles on each result. A new MyAnimeList entry can start at the group’s saved chapter even if the new source is behind. An existing entry keeps its online progress. Different names for the same entry count once. If links disagree or the match is unclear, choose the entry yourself in **External tracking**.
+
+**From v0.9.3-fix2** · The same matching rules apply separately to MyAnimeList, AniList, Kitsu, Shikimori, Bangumi, MangaUpdates and MangaBaka. The app checks other names listed by each tracker. If the tracker uses a different title, two distinct group titles can confirm a match when each search returns only the same entry. A single loose match is never enough.
+
+A new entry can start at the group’s saved chapter. A verified existing entry keeps its progress. If one service fails or the results disagree, you can still link the others. Open **External tracking** to review any missing link.
 
 <p align="center"><img src="../visual-guide/v0.9.3/automatic-tracking.png" width="300" alt="Tracking settings with Link external trackers automatically turned on"></p>
 <p align="center"><em>v0.9.3 · Turn off automatic linking here if you prefer to choose each match.</em></p>

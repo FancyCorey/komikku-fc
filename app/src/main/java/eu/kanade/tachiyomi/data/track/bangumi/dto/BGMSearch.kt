@@ -33,6 +33,16 @@ data class BGMSubject(
     fun toTrackSearch(trackId: Long): TrackSearch = TrackSearch.create(trackId).apply {
         remote_id = this@BGMSubject.id
         title = nameCn.ifBlank { name }
+        alternativeTitles = buildList {
+            add(name)
+            add(nameCn)
+            for (field in infobox.filter { it.key == "别名" }) {
+                when (field) {
+                    is Infobox.MultipleValues -> addAll(field.value.map { it.value })
+                    is Infobox.SingleValue -> add(field.value)
+                }
+            }
+        }
         cover_url = images?.common.orEmpty()
         summary = if (nameCn.isNotBlank()) {
             "作品原名：$name" + this@BGMSubject.summary?.let { "\n${it.trim()}" }.orEmpty()

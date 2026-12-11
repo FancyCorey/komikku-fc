@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.data.track.myanimelist
 
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.domain.track.interactor.BatchProgressScope
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
@@ -12,6 +11,7 @@ import eu.kanade.tachiyomi.data.track.lookupBeforeBind
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
+import eu.kanade.tachiyomi.data.track.startNewEntry
 import exh.log.xLogW
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -119,9 +119,7 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
             update(track)
         } else {
             // Only initialize a new entry. An existing list entry always keeps the server's progress.
-            val chapter = if (automatic) currentCoroutineContext()[BatchProgressScope]?.initialGroupChapter(track.total_chapters) else null
-            if (chapter != null) track.last_chapter_read = chapter.toDouble()
-            track.status = if (hasReadChapters || chapter != null) READING else PLAN_TO_READ
+            track.status = if (track.startNewEntry(hasReadChapters)) READING else PLAN_TO_READ
             track.score = 0.0
             add(track)
         }

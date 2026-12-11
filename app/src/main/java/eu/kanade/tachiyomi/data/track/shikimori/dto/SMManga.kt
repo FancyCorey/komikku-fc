@@ -17,11 +17,13 @@ data class SMManga(
     val kind: String,
     @SerialName("aired_on")
     val airedOn: String?,
+    val russian: String? = null,
 ) {
     fun toTrack(trackId: Long): TrackSearch {
         return TrackSearch.create(trackId).apply {
             remote_id = this@SMManga.id
             title = name
+            alternativeTitles = listOfNotNull(russian)
             total_chapters = chapters
             cover_url = ShikimoriApi.BASE_URL + image.preview
             summary = ""

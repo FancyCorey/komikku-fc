@@ -41,6 +41,51 @@ class ReuseConfirmedGroupTrackerLinkTest {
     private val reuse = ReuseConfirmedGroupTrackerLink(tracks, titles, groups, preferences)
 
     @Test
+    fun aTrackerWithoutLibraryIdsStillVerifiesTheCurrentAccountBeforeSharing() = runTest {
+        val row = saved.copy(libraryId = null)
+        every { tracker.refreshConfirmsLibraryId } returns false
+        coEvery { tracks.getTracksByMangaIds(any()) } returns listOf(row)
+        coEvery { tracker.refreshExisting(any()) } returns row.toDbTrack()
+        coEvery { tracks.insertFromUnchangedLink(row, row.copy(id = 0, mangaId = manga.id)) } returns true
+        assertTrue(reuse.hasLink(manga.id, tracker))
+        assertTrue(reuse.await(manga.id, tracker))
+        coEvery { tracker.refreshExisting(any()) } returns null
+        assertFalse(reuse.await(manga.id, tracker))
+        coVerify(exactly = 1) { tracks.insertFromUnchangedLink(any(), any()) }
+        coVerify(exactly = 0) { tracker.register(any(), any()) }
+    }
+
+    @Test
+    fun progressCanFollowANewlySharedLinkButNotAConflictingOrSkippedSibling() = runTest {
+        val origin = saved.copy(id = 2L, mangaId = manga.id)
+        val recipients = setOf(manga.id, sibling.id)
+        val scope = BatchProgressScope(
+            tracks,
+            manga.id,
+            tracker.id,
+            saved.remoteId,
+            recipients,
+            validateLinks = { reuse.canDispatch(manga.id, tracker, it, recipients) },
+        ) { true }
+        coEvery { tracks.getTracksByMangaIds(any()) } returns emptyList()
+        scope.validateDispatch()
+        coEvery { tracks.getTracksByMangaId(manga.id) } returns listOf(origin)
+        scope.capture(origin)
+        coEvery { tracks.getTracksByMangaIds(any()) } returns listOf(saved)
+        coEvery { tracks.getTracksByRemoteId(saved.trackerId, saved.remoteId) } returns listOf(origin, saved)
+        coEvery { tracks.updateIfUnchanged(any(), any()) } returns true
+        val next = origin.copy(lastChapterRead = 8.0)
+        scope.send(next) {
+            scope.validateDispatch()
+            next
+        }
+        coVerify(exactly = 1) { tracks.updateIfUnchanged(saved, any()) }
+        assertFalse(reuse.canDispatch(manga.id, tracker, origin, setOf(manga.id)))
+        coEvery { tracks.getTracksByMangaIds(any()) } returns listOf(saved.copy(remoteId = 999))
+        assertTrue(runCatching { scope.validateDispatch() }.exceptionOrNull() is TrackerBindNotStartedException)
+    }
+
+    @Test
     fun oneVerifiedGroupEntryCanLinkWithoutWritingToTheRemoteTracker() = runTest {
         coEvery { tracks.insertFromUnchangedLink(saved, saved.copy(id = 0, mangaId = manga.id)) } returns true
 

@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.AutomaticTrackerBind
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaItem
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaItemResult
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaListResult
@@ -188,6 +189,7 @@ class MangaBakaApi(
                 client.newCall(GET(url.toString()))
                     .awaitSuccess()
                     .parseAs<MangaBakaSearchResult>()
+                    .also { currentCoroutineContext()[AutomaticTrackerSearch]?.hasMoreResults = it.pagination?.count != it.data.size }
                     .data
                     .map { parseSearchItem(it) }
             }
@@ -198,6 +200,7 @@ class MangaBakaApi(
         return TrackSearch.create(trackerId).apply {
             remote_id = item.id
             title = item.chooseBestTitle()
+            alternativeTitles = item.titles.orEmpty().map { it.title }
             summary = item.description?.trim().orEmpty()
             score = item.rating?.toBigDecimal()?.setScale(2, RoundingMode.HALF_UP)?.toDouble() ?: -1.0
             cover_url = item.cover.x250.x1.orEmpty()
