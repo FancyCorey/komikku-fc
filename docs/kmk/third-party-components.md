@@ -1,6 +1,6 @@
 # Additional third-party components
 
-Komikku FC's open-source license screen lists the libraries included in the app. This page gives more detail about selected components, what they do, and which ones are used only for tests.
+Open **More > About > Open source licenses** for the libraries included in Komikku FC. This page gives more detail about selected components, what they do, and which ones are used only for tests.
 
 ## Inherited runtime components
 
@@ -11,11 +11,23 @@ Komikku FC's open-source license screen lists the libraries included in the app.
 
 The `core:image-decoder` module has its own [Mozilla Public License 2.0](../../core/image-decoder/LICENSE) terms; the repository's top-level Apache License does not replace them.
 
+<p align="center"><img src="visual-guide/v0.9.3-fix2/about.png" width="280" alt="About shows Open source licenses below Komikku FC privacy"></p>
+<p align="center"><em>v0.9.3-fix2 · Open source licenses is in More &gt; About.</em></p>
+
 ## ML Kit text recognition
 
 `com.google.mlkit:text-recognition:16.0.1` recognizes text for OCR Search Downloads. Images and recognized text are processed on the device, not sent to Google for recognition.
 
 The SDK may contact Google for updates or compatibility information and send technical usage and performance information. See [Privacy and data](privacy-and-data.md#ocr-and-google-ml-kit) for the distinction between local text recognition and SDK traffic. Use is subject to the [ML Kit terms and privacy notice](https://developers.google.com/ml-kit/terms) and the incorporated Google API terms.
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/ocr-home.png" width="280" alt="Search text in downloads shows Make downloads searchable"></p>
+<p align="center"><em>v0.9.3 development build · Open Search text in downloads to start the local index.</em></p>
+
+```mermaid
+flowchart TB
+  A["Downloaded pages"] --> B["On-device text recognition"]
+  B --> C["Search the local index"]
+```
 
 ## SQLDelight SQLite driver
 
@@ -36,3 +48,12 @@ Release maintainers must supply the fork's configuration through the protected r
 The app stores authorization tokens to keep you signed in. Do not include them in issues, screenshots, backups shared for support, or public build logs.
 
 Before publishing a release, regenerate or inspect the app's open-source license list so all included libraries and notices match that exact build.
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/storage-cloud.png" width="280" alt="Data and storage shows Google Drive under Sync"></p>
+<p align="center"><em>v0.9.3 development build · Choose Google Drive in the app’s Sync settings.</em></p>
+
+```mermaid
+flowchart TB
+  A["Sign in with Google Play services"] --> B["Choose the sections to sync"]
+  B --> C["Save to the app’s private Drive folder"]
+```

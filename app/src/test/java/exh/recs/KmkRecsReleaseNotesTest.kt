@@ -695,11 +695,8 @@ class KmkRecsReleaseNotesTest {
             ),
             topics.toSet(),
         )
-        val expectedWeb = expected.map { (title, url, summary) ->
-            Triple(title, url.replace("/blob/v0.9.3/docs/kmk/", "/blob/master/docs/kmk/"), summary)
-        }
-        assertEquals(expectedWeb, entries(history, webEntry))
-        assertEquals(expectedWeb, entries(release, webEntry))
+        assertEquals(expected, entries(history, webEntry))
+        assertEquals(expected, entries(release, webEntry))
         for (notes in listOf(app, history, release)) {
             assertTrue("/compare/v0.9.2...v0.9.3)" in notes)
             assertTrue("/visual-guide/README.md#komikku-fc-v093)" in notes)
@@ -755,8 +752,7 @@ class KmkRecsReleaseNotesTest {
         for (bullet in bullets) {
             val url = bullet.substringAfter("](").substringBefore(")")
             assertTrue("/blob/master/docs/kmk/feature-guides/" in url)
-            val shippedUrl = url.replace("/blob/master/docs/kmk/", "/blob/v0.9.3-fix2/docs/kmk/")
-            assertTrue(shippedUrl in app && bullet.substringAfter(").** ") in app)
+            assertTrue(url in app && bullet.substringAfter(").** ") in app)
         }
         assertTrue("Komikku-KMK-v0.9.3-fix2.apk" in body)
         assertTrue("/compare/v0.9.3-fix1...v0.9.3-fix2)" in app)
@@ -788,8 +784,7 @@ class KmkRecsReleaseNotesTest {
         for (bullet in bullets) {
             val url = bullet.substringAfter("](").substringBefore(")")
             assertTrue("/blob/master/docs/kmk/feature-guides/" in url)
-            val shippedUrl = url.replace("/blob/master/docs/kmk/", "/blob/v0.9.3-fix1/docs/kmk/")
-            assertTrue(shippedUrl in app && bullet.substringAfter(").** ") in app)
+            assertTrue(url in app && bullet.substringAfter(").** ") in app)
         }
         val candidate = File("../docs/kmk/releases/v0.9.3.md").readText()
         assertEquals("# Komikku FC v0.9.3", candidate.lineSequence().first())

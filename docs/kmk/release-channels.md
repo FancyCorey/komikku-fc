@@ -62,7 +62,7 @@ Set these GitHub repository secrets:
 - `KEY_STORE_PASSWORD`: the keystore password.
 - `KEY_PASSWORD`: the key password.
 
-Google Drive sync requires Google Play services and an Android OAuth client registered for the application's ID and signing certificate. Use the same Google Cloud project to keep access to existing Drive app data. App updates and local backups work without Google Play services.
+Google Drive sync requires Google Play services and an Android OAuth client registered for the application's ID and signing certificate. Use the same Google Cloud project to keep access to existing Drive app data. App updates and local backups work without Google Play services. See [Google Drive sync](feature-guides/backups.md#google-drive-sync) for choosing which data to sync.
 
 ```mermaid
 flowchart TB
@@ -72,6 +72,9 @@ flowchart TB
   A --> O
   O --> D["Drive app-data access"]
 ```
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/storage-cloud.png" width="280" alt="Google Drive appears under Sync in Data and storage"></p>
+<p align="center"><em>v0.9.3 development build · This is where readers connect Google Drive.</em></p>
 
 ### Release checklist
 
@@ -94,3 +97,6 @@ flowchart TB
   A --> I["Install over the previous public version"]
   I --> P["Publish and update release notes"]
 ```
+
+<p align="center"><img src="visual-guide/v0.9.3-fix2/about.png" width="280" alt="About shows Check for updates and the Komikku FC feature version"></p>
+<p align="center"><em>v0.9.3-fix2 · After the signed upgrade, check the installed feature version in About.</em></p>

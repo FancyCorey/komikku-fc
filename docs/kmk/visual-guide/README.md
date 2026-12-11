@@ -103,6 +103,9 @@
 
 ![Open a search result at its matching downloaded page.](../diagrams/ocr/search-result.svg)
 
+<p align="center"><img src="v0.9.2/guide-examples/ocr-search-result.png" width="280" alt="A text search result identifies a matching downloaded page"></p>
+<p align="center"><em>v0.9.2 candidate · UI mockup of a matching page in Search text in downloads.</em></p>
+
 ## Komikku FC v0.9.1
 
 ### Back up your library

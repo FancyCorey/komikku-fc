@@ -23,6 +23,9 @@ On Windows PowerShell, use `./gradlew.bat` instead of `./gradlew`, with the same
 
 The public app's package ID is `app.komikku.kmk`; the debug app uses `app.komikku.dev`. Android treats them as separate apps, with separate data. Installing the debug APK does not update your public app or copy its library. A debug-signed APK cannot replace a public release.
 
+<p align="center"><img src="visual-guide/v0.9.3-dev/about.png" width="280" alt="About shows Debug under the installed app version"></p>
+<p align="center"><em>v0.9.3 development build · In More &gt; About, check that the installed build says Debug.</em></p>
+
 ## Verify
 
 Run the formatting and unit tests before sharing a code change:

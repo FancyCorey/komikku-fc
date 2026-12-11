@@ -64,14 +64,11 @@ flowchart TB
 
 OCR reads downloaded page images on your device. Google says ML Kit does not send the images or recognized text to its servers. It can still contact Google for updates, compatibility information, and technical usage metrics. See Google's [ML Kit privacy terms](https://developers.google.com/ml-kit/terms#privacy).
 
-<details>
-<summary>What technical information may ML Kit send?</summary>
+**What technical information may ML Kit send?**
 
 Google's [Android data disclosure](https://developers.google.com/ml-kit/android-data-disclosure) lists device and app information, per-installation identifiers, performance measurements, API configuration, input and output sizes, feature versions, event types, and error codes. Sizes are not the image or text contents. Google says the listed data is encrypted during transfer and not shared with third parties.
 
 That disclosure covers Google's latest SDKs. This app uses text recognition version 16.0.1; its exact network events have not been independently measured.
-
-</details>
 
 ```mermaid
 flowchart TB
