@@ -10,13 +10,15 @@ Komikku FC helps you find manga, compare sources, track reading, and manage your
 - **Want the bigger picture?** Read [How Komikku FC works](how-kmk-works.md) to see how recommendations, sources, reading, and saved data fit together.
 - **Looking for changes?** Read the [release history](release-notes.md) or jump to [v0.9.3](releases/v0.9.3.md), [v0.9.2](releases/v0.9.2.md), [v0.9.1](releases/v0.9.1.md) or [v0.9.0](releases/v0.9.0.md).
 
-<details>
-<summary>Show screenshot · Start here</summary>
+```mermaid
+flowchart TB
+  N["New to the app?"] --> U["User guide"]
+  F["One feature?"] --> G["Feature guide"]
+  V["See the app?"] --> S["Visual guide"]
+```
 
 <p align="center"><img src="visual-guide/v0.9.0/how-to-get-manga.png" width="280" alt="Start here — Find out how to add your first source"></p>
 <p align="center"><em>v0.9.0 development build · Find out how to add your first source.</em></p>
-
-</details>
 
 ## Privacy and help
 
@@ -25,13 +27,16 @@ Komikku FC helps you find manga, compare sources, track reading, and manage your
 - [Security policy](../../SECURITY.md): how to report a vulnerability without posting sensitive details publicly.
 - [Third-party components](third-party-components.md): additional libraries and their terms.
 
-<details>
-<summary>Show screenshot · Privacy and help</summary>
+```mermaid
+flowchart TB
+  Q["Choose the help you need"]
+  Q --> P["Privacy and data"]
+  Q --> F["Failed actions and recovery"]
+  Q --> S["Private security reporting"]
+```
 
 <p align="center"><img src="visual-guide/v0.8.24/hide-names-setting.png" width="280" alt="Privacy and help — Hide identifying labels before sharing screenshots"></p>
 <p align="center"><em>v0.8.24 · Hide identifying labels before sharing screenshots.</em></p>
-
-</details>
 
 ## For contributors
 
@@ -50,10 +55,12 @@ A failed source does not necessarily stop every other source, but some extension
 
 **Name hiding** changes supported labels—not saved data or file contents—and it does not hide manga artwork or every name on every screen. Check screenshots and files before sharing. See [Privacy and data](privacy-and-data.md).
 
-<details>
-<summary>Show screenshot · Important limits</summary>
+```mermaid
+flowchart TB
+  F["Source fails"] --> C["Other sources can keep working"]
+  X["Cancel"] --> W["Finished work can stay saved"]
+  H["Hide names"] --> R["Check before sharing"]
+```
 
 <p align="center"><img src="visual-guide/v0.8.24/for-you-failed-source.png" width="280" alt="Important limits — Check a source that could not return results"></p>
 <p align="center"><em>v0.8.24 · Check a source that could not return results.</em></p>
-
-</details>

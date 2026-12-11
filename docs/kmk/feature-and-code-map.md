@@ -10,13 +10,15 @@ Open **How to get manga** from setup or the empty Library. The Library checklist
 
 **States to preserve:** no store, no extension, empty library, completed step, dismissed checklist.
 
-<details>
-<summary>Show screenshot · Getting started</summary>
+```mermaid
+flowchart TB
+  S["Library checklist"] --> E["Get a trusted extension"]
+  E --> F["Find a manga"]
+  F --> L["Add it to your library"]
+```
 
 <p align="center"><img src="visual-guide/v0.9.0/library-get-started.png" width="280" alt="Getting started — Start with the Library checklist"></p>
 <p align="center"><em>v0.9.0 development build · Start with the Library checklist.</em></p>
-
-</details>
 
 ## [For You](feature-guides/recommendations.md)
 
@@ -26,13 +28,10 @@ Personalized source rows, recent-reading preferences, filters, and fewer repeate
 
 **States to preserve:** loading, loaded, partial, empty, recoverable error.
 
-<details>
-<summary>Show screenshot · For You</summary>
+![For You can supplement its usual rows with a search based on a loved title.](diagrams/recommendations/more-like-what-you-loved.svg)
 
 <p align="center"><img src="visual-guide/v0.8.24/for-you-rows.png" width="280" alt="For You — Review matches in a source row"></p>
 <p align="center"><em>v0.8.24 · Review matches in a source row.</em></p>
-
-</details>
 
 ## [Top Picks and recommendation bundles](feature-guides/recommendations.md)
 
@@ -42,13 +41,15 @@ Review combined top matches; export or import a validated recommendation set.
 
 **States to preserve:** loaded, partial, export chooser, import review, invalid, library-add result.
 
-<details>
-<summary>Show screenshot · Top Picks and recommendation bundles</summary>
+```mermaid
+flowchart TB
+  P["Top Picks combines source matches"] --> R["Review recommendations"]
+  R --> E["Export a recommendation bundle"]
+  I["Open an imported bundle"] --> V["Review results before adding to your library"]
+```
 
 <p align="center"><img src="visual-guide/top-picks-preference-actions.png" width="280" alt="Top Picks and recommendation bundles — Select a manga to see preference actions"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Select a manga to see preference actions.</em></p>
-
-</details>
 
 ## [Group recommendations](feature-guides/recommendations.md)
 
@@ -58,13 +59,15 @@ Find related manga for a rated or linked group with progressive source rows.
 
 **States to preserve:** loading, partial, loaded, row timeout, row error, cancelled.
 
-<details>
-<summary>Show screenshot · Group recommendations</summary>
+```mermaid
+flowchart TB
+  G["Rated or linked manga group"] --> A["Find related manga"]
+  A --> S["Show each source as it finishes"]
+  S --> R["Keep successful rows if one source fails"]
+```
 
 <p align="center"><img src="visual-guide/group-recommendations.png" width="280" alt="Group recommendations — Review suggestions for a group"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Review suggestions for a group.</em></p>
-
-</details>
 
 ## [Ratings and preferences](feature-guides/ratings.md)
 
@@ -74,13 +77,10 @@ Love, Like, Dislike, Not Interested, collections, reversible transitions.
 
 **States to preserve:** neutral, loved, liked, disliked, not interested.
 
-<details>
-<summary>Show screenshot · Ratings and preferences</summary>
+![Rating choices change future recommendations.](diagrams/how-kmk-works/ratings.svg)
 
 <p align="center"><img src="visual-guide/v0.8.24/group-rating-menu.png" width="280" alt="Ratings and preferences — Set a group rating"></p>
 <p align="center"><em>v0.8.24 · Set a group rating.</em></p>
-
-</details>
 
 ## [Local tracking](feature-guides/local-tracking.md)
 
@@ -90,13 +90,10 @@ Save status, chapter, score and dates without an external account; share progres
 
 **States to preserve:** untracked, planned, reading, on hold, completed, dropped, shared, opted out.
 
-<details>
-<summary>Show screenshot · Local tracking</summary>
+![Manga versions linked through a shared version can keep the same local tracking record.](diagrams/local-tracking/linked-record.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/local-progress.png" width="280" alt="Local tracking — View the chapter saved on this device"></p>
 <p align="center"><em>v0.9.3 development build · sample data · View the chapter saved on this device.</em></p>
-
-</details>
 
 ## [Tracked manga groups](feature-guides/local-tracking.md#manage-groups-you-already-have)
 
@@ -106,13 +103,10 @@ Open groups from the Library, choose a main source, and review matching manga or
 
 **States to preserve:** list and detail, filtered results, keep apart, merge confirmation, partial failure, undo.
 
-<details>
-<summary>Show screenshot · Tracked manga groups</summary>
+![Review and add a matching edition to a tracked group.](diagrams/local-tracking/add-version.svg)
 
 <p align="center"><img src="visual-guide/v0.9.0/tracked-manga-groups.png" width="280" alt="Tracked manga groups — Open a group or start another one"></p>
 <p align="center"><em>v0.9.0 development build · Open a group or start another one.</em></p>
-
-</details>
 
 ## [Source evaluation](feature-guides/source-evaluation.md)
 
@@ -122,13 +116,10 @@ Evaluate source fit, continue or reassess work, re-check on a schedule, show sho
 
 **States to preserve:** ready, running, partial, completed, cancelled, failed.
 
-<details>
-<summary>Show screenshot · Source evaluation</summary>
+![A source check can keep results from other sources when one fails.](diagrams/source-evaluation/failure-handling.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/check-detail.png" width="280" alt="Source evaluation — Inspect the sample behind a source&#x27;s result"></p>
 <p align="center"><em>v0.9.3 development build · Inspect the sample behind a source's result.</em></p>
-
-</details>
 
 ## [Taste and source-quality diagnostics](feature-guides/source-evaluation.md)
 
@@ -138,13 +129,10 @@ Explain rating-derived tag suggestions, source observations, quality marks, and 
 
 **States to preserve:** summary, history, limited evidence, marked, cleared.
 
-<details>
-<summary>Show screenshot · Taste and source-quality diagnostics</summary>
+![Read the available signals behind a source check.](diagrams/source-evaluation/read-a-result.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/preferred-tags.png" width="280" alt="Taste and source-quality diagnostics — Check the tags you prefer"></p>
 <p align="center"><em>v0.9.3 development build · Check the tags you prefer.</em></p>
-
-</details>
 
 ## [Sources To Try](feature-guides/sources.md)
 
@@ -154,13 +142,15 @@ Suggest non-installed sources from taste and evaluation signals.
 
 **States to preserve:** loading, suggestions, empty, install screen, unavailable.
 
-<details>
-<summary>Show screenshot · Sources To Try</summary>
+```mermaid
+flowchart TB
+  T["Your taste and source checks"] --> S["Suggested uninstalled extensions"]
+  S --> C["Review a suggestion"]
+  C --> I["Choose whether to install"]
+```
 
 <p align="center"><img src="visual-guide/sources-to-try-evaluation-mode.png" width="280" alt="Sources To Try — Review suggestions before installing"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Review suggestions before installing.</em></p>
-
-</details>
 
 ## [Cross-source matching](feature-guides/versions.md)
 
@@ -170,13 +160,10 @@ Find related versions, create links and groups, choose a primary version.
 
 **States to preserve:** searching, candidates, selected, linked, no matches, partial failure.
 
-<details>
-<summary>Show screenshot · Cross-source matching</summary>
+![Confirm matches between chapters from different versions.](diagrams/local-tracking/chapter-match.svg)
 
 <p align="center"><img src="visual-guide/v0.8.24/track-other-versions.png" width="280" alt="Cross-source matching — Compare covers before selecting editions"></p>
 <p align="center"><em>v0.8.24 · Compare covers before selecting editions.</em></p>
-
-</details>
 
 ## [Best Version](feature-guides/versions.md)
 
@@ -186,13 +173,10 @@ Compare linked versions, inspect a full chapter with View in Reader even when pr
 
 **States to preserve:** loading, comparable, preview failed, reader return, insufficient data, confirmed, cancelled, failed.
 
-<details>
-<summary>Show screenshot · Best Version</summary>
+![Check which data copied before completing a migration.](diagrams/versions/migration-result.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3/best-version-comparison-phone.png" width="280" alt="Best Version — Check the available chapter on each source"></p>
 <p align="center"><em>v0.9.3 · sample data · Check the available chapter on each source.</em></p>
-
-</details>
 
 ## [Source runtime](feature-guides/troubleshooting.md)
 
@@ -202,13 +186,10 @@ Report recoverable failures for the affected source and preserve cancellation; f
 
 **States to preserve:** success, skipped, recoverable failure, cancellation.
 
-<details>
-<summary>Show screenshot · Source runtime</summary>
+![A recoverable source failure can be retried alongside usable sources.](diagrams/recommendations/failed-source.svg)
 
 <p align="center"><img src="visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Source runtime — Review source diagnostics"></p>
 <p align="center"><em>v0.8.25 development build · Review source diagnostics.</em></p>
-
-</details>
 
 ## [Alternate-source reading](feature-guides/reading.md)
 
@@ -218,13 +199,16 @@ Switch both ways within an active source pair, review matching chapters and tran
 
 **States to preserve:** choosing source, choosing chapter, suggested match, corrected match, switched, cancelled, unavailable.
 
-<details>
-<summary>Show screenshot · Alternate-source reading</summary>
+```mermaid
+flowchart TB
+  R["Read a chapter"] --> S["Choose another source"]
+  S --> C["Check or correct the chapter match"]
+  C --> A["Continue reading"]
+  A --> P["Switch back from the active source pair"]
+```
 
 <p align="center"><img src="visual-guide/v0.8.23/source-switching-chooser.png" width="280" alt="Alternate-source reading — Select the source you want to try"></p>
 <p align="center"><em>v0.8.23 · Select the source you want to try.</em></p>
-
-</details>
 
 ## [Reader controls](feature-guides/reading.md)
 
@@ -234,13 +218,10 @@ Timer, local schedule, completion prompt, linked-version ratings, jump to last r
 
 **States to preserve:** allowed, restricted, grace, completed, prompt after exit, no read position.
 
-<details>
-<summary>Show screenshot · Reader controls</summary>
+![Reader presets let you apply saved settings to a manga.](diagrams/reading/reader-preset.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/reader-layout.png" width="280" alt="Reader controls — Choose the reader layout"></p>
 <p align="center"><em>v0.9.3 development build · Choose the reader layout.</em></p>
-
-</details>
 
 ## [Downloads](feature-guides/downloads.md)
 
@@ -250,13 +231,15 @@ Choose chapters from one scanlator, keep one copy per chapter number, and look u
 
 **States to preserve:** no eligible chapters, queued, partially queued with retry, folder unavailable, older shared folder.
 
-<details>
-<summary>Show screenshot · Downloads</summary>
+```mermaid
+flowchart TB
+  C["Select chapters"] --> D["Apply the download action"]
+  D --> Q["Queue eligible chapters"]
+  Q --> F["Save finished chapters in the download folder"]
+```
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/choose-scanlator.png" width="280" alt="Downloads — Select a translation team for downloads"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Select a translation team for downloads.</em></p>
-
-</details>
 
 ## [OCR search](feature-guides/ocr.md)
 
@@ -266,13 +249,15 @@ Build and search a local text index for downloaded chapter pages.
 
 **States to preserve:** no index, indexing, searchable, partial, cancelled, failed.
 
-<details>
-<summary>Show screenshot · OCR search</summary>
+```mermaid
+flowchart TB
+  D["Downloaded chapters"] --> I["Build a text index"]
+  I --> S["Search the recognized text"]
+  S --> R["Open a matching page"]
+```
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/ocr-home.png" width="280" alt="OCR search — Make downloaded pages searchable"></p>
 <p align="center"><em>v0.9.3 development build · Make downloaded pages searchable.</em></p>
-
-</details>
 
 ## [Name hiding](feature-guides/sharing.md)
 
@@ -282,13 +267,15 @@ Hide supported source and repository labels; exports and other screens can still
 
 **States to preserve:** disabled, enabled, reversible action available, outside action cannot be undone.
 
-<details>
-<summary>Show screenshot · Name hiding</summary>
+```mermaid
+flowchart TB
+  E["Enable name hiding"] --> L["Supported source and repository labels change"]
+  E --> P["Saved names and file contents remain"]
+  L --> R["Review the whole screenshot before sharing"]
+```
 
 <p align="center"><img src="visual-guide/v0.8.24/hide-names-setting.png" width="280" alt="Name hiding — Turn on name hiding"></p>
 <p align="center"><em>v0.8.24 · Turn on name hiding.</em></p>
-
-</details>
 
 ## [Export and diagnostics](feature-guides/sharing.md)
 
@@ -298,13 +285,16 @@ Export through Android's document picker; diagnostic reports limit identifying d
 
 **States to preserve:** ready, chooser, success, cancelled, failed, created-file cleanup.
 
-<details>
-<summary>Show screenshot · Export and diagnostics</summary>
+```mermaid
+flowchart TB
+  E["Export or copy diagnostics"] --> C["Review the result"]
+  C --> F{"Was a file left incomplete?"}
+  F -->|Identified| R["Keep or remove that file if offered"]
+  F -->|Unknown| V["Check the folder yourself"]
+```
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="Export and diagnostics — Keep or remove the incomplete export"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Keep or remove the incomplete export.</em></p>
-
-</details>
 
 ## [Backup and portability](feature-guides/backups.md)
 
@@ -314,13 +304,10 @@ Save supported ratings, settings, linked and preferred versions, source quality 
 
 **States to preserve:** selected, file created, restored, partial, failed.
 
-<details>
-<summary>Show screenshot · Backup and portability</summary>
+![Restore a saved preferred version when it remains valid.](diagrams/backups/preferred-version.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3/backup-options.png" width="280" alt="Backup and portability — Select the reading data to back up"></p>
 <p align="center"><em>v0.9.3 · Select the reading data to back up.</em></p>
-
-</details>
 
 ## [Extension operations](feature-guides/extensions.md)
 
@@ -330,13 +317,10 @@ Use the selected installer, manage saved safety restrictions, and export only se
 
 **States to preserve:** ready, consent, success, cancelled, failed, created-file cleanup.
 
-<details>
-<summary>Show screenshot · Extension operations</summary>
+![Check the result after confirming an extension action.](diagrams/extensions/action-result.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/browse-extensions.png" width="280" alt="Extension operations — Check which extensions have updates"></p>
 <p align="center"><em>v0.9.3 development build · Check which extensions have updates.</em></p>
-
-</details>
 
 ## [Security and integration](feature-guides/safety.md)
 
@@ -346,13 +330,15 @@ Check outside input, report failures without leaking raw details, preserve cance
 
 **States to preserve:** accepted, rejected, isolated failure, cancelled, confirmed change.
 
-<details>
-<summary>Show screenshot · Security and integration</summary>
+```mermaid
+flowchart TB
+  L["Open outside input"] --> V{"Input accepted?"}
+  V -->|Yes| O["Continue with the supported action"]
+  V -->|No| R["Show the error and keep other actions available"]
+```
 
 <p align="center"><img src="visual-guide/action-history-undo.png" width="280" alt="Security and integration — Review a reversible change"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Review a reversible change.</em></p>
-
-</details>
 
 ## [Komikku FC change history](feature-guides/overview.md)
 
@@ -362,46 +348,42 @@ Present current and historical Komikku FC changes in grouped, readable release f
 
 **States to preserve:** current family, collapsed older family, expanded history, acknowledged.
 
-<details>
-<summary>Show screenshot · Komikku FC change history</summary>
+```mermaid
+flowchart TB
+  W["Open What’s New from About"] --> C["Read the current release highlights"]
+  C --> O["Expand older releases as needed"]
+```
 
 <p align="center"><img src="visual-guide/v0.9.1/whats-new.png" width="280" alt="Komikku FC change history — Check the feature highlights for a release"></p>
 <p align="center"><em>v0.9.1 · Check the feature highlights for a release.</em></p>
-
-</details>
 
 ## Settings
 
 Recommendation settings use the app's normal list and section patterns. The first page lists one entry per feature: Your taste, For You feed, Focus modes, Find new sources, Check new sources against your taste, Speed and data, Groups and ratings, and Troubleshooting. Recommendation and repeat-display choices are saved as settings and checked before use.
 
-<details>
-<summary>Show screenshot · Settings</summary>
+![Find recommendation settings by the task you want to change.](diagrams/recommendation-settings/navigation.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/rec-index.png" width="280" alt="Settings — Find the settings for a feature"></p>
 <p align="center"><em>v0.9.3 development build · Find the settings for a feature.</em></p>
-
-</details>
 
 ## Failure behavior
 
 Recoverable source failures can leave other rows available; not every fatal crash can be contained. Cancellation stops further work but can leave completed or partially saved changes. Short error categories are not a guarantee that every report or screenshot hides personal details. A screen that needs a missing extension, network response, tracker account, or Android document provider should explain the unavailable action rather than implying success. Check the feature's guide for its specific failure and recovery choices.
 
-<details>
-<summary>Show screenshot · Failure behavior</summary>
+![A failed source check does not have to discard successful results.](diagrams/source-evaluation/failure-handling.svg)
 
 <p align="center"><img src="visual-guide/v0.8.24/for-you-failed-source.png" width="280" alt="Failure behavior — Retry the source that failed"></p>
 <p align="center"><em>v0.8.24 · Retry the source that failed.</em></p>
-
-</details>
 
 ## Known limitation
 
 Bulk preference changes made from For You can be reversed through Action History. The confirmation message does not yet include its own **Undo** button, so the reversal is available but less obvious than it should be.
 
-<details>
-<summary>Show screenshot · Known limitation</summary>
+```mermaid
+flowchart TB
+  F["Bulk change from For You"] --> H["Open History, then Action history"]
+  H --> U["Choose Undo beside the recorded change"]
+```
 
 <p align="center"><img src="visual-guide/action-history-undo.png" width="280" alt="Known limitation — Look for Undo beside a recorded change"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Look for Undo beside a recorded change.</em></p>
-
-</details>

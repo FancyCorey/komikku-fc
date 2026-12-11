@@ -4,19 +4,21 @@ Komikku FC can open manga links, undo supported local changes, and help remove a
 
 ## Opening links
 
-Only open links and install extensions from places you trust. If a link is rejected or cannot open, check the address and try finding the manga through Browse instead. Do not keep retrying an unfamiliar address just to make it open.
+Only open links and install extensions from places you trust. If a link is rejected or cannot open, check the address and search for the manga through **Browse > Sources**. Do not keep retrying an unfamiliar address just to make it open.
 
 After a link opens, check that the manga and source are the ones you expected.
 
 A source can be unavailable even when its address is correct. [Source evaluation](source-evaluation.md) checks how a source works with the app; it is not a security check of that source.
 
-<details>
-<summary>Show screenshot · Opening links</summary>
+```mermaid
+flowchart TD
+  A["Open a manga link you trust"] --> B{"Did the expected manga open?"}
+  B -->|Yes| C["Check the source before reading"]
+  B -->|No| D["Check the address or search in Browse"]
+```
 
-<p align="center"><img src="../visual-guide/v0.9.0/how-to-get-manga.png" width="280" alt="Opening links — Find a source through Browse if a link fails"></p>
-<p align="center"><em>v0.9.0 development build · Find a source through Browse if a link fails.</em></p>
-
-</details>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="Sources tab in Browse showing installed sources"></p>
+<p align="center"><em>v0.9.3 development build · If a link fails, open a known source in Browse and search for the title.</em></p>
 
 ## When an action fails
 
@@ -31,20 +33,32 @@ Read the message for the action that failed. A temporary connection problem may 
 
 Cancelling does not necessarily reverse work already completed. For example, an interrupted restore may have restored some items. See [Backups](backups.md) and [Troubleshooting](troubleshooting.md) for the relevant recovery steps.
 
-<details>
-<summary>Show screenshot · When an action fails</summary>
+```mermaid
+flowchart TD
+  A["Read the message"] --> B{"Connection failed?"}
+  B -->|Yes| C["Check network and retry"]
+  B -->|No| D{"Was it cancelled?"}
+  D -->|Yes| E["Check completed work"]
+  D -->|No| F["Find missing items or review the Undo conflict"]
+```
 
-<p align="center"><img src="../visual-guide/v0.8.24/for-you-check-source.png" width="280" alt="When an action fails — Check which source failed before trying again"></p>
-<p align="center"><em>v0.8.24 · Check which source failed before trying again.</em></p>
-
-</details>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/retry-after-disconnect.png" width="280" alt="After a lost connection, the results of completed checks stay saved."></p>
+<p align="center"><em>v0.9.3 development build · After a lost connection, the results of completed checks stay saved.</em></p>
 
 ## Undoing supported changes
 
 Open **History** and tap the clock at the top to review [Action history](reading.md#action-history). Use **Undo** when it is offered for the change you want to reverse. Not every action is reversible.
 
-<p align="center"><img src="../visual-guide/action-history-undo.png" width="360" alt="Action history with Undo"></p>
-<p align="center"><em>From the v0.8.20-fix5 guide · Undo is offered only for supported changes.</em></p>
+```mermaid
+flowchart TD
+  A["History → clock → Action history"] --> B{"Does the row offer Undo?"}
+  B -->|Yes| C["Tap Undo and check the result"]
+  B -->|No| D["Review any follow-up or change the item directly"]
+  C -->|Conflict or partial result| E["Review each affected item"]
+```
+
+<p align="center"><img src="../visual-guide/action-history-undo.png" width="360" alt="Action history showing Undo beside a rating change"></p>
+<p align="center"><em>v0.8.20-fix5 · Undo is available for this rating change.</em></p>
 
 Undo checks the value affected by that action before restoring it. If that value no longer matches what the action saved, Undo can report a conflict instead of replacing your current choice. Check the current setting or manga state and make the change directly if needed.
 
@@ -67,11 +81,11 @@ Choose **Keep** to leave the incomplete file. If you choose **Remove**, check wh
 
 <img src="../diagrams/safety/remove-file.svg" width="420" alt="Remove targets only the identified file. Check the result: success removes it; failure leaves it in place.">
 
-The app cannot safely remove an export it cannot identify. A failed removal leaves the file in place. Development builds can also offer removal of a successful extension export for testing; that is not the normal public-build behavior.
+If the app cannot identify the export or removal fails, open the folder you chose and check the specific file before removing it yourself.
 
 Before sending a file, screenshot, or log to someone else, check it for manga titles, recognized page text, links, account details, and other information you do not want to share. Name hiding does not hide everything and does not anonymize exported data. See [Sharing](sharing.md) for what it changes.
 
 To report a security concern, follow the [security policy](../../../SECURITY.md).
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="Incomplete exports — Decide whether to keep an incomplete file"></p>
-<p align="center"><em>v0.9.3 development build · sample data · Decide whether to keep an incomplete file.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="Remove incomplete export file dialog with Keep and Remove"></p>
+<p align="center"><em>v0.9.3 development build · Keep leaves the file for later inspection. Remove targets the export file.</em></p>

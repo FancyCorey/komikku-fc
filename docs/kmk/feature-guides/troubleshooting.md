@@ -4,21 +4,22 @@ Start with the action that failed and the message on that page. A source is the 
 
 ## A source cannot load
 
-Check your connection, then check whether the source's website is available. If an extension update is available, read its details before updating. Retry the failed action when the page offers it.
-
-If it still fails, try another source or report the problem with the steps below.
+Check your connection and open the source's website. If the website opens but the app still shows an error, check **Browse > Extensions** for an update, then use **Retry** when the failing page offers it. If the error persists, try another source or [report the problem](#the-app-closes-or-an-action-stops-partway-through).
 
 The app temporarily avoids repeated calls to a recently failed source. This does not uninstall or permanently disable the extension. A retry can still fail if the underlying problem has not changed.
 
 Source evaluation has a separate restriction for extensions associated with a detected crash during evaluation. A normal connection failure and an evaluation crash restriction are not the same thing. Follow the message on the evaluation page rather than repeatedly forcing the source to run.
 
-<details>
-<summary>Show screenshot · A source cannot load</summary>
+```mermaid
+flowchart TD
+  A["Check connection and source website"] --> B{"Does the website load?"}
+  B -->|No| C["Wait or use another source"]
+  B -->|Yes| D["Check the extension for an update"]
+  D --> E["Retry the action in the app"]
+```
 
-<p align="center"><img src="../visual-guide/v0.8.24/for-you-failed-source.png" width="280" alt="A source cannot load — Check the message and retry the affected source"></p>
-<p align="center"><em>v0.8.24 · Check the message and retry the affected source.</em></p>
-
-</details>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/review-extensions.png" width="280" alt="Review the trust warning for an installed extension the app has not loaded."></p>
+<p align="center"><em>v0.9.3 development build with sample data · Review the trust warning for an installed extension the app has not loaded.</em></p>
 
 ## A cover is missing after removing an extension
 
@@ -26,20 +27,33 @@ In **Tracked manga groups**, a version from a missing source can show a custom c
 
 On other screens, Komikku FC may try the saved image address if it can reach the image without the extension. If no cover loads, the app shows a placeholder.
 
-<details>
-<summary>Show screenshot · A cover is missing after removing an extension</summary>
+Open **Library > Tracked manga groups** and check the group's versions. If you want to read from the missing source again, check **Browse > Extensions** for its extension.
 
-<p align="center"><img src="../visual-guide/v0.9.0/tracked-manga-groups.png" width="280" alt="A cover is missing after removing an extension — Group names and source counts remain visible without cover art"></p>
-<p align="center"><em>v0.9.0 development build · Group names and source counts remain visible without cover art.</em></p>
+```mermaid
+flowchart TD
+  A["Open Tracked manga groups"] --> B["Inspect the group's versions"]
+  B --> C{"Another version is available?"}
+  C -->|Yes| D["Open the available version"]
+  C -->|No| E["Check Browse → Extensions"]
+```
 
-</details>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/group-list.png" width="280" alt="Tracked manga groups with a placeholder on one group"></p>
+<p align="center"><em>v0.9.3 development build · Sample groups. The book icon shows what an unavailable cover looks like.</em></p>
 
 ## For You shows few or no manga
 
 1. Open **Recommendation Settings > For You feed** and check enabled sources.
 2. In **Your taste**, check recommendation languages, tag filters, and minimum chapter count.
 3. Read each source row's message, then refresh For You after changing a setting.
-4. If results are still missing, use **Check source** when offered, or open **Recommendation Settings > Troubleshooting** (v0.8.25; before that, [Source evaluation](source-evaluation.md)) to see the loading problem and its options.
+4. If results are still missing, use **Check source** when offered, or open **Recommendation Settings > Troubleshooting** to see the loading problem and its options.
+
+```mermaid
+flowchart TD
+  A["Check enabled sources and filters"] --> B["Refresh For You"]
+  B --> C{"What does the row show?"}
+  C -->|No matches| D["Review filters or try looser matches"]
+  C -->|Load error| E["Use Check source if offered"]
+```
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed-sources.png" width="260" alt="For You feed source list with enabled switches"></p>
 <p align="center"><em>v0.8.24 · Check which sources are enabled under For You feed.</em></p>
@@ -67,30 +81,41 @@ A source that takes too long ends as an error row with **Try again**. The limit 
 
 ## A large download stops partway
 
-An ordinary image or page-list failure does not automatically suppress every later download from that source. Check the failed chapter's message in the download queue and retry it when appropriate. A broken or incompatible extension can still hold back reading and downloading; it may need an update or replacement. See [Extensions](extensions.md).
+An ordinary image or page-list failure does not automatically suppress every later download from that source. Open **More > Download queue**. If the queue is paused, tap **Resume**. If chapters failed, check their messages and use the source menu to retry failed chapters. A broken or incompatible extension can still hold back reading and downloading; it may need an update or replacement. See [Extensions](extensions.md).
 
-<details>
-<summary>Show screenshot · A large download stops partway</summary>
+```mermaid
+flowchart TD
+  A["More → Download queue"] --> B{"What stopped?"}
+  B -->|Queue is paused| C["Resume"]
+  B -->|Chapters failed| D["Read the error"]
+  D --> E["Retry failed chapters from the source menu"]
+```
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/more.png" width="280" alt="A large download stops partway — Check how many chapters remain in the download queue"></p>
-<p align="center"><em>v0.9.3 development build · Check how many chapters remain in the download queue.</em></p>
-
-</details>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/more.png" width="280" alt="More screen showing a paused Download queue with three chapters remaining"></p>
+<p align="center"><em>v0.9.3 development build · Tap Download queue to check the paused chapters.</em></p>
 
 ## Preview or reader pages fail
 
 In **Find best version**, tap **Retry** if a chapter list fails. If the comparison opens but the chapter does not load, tap **Retry loading chapter**. Choose **Back to versions** to check a different chapter or source.
 
-<p align="center"><img src="../visual-guide/best-version-preview-comparison.png" width="260" alt="Best Version preview comparison"></p>
-<p align="center"><em>From the v0.8.20-fix5 guide · Earlier page previews. To open a chapter now, use Compare chapters.</em></p>
-
-If the chapter cannot load in the reader either, check the source or another linked version before retrying the preview.
-
-If the chapter is unavailable, choose another chapter or version to compare.
+If the reader also fails, try opening the chapter from **Browse > Sources**. If the chapter is unavailable there, compare a different chapter or version.
 
 If alternate-source switching cannot find the matching chapter, check the chapter list and its scanlator or release-group labels. Choose the appropriate chapter instead of assuming different sources number every chapter identically. See [Reading](reading.md) and [Compare versions](versions.md).
 
 For downloaded-page text searches, check that the pages are still downloaded and process those pages again if old results no longer open. See [Search downloaded pages](ocr.md).
+
+```mermaid
+flowchart TD
+  A{"Where did loading fail?"} -->|Chapter list| B["Retry"]
+  A -->|Pages| C{"Which screen?"}
+  C -->|Comparison| D["Retry loading chapter"]
+  C -->|Reader| E["Check source in Browse"]
+  D -->|Still fails| F["Compare another chapter or version"]
+  E -->|Still fails| F
+```
+
+<p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="280" alt="If the reader cannot find an alternate source, use Compare versions to check other editions."></p>
+<p align="center"><em>v0.8.25 development build · If the reader cannot find an alternate source, use Compare versions to check other editions.</em></p>
 
 ## The app closes or an action stops partway through
 
@@ -105,16 +130,19 @@ A recoverable source error may leave other results available, but not every cras
 
 For a repeatable problem, include the app version from **More > About > Version**, the steps taken, the expected result, and what happened. A screenshot or crash log can help, but a crash report may not be available for every closure.
 
-In v0.9.0, **Share crash logs** in Advanced settings and on the crash screen asks before collecting a report. Choose **Continue to share** to collect it. If collection succeeds, Android opens the share sheet. The report can include device, extension, source, and activity details, so check the receiving app before sharing. Choose **Cancel** to leave without collecting a report.
+Open **Settings > Advanced > Share crash logs**, or tap **Share crash logs** on the crash screen. The app asks before collecting a report. Choose **Continue to share** to collect it. If collection succeeds, Android opens the share sheet. The report can include device, extension, source, and activity details, so check the receiving app before sharing. Choose **Cancel** to leave without collecting a report.
 
 Check screenshots and logs before sharing: logs can contain source names and technical details, and screenshots can expose manga titles or account information. Name hiding does not anonymize everything. See [Sharing](sharing.md) and the repository's [issue tracker](https://github.com/FancyCorey/komikku-fc/issues).
 
 For interrupted restores and supported Undo actions, see [Backups](backups.md) and [Links, Undo, and file safety](safety.md). Cancellation is not a promise that all completed work was reversed.
 
-<details>
-<summary>Show screenshot · The app closes or an action stops partway through</summary>
+```mermaid
+flowchart TD
+  A["Reopen the app"] --> B["Check what already completed"]
+  B --> C["Retry only the remaining work"]
+  B --> D["If it repeats, record version and steps"]
+  D --> E["Review diagnostics before sharing"]
+```
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/advanced.png" width="280" alt="The app closes or an action stops partway through — Find Share crash logs under Advanced"></p>
 <p align="center"><em>v0.9.3 development build · Find Share crash logs under Advanced.</em></p>
-
-</details>

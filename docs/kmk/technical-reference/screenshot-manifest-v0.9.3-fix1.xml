@@ -1,12 +1,18 @@
 <?xml version='1.0' encoding='utf-8'?>
 <kmk-screenshot-manifest hash-algorithm="SHA-256" version="1" release="0.9.3-fix1" inventory="guide-supplement">
   <candidate-binding>
-    <capture-environment>Komikku FC v0.9.3-fix1 development build on Android 11.</capture-environment>
+    <capture-environment>Komikku FC v0.9.3-fix1 development build and signed public build on Android 11.</capture-environment>
   </candidate-binding>
   <artifact id="whats-new-v0.9.3-fix1" type="screenshot" path="../visual-guide/v0.9.3-fix1/whats-new.png" sha256="74CA36AE30B1E2C59B1CD72F16763F31F37455223FB3A1C038BB4527E203598C" width="1080" height="1920">
     <route>more/about/whats-new</route>
     <state>patch-highlights</state>
     <provenance>v0.9.3-fix1 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="about-v0.9.3-fix1" type="screenshot" path="../visual-guide/v0.9.3-fix1/about.png" sha256="6C03CA201BED88744AF5C7AACD7B603CBF99D2B21071C9784ACD765C753DC646" width="1080" height="1920">
+    <route>more/about</route>
+    <state>stable-update-controls</state>
+    <provenance>Published v0.9.3-fix1 APK, Android version code 106, Android 11 emulator</provenance>
     <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
   </artifact>
 </kmk-screenshot-manifest>

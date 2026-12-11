@@ -11,26 +11,24 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 - [Source evaluation](source-evaluation.md): check sources, understand results, continue interrupted work, and set up automatic checks.
 - [Finding and prioritizing sources](sources.md): choose suggested extensions to install and decide which sources For You searches first.
 
-<details>
-<summary>Show screenshot · Discovery and recommendations</summary>
+![Open Recommendation Settings, choose a feature, and open its page.](../diagrams/recommendation-settings/navigation.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/rec-index.png" width="280" alt="Discovery and recommendations — Choose a recommendation setting"></p>
 <p align="center"><em>v0.9.3 development build · Choose a recommendation setting.</em></p>
-
-</details>
 
 ## Manga preferences and cross-source tools
 
 - [Rating manga and managing linked versions](ratings.md): save or clear a rating, rate confirmed versions together, manage groups, and undo supported changes.
 - [Comparing versions](versions.md): find the same manga on another source, compare chapters and page quality, and choose which version to keep.
 
-<details>
-<summary>Show screenshot · Manga preferences and cross-source tools</summary>
+```mermaid
+flowchart TD
+    A["Open a manga"] --> B["Rate it or manage its group"]
+    A --> C["Compare versions by chapter"]
+```
 
 <p align="center"><img src="../visual-guide/v0.8.24/group-rating-menu.png" width="280" alt="Manga preferences and cross-source tools — Review the available group ratings"></p>
 <p align="center"><em>v0.8.24 · Review the available group ratings.</em></p>
-
-</details>
 
 ## Reader and local tools
 
@@ -40,13 +38,12 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 - [Searching downloaded pages with OCR](ocr.md): recognize and search page text, open matching pages, and clear saved text.
 - [Backup and restore](backups.md): choose what to save, check restore results, and understand what is not included.
 
-<details>
-<summary>Show screenshot · Reader and local tools</summary>
+Use ratings to shape recommendations. Use local tracking to record your reading status and resume from a saved chapter.
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/local-progress.png" width="280" alt="Reader and local tools — Locate your reading status and chapter"></p>
+![Ratings and optional recent reading influence recommendations. Tracked chapter progress helps you resume reading.](../diagrams/overview/ratings-and-reading.svg)
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/local-progress.png" width="280" alt="Local tracking panel showing reading status and saved chapter"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Locate your reading status and chapter.</em></p>
-
-</details>
 
 ## Source, extension, and safety boundaries
 
@@ -56,10 +53,12 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 - [Links, Undo, and file safety](safety.md): open links carefully, undo supported actions, and remove identified incomplete files.
 - [How features work together](overview.md): how ratings, progress, backups, and network activity fit together.
 
-<details>
-<summary>Show screenshot · Source, extension, and safety boundaries</summary>
+```mermaid
+flowchart TD
+    A["A source fails"] --> B["Check its error in Troubleshooting"]
+    B --> C["Retry or review the extension"]
+    C --> D["Check the result before sharing diagnostics"]
+```
 
-<p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Source, extension, and safety boundaries — Find diagnostics for a source"></p>
-<p align="center"><em>v0.8.25 development build · Find diagnostics for a source.</em></p>
-
-</details>
+<p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Troubleshooting settings with Source diagnostics and Reset and clear"></p>
+<p align="center"><em>v0.8.25 development build · Open Source diagnostics for a failed source, or use Reset and clear to review the available reset options.</em></p>

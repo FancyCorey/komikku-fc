@@ -18,25 +18,33 @@ flowchart TD
     D --> E["Compare chapters"]
 ```
 
-<details>
-<summary>Show screenshot · Where you find it</summary>
-
 <p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="280" alt="Where you find it — Open More below the manga title"></p>
 <p align="center"><em>v0.8.24 · Open More below the manga title.</em></p>
-
-</details>
 
 ## Compare from search or the reader
 
 - **Global Search.** When the same title appears on multiple sources, tap **Compare versions** above the results. Open the saved group or choose matching versions from your search.
 - **Reader.** Tap **Compare sources** in the source chooser for the current chapter or in the **Next** list for the following chapter. Tap **Read** to return to the reader with your choice. Copy and migration are unavailable here.
 
+<p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="280" alt="Reader source chooser with the Compare versions action"></p>
+<p align="center"><em>v0.8.25 development build · Compare versions was the label in the earlier reader source chooser.</em></p>
+
 Look for **Main version** to identify the group’s main edition. Check the chapter number and translation group on each source. If there is no match, tap **Choose chapter**. If the suggested chapter is wrong, tap **Change chapter**. Use **Retry** if a chapter list fails to load.
 
 <p align="center"><img src="../visual-guide/v0.9.3/best-version-comparison-phone.png" width="300" alt="Source B has chapter 24. Source A lacks it and Source C offers chapter 23."></p>
-<p align="center"><em>Komikku FC v0.9.3 · Phone layout with sample titles.</em></p>
+<p align="center"><em>v0.9.3 · Phone layout with sample chapters. Source B has chapter 24, while Source C offers nearby chapter 23.</em></p>
 
 [See the tablet layout](../visual-guide/v0.9.3/best-version-comparison-tablet.png).
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Global Search: Compare versions"] --> C["Check chapters by source"]
+    B["Reader: Compare sources"] --> C
+    C --> D{"Is the suggested chapter right?"}
+    D -->|Yes| E["Compare chapters or read"]
+    D -->|No| F["Choose or change the chapter"]
+```
 
 ## Preview pages
 
@@ -52,13 +60,18 @@ Use the arrows beside the page number to move one page at a time. Tap the page n
 
 Tap **Read** to start reading the selected version. When a library transfer is available, tap **Copy or migrate** beside the version you want and check the destination before you confirm.
 
-<details>
-<summary>Show screenshot · Preview pages</summary>
+<p align="center"><img src="../visual-guide/best-version-preview-comparison.png" width="420" alt="Best Version preview showing chapter pages for comparison"></p>
+<p align="center"><em>v0.8.20-fix5 · Earlier Best Version preview with source names hidden.</em></p>
 
-<p align="center"><img src="../visual-guide/v0.9.3/best-version-controls-tablet-ltr.png" width="420" alt="Preview pages — Switch versions while comparing a chapter"></p>
-<p align="center"><em>v0.9.3 · sample data · Switch versions while comparing a chapter.</em></p>
-
-</details>
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Tap Compare chapters"] --> B{"Does the preview show both versions?"}
+    B -->|Yes| C["Compare the same scene side by side"]
+    B -->|One at a time| D["Use source names or Versions to switch"]
+    C --> E["Read begins regular reading"]
+    D --> E
+```
 
 ## Migration result
 
@@ -66,8 +79,8 @@ After a successful transfer, tap **Done** to open the destination. If the transf
 
 <img src="../diagrams/versions/migration-result.svg" width="460" alt="Confirm Migrate or Copy, save the confirmed relationship, then apply migration steps. Check a failed or partial result before retrying; it does not undo the saved link.">
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/migration-complete.png" width="300" alt="Migration result — Tap Done after the transfer finishes"></p>
-<p align="center"><em>v0.9.3 development layout · sample data · Tap Done after the transfer finishes.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.3-fix2/migration-complete.png" width="320" alt="Migration complete with a Done button"></p>
+<p align="center"><em>v0.9.3-fix2 candidate · Compose example. A completed migration opens the destination when you tap Done.</em></p>
 
 ### Before you confirm
 
@@ -78,7 +91,18 @@ Both actions refresh the destination’s chapter list and add it to your library
 **Copy** sets the destination’s **Date added** to now. **Migrate** uses the original’s date. If the original has no date, Migrate clears the destination’s date or leaves it unset. These date rules apply even with all transfer options off.
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/copy-or-migrate.png" width="280" alt="Before you confirm — Review which data will move before confirming"></p>
-<p align="center"><em>v0.9.3 development build · sample data · Review which data will move before confirming.</em></p>
+<p align="center"><em>v0.9.3 development build · Sample destination. Choose Copy or Migrate and check the options before confirming.</em></p>
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A{"What should happen to your library entry?"}
+    A -->|Keep it and finish comparing| B["Keep current version"]
+    A -->|Keep both editions| C["Copy"]
+    A -->|Replace the original| D["Migrate"]
+    C --> E["Check transfer options before confirming"]
+    D --> E
+```
 
 ### After you confirm
 
@@ -90,8 +114,17 @@ If a transfer fails, the link and earlier changes can stay in place. Check both 
 
 When **Rate a group together** is on, an unrated destination can receive the group’s rating, even outside local tracking. An existing rating stays in place. [Ratings](ratings.md#rate-a-whole-group-at-once)
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/migration-interrupted.png" width="300" alt="After you confirm — An interrupted transfer can leave the versions linked. Check both before trying again"></p>
-<p align="center"><em>v0.9.3 development layout · sample data · An interrupted transfer can leave the versions linked. Check both before trying again.</em></p>
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Copy or Migrate"] --> B["Save the same-manga link"]
+    B --> C["Apply the selected transfer options"]
+    C -->|Finished| D["Tap Done to open the destination"]
+    C -->|Interrupted or failed| E["Check both editions and the result before retrying"]
+```
+
+<p align="center"><img src="../visual-guide/v0.9.3-fix2/migration-interrupted.png" width="320" alt="Interrupted migration says the link was saved and asks you to check both versions"></p>
+<p align="center"><em>v0.9.3-fix2 candidate · Compose example. If interrupted, check both editions before trying again.</em></p>
 
 ## Data, privacy, and recovery
 
@@ -99,10 +132,12 @@ Back up your library before replacing entries. Supported backups can include the
 
 Komikku FC handles finding, linking, and comparing versions. If you choose another version, Komikku then takes you through its normal library-migration steps.
 
-<details>
-<summary>Show screenshot · Data, privacy, and recovery</summary>
-
 <p align="center"><img src="../visual-guide/v0.9.1/create-backup.png" width="280" alt="Data, privacy, and recovery — Back up your library and tracking details before making changes"></p>
 <p align="center"><em>v0.9.1 · Back up your library and tracking details before making changes.</em></p>
 
-</details>
+```mermaid
+flowchart TD
+    A["Before replacing an entry"] --> B["Open Create backup"]
+    B --> C["Include library data and relevant group or tracking options"]
+    C --> D["Save the backup before confirming the transfer"]
+```

@@ -1,8 +1,10 @@
 # Guide diagrams
 
-Guides display SVG images so their labels keep the same layout across Markdown viewers. Editable Mermaid sources (`.mmd`) sit beside each SVG. Text descriptions in the guides explain the same steps without relying on the image.
+GitHub renders Mermaid diagrams directly in the guides. Some guides also link to SVG diagrams so the layout stays the same in other Markdown viewers. Editable Mermaid sources (`.mmd`) sit beside those SVGs. The surrounding guide explains the steps in text.
 
 ## Updating a diagram
+
+For an embedded diagram, edit its Mermaid block and check how GitHub displays it on a narrow page. For a separate SVG, follow these steps.
 
 1. Edit its `.mmd` file.
 2. Render the matching `.svg` with Mermaid CLI 11.4.2 and `mermaid-config.json`:

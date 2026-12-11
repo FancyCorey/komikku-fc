@@ -6,23 +6,34 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 [Download the latest stable release](https://github.com/FancyCorey/komikku-fc/releases/latest).
 
-[Komikku FC v0.9.3-fix1](releases/v0.9.3-fix1.md) is the latest stable release.
+[Komikku FC v0.9.3-fix2](releases/v0.9.3-fix2.md) is the latest stable release.
 
-[Komikku FC v0.9.3-fix2](releases/v0.9.3-fix2.md) is a release candidate.
+The previous stable release was [Komikku FC v0.9.3-fix1](releases/v0.9.3-fix1.md).
 
 [Read the v0.9.3 notes](releases/v0.9.3.md) or [find v0.9.2](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.2).
+
+```mermaid
+flowchart TB
+  A["Check your feature version in About"] --> N["Open the latest stable release"]
+  N --> G["Read its notes and select an APK"]
+```
+
+<p align="center"><img src="visual-guide/v0.9.3-fix2/about.png" width="280" alt="About shows the stable app and its Komikku FC version."></p>
+<p align="center"><em>v0.9.3-fix2 · About shows the stable app and its Komikku FC version.</em></p>
 
 ## App Updates
 
 Choose an APK for your device on the [Releases page](https://github.com/FancyCorey/komikku-fc/releases). Published releases share one signing certificate, so a newer APK installs over your current app. Back up your library before updating. You can [back up and restore locally](feature-guides/backups.md) on any supported device.
 
-<details>
-<summary>Show screenshot · Where to back up before updating</summary>
+```mermaid
+flowchart TB
+  B["Back up your library"] --> D["Download a newer stable APK"]
+  D --> I["Install it over your existing Komikku FC app"]
+  I --> C["Check that your library and progress are present"]
+```
 
 <p align="center"><img src="visual-guide/v0.9.3/more-about.png" width="280" alt="Open Data and storage in More to create a backup"></p>
 <p align="center"><em>v0.9.3 · Open Data and storage in More to create a backup.</em></p>
-
-</details>
 
 ## What changed in v0.9.3-fix2
 
@@ -32,6 +43,11 @@ This update completes the automatic tracker linking fix and makes the tracking p
 - **[Tracking panel on phones](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3-fix2/docs/kmk/feature-guides/local-tracking.md#close-the-tracking-panel).** Pull down about halfway and release to close the panel. You can still scroll the tracker list.
 
 [All changes since v0.9.3-fix1](https://github.com/FancyCorey/komikku-fc/compare/v0.9.3-fix1...v0.9.3-fix2)
+
+![Confirmed versions can share a tracking record.](diagrams/local-tracking/linked-record.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3-fix2/whats-new.png" width="280" alt="What’s New lists automatic tracker linking and phone panel dismissal"></p>
+<p align="center"><em>v0.9.3-fix2 · Read the patch highlights in About.</em></p>
 
 ## What changed in v0.9.3-fix1
 
@@ -43,17 +59,19 @@ To choose links yourself, turn off **Settings > Tracking > Link external tracker
 
 [See the highlights](visual-guide/README.md#komikku-fc-v093-fix1) · [All changes since v0.9.3](https://github.com/FancyCorey/komikku-fc/compare/v0.9.3...v0.9.3-fix1)
 
-<details>
-<summary>Show screenshot · Automatic linking</summary>
+![Confirmed versions can share a local record.](diagrams/local-tracking/linked-record.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/tracking-top.png" width="280" alt="Tracking settings with Link external trackers automatically enabled"></p>
 <p align="center"><em>v0.9.3 development build · The existing switch also controls checks after a group join.</em></p>
 
-</details>
-
 ## What changed in v0.9.3
 
 Find new manga by tag, compare chapters across sources and link your local reading list to supported trackers.
+
+![Compare versions and check the migration result before leaving.](diagrams/versions/migration-result.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3/best-version-comparison-phone.png" width="280" alt="Best Version compares chapter availability across sources."></p>
+<p align="center"><em>v0.9.3 sample data · Best Version compares chapter availability across sources.</em></p>
 
 ### New features
 
@@ -62,6 +80,11 @@ Find new manga by tag, compare chapters across sources and link your local readi
 - **[Batch linking](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/local-tracking.md#connect-an-external-tracker).** In **Track locally**, **Link on all trackers** reuses verified group links where possible. **Try again** retries failed links only. If you see **Check link**, check your online list before trying again.
 - **[Source ratings](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/recommendations.md#rate-a-source-in-extensions).** Rate sources directly in **Extensions**, including ones you haven’t installed. Your ratings stay saved after you uninstall an extension. **Not interested** hides a suggestion.
 - **[Storage cleanup](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/downloads.md#free-up-space).** In **Data and storage > Storage cleanup**, **Delete downloads outside library** starts immediately. You can leave the screen. The app reports how many downloads it removed and skips queued titles and files it can’t identify. Cache sizes load in the background. Clearing either cache asks for confirmation.
+
+![Review and save editions in a manga group.](diagrams/local-tracking/add-version.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3/automatic-tracking.png" width="280" alt="Choose whether to link external trackers automatically."></p>
+<p align="center"><em>v0.9.3 · Choose whether to link external trackers automatically.</em></p>
 
 ### Improvements
 
@@ -78,12 +101,22 @@ Find new manga by tag, compare chapters across sources and link your local readi
 - **[Automatic grouping](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/recommendations.md#when-for-you-adds-manga-to-your-groups).** The notice clears after you open **See all** or its group. The cover has more space around it.
 - **[Shared lists](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/sharing.md#share-a-recommendation-list).** When you import recommendations, saved covers help you identify manga.
 
+![Review why titles may appear again.](diagrams/recommendations/repeat-display.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/track-local-folder.png" width="280" alt="Start local tracking from a local folder."></p>
+<p align="center"><em>v0.9.3 development build · Start local tracking from a local folder.</em></p>
+
 ### Fixes
 
 - **[Source retries](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/recommendations.md#when-a-source-fails).** After three failed online retries, For You hides the source and its error until the extension updates. A successful search resets the count. The source is still available in Browse.
 - **[Downloaded chapters](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/downloads.md#removing-chapters-after-reading).** Before deleting a finished chapter, the app checks that it still belongs to the same manga, is still read and isn’t protected by your bookmark settings. New deletion requests stay queued while earlier ones finish.
 - **[Reading history](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/reading.md#action-history).** If clearing history fails, you can retry without selecting the entries again.
 - **[Settings and backups](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3/docs/kmk/feature-guides/backups.md#what-komikku-fc-adds-to-a-backup).** Changing a setting no longer rewrites large saved lists. If storage is unavailable, pending changes to those lists can be recovered later. When you include app settings, the backup stops if a saved list can’t be read or updated. For You previews stay on this device.
+
+![Retry a source while other results remain useful.](diagrams/recommendations/failed-source.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3/storage-cleanup.png" width="280" alt="Storage cleanup lists downloads and caches separately."></p>
+<p align="center"><em>v0.9.3 · Storage cleanup lists downloads and caches separately.</em></p>
 
 ### Upstream Komikku updates
 
@@ -98,12 +131,27 @@ Find new manga by tag, compare chapters across sources and link your local readi
 
 See the [v0.9.2 release notes](releases/v0.9.2.md) for version comparison, bulk tracking, Action history and automatic source order.
 
+![Review editions before saving them to a group.](diagrams/local-tracking/add-version.svg)
+
+<p align="center"><img src="visual-guide/v0.9.2/best-version-comparison-phone.png" width="280" alt="Compare chapter availability on a phone."></p>
+<p align="center"><em>v0.9.2 candidate, Compose render · Compare chapter availability on a phone.</em></p>
+
 ## What changed in v0.9.1-fix1
 
 - **[Suggested extensions](feature-guides/sources.md#find-a-source-to-try).** **See all** in **Browse > Extensions** lists each suggested extension once. Dismissed suggestions stay hidden if an install fails. Source check results show extra details when names match.
 - **[Delete after reading](feature-guides/downloads.md#removing-chapters-after-reading).** With automatic deletion on, finished chapter downloads are removed when you leave the reader. Category exclusions and bookmark settings also apply when you tap **Mark as read** on an update notification.
 
+![Review a source that did not return recommendations.](diagrams/recommendations/failed-source.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/delete-after-reading.png" width="280" alt="Later view of the automatic chapter deletion settings."></p>
+<p align="center"><em>v0.9.3 development build · Later view of the automatic chapter deletion settings.</em></p>
+
 ## What changed in v0.9.1
+
+![Check an extension operation’s result.](diagrams/extensions/action-result.svg)
+
+<p align="center"><img src="visual-guide/v0.9.1/whats-new.png" width="280" alt="Read the release highlights in About."></p>
+<p align="center"><em>v0.9.1 · Read the release highlights in About.</em></p>
 
 ### Added in v0.9.1
 
@@ -117,11 +165,21 @@ See the [v0.9.2 release notes](releases/v0.9.2.md) for version comparison, bulk 
 - **[More recommendations](feature-guides/recommendations.md#more-recommendations-for-a-manga).** A manga’s suggestions page has **See more recommendations**. Back returns you to the manga.
 - **[New group searches your sources](feature-guides/local-tracking.md#manage-groups-you-already-have).** In a manga’s group panel, **New group** looks for the manga in your other sources, so you can pick several versions at once.
 
+![Your ratings affect what the recommendations show.](diagrams/how-kmk-works/ratings.svg)
+
+<p align="center"><img src="visual-guide/v0.9.1/preload-while-reading.png" width="280" alt="Upcoming chapters can preload while you read online."></p>
+<p align="center"><em>v0.9.1 · Upcoming chapters can preload while you read online.</em></p>
+
 ### Improved in v0.9.1
 
 - **[Migration](feature-guides/versions.md#migration-result).** Each selected step is tried on its own, so the manga still moves when one fails, and the message names what didn’t carry over. Old downloads stay if chapters didn’t move.
 - **[Share rating with other sources](feature-guides/ratings.md#rate-a-whole-group-at-once).** Finding versions for a new group is faster. Each source stops searching once it finds the exact title.
 - **[Sources that keep failing](feature-guides/recommendations.md#when-a-source-fails).** After three failures in a row, a source waits until you refresh **For You**, search, or retry it, instead of being retried again and again.
+
+![Review each part of a migration instead of assuming it all carried over.](diagrams/versions/migration-result.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/migration-interrupted.png" width="280" alt="Later illustration of a partial migration result."></p>
+<p align="center"><em>v0.9.3 development layout · Later illustration of a partial migration result.</em></p>
 
 ### Fixed in v0.9.1
 
@@ -130,7 +188,17 @@ See the [v0.9.2 release notes](releases/v0.9.2.md) for version comparison, bulk 
 - **[For You](feature-guides/recommendations.md#how-a-refresh-finds-manga).** An empty page can be pulled to refresh instead of moving to the next tab. For You checks again for recommendations when you return after rating manga.
 - **[Best Version Copy or Migrate](feature-guides/versions.md#before-you-confirm).** The prompt is shorter. Each choice has one line, and it still says when **Migrate** deletes downloads and that the change can’t be undone.
 
+![Review which edition the restore keeps.](diagrams/backups/preferred-version.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/storage-cloud.png" width="280" alt="Later layout of the Google Drive sync controls."></p>
+<p align="center"><em>v0.9.3 development build · Later layout of the Google Drive sync controls.</em></p>
+
 ## What changed in v0.9.0
+
+![Share reading progress between confirmed editions.](diagrams/local-tracking/linked-record.svg)
+
+<p align="center"><img src="visual-guide/v0.9.0/tracked-manga-groups.png" width="280" alt="Open the list of tracked groups."></p>
+<p align="center"><em>v0.9.0 development build · Open the list of tracked groups.</em></p>
 
 ### Komikku changes in v0.9.0
 
@@ -141,6 +209,11 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 - **Sources and WebView.** Cloudflare checks open one WebView at a time, WebView sends a source’s headers only to that source, and the app stays open when WebView stops unexpectedly. Global search no longer gets stuck loading. LANraragi reads manga details from newer servers. Merged manga no longer show a Migrate button.
 - **Local and extensions.** Local keeps listing chapters when one archive can’t be read. If replacing an extension fails, the installed one stays. Updates from another store are no longer shown as updates for your extension, and extension stores show their owner’s avatar.
 - **Trackers and sync.** Tracker start dates no longer shift by your time zone, and MyAnimeList entries with partial dates no longer cause errors. Sync keeps library additions and removals made on the other device and restores only what your sync settings include.
+
+![Reader controls apply a per-manga preset.](diagrams/reading/reader-preset.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/reader-layout.png" width="280" alt="Later layout of shared Komikku reader controls."></p>
+<p align="center"><em>v0.9.3 development build · Later layout of shared Komikku reader controls.</em></p>
 
 ### Added in v0.9.0
 
@@ -157,6 +230,11 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 - **[Repeat history](feature-guides/recommendations.md#why-repeated-cards-can-move-lower).** In **Recommendation Settings > For You feed**, see the manga For You has shown before. Clear one or all of them to show them normally again, with **Undo**.
 - **[Check sources automatically](feature-guides/source-evaluation.md#automatic-check).** In **Find new sources**, turn on a scheduled check of whether For You can still find manga on your installed sources. **Skip sources that find nothing** lets For You stop searching sources that keep coming up empty.
 
+![Find recommendation controls by task.](diagrams/recommendation-settings/navigation.svg)
+
+<p align="center"><img src="visual-guide/v0.9.0/tracked-manga-groups.png" width="280" alt="Search for a tracked group in the Library."></p>
+<p align="center"><em>v0.9.0 development build · Search for a tracked group in the Library.</em></p>
+
 ### Improved and fixed in v0.9.0
 
 #### Groups, ratings and tracking
@@ -171,6 +249,11 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 - **[Best Version transfers](feature-guides/versions.md#migration-result).** Before Copy or Migrate, Best Version shows what can change when the other version is already in your library. Empty notes no longer overwrite saved notes.
 - **External trackers.** Removing an older AniList link removes the right list entry. If a tracker can’t confirm a removal, the app asks you to check your list there.
 
+![Confirmed editions share a progress record.](diagrams/local-tracking/linked-record.svg)
+
+<p align="center"><img src="visual-guide/v0.9.0/tracked-manga-groups.png" width="280" alt="Filter tracked groups by status or rating."></p>
+<p align="center"><em>v0.9.0 development build · Filter tracked groups by status or rating.</em></p>
+
 #### For You, settings and source checks
 
 - **[For You page](feature-guides/recommendations.md#what-you-see-on-the-page).** **Focus** and **Your ratings** are in the toolbar, with **Refresh** and **Recommendation Settings** in the menu. The For You tab sits right after Sources.
@@ -182,6 +265,11 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 - **[Source checks](feature-guides/source-evaluation.md#update-results).** Results report separate **Catalogue** and **For You search** samples. **Run all eligible sources** keeps going past 100 sources, in batches. **Update results** is greyed out when there’s nothing to update. Results show new matches, manga you already know and how many had tags.
 - **[Search text in downloads](feature-guides/ocr.md#entry-and-indexing).** Formerly OCR Search Downloads. Use **Make downloads searchable** to start, **More options > Manage searchable text** to read pages again or clear text, and a result’s **More actions** to clear one chapter or manga.
 - **Extension updates.** An update must match the installed extension’s package and signing key, update rows show which store offers it, and the app warns you when a saved store changes its signing key.
+
+![See when an automatic check is ready to run.](diagrams/source-evaluation/automatic-check.svg)
+
+<p align="center"><img src="visual-guide/v0.8.25/find-new-sources-page.png" width="280" alt="Earlier layout of the source discovery settings."></p>
+<p align="center"><em>v0.8.25 development build · Earlier layout of the source discovery settings.</em></p>
 
 #### Reader, downloads and backups
 
@@ -195,6 +283,11 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 - **[Backups](feature-guides/backups.md#restore-and-check-the-result).** Restore offers only the sections a file contains. **Ratings, tags and manga groups** is its own section, also in **Choose what to sync**. A backup keeps each source’s local progress together even if a group changes while it runs.
 - **Exports.** Rotating the screen while choosing where to save a library export keeps your selection. Exporting several extensions reports how many were saved and which were skipped, and warns you if a file may be incomplete. **Share crash logs** asks before collecting a report.
 - **Recommendation bundles.** When several extensions could provide a missing source, choose which one to install. If the source is still unavailable after installing, use **Refresh** on its row.
+
+![Restore a preferred edition when it is still part of its group.](diagrams/backups/preferred-version.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3/backup-options.png" width="280" alt="Later backup screen. Choose the app data you want to keep."></p>
+<p align="center"><em>v0.9.3 · Later backup screen. Choose the app data you want to keep.</em></p>
 
 #### Smaller changes
 
@@ -251,6 +344,11 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 - **Track other versions and opening a manga touch only that manga:** they used to replay the saved progress of every tracked manga in your library each time. They now update only that manga's own record. A library update and a restore still refresh every group. No speed claim is made until it has been timed on a device.
 - **What you read lately counts for more on For You:** a tag you rated well and also read within your window now counts for the larger of its older weight and (half of it plus three times its recent weight). A little recent reading changes nothing and none of it ever lowers a tag, but a lot of it can lift the tag above an older rating. On one real library with 17 titles read in 16 days this changed 13 of the top 20 candidates, where before it changed 5. Blocked and disliked tags are still never boosted. See [How a title is scored](feature-guides/recommendations.md#how-a-title-is-scored).
 
+![Set a manga’s reader preset.](diagrams/reading/reader-preset.svg)
+
+<p align="center"><img src="visual-guide/v0.8.25/whats-new-cards.png" width="280" alt="Read the feature highlights."></p>
+<p align="center"><em>v0.8.25 development build · Read the feature highlights.</em></p>
+
 ### Known limitations in v0.8.25
 
 - MangaBaka sign-in is unavailable in the published build. Encrypted database upgrades and signed-in external tracker updates were outside the 0.8.25 release checks.
@@ -277,6 +375,11 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 - **Automatic source check:** Find new sources can re-check your sources on a schedule: every 7, 14, or 30 days, or any number of days from 1 to 90. It is off until you turn it on, and it can wait for Wi-Fi and for the battery not to be low. It never installs or removes a source, and it never changes your source order.
 - **Alternate sources in Reader settings:** a new **Settings > Reader** section explains how reading from another source works and lets you choose when it is offered. The first time you use it, a short explanation shows what will happen and how to come back.
 
+![Find suggestions based on ratings and available sources.](diagrams/how-kmk-works/recommendations.svg)
+
+<p align="center"><img src="visual-guide/v0.8.24/focus-picker.png" width="280" alt="Choose a focus mode in For You."></p>
+<p align="center"><em>v0.8.24 · Choose a focus mode in For You.</em></p>
+
 ### Improved and fixed in v0.8.24
 
 - **Clearer group rating for linked versions:** Track Other Versions now makes the confirmed group's current rating easier to see and change. Group rating already existed; this is an improvement, not a new rating system. The control shows the rating or Not rated and can change every locally tracked confirmed version at once. New locally tracked versions receive the group rating when automatic sync is on, without overwriting a rating you set yourself. See [Linked versions and ratings](feature-guides/recommendation-settings.md#groups-and-ratings).
@@ -295,12 +398,22 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 - The local-tracking versions list is titled Confirmed versions and hides source names when name hiding is on.
 - The reading timer screen has larger text and three sections: how long, when to warn you, and what happens when time is up.
 
+![Check how chapters match across versions.](diagrams/local-tracking/chapter-match.svg)
+
+<p align="center"><img src="visual-guide/v0.8.24/track-other-versions.png" width="280" alt="Compare search results before tracking another version."></p>
+<p align="center"><em>v0.8.24 · Compare search results before tracking another version.</em></p>
+
 ### Added in v0.8.23
 
 - **OCR search:** search text in downloaded pages, follow indexing progress, recover interrupted indexing, and open results in the Reader.
 - **Updater recovery:** resume interrupted app updates and extension operations, and clean up incomplete downloads or installs.
 
 The v0.8.23 feature set also improves Best Version search, linked-version tracking, reader source switching, For You recommendations, extension recovery, accessibility, restore behavior, and app identity. See the in-app **What's new** screen and the complete release notes for all included changes.
+
+![Confirm which chapter corresponds to the other source.](diagrams/local-tracking/chapter-match.svg)
+
+<p align="center"><img src="visual-guide/v0.8.23/source-switching-chooser.png" width="280" alt="Choose another source from the reader."></p>
+<p align="center"><em>v0.8.23 · Choose another source from the reader.</em></p>
 
 ### Fix one updates in v0.8.23.1
 
@@ -314,12 +427,19 @@ Use **More > About > Check for updates** to check manually. Automatic discovery 
 Some older releases compare Komikku's version rather than the Komikku FC feature version and may miss a newer fork release. If no update appears, check the Releases page and read that release's installation instructions. Choose an APK compatible with your device and current installation. If Android reports an incompatible update, keep your existing installation and back up your data rather than uninstalling it to force the update.
 
 ## Komikku FC feature overview
-This overview covers features introduced across multiple releases. Expand a topic for details.
+This overview covers features introduced across multiple releases. Each topic links to a guide with the current steps.
+
+### For You, settings, and source checks
+
+Find recommendations and see which sources contributed by opening For You. If a source fails, review the result on its own row. [For You guide](feature-guides/recommendations.md).
+
+![A failed source can be retried while other rows remain available.](diagrams/recommendations/failed-source.svg)
+
+<p align="center"><img src="visual-guide/v0.8.24/for-you-rows.png" width="280" alt="For You recommendations grouped into source rows"></p>
+<p align="center"><em>v0.8.24 · Recommendations shown by source.</em></p>
 
 <details>
-<summary>For You, settings, and source checks</summary>
-
-[Open the guide](feature-guides/recommendations.md).
+<summary>More details</summary>
 
 - Personalized For You and Top Picks views with your manga filters, results from sources that remain available, optional recent-catalogue discoveries, repeat-display reordering, bulk rating actions, and status explanations for each source.
 - For You can:
@@ -342,10 +462,17 @@ This overview covers features introduced across multiple releases. Expand a topi
 
 </details>
 
-<details>
-<summary>Ratings and linked-version groups</summary>
+### Ratings and linked-version groups
 
-[Open the guide](feature-guides/ratings.md).
+Rate a manga and confirm matching editions if they should share a group. Keep separate works apart even when their titles match. [Ratings guide](feature-guides/ratings.md).
+
+![Ratings affect the titles suggested in For You.](diagrams/how-kmk-works/ratings.svg)
+
+<p align="center"><img src="visual-guide/v0.8.24/group-rating-menu.png" width="280" alt="Manga group rating choices"></p>
+<p align="center"><em>v0.8.24 · The group rating menu in an earlier layout.</em></p>
+
+<details>
+<summary>More details</summary>
 
 - Love, Like, Dislike, and Not Interested as equal preference choices, with searchable collections, bulk actions, linked-version groups, preferred versions, and Action History undo that protects later changes and shows accurate counts for group additions and moves.
 - Rating can include unrated confirmed versions, and group management merges every selected group and exposes the same commands from More and the overflow menu.
@@ -354,10 +481,17 @@ This overview covers features introduced across multiple releases. Expand a topi
 
 </details>
 
-<details>
-<summary>Local and external tracking</summary>
+### Local and external tracking
 
-[Open the guide](feature-guides/local-tracking.md).
+Save local reading progress on a device. If you connect an external tracker, check which versions share the same entry before changing a link. [Tracking guide](feature-guides/local-tracking.md).
+
+![Linked editions can share one local tracking record.](diagrams/local-tracking/linked-record.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/local-progress.png" width="280" alt="Local tracking shows a reading status and a chapter number"></p>
+<p align="center"><em>v0.9.3 development build · Sample local tracking progress.</em></p>
+
+<details>
+<summary>More details</summary>
 
 - New Local Tracking entries infer Plan to read, Reading, or Completed from actual reading state; On hold and Dropped remain manual choices.
 - Sharing ratings, linked-version local tracking, automatic local status, importing tracker progress, tracking from ratings, and sharing progress between confirmed versions start enabled and can be changed independently.
@@ -378,10 +512,17 @@ This overview covers features introduced across multiple releases. Expand a topi
 
 </details>
 
-<details>
-<summary>Best Version and matching sources</summary>
+### Best Version and matching sources
 
-[Open the guide](feature-guides/versions.md).
+Compare chapters before choosing an edition to read. Use Copy or migrate only when you want to move library data. [Version comparison guide](feature-guides/versions.md).
+
+![Check the individual results after copying or migrating data.](diagrams/versions/migration-result.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3/best-version-comparison-phone.png" width="280" alt="Best Version shows chapter availability on two sources"></p>
+<p align="center"><em>v0.9.3 · Sample comparison with an exact and a nearby chapter.</em></p>
+
+<details>
+<summary>More details</summary>
 
 - Cross-source matching and Best Version comparison with chapter selection, independent preview retry, full-screen samples, a keep-current baseline, and a separate handoff to Komikku's migration flow.
 - Find Best Version searches the sources and languages available to global search while respecting your Results per source limit. Previously confirmed matches start selected, your title-matching default applies to other results, and preview settings control automatic page samples.
@@ -395,10 +536,17 @@ This overview covers features introduced across multiple releases. Expand a topi
 
 </details>
 
-<details>
-<summary>Reader, timer, and alternate sources</summary>
+### Reader, timer, and alternate sources
 
-[Open the guide](feature-guides/reading.md).
+Adjust the reader layout and other controls for a title. When offered, you can switch sources to continue a chapter. [Reader guide](feature-guides/reading.md).
+
+![Apply a saved reader preset to a manga.](diagrams/reading/reader-preset.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/reader-layout.png" width="280" alt="Reader settings list the available page layouts"></p>
+<p align="center"><em>v0.9.3 development build · Choose a reader layout.</em></p>
+
+<details>
+<summary>More details</summary>
 
 - Active-reading timer, recurring reading schedule, deferred completion preference and linked-version rating, group rating from Track Other Versions, and Jump to last read.
 - Completion rating can be offered on leaving an eligible primary-source reader session after reaching the latest chapter's end. Already-rated manga are skipped; reading that chapter again can still qualify while unrated. Follow-up choices exclude already-rated versions.
@@ -413,10 +561,17 @@ This overview covers features introduced across multiple releases. Expand a topi
 
 </details>
 
-<details>
-<summary>Backups, OCR, and extension recovery</summary>
+### Backups, OCR, and extension recovery
 
-[Open the guide](feature-guides/backups.md).
+Use a backup to save selected app data. Downloaded pages and extension packages need separate steps when moving devices. [Backups guide](feature-guides/backups.md).
+
+![Restore a preferred edition when it still belongs to the group.](diagrams/backups/preferred-version.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3/backup-options.png" width="280" alt="Create backup shows library, ratings and local tracking options"></p>
+<p align="center"><em>v0.9.3 · Select which data to include in a backup.</em></p>
+
+<details>
+<summary>More details</summary>
 
 - Restoring Local Tracking reconciles saved progress with chapter rows so read markers and Resume return together.
 - Cancelling a restore finishes applying its local reading progress before stopping. Library restore removes OCR records whose pages no longer exist, while keeping valid indexed pages.
@@ -428,10 +583,17 @@ This overview covers features introduced across multiple releases. Expand a topi
 
 </details>
 
-<details>
-<summary>Privacy, undo, and change history</summary>
+### Privacy, undo, and change history
 
-[Open the guide](feature-guides/sharing.md).
+Use **Action history** to check supported recent changes. Review screenshots and exports before sharing them, even with name hiding on. [Sharing guide](feature-guides/sharing.md).
+
+![Keep or remove an incomplete file when the app can identify it.](diagrams/safety/remove-file.svg)
+
+<p align="center"><img src="visual-guide/v0.8.24/hide-names-setting.png" width="280" alt="Name hiding setting and its available options"></p>
+<p align="center"><em>v0.8.24 · Name hiding controls supported source labels.</em></p>
+
+<details>
+<summary>More details</summary>
 
 - Name hiding, diagnostics with limited identifying details, Action History entries that distinguish supported undo from events you cannot reverse locally, navigation warnings, and recovery information for extension failures. Fatal crashes are not guaranteed to be contained.
 - A grouped in-app Komikku FC change history that remains separate from Komikku's own release notes.

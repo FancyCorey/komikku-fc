@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<kmk-screenshot-manifest hash-algorithm="SHA-256" version="1" release="0.9.3-fix2" inventory="guide-supplement">
+  <candidate-binding>
+    <git-commit>ed13e35baee5fe848a544fe8e0063851cb34bedf</git-commit>
+    <capture-environment>Android 11 app screens and Compose renders with sample data.</capture-environment>
+  </candidate-binding>
+  <artifact id="why-this-v0.9.3-fix2" type="screenshot" path="../visual-guide/v0.9.3-fix2/why-this.png" sha256="D61555052FD126AF7104F21E6278287A0DBD49996DCB50F328B722BB8B40CADD" width="1080" height="1290">
+    <route>browse/for-you/selection/why-this</route>
+    <state>higher-and-lower-ranking-signals</state>
+    <provenance>v0.9.3-fix2 candidate Compose render using the app’s Why this dialog</provenance>
+    <sanitization>Fictional sample titles and no account or device information.</sanitization>
+  </artifact>
+  <artifact id="migration-interrupted-v0.9.3-fix2" type="screenshot" path="../visual-guide/v0.9.3-fix2/migration-interrupted.png" sha256="D2944FEFD2DB22C528715C786342B7315460A3B49E8BDDEFD152A68E272C365E" width="1080" height="612">
+    <route>best-version/copy-or-migrate/result</route>
+    <state>migration-interrupted</state>
+    <provenance>v0.9.3-fix2 candidate Compose render of the app’s migration result layout and text with simulated outcome</provenance>
+    <sanitization>Sample UI only. No manga, download or tracker account was changed.</sanitization>
+  </artifact>
+  <artifact id="migration-complete-v0.9.3-fix2" type="screenshot" path="../visual-guide/v0.9.3-fix2/migration-complete.png" sha256="0F4EE414F19EC20C1A9FC1A3F2D92BB69632F6EDA5179B3AB73B28508F05C10D" width="431" height="264">
+    <route>best-version/copy-or-migrate/result</route>
+    <state>migration-complete</state>
+    <provenance>v0.9.3-fix2 candidate Compose render of the app’s migration result layout and text with simulated outcome</provenance>
+    <sanitization>Sample UI only. No manga, download or tracker account was changed.</sanitization>
+  </artifact>
+  <artifact id="about-v0.9.3-fix2" type="screenshot" path="../visual-guide/v0.9.3-fix2/about.png" sha256="8EB6F97229F83A07055AA64A604EF3AAC251918C61EFC96768C727DA23E293A2" width="1080" height="1920">
+    <route>more/about</route>
+    <state>installed-feature-version</state>
+    <provenance>Published v0.9.3-fix2 APK, Android version code 107, phone-width Android 11 emulator.</provenance>
+    <sanitization>Verified against the signed test install. Sample titles and no account data or personal paths.</sanitization>
+  </artifact>
+  <artifact id="whats-new-v0.9.3-fix2" type="screenshot" path="../visual-guide/v0.9.3-fix2/whats-new.png" sha256="2AC02626475F8F9179B9ED8A87BAB7A61A94F025BE6092918F8B31263763BD16" width="1080" height="1920">
+    <route>more/about/whats-new</route>
+    <state>stable-patch-highlights</state>
+    <provenance>Published v0.9.3-fix2 APK, Android version code 107, phone-width Android 11 emulator.</provenance>
+    <sanitization>Verified against the signed test install. Sample titles and no account data or personal paths.</sanitization>
+  </artifact>
+  <artifact id="tracking-panel-v0.9.3-fix2" type="screenshot" path="../visual-guide/v0.9.3-fix2/tracking-panel.png" sha256="ED273A58DA18DC45354A31EEB43711C021260AAA076265819450A9406C956AE1" width="1080" height="1920">
+    <route>manga/tracking</route>
+    <state>phone-panel-open</state>
+    <provenance>Published v0.9.3-fix2 APK, Android version code 107, phone-width Android 11 emulator.</provenance>
+    <sanitization>Verified against the signed test install. Sample titles and no account data or personal paths.</sanitization>
+  </artifact>
+</kmk-screenshot-manifest>

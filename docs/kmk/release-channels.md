@@ -8,8 +8,15 @@ Public Komikku FC uses the package ID `app.komikku.kmk`. Published releases are 
 
 A new public release must keep that package ID and signing identity and use a higher Android `versionCode`. The feature version, such as **0.8.24**, is a separate label. For the Android versioning rules, see [Version your app](https://developer.android.com/studio/publish/versioning).
 
-<p align="center"><img src="visual-guide/v0.9.3/more-about.png" width="280" alt="Open About in More to check your version"></p>
-<p align="center"><em>v0.9.3 · Open About in More to check your version.</em></p>
+```mermaid
+flowchart TB
+  P["Installed public app"] --> N["Newer version code"]
+  N --> S["Same package and signing certificate"]
+  S --> U["Update in place"]
+```
+
+<p align="center"><img src="visual-guide/v0.9.3-fix2/about.png" width="280" alt="Stable About screen with Check for updates and the Komikku FC feature version"></p>
+<p align="center"><em>v0.9.3-fix2 · Open More > About to check for updates and see the feature version.</em></p>
 
 ## Development builds
 
@@ -18,6 +25,12 @@ Debug builds use `app.komikku.dev` and the Android debug key. They install besid
 The push CI and manual development workflows produce debug APKs for testing, not public releases. The inherited pull-request workflow builds preview APKs; it can use signing and an updater for pull requests from this repository, but those APKs are not the public `app.komikku.kmk` release. See [Build and verification](build-and-verify.md#repository-automation).
 
 Keep unpublished development history locally or in a private repository if it must remain private. A branch in a public repository is public. Private release files require authenticated access and cannot serve as this app's anonymous public update feed.
+
+```mermaid
+flowchart TB
+  A["Public app"] --> L["Your reading library"]
+  T["Development app"] --> D["Separate test data"]
+```
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/about.png" width="280" alt="The development app shows Debug under Version and checks for a preview release"></p>
 <p align="center"><em>v0.9.3 development build · Look for Debug under Version.</em></p>
@@ -29,6 +42,14 @@ The [Release build workflow](../../.github/workflows/build_release.yml) builds t
 The workflow checks the tag against the feature version, runs formatting and unit tests, builds the APKs, verifies their package/version/signing identity, and creates a **draft release** with checksums and a release manifest. A draft is not visible to the updater; publishing the reviewed draft makes it available.
 
 Before creating the draft, the workflow checks that the remote tag still points to the commit it built. If the tag moved or was deleted during the build, it stops and keeps the signed build artifact in the Actions run for review. It also leaves any existing release or draft alone. If a draft was created but an upload failed, review the signed build record and finish the upload to that draft explicitly.
+
+```mermaid
+flowchart TB
+  T["Tag a reviewed candidate"] --> C["CI checks and signs the APKs"]
+  C --> D["GitHub creates a draft"]
+  D --> V["Verify files and an in-place upgrade"]
+  V --> P["Publish the reviewed draft"]
+```
 
 ### Signing and Google Drive sync
 
@@ -43,6 +64,15 @@ Set these GitHub repository secrets:
 
 Google Drive sync requires Google Play services and an Android OAuth client registered for the application's ID and signing certificate. Use the same Google Cloud project to keep access to existing Drive app data. App updates and local backups work without Google Play services.
 
+```mermaid
+flowchart TB
+  P["Public APK"] --> S["Production signing certificate"]
+  P --> A["Android application ID"]
+  S --> O["Google OAuth client"]
+  A --> O
+  O --> D["Drive app-data access"]
+```
+
 ### Release checklist
 
 1. Build a development APK and check the intended changes on a device.
@@ -56,3 +86,11 @@ Google Drive sync requires Google Play services and an Android OAuth client regi
 9. Integrate the release commits into `master` and update its [release notes](release-notes.md) from candidate wording to published wording. The default branch should describe the latest public release.
 
 The workflow can also be started manually for an existing `v*` tag. Use that to rebuild a reviewed tag only after the signing secrets are configured. Do not move a published tag or treat a rebuild as permission to replace published assets.
+
+```mermaid
+flowchart TB
+  V["Run build and unit checks"] --> T["Create the version tag"]
+  T --> A["Verify the signed APKs"]
+  A --> I["Install over the previous public version"]
+  I --> P["Publish and update release notes"]
+```

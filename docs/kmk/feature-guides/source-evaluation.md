@@ -18,6 +18,12 @@ Open **Recommendation Settings** and choose the check you need.
 <p align="center"><img src="../visual-guide/v0.9.0/find-new-sources.png" width="300" alt="Find new sources with shortcuts for checking new sources and viewing suggestions"></p>
 <p align="center"><em>Find new sources in the v0.9.0 development build.</em></p>
 
+```mermaid
+flowchart TD
+    A["Recommendation Settings"] --> B["Find new sources<br/>Check or refresh"]
+    A --> C["Your taste<br/>Run Source match"]
+```
+
 <a id="before-starting-a-check"></a>
 
 ## Start a check
@@ -42,13 +48,26 @@ If **Check N sources** is disabled, read the message below it or check for an ex
 | Could not load the extension list | Check your internet connection or add an extension store in **Browse > Extensions**. |
 | No sources match your settings | Check your languages, content filters and available extensions. |
 
-<details>
-<summary>Show screenshot · Start a check</summary>
-
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-sources.png" width="280" alt="Start a check — Choose a batch size and check whether any sources are eligible"></p>
 <p align="center"><em>v0.9.3 development build · Choose a batch size and check whether any sources are eligible.</em></p>
 
-</details>
+```mermaid
+flowchart TD
+    N1["Choose a batch size<br/>and options"]
+    N2["Review the installer<br/>and cleanup warning"]
+    N3{"How much to check?"}
+    N4["Check N sources"]
+    N5["Run all eligible<br/>sources"]
+    N6["Review progress and<br/>results"]
+    N7["Check for extensions<br/>left installed"]
+    N1 --> N2
+    N2 --> N3
+    N3 -->|One batch| N4
+    N3 -->|All eligible| N5
+    N4 --> N6
+    N5 --> N6
+    N6 --> N7
+```
 
 <a id="reassess-results"></a>
 <a id="update-results"></a>
@@ -61,18 +80,29 @@ On **Find new sources**, tap **Refresh suggestions**, directly under **Suggested
 | --- | --- | --- |
 | Recheck with my current ratings | Eligible saved results are available. | Checks those extensions again against your current ratings. |
 | Check newer extension versions | Extensions you checked have been updated since their result. | Checks only those updated extensions again. |
-| Recheck outdated results | Some saved results are too old to trust. | Checks those extensions in batches. If a batch stops, the choice reads **Continue checking outdated results** with the number left, and **Start over** begins again from the first. |
+| Recheck outdated results | Some saved results have reached the age limit for a recheck. | Checks those extensions in batches. If a batch stops, the choice reads **Continue checking outdated results** with the number left, and **Start over** begins again from the first. |
 
 Results appear in **Check new sources against your taste**, and **Suggested for you** may change. Checks install extensions temporarily, and Android may ask you to confirm each removal. If the installer is not ready, the dialog shows **Set up installer**, which scrolls the page to **How checks install extensions**. If a check stops early, **Retry** on its summary repeats the same kind of check: an outdated-results check continues with the extensions it had not reached. When every outdated result has been checked, the page says **Finished checking outdated results.** Tap **Dismiss** to hide it.
 
-<p align="center"><img src="../visual-guide/v0.8.25/find-new-sources-page.png" width="260" alt="Find new sources with the automatic check, Check older results again with Update results, and Installer and cleanup"></p>
-<p align="center"><em>v0.8.25 Find new sources, scrolled to Check older results again and Installer and cleanup.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/find-new.png" width="280" alt="Find new sources with Refresh suggestions directly below Suggested for you"></p>
+<p align="center"><em>v0.9.3 development build · Open Refresh suggestions below Suggested for you.</em></p>
 
-<p align="center"><img src="../visual-guide/v0.8.25/update-results-dialog.png" width="260" alt="Update results dialog listing Reassess sources with its description"></p>
-<p align="center"><em>The v0.8.25 Update results dialog used the label Reassess sources.</em></p>
-
-<p align="center"><img src="../visual-guide/v0.8.25/try-sources-page.png" width="260" alt="v0.8.25 Try sources before installing screen with batch sizes and the Start evaluation button"></p>
-<p align="center"><em>Check new sources against your taste holds only the run and its results (shown in v0.8.25, when it was called Try sources before installing).</em></p>
+```mermaid
+flowchart TD
+    N1["Find new sources"]
+    N2["Refresh<br/>suggestions"]
+    N3{"What needs a new<br/>check?"}
+    N4["Recheck with my<br/>current ratings"]
+    N5["Check newer<br/>extension versions"]
+    N6["Recheck outdated<br/>results"]
+    N7["Continue checking<br/>outdated results"]
+    N1 --> N2
+    N2 --> N3
+    N3 -->|Taste changed| N4
+    N3 -->|New versions| N5
+    N3 -->|Old results| N6
+    N6 -->|Interrupted| N7
+```
 
 ## Source match
 
@@ -85,26 +115,40 @@ Results appear in **Check new sources against your taste**, and **Suggested for 
 
 When a source's search works but most of its results come without genres, the check cannot tell whether it matches your taste. It then says **Can’t judge: results have no genres** instead of Weak, and the source is not skipped by the automatic check.
 
+```mermaid
+flowchart TD
+    A["Eligible saved check"] --> B{"Extension installed?"}
+    B -->|Yes| C["Test For You search"]
+    B -->|No| D["Temporarily installs<br/>with Private if ready"]
+    D --> C
+    C --> E["Review fit and tag coverage"]
+```
+
 ## What an evaluation means
 
 An evaluation samples popular and recent manga and compares their tags with your preferences. The results can show separate **Catalogue** and **For You search** lines. Each line describes its own sample. **New matches** counts fitting manga the app could identify as new to you. **Already known** counts titles it recognized from your library, ratings, or reading history. A count such as **8 of 12 samples had tags** shows how much of the sample had tags to compare. If the sample could not establish a match count, it shows **New matches not measured**.
 
-For a source that keeps failing in For You, [Check source](recommendations.md#when-a-source-fails) checks the first page of Popular. Use **Source match** for the separate For You search check.
+For a source that keeps failing in For You, [Check source](recommendations.md#when-a-source-fails) checks the first page of Popular. Use **Source match** for the separate For You search check. See [Read one source’s result](#read-one-sources-result) for an example.
 
-<details>
-<summary>Show screenshot · What an evaluation means</summary>
+```mermaid
+flowchart TD
+    N1["Sample manga"]
+    N2["Catalogue fit"]
+    N3["Try recommendation searches"]
+    N4["For You search fit"]
+    N5["Open Details and compare coverage"]
+    N1 --> N2
+    N3 --> N4
+    N2 --> N5
+    N4 --> N5
+```
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/check-detail.png" width="280" alt="What an evaluation means — Expand Details to compare the sample and its matches"></p>
-<p align="center"><em>v0.9.3 development build · Expand Details to compare the sample and its matches.</em></p>
-
-</details>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/check-detail.png" width="280" alt="An expanded result shows Catalogue and For You search separately."></p>
+<p align="center"><em>v0.9.3 development build · An expanded result shows Catalogue and For You search separately.</em></p>
 
 ## Automatic check
 
 In **Recommendation Settings > Find new sources**, turn on **Check sources automatically** to test For You searches on a schedule. It is off by default. Choose every 7, 14, or 30 days, or set an interval from 1 to 90 days. Only installed sources with eligible saved evaluations are included. **How often** shows when Android can next run the check. If it is due and Android has yet to run it, the row says **Waiting to check**. **Refresh suggestions** updates saved extension suggestions when you ask.
-
-<p align="center"><img src="../visual-guide/v0.8.24/find-new-sources.png" width="260" alt="Automatic check settings under Find new sources"></p>
-<p align="center"><em>The automatic check settings in the v0.8.24 Find new sources layout.</em></p>
 
 On a scheduled run, Komikku tests a source if its For You search result is missing or out of date, the installed extension version changed, or the number of rated titles went up or down by at least 100 since the last automatic check. A source whose searches found nothing or all failed can also be retried after 24 hours. Komikku stores the last rated-title count on your device.
 
@@ -119,6 +163,9 @@ With **Skip sources that find nothing** on, For You skips a source only when two
 
 ![Automatic check: wait for requirements, check sources, then decide whether For You may skip a source.](../diagrams/source-evaluation/automatic-check.svg)
 
+<p align="center"><img src="../visual-guide/v0.9.3-dev/find-schedule.png" width="280" alt="Automatic check settings with an interval, network and battery conditions, and automatic skipping"></p>
+<p align="center"><em>v0.9.3 development build · Review when the check can run and whether For You can skip sources.</em></p>
+
 ## Progress and result states
 
 | State | Meaning | Available action |
@@ -132,13 +179,16 @@ With **Skip sources that find nothing** on, For You skips a source only when two
 | Connectivity lost | The queue stopped because the required connection was lost. | Restore the connection, then use the retry action shown by the screen. |
 | No actionable work | The queue had no source it could process with the current inputs. | Review the setup and available sources before starting again. |
 
-<details>
-<summary>Show screenshot · Progress and result states</summary>
-
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-running.png" width="300" alt="Progress and result states — The counter shows how much of the batch has finished"></p>
-<p align="center"><em>v0.9.3 development build · before release · The counter shows how much of the batch has finished.</em></p>
+<p align="center"><em>v0.9.3 development build · The counter shows how much of the batch has finished.</em></p>
 
-</details>
+```mermaid
+flowchart TD
+    A["Check running"] --> B{"Did it finish?"}
+    B -->|Yes| C["Review saved results"]
+    B -->|No| D["Read the summary"]
+    D --> E["Reconnect and retry,<br/>or continue unfinished work<br/>when offered"]
+```
 
 ## Why Great fit can show only a few manga
 
@@ -148,13 +198,23 @@ The Top Picks count records how often the source contributed to that row. The cu
 
 If too few manga appear, check your minimum chapter count, blocked tags, languages, and other recommendation filters. Compare the source's current explanation with its history before excluding it. See [Recommendation settings](recommendation-settings.md).
 
-<details>
-<summary>Show screenshot · Why Great fit can show only a few manga</summary>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/arrange-automatically.png" width="280" alt="Arrange sources rows showing Great fit badges, Top Picks counts and Shown counts"></p>
+<p align="center"><em>v0.9.3 development build · Read the Great fit badge and earlier Top Picks count alongside the latest Shown count.</em></p>
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/arrange-automatically.png" width="300" alt="Why Great fit can show only a few manga — Compare the Great fit label with the number of matches shown"></p>
-<p align="center"><em>v0.9.3 development build · names hidden · Compare the Great fit label with the number of matches shown.</em></p>
-
-</details>
+```mermaid
+flowchart TD
+    N1["Earlier For You refreshes"]
+    N2["Great fit badge and Top Picks<br/>history"]
+    N3["Latest search results"]
+    N4["Apply current filters and remove<br/>duplicates"]
+    N5["Shown count"]
+    N6["Compare the row's history and<br/>current count"]
+    N1 --> N2
+    N3 --> N4
+    N4 --> N5
+    N2 --> N6
+    N5 --> N6
+```
 
 ## Taste and source-quality diagnostics
 
@@ -164,6 +224,21 @@ If too few manga appear, check your minimum chapter count, blocked tags, languag
 <p align="center"><em>From the v0.8.20-fix5 guide · Source quality information for one source.</em></p>
 
 Source-quality marks describe the source's collection, not your opinion of one manga. Use source actions to change those marks; see [Sources](sources.md) for their location and effects. Showing quality-marked results on the evaluation page does not remove the marks. These choices are separate from rating manga. The check is not a security audit or a guarantee that an extension is safe to install.
+
+```mermaid
+flowchart TD
+    N1["Troubleshooting"]
+    N2["Taste diagnostics"]
+    N3["Review rating counts<br/>and tag suggestions"]
+    N4["Source tag checks"]
+    N5["Review missing or<br/>unmatched tags"]
+    N6["Check the source<br/>before changing its<br/>quality mark"]
+    N1 --> N2
+    N2 --> N3
+    N1 --> N4
+    N4 --> N5
+    N5 --> N6
+```
 
 ## Show and sort past results
 
@@ -176,33 +251,57 @@ Sort by Best fit, Newest, Source name, Extension name, For You compatibility, or
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-sort.png" width="280" alt="Show and sort past results — Choose how to sort the checked sources"></p>
 <p align="center"><em>v0.9.3 development build · Choose how to sort the checked sources.</em></p>
 
+```mermaid
+flowchart TD
+    N1["Checked sources"]
+    N2["Set visibility"]
+    N3["Choose a sort order"]
+    N4["Read the displayed<br/>results"]
+    N5["Clear all"]
+    N6["Confirm to remove<br/>saved results"]
+    N1 --> N2
+    N2 --> N3
+    N3 --> N4
+    N1 --> N5
+    N5 --> N6
+```
+
 ## Reset and clear
 
-**In v0.8.25:** these actions are on **Recommendation Settings > Troubleshooting**, below the diagnostics. Each row says what it does, and each asks before it runs, naming the action and saying it can't be undone. Cancel the confirmation if you want to keep the saved information.
+Open **Recommendation Settings > Troubleshooting**, then scroll below the diagnostics. Read what the action clears before confirming. Cancel the confirmation if you want to keep the saved information.
 
 | Action | What it clears or resets |
 | --- | --- |
-| Forget disliked sources | Sources you told the app not to suggest can be suggested again. Other filters, quality marks, and disabled-source choices can still exclude them. This replaces two older buttons, Reset disliked sources and Clear disliked suggestion sources, which did exactly the same thing. |
-| Show hidden suggestions again | Makes Sources to try suggestions you hid eligible again when their other conditions allow them. It does not install them. |
+| Forget disliked sources | Sources you told the app not to suggest can be suggested again. Other filters, quality marks, and disabled-source choices can still exclude them. |
+| Show hidden suggestions again | Makes suggestions you hid eligible again when their other conditions allow them. It does not install them. |
 | Clear Not interested titles | Titles you marked Not interested can show up in For You again. Your ratings are not changed. |
 | Reset the recheck reminder | Counts all your ratings as new. With 100 or more ratings and saved results, source checks suggest a recheck again. It does not erase your ratings or run a check. |
 
 None of these actions repairs an unavailable source or guarantees that new recommendations will appear. For the separate discovery-history reset and its scope, see [Recommendation settings](recommendation-settings.md).
 
-<details>
-<summary>Show screenshot · Reset and clear</summary>
+<p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Troubleshooting scrolled far enough to show the first Reset and clear actions"></p>
+<p align="center"><em>v0.8.25 · Scroll below Source diagnostics for Reset and clear.</em></p>
 
-<p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Reset and clear — Review the separate reset options before clearing a list"></p>
-<p align="center"><em>v0.8.25 development build · Review the separate reset options before clearing a list.</em></p>
-
-</details>
+```mermaid
+flowchart TD
+    N1["Troubleshooting"]
+    N2["Reset and clear"]
+    N3["Choose the matching<br/>reset"]
+    N4["Read what it clears"]
+    N5{"Keep the saved choice?"}
+    N6["Cancel"]
+    N7["Confirm and check the<br/>result"]
+    N1 --> N2
+    N2 --> N3
+    N3 --> N4
+    N4 --> N5
+    N5 -->|Yes| N6
+    N5 -->|No| N7
+```
 
 ## Diagnostics
 
-**In v0.8.25:** the diagnostics are at the top of **Recommendation Settings > Troubleshooting**, under **Source diagnostics**. **View evaluation warning** shows the installation and cleanup warning again without starting a check.
-
-<p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="260" alt="Troubleshooting with Source diagnostics at the top, then Reset and clear"></p>
-<p align="center"><em>v0.8.25 Troubleshooting shows the source-loading warning with Details and Copy diagnostics, followed by Reset and clear.</em></p>
+Open **Recommendation Settings > Troubleshooting**, then find **Source diagnostics** above [Reset and clear](#reset-and-clear). **View evaluation warning** shows the installation and cleanup warning again without starting a check.
 
 **Copy Diagnostics** puts a short report on your clipboard; it does not send it anywhere. The report includes the app version, time, evaluation options, counts, current job stage, and Shizuku setup status. Source and extension names can appear when name hiding is off. Name hiding replaces those names with generic labels. This report uses error categories rather than raw errors and does not include extension package names or signature hashes. Read the copied text before sharing it; this does not describe the contents of other logs or screenshots.
 
@@ -218,6 +317,24 @@ If a source-loading warning appears under Source diagnostics, open **Details**. 
 
 Not every problem offers every action. Retry does not remove the separate saved safety restrictions described below.
 
+```mermaid
+flowchart TD
+    N1["Source diagnostics"]
+    N2["Details"]
+    N3["Choose a listed<br/>action"]
+    N4["Copy Diagnostics"]
+    N5["Read the clipboard<br/>text before<br/>sharing"]
+    N6["View evaluation<br/>warning"]
+    N1 -->|Investigate a load<br/>warning| N2
+    N2 --> N3
+    N1 -->|Need a report| N4
+    N4 --> N5
+    N1 -->|Need the installer<br/>warning| N6
+```
+
+<p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Open Troubleshooting to see problems that need attention."></p>
+<p align="center"><em>v0.8.25 development build · Open Troubleshooting to see problems that need attention.</em></p>
+
 ## Quarantined and blocked extensions
 
 Expand **Safety diagnostics** when it appears, then select the quarantined or blocked count to see its list. These lists describe different restrictions:
@@ -231,39 +348,41 @@ In the blocked list, **Allow again** appears for entries that can be removed. It
 
 Check the lists after a clear or allow action. If a previously crashing extension is still installed, allowing it again can cause another crash. Cancel a confirmation to keep the restrictions.
 
-<details>
-<summary>Show screenshot · Quarantined and blocked extensions</summary>
+```mermaid
+flowchart TD
+    N1["Troubleshooting"]
+    N2["Safety diagnostics"]
+    N3["Quarantined extensions"]
+    N4["Allow future checks<br/>when resolved"]
+    N5["Blocked extensions"]
+    N6["Allow again when<br/>available"]
+    N1 --> N2
+    N2 -->|Skipped during<br/>evaluation| N3
+    N3 --> N4
+    N2 -->|Prevented from loading| N5
+    N5 --> N6
+```
 
-<p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Quarantined and blocked extensions — Open Safety diagnostics for blocked or quarantined extensions"></p>
-<p align="center"><em>v0.8.25 development build · Open Safety diagnostics for blocked or quarantined extensions.</em></p>
-
-</details>
+<p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Open Safety diagnostics from Troubleshooting to find the saved restrictions."></p>
+<p align="center"><em>v0.8.25 development build · Open Safety diagnostics from Troubleshooting to find the saved restrictions.</em></p>
 
 ## Evaluation overview
 
 ![Choose one batch with Check N sources or all remaining eligible sources with Run all eligible sources. Review the batch results. If sources remain, choose Continue next batch for a single run or let Run all continue automatically.](../diagrams/source-evaluation/overview.svg)
 
-Closing the app or restarting the device can interrupt an active check.
+Use **Check N sources** when you want to review one batch before continuing. Use **Run all eligible sources** to keep going through the remaining batches. Closing the app or restarting the device can interrupt either run.
 
-<details>
-<summary>Show screenshot · Evaluation overview</summary>
-
-<p align="center"><img src="../visual-guide/v0.9.3-dev/find-new.png" width="280" alt="Evaluation overview — Choose between checking new sources and refreshing suggestions"></p>
-<p align="center"><em>v0.9.3 development build · Choose between checking new sources and refreshing suggestions.</em></p>
-
-</details>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/check-sources.png" width="280" alt="Start a source check from this page. Batch controls depend on what is left to check."></p>
+<p align="center"><em>v0.9.3 development build · Start a source check from this page. Batch controls depend on what is left to check.</em></p>
 
 ## Read one source's result
 
-![Read a source's match, search result and warnings before choosing what to do.](../diagrams/source-evaluation/read-a-result.svg)
+Open **Details** on a checked source. Compare the **Catalogue** and **For You search** lines, then check how many sampled titles had tags. If an error appears, open its details before deciding whether to recheck or install the extension.
 
-<details>
-<summary>Show screenshot · Read one source's result</summary>
+![Read a source's match, search result and warnings before choosing what to do.](../diagrams/source-evaluation/read-a-result.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-detail.png" width="280" alt="Read one source&#x27;s result — Look at how many sample titles were new to you"></p>
 <p align="center"><em>v0.9.3 development build · Look at how many sample titles were new to you.</em></p>
-
-</details>
 
 <a id="continue-or-reassess"></a>
 
@@ -274,16 +393,16 @@ Closing the app or restarting the device can interrupt an active check.
 If you change settings or extensions, the app starts a fresh check rather than mixing results from different setups.
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/continue-check.png" width="300" alt="Continue or start over — Continue next batch shows how many sources remain"></p>
-<p align="center"><em>v0.9.3 development build · before release · Continue next batch shows how many sources remain.</em></p>
+<p align="center"><em>v0.9.3 development build · Continue next batch shows how many sources remain.</em></p>
 
 ## Failure isolation
 
 ![One source failure can leave other checks running; stopping or cancelling leaves unfinished work.](../diagrams/source-evaluation/failure-handling.svg)
 
-A problem with one source does not necessarily stop the others. Cancelling never marks unchecked sources as completed.
+If one source fails, other sources can keep running. If the connection drops, reconnect and tap **Retry** on the summary. After cancelling, use **Continue next batch** when available to resume unfinished checks.
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/retry-after-disconnect.png" width="300" alt="Failure isolation — Finished results stay saved when the connection drops. Tap Retry to continue"></p>
-<p align="center"><em>v0.9.3 development build · before release · Finished results stay saved when the connection drops. Tap Retry to continue.</em></p>
+<p align="center"><em>v0.9.3 development build · Finished results stay saved when the connection drops. Tap Retry to continue.</em></p>
 
 ## From checks to a result
 
@@ -291,10 +410,5 @@ A problem with one source does not necessarily stop the others. Cancelling never
 
 Catalogue fit and search compatibility answer different questions. A source can offer manga you like even when its searches are unreliable. Neither result guarantees that every manga will appear after your current filters are applied.
 
-<details>
-<summary>Show screenshot · From checks to a result</summary>
-
 <p align="center"><img src="../visual-guide/v0.9.3-dev/checked-source-rows.png" width="280" alt="From checks to a result — Compare how well the sample fits with how well search works"></p>
 <p align="center"><em>v0.9.3 development build · Compare how well the sample fits with how well search works.</em></p>
-
-</details>

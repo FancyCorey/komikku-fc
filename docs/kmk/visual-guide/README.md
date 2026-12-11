@@ -1,5 +1,6 @@
 # Visual guide to Komikku FC
 
+- [Komikku FC v0.9.3-fix2](#komikku-fc-v093-fix2)
 - [Komikku FC v0.9.3-fix1](#komikku-fc-v093-fix1)
 - [Komikku FC v0.9.3](#komikku-fc-v093)
 - [Komikku FC v0.9.2 candidate](#komikku-fc-v092-candidate)
@@ -8,16 +9,33 @@
 - [More feature guides](#more-feature-guides)
 - [Screens from earlier versions](#screens-from-earlier-versions)
 
+## Komikku FC v0.9.3-fix2
+
+[See how to close the phone tracking panel](../feature-guides/local-tracking.md#close-the-tracking-panel) · [Read the release notes](../releases/v0.9.3-fix2.md)
+
+<p align="center"><img src="v0.9.3-fix2/whats-new.png" width="300" alt="What’s New displays the two Fix 2 highlights"></p>
+<p align="center"><em>v0.9.3-fix2 · What’s New on the signed public build.</em></p>
+
+<p align="center"><img src="v0.9.3-fix2/tracking-panel.png" width="280" alt="The tracking panel covers the bottom of the phone screen"></p>
+<p align="center"><em>v0.9.3-fix2 · Pull down on the panel to close it.</em></p>
+
 ## Komikku FC v0.9.3-fix1
+
+![Confirmed versions can share one local tracking record.](../diagrams/local-tracking/linked-record.svg)
 
 <p align="center"><img src="v0.9.3-fix1/whats-new.png" width="300" alt="What’s new in v0.9.3-fix1 with highlights for group tracking, MyAnimeList and feature guides"></p>
 <p align="center"><em>v0.9.3-fix1 development build · Tap the version number to expand or collapse its notes.</em></p>
+
+<p align="center"><img src="v0.9.3-fix1/about.png" width="300" alt="About screen with Check for updates and the v0.9.3-fix1 feature label"></p>
+<p align="center"><em>v0.9.3-fix1 · Published build. Check for updates and What’s New are both in About.</em></p>
 
 [Learn how tracker links work across versions](../feature-guides/local-tracking.md#connect-an-external-tracker).
 
 ## Komikku FC v0.9.3
 
 ### Find a missing chapter
+
+![Two sources can use different numbers for the same chapter.](../diagrams/local-tracking/chapter-match.svg)
 
 <p align="center"><img src="v0.9.3/best-version-comparison-phone.png" width="320" alt="Chapter 24 is missing on Source A and available on Source B. Source C has chapter 23."></p>
 <p align="center"><em>v0.9.3 · Phone layout with sample titles. Tap Read Chapter 24 to start reading, or Compare chapters to check the translation first.</em></p>
@@ -28,6 +46,8 @@
 <p align="center"><em>v0.9.3 · Tablet controls. Next version switches sources while you compare.</em></p>
 
 ### Check your tracker links
+
+![Check which versions share the group’s tracking record.](../diagrams/local-tracking/linked-record.svg)
 
 <p align="center"><img src="v0.9.3/aggregator-tracker-card-phone.png" width="280" alt="Two tracker accounts each show zero of one manga linked."></p>
 <p align="center"><em>v0.9.3 · Sample selection at double text size. Link on all trackers applies to the accounts shown.</em></p>
@@ -40,6 +60,14 @@
 
 [Free up space](../feature-guides/downloads.md#free-up-space) · [Storage screenshot](v0.9.3/storage-cleanup.png)
 
+<p align="center"><img src="v0.9.3/automatic-tracking.png" width="280" alt="Setting for linking external trackers automatically"></p>
+<p align="center"><em>v0.9.3 · Turn automatic tracker linking on or off.</em></p>
+
+<p align="center"><img src="v0.9.3/storage-cleanup.png" width="280" alt="Storage cleanup separates downloads and the two caches"></p>
+<p align="center"><em>v0.9.3 · Choose the data you want to remove.</em></p>
+
+![Check which edition will be shown after restoring a backup.](../diagrams/backups/preferred-version.svg)
+
 ### Read the release highlights
 
 <p align="center"><img src="v0.9.3/whats-new.png" width="280" alt="Review the highlights and open a version for details"></p>
@@ -49,12 +77,16 @@
 
 ### Compare chapters
 
+![Check the chapter match before reading another version.](../diagrams/local-tracking/chapter-match.svg)
+
 <p align="center"><img src="v0.9.2/best-version-comparison-phone.png" width="320" alt="Phone edition comparison showing an exact chapter match and a nearby chapter"></p>
 <p align="center"><em>v0.9.2 candidate · Preview opens chapter 24 on Source B. Use Choose chapter on Source C to check the nearest match.</em></p>
 
 [Compare versions from search or the reader](../feature-guides/versions.md#compare-from-search-or-the-reader) · [v0.9.2 candidate comparison on a tablet](v0.9.2/best-version-comparison-tablet.png)
 
 ### Track several manga from For You
+
+![Review and confirm matching editions before saving them together.](../diagrams/local-tracking/add-version.svg)
 
 <p align="center"><img src="v0.9.2/for-you-track-locally-phone.png" width="320" alt="For You selection bar with Track locally, Rate and More"></p>
 <p align="center"><em>v0.9.2 candidate · Track locally appears beside Rate in the phone selection bar.</em></p>
@@ -63,8 +95,13 @@
 
 ### Action history and text search
 
-- [Action history](../feature-guides/reading.md#action-history) shows [an empty history](v0.9.2/action-history-empty.png) in the Fix 2 development build. This screen is included in v0.9.2.
+- [Action history](../feature-guides/reading.md#action-history) shows [an empty history](v0.9.2/action-history-empty.png) in the development capture. This screen is included in v0.9.2.
 - [Search text in downloads](../feature-guides/ocr.md#entry-and-indexing) uses two v0.9.2 candidate UI mockups to show [the first scan](v0.9.2/guide-examples/ocr-first-scan.png) and [a matching page](v0.9.2/guide-examples/ocr-search-result.png).
+
+<p align="center"><img src="v0.9.2/action-history-empty.png" width="280" alt="Action history with no recent actions"></p>
+<p align="center"><em>Development capture · Action history is included in v0.9.2.</em></p>
+
+![Open a search result at its matching downloaded page.](../diagrams/ocr/search-result.svg)
 
 ## Komikku FC v0.9.1
 
@@ -72,12 +109,20 @@
 
 Open **Settings > Data and storage > Create backup** and choose what to include. [Backups and restores](../feature-guides/backups.md)
 
+![Restore a saved preference if it is valid for the group.](../diagrams/backups/preferred-version.svg)
+
 <p align="center"><img src="v0.9.1/create-backup.png" width="420" alt="Create backup showing Ratings, tags and manga groups and Local tracking as separate options"></p>
 <p align="center"><em>v0.9.1 · Choose whether to include local tracking independently of ratings, tags and manga groups.</em></p>
 
 ### Preload chapters while reading
 
-Open **Settings > Downloads** and turn on **Preload while reading online**. [Download ahead](../feature-guides/downloads.md#download-ahead)
+Open **Settings > Downloads**, choose an amount under **Auto download while reading**, and turn on **Preload while reading online**. [Download ahead](../feature-guides/downloads.md#download-ahead)
+
+```mermaid
+flowchart TB
+  R["Read a library title online"] --> P["Upcoming chapters preload"]
+  P --> T["Temporary downloads are removed after reading"]
+```
 
 <p align="center"><img src="v0.9.1/preload-while-reading.png" width="420" alt="Downloads settings with Preload while reading online turned on"></p>
 <p align="center"><em>v0.9.1 · Preload while reading online is enabled under Download ahead.</em></p>
@@ -97,6 +142,13 @@ These screens show 0.9.0 development builds. On a wide screen, some pages open b
 
 At the end of setup, tap **Finish and show me how** to open **How to get manga**. To read from an extension, add an extension store you trust, install an extension in **Browse > Extensions**, then open it in **Browse > Sources**.
 
+```mermaid
+flowchart TB
+  S["Open How to get manga"] --> E["Add an extension store you trust"]
+  E --> I["Install an extension"]
+  I --> B["Find manga in Browse"]
+```
+
 <p align="center"><img src="v0.9.0/how-to-get-manga.png" width="420" alt="How to get manga shows Open extension stores and explains how to install an extension."></p>
 <p align="center"><em>v0.9.0 development build · Start with Open extension stores.</em></p>
 
@@ -109,12 +161,16 @@ In an empty **Library**, the **Get started** card shows your next step. Tap **Hi
 
 Open **Library > Tracked manga groups** to search by title. Filter by reading status or scroll the filters sideways to find ratings. When **Tidy up** appears, tap **Review** to see possible matches before changing your groups. [Manage groups you already have](../feature-guides/local-tracking.md#manage-groups-you-already-have)
 
+![Check matching versions before creating a group.](../diagrams/local-tracking/add-version.svg)
+
 <p align="center"><img src="v0.9.0/tracked-manga-groups.png" width="420" alt="Tracked manga groups with a search field, reading status filters, a Tidy up card, and example groups."></p>
 <p align="center"><em>v0.9.0 development build · Search and filters sit above the group list. These example groups use sample titles.</em></p>
 
 ### Find new sources
 
 Open **Settings > Recommendation Settings > Find new sources**. **Check new sources against your taste** temporarily installs extensions to sample their manga. **Suggested for you** lets you choose which extensions to install. Turn on **Check sources automatically** to test For You searches on eligible installed sources. [Source checks and results](../feature-guides/source-evaluation.md)
+
+![Choose a batch or check all eligible extensions and review the results.](../diagrams/source-evaluation/overview.svg)
 
 <p align="center"><img src="v0.9.0/find-new-sources.png" width="420" alt="Find new sources with Check new sources against your taste, Suggested for you, and automatic source checks switched off."></p>
 <p align="center"><em>v0.9.0 development build · Turn on Check sources automatically to see its schedule and options.</em></p>
@@ -154,6 +210,8 @@ Labels and layouts in these examples belong to the versions shown.
 
 ### v0.8.25 development build
 
+![Apply a saved reader preset to a manga.](../diagrams/reading/reader-preset.svg)
+
 <p align="center"><img src="v0.8.25/reader-presets.png" width="420" alt="The v0.8.25 reader settings show a saved Webtoon preset and controls to save, update, or delete it."></p>
 <p align="center"><em>Reader presets in the v0.8.25 development build.</em></p>
 
@@ -164,4 +222,4 @@ Labels and layouts in these examples belong to the versions shown.
 
 [Guide screenshots and versions](../technical-reference/screenshot-manifest-v0.9.3-dev.xml) include the [local tracking](../feature-guides/local-tracking.md), [reader](../feature-guides/reading.md), and [download search](../feature-guides/ocr.md) examples. Development screenshots can differ from the published app. Examples marked as sample data show app controls with illustrative titles or outcomes.
 
-[v0.9.3 screens](../technical-reference/screenshot-manifest-v0.9.3.xml) · [v0.9.2 screenshots and mockups](../technical-reference/screenshot-manifest-v0.9.2.xml) · [v0.9.1 screenshots](../technical-reference/screenshot-manifest-v0.9.1.xml) · [v0.9.0 screenshot manifest](../technical-reference/screenshot-manifest-v0.9.0.xml) · [Earlier screenshot manifests](../technical-reference/README.md)
+[v0.9.3-fix2 screenshots](../technical-reference/screenshot-manifest-v0.9.3-fix2.xml) · [v0.9.3 screens](../technical-reference/screenshot-manifest-v0.9.3.xml) · [v0.9.2 screenshots and mockups](../technical-reference/screenshot-manifest-v0.9.2.xml) · [v0.9.1 screenshots](../technical-reference/screenshot-manifest-v0.9.1.xml) · [v0.9.0 screenshot manifest](../technical-reference/screenshot-manifest-v0.9.0.xml) · [Earlier screenshot manifests](../technical-reference/README.md)

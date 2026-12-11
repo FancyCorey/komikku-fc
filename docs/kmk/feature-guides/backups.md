@@ -4,7 +4,14 @@ Use Komikku's normal backup screen to save your library together with Komikku FC
 
 ## Where you find it
 
-Open **Settings > Data and storage**, then use Komikku's backup or restore actions. Komikku FC data appears inside the supported backup categories rather than through a separate backup screen.
+Open **Settings > Data and storage**. Tap **Create backup** to save a copy or **Restore backup** to read an existing file. Ratings, manga groups and local tracking appear among the available sections.
+
+```mermaid
+flowchart LR
+  S["Settings"] --> D["Data and storage"]
+  D --> C["Create backup"]
+  D --> R["Restore backup"]
+```
 
 <p align="center"><img src="../visual-guide/backup-and-restore.png" width="260" alt="Backup and restore choices"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Backup and restore actions in Data and storage.</em></p>
@@ -29,13 +36,15 @@ The **Preview For You** list stays on this device. After restoring on another de
 
 For a backup of linked reading progress, include **Ratings, tags and manga groups** and **Local tracking**, along with the library and chapter data you want to keep. These are separate choices: saving ratings does not automatically save local tracking. A backup does not undo changes on a tracker website or other outside service.
 
-<details>
-<summary>Show screenshot · What Komikku FC adds to a backup</summary>
+```mermaid
+flowchart TB
+  C["Select backup choices"] --> D["Library, ratings and progress"]
+  D --> F["Save selected data in a file"]
+  S["App and source settings"] --> F
+```
 
 <p align="center"><img src="../visual-guide/v0.9.3/backup-options.png" width="280" alt="What Komikku FC adds to a backup — Include Local tracking to keep progress alongside your library"></p>
 <p align="center"><em>v0.9.3 · Include Local tracking to keep progress alongside your library.</em></p>
-
-</details>
 
 ## Choose what to sync
 
@@ -44,6 +53,13 @@ In **Settings → Data and storage → Sync → Choose what to sync**, **Ratings
 Use a file backup to transfer **Local tracking**, saved For You focus modes, and seen manga keys. The **Tracking** sync option still covers the tracker entries saved with your library.
 
 With **SyncYomi v1**, let the first device finish its initial sync before starting sync on a second device. Komikku checks again just before creating the first backup, but the server can still accept a competing first upload between that check and the upload.
+
+```mermaid
+flowchart TB
+  S["Choose what to sync"] --> R["Enable ratings, tags and groups on this device"]
+  R --> D["Share selected data between devices"]
+  L["Local tracking and saved focus modes"] --> B["Transfer with a file backup"]
+```
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/sync-options.png" width="280" alt="Choose what to sync — Check which groups of data you want to share between devices"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Check which groups of data you want to share between devices.</em></p>
@@ -59,27 +75,33 @@ With **Local tracking** selected for backup and restore, a file can carry your c
 
 Cancelling stops the remaining work and keeps entries already restored. Check the result notification for errors, then review the affected sections before retrying. You may need to reinstall a source extension or sign in again. A backup can restore only fields it saved.
 
-<details>
-<summary>Show screenshot · Restore and check the result</summary>
+```mermaid
+flowchart TB
+  B["Back up this device first"] --> R["Choose a backup to restore"]
+  R --> C["Select the sections to restore"]
+  C --> O["Read the result"]
+  O --> V["Check library and progress before retrying errors"]
+```
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-top.png" width="280" alt="Restore and check the result — Restore backup sits beside Create backup"></p>
 <p align="center"><em>v0.9.3 development build · Restore backup sits beside Create backup.</em></p>
 
-</details>
-
 ## Google Drive sync
 
-In **Settings > Data and storage**, select **Google Drive** and sign in. Use the same Google account to restore on another device. Under **Choose what to sync**, select the parts of your library to keep in Drive.
+In **Settings > Data and storage**, select **Google Drive** and sign in. Under **Choose what to sync**, select the parts of your library to keep in Drive. Tap **Sync now** to sync them. On another device, sign in with the same account, choose the data to sync there, and tap **Sync now**.
 
 Drive sync requires Google Play services. You can back up and restore a local file on any supported device. Local backups exclude your Drive account and its authorization.
 
-<details>
-<summary>Show screenshot · Google Drive sync</summary>
+```mermaid
+flowchart TB
+  A["Sign in and select categories on the first device"]
+  A --> G["Tap Sync now"]
+  G --> B["Sign in with the same account on the second device"]
+  B --> R["Choose categories and tap Sync now"]
+```
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-cloud.png" width="280" alt="Google Drive sync — Choose Google Drive under Sync, then sign in"></p>
 <p align="center"><em>v0.9.3 development build · Choose Google Drive under Sync, then sign in.</em></p>
-
-</details>
 
 ## Protect your backup
 
@@ -87,13 +109,17 @@ Keep the backup somewhere you trust. It can reveal your library, ratings, readin
 
 If a manual backup fails after the app has registered its destination, the file may be incomplete. If prompted, choose **Keep** to leave it in place or **Remove** to delete that file. If the app cannot verify the destination after returning from the file picker, it leaves the file in place. Check a kept file before relying on it.
 
-<details>
-<summary>Show screenshot · Protect your backup</summary>
+```mermaid
+flowchart TB
+  B["Choose what the backup will contain"] --> S{"Need to transfer sign-in settings?"}
+  S -->|Yes| P["Include sensitive settings and keep the file private"]
+  S -->|No| O["Leave Include sensitive settings off"]
+  O --> K["Keep the file somewhere you trust"]
+  P --> K
+```
 
 <p align="center"><img src="../visual-guide/v0.9.1/create-backup.png" width="280" alt="Protect your backup — Review what the file will contain before you save it"></p>
 <p align="center"><em>v0.9.1 · Review what the file will contain before you save it.</em></p>
-
-</details>
 
 ## Preferred versions after restoring
 
@@ -107,13 +133,8 @@ The preferred version is the copy shown for a linked group. A valid saved choice
 
 If the preferred version is no longer in the group, the app can show another available member. This does not migrate your manga to another source.
 
-<details>
-<summary>Show screenshot · Preferred versions after restoring</summary>
-
 <p align="center"><img src="../visual-guide/v0.9.3-dev/main-source-and-review.png" width="280" alt="Preferred versions after restoring — Check the main source for a group after restoring"></p>
 <p align="center"><em>v0.9.3 development build · Check the main source for a group after restoring.</em></p>
-
-</details>
 
 ## What a backup does not save
 
@@ -127,10 +148,13 @@ Sign-in details depend on the sensitive-settings option. You may need to sign in
 
 See [Local tracking](local-tracking.md) for shared chapter progress and [Ratings](ratings.md) for linked groups and preferred versions.
 
-<details>
-<summary>Show screenshot · What a backup does not save</summary>
+```mermaid
+flowchart LR
+  D["Downloaded pages"] --> C["Copy the download folder separately"]
+  O["OCR text"] --> R["Rebuild it from downloaded pages"]
+  X["Extension packages"] --> E["Install trusted extensions again"]
+  T["Changes already sent to a tracker"] --> W["Review those changes on the service"]
+```
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-bottom.png" width="280" alt="What a backup does not save — Downloads take up space separately from your backup"></p>
 <p align="center"><em>v0.9.3 development build · Downloads take up space separately from your backup.</em></p>
-
-</details>

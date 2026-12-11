@@ -2,6 +2,8 @@
 
 Read chapters, switch between sources, manage optional reading times, and find your last-read position.
 
+The diagrams describe behavior in Komikku FC v0.9.3-fix2. Screenshot captions identify the build or guide each image comes from.
+
 Jump to [timer and schedule basics](#what-changes-and-what-stays-familiar), [reader settings](#page-layout-and-controls), [completion ratings](#completion-and-rating-behavior), [last-read position](#jump-to-last-read), or [switching sources](#switch-between-sources).
 
 ## Where you find it
@@ -11,13 +13,17 @@ Jump to [timer and schedule basics](#what-changes-and-what-stays-familiar), [rea
 - **Completion rating:** configure **Recommendation Settings > Groups and ratings**. An eligible rating offer appears after you leave the reader.
 - **Jump to last read:** look in the manga toolbar when a valid reading position exists in the displayed chapter list.
 
-<details>
-<summary>Show screenshot · Where you find it</summary>
+```mermaid
+flowchart LR
+  A["Reading tools"]
+  A -->|Layout| B["Settings > Reader"]
+  A -->|Timer| C["Timer in the reader"]
+  A -->|Last chapter| D["Jump to last read"]
+  A -->|Undo| E["History > Action history"]
+```
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/settings.png" width="280" alt="Where you find it — Open Reader to change how pages behave"></p>
-<p align="center"><em>v0.9.3 development build · Open Reader to change how pages behave.</em></p>
-
-</details>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/settings.png" width="280" alt="Settings screen with the Reader entry"></p>
+<p align="center"><em>v0.9.3 development build · Open Reader for layout, navigation and schedule settings.</em></p>
 
 ## What changes and what stays familiar
 
@@ -35,31 +41,37 @@ The **manual timer** is separate from the schedule. It counts active reading tim
 
 These choices apply from the moment you start the timer. The extra allowance, when enabled, is for one next chapter reached by normal forward reading, not arbitrary chapter-list jumps. A timer allowance does not override a schedule restriction.
 
-<details>
-<summary>Show screenshot · What changes and what stays familiar</summary>
+```mermaid
+flowchart TD
+  A{"What limit do you want?"}
+  A -->|Minutes spent reading| B["Start the manual timer"]
+  A -->|Days and time windows| C["Enable and save a reading schedule"]
+  B --> D["Timer allowances still follow the schedule"]
+  C --> D
+```
 
 <p align="center"><img src="../visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="280" alt="What changes and what stays familiar — Turn the schedule on only when you want it"></p>
 <p align="center"><em>v0.8.25 development build · Turn the schedule on only when you want it.</em></p>
-
-</details>
 
 ## Page layout and controls
 
 Open **Settings > Reader** to change the default reading mode and its controls. Paged, Long strip, and Long strip with gaps sections have their own options; changing a scrolling gesture does not change the paged reader's gesture setting. Some options are unavailable until a related setting is enabled.
 
-Expand the reference when you want to look up a particular control.
+Use the sections below to look up a particular control.
 
-<details>
-<summary>Show screenshot · Page layout and controls</summary>
+```mermaid
+flowchart TD
+  A{"How should pages move?"}
+  A -->|One page at a time| B["Paged settings"]
+  A -->|Continuous scrolling| C["Long strip settings"]
+  A -->|Scrolling with gaps| D["Long strip with gaps settings"]
+  B --> E["Open a chapter and check the result"]
+  C --> E
+  D --> E
+```
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-layout.png" width="280" alt="Page layout and controls — Choose a default reading mode and tap layout"></p>
 <p align="center"><em>v0.9.3 development build · Choose a default reading mode and tap layout.</em></p>
-
-</details>
-
-<details>
-<summary>Reader settings reference</summary>
-
 
 | Setting | What it changes |
 | --- | --- |
@@ -101,6 +113,13 @@ Under **Settings > Reader > Display**, choose how the reader uses your screen:
 | Keep screen on | Keeps the display awake while the reader is open. |
 | Show page number | Shows your page position while reading. |
 
+```mermaid
+flowchart TD
+  A["Enable Fullscreen to hide system bars"] --> B{"Does the display have a cutout?"}
+  B -->|Yes| C["Choose whether pages can extend into the cutout"]
+  B -->|No| D["The cutout setting is unavailable"]
+```
+
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-display.png" width="280" alt="Display — Choose how the reader uses the screen"></p>
 <p align="center"><em>v0.9.3 development build · Choose how the reader uses the screen.</em></p>
 
@@ -115,6 +134,13 @@ These settings are intended to reduce lingering images on an E-Ink display. They
 | Flash every | Chooses how many page changes occur between flashes. It is available when page-change flashes are enabled. |
 | Flash with | Chooses a black, white, or white-then-black flash. It is available when page-change flashes are enabled. |
 
+```mermaid
+flowchart TD
+  A{"Flash on page change enabled?"}
+  A -->|Yes| B["Set the flash interval, duration and color"]
+  A -->|No| C["No page-change flash"]
+```
+
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-e-ink-and-skipping.png" width="280" alt="E-Ink — Adjust screen flashes on an E-Ink display"></p>
 <p align="center"><em>v0.9.3 development build · Adjust screen flashes on an E-Ink display.</em></p>
 
@@ -128,6 +154,13 @@ Under **Settings > Reader > Reading**, choose which chapters ordinary next/previ
 | Skip filtered chapters | Passes over chapters excluded by the manga's chapter filters. |
 | Skip duplicate chapters | Passes over another entry with the same chapter number, such as a second translation. Matching numbers do not guarantee identical contents. |
 | Always show chapter transition | Shows the between-chapter transition even when the adjacent chapter's pages are already loaded. |
+
+```mermaid
+flowchart TD
+  A["Move to the next or previous chapter"] --> B{"Does a skip setting apply?"}
+  B -->|Yes| C["Pass over that chapter"]
+  B -->|No| D["Open it in sequence"]
+```
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-e-ink-and-skipping.png" width="280" alt="Moving between chapters — Choose which chapters the reader skips"></p>
 <p align="center"><em>v0.9.3 development build · Choose which chapters the reader skips.</em></p>
@@ -151,6 +184,15 @@ These choices apply to the paged reader, which moves between individual pages ra
 | Invert split page placement | Reverses which half appears first. It is available while Split wide pages is enabled. |
 | Rotate wide pages to fit | Rotates wide pages to fit the display. Enabling this turns off Split wide pages. |
 | Flip orientation of rotated wide pages | Changes the direction of the rotation. It is available while Rotate wide pages to fit is enabled. |
+
+```mermaid
+flowchart TD
+  A{"How should a wide page appear?"}
+  A -->|Two halves| B["Enable Split wide pages"]
+  A -->|Whole page rotated| C["Enable Rotate wide pages to fit"]
+  B --> D["Rotation turns off"]
+  C --> E["Splitting turns off"]
+```
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-paged.png" width="280" alt="Paged — Adjust the layout for one page at a time"></p>
 <p align="center"><em>v0.9.3 development build · Adjust the layout for one page at a time.</em></p>
@@ -178,6 +220,15 @@ These choices apply to the continuous Long strip reader. Its settings are separa
 
 The Smart scale and Pinch to zoom choices are described in the first table. Check the result on an actual page; these settings cannot add detail missing from the source image.
 
+```mermaid
+flowchart TD
+  A{"What needs adjusting?"}
+  A -->|Strip too wide| B["Try side padding or Smart scale on wide screen"]
+  A -->|Need to inspect detail| C["Check pinch and double-tap zoom"]
+  B --> D["Check the result on a page"]
+  C --> D
+```
+
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-long-strip.png" width="280" alt="Long strip — Long strip has its own scrolling and display options"></p>
 <p align="center"><em>v0.9.3 development build · Long strip has its own scrolling and display options.</em></p>
 
@@ -190,6 +241,13 @@ The Smart scale and Pinch to zoom choices are described in the first table. Chec
 | Tap scroll by page | Uses the page size instead of the screen size for tap scrolling in this mode. |
 | Crop borders | Crops surrounding borders in the continuous vertical reader. This is separate from the Paged and Long strip crop settings. |
 
+```mermaid
+flowchart TD
+  A["Choose Long strip with gaps"] --> B{"What do you want to change?"}
+  B -->|Tap movement| C["Use Tap scroll by page"]
+  B -->|Page margins| D["Use Crop borders in this mode"]
+```
+
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-long-strip-gaps-navigation.png" width="280" alt="Long strip with gaps — Long strip with gaps has separate tap and crop controls"></p>
 <p align="center"><em>v0.9.3 development build · Long strip with gaps has separate tap and crop controls.</em></p>
 
@@ -201,6 +259,14 @@ The Smart scale and Pinch to zoom choices are described in the first table. Chec
 | Navigation > Invert volume keys | Reverses the buttons' navigation directions. It is available when Volume keys is enabled. |
 | Actions > Show actions on long tap | Opens page actions when you press and hold a page. |
 | Actions > Save pages into separate folders | Places saved page images in folders named after their manga. This concerns saved images, not downloaded chapter organization. |
+
+```mermaid
+flowchart TD
+  A{"What do you want to do?"}
+  A -->|Turn pages with buttons| B["Enable Volume keys, then check direction"]
+  A -->|Open actions on a page| C["Enable Show actions on long tap"]
+  C --> D["Press and hold a page"]
+```
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-long-strip-gaps-navigation.png" width="280" alt="Navigation and actions — Set up volume keys and long presses"></p>
 <p align="center"><em>v0.9.3 development build · Set up volume keys and long presses.</em></p>
@@ -217,6 +283,14 @@ Under **Settings > Reader > Page downloading**, choose how much the reader loads
 | Aggressively load pages | Queues the entire chapter for loading instead of only loading around your current page. It can use data for pages you never reach. |
 
 These choices cannot repair missing pages or an unavailable source. Use ordinary chapter downloads when you want to keep chapters for offline reading.
+
+```mermaid
+flowchart TD
+  A{"What do you need?"}
+  A -->|Load pages ahead| B["Adjust preload or aggressively load the chapter"]
+  A -->|Keep the chapter for offline reading| C["Download the chapter"]
+  B --> D["Temporary reader cache"]
+```
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-page-loading.png" width="280" alt="Loading and storage — Control page preloading and cache size"></p>
 <p align="center"><em>v0.9.3 development build · Control page preloading and cache size.</em></p>
@@ -236,10 +310,15 @@ The additional reader-options section under **Settings > Reader** contains these
 | Center margin | Adds space at the center of the selected wide or paired-page layouts, useful when the display has a hinge or an area you want to leave clear. It does not add pages to the chapter. |
 | Archive reader mode | Chooses how pages inside chapter archives such as CBZ or CBR are loaded: directly from the file, through memory, or through a temporary disk cache. Memory and storage limits can cause the reader to use a fallback; the chapter contents are not changed. |
 
+```mermaid
+flowchart TD
+  A["Choose paired pages"] --> B{"Double-page splitting enabled?"}
+  B -->|Yes| C["Turn off splitting to allow paired pages"]
+  B -->|No| D["Check page order and center margin"]
+```
+
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-controls.png" width="280" alt="Other reader options — Choose which controls appear in the reader"></p>
 <p align="center"><em>v0.9.3 development build · Choose which controls appear in the reader.</em></p>
-
-</details>
 
 ## Reader presets
 
@@ -261,6 +340,14 @@ A preset holds the cropping, page layout, scaling, zoom, background, tap zones a
 
 Under **Recommendation Settings > Groups and ratings**, **Ask for a rating after finishing** controls the completion offer. **Ask about other sources** controls the later offer to rate other versions after saving a rating. Neither setting chooses a rating for you.
 
+```mermaid
+flowchart TD
+  A["Finish an eligible chapter and leave the reader"] --> B{"Rating offered"}
+  B -->|Not now| C["Keep the manga unrated"]
+  B -->|Save a rating| D["Save the rating for this manga"]
+  D --> E["Review other versions if offered"]
+```
+
 <p align="center"><img src="../visual-guide/reader-completion-preference.png" width="260" alt="Completion rating offer after the final chapter"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · The rating offer after finishing the latest chapter.</em></p>
 
@@ -274,6 +361,13 @@ The offer is for an unrated manga after reaching the end of its latest available
 
 On manga with long chapter lists, **Jump to last read** scrolls to your saved reading position. It does not mark chapters read, change progress, or open the reader. If there is no saved position, or your current chapter filter hides it, the action is unavailable rather than jumping to an unrelated chapter.
 
+```mermaid
+flowchart TD
+  A{"Is the saved chapter visible in this list?"}
+  A -->|Yes| B["Jump to last read scrolls to that chapter"]
+  A -->|No| C["Check the chapter filters or start reading to save a position"]
+```
+
 <p align="center"><img src="../visual-guide/v0.9.3-dev/jump-to-last-read.png" width="300" alt="Jump to last read — Tap the clock with the arrow beside Filter"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Tap the clock with the arrow beside Filter.</em></p>
 
@@ -281,13 +375,15 @@ On manga with long chapter lists, **Jump to last read** scrolls to your saved re
 
 An alternate source is another source offering the same manga. The **primary source** here means the one you started reading from, not the version of the app. Switching sources does not automatically add the other manga to your library.
 
-<details>
-<summary>Show screenshot · Switch between sources</summary>
+```mermaid
+flowchart TD
+  A["Start reading from the original source"] --> B["Choose another source and check the chapter"]
+  B --> C["Read from the alternate source"]
+  C --> D["Back to original source"]
+```
 
-<p align="center"><img src="../visual-guide/v0.8.24/reader-alternate-sources.png" width="280" alt="Switch between sources — Enable reading from another source"></p>
-<p align="center"><em>v0.8.24 · Enable reading from another source.</em></p>
-
-</details>
+<p align="center"><img src="../visual-guide/v0.8.24/reader-alternate-sources.png" width="280" alt="Reader settings with the two Alternate sources offer switches"></p>
+<p align="center"><em>v0.8.24 · The Alternate sources switches control when the reader offers to switch.</em></p>
 
 ### Choose when it is offered
 
@@ -297,6 +393,15 @@ Open **Settings > Reader > Alternate sources**. Both switches are on by default,
 | --- | --- |
 | Offer when chapters are missing | **Continue from another source** when the app detects a gap in the chapter numbers. |
 | Offer when this source has no next chapter | A **Next** row when a linked version can continue the story, or an offer to look for another source. |
+
+```mermaid
+flowchart TD
+  A["Reach a chapter transition"] --> B{"Why can't this source continue?"}
+  B -->|Gap in chapter numbers| C["Offer when chapters are missing"]
+  B -->|No next chapter| D["Offer when this source has no next chapter"]
+  C --> E["Follow the offer if enabled"]
+  D --> E
+```
 
 <p align="center"><img src="../visual-guide/v0.8.24/reader-alternate-sources.png" width="260" alt="Settings, Reader, Alternate sources section"></p>
 <p align="center"><em>Alternate sources in the v0.8.24 Reader settings layout.</em></p>
@@ -308,14 +413,28 @@ The first time you tap **Continue from another source**, **Read from another sou
 1. Open the reader's alternate-source chooser and select an available manga. If the app asks whether it is the same manga, check the title and confirm only when it is correct. Confirming groups the versions together and can merge their existing groups. The chooser first shows the source you are currently reading from. Use **Search more sources** to look in more of your sources, or **Search another title** if the manga is listed under a different name. Pressing Back in that search returns you to the reader.
 2. In **Choose the matching chapter**, review the suggested chapter. The first chapter with the same number is selected when available. Otherwise, the closest available number is suggested; if two are equally close, the lower number wins. For example, if you are on chapter 5 and the other source has only 4 and 6, it suggests 4.
 3. Check the chapter name and translation-group label when supplied by the source. Several translations may have the same chapter number. You can select a different entry, then choose **Read this chapter**, or **Stay on this source** to cancel.
-4. If the selected chapter fails to open, tap **Retry** to try it again. While you read from the other source, **Back to original source** in the top bar returns to that source. If a chapter can’t be matched, choose it from the list. While that source pair is active, use **Choose another source** in the reader to choose a chapter from the other source. After returning to the primary source, the same action lets you switch back to the alternate source; returning is not the end of the pair.
+4. If the selected chapter fails to open, tap **Retry**. While you read from the other source, **Back to original source** in the top bar returns to that source. If a chapter can’t be matched, choose it from the list. While that source pair is active, use **Choose another source** in the reader to choose a chapter from the other source. After returning to the primary source, the same action lets you switch back to the alternate source; returning is not the end of the pair.
 
 Tap **Compare sources** in the chooser to [compare the current chapter](versions.md#preview-pages). When **Next** offers a list of sources, the same button compares the next chapter. Tap **Read** on your preferred version to return to the reader, or go back without choosing. This comparison has no library transfer options.
 
-<p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="260" alt="Reader alternate-source chooser with Compare versions, Search another title and Search more sources"></p>
-<p align="center"><em>v0.8.25 · The button shown as Compare versions is now called Compare sources.</em></p>
+```mermaid
+flowchart TD
+  A["Choose an edition of the same manga"] --> B{"Same chapter number available?"}
+  B -->|Yes| C["Review the exact-number suggestion"]
+  B -->|No| D["Review the nearest-number suggestion"]
+  C --> E["Check the chapter title, translation and pages"]
+  D --> E
+  E --> F["Read the matching chapter or stay on this source"]
+```
 
-**In v0.8.25, at the end of a series:** when the last chapter ends, the reader asks the versions you confirmed as the same manga whether any has a chapter after the one you finished. If one does, the **Next** row offers **Continue reading from** and names the source. Tapping it opens the next chapter, using your saved match if you have one. If several do, the Next row opens **Continue reading from**, a short list of only those versions: each shows its latest chapter and the number of available chapters ahead, and the furthest ahead comes first. Choosing one goes straight on to the chapter after the one you finished, without a chapter list; any confirmation the reader needs, such as **Confirm the same manga?**, comes first. To search more sources, open the full chooser with the swap icon. If the version no longer has that chapter when you tap it, the reader says so and offers **Retry**, and Back returns to the end of the chapter; it never offers the chapter you just finished as the next one. If nothing is ahead, nothing is linked, the check could not answer, or **Use less data on recommendations** is saving data, the end of the chapter looks as it always did, and the chooser still lists each version's latest chapter. It asks at most six versions, two at a time, and reuses its answer for half an hour. It only asks versions you confirmed, never a guess from a search. Turn it off with **Offer when this source has no next chapter** under **Settings > Reader > Alternate sources**.
+<p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="260" alt="Sample alternate-source chooser with no usable alternatives and three options to compare or search"></p>
+<p align="center"><em>v0.8.25 · Sample manga in the alternate-source chooser. The button shown as Compare versions is now called Compare sources.</em></p>
+
+**In v0.8.25, at the end of a series:** when the last chapter ends, the reader asks the versions you confirmed as the same manga whether any has a chapter after the one you finished. If one does, the **Next** row offers **Continue reading from** and names the source. Tapping it opens the next chapter, using your saved match if you have one. If several do, the Next row opens **Continue reading from**, a short list of only those versions: each shows its latest chapter and the number of available chapters ahead, and the furthest ahead comes first.
+
+Choosing one goes straight on to the chapter after the one you finished, without a chapter list; any confirmation the reader needs, such as **Confirm the same manga?**, comes first. To search more sources, open the full chooser with the swap icon. If the version no longer has that chapter when you tap it, the reader says so and offers **Retry**, and Back returns to the end of the chapter; it never offers the chapter you just finished as the next one. If nothing is ahead, nothing is linked, the check could not answer, or **Use less data on recommendations** is saving data, the end of the chapter looks as it always did, and the chooser still lists each version's latest chapter.
+
+The reader asks at most six versions, two at a time, and reuses its answer for half an hour. It only asks versions you confirmed, never a guess from a search. Turn it off with **Offer when this source has no next chapter** under **Settings > Reader > Alternate sources**.
 
 The suggested chapter number is not a guarantee that the contents match. Some sources split chapters or start numbering at a different point. If the app warns that the match is uncertain, check the pages before continuing. If the chapter you are reading is the right one, use **Save this chapter as the match** when offered. **This chapter is not the match** saves your decision and keeps the chapter open. If you have read ahead and the other source lacks that chapter, choose a suitable chapter from its list instead.
 
@@ -325,13 +444,16 @@ This shortcut depends on an active reading pair and available chapters. If the s
 
 If a page does not load, check its error message. Opening an alternate source is a separate choice, not an automatic replacement for every failed page.
 
-<details>
-<summary>Show screenshot · Find another source</summary>
+```mermaid
+flowchart TD
+  A{"What stopped reading?"}
+  A -->|A page failed to load| B["Read the error and retry when appropriate"]
+  A -->|The next chapter is missing| C["Check the next-chapter offer or open the source chooser"]
+  C --> D["Verify the chapter on the other source"]
+```
 
-<p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="300" alt="Find another source — If the next chapter is missing, look for another version from the reader"></p>
-<p align="center"><em>v0.8.25 · If the next chapter is missing, look for another version from the reader.</em></p>
-
-</details>
+<p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="300" alt="Sample alternate-source chooser with the message No usable alternatives were found"></p>
+<p align="center"><em>v0.8.25 · Sample manga in the alternate-source chooser. When the first search finds no usable match, you can search more sources.</em></p>
 
 ## Completion preference
 
@@ -339,13 +461,8 @@ If a page does not load, check its error message. Opening an alternate source is
 
 The prompt appears after leaving the reader, not over the final page. Declining the offer does not change your rating; selecting a rating does.
 
-<details>
-<summary>Show screenshot · Completion preference</summary>
-
 <p align="center"><img src="../visual-guide/reader-completion-preference.png" width="280" alt="Completion preference — Choose a rating when you finish reading"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Choose a rating when you finish reading.</em></p>
-
-</details>
 
 ## Reading schedule
 
@@ -359,6 +476,15 @@ The prompt appears after leaving the reader, not over the final page. Declining 
 
 After saving a schedule edit, open [Action history](#action-history) and choose **Undo**. This restores the previous time windows, mode and enable switch together. If you changed the schedule again, the app keeps your newer settings.
 
+```mermaid
+flowchart TD
+  A{"Does the schedule currently allow reading?"}
+  A -->|Yes or disabled| B["Open a chapter normally"]
+  A -->|No| C{"Already reading a chapter?"}
+  C -->|Yes| D["Finish it and wait before starting another"]
+  C -->|No| E["Wait until reading is allowed"]
+```
+
 <p align="center"><img src="../visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="260" alt="Reading schedule dialog with the Enable reading schedule switch and the note about what it does"></p>
 <p align="center"><em>v0.8.25 · The reading schedule dialog with its enable switch.</em></p>
 
@@ -368,19 +494,30 @@ Switching sources does not bypass a schedule restriction. The schedule is off by
 
 **Choose another source** opens the other source's chapter list while a pair is active. Review the suggested number and translation-group label, then choose **Read this chapter** or **Stay on this source**. You can switch back the same way. If the pages do not correspond, correct the chapter match rather than trusting the number alone.
 
-<details>
-<summary>Show screenshot · Choose an alternate source</summary>
+```mermaid
+flowchart TD
+  A["Choose another source while the pair is active"] --> B["Review the other source's chapter list"]
+  B --> C{"Found the right chapter?"}
+  C -->|Yes| D["Read this chapter"]
+  C -->|No| E["Stay on this source"]
+```
 
-<p align="center"><img src="../visual-guide/v0.8.23/source-switching-chooser.png" width="300" alt="Choose an alternate source — Select an alternate source before choosing a chapter"></p>
-<p align="center"><em>v0.8.23 · Select an alternate source before choosing a chapter.</em></p>
-
-</details>
+<p align="center"><img src="../visual-guide/v0.8.23/source-switching-chooser.png" width="300" alt="Earlier alternate-source chooser with a sample manga selected"></p>
+<p align="center"><em>v0.8.23 · Sample data in the earlier source chooser. The current chapter-selection steps are described above.</em></p>
 
 ## Action history
 
 Open **History** and tap the clock at the top to see recent app actions. The chapters you’ve read stay on the main History screen. You can also open **Action history** from **More > Settings > Advanced**.
 
-<p align="center"><img src="../visual-guide/v0.9.2/action-history-empty.png" width="280" alt="Action history with a clock icon and the message No recent actions recorded"></p>
-<p align="center"><em>Action history in the Fix 2 development build. This screen is included in v0.9.2.</em></p>
+```mermaid
+flowchart TD
+  A["Open History"] --> B["Main screen shows chapters you read"]
+  A --> C["Tap the clock for recent app actions"]
+  C --> D["Use Undo on supported rows"]
+  C --> E["Read the clear prompt before confirming"]
+```
+
+<p align="center"><img src="../visual-guide/v0.9.2/action-history-empty.png" width="280" alt="Empty Action history screen with the message No recent actions recorded"></p>
+<p align="center"><em>Development capture · Action history with no recent actions. The History shortcut was added in v0.9.2.</em></p>
 
 When you clear reading history, action history, or saved source marks, the prompt explains what will be removed. Choose **Cancel** to keep it. After you clear selected reading history, a message confirms which entries changed. If the action fails, you can retry without selecting them again. See [what you can undo](safety.md#undoing-supported-changes).
