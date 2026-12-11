@@ -27,15 +27,6 @@ older screenshots can differ from the published APK.
 Komikku FC does not host manga or include content sources. Users choose and
 manage compatible source extensions themselves.
 
-```mermaid
-flowchart TB
-  U{"Already using the public Komikku FC app?"}
-  U -->|Yes| B["Back up your library and choose a newer release"]
-  U -->|No| I["Check your Android version and pick the universal APK if unsure"]
-  B --> D["Download from this repository’s latest release"]
-  I --> D
-```
-
 <p align="center"><img src="docs/kmk/visual-guide/v0.9.3/backup-options.png" width="280" alt="Back up your library and local tracking before updating."></p>
 <p align="center"><em>v0.9.3 · Back up your library and local tracking before updating.</em></p>
 
@@ -56,27 +47,12 @@ flowchart TB
 These additions sit alongside Komikku's library, downloads, local reading,
 categories, themes, backups, updates, and supported external trackers.
 
-```mermaid
-flowchart TB
-  R["Rate manga or read from your library"] --> F["Find suggestions in For You"]
-  F --> V["Compare versions or open a title"]
-  V --> T["Keep progress with local tracking"]
-```
-
 <p align="center"><img src="docs/kmk/visual-guide/v0.8.24/for-you-rows.png" width="280" alt="For You recommendations displayed by source"></p>
 <p align="center"><em>v0.8.24 · For You shows recommendations grouped by source.</em></p>
 
 ## Screenshots
 
 ### Compare chapters across sources
-
-```mermaid
-flowchart TB
-  S["Open Best Version"] --> C["Compare the same chapter"]
-  C --> M{"Exact match available?"}
-  M -->|Yes| P["Preview it"]
-  M -->|No| N["Review the closest chapter"]
-```
 
 <img src="./docs/kmk/visual-guide/v0.9.3/best-version-comparison-phone.png" width="300" alt="Compare manga editions with an exact chapter match, a nearby chapter and an unavailable chapter"/>
 
@@ -86,12 +62,7 @@ flowchart TB
 
 ### Back up your library
 
-```mermaid
-flowchart TB
-  D["Data and storage"] --> B["Create backup"]
-  B --> C["Choose your library, ratings and tracking options"]
-  C --> F["Save the backup file"]
-```
+Open **Settings > Data and storage > Create backup** and choose what to include.
 
 <img src="./docs/kmk/visual-guide/v0.9.1/create-backup.png" width="300" alt="Create backup with separate options for ratings and manga groups, and local tracking"/>
 
@@ -100,13 +71,6 @@ flowchart TB
 [Backups and restores](./docs/kmk/feature-guides/backups.md)
 
 ### Preload chapters while reading
-
-```mermaid
-flowchart TB
-  D["Choose a download-ahead amount and turn on online preload"] --> R["Read a title from your library"]
-  R --> P["Upcoming chapters preload"]
-  P --> E["The app queues temporary copies for removal once read"]
-```
 
 <img src="./docs/kmk/visual-guide/v0.9.1/preload-while-reading.png" width="300" alt="Downloads settings with Preload while reading online turned on"/>
 
@@ -124,12 +88,7 @@ The [documentation index](./docs/kmk/README.md) links to release notes and contr
 2. Read its compatibility, signing, and update notes.
 3. Choose the universal APK if you are unsure which file fits your device.
 4. Back up your library before updating or moving from another app.
-
-```mermaid
-flowchart TB
-  I["Install the public APK"] --> E["Use Get Started to set up a source"]
-  E --> L["Add your first manga to the library"]
-```
+5. Install the APK, follow [Get manga](./docs/kmk/user-guide.md#get-manga), and add your first title to the Library.
 
 <p align="center"><img src="docs/kmk/visual-guide/v0.9.0/how-to-get-manga.png" width="280" alt="Get Started — Find the source setup instructions"></p>
 <p align="center"><em>v0.9.0 development build · Find the source setup instructions.</em></p>
@@ -138,16 +97,9 @@ flowchart TB
 
 Use **More > About > Check for updates** to look for a newer published release.
 Background checks need network access, and update notifications need Android
-notification permission. Keep the same public installation when updating;
-development builds are separate apps. See the [release notes](./docs/kmk/release-notes.md#app-updates)
+notification permission. Back up your library, then install an update over
+your current public app. See the [release notes](./docs/kmk/release-notes.md#app-updates)
 for update compatibility details.
-
-```mermaid
-flowchart TB
-  M["More, then About"] --> C["Check for updates"]
-  C --> B["Back up if there is an update"]
-  B --> U["Install over your current public APK"]
-```
 
 <p align="center"><img src="docs/kmk/visual-guide/v0.9.3-fix2/about.png" width="300" alt="Stable About screen shows Check for updates and the Komikku FC feature version"></p>
 <p align="center"><em>v0.9.3-fix2 · Find the public update check in About.</em></p>
@@ -168,12 +120,6 @@ When reporting a bug, include:
 
 [Open a Komikku FC issue](https://github.com/FancyCorey/komikku-fc/issues/new/choose).
 Do not report Komikku FC-specific behavior to the upstream Komikku project.
-
-```mermaid
-flowchart TB
-  S["Search the issue list and release notes"] --> E{"Does this solve the issue?"}
-  E -->|No| R["Report the version and steps on this repository"]
-```
 
 <p align="center"><img src="docs/kmk/visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Help and Bug Reports — Locate diagnostics when a source fails"></p>
 <p align="center"><em>v0.8.25 development build · Locate diagnostics when a source fails.</em></p>
