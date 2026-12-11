@@ -504,7 +504,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
     }
 
     @Test
-    fun `cache filter lookup failures keep candidates but cancellation propagates`() = runTest {
+    fun `cache requires known checks but tolerates missing chapter counts and propagates cancellation`() = runTest {
         val manga = candidate(7L, 1L, "/first").manga
         val getManga = mockk<GetManga>()
         coEvery { getManga.await(any<Collection<Long>>()) } returns listOf(manga)
@@ -534,6 +534,10 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         }
 
         coEvery { known.await(any()) } throws IllegalStateException("Known lookup unavailable")
+        assertThrows(IllegalStateException::class.java) { runBlocking { load() } }
+        coVerify(exactly = 0) { counts.await(any()) }
+
+        coEvery { known.await(any()) } returns emptySet()
         coEvery { counts.await(any()) } throws IllegalStateException("Chapter lookup unavailable")
         assertEquals(listOf(PersonalRecommendation(manga, 5.0, emptyList())), load())
 
@@ -546,7 +550,6 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         assertThrows(CancellationException::class.java) { runBlocking { load() } }
         coVerify(exactly = 2) { counts.await(any()) }
 
-        coEvery { known.await(any()) } throws IllegalStateException("Known lookup unavailable")
         coEvery { counts.await(any()) } returns mapOf(1L to 3L)
         assertEquals(emptyList<PersonalRecommendation>(), load())
 
@@ -1132,6 +1135,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
     private suspend fun kotlinx.coroutines.test.TestScope.refreshWithRememberedLikedCandidate(
         hideKnown: Boolean,
         knownIds: Set<Long>,
+        failMemoryLookup: Boolean = false,
     ): List<Manga> {
         val sourceId = 501L
         val source = hideKnownRememberedSource(sourceId)
@@ -1182,7 +1186,11 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         )
         // Mirrors the real query: only ids that are actually known come back, whatever ids were asked about.
         val known = mockk<GetKnownRecommendationMangaIds>()
-        coEvery { known.await(any()) } answers { firstArg<Collection<Long>>().filter { it in knownIds }.toSet() }
+        coEvery { known.await(any()) } answers {
+            val ids = firstArg<Collection<Long>>()
+            if (failMemoryLookup && 202L in ids) error("History unavailable")
+            ids.filter { it in knownIds }.toSet()
+        }
         val preferences = SourcePreferences(FakePreferenceStore())
         preferences.recommendationHideKnownManga().set(hideKnown)
         preferences.recommendationRatedMangaVisibility().set(RatedMangaVisibility.SHOW_ALL_RATED)
@@ -1211,6 +1219,13 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
 
         assertTrue(shown.any { it.id == 101L }, "the fresh unknown candidate must still be shown")
         assertFalse(shown.any { it.id == 202L }, "a remembered candidate that is now known must be hidden")
+    }
+
+    @Test
+    fun `failed memory history check keeps only verified fresh candidates`() = runTest {
+        val shown = refreshWithRememberedLikedCandidate(hideKnown = true, knownIds = emptySet(), failMemoryLookup = true)
+        assertTrue(shown.any { it.id == 101L })
+        assertFalse(shown.any { it.id == 202L })
     }
 
     // KMK --> v0.8.24 B4: controlled chapter-floor comparison. The SAME fixed title (id 101, 42 locally known

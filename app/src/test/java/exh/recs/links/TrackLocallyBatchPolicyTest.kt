@@ -241,6 +241,33 @@ class TrackLocallyBatchPolicyTest {
     }
 
     @Test
+    fun rejectedGroupRemainsUnresolvedWhenAnotherRowRefreshesTheBatch() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val f = VisitFixture()
+            val tracked = f.mangas.first()
+            val group = choice("rejected")
+            coEvery { f.finder.session() } returns f.session(group, choice("other"))
+            coEvery { f.tracker.getWorkIdBySourceUrl(tracked.source, tracked.url) } returns "existing"
+            coEvery { f.action.save(tracked, group.groupId) } returns GroupJoinResult.Rejected
+            coEvery { f.start.resumeStart(f.mangas[1], any()) } returns true
+            val model = f.model()
+            advanceUntilIdle()
+            model.setTarget(0, TrackLocallyTarget.Group(group))
+            model.setTarget(1, TrackLocallyTarget.OnItsOwn, keepSeparate = false)
+            model.trackAll()
+            advanceUntilIdle()
+
+            coVerify(exactly = 2) { f.finder.session() }
+            val row = model.state.value.rows.single { it.manga.id == tracked.id }
+            assertEquals(TrackLocallyTarget.ChooseGroup, row.target)
+            assertEquals(TrackLocallyResult.NEEDS_GROUP, row.result)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun newlyTrackedTitlesKeepTheirBatchResultAfterRefreshing() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {

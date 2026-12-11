@@ -14,11 +14,15 @@ import eu.kanade.tachiyomi.data.backup.models.LongPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
+import eu.kanade.tachiyomi.data.preference.DatabaseBackedPreferenceStore
 import eu.kanade.tachiyomi.data.updater.AppUpdateJob
 import eu.kanade.tachiyomi.source.sourcePreferences
 import exh.EXHMigrations
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import tachiyomi.core.common.preference.AndroidPreferenceStore
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.plusAssign
 import tachiyomi.domain.category.interactor.GetCategories
@@ -75,7 +79,15 @@ class PreferenceRestorer(
             }
             // Old backups included this device-local journal as an ordinary preference.
             if (exh.recs.matching.GroupJoinConfirmations.isOwnershipPreference(key)) return@forEach
+            if (preferenceStore === this.preferenceStore && (Preference.isAppState(key) || key == DatabaseBackedPreferenceStore.PREVIEW_KEY)) return@forEach
             try {
+                if (preferenceStore is DatabaseBackedPreferenceStore) {
+                    when (DatabaseBackedPreferenceStore.MOVED_KEYS[key]) {
+                        DatabaseBackedPreferenceStore.Kind.STRING -> require(value is StringPreferenceValue)
+                        DatabaseBackedPreferenceStore.Kind.STRING_SET -> require(value is StringSetPreferenceValue)
+                        null -> Unit
+                    }
+                }
                 when (value) {
                     is IntPreferenceValue -> {
                         if (prefs[key] is Int?) {
@@ -101,7 +113,7 @@ class PreferenceRestorer(
                     }
                     is StringPreferenceValue -> {
                         if (prefs[key] is String?) {
-                            preferenceStore.getString(key).set(value.value)
+                            preferenceStore.saveRestored(preferenceStore.getString(key), value.value)
                         }
                     }
                     is BooleanPreferenceValue -> {
@@ -135,11 +147,11 @@ class PreferenceRestorer(
                                         } else {
                                             value.value
                                         }
-                                        preference.set(keptApart)
+                                        preferenceStore.saveRestored(preference, keptApart)
                                     }
                                     else ->
                                         // KMK <--
-                                        preferenceStore.getStringSet(key).set(value.value)
+                                        preferenceStore.saveRestored(preferenceStore.getStringSet(key), value.value)
                                 }
                             }
                         }
@@ -155,6 +167,17 @@ class PreferenceRestorer(
         }
         return failed
     }
+
+    // KMK -->
+    private suspend fun <T> PreferenceStore.saveRestored(preference: Preference<T>, value: T) {
+        if (this is DatabaseBackedPreferenceStore && preference.key() in DatabaseBackedPreferenceStore.MOVED_KEYS) {
+            check(isReadable(preference.key()))
+            check(withContext(Dispatchers.IO) { preference.commit(value) })
+        } else {
+            preference.set(value)
+        }
+    }
+    // KMK <--
 
     private fun restoreCategoriesPreference(
         key: String,

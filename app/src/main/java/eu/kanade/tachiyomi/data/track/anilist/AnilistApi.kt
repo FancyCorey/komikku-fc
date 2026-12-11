@@ -2,7 +2,9 @@ package eu.kanade.tachiyomi.data.track.anilist
 
 import android.net.Uri
 import androidx.core.net.toUri
+import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerBind
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALAddMangaResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALCurrentUserResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALError
@@ -13,12 +15,14 @@ import eu.kanade.tachiyomi.data.track.anilist.dto.ALSearchResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALUserListMangaQueryResult
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.data.track.newTrackerMutation
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
 import eu.kanade.tachiyomi.util.lang.htmlDecode
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -94,6 +98,8 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
 
     suspend fun addLibManga(track: Track): Track {
         return withIOContext {
+            // Omit the optional GraphQL variable even on upsert: privacy may have changed since lookup.
+            val automatic = currentCoroutineContext()[AutomaticTrackerBind] != null
             val query = $$"""
             |mutation AddManga($mangaId: Int, $progress: Int, $status: MediaListStatus, $private: Boolean) {
                 |SaveMediaListEntry (mediaId: $mangaId, progress: $progress, status: $status, private: $private) {
@@ -109,11 +115,11 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                     put("mangaId", track.remote_id)
                     put("progress", track.last_chapter_read.toInt())
                     put("status", track.toApiStatus())
-                    put("private", track.private)
+                    if (!automatic) put("private", track.private)
                 }
             }
             with(json) {
-                authClient.newCall(
+                authClient.newTrackerMutation(
                     POST(
                         API_URL,
                         body = payload.toString().toRequestBody(jsonMime),
@@ -131,6 +137,8 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
 
     suspend fun updateLibManga(track: Track): Track {
         return withIOContext {
+            // Omit the optional GraphQL variable even on upsert: privacy may have changed since lookup.
+            val automatic = currentCoroutineContext()[AutomaticTrackerBind] != null
             val query = $$"""
             |mutation UpdateManga(
                 |$listId: Int, $progress: Int, $status: MediaListStatus, $private: Boolean,
@@ -156,10 +164,10 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                     put("score", track.score.toInt())
                     put("startedAt", createDate(track.started_reading_date))
                     put("completedAt", createDate(track.finished_reading_date))
-                    put("private", track.private)
+                    if (!automatic) put("private", track.private)
                 }
             }
-            authClient.newCall(POST(API_URL, body = payload.toString().toRequestBody(jsonMime)))
+            authClient.newTrackerMutation(POST(API_URL, body = payload.toString().toRequestBody(jsonMime)))
                 // KMK -->
                 .awaitALSuccess()
                 .close()
@@ -343,7 +351,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
         return ALOAuth(token, "Bearer", System.currentTimeMillis() + 31536000000, 31536000000)
     }
 
-    suspend fun getCurrentUser(): Pair<Int, String> {
+    suspend fun getCurrentUser(accessToken: String): Pair<Int, String> {
         return withIOContext {
             val query = """
             |query User {
@@ -360,7 +368,17 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                 put("query", query)
             }
             with(json) {
-                authClient.newCall(
+                val loginClient = client.newBuilder()
+                    .addInterceptor { chain ->
+                        val viewerRequest = chain.request().newBuilder()
+                            .header("Authorization", "Bearer $accessToken")
+                            .header("User-Agent", "Komikku v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
+                            .build()
+                        chain.proceed(viewerRequest)
+                    }
+                    .rateLimit(permits = 85, period = 1.minutes)
+                    .build()
+                loginClient.newCall(
                     POST(
                         API_URL,
                         body = payload.toString().toRequestBody(jsonMime),

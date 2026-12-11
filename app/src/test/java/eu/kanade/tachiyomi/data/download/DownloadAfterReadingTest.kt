@@ -13,10 +13,12 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.interactor.GetChapter
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
@@ -97,7 +100,7 @@ class DownloadAfterReadingTest {
     }
 
     @Test
-    fun nonLibraryCleanupRechecksLibraryAndQueueAfterConfirmation() = runBlocking {
+    fun nonLibraryCleanupRechecksLibraryAndQueueAfterDiscovery() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val originalInjector = Injekt
         val eligible = Manga.create().copy(id = 101, source = 12)
@@ -105,20 +108,65 @@ class DownloadAfterReadingTest {
         val libraryVersion = mockk<Manga> { every { favorite } returns true }
         val newlyQueued = eligible.copy(id = 103)
         val source = mockk<Source> { every { id } returns eligible.source }
-        val chapters = arrayOf(mockk<UniFile>())
-        val folder = mockk<UniFile> {
-            every { listFiles() } returns chapters
-            every { uri } returns android.net.Uri.parse("file:///downloads/eligible")
+        val queue = MutableStateFlow<List<Download>>(emptyList())
+        val archive = mockk<UniFile> {
+            every { name } returns "One.cbz"
+            every { uri } returns android.net.Uri.parse("content://downloads/eligible/One.cbz")
+            every { lastModified() } returns 42L
+            every { length() } returns 512L
+            every { isFile } returns true
             every { delete() } returns true
         }
-        val provider = mockk<DownloadProvider> {
-            every { findMangaDirs(any(), source) } answers { sequenceOf(folder) }
+        val protected = mockk<UniFile> {
+            every { name } returns "Two.cbz"
+            every { uri } returns android.net.Uri.parse("content://downloads/eligible/Two.cbz")
+            every { lastModified() } returns 42L
+            every { length() } returns 512L
+            every { isFile } returns true
         }
-        val queue = MutableStateFlow<List<Download>>(emptyList())
+        val folder = mockk<UniFile> {
+            every { findFile("One.cbz") } returns archive
+            every { listFiles() } returnsMany listOf(arrayOf(archive, protected), arrayOf(protected), arrayOf(archive))
+            every { uri } returns android.net.Uri.parse("file:///downloads/eligible")
+        }
+        val lookup = mockk<DownloadProvider.ChapterStatusLookup> {
+            every { ownsCleanupFolder(folder, eligible) } returns true
+            every { ownsCleanupFolder(folder, addedToLibrary) } returns true
+        }
+        val first = Chapter.create().copy(id = 1, mangaId = eligible.id, name = "One", url = "/one")
+        val second = first.copy(id = 2, name = "Two", url = "/two")
+        var bookmarked = false
+        val provider = mockk<DownloadProvider> {
+            coEvery { awaitSourceFolderRegistration() } returns DownloadProvider.SourceFolderRegistration(emptyMap())
+            every { chapterStatusLookup() } returns lookup
+            every { findMangaDirs(any(), source) } answers {
+                queue.value = listOf(Download(mockk(), newlyQueued, Chapter.create()))
+                sequenceOf(folder)
+            }
+            every { getValidChapterDirNames(any(), any(), any()) } answers { listOf(firstArg<String>() + ".cbz") }
+            coEvery { matchesCleanupChapter(any(), folder, source, any()) } answers {
+                if (firstArg<UniFile>() === protected) bookmarked = true
+                true
+            }
+        }
+        val cache = mockk<DownloadCache>(relaxed = true)
         val prefs = FakePreferenceStore()
         try {
             Injekt = InjektScope(DefaultRegistrar()).apply {
                 addSingleton<Json>(Json)
+                addSingleton(
+                    mockk<GetChaptersByMangaId> {
+                        coEvery { await(any()) } answers {
+                            listOf(first, second).map { it.copy(mangaId = firstArg<Long>()) }
+                        }
+                    },
+                )
+                addSingleton(
+                    mockk<GetChapter> {
+                        coEvery { await(first.id) } returnsMany listOf(first, first.copy(mangaId = addedToLibrary.id))
+                        coEvery { await(second.id) } answers { second.copy(bookmark = bookmarked) }
+                    },
+                )
                 addSingleton(
                     mockk<GetAllManga> {
                         coEvery { await() } returns listOf(eligible, addedToLibrary, newlyQueued)
@@ -135,27 +183,49 @@ class DownloadAfterReadingTest {
             val manager = DownloadManager(
                 context = context,
                 provider = provider,
-                cache = mockk(relaxed = true),
-                getCategories = mockk(),
+                cache = cache,
+                getCategories = mockk { coEvery { await(any()) } returns emptyList() },
                 sourceManager = mockk { every { get(eligible.source) } returns source },
-                downloadPreferences = DownloadPreferences(prefs),
+                downloadPreferences = DownloadPreferences(prefs).also { it.removeBookmarkedChapters.set(false) },
                 sourcePreferences = SourcePreferences(prefs),
                 downloader = mockk {
                     every { queueState } returns queue.asStateFlow()
                     every { queueRestoreJob } returns Job().apply { complete() }
                     every { isQueueReadyForCleanup() } returns true
-                    coEvery { cleanUnqueuedManga<Int>(any(), any()) } coAnswers {
+                    coEvery { cleanUnqueuedManga<Unit>(any(), any()) } coAnswers {
                         val mangaId = firstArg<Long>()
-                        if (queue.value.any { it.manga.id == mangaId }) null else secondArg<suspend () -> Int>()()
+                        if (queue.value.any { it.manga.id == mangaId }) null else secondArg<suspend () -> Unit>()()
                     }
                 },
             )
-            val confirmed = manager.findDownloadsOutsideLibrary()
-            assertEquals(listOf(eligible.id, addedToLibrary.id, newlyQueued.id), confirmed)
+            val counts = manager.clearDownloadsOutsideLibrary()
+            assertEquals(1, counts.downloads)
+            assertEquals(1, counts.titles)
+            assertTrue(bookmarked)
+            verify(exactly = 0) { protected.delete() }
+            verify(exactly = 1) { archive.delete() }
+            verify(exactly = 0) { folder.delete() }
+            verify(exactly = 1) { cache.invalidateCache() }
+            verify(exactly = 3) { folder.listFiles() }
 
-            queue.value = listOf(Download(mockk(), newlyQueued, Chapter.create()))
-            assertEquals(1, manager.clearDownloadsOutsideLibrary(confirmed))
-            verify(exactly = 1) { folder.delete() }
+            val release = CompletableDeferred<Unit>()
+            val finished = CompletableDeferred<Unit>()
+            assertTrue(
+                manager.startCleanup(
+                    cleanup = {
+                        release.await()
+                        finished.complete(Unit)
+                        0
+                    },
+                    onComplete = {},
+                ),
+            )
+            try {
+                assertEquals(false, manager.startCleanup({ 0 }, {}))
+            } finally {
+                release.complete(Unit)
+                withTimeout(5_000) { finished.await() }
+            }
         } finally {
             Injekt = originalInjector
         }

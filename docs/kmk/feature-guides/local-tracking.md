@@ -91,15 +91,15 @@ If the group changed before you tapped, choose again from the updated list. If t
 
 If **Already in your groups** doesn’t appear, you can also open **Library > Tracked manga groups**, select the group and choose **Add a source**. This works for manga in your library even when no sources are enabled for search. Use **Move** if the manga is already in another group.
 
-When you track selected results, **Track on other sources** does what it can and moves on. Sources already in this manga’s group are kept. A selected source that belongs to a different group stays in that group; to combine the groups, open **Tracked manga groups** and choose **Merge with another group**. A selected source marked **Not the same manga** is skipped.
+When you select versions in **Track on other sources** or share a rating, you confirm they belong together. If they’re in different groups, the groups merge. Your sharing settings still apply.
 
-Tracking confirms the versions you select. Other versions already in the group stay as they are. After a successful save, a short message appears as you return. **Tracking results** stays open if a selected version was skipped or sharing could not finish. To retry sharing, open the group and choose **Sync group**.
+If you marked two versions **Not the same manga** or chose **Keep apart**, the app won’t combine them. Review the group before trying again.
 
-If the tracking screen asks you to confirm saved sources, use the confirmation list to choose the same manga. When **Review group** is offered, it opens the saved group. Go back to return to your search.
+After tracking, you return to the previous screen. If sharing couldn’t finish, open the group and choose **Sync group**.
 
 ## Track several manga from For You
 
-Hold a manga in **For You**, then select the others and tap **Track locally** in the bottom bar. Titles under **Not in a group** are shown first. **Already tracked** means the edition already has a tracking record. Tap **Find group** to join an existing group. To find versions for a new group, tap **Other versions** or choose **Create a group** from the manga’s three-dot menu.
+Hold a manga in **For You**, then select the others and tap **Track locally** in the bottom bar. Titles under **Not in a group** are shown first. **Already tracked** means the edition already has a tracking record. Tap **Find group** to join an existing group. To search other sources and build a new group from the versions you pick, tap **Create a group**.
 
 <p align="center"><img src="../visual-guide/v0.9.2/for-you-track-locally-phone.png" width="320" alt="For You selection bar with Track locally, Rate and More"></p>
 
@@ -107,7 +107,7 @@ Hold a manga in **For You**, then select the others and tap **Track locally** in
 
 [See the selection bar at tablet width](../visual-guide/v0.9.2/for-you-track-locally-tablet.png).
 
-Check the cover, title and source before choosing a group. A version can have its own local tracking record while it is outside a group. After starting a batch, you can go back to For You while tracking continues. Tap **View progress** or **View results** to open the same batch. Tap **Done** when you finish reviewing the results. After **Other versions**, you return to the batch when tracking is finished. If a version needs your attention, **Tracking results** explains what happened.
+Check the cover, title and source before choosing a group. A version can have its own local tracking record while it is outside a group. After starting a batch, you can go back to For You while tracking continues. Tap **View progress** or **View results** to open the same batch. Tap **Done** when you finish reviewing the results. After **Create a group**, you return to the batch when tracking is finished. If a version needs your attention, **Tracking results** explains what happened.
 
 ### Track locally with your groups
 
@@ -139,7 +139,7 @@ Existing tracking keeps its status and progress. Turn on **Start local tracking 
 
 A group holds the same manga on several sources. From a manga's **Trackers**, tap **Manga group** to open its group. For a manga that is not in a group, you can choose an existing group or create one.
 
-Open **Library → Tracked manga groups** and search for a title. Saved groups can include manga you haven’t rated or tracked locally. Titles you track locally on their own appear under **Locally tracked**. Groups show as a cover grid, like the library, with the number of sources and your chapter on each cover; the button at the top switches to a list, where each row also shows the rating and reading status. Use the filters under the search box to show only **Reading**, **Plan to read**, **Completed**, **Love**, **Like**, **Dislike** or **Not interested**. To merge groups, long-press one, tap the others, then choose **Merge**: the group with the most sources stays unless you pick another, and **Undo merge** reverses it. If artwork is hidden or missing, use the title and source count to identify it. **New group** lets you choose editions from your library or search across sources. Select a group to open it. On wide screens the list stays beside the selected group.
+Open **Library → Tracked manga groups** and search for a title. Saved groups can include manga you haven’t rated or tracked locally. Titles you track locally on their own appear under **Locally tracked (no group)**. Groups show as a cover grid, like the library, with the number of sources and your chapter on each cover; the button at the top switches to a list, where each row also shows the rating and reading status. Use the filters under the search box to show only **Reading**, **Plan to read**, **Completed**, **Love**, **Like**, **Dislike** or **Not interested**. To merge groups, long-press one, tap the others, then choose **Merge**: the group with the most sources stays unless you pick another, and **Undo merge** reverses it. If artwork is hidden or missing, use the title and source count to identify it. **New group** lets you choose editions from your library or search across sources. Select a group to open it. On wide screens the list stays beside the selected group.
 
 <p align="center"><img src="../visual-guide/v0.9.0/tracked-manga-groups.png" width="360" alt="Tracked manga groups with Search groups, status filters, a Tidy up card with Review, and a New group button"></p>
 <p align="center"><em>v0.9.0 development build · Search and filter your groups. When Tidy up appears, tap Review to check possible matches.</em></p>
@@ -229,15 +229,35 @@ Mirroring that external tracker record makes no extra network requests. By itsel
 
 With **Track a group together** on, adding a tracker entry also links it to confirmed versions that do not have one yet.
 
-When you add an external tracker, your reading progress and, when there is one, your start date are sent in a single request.
+When you link a new tracker entry, the app can send your reading progress and start date together. If the manga is already on your tracker, automatic linking keeps the progress, status and dates on that service.
 
 **Update progress when marked as read** is a separate choice for manual read marking. It applies when a connected tracker is available and the selected chapters are farther ahead than saved tracker progress. Marking chapters unread does not send a lower chapter through this action.
 
 ### Connect an external tracker
 
-In **Track locally**, open a manga's row menu and tap **External tracking**. A single signed-in tracker can reuse a saved match when it can verify the entry. With **Track linked versions together** on, it can also reuse one confirmed match from the manga's group. If the tracker needs a choice, use **Find a match** and confirm the title yourself.
+**Settings > Tracking > Link external trackers automatically** is on by default. When you start local tracking or For You adds a version to a tracked group, the app looks for a match on your signed-in trackers. You don’t need to open **See all**. If the match is clear, it can add the manga to your tracker list and sync progress. Ambiguous matches stay manual.
 
-Turn on **Settings > Tracking > Link external trackers when local tracking starts** to reuse a confirmed group match automatically. This applies to services that can verify the match on your signed-in account. If a service needs a title match, use **Find a match**.
+<p align="center"><img src="../visual-guide/v0.9.3/automatic-tracking.png" width="300" alt="Tracking settings with Link external trackers automatically turned on"></p>
+<p align="center"><em>v0.9.3 · Turn off automatic linking here if you prefer to choose each match.</em></p>
+
+Turn this off to choose when to link. Your existing tracker entries stay in place. Undoing a group change doesn’t remove entries already sent to a tracker.
+
+| What you see | What to do |
+| --- | --- |
+| A check mark beside a tracker | The manga is linked. An existing tracker entry keeps its reading status when linked automatically. |
+| **Link failed** | Tap **Try again** to retry failed links. |
+| **Check link** | Open the tracker first. A lost connection can hide a successful save. |
+
+<p align="center"><img src="../visual-guide/v0.9.3/aggregator-tracker-tags-phone.png" width="280" alt="MyAnimeList has a check mark. AniList is outlined."></p>
+<p align="center"><em>v0.9.3 · Sample edition at double text size. It’s linked to MyAnimeList only.</em></p>
+
+Each row in **Track locally** shows a tag for each signed-in tracker that supports batch linking. A tag with a check mark means the title is linked there. An outlined tag means it isn't linked yet. The **External trackers** card counts how many titles are linked on each tracker.
+
+Tap **Link on all trackers** to link the included titles on the accounts shown. Skipped titles stay out of the batch. The app first tries a verified group link. Otherwise it searches up to four names for one matching tracker entry. For short titles such as *Kiss*, two different searches must agree.
+
+If the match is unclear, open the manga's **Trackers** to choose it yourself. Use **Trackers** to link MDList or to upload progress to MangaBaka. Self-hosted trackers link by source.
+
+To change one title, open its row menu and tap **External tracking**. A single signed-in tracker can reuse a saved match when it can verify the entry. With **Track linked versions together** on, it can also reuse one confirmed match from the manga's group. If the tracker needs a choice, use **Find a match** and confirm the title yourself.
 
 If you also choose to remove a title from the online tracker, a failed request leaves its remote status uncertain. Check your list on that service before trying again.
 

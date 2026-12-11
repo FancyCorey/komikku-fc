@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALMangaMetadata
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALSearchResult
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALUser
+import eu.kanade.tachiyomi.data.track.newTrackerMutation
 import eu.kanade.tachiyomi.network.DELETE
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.HttpException
@@ -64,14 +65,22 @@ class MyAnimeListApi(
         }
     }
 
-    suspend fun getCurrentUser(): String {
+    suspend fun getCurrentUser(accessToken: String): String {
         return withIOContext {
             val request = Request.Builder()
                 .url("$BASE_API_URL/users/@me")
                 .get()
                 .build()
             with(json) {
-                authClient.newCall(request)
+                val loginClient = client.newBuilder()
+                    .addInterceptor { chain ->
+                        val viewerRequest = chain.request().newBuilder()
+                            .header("Authorization", "Bearer $accessToken")
+                            .build()
+                        chain.proceed(viewerRequest)
+                    }
+                    .build()
+                loginClient.newCall(request)
                     .awaitSuccess()
                     .parseAs<MALUser>()
                     .name
@@ -133,7 +142,7 @@ class MyAnimeListApi(
                 .build()
             with(json) {
                 val response = authClient
-                    .newCall(request)
+                    .newTrackerMutation(request)
                     .await()
 
                 if (!response.isSuccessful) {

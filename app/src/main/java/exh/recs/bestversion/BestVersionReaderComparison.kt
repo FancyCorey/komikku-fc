@@ -22,13 +22,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -116,25 +121,20 @@ internal fun BestVersionReaderComparison(
             BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
                 val split = allowSplit && maxWidth >= 720.dp && partner != null
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.kmk_compare_close)) }
-                        if (alternatives.isNotEmpty()) {
-                            TextButton(onClick = { picker = true }) {
-                                Text(stringResource(R.string.kmk_compare_choose_version))
+                    BestVersionComparisonHeader(
+                        alternativeCount = alternatives.size,
+                        split = split,
+                        showingPartner = showingPartner,
+                        onDismiss = onDismiss,
+                        onChooseVersion = { picker = true },
+                        onNextVersion = {
+                            if (split || showingPartner) {
+                                val current = alternatives.indexOfFirst { it.selector == partner?.selector }
+                                partnerKey = alternatives[(current + 1) % alternatives.size].selector
                             }
-                            if (alternatives.size > 1 || (!split && !showingPartner)) {
-                                TextButton(onClick = {
-                                    if (split || showingPartner) {
-                                        val current = alternatives.indexOfFirst { it.selector == partner?.selector }
-                                        partnerKey = alternatives[(current + 1) % alternatives.size].selector
-                                    }
-                                    showingPartner = true
-                                }) {
-                                    Text(stringResource(R.string.kmk_compare_next_version))
-                                }
-                            }
-                        }
-                    }
+                            showingPartner = true
+                        },
+                    )
                     if (!split && partner != null) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
@@ -209,6 +209,51 @@ internal fun BestVersionReaderComparison(
                 TextButton(onClick = { picker = false }) { Text(stringResource(android.R.string.cancel)) }
             },
         )
+    }
+}
+
+@Composable
+internal fun BestVersionComparisonHeader(
+    alternativeCount: Int,
+    split: Boolean,
+    showingPartner: Boolean,
+    onDismiss: () -> Unit,
+    onChooseVersion: () -> Unit,
+    onNextVersion: () -> Unit,
+) {
+    // KMK: outlined buttons with icons, so the three actions read as buttons and not as plain words
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(onClick = onDismiss) {
+            Icon(
+                Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = null,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+            Text(stringResource(R.string.kmk_compare_close))
+        }
+        if (alternativeCount > 0) {
+            OutlinedButton(onClick = onChooseVersion) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.List,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+                Text(stringResource(R.string.kmk_compare_choose_version))
+            }
+            if (alternativeCount > 1 || (!split && !showingPartner)) {
+                FilledTonalButton(onClick = onNextVersion) {
+                    Text(stringResource(R.string.kmk_compare_next_version))
+                    Icon(
+                        Icons.AutoMirrored.Outlined.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

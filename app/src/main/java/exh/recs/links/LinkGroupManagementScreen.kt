@@ -431,6 +431,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                     } else {
                         StandaloneTrackedMangaList(emptyList(), StandaloneTrackedMangaLoad.LOADING) {}
                     }
+                    val filteredStandalone = remember(standalone, term, filter) { standalone.filtered(term, filter) }
                     when (s) {
                         LinkGroupManagementScreenModel.State.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
@@ -499,7 +500,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                     )
                                                 }
                                             }
-                                            if (matches.isEmpty() && !window.hasMore && (filter != GroupListFilter.ALL || standalone.hasNoMatches(query))) {
+                                            if (matches.isEmpty() && !window.hasMore && filteredStandalone.hasNoMatches) {
                                                 item {
                                                     Text(if (query.isEmpty()) stringResource(KMR.strings.link_group_management_empty) else androidString(R.string.kmk_manage_no_matches), Modifier.padding(16.dp))
                                                 }
@@ -603,7 +604,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                 item(key = "load-standalone") { LaunchedEffect(Unit) { standaloneRequested = true } }
                                             }
                                             if (!window.hasMore) {
-                                                standaloneTrackedMangaItems(standalone, query) { navigator.push(TrackedMangaGroupActionsScreen(it)) }
+                                                standaloneTrackedMangaItems(filteredStandalone) { navigator.push(TrackedMangaGroupActionsScreen(it)) }
                                             }
                                         }
                                     }
@@ -1169,7 +1170,7 @@ internal fun LinkGroupDestinationList(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 56.dp)
                     .selectable(selected = group.groupId == chosen, role = Role.RadioButton) { onChoose(group.groupId) }
-                    .padding(vertical = MaterialTheme.padding.extraSmall),
+                    .padding(vertical = MaterialTheme.padding.small),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = group.groupId == chosen, onClick = null)

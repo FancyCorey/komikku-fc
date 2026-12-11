@@ -6,10 +6,10 @@ Select manga in **For You** and tap **Rate** to see all four ratings. Your rated
 
 ## Where you find it
 
-On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. The For You menu opens each collection. Choose **Share rating with other sources** in the rating menu to find matching editions. Select the ones you recognize, then tap **Group selected sources**. Your sharing settings decide whether a newly linked edition inherits a rating or reading progress. Grouping alone leaves your library selection as it was.
+On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. The For You menu opens each collection. Choose **Share rating with other sources** in the rating menu to find matching editions. Select only editions of the same manga, then tap **Group selected sources**. This confirms your picks and merges their existing groups. You can leave other matches unconfirmed. Your sharing settings decide whether a newly linked edition inherits a rating or reading progress. Grouping alone leaves your library selection as it was.
 
 <p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="260" alt="Manga page with the Like preference selected"></p>
-<p align="center"><em>The preference button shows the current choice, here Like.</em></p>
+<p align="center"><em>v0.8.24 · The preference button shows the current choice, here Like.</em></p>
 
 ## Choose or clear a rating
 
@@ -18,7 +18,7 @@ On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. 
 Each manga has one current rating. Choosing Like after Love replaces Love; choosing Not interested replaces the previous rating too. **Clear rating** removes the choice and returns the manga to an unrated state. Not interested has its own collection and visible marker, just like the other choices.
 
 <p align="center"><img src="../visual-guide/not-interested-other-versions.png" width="260" alt="Preference actions with Not interested selected"></p>
-<p align="center"><em>This earlier menu shows Not interested. In v0.9.0 the separate source actions appear under Share rating with other sources.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Not interested in the earlier menu. Use Share rating with other sources to pick editions.</em></p>
 
 Open the Loved, Liked, Disliked, or Not interested collection from For You to review your choices. A manga appears in the collection for its current rating. Linking versions does not merge their chapter lists or make them a single library entry.
 
@@ -31,7 +31,7 @@ Open the Loved, Liked, Disliked, or Not interested collection from For You to re
 | Setting | What it does |
 | --- | --- |
 | Rate a group together | Setting or clearing a rating can also apply to confirmed versions of the same manga from other sources, including versions outside local tracking. Turn it off when you want to rate them separately. |
-| Start tracking when you rate a manga | Starts local tracking when you save Love, Like, or Dislike. Not interested does not start tracking this way. This does not turn on updates to outside tracker accounts. |
+| Start tracking when you rate a manga | Starts local tracking when you save Love, Like, or Dislike. Not interested does not start tracking this way. Check [automatic tracker linking](local-tracking.md#connect-an-external-tracker) first if you want to keep new entries local. |
 | Track a group together | Lets other confirmed versions join local tracking when one version is tracked. This is separate from giving those versions the same rating. |
 | Ask for a rating after finishing | Offers a rating after you finish the latest available chapter. You do not have to rate it. |
 | Ask about other sources | After the reader rating prompt, offers a separate choice about giving that rating to other versions. Cancelling that follow-up does not undo the rating you already saved. |
@@ -58,10 +58,10 @@ When **Rate a group together** is on, clearing a rating also clears it from conf
 Open a manga's **Trackers**, then choose **Track on other sources** in its **Local tracking** entry. The **Group rating** button above the Track button shows the confirmed group's current rating, or **Not rated**.
 
 <p align="center"><img src="../visual-guide/v0.8.24/track-other-versions.png" width="260" alt="Track it on other sources with the Group rating button (earlier layout)"></p>
-<p align="center"><em>Track it on other sources, with Group rating above the Track button (earlier layout).</em></p>
+<p align="center"><em>v0.8.24 · Track it on other sources, with Group rating above the Track button (earlier layout).</em></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/group-rating-menu.png" width="260" alt="Group rating choices"></p>
-<p align="center"><em>Choose a rating, or Not rated, for every confirmed version.</em></p>
+<p align="center"><em>v0.8.24 · Choose a rating, or Not rated, for every confirmed version.</em></p>
 
 Select it to choose Love, Like, Dislike, or Not interested, or **Not rated** to clear the rating, for every version you confirmed as the same manga at once. **In v0.8.25** that includes confirmed versions that are not in local tracking; before, only locally tracked ones changed. This includes versions you have not opened yet; versions that are not confirmed are never changed. If existing versions have different ratings, the button uses the most recently updated rating. Loading or saving errors appear on the screen so you can try again.
 
@@ -72,7 +72,7 @@ In v0.8.25, confirming a version through **Best Version** gives it the group's r
 After a supported rating change, open [Action history](reading.md#action-history) and use **Undo** if it is offered. The app checks for later changes before restoring the earlier choice. If you changed the rating again, Undo may report a conflict rather than overwrite your newer rating.
 
 <p align="center"><img src="../visual-guide/action-history-undo.png" width="360" alt="Action history with an Undo action"></p>
-<p align="center"><em>A supported change listed in Action history with Undo.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · A supported change listed in Action history with Undo.</em></p>
 
 Undoing a local rating is not a promise to undo changes on a tracker website, reinstall extensions, or restore every related reading-progress change. Check the action shown in the history screen.
 
@@ -81,7 +81,7 @@ Undoing a local rating is not a promise to undo changes on a tracker website, re
 Linked versions are entries for the same manga from different sources, not different releases of the app. Use **View group** to inspect them and **Manage group** to change the group. Check that the entries really are the same manga before combining them.
 
 <p align="center"><img src="../visual-guide/linked-versions-evaluation-mode.png" width="260" alt="Rated collection with linked versions"></p>
-<p align="center"><em>Linked versions in a rated collection.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Linked versions in a rated collection.</em></p>
 
 **In v0.9.0**, grouped view keeps distinct saved groups separate even when their titles and authors match. If an older group contains one confirmed pair and two unrelated members, and all four qualify for the current rated list, you see one two-version card and two individual cards. Flat view shows four rows. An unrelated member follows its own saved rating. Returning from group management refreshes the list.
 
@@ -113,7 +113,9 @@ Only supported saved changes can have an Undo action. Read any failure or confli
 
 ## Create or merge a group
 
-1. In a rated collection, select at least two versions of the same manga.
+To start with unrated manga, open **Library > Tracked manga groups > New group**. Pick at least two editions from your library or **Search sources**. Tap **Review group** to check which editions will share tracking before you save. [Manage groups](local-tracking.md#manage-groups-you-already-have)
+
+1. Open a rated collection and select at least two versions of the same manga.
 2. Choose the merge-into-group action and check the confirmation. Cancel to correct a wrong selection.
 3. Confirm, then review the linked versions. If saving fails, read the message and check the selection before retrying.
 

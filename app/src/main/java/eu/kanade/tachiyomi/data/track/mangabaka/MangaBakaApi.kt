@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.core.net.toUri
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerBind
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaItem
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaItemResult
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaListResult
@@ -13,6 +14,7 @@ import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaSearchResult
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaUserProfile
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaUserProfileResponse
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.data.track.newTrackerMutation
 import eu.kanade.tachiyomi.network.DELETE
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.HttpException
@@ -23,10 +25,12 @@ import eu.kanade.tachiyomi.network.parseAs
 import eu.kanade.tachiyomi.util.PkceUtil
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.CacheControl
 import okhttp3.FormBody
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.OkHttpClient
@@ -59,9 +63,10 @@ class MangaBakaApi(
 
     suspend fun addLibManga(track: Track): Track {
         return withContext(Dispatchers.IO) {
+            val automatic = currentCoroutineContext()[AutomaticTrackerBind] != null
             val url = "$LIBRARY_API_URL/${track.remote_id}"
             val body = buildJsonObject {
-                put("is_private", track.private)
+                if (!automatic) put("is_private", track.private)
                 put("state", track.toApiStatus())
                 if (track.last_chapter_read > 0.0) {
                     put("progress_chapter", track.last_chapter_read)
@@ -80,7 +85,7 @@ class MangaBakaApi(
                 .toRequestBody()
 
             authClient
-                .newCall(POST(url, body = body, headers = headersOf("Content-Type", APP_JSON)))
+                .newTrackerMutation(POST(url, body = body, headers = headersOf("Content-Type", APP_JSON)))
                 .awaitSuccess().close()
 
             // only returns 201 with the body { "status": 201, "data": true }, so no library ID for us
@@ -101,34 +106,33 @@ class MangaBakaApi(
     suspend fun findLibManga(track: Track): Track? {
         return withContext(Dispatchers.IO) {
             with(json) {
-                try {
-                    val url = "$LIBRARY_API_URL/${track.remote_id}"
-                    val userData = authClient.newCall(GET(url))
+                val url = "$LIBRARY_API_URL/${track.remote_id}"
+                val userData = try {
+                    authClient.newCall(GET(url, cache = CacheControl.FORCE_NETWORK))
                         .awaitSuccess()
                         .parseAs<MangaBakaListResult>()
                         .data
-
-                    val additionalData = authClient.newCall(GET("$API_BASE_URL/v1/series/${track.remote_id}"))
-                        .awaitSuccess()
-                        .parseAs<MangaBakaItemResult>()
-                        .data
-
-                    Track.create(trackerId).apply {
-                        remote_id = track.remote_id
-                        title = additionalData.chooseBestTitle()
-                        status = userData.getStatus()
-                        score = userData.rating?.toDouble() ?: 0.0
-                        started_reading_date = parseIsoDateAsLocalStartOfDay(userData.startDate) ?: 0
-                        finished_reading_date = parseIsoDateAsLocalStartOfDay(userData.finishDate) ?: 0
-                        last_chapter_read = userData.progressChapter ?: 0.0
-                        private = userData.isPrivate
-                    }
                 } catch (e: HttpException) {
-                    if (e.code == 404) {
-                        null
-                    } else {
-                        throw e
-                    }
+                    if (e.code == 404) return@with null
+                    throw e
+                }
+
+                // Missing series metadata cannot establish that the user's library entry is absent.
+                val additionalData = authClient.newCall(GET("$API_BASE_URL/v1/series/${track.remote_id}"))
+                    .awaitSuccess()
+                    .parseAs<MangaBakaItemResult>()
+                    .data
+
+                require(additionalData.id == track.remote_id)
+                Track.create(trackerId).apply {
+                    remote_id = track.remote_id
+                    title = additionalData.chooseBestTitle()
+                    status = userData.getStatus()
+                    score = userData.rating?.toDouble() ?: 0.0
+                    started_reading_date = parseIsoDateAsLocalStartOfDay(userData.startDate) ?: 0
+                    finished_reading_date = parseIsoDateAsLocalStartOfDay(userData.finishDate) ?: 0
+                    last_chapter_read = userData.progressChapter ?: 0.0
+                    private = userData.isPrivate
                 }
             }
         }
@@ -137,6 +141,8 @@ class MangaBakaApi(
     suspend fun updateLibManga(track: Track): Track {
         return withContext(Dispatchers.IO) {
             val url = "$LIBRARY_API_URL/${track.remote_id}"
+            // PUT replaces the full entry, including privacy. A bulk follow-up cannot safely do this.
+            check(currentCoroutineContext()[AutomaticTrackerBind] == null) { "MangaBaka updates require manual sync" }
             val body = buildJsonObject {
                 put("state", track.toApiStatus())
                 put("is_private", track.private)
@@ -165,7 +171,7 @@ class MangaBakaApi(
                 .toRequestBody()
 
             authClient
-                .newCall(PUT(url, body = body, headers = headersOf("Content-Type", APP_JSON)))
+                .newTrackerMutation(PUT(url, body = body, headers = headersOf("Content-Type", APP_JSON)))
                 .awaitSuccess().close()
 
             track

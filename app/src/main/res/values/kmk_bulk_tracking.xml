@@ -6,10 +6,7 @@
     <string name="kmk_bulk_tracking_tracked">Tracked</string>
     <string name="kmk_bulk_tracking_off">Tracking off</string>
     <string name="kmk_bulk_tracking_find_group">Find group</string>
-    <string name="kmk_bulk_tracking_other_versions">Other versions</string>
     <string name="kmk_bulk_tracking_create_group">Create a group</string>
-    <string name="kmk_bulk_tracking_complete_review">%1$d titles complete · %2$d titles need review</string>
-    <string name="kmk_bulk_tracking_results_summary">%1$d titles newly tracked · %2$d titles already tracked · %3$d source versions added to groups · %4$d titles need review</string>
     <string name="kmk_bulk_tracking_progress">Tracking %1$d of %2$d</string>
     <string name="kmk_bulk_tracking_view_progress">View progress</string>
     <string name="kmk_bulk_tracking_results">Tracking results</string>
@@ -30,4 +27,57 @@
     <string name="kmk_bulk_external_manage">Manage</string>
     <string name="kmk_bulk_external_confirm_account">Confirm tracker account</string>
     <string name="kmk_bulk_external_confirm_account_message">Sync %1$s from your current %2$s account?</string>
+    <!-- Counts in the bulk tracking summary. Zero counts are left out. -->
+    <plurals name="kmk_bulk_tracking_complete">
+        <item quantity="one">%d title complete</item>
+        <item quantity="other">%d titles complete</item>
+    </plurals>
+    <plurals name="kmk_bulk_tracking_needs_review">
+        <item quantity="one">%d title needs review</item>
+        <item quantity="other">%d titles need review</item>
+    </plurals>
+    <plurals name="kmk_bulk_tracking_newly_tracked">
+        <item quantity="one">%d newly tracked</item>
+        <item quantity="other">%d newly tracked</item>
+    </plurals>
+    <plurals name="kmk_bulk_tracking_already_tracked_count">
+        <item quantity="one">%d already tracked</item>
+        <item quantity="other">%d already tracked</item>
+    </plurals>
+    <plurals name="kmk_bulk_tracking_added_to_groups">
+        <item quantity="one">%d added to a group</item>
+        <item quantity="other">%d added to groups</item>
+    </plurals>
+    <!-- Linking many titles to external trackers at once -->
+    <string name="kmk_tracker_links_title">External trackers</string>
+    <string name="kmk_tracker_links_count">%1$s %2$d of %3$d linked</string>
+    <string name="kmk_tracker_links_action">Link on all trackers</string>
+    <string name="kmk_tracker_links_scope">Links included titles on the accounts above.</string>
+    <string name="kmk_tracker_links_evaluation">Linking updates your real accounts, even in evaluation mode.</string>
+    <string name="kmk_tracker_links_busy">Another list is linking. Wait for it to finish.</string>
+    <string name="kmk_tracker_links_sign_in">Sign in to a tracker to link these titles.</string>
+    <string name="kmk_tracker_links_open_settings">Open tracker settings</string>
+    <string name="kmk_tracker_links_tag_linked">%s: linked</string>
+    <string name="kmk_tracker_links_tag_not_linked">%s: not linked</string>
+    <string name="kmk_tracker_links_tag_review">%s: check link</string>
+    <string name="kmk_tracker_links_tag_failed">%s: link failed</string>
+    <string name="kmk_tracker_links_row_status">%1$s. %2$s</string>
+    <string name="kmk_tracker_links_running">Linking trackers · %1$d of %2$d</string>
+    <plurals name="kmk_tracker_links_linked">
+        <item quantity="one">%d tracker link saved.</item>
+        <item quantity="other">%d tracker links saved.</item>
+    </plurals>
+    <plurals name="kmk_tracker_links_not_found_note">
+        <item quantity="one">%d link had no clear match. Review it in Trackers.</item>
+        <item quantity="other">%d links had no clear match. Review them in Trackers.</item>
+    </plurals>
+    <plurals name="kmk_tracker_links_review">
+        <item quantity="one">%d link needs review. Check the tracker.</item>
+        <item quantity="other">%d links need review. Check the trackers.</item>
+    </plurals>
+    <plurals name="kmk_tracker_links_unreached">
+        <item quantity="one">%d failed link.</item>
+        <item quantity="other">%d failed links.</item>
+    </plurals>
+    <string name="kmk_tracker_links_try_again">Try again</string>
 </resources>

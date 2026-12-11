@@ -1,10 +1,12 @@
 package eu.kanade.tachiyomi.data.track.bangumi
 
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.track.interactor.TrackerBindNotStartedException
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMOAuth
+import eu.kanade.tachiyomi.data.track.checkAutomaticBind
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.collections.immutable.ImmutableList
@@ -50,13 +52,22 @@ class Bangumi(id: Long) : BaseTracker(id, "Bangumi") {
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
-        val statusTrack = api.statusLibManga(track, getUsername())
+        val statusTrack = try {
+            api.statusLibManga(track, getUsername())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (checkAutomaticBind()) throw TrackerBindNotStartedException(e)
+            throw e
+        }
+        val automatic = checkAutomaticBind(existingEntry = statusTrack != null)
         return if (statusTrack != null) {
-            track.copyPersonalFrom(statusTrack, copyRemotePrivate = false)
+            track.copyPersonalFrom(statusTrack, copyRemotePrivate = automatic)
             track.library_id = statusTrack.library_id
             track.score = statusTrack.score
             track.last_chapter_read = statusTrack.last_chapter_read
             track.total_chapters = statusTrack.total_chapters
+            if (automatic) return track
             if (track.status != COMPLETED) {
                 track.status = if (hasReadChapters) READING else statusTrack.status
             }
@@ -79,7 +90,7 @@ class Bangumi(id: Long) : BaseTracker(id, "Bangumi") {
     }
 
     override suspend fun refresh(track: Track): Track {
-        val remoteStatusTrack = api.statusLibManga(track, getUsername()) ?: throw Exception("Could not find manga")
+        val remoteStatusTrack = api.statusLibManga(track, getUsername(), refreshPrivacy = true) ?: throw Exception("Could not find manga")
         track.copyPersonalFrom(remoteStatusTrack)
         return track
     }
@@ -110,12 +121,16 @@ class Bangumi(id: Long) : BaseTracker(id, "Bangumi") {
     suspend fun login(code: String) {
         try {
             val oauth = api.accessToken(code)
-            interceptor.newAuth(oauth)
+            // Resolve the incoming account without replacing the active session during lookup.
+            val login = BangumiApi(id, client, BangumiInterceptor(this, oauth))
             // Users can set a 'username' (not nickname) once which effectively
             // replaces the stringified ID in certain queries.
             // If no username is set, the API returns the user ID as a strings
-            val username = api.getUsername()
-            saveCredentials(username, oauth.accessToken)
+            val username = login.getUsername()
+            synchronized(interceptor) {
+                saveCredentials(username, oauth.accessToken)
+                interceptor.newAuth(oauth)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
@@ -136,9 +151,11 @@ class Bangumi(id: Long) : BaseTracker(id, "Bangumi") {
     }
 
     override fun logout() {
-        super.logout()
-        trackPreferences.trackToken(this).delete()
-        interceptor.newAuth(null)
+        synchronized(interceptor) {
+            super.logout()
+            trackPreferences.trackToken(this).delete()
+            interceptor.newAuth(null)
+        }
     }
 
     companion object {

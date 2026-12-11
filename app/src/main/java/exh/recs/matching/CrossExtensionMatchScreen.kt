@@ -364,8 +364,8 @@ class CrossExtensionMatchScreen(
                             Text(stringResource(action))
                         }
                     }
-                    if (mode == CrossExtensionMatchMode.Group && state.selectedKeys.isNotEmpty() &&
-                        !state.canRetryGroupSetup
+                    if (mode != CrossExtensionMatchMode.Favorite && state.selectedKeys.isNotEmpty() &&
+                        !state.canRetryGroupSetup && !state.needsGroupReview
                     ) {
                         Text(
                             text = stringResource(KMR.strings.rec_match_apply_group_explanation),

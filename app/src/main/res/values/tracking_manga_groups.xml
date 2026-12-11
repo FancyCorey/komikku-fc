@@ -9,7 +9,7 @@
     <string name="tracking_manga_groups_add_version">Add</string>
     <string name="tracking_manga_groups_add_description">Add %1$s to %2$s.</string>
     <string name="tracking_manga_groups_share">Your settings control which ratings and progress the group shares.</string>
-    <string name="tracking_manga_groups_tracked">Locally tracked</string>
+    <string name="tracking_manga_groups_tracked">Locally tracked (no group)</string>
     <string name="tracking_manga_groups_no_choices">No other sources or groups to choose from.</string>
     <string name="tracking_manga_groups_no_matches">No matches</string>
     <string name="tracking_manga_groups_unavailable">This manga is unavailable for grouping.</string>

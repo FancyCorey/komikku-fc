@@ -7,6 +7,8 @@ import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALOAuth
+import eu.kanade.tachiyomi.data.track.checkAutomaticBind
+import eu.kanade.tachiyomi.data.track.lookupBeforeBind
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import exh.log.xLogW
@@ -181,10 +183,12 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
-        val remoteTrack = api.findLibManga(track, getUsername().toInt())
+        val remoteTrack = lookupBeforeBind { api.findLibManga(track, getUsername().toInt()) }
+        val automatic = checkAutomaticBind(existingEntry = remoteTrack != null)
         return if (remoteTrack != null) {
-            track.copyPersonalFrom(remoteTrack, copyRemotePrivate = false)
+            track.copyPersonalFrom(remoteTrack, copyRemotePrivate = automatic)
             track.library_id = remoteTrack.library_id
+            if (automatic) return track
 
             if (track.status != COMPLETED) {
                 val isRereading = track.status == REREADING
@@ -230,10 +234,13 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
     suspend fun login(token: String) {
         try {
             val oauth = api.createOAuth(token)
-            interceptor.setAuth(oauth)
-            val (username, scoreType) = api.getCurrentUser()
-            scorePreference.set(scoreType)
-            saveCredentials(username.toString(), oauth.accessToken)
+            // Resolve the new identity without exposing its token to in-flight binds.
+            val (username, scoreType) = api.getCurrentUser(oauth.accessToken)
+            synchronized(interceptor) {
+                scorePreference.set(scoreType)
+                saveCredentials(username.toString(), oauth.accessToken)
+                interceptor.setAuth(oauth)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -242,9 +249,11 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
     }
 
     override fun logout() {
-        super.logout()
-        trackPreferences.trackToken(this).delete()
-        interceptor.setAuth(null)
+        synchronized(interceptor) {
+            super.logout()
+            trackPreferences.trackToken(this).delete()
+            interceptor.setAuth(null)
+        }
     }
 
     override suspend fun getMangaMetadata(track: DomainTrack): TrackMangaMetadata {

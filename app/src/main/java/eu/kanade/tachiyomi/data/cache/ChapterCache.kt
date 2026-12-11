@@ -207,42 +207,35 @@ class ChapterCache(
     }
     // KMK <--
 
-    fun clear(): Int {
-        var deletedFiles = 0
-        cacheDir.listFiles()?.forEach {
-            if (removeFileFromCache(it.name)) {
-                deletedFiles++
-            }
-        }
-        return deletedFiles
-    }
+    fun clear(): Int = clearWithResult().deleted
 
-    /**
-     * Remove file from cache.
-     *
-     * @param file name of file "md5.0".
-     * @return status of deletion for the file.
-     */
-    private fun removeFileFromCache(file: String): Boolean {
-        // Make sure we don't delete the journal file (keeps track of cache)
-        if (file == "journal" || file.startsWith("journal.")) {
-            return false
-        }
-
-        return try {
-            // Remove the extension from the file to get the key of the cache
-            val key = file.substringBeforeLast(".")
-            // Remove file from cache
-            diskCache.remove(key)
-        } catch (_: Exception) {
-            logcat(LogPriority.WARN) { "Failed to remove file from cache" }
-            false
-        }
-    }
+    internal fun clearWithResult(): CacheClearResult = clearCacheEntries(cacheDir.list(), diskCache::remove)
 
     private fun getKey(chapter: Chapter): String {
         return "${chapter.mangaId}${chapter.url}"
     }
+}
+
+internal data class CacheClearResult(val deleted: Int, val incomplete: Boolean)
+
+// Both reader caches store one committed value per MD5 key. Leave journals and in-progress edits alone.
+private val cacheEntryName = Regex("[0-9a-f]{32}[.]0")
+
+internal fun clearCacheEntries(names: Array<String>?, remove: (String) -> Boolean): CacheClearResult {
+    if (names == null) return CacheClearResult(deleted = 0, incomplete = true)
+    var deleted = 0
+    var incomplete = false
+    for (name in names) {
+        if (!cacheEntryName.matches(name)) continue
+        val removed = try {
+            remove(name.removeSuffix(".0"))
+        } catch (e: Exception) {
+            e.logcat(LogPriority.WARN) { "Failed to remove file from cache" }
+            false
+        }
+        if (removed) deleted++ else incomplete = true
+    }
+    return CacheClearResult(deleted, incomplete)
 }
 
 /** Application cache version.  */

@@ -7,7 +7,7 @@ Use Komikku's normal backup screen to save your library together with Komikku FC
 Open **Settings > Data and storage**, then use Komikku's backup or restore actions. Komikku FC data appears inside the supported backup categories rather than through a separate backup screen.
 
 <p align="center"><img src="../visual-guide/backup-and-restore.png" width="260" alt="Backup and restore choices"></p>
-<p align="center"><em>Choose what to include in a backup.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Backup and restore actions in Data and storage.</em></p>
 
 ## What Komikku FC adds to a backup
 
@@ -24,6 +24,8 @@ Check these options before creating the file:
 | Include sensitive settings | Optional private settings such as tracker sign-in details, the SyncYomi API key, and the WebDAV password. This is off by default for backups. Leave it off unless you need those details in the file. |
 
 You can select **Ratings, tags and manga groups** by itself to save just that data. Scheduled backups keep older copies until a new backup passes validation.
+
+The **Preview For You** list stays on this device. After restoring on another device, refresh **For You** to see recommendations there.
 
 For a backup of linked reading progress, include **Ratings, tags and manga groups** and **Local tracking**, along with the library and chapter data you want to keep. These are separate choices: saving ratings does not automatically save local tracking. A backup does not undo changes on a tracker website or other outside service.
 

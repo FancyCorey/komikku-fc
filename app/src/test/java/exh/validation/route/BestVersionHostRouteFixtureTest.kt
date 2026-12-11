@@ -26,6 +26,7 @@ import exh.util.CrossSourceIdentityUndoJournal
 import exh.util.DispatcherHandle
 import exh.util.FakePreferenceStore
 import exh.util.FakeTasteRepository
+import exh.util.GroupUndoJournal
 import exh.util.MigrationReceiptJournal
 import exh.util.NonUndoableEventJournal
 import io.mockk.coEvery
@@ -1166,7 +1167,15 @@ private class BestVersionHostRouteFixture(
     private val originId = origin?.id ?: 9_001L
     private val getManga = mockk<GetManga>().also { interactor ->
         coEvery { interactor.await(originId) } returns origin
+        if (origin != null) coEvery { interactor.await(origin.url, origin.source) } returns origin
+        if (gateway is ScriptedBestVersionSearchGateway) {
+            gateway.results.values.filterIsInstance<SameMangaCandidateResult.Success>().flatMap { it.results }.forEach { manga ->
+                coEvery { interactor.await(manga.url, manga.source) } returns manga
+            }
+        }
     }
+    private val groupActions = mutableListOf<String>()
+
     private val identityRepository = FakeTasteRepository()
     private val identityController = CrossSourceIdentityDecisionController(
         GetCrossSourceIdentityDecisions(identityRepository),
@@ -1198,6 +1207,9 @@ private class BestVersionHostRouteFixture(
                 getCrossSourceMangaLinks = GetCrossSourceMangaLinks(identityRepository),
                 getCrossSourceGroupPrimary = GetCrossSourceGroupPrimary(identityRepository),
                 restoreCrossSourceGroupState = RestoreCrossSourceGroupState(identityRepository),
+                groupRepository = { identityRepository },
+                groupTransaction = { write -> write() },
+                recordGroupConfirmations = { _, id -> groupActions += id },
                 confirmedGroupTasteRatingActions = NoOpConfirmedGroupTasteRatingActions,
                 migrationOperations = operations,
                 hasCustomCover = { false },
@@ -1231,12 +1243,13 @@ private class BestVersionHostRouteFixture(
         if (closed) return
         closed = true
         environment.disposeScreenModels()
+        groupActions.forEach { GroupUndoJournal.removeById(it) }
     }
 }
 
 private class ScriptedBestVersionSearchGateway(
     private val sources: List<Source>,
-    private val results: Map<Source, SameMangaCandidateResult>,
+    val results: Map<Source, SameMangaCandidateResult>,
 ) : BestVersionCandidateSearchGateway {
     var searchCount = 0
         private set

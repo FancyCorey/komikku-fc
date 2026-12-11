@@ -1,0 +1,594 @@
+package exh.recs.links
+
+import android.app.Application
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.domain.track.interactor.AddTracks
+import eu.kanade.domain.track.interactor.BatchProgressScope
+import eu.kanade.domain.track.interactor.ReuseConfirmedGroupTrackerLink
+import eu.kanade.domain.track.interactor.TrackerBindNotStartedException
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
+import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.Tracker
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.TrackerRegistrationResult
+import eu.kanade.tachiyomi.data.track.isTrackerBindNotStarted
+import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
+import exh.util.recordSuccessfulTrackerBinding
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.repository.TrackRepository
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.io.File
+import java.security.MessageDigest
+import java.util.Locale
+
+// KMK -->
+/** Trackers that can be linked from the bulk page. Self-hosted trackers link by source on their own. */
+internal fun linkableTrackers(manager: TrackerManager = Injekt.get()): List<Tracker> =
+    manager.loggedInTrackers().filter { it !is EnhancedTracker && it.id != TrackerManager.MDLIST }
+
+internal object TrackerMatchPolicy {
+    const val MAX_NAMES = 4
+
+    fun normalize(title: String): String = title.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+
+    // Keep the query boundary: two rows in one response are not independent evidence.
+    private const val SHORT_TITLE_LENGTH = 5
+
+    fun confidentMatch(names: List<String>, responses: List<List<TrackSearch>>): TrackSearch? {
+        if (names.isEmpty() || names.size != responses.size) return null
+        val keys = names.map(::normalize)
+        if (keys.any { it.isEmpty() }) return null
+        val supportingQueries = mutableSetOf<String>()
+        var match: TrackSearch? = null
+        for ((index, results) in responses.withIndex()) {
+            for (result in results) {
+                if (normalize(result.title) !in keys) continue
+                if (result.remote_id <= 0 || (match != null && match.remote_id != result.remote_id)) return null
+                supportingQueries += keys[index]
+                if (match == null) match = result
+            }
+        }
+        val candidate = match ?: return null
+        val compact = keys.first().length <= SHORT_TITLE_LENGTH || normalize(candidate.title).length <= SHORT_TITLE_LENGTH
+        return candidate.takeIf { !compact || supportingQueries.size >= 2 }
+    }
+
+    /** The title first, then the other names its group knows it by, without repeats. */
+    fun searchNames(title: String, groupTitles: List<String>): List<String> =
+        (listOf(title) + groupTitles).filter { normalize(it).isNotEmpty() }.distinctBy(::normalize).take(MAX_NAMES)
+}
+
+/** Verified group reuse takes precedence. Uncertain matches stay available for manual linking. */
+internal object TrackerAutoLinker {
+    data class Key(val mangaId: Long, val trackerId: Long)
+
+    data class Run(
+        val total: Int,
+        val done: Int = 0,
+        val linked: Int = 0,
+        val notFound: Int = 0,
+        val failed: Int = 0,
+        val finished: Boolean = false,
+        val needsReview: Int = 0,
+        val reviewKeys: Set<Key> = emptySet(),
+        internal val ids: Set<Long> = emptySet(),
+        internal val revisions: Map<Long, Long> = emptyMap(),
+        internal val failures: Set<Key> = emptySet(),
+    ) {
+        fun matches(ids: List<Long>, trackers: List<Tracker>): Boolean =
+            this.ids == ids.toSet() && sameAccounts(trackers)
+
+        internal fun sameAccounts(trackers: List<Tracker>): Boolean =
+            trackers.all { it.isLoggedIn } && revisions == trackers.associate { it.id to it.signInRevision }
+    }
+
+    enum class Outcome { LINKED, NOT_FOUND, FAILED, NEEDS_REVIEW }
+
+    const val SEARCHES_PER_TRACKER = 2
+
+    private val mutableRun = MutableStateFlow<Run?>(null)
+    val run: StateFlow<Run?> = mutableRun.asStateFlow()
+
+    // Only definitive misses are account-scoped. A sign-in revision starts over with the process,
+    // so unresolved writes must block the device's manga/service pair independently of that counter.
+    internal class MissCache(
+        private val capacity: Int = 256,
+        private val lifetimeMs: Long = 10 * 60_000L,
+        private val now: () -> Long = { System.nanoTime() / 1_000_000L },
+    ) {
+        private data class Miss(val revision: Long, val digest: ByteArray, val expiresAt: Long)
+
+        private val entries = linkedMapOf<Key, Miss>()
+
+        private fun digest(names: List<String>): ByteArray =
+            MessageDigest.getInstance("SHA-256").digest(names.joinToString("\u0000").toByteArray())
+
+        fun remember(key: Key, revision: Long, names: List<String>) {
+            entries.remove(key)
+            entries[key] = Miss(revision, digest(names), now() + lifetimeMs)
+            if (entries.size > capacity) entries.remove(entries.keys.first())
+        }
+
+        fun matches(key: Key, revision: Long, names: List<String>): Boolean {
+            val miss = entries[key] ?: return false
+            return miss.revision == revision && miss.expiresAt > now() && miss.digest.contentEquals(digest(names))
+        }
+
+        fun keys(revisions: Map<Long, Long>): Set<Key> {
+            val time = now()
+            return entries.filter { (key, miss) -> miss.expiresAt > time && miss.revision == revisions[key.trackerId] }.keys
+        }
+
+        fun expire(): Long? {
+            val time = now()
+            entries.entries.removeAll { it.value.expiresAt <= time }
+            return entries.values.firstOrNull()?.let { it.expiresAt - time }
+        }
+
+        fun forget(key: Key) {
+            entries.remove(key)
+        }
+
+        fun clear() = entries.clear()
+    }
+
+    private val missed = MissCache()
+    private var expiry: Job? = null
+    private val mutableTried = MutableStateFlow<Set<Key>>(emptySet())
+    val tried: StateFlow<Set<Key>> = mutableTried.asStateFlow()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Filter the collected keys again when the UI observes an account change, even before the next tap. */
+    @Synchronized
+    fun triedFor(trackers: List<Tracker>): Set<Key> {
+        val revisions = trackers.associate { it.id to it.signInRevision }
+        return missed.keys(revisions)
+    }
+
+    // One timer for all misses, so an open card becomes actionable again with no UI database reads.
+    @Synchronized
+    private fun publishMisses() {
+        val wait = missed.expire()
+        mutableTried.value = missed.keys(mutableRun.value?.revisions.orEmpty())
+        if (wait != null && expiry == null) {
+            expiry = scope.launch {
+                delay(wait)
+                synchronized(TrackerAutoLinker) {
+                    expiry = null
+                    publishMisses()
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    private fun rememberMiss(key: Key, revision: Long, names: List<String>) {
+        missed.remember(key, revision, names)
+        publishMisses()
+    }
+
+    @Synchronized
+    private fun stillMissed(key: Key, revision: Long, names: List<String>): Boolean {
+        if (missed.matches(key, revision, names)) return true
+        missed.forget(key)
+        publishMisses()
+        return false
+    }
+
+    /** A reader may have resolved an uncertain entry in the Trackers sheet without starting another batch. */
+    internal suspend fun reconcileSaved(batch: Run, tracks: List<Track>, linker: Linker = Linker()) {
+        if (!batch.finished || batch.reviewKeys.isEmpty() || mutableRun.value !== batch) return
+        val remaining = try {
+            withContext(Dispatchers.IO) {
+                if (!batch.sameAccounts(linker.trackers())) return@withContext batch.reviewKeys
+                val journal = linker.journal.value
+                journal.reconcile(journal.pending(batch.reviewKeys), tracks)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        if (remaining.size == batch.reviewKeys.size) return
+        synchronized(this) {
+            if (mutableRun.value === batch) {
+                mutableRun.value = batch.copy(
+                    linked = batch.linked + batch.reviewKeys.size - remaining.size,
+                    needsReview = remaining.size,
+                    reviewKeys = remaining,
+                )
+            }
+        }
+    }
+
+    fun start(mangaIds: List<Long>, linker: Linker = Linker()) {
+        val batch = claim(mangaIds, linker, retry = false) ?: return
+        scope.launch { execute(batch, linker) }
+    }
+
+    fun retry(ids: List<Long>) {
+        val linker = Linker()
+        val batch = claim(ids, linker, retry = true) ?: return
+        scope.launch { execute(batch, linker) }
+    }
+
+    internal suspend fun linkAll(mangaIds: List<Long>, linker: Linker, retry: Boolean = false) {
+        val batch = claim(mangaIds, linker, retry) ?: return
+        execute(batch, linker)
+    }
+
+    // Reserve synchronously so even taps before the IO dispatcher starts see a running batch.
+    @Synchronized
+    private fun claim(ids: List<Long>, linker: Linker, retry: Boolean): Run? {
+        val previous = mutableRun.value
+        if (previous?.finished == false || ids.isEmpty()) return null
+        val trackers = linker.trackers()
+        if (trackers.isEmpty() || trackers.any { !it.isLoggedIn }) return null
+        val batch = if (retry) {
+            if (previous == null || previous.failures.isEmpty() || !previous.matches(ids, trackers)) return null
+            previous.copy(total = previous.failures.size, done = 0, linked = 0, notFound = 0, failed = 0, finished = false)
+        } else {
+            Run(total = 0, ids = ids.toSet(), revisions = trackers.associate { it.id to it.signInRevision })
+        }
+        mutableTried.value = triedFor(trackers)
+        mutableRun.value = batch
+        return batch
+    }
+
+    private val execution = Mutex()
+
+    // Never publish a background result over an explicit batch or replace its Retry recipients.
+    internal suspend fun linkSaved(
+        request: LocalLinkRequest,
+        linker: Linker,
+        enabled: () -> Boolean,
+        eligible: suspend () -> Boolean,
+    ) {
+        for (tracker in linker.trackers()) {
+            val revision = request.revisions[tracker.id] ?: continue
+            val key = Key(request.id, tracker.id)
+            fun current() = enabled() && tracker.isLoggedIn && tracker.signInRevision == revision
+            execution.withLock {
+                if (!current() || !eligible()) return@withLock
+                val saved = linker.localTracks(listOf(request.id))
+                if (saved.any { it.mangaId == request.id && it.trackerId == tracker.id }) return@withLock
+                if (key in linker.journal.value.pending(setOf(key))) return@withLock
+                if (key in triedFor(listOf(tracker)) && stillMissed(key, revision, linker.currentNames(request.id))) return@withLock
+                linker.linkOne(request.id, tracker, Mutex(), mutableSetOf(request.id), revision, eligible, ::current)
+            }
+        }
+    }
+
+    private suspend fun execute(batch: Run, linker: Linker) = execution.withLock {
+        executeBatch(batch, linker)
+    }
+
+    private suspend fun executeBatch(batch: Run, linker: Linker) {
+        try {
+            val trackers = linker.trackers()
+            if (!batch.sameAccounts(trackers)) return
+            val ids = batch.ids.toList()
+            val pairs = ids.flatMap { id -> batch.revisions.keys.map { Key(id, it) } }.toSet()
+            val candidates = batch.failures.ifEmpty { pairs }
+            var reviews = batch.reviewKeys
+            val linked = try {
+                // Read markers first so an unavailable local database cannot turn a review into Retry.
+                reviews = linker.journal.value.pending(pairs)
+                val saved = linker.localTracks(ids)
+                reviews = linker.journal.value.reconcile(reviews, saved)
+                saved.mapTo(HashSet()) { Key(it.mangaId, it.trackerId) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                val failures = candidates - reviews - mutableTried.value
+                mutableRun.value = batch.copy(
+                    total = failures.size + reviews.size,
+                    done = failures.size + reviews.size,
+                    needsReview = reviews.size,
+                    reviewKeys = reviews,
+                    failed = failures.size,
+                    failures = failures,
+                )
+                return
+            }
+            // Recheck suppressed pairs on the worker before building the allowed sibling set.
+            val pending = (candidates - reviews - linked).filterNot { key ->
+                if (key !in mutableTried.value) return@filterNot false
+                val names = try {
+                    linker.currentNames(key.mangaId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                stillMissed(key, batch.revisions.getValue(key.trackerId), names)
+            }
+            mutableRun.value = batch.copy(
+                total = pending.size + reviews.size,
+                done = reviews.size,
+                needsReview = reviews.size,
+                reviewKeys = reviews,
+                failures = emptySet(),
+            )
+            coroutineScope {
+                for (tracker in trackers.distinctBy { it.id }) {
+                    val expectedRevision = batch.revisions.getValue(tracker.id)
+                    val limits = Semaphore(SEARCHES_PER_TRACKER)
+                    val binding = Mutex()
+                    val pairs = pending.filter { it.trackerId == tracker.id }
+                    val recipientIds = pairs.map { it.mangaId }.toMutableSet()
+                    for (key in pairs) {
+                        launch {
+                            val outcome = limits.withPermit {
+                                linker.linkOne(key.mangaId, tracker, binding, recipientIds, expectedRevision) {
+                                    tracker.isLoggedIn && tracker.signInRevision == expectedRevision &&
+                                        batch.sameAccounts(linker.trackers())
+                                }
+                            }
+                            record(key, outcome)
+                        }
+                    }
+                }
+            }
+        } finally {
+            mutableRun.value = mutableRun.value?.copy(finished = true)
+        }
+    }
+
+    @Synchronized
+    private fun record(key: Key, outcome: Outcome) {
+        val current = checkNotNull(mutableRun.value)
+        val progress = current.copy(done = current.done + 1)
+        mutableRun.value = when (outcome) {
+            Outcome.LINKED -> progress.copy(linked = current.linked + 1)
+            Outcome.NOT_FOUND -> progress.copy(notFound = current.notFound + 1)
+            Outcome.NEEDS_REVIEW -> progress.copy(
+                needsReview = current.needsReview + 1,
+                reviewKeys = current.reviewKeys + key,
+            )
+            Outcome.FAILED -> progress.copy(failed = current.failed + 1, failures = current.failures + key)
+        }
+    }
+
+    @Synchronized
+    internal fun resetForTest() {
+        expiry?.cancel()
+        expiry = null
+        mutableRun.value = null
+        mutableTried.value = emptySet()
+        missed.clear()
+    }
+
+    /** One exclusive marker per pending write. Never export these device-local database IDs. */
+    class ReviewJournal(private val directory: File) {
+        private fun marker(key: Key) = File(directory, "${key.mangaId}.${key.trackerId}")
+
+        fun pending(pairs: Set<Key>): Set<Key> {
+            check(directory.isDirectory || directory.mkdirs() || directory.isDirectory)
+            val names = checkNotNull(directory.list()).toHashSet()
+            return pairs.filterTo(mutableSetOf()) { marker(it).name in names }
+        }
+
+        fun reserve(key: Key, remoteId: Long): Boolean {
+            val file = marker(key)
+            if (!file.createNewFile()) return false
+            try {
+                file.outputStream().use {
+                    it.write(remoteId.toString().toByteArray())
+                    it.fd.sync()
+                }
+            } catch (e: Exception) {
+                // Nothing has been submitted yet.
+                file.delete()
+                throw e
+            }
+            return true
+        }
+
+        fun clear(key: Key): Boolean = marker(key).delete()
+
+        fun reconcile(pending: Set<Key>, tracks: List<Track>): Set<Key> {
+            if (pending.isEmpty()) return pending
+            val saved = tracks.associateBy { Key(it.mangaId, it.trackerId) }
+            return pending.filterTo(mutableSetOf()) { key ->
+                val local = saved[key] ?: return@filterTo true
+                // A different manual choice does not prove the attempted remote entry was saved.
+                val file = marker(key)
+                if (!file.exists()) return@filterTo false
+                file.readText().toLongOrNull() != local.remoteId || (!clear(key) && file.exists())
+            }
+        }
+    }
+
+    open class Linker(
+        private val tracks: Lazy<TrackRepository> = lazy { Injekt.get() },
+        private val getManga: Lazy<GetManga> = lazy { Injekt.get() },
+        private val groupLinks: Lazy<GetCrossSourceMangaLinks> = lazy { Injekt.get() },
+        private val identities: Lazy<CrossSourceIdentityAuthorizationResolver> = lazy { Injekt.get() },
+        private val groupLink: Lazy<ReuseConfirmedGroupTrackerLink> = lazy {
+            ReuseConfirmedGroupTrackerLink(Injekt.get(), Injekt.get(), Injekt.get(), Injekt.get<SourcePreferences>())
+        },
+        private val addTracks: Lazy<AddTracks> = lazy { Injekt.get() },
+        internal val journal: Lazy<ReviewJournal> = lazy {
+            ReviewJournal(File(Injekt.get<Application>().noBackupFilesDir, "tracker-auto-link"))
+        },
+        private val searchTimeoutMs: Long = 20_000,
+        private val allowAlias: (Long) -> Boolean = { true },
+    ) {
+        open fun trackers(): List<Tracker> = linkableTrackers()
+
+        suspend fun localTracks(mangaIds: List<Long>): List<Track> = tracks.value.getTracksByMangaIds(mangaIds)
+
+        private suspend fun linked(key: Key): Boolean =
+            localTracks(listOf(key.mangaId)).any { it.mangaId == key.mangaId && it.trackerId == key.trackerId }
+
+        internal suspend fun currentNames(mangaId: Long): List<String> {
+            val manga = getManga.value.await(mangaId) ?: return emptyList()
+            return TrackerMatchPolicy.searchNames(manga.title, groupTitles(manga))
+        }
+
+        suspend fun linkOne(
+            mangaId: Long,
+            tracker: Tracker,
+            binding: Mutex,
+            recipientIds: MutableSet<Long>,
+            expectedRevision: Long,
+            eligible: suspend () -> Boolean = { true },
+            current: () -> Boolean,
+        ): Outcome {
+            val key = Key(mangaId, tracker.id)
+            return try {
+                if (!current() || !eligible() || !current()) return Outcome.FAILED
+                if (groupLink.value.await(mangaId, tracker) { current() && eligible() && current() }) return Outcome.LINKED
+                if (linked(key)) return Outcome.LINKED
+                val names = currentNames(mangaId)
+                if (names.isEmpty()) return Outcome.FAILED
+                suspend fun stillEligible() = current() && eligible() && currentNames(mangaId) == names && current()
+                val searchContext = AutomaticTrackerSearch(::stillEligible)
+                val responses = mutableListOf<List<TrackSearch>>()
+                for ((index, name) in names.withIndex()) {
+                    // An earlier search may have suspended while the reader rejected this version.
+                    if (index > 0 && currentNames(mangaId) != names) return Outcome.FAILED
+                    if (!current() || !eligible() || !current()) return Outcome.FAILED
+                    val hits = withTimeoutOrNull(searchTimeoutMs) {
+                        withContext(searchContext) { tracker.search(name) }
+                    } ?: return Outcome.FAILED
+                    responses.add(hits)
+                }
+                if (!current() || !eligible() || !current()) return Outcome.FAILED
+                val match = TrackerMatchPolicy.confidentMatch(names, responses)
+                // A sibling's bind can share its link while these searches are in flight.
+                binding.withLock {
+                    when {
+                        !current() -> Outcome.FAILED
+                        currentNames(mangaId) != names || !eligible() -> Outcome.FAILED
+                        !current() -> Outcome.FAILED
+                        match == null -> {
+                            rememberMiss(key, expectedRevision, names)
+                            Outcome.NOT_FOUND
+                        }
+                        else -> bind(tracker, match, mangaId, recipientIds.toSet(), expectedRevision, current, ::stillEligible).also {
+                            // A later sibling must not propagate a different entry into this unresolved pair.
+                            if (it == Outcome.NEEDS_REVIEW) recipientIds.remove(mangaId)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Outcome.FAILED
+            }
+        }
+
+        open suspend fun groupTitles(manga: Manga): List<String> {
+            val groupId = groupLinks.value.awaitBySourceUrl(manga.source, manga.url)?.groupId ?: return emptyList()
+            val members = groupLinks.value.awaitByGroupId(groupId)
+            check(members.any { it.source == manga.source && it.url == manga.url && it.groupId == groupId })
+            return identities.value.confirmedGroupMembers(manga.source, manga.url, members).filter { allowAlias(it.source) }.map { it.title }
+        }
+
+        private suspend fun bind(
+            tracker: Tracker,
+            match: TrackSearch,
+            mangaId: Long,
+            recipientIds: Set<Long>,
+            expectedRevision: Long,
+            current: () -> Boolean,
+            eligible: suspend () -> Boolean,
+        ): Outcome {
+            val key = Key(mangaId, tracker.id)
+            val writer = addTracks.value
+            match.manga_id = mangaId
+            // Reserve before dispatch. A process death after acceptance must never permit another bind.
+            if (!journal.value.reserve(key, match.remote_id)) return Outcome.NEEDS_REVIEW
+            val skip = try {
+                when {
+                    linked(key) -> Outcome.LINKED
+                    !eligible() || !current() -> Outcome.FAILED
+                    else -> null
+                }
+            } catch (e: Exception) {
+                journal.value.clear(key)
+                throw e
+            }
+            if (skip != null) {
+                journal.value.clear(key)
+                return skip
+            }
+            val result = try {
+                val progress = BatchProgressScope(tracks.value, mangaId, tracker.id, match.remote_id, recipientIds, eligible, current)
+                withContext(progress) {
+                    writer.bind(
+                        tracker,
+                        match,
+                        mangaId,
+                        recipientIds = recipientIds,
+                        expectedRevision = expectedRevision,
+                    )
+                }
+            } catch (_: TrackerBindNotStartedException) {
+                return if (journal.value.clear(key)) Outcome.FAILED else Outcome.NEEDS_REVIEW
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // OkHttp wraps interceptor failures. Only a proven pre-dispatch refusal is retryable.
+                if (e.isTrackerBindNotStarted()) {
+                    return if (journal.value.clear(key)) Outcome.FAILED else Outcome.NEEDS_REVIEW
+                }
+                // A lost response cannot prove that the service rejected the request.
+                return Outcome.NEEDS_REVIEW
+            }
+            if (result == TrackerRegistrationResult.Linked) {
+                journal.value.clear(key)
+                try {
+                    recordSuccessfulTrackerBinding(
+                        evaluationModeEnabled = Injekt.get<SourcePreferences>().evaluationMode().get(),
+                        mangaId = mangaId,
+                        trackerId = tracker.id,
+                        remoteId = match.remote_id,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // The link is saved; only its history entry is missing.
+                }
+            }
+            return when (result) {
+                TrackerRegistrationResult.Linked -> Outcome.LINKED
+                TrackerRegistrationResult.RemoteAcceptedLocalSaveFailed -> Outcome.NEEDS_REVIEW
+            }
+        }
+    }
+}
+
+/** Which of [trackers] each title is linked on. */
+internal fun trackerLinks(tracks: List<Track>, mangaIds: Collection<Long>, trackers: List<Tracker>): Map<Long, Set<Long>> {
+    val ids = mangaIds.toSet()
+    val trackerIds = trackers.map { it.id }.toSet()
+    return tracks.filter { it.mangaId in ids && it.trackerId in trackerIds }
+        .groupBy { it.mangaId }
+        .mapValues { (_, list) -> list.map { it.trackerId }.toSet() }
+}
+// KMK <--

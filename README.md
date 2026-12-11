@@ -48,21 +48,25 @@ categories, themes, backups, updates, and supported external trackers.
 
 ### Compare chapters across sources
 
-<img src="./docs/kmk/visual-guide/v0.9.2/best-version-comparison-phone.png" width="300" alt="Compare manga editions with an exact chapter match, a nearby chapter and an unavailable chapter"/>
+<img src="./docs/kmk/visual-guide/v0.9.3/best-version-comparison-phone.png" width="300" alt="Compare manga editions with an exact chapter match, a nearby chapter and an unavailable chapter"/>
 
-*Komikku FC v0.9.2 candidate.* [Compare versions](./docs/kmk/feature-guides/versions.md#compare-from-search-or-the-reader) · [More v0.9.2 screens](./docs/kmk/visual-guide/README.md#komikku-fc-v092-candidate)
+*Komikku FC v0.9.3 · Sample titles. Source B has chapter 24. Source C offers chapter 23 as the closest match.*
 
-Komikku FC **v0.9.1**
+[Compare versions](./docs/kmk/feature-guides/versions.md#compare-from-search-or-the-reader) · [More v0.9.3 screens](./docs/kmk/visual-guide/README.md#komikku-fc-v093)
 
 ### Back up your library
 
 <img src="./docs/kmk/visual-guide/v0.9.1/create-backup.png" width="300" alt="Create backup with separate options for ratings and manga groups, and local tracking"/>
+
+*Komikku FC v0.9.1. Select ratings and manga groups separately from local tracking.*
 
 [Backups and restores](./docs/kmk/feature-guides/backups.md)
 
 ### Preload chapters while reading
 
 <img src="./docs/kmk/visual-guide/v0.9.1/preload-while-reading.png" width="300" alt="Downloads settings with Preload while reading online turned on"/>
+
+*Komikku FC v0.9.1. Preload while reading online is on.*
 
 [Download ahead](./docs/kmk/feature-guides/downloads.md#preload-while-reading-online) · [More screenshots](./docs/kmk/visual-guide/README.md#komikku-fc-v091)
 

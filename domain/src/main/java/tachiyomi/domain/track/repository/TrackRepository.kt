@@ -28,6 +28,9 @@ interface TrackRepository {
 
     suspend fun insert(track: Track)
 
+    /** Avoid replacing a link added while an automatic match was being checked. */
+    suspend fun insertIfAbsent(track: Track): Boolean
+
     /** Saves a refresh only if the reader or another tracker operation did not change the row. */
     suspend fun updateIfUnchanged(expected: Track, updated: Track): Boolean
 

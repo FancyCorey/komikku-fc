@@ -1,6 +1,7 @@
 package exh.recs.matching
 
 import eu.kanade.domain.source.service.SourcePreferences
+import exh.recs.links.preservesKeptApart
 import exh.recs.loved.RatedGroupMergePlanner
 import exh.recs.loved.RatedMangaKey
 import exh.util.GroupJournalEntry
@@ -9,6 +10,7 @@ import exh.util.GroupUndoRecorder
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
@@ -20,6 +22,11 @@ import java.util.UUID
 import kotlin.coroutines.coroutineContext
 
 internal enum class MatchGroupWrite { SAVED, ALREADY_JOINED, MERGE_REQUIRED, REVIEW_REQUIRED, KEPT_APART, STALE, REJECTED, FAILED }
+
+internal suspend fun GetManga.isCurrentRecord(expected: Manga): Boolean {
+    val row = await(expected.url, expected.source) ?: return false
+    return row.id > 0L && row.id == expected.id && row.recordKey() == expected.recordKey()
+}
 
 internal fun Manga.recordKey() = CrossSourceRecordKey(source, url)
 internal fun CrossSourceMangaLink.recordKey() = CrossSourceRecordKey(source, url)
@@ -38,17 +45,10 @@ data class GroupConfirmationReview(
     val reviewed: Set<CrossSourceRecordKey> get() = (unconfirmed + notSame).mapTo(mutableSetOf()) { it.recordKey() }
 }
 
-/**
- * KMK v0.9.0: how Track it on other sources splits a selection before saving. [kept] joins this manga's group; [otherGroup]
- * already belongs to a different group and stays there; [notSame] has a saved "Not the same manga" decision and is skipped.
- * [alreadyInGroup] are kept sources that were in the group before.
- */
-data class AutomaticTrackPlan(
-    val kept: List<Manga>,
-    val otherGroup: List<Manga>,
-    val notSame: List<Manga>,
-    val alreadyInGroup: List<Manga>,
-    val originInGroup: Boolean,
+/** The membership the reader acted on, including rows without a local manga. */
+internal data class SelectionMembership(
+    val selected: Map<CrossSourceRecordKey, CrossSourceMangaLink?>,
+    val groups: Map<String, Set<CrossSourceMangaLink>>,
 )
 
 /** The reader's answer to a [GroupConfirmationReview]: [confirmed] are the same manga, every other reviewed version stays out. */
@@ -66,6 +66,7 @@ internal class CrossExtensionGroupSelection(
     private val save: suspend (List<CrossSourceMangaLink>) -> Unit,
     // KMK v0.9.0: a "same manga" decision and the membership it allows commit together, so a failed save leaves neither
     private val transaction: suspend (suspend () -> Boolean) -> Boolean = { it() },
+    private val isCurrentSelection: suspend () -> Boolean = { true },
 ) {
     /**
      * KMK v0.9.0: a saved group with versions that are not confirmed as the same manga stops here and reports them through
@@ -119,51 +120,6 @@ internal class CrossExtensionGroupSelection(
             MatchGroupWrite.SAVED
         }
 
-    // KMK v0.9.0 -->
-    /**
-     * Splits [targets] so tracking can always move forward: sources in another group stay there, sources marked "Not the same
-     * manga" are skipped. Returns null when this manga itself cannot join the destination group (a saved "Not the same manga"
-     * between a new member and the group), so the caller shows that decision instead.
-     */
-    suspend fun planAutomatic(origin: Manga, targets: List<Manga>): AutomaticTrackPlan? =
-        GroupTrackingMembershipCoordinator.withMembershipLock {
-            val originGroup = links.awaitBySourceUrl(origin.source, origin.url)?.groupId
-            val groupOf = targets.associate { it.recordKey() to links.awaitBySourceUrl(it.source, it.url)?.groupId }
-            val destination = originGroup ?: targets.firstNotNullOfOrNull { groupOf[it.recordKey()] }
-            val otherGroup = targets.filter { groupOf[it.recordKey()].let { group -> group != null && group != destination } }
-            val candidates = targets - otherGroup.toSet()
-            val memberKeys = destination?.let { links.awaitByGroupId(it) }.orEmpty().map { it.recordKey() }.toSet()
-            val candidateKeys = candidates.map { it.recordKey() }.toSet()
-            val rejected = identity.rejectedPairs(memberKeys + candidateKeys + origin.recordKey())
-            if (originGroup == null && rejected.any { pair ->
-                    (pair.left == origin.recordKey() && pair.right in memberKeys) ||
-                        (pair.right == origin.recordKey() && pair.left in memberKeys)
-                }
-            ) {
-                return@withMembershipLock null
-            }
-            val notSame = candidates.filter { candidate ->
-                val key = candidate.recordKey()
-                rejected.any { pair ->
-                    val other = when (key) {
-                        pair.left -> pair.right
-                        pair.right -> pair.left
-                        else -> return@any false
-                    }
-                    // A source already in the group only conflicts with this manga or another selected source.
-                    key !in memberKeys || other == origin.recordKey() || other in candidateKeys
-                }
-            }
-            val kept = candidates - notSame.toSet()
-            AutomaticTrackPlan(
-                kept = kept,
-                otherGroup = otherGroup,
-                notSame = notSame,
-                alreadyInGroup = kept.filter { destination != null && groupOf[it.recordKey()] == destination },
-                originInGroup = originGroup != null,
-            )
-        }
-
     private sealed interface Inspection {
         data class Blocked(val write: MatchGroupWrite) : Inspection
         data class Ready(
@@ -215,7 +171,16 @@ internal class CrossExtensionGroupSelection(
     }
     // KMK <--
 
-    /** Only the neutral Group button grants admission for these concrete records and their covered peers. */
+    suspend fun snapshot(selected: List<Manga>): SelectionMembership =
+        GroupTrackingMembershipCoordinator.withMembershipLock { readMembership(selected.map { it.recordKey() }) }
+
+    private suspend fun readMembership(keys: List<CrossSourceRecordKey>): SelectionMembership {
+        val current = keys.associateWith { links.awaitBySourceUrl(it.source, it.url) }
+        val ids = current.values.mapNotNull { it?.groupId }.distinct()
+        return SelectionMembership(current, ids.associateWith { links.awaitByGroupId(it).toSet() })
+    }
+
+    /** Explicitly selecting a version confirms its saved group. Discovery alone never calls this writer. */
     suspend fun applyConfirmedGrouping(
         origin: Manga,
         targets: List<Manga>,
@@ -224,131 +189,153 @@ internal class CrossExtensionGroupSelection(
         inTransaction: suspend (suspend () -> Boolean) -> Boolean,
         recordConfirmations: (List<CrossSourceIdentityDecision>, String) -> Unit,
         onSaved: (String, Set<CrossSourceRecordKey>) -> Unit,
+    ): MatchGroupWrite = applySelection(origin, targets, preferences, repo, inTransaction, recordConfirmations, onSaved)
+
+    suspend fun applySelection(
+        origin: Manga,
+        targets: List<Manga>,
+        preferences: SourcePreferences,
+        repo: TasteRepository,
+        inTransaction: suspend (suspend () -> Boolean) -> Boolean,
+        recordConfirmations: (List<CrossSourceIdentityDecision>, String) -> Unit,
+        onSaved: (String, Set<CrossSourceRecordKey>) -> Unit,
+        expected: SelectionMembership? = null,
     ): MatchGroupWrite = GroupTrackingMembershipCoordinator.withMembershipLock {
-        val selected = (listOf(origin) + targets).distinctBy { it.recordKey() }
-        if (selected.size < 2 || selected.any { it.source <= 0 || it.url.isBlank() }) {
+        val titles = (listOf(origin) + targets).associate { it.recordKey() to it.title }
+        foldLocked(origin.recordKey(), titles, expected, null, preferences, repo, inTransaction, recordConfirmations, onSaved)
+    }
+
+    /** Add here authorizes exactly the two groups shown. Never infer membership from a title match. */
+    suspend fun joinSuggested(
+        origin: Manga,
+        groupId: String,
+        shown: List<CrossSourceRecordKey>,
+        originGroup: String?,
+        originMembers: Set<CrossSourceRecordKey>,
+        preferences: SourcePreferences,
+        repo: TasteRepository,
+        recordConfirmations: (List<CrossSourceIdentityDecision>, String) -> Unit,
+        onSaved: (String, Set<CrossSourceRecordKey>) -> Unit,
+    ): MatchGroupWrite = GroupTrackingMembershipCoordinator.withMembershipLock {
+        val key = origin.recordKey()
+        val anchor = shown.firstOrNull() ?: return@withMembershipLock MatchGroupWrite.STALE
+        val expected = readMembership(listOf(key, anchor))
+        val destination = expected.groups[groupId].orEmpty()
+        if (expected.selected[key]?.groupId != originGroup || groupId == originGroup ||
+            expected.selected[anchor]?.groupId != groupId || destination.map { it.recordKey() }.toSet() != shown.toSet() ||
+            originGroup?.let { expected.groups[it] }.orEmpty().map { it.recordKey() }.toSet() != originMembers
+        ) {
             return@withMembershipLock MatchGroupWrite.STALE
         }
-        val current = selected.associate { it.recordKey() to links.awaitBySourceUrl(it.source, it.url) }
-        val groups = current.values.mapNotNull { it?.groupId }.distinct()
-        val membersByGroup = groups.associateWith { links.awaitByGroupId(it) }
+        val titles = mapOf(key to origin.title, anchor to destination.first { it.recordKey() == anchor }.title)
+        foldLocked(key, titles, expected, groupId, preferences, repo, transaction, recordConfirmations, onSaved)
+    }
+
+    private suspend fun foldLocked(
+        origin: CrossSourceRecordKey,
+        titles: Map<CrossSourceRecordKey, String>,
+        expected: SelectionMembership?,
+        preferred: String?,
+        preferences: SourcePreferences,
+        repo: TasteRepository,
+        inTransaction: suspend (suspend () -> Boolean) -> Boolean,
+        recordConfirmations: (List<CrossSourceIdentityDecision>, String) -> Unit,
+        onSaved: (String, Set<CrossSourceRecordKey>) -> Unit,
+    ): MatchGroupWrite {
+        val selectedKeys = titles.keys.toList()
+        if (selectedKeys.size < 2 || selectedKeys.any { it.source <= 0 || it.url.isBlank() }) return MatchGroupWrite.STALE
+        val snapshot = readMembership(selectedKeys)
+        if (expected != null && snapshot != expected) return MatchGroupWrite.STALE
+        val current = snapshot.selected
+        val membersByGroup = snapshot.groups.mapValues { it.value.toList() }
+        val groups = membersByGroup.keys
         val members = membersByGroup.values.flatten()
-        if (current.values.any { it != null && it !in members }) return@withMembershipLock MatchGroupWrite.STALE
-        val selectedKeys = selected.map { it.recordKey() }
-        val affected = (members.map { it.recordKey() } + selectedKeys).toSet()
-        if (affected.any { it.source <= 0 || it.url.isBlank() }) return@withMembershipLock MatchGroupWrite.REVIEW_REQUIRED
-        if (identity.hasRejectedPair(affected)) return@withMembershipLock MatchGroupWrite.REJECTED
-        if (groups.size > 1 && preferences.sameNameGroupsKeptApart().get().any { savedSet ->
-                savedSet.split(',').count { it in groups } > 1
-            }
-        ) {
-            return@withMembershipLock MatchGroupWrite.KEPT_APART
+        val previous = members.associateBy { it.recordKey() }
+        if (previous.size != members.size || current.any { (key, row) -> previous[key] != row }) return MatchGroupWrite.STALE
+        val affected = previous.keys + selectedKeys
+        if (affected.any { it.source <= 0 || it.url.isBlank() }) return MatchGroupWrite.REVIEW_REQUIRED
+        if (identity.hasRejectedPair(affected)) return MatchGroupWrite.REJECTED
+
+        // Keep the ID referenced by a separation from a third group. Undo then restores the other
+        // IDs without rewriting preferences or erasing a later Keep apart choice.
+        if (!preferences.groupSafeguardsReadable()) return MatchGroupWrite.FAILED
+        val apart = preferences.sameNameGroupsKeptApart().get()
+        val separation = apart.map { it.split(',').toSet() }
+        val destination = if (groups.size > 1) {
+            (listOfNotNull(preferred, current[origin]?.groupId) + groups).firstOrNull {
+                preservesKeptApart(groups, it, separation)
+            } ?: return MatchGroupWrite.KEPT_APART
+        } else {
+            groups.singleOrNull()
         }
-        if (membersByGroup.values.any { !identity.selectionCovers(it, selectedKeys) }) {
-            return@withMembershipLock MatchGroupWrite.REVIEW_REQUIRED
-        }
+        val alreadyGrouped = identity.uncoveredMembers(members, selectedKeys)
 
         val now = System.currentTimeMillis()
         val plan = checkNotNull(
             RatedGroupMergePlanner.plan(
-                selected.map { manga ->
-                    RatedGroupMergePlanner.SelectedEntry(
-                        RatedMangaKey(manga.source, manga.url),
-                        manga.title,
-                        current[manga.recordKey()]?.groupId,
-                    )
+                titles.map { (key, title) ->
+                    RatedGroupMergePlanner.SelectedEntry(RatedMangaKey(key.source, key.url), title, current[key]?.groupId)
                 },
                 membersByGroup,
                 now,
-                preferredGroupId = current[origin.recordKey()]?.groupId,
+                preferredGroupId = destination,
             ) { UUID.randomUUID().toString() },
         )
         // The planner also emits rows for already-selected destination members. Keep those rows byte-for-byte.
-        val previous = members.associateBy { it.recordKey() }
-        val writes = plan.writes.filter { current[it.recordKey()]?.groupId != plan.targetGroupId }
+        val writes = plan.writes.filter { previous[it.recordKey()]?.groupId != plan.targetGroupId }
             .map { it.copy(updatedAt = maxOf(it.updatedAt, previous[it.recordKey()]?.updatedAt ?: now)) }
-        val pairs = selectedKeys.drop(1).map { CrossSourceIdentityDecisionPolicy.canonicalPair(origin.recordKey(), it) }
+        val pairs = (selectedKeys + alreadyGrouped).distinct().filterNot { it == origin }
+            .map { CrossSourceIdentityDecisionPolicy.canonicalPair(origin, it) }
+
+        // Group undo needs one ownership record for each new confirmation.
+        if (writes.isNotEmpty() && pairs.size > GroupJoinConfirmations.MAX_RECORDS) return MatchGroupWrite.FAILED
 
         // A committed fold must always publish its undo metadata even if the screen closes mid-write.
         coroutineContext.ensureActive()
-        withContext(NonCancellable) {
+        return withContext(NonCancellable) {
             var savedEntry: GroupJournalEntry? = null
-            val confirmed = identity.confirmAndFoldGroupsLocked(pairs, inTransaction, recordUndo = writes.isEmpty()) {
+            var blocked: MatchGroupWrite? = null
+            val guarded: suspend (suspend () -> Boolean) -> Boolean = { write ->
+                inTransaction {
+                    blocked = when {
+                        readMembership(selectedKeys) != snapshot -> MatchGroupWrite.STALE
+                        preferences.sameNameGroupsKeptApart().get() != apart -> MatchGroupWrite.STALE
+                        identity.hasRejectedPair(affected) -> MatchGroupWrite.REJECTED
+                        // Membership reads can suspend. Check the caller's selection last, before either write.
+                        !isCurrentSelection() -> MatchGroupWrite.STALE
+                        else -> null
+                    }
+                    blocked == null && write()
+                }
+            }
+            val confirmed = identity.confirmAndFoldGroupsLocked(pairs, guarded, recordUndo = writes.isEmpty()) {
                 val fold = GroupUndoRecorder.prepareFold(
                     preferences,
                     plan.copy(writes = writes),
                     membersByGroup,
                     now,
                     repo::getCrossSourceGroupPrimary,
+                    watchDestination = groups.size > 1,
                 )
                 if (writes.isNotEmpty()) {
                     repo.restoreCrossSourceGroupState(writes, emptyList(), fold.primaryUpserts, fold.primaryDeletes)
                 }
                 savedEntry = fold.entry
             }
+            blocked?.let { return@withContext it }
             when {
                 confirmed.rejected.isNotEmpty() -> return@withContext MatchGroupWrite.REJECTED
                 confirmed.result == CrossSourceIdentityMutationResult.CONFLICT ||
                     confirmed.result == CrossSourceIdentityMutationResult.FAILED -> return@withContext MatchGroupWrite.FAILED
             }
             savedEntry?.let {
-                GroupUndoJournal.record(it)
+                GroupUndoJournal.record(it.copy(foldConfirmations = confirmed.written))
                 recordConfirmations(confirmed.written, it.id)
             }
             onSaved(plan.targetGroupId, affected)
             MatchGroupWrite.SAVED
         }
     }
-
-    /**
-     * KMK v0.9.0: like [apply], a group whose other versions have no confirmed path to the chosen one reports them through
-     * [onReview]. Called again with the reader's [choice], the ticked versions are confirmed as the same manga as [origin] and the
-     * rest stay in the group but are reported through [onLeftOut], so sharing skips them.
-     */
-    suspend fun joinSuggested(
-        origin: Manga,
-        groupId: String,
-        shown: List<CrossSourceRecordKey>,
-        choice: GroupConfirmationChoice? = null,
-        onReview: (GroupConfirmationReview) -> Unit = {},
-        onLeftOut: (Set<CrossSourceRecordKey>) -> Unit = {},
-    ): MatchGroupWrite =
-        GroupTrackingMembershipCoordinator.withMembershipLock {
-            val current = links.awaitBySourceUrl(origin.source, origin.url)
-            if (current?.groupId == groupId) return@withMembershipLock MatchGroupWrite.ALREADY_JOINED
-            if (current != null) return@withMembershipLock MatchGroupWrite.STALE
-            val members = links.awaitByGroupId(groupId)
-            val keys = members.map { it.recordKey() }
-            if (shown.isEmpty() || keys.toSet() != shown.toSet()) return@withMembershipLock MatchGroupWrite.STALE
-            if (identity.hasRejectedPair(keys + origin.recordKey())) {
-                return@withMembershipLock MatchGroupWrite.REJECTED
-            }
-            // Choosing a group authorizes one attachment. Its other members need a confirmed path to the anchor.
-            val anchor = shown.first()
-            val unconfirmed = identity.uncoveredMembers(members, listOf(anchor))
-            if (choice == null) {
-                if (unconfirmed.isNotEmpty()) {
-                    onReview(GroupConfirmationReview(groupId, keys.toSet(), members.filter { it.recordKey() in unconfirmed }, emptyList()))
-                    return@withMembershipLock MatchGroupWrite.REVIEW_REQUIRED
-                }
-            } else if (choice.expectedMembers != keys.toSet() || !choice.reviewed.containsAll(unconfirmed) ||
-                choice.confirmed.any { it !in keys }
-            ) {
-                // The group or its decisions changed while the reader chose. Never confirm or leave out an unseen version.
-                return@withMembershipLock MatchGroupWrite.STALE
-            }
-            val now = System.currentTimeMillis()
-            val joined = CrossSourceMangaLink(origin.source, origin.url, groupId, origin.title, now, now)
-            confirmAndSave(origin.recordKey(), listOf(anchor) + choice?.confirmed.orEmpty().filter { it in unconfirmed }, listOf(joined))
-                ?.let { return@withMembershipLock it }
-            val leftOut = if (unconfirmed.isEmpty()) {
-                emptySet()
-            } else {
-                identity.uncoveredMembers(members + joined, listOf(origin.recordKey()))
-            }
-            onLeftOut(leftOut)
-            MatchGroupWrite.SAVED
-        }
 
     /** Confirms [targets] as the same manga as [origin] and saves [additions] in one transaction; null when both were written. */
     private suspend fun confirmAndSave(

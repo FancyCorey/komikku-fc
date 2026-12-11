@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -176,28 +177,39 @@ class HistoryScreenModel(
 
     // KMK -->
     fun removeFromHistory(toDelete: List<HistoryWithRelations>) {
-        screenModelScope.launchIO {
-            removeHistory.await(toDelete.map { it.id })
-        }
-        toggleSelectionMode(false)
+        clearHistory(Event.EntriesCleared) { removeHistory.await(toDelete.map { it.id }) }
     }
 
     fun removeAllFromHistory(toDelete: List<HistoryWithRelations>) {
-        screenModelScope.launchIO {
-            removeHistory.awaitManga(toDelete.map { it.mangaId })
-        }
-        toggleSelectionMode(false)
+        clearHistory(Event.MangaHistoryCleared) { removeHistory.awaitManga(toDelete.map { it.mangaId }.distinct()) }
     }
-    // KMK <--
 
     fun removeAllHistory() {
-        screenModelScope.launchIO {
-            val result = removeHistory.awaitAll()
-            if (!result) return@launchIO
-            _events.send(Event.HistoryCleared)
-        }
-        toggleSelectionMode(false)
+        clearHistory(Event.HistoryCleared) { removeHistory.awaitAll() }
     }
+
+    private fun clearHistory(success: Event, write: suspend () -> Boolean) {
+        val selection = state.value.selection
+        screenModelScope.launch {
+            val cleared = try {
+                withIOContext { write() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e)
+                false
+            }
+            if (cleared) {
+                // Keep any new selection made while the database was busy.
+                mutableState.update { current ->
+                    val remaining = current.selection - selection
+                    current.copy(selection = remaining, selectionMode = remaining.isNotEmpty())
+                }
+            }
+            _events.send(if (cleared) success else Event.HistoryClearFailed)
+        }
+    }
+    // KMK <--
 
     fun updateSearchQuery(query: String?) {
         mutableState.update { it.copy(searchQuery = query) }
@@ -525,6 +537,9 @@ class HistoryScreenModel(
     sealed interface Event {
         data class OpenChapter(val chapter: Chapter?) : Event
         data object InternalError : Event
+        data object EntriesCleared : Event
+        data object MangaHistoryCleared : Event
         data object HistoryCleared : Event
+        data object HistoryClearFailed : Event
     }
 }

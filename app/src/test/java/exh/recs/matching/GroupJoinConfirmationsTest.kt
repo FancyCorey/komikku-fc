@@ -49,6 +49,18 @@ class GroupJoinConfirmationsTest {
         controller.confirmUnlessRejected(pairs.toList()).also { confirmations.recordWritten(it.written, actionId) }
 
     @Test
+    fun unreadableOwnershipSurvivesNewConfirmations() = runTest {
+        val prefs = FakePreferenceStore()
+        val existing = prefs.getString(GroupJoinConfirmations.PREFERENCE_KEY)
+        existing.set("incomplete")
+        val log = GroupJoinConfirmations(prefs, get, controller)
+        val result = controller.confirmUnlessRejected(listOf(pair(a, b)))
+        assertTrue(result.written.isNotEmpty())
+        log.recordWritten(result.written, "join")
+        assertEquals("incomplete", existing.get())
+    }
+
+    @Test
     fun `grouping never turns Not the same manga into a confirmation and says which pair it skipped`() = runTest {
         controller.mutate(pair(a, b), CrossSourceIdentityMutation.REJECT)
 

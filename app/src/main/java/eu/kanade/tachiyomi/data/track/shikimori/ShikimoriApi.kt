@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.data.track.newTrackerMutation
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMAddMangaResponse
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMManga
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMMetadata
@@ -22,6 +23,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.CacheControl
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -52,7 +54,7 @@ class ShikimoriApi(
                         put("status", track.toShikimoriStatus())
                     }
                 }
-                authClient.newCall(
+                authClient.newTrackerMutation(
                     POST(
                         "$API_URL/v2/user_rates",
                         body = payload.toString().toRequestBody(jsonMime),
@@ -104,6 +106,7 @@ class ShikimoriApi(
                     .awaitSuccess()
                     .parseAs<SMManga>()
             }
+            require(manga.id == track.remote_id)
 
             val url = "$API_URL/v2/user_rates".toUri().buildUpon()
                 .appendQueryParameter("user_id", userId)
@@ -111,7 +114,7 @@ class ShikimoriApi(
                 .appendQueryParameter("target_type", "Manga")
                 .build()
             with(json) {
-                authClient.newCall(GET(url.toString()))
+                authClient.newCall(GET(url.toString(), cache = CacheControl.FORCE_NETWORK))
                     .awaitSuccess()
                     .parseAs<List<SMUserListEntry>>()
                     .let { entries ->

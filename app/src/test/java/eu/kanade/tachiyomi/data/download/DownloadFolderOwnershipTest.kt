@@ -65,6 +65,27 @@ class DownloadFolderOwnershipTest {
     }
 
     @Test
+    fun failedOwnershipStaysUnavailableUntilRegistrationDurablyResavesEveryClaim() {
+        val store = FakePreferenceStore()
+        val ownership = DownloadFolderOwnership(store)
+        val first = DownloadFolderOwnership.SourceFolder(1L, "Source")
+        val second = DownloadFolderOwnership.SourceFolder(2L, "Source")
+        val owner = DownloadFolderOwnership.MangaOwner(10L, "/title")
+        assertTrue(ownership.recordSources(listOf(first), emptyList()))
+        store.failWrites = true
+        assertNull(ownership.recordTitle(1L, "Title", setOf(owner)))
+        assertNull(ownership.snapshot())
+        assertFalse(ownership.recordSources(listOf(first), emptyList()))
+        store.failWrites = false
+        assertNull(ownership.snapshot())
+        assertNull(ownership.cleanUnclaimedTitle(1L, "Title") { error("unverified deletion") })
+        assertTrue(ownership.recordSources(listOf(second), emptyList()))
+        val restored = checkNotNull(DownloadFolderOwnership(store).snapshot())
+        assertEquals(setOf(1L, 2L), restored.sourceClaimants("Source"))
+        assertEquals(setOf(owner), restored.titleOwners(1L, "Title"))
+    }
+
+    @Test
     fun orphanCleanupDoesNotLetAnUnclaimedPathBeClaimedMidDelete() {
         val ownership = DownloadFolderOwnership(FakePreferenceStore())
         val owner = DownloadFolderOwnership.MangaOwner(10L, "/title")

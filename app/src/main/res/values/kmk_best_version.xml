@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="kmk_compare_versions">Compare versions</string>
-    <string name="kmk_compare_chapter">Compare chapter</string>
+    <string name="kmk_compare_chapter">Compare chapters</string>
     <string name="kmk_group_and_compare">Group and compare</string>
     <string name="kmk_compare_add_source">Add a source</string>
     <string name="kmk_compare_main_version">Main version</string>
@@ -19,7 +19,6 @@
     <string name="kmk_compare_page_image">Page %1$d</string>
     <string name="kmk_compare_fit_page">Fit page</string>
     <string name="kmk_compare_review_matches">Review matches</string>
-    <string name="kmk_compare_preview">Preview</string>
     <string name="kmk_compare_choose_chapter">Choose chapter</string>
     <string name="kmk_compare_copy_or_migrate">Copy or migrate</string>
     <string name="kmk_for_you_rate_selection">Rate</string>

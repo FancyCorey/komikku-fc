@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -48,23 +49,28 @@ fun GlobalSearchCardRow(
         return
     }
 
+    // The row shares one observer instead of subscribing for each visible cover.
+    val panoramaCover = remember { Injekt.get<UiPreferences>() }.usePanoramaCoverFlow.collectAsState().value
     LazyRow(
         contentPadding = PaddingValues(MaterialTheme.padding.small),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
     ) {
         items(titles) {
-            val title by getManga(it)
-            MangaItem(
-                title = title.title,
-                cover = title.asMangaCover(),
-                isFavorite = title.favorite,
-                onClick = { onClick(title) },
-                onLongClick = { onLongClick(title) },
-                // KMK -->
-                isSelected = isSelected?.invoke(title) ?: selection.fastAny { selected -> selected.id == title.id },
-                showLibraryState = showLibraryState,
-                // KMK <--
-            )
+            key(it.source, it.url, it.id) {
+                val title by getManga(it)
+                MangaItem(
+                    title = title.title,
+                    cover = title.asMangaCover(),
+                    usePanoramaCover = panoramaCover,
+                    isFavorite = title.favorite,
+                    onClick = { onClick(title) },
+                    onLongClick = { onLongClick(title) },
+                    // KMK -->
+                    isSelected = isSelected?.invoke(title) ?: selection.fastAny { selected -> selected.id == title.id },
+                    showLibraryState = showLibraryState,
+                    // KMK <--
+                )
+            }
         }
     }
 }

@@ -1004,11 +1004,7 @@ internal fun SelectChapterContent(
                                 val canRead = canReadComparedChapter(chapterState, candidateChapters, manga.title)
                                 if (canRead) {
                                     TextButton(onClick = { onPreview(manga) }) {
-                                        Text(
-                                            androidStringResource(
-                                                if (usesSavedGroup) R.string.kmk_compare_chapter else R.string.kmk_compare_preview,
-                                            ),
-                                        )
+                                        Text(androidStringResource(R.string.kmk_compare_chapter))
                                     }
                                     Button(onClick = { onRead(manga, chapterState.chapter) }) {
                                         Text(androidStringResource(R.string.kmk_compare_read_named, chapterState.chapter.name))

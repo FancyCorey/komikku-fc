@@ -285,7 +285,7 @@ private fun IdentityReviewEdition(row: CrossSourceIdentityReviewRow, first: Bool
     val cover = if (first) row.firstCover else row.secondCover
     val sourceLabel = source ?: stringResource(KMR.strings.identity_review_source_unavailable)
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = MaterialTheme.padding.extraSmall),
+        modifier = Modifier.fillMaxWidth().padding(vertical = MaterialTheme.padding.small),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {

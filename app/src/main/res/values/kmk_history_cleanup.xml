@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_history_entries_cleared">Cleared last-read dates for the selected entries.</string>
+    <string name="kmk_history_manga_cleared">Cleared last-read dates for all chapters of the selected manga.</string>
+    <string name="kmk_history_clear_failed">Couldn’t clear reading history. Try again.</string>
+</resources>

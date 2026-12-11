@@ -2,9 +2,9 @@ package exh.recs
 
 // KMK -->
 object KmkRecsReleaseNotes {
-    const val VERSION_CODE = 795
-    const val VERSION_NAME = "KMK-Recs v0.9.2-fix1"
-    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.2-fix1"
+    const val VERSION_CODE = 796
+    const val VERSION_NAME = "KMK-Recs v0.9.3"
+    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.3"
 
     /**
      * KMK v0.8.25: the short list shown first on What's new, one line each. The full notes below still say everything. Keep it to
@@ -15,6 +15,7 @@ object KmkRecsReleaseNotes {
         "Source checks show progress when you continue a batch.",
         "For You hides sources after three failed retries until their extension updates.",
         "Start a manga group from your library or search.",
+        "Automatic linking is on by default for supported trackers you’re signed in to.",
         "All four ratings are available in For You and your rated lists.",
     )
 
@@ -33,7 +34,7 @@ object KmkRecsReleaseNotes {
     // ...") that is now expressed by its category heading instead. See the v0.8.10-fix9
     // implementation report for the exact conversion approach and verification.
     val MARKDOWN = """
-        ## KMK-Recs v0.9.2-fix1
+        ## KMK-Recs v0.9.3
 
         Create manga groups, compare saved versions, and see when a source check or retry runs.
 
@@ -42,16 +43,24 @@ object KmkRecsReleaseNotes {
         ##### New
 
         - **Manga groups:** Pick editions from your library or search across sources. In Track locally, use Create a group to find other versions.
+        - **Link on all trackers:** Link titles using verified groups or unique title matches. Try again retries only failed links.
 
         ##### Improve
 
-        - **Downloads.** Open the queue from History or Updates. Cleanup can run while you use the app. Select read or unread chapters from the chapter toolbar.
+        - **Downloads.** Open the queue from History or Updates. In Data and storage > Storage cleanup, Delete downloads outside library starts immediately and reports how many it removed. Select read or unread chapters from the chapter toolbar.
         - **Same-manga review.** Compare covers and jump to the first or last page. You can keep scrolling while the page refreshes.
-        - **External tracking.** Tracking settings can reuse a verified group match when local tracking starts.
-        - **For You grouping.** The notice clears after you open See all or its group.
+        - **External tracking.** Automatic linking is on by default. When you start tracking a title locally or For You saves a new version to a group you track, Komikku FC links unique matches on supported trackers you’re signed in to. It skips uncertain matches. To link manually, turn off **Settings > Tracking > Link external trackers automatically**.
+        - **For You grouping.** The notice clears after you open See all or its group, and its cover keeps the card's margin.
+        - **Share rating with other sources.** Selecting a source confirms it. The group's unconfirmed sources no longer stop the save.
+        - **Compare chapters.** Back to versions, Versions and Next version are shown as buttons.
+        - **Track locally.** The results summary counts each outcome once and leaves out empty ones. Each section heading appears once.
+        - **Speed.** Large saved lists moved out of the settings file, so changing a setting is quicker. For You reuses saved results when you return and checks for new matches when your filters change.
 
         ##### Fix
 
+        - **History:** If clearing history fails, you can retry without selecting the entries again.
+        - **Storage:** Cache sizes load in the background. You can cancel before clearing either cache. Cleanup skips downloads it cannot identify.
+        - **Settings:** Changes saved while the database is unavailable are recovered when it reopens.
         - **Best Version:** Compare versions in your saved group, or group matching versions first. Switch previews and choose which version to copy or migrate to.
         - **For You Focus:** Find titles tagged with what you want to read now.
         - **Source checks:** Continue next batch updates the remaining count. Tap a check notification to open its progress. How often shows when the automatic check is due.

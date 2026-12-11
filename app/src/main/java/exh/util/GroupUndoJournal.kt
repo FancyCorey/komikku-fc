@@ -74,6 +74,8 @@ data class GroupJournalEntry(
     val reversible: Boolean = true,
     val automaticExactNameJoin: Boolean = false,
     val foldTracking: GroupFoldTrackingUndo? = null,
+    // Preserve undo ownership even after the bounded on-device log rolls over.
+    val foldConfirmations: List<tachiyomi.domain.taste.model.CrossSourceIdentityDecision> = emptyList(),
 ) {
     companion object {
         fun newId(): String = UUID.randomUUID().toString()

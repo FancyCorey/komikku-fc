@@ -4,6 +4,8 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.ui.manga.track.LocalTrackingHistoryProgressPolicy
+import eu.kanade.tachiyomi.ui.manga.track.NewLocalTrackerLinks
+import exh.recs.links.LocalTrackerAutoQueue
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.history.interactor.GetHistory
@@ -36,6 +38,7 @@ class ConfirmedGroupLocalTrackingPropagator(
     private val ratingActionsOverride: ConfirmedGroupTasteRatingActions? = null,
     private val getLinksOverride: tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks? = null,
     private val identityResolverOverride: CrossSourceIdentityAuthorizationResolver? = null,
+    private val enqueue: suspend (Long, String) -> Unit = { id, workId -> LocalTrackerAutoQueue.enqueue(id, workId) },
 ) {
     private data class LatestRead(
         val manga: Manga,
@@ -84,11 +87,17 @@ class ConfirmedGroupLocalTrackingPropagator(
     }
 
     /** Creates the first local-tracking work when a rating is intended to mean follow this title. */
-    suspend fun ensureTrackedForRating(targets: List<Manga>): Boolean = finish(
-        GroupTrackingMembershipCoordinator.withMembershipLock { ensureTrackedForRatingLocked(targets) },
-    )
+    suspend fun ensureTrackedForRating(targets: List<Manga>): Boolean {
+        val newLinks = NewLocalTrackerLinks()
+        val result = GroupTrackingMembershipCoordinator.withMembershipLock {
+            ensureTrackedForRatingLocked(targets, newLinks)
+        }
+        val tracked = finish(result)
+        if (tracked) newLinks.publish(repository, sourcePreferences, enqueue)
+        return tracked
+    }
 
-    private suspend fun ensureTrackedForRatingLocked(targets: List<Manga>): MembershipResult {
+    private suspend fun ensureTrackedForRatingLocked(targets: List<Manga>, newLinks: NewLocalTrackerLinks): MembershipResult {
         val propagationEnabled = sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()
         val requested = if (propagationEnabled) currentTargets(targets) else targets.take(1)
         val primary = requested.firstOrNull() ?: return MembershipResult(false)
@@ -96,6 +105,10 @@ class ConfirmedGroupLocalTrackingPropagator(
         val resolved = requested.filterNot { repository.isLocalTrackingExcluded(it.source, it.url) }
         val existingByKey = resolved.associateWith { manga ->
             repository.getWorkIdBySourceUrl(manga.source, manga.url)
+        }
+        // A rating can start tracking. Passive replay, restore and ordinary group propagation cannot dispatch.
+        for ((manga, workId) in existingByKey) {
+            if (workId == null) newLinks.watch(manga, repository, sourcePreferences)
         }
         // Creating the first work and propagating into an existing work are separate user
         // choices. Turning off automatic creation must not disable propagation for a group that is

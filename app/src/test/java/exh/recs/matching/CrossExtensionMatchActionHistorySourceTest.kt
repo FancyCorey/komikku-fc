@@ -46,7 +46,7 @@ class CrossExtensionMatchActionHistorySourceTest {
         val ratingBlock = source.substringAfter("when (val m = mode)")
             .substringAfter("is CrossExtensionMatchMode.Rating ->")
             .substringBefore("CrossExtensionMatchMode.Favorite ->")
-        assertTrue(ratingBlock.contains("setMangaTasteBatch.awaitWithUndo("))
+        assertTrue(ratingBlock.contains("insertRating.value.awaitWithUndo("))
         assertTrue(ratingBlock.contains("recordRatingWrites(m.rating, targets.size)"))
     }
 
@@ -56,22 +56,22 @@ class CrossExtensionMatchActionHistorySourceTest {
         val applyBlock = source.substringAfter("fun applyRating(onComplete: () -> Unit)")
             .substringBefore("private fun identityPair")
 
-        assertTrue(applyBlock.contains("getMangaInteractor.await(manga.url, manga.source) ?: manga"))
+        assertTrue(applyBlock.contains("getMangaInteractor.await(manga.url, manga.source)"))
         assertTrue(applyBlock.contains("distinctBy { MangaIdentityKey(it.source, it.url) }"))
         assertTrue(
             applyBlock.indexOf("getMangaInteractor.await(manga.url, manga.source)") <
-                applyBlock.indexOf("setMangaTasteBatch.awaitWithUndo("),
+                applyBlock.indexOf("insertRating.value.awaitWithUndo("),
         )
     }
 
     @Test
     fun `rating propagation waits until the newly confirmed group is persisted`() {
         val source = File("src/main/java/exh/recs/matching/CrossExtensionMatchScreenModel.kt").readText()
-        val apply = source.substringAfter("private fun apply(onComplete: () -> Unit, choice: GroupConfirmationChoice?)")
+        val apply = source.substringAfter("private fun apply(onComplete: () -> Unit)")
             .substringBefore("private suspend fun finishSharing")
-        val links = apply.indexOf("groupWriter.apply(")
+        val links = apply.indexOf("groupWriter.applySelection(")
         val gate = apply.indexOf("when (write)")
-        val ratingWrite = apply.indexOf("setMangaTasteBatch.awaitWithUndo(")
+        val ratingWrite = apply.indexOf("insertRating.value.awaitWithUndo(")
         val propagation = apply.lastIndexOf("confirmedGroupLocalTrackingPropagator.propagateIfAnyTracked(")
         assertTrue(links >= 0 && gate > links && ratingWrite > gate)
         assertTrue(apply.substring(gate, ratingWrite).contains("MatchGroupWrite.SAVED -> Unit"))

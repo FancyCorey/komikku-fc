@@ -743,6 +743,52 @@ class TrackLocallyGroupsTest {
         assertNull(f.links.awaitBySourceUrl(original.source, original.url))
     }
 
+    @Test
+    fun onlyCompletedTrackedFeedJoinsNotifyOnceWithBothGuards() = runTest {
+        for (mode in listOf("feed", "open", "partial", "untracked", "excluded", "evaluation", "unconfirmed")) {
+            val peers = listOf(link("g1", 1L, "/a", "Hero"), link("g1", 2L, "/b", "Alias"))
+            val f = join(peers)
+            val candidate = manga(9L, "/candidate", "Hero").copy(id = 42L, initialized = true)
+            val get = mockk<GetManga>()
+            coEvery { get.await(candidate.id) } returns candidate
+            coEvery { get.await(any<Collection<Long>>()) } returns listOf(candidate)
+            val resolver = mockk<CrossSourceIdentityAuthorizationResolver>()
+            var shared = false
+            coEvery { resolver.confirmedGroupMembers(any(), any(), any()) } answers {
+                if (shared && mode != "unconfirmed") thirdArg<List<CrossSourceMangaLink>>() else emptyList()
+            }
+            coEvery { f.tracker.getWorkIdBySourceUrl(any(), any()) } answers {
+                if (shared && mode != "untracked") "shared" else null
+            }
+            coEvery { f.tracker.isLocalTrackingExcluded(any(), any()) } returns (mode == "excluded")
+            coEvery { f.synchronizer.resumeTitleMatchedLocalJoin(any(), any(), any(), any(), any()) } coAnswers {
+                shared = true
+                ConfirmedGroupJoinSynchronizer.JoinOutcome(mode != "partial")
+            }
+            val queued = mutableListOf<Triple<Long, String, String>>()
+            val preferences = SourcePreferences(FakePreferenceStore())
+            preferences.automaticExactNameGroupJoinEnabled().set(true)
+            preferences.evaluationMode().set(mode == "evaluation")
+            val auto = AutomaticExactNameGroupJoin(
+                preferences,
+                get,
+                f.links,
+                f.tracker,
+                f.action,
+                lazy { resolver },
+                enqueue = { id, work, group -> queued += Triple(id, work, group) },
+            ) { listOf("g1" to "Hero") }
+            if (mode == "open") {
+                assertTrue(auto.onMangaOpened(candidate.id) is AutomaticExactNameGroupJoin.Joined)
+            } else {
+                assertEquals(1, auto.onCandidatesFound(listOf(candidate, candidate)).size)
+            }
+            assertTrue(auto.onCandidatesFound(listOf(candidate)).isEmpty())
+            val expected = if (mode == "feed") listOf(Triple(42L, "shared", "g1")) else emptyList()
+            assertEquals(expected, queued, mode)
+        }
+    }
+
     private class SingleJoinFixture(
         join: JoinFixture,
         val manga: Manga,
@@ -870,6 +916,7 @@ class TrackLocallyGroupsTest {
         try {
             val f = join(listOf(link("g1", 1L, "/a", "Hero")))
             val single = SingleJoinFixture(f, manga(9L, "/x", "Hero"))
+            coEvery { single.start.publishNewLinks(any()) } returns Unit
             val retry = CompletableDeferred<ConfirmedGroupJoinSynchronizer.JoinOutcome>()
             var attempts = 0
             coEvery { f.synchronizer.resumeJoinForLocalTracking(any(), any(), any(), any(), any()) } coAnswers {
@@ -895,8 +942,10 @@ class TrackLocallyGroupsTest {
 
             // Sharing successfully attached the existing group work.
             coEvery { f.tracker.getWorkIdBySourceUrl(9L, "/x") } returns "shared"
+            coVerify(exactly = 0) { single.start.publishNewLinks(any()) }
             retry.complete(ConfirmedGroupJoinSynchronizer.JoinOutcome(true))
             runCurrent()
+            coVerify(exactly = 1) { single.start.publishNewLinks(pending.localSetup) }
             assertEquals(notice.entryId, single.model.state.value.groupNotice?.entryId)
             assertNull(single.model.state.value.groupNotice?.pendingSetup)
             assertFalse(single.model.state.value.isLocalTrackingActionInProgress)

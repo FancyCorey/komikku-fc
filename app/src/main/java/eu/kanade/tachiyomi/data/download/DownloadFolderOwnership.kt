@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.download
 
+import eu.kanade.tachiyomi.data.preference.DatabaseBackedPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 
@@ -7,14 +8,17 @@ import tachiyomi.core.common.preference.PreferenceStore
  * Device-local claims about existing display-name paths. Claims are retained when display metadata changes.
  * A path with multiple claimants is deliberately unavailable to all of them.
  */
-internal class DownloadFolderOwnership(preferences: PreferenceStore) {
+internal class DownloadFolderOwnership(private val preferences: PreferenceStore) {
     private val preference = preferences.getStringSet(Preference.appStateKey("download_folder_ownership"), emptySet())
     private var loaded: Claims? = null
+    private var pending: Claims? = null
     private val cleaningTitles = mutableSetOf<Pair<Long, String>>()
 
     @Synchronized
     fun snapshot(): Claims? {
+        if (pending != null) return null
         loaded?.let { return it }
+        if (preferences is DatabaseBackedPreferenceStore && !preferences.isReadable(preference.key())) return null
         return try {
             val entries = preference.get()
             val sources = mutableSetOf<SourceFolder>()
@@ -41,7 +45,9 @@ internal class DownloadFolderOwnership(preferences: PreferenceStore) {
 
     @Synchronized
     fun recordSources(live: List<SourceFolder>, inferred: List<SourceFolder>): Boolean {
-        val claims = snapshot() ?: return false
+        // A failed commit cannot authorize folder access. Only a new registration can retry it.
+        // Retain the unsaved owners even if a source was removed between attempts.
+        val claims = pending ?: snapshot() ?: return false
         val previouslySeen = claims.sources.mapTo(mutableSetOf()) { it.source }
         return persist(claims, Claims(claims.sources + inferred.filter { it.source !in previouslySeen } + live, claims.titles))
     }
@@ -73,14 +79,13 @@ internal class DownloadFolderOwnership(preferences: PreferenceStore) {
     }
 
     private fun persist(old: Claims, next: Claims): Boolean {
-        if (old.sources == next.sources && old.titles == next.titles) return true
+        if (pending == null && old.sources == next.sources && old.titles == next.titles) return true
         val entries = next.sources.mapTo(mutableSetOf()) { "s\t${it.source}\t${it.name}" }
         next.titles.mapTo(entries) { "m\t${it.source}\t${it.manga.id}\t${it.name}\t${it.manga.url}" }
-        return try {
-            preference.commit(entries).also { if (it) loaded = next }
-        } catch (_: Exception) {
-            false
-        }
+        val saved = runCatching { preference.commit(entries) }.getOrDefault(false)
+        if (saved) loaded = next
+        pending = if (saved) null else next
+        return saved
     }
 
     data class SourceFolder(val source: Long, val name: String)

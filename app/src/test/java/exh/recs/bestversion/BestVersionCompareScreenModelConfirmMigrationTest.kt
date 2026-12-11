@@ -18,6 +18,7 @@ import exh.util.CrossSourceIdentityUndoJournal
 import exh.util.DispatcherHandle
 import exh.util.FakePreferenceStore
 import exh.util.FakeTasteRepository
+import exh.util.GroupUndoJournal
 import exh.util.MigrationReceiptJournal
 import exh.util.NonUndoableEventJournal
 import exh.util.NonUndoableEventType
@@ -108,6 +109,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class BestVersionCompareScreenModelConfirmMigrationTest {
 
+    private val migrationLookup = mockk<GetManga>(relaxed = true)
+    private val groupActions = mutableListOf<String>()
+
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -119,6 +123,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         NonUndoableEventJournal.clear()
         MigrationReceiptJournal.clear()
         CrossSourceIdentityUndoJournal.clear()
+        groupActions.forEach { GroupUndoJournal.removeById(it) }
     }
 
     private fun manga(source: Long, url: String, id: Long = source) =
@@ -149,6 +154,10 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
     /** Seeds a Preview/ConfirmCandidates-shaped state where [target] is already selected and ready. */
     private fun BestVersionCompareScreenModel.seedReadyToMigrate(origin: Manga, target: Manga) {
         forceOriginManga(origin)
+        coEvery { migrationLookup.await(origin.url, origin.source) } returns origin
+        val targetUrl = target.url
+        val targetSource = target.source
+        coEvery { migrationLookup.await(targetUrl, targetSource) } returns target
         val key = MangaIdentityKey(target.source, target.url)
         forceState(
             BestVersionCompareScreenModel.State(
@@ -161,9 +170,55 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         selectBestVersion(key)
     }
 
+    @Test
+    fun replacedOriginAtCommitBlocksGroupAndMigration() = runTest {
+        val origin = manga(1L, "/origin")
+        val target = manga(2L, "/target")
+        val repo = FakeTasteRepository()
+        val migration = mockk<MigrateMangaUseCase>(relaxed = true)
+        val model = buildModel(
+            migrateMangaUseCase = migration,
+            groupRepository = repo,
+            groupTransaction = { write ->
+                coEvery { migrationLookup.await(origin.url, origin.source) } returns origin.copy(id = 88L)
+                write()
+            },
+        )
+        model.seedReadyToMigrate(origin, target)
+        model.confirmMigration(replace = false)
+        advanceUntilIdle()
+
+        assertEquals(BestVersionErrorReason.SourceUnavailable, model.state.value.migrationFailure?.reason)
+        assertTrue(repo.getAllCrossSourceMangaLinks().isEmpty())
+        assertTrue(repo.getAllCrossSourceIdentityDecisions().isEmpty())
+        coVerify(exactly = 0) { migration(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun removedTargetAfterGroupSaveDoesNotMigrate() = runTest {
+        val origin = manga(1L, "/origin")
+        val target = manga(2L, "/target")
+        val migration = mockk<MigrateMangaUseCase>(relaxed = true)
+        val model = buildModel(
+            migrateMangaUseCase = migration,
+            groupTransaction = { write ->
+                val saved = write()
+                coEvery { migrationLookup.await(target.url, target.source) } returns null
+                saved
+            },
+        )
+        model.seedReadyToMigrate(origin, target)
+        model.confirmMigration(replace = false)
+        advanceUntilIdle()
+
+        assertEquals(BestVersionErrorReason.SourceUnavailable, model.state.value.migrationFailure?.reason)
+        assertEquals(true, model.state.value.migrationFailure?.linkSaved)
+        coVerify(exactly = 0) { migration(any(), any(), any(), any(), any()) }
+    }
+
     private fun buildModel(
         originMangaId: Long = 1L,
-        getManga: GetManga = mockk(relaxed = true),
+        getManga: GetManga = migrationLookup,
         migrateMangaUseCase: MigrateMangaUseCase = mockk(relaxed = true),
         sourcePreferences: SourcePreferences = SourcePreferences(FakePreferenceStore()),
         sourceManager: SourceManager = mockk(relaxed = true),
@@ -203,6 +258,8 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
             migrationOperations = BestVersionMigrationOperations(kotlinx.coroutines.CoroutineScope(Dispatchers.Main.immediate)),
             hasCustomCover = hasCustomCover,
             groupTransaction = groupTransaction,
+            groupRepository = { groupRepository },
+            recordGroupConfirmations = { _, id -> groupActions += id },
         )
     }
 
@@ -422,6 +479,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         coVerify(exactly = 0) { useCase(any(), any(), any(), any(), any()) }
 
         model.selectBestVersion(key)
+        coEvery { migrationLookup.await(newTarget.url, newTarget.source) } returns newTarget
         val newConfirmation = requireNotNull(model.state.value.activeMigrationConfirmation)
         assertEquals(newTarget, newConfirmation.target)
         model.dismissStaleMigrationConfirmation(oldConfirmation)
@@ -494,17 +552,9 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         val targetLink = CrossSourceMangaLink(2L, "/target", "target-group", "Target", 2L, 2L)
         val events = mutableListOf<String>()
         var migrationHasCreatedTargetTracking = false
-        val getLinks = mockk<GetCrossSourceMangaLinks>()
-        val restoreGroups = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val repo = FakeTasteRepository()
+        repo.upsertCrossSourceMangaLinks(listOf(originLink, targetLink))
         val migrateMangaUseCase = mockk<MigrateMangaUseCase>()
-        coEvery { getLinks.awaitBySourceUrl(1L, "/origin") } returns originLink
-        coEvery { getLinks.awaitBySourceUrl(2L, "/target") } returns targetLink
-        coEvery { getLinks.awaitByGroupId("origin-group") } returns listOf(originLink)
-        coEvery { getLinks.awaitByGroupId("target-group") } returns listOf(targetLink)
-        coEvery { restoreGroups.await(any(), any(), any(), any()) } coAnswers {
-            events += "group-persisted"
-            Unit
-        }
         coEvery {
             migrateMangaUseCase(current = eq(origin), target = eq(target), replace = eq(false), presetFlags = any(), throttleFunc = any())
         } coAnswers {
@@ -522,8 +572,13 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         }
         val model = buildModel(
             migrateMangaUseCase = migrateMangaUseCase,
-            getCrossSourceMangaLinks = getLinks,
-            restoreCrossSourceGroupState = restoreGroups,
+            groupRepository = repo,
+            groupTransaction = { write ->
+                val saved = write()
+                assertEquals(setOf("origin-group"), repo.getAllCrossSourceMangaLinks().map { it.groupId }.toSet())
+                events += "group-persisted"
+                saved
+            },
             confirmedGroupTasteRatingActions = ratingActions,
         )
         model.seedReadyToMigrate(origin, target)
@@ -665,13 +720,15 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
                 repo.upsertCrossSourceMangaLinks(batch)
             }
             val writer = CrossExtensionGroupSelection(links, identity, ::persist)
-            val restore = mockk<RestoreCrossSourceGroupState>()
-            coEvery { restore.await(any(), any(), any(), any()) } coAnswers { persist(firstArg()) }
             val migrate = mockk<MigrateMangaUseCase>()
             coEvery { migrate(any(), any(), any(), any(), any()) } returns MigrationOutcome.NotStarted(null)
             val model = buildModel(
-                getCrossSourceMangaLinks = links,
-                restoreCrossSourceGroupState = restore,
+                groupRepository = repo,
+                groupTransaction = { write ->
+                    entered.complete(Unit)
+                    release.await()
+                    write()
+                },
                 migrateMangaUseCase = migrate,
                 identityDecisionController = identity,
             )
@@ -714,11 +771,10 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         val sibling = manga(3L, "/sibling")
         repo.upsertCrossSourceMangaLinks(listOf(target, sibling).map { CrossSourceMangaLink(it.source, it.url, "g", it.title, 1, 1) })
         identity.mutate(CrossSourceIdentityDecisionPolicy.canonicalPair(origin.recordKey(), sibling.recordKey()), CrossSourceIdentityMutation.REJECT)
-        val restore = mockk<RestoreCrossSourceGroupState>()
         val migrate = mockk<MigrateMangaUseCase>()
         val model = buildModel(
-            getCrossSourceMangaLinks = links,
-            restoreCrossSourceGroupState = restore,
+            groupRepository = repo,
+            groupTransaction = { error("Rejected siblings must block the transaction") },
             migrateMangaUseCase = migrate,
             identityDecisionController = identity,
         )
@@ -726,7 +782,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         model.confirmMigration(replace = false)
         advanceUntilIdle()
         assertEquals(BestVersionStep.Error(BestVersionErrorReason.GroupConflict), model.state.value.step)
-        coVerify(exactly = 0) { restore.await(any(), any(), any(), any()) }
+        assertEquals(null, links.awaitBySourceUrl(origin.source, origin.url))
         coVerify(exactly = 0) { migrate(any(), any(), any(), any(), any()) }
     }
 
@@ -757,9 +813,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
             MigrationOutcome.NotStarted(IllegalStateException("copy unavailable"))
         }
         val model = buildModel(
-            getCrossSourceMangaLinks = GetCrossSourceMangaLinks(repo),
-            getCrossSourceGroupPrimary = GetCrossSourceGroupPrimary(repo),
-            restoreCrossSourceGroupState = RestoreCrossSourceGroupState(repo),
+            groupRepository = repo,
             migrateMangaUseCase = migration,
             identityDecisionController = identity,
         )
@@ -833,9 +887,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         var transactions = 0
         val model = buildModel(
             migrateMangaUseCase = migration,
-            getCrossSourceMangaLinks = GetCrossSourceMangaLinks(repository),
-            getCrossSourceGroupPrimary = GetCrossSourceGroupPrimary(repository),
-            restoreCrossSourceGroupState = RestoreCrossSourceGroupState(repository),
+            groupRepository = repository,
             identityDecisionController = identityController(repository),
             groupTransaction = { operation ->
                 transactions++
@@ -868,9 +920,35 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
     }
 
     @Test
-    fun `equal titles do not fold unconfirmed siblings even after final selection`() = runTest {
-        val fixture = savedPairGroups(targetIsPrimary = true, connectTargetGroup = false)
-        assertFoldBlocked(fixture, BestVersionErrorReason.GroupReviewRequired)
+    fun onlyFinalMigrationConfirmsAnUncoveredSiblingAndFoldsBothGroups() = runTest {
+        val (origin, target, links, _, repo) = savedPairGroups(targetIsPrimary = true, connectTargetGroup = false)
+        val sibling = links.single { it.url == "/target-sibling" }
+        val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(origin.recordKey(), sibling.recordKey())
+        val migration = mockk<MigrateMangaUseCase>()
+        coEvery { migration(any(), any(), any(), any(), any()) } returns MigrationOutcome.NotStarted(null)
+        var commits = 0
+        val model = buildModel(
+            groupRepository = repo,
+            migrateMangaUseCase = migration,
+            groupTransaction = { write ->
+                commits++
+                val saved = write()
+                assertTrue(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(repo.getCrossSourceIdentityDecision(pair)))
+                assertEquals(4, repo.getCrossSourceMangaLinksByGroupId("origin-group").size)
+                saved
+            },
+        )
+        model.seedReadyToMigrate(origin, target)
+        assertEquals(0, commits)
+        assertEquals(null, repo.getCrossSourceIdentityDecision(pair))
+        assertEquals(links.toSet(), repo.getAllCrossSourceMangaLinks().toSet())
+
+        model.confirmMigration(replace = false)
+        advanceUntilIdle()
+        assertEquals(1, commits)
+        assertEquals(1, groupActions.size)
+        assertEquals(true, model.state.value.migrationFailure?.linkSaved)
+        coVerify(exactly = 1) { migration(origin, target, false, any(), any()) }
     }
 
     @Test
@@ -940,9 +1018,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
             val transactionFailure = CompletableDeferred<Exception>()
             val model = buildModel(
                 migrateMangaUseCase = migration,
-                getCrossSourceMangaLinks = GetCrossSourceMangaLinks(repo),
-                getCrossSourceGroupPrimary = GetCrossSourceGroupPrimary(repo),
-                restoreCrossSourceGroupState = RestoreCrossSourceGroupState(repo),
+                groupRepository = repo,
                 identityDecisionController = identity,
                 groupTransaction = { operation ->
                     try {
@@ -982,9 +1058,7 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         val model = buildModel(
             migrateMangaUseCase = migration,
             sourcePreferences = prefs,
-            getCrossSourceMangaLinks = GetCrossSourceMangaLinks(repo),
-            getCrossSourceGroupPrimary = GetCrossSourceGroupPrimary(repo),
-            restoreCrossSourceGroupState = RestoreCrossSourceGroupState(repo),
+            groupRepository = repo,
             identityDecisionController = identityController(repo),
             groupTransaction = { error("Refused folds must not enter the transaction") },
         )
@@ -1016,14 +1090,11 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
             }
         }
         val identityController = identityController(identityStore)
-        val restoreGroups = mockk<RestoreCrossSourceGroupState>(relaxed = true)
         val migrateMangaUseCase = mockk<MigrateMangaUseCase>(relaxed = true)
         val ratingActions = mockk<ConfirmedGroupTasteRatingActions>(relaxed = true)
         val model = buildModel(
             migrateMangaUseCase = migrateMangaUseCase,
-            getCrossSourceMangaLinks = GetCrossSourceMangaLinks(groups),
-            getCrossSourceGroupPrimary = GetCrossSourceGroupPrimary(groups),
-            restoreCrossSourceGroupState = restoreGroups,
+            groupRepository = identityStore,
             identityDecisionController = identityController,
             confirmedGroupTasteRatingActions = ratingActions,
         )
@@ -1039,7 +1110,6 @@ class BestVersionCompareScreenModelConfirmMigrationTest {
         assertTrue(groups.getAllCrossSourceIdentityDecisions().isEmpty())
         assertTrue(model.state.value.step is BestVersionStep.Error)
         assertEquals(false, model.state.value.migrationFailure?.linkSaved)
-        coVerify(exactly = 0) { restoreGroups.await(any(), any(), any(), any()) }
         coVerify(exactly = 0) { migrateMangaUseCase(any(), any(), any()) }
         coVerify(exactly = 0) { ratingActions.propagateToConfirmedMember(any(), any()) }
     }

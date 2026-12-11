@@ -26,7 +26,7 @@ On other screens, Komikku FC may try the saved image address if it can reach the
 4. If results are still missing, use **Check source** when offered, or open **Recommendation Settings > Troubleshooting** (v0.8.25; before that, [Source evaluation](source-evaluation.md)) to see the loading problem and its options.
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed-sources.png" width="260" alt="For You feed source list with enabled switches"></p>
-<p align="center"><em>Check which sources are enabled under For You feed.</em></p>
+<p align="center"><em>v0.8.24 · Check which sources are enabled under For You feed.</em></p>
 
 A strong source-fit rating does not guarantee many visible recommendations. Fit describes the source's usefulness; shown results also depend on your manga filters and what the source returned.
 
@@ -38,10 +38,10 @@ In **Suggested for you**, clear a search that finds nothing before changing your
 
 ## A For You source keeps failing
 
-Tap **Retry** on the failure card to retry the failed sources together. If one source keeps failing, read its row for the likely cause and actions you can try.
+Tap **Try again** on one row or **Retry** on the failure card for all failed sources. If a row disappears after three failed retries, update the extension in **Browse > Extensions**, then refresh For You. You can still open the source in Browse. [See what the error messages mean](recommendations.md#when-a-source-fails).
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-failed-source.png" width="260" alt="Failed For You rows with Try again, Check source, Manage extension and Don't use in For You"></p>
-<p align="center"><em>In this earlier layout, a repeatedly failing source offers Check source and Don’t use in For You.</em></p>
+<p align="center"><em>v0.8.24 · Check source and Don’t use in For You on a failed row.</em></p>
 
 <img src="../diagrams/recommendations/failed-source.svg" width="460" alt="Read the failed row's hint and use Check source when offered. Keep a source that works for reading, manage a broken extension, or disable the source only in For You.">
 
@@ -55,10 +55,10 @@ An ordinary image or page-list failure does not automatically suppress every lat
 
 ## Preview or reader pages fail
 
-In **Find Best Version**, use **Retry** when a preview fails. If the sample images failed, tap **Preview chapter** to try opening the full chapter. Press Back to return to the comparison page.
+In **Find best version**, tap **Retry** if a chapter list fails. If the comparison opens but the chapter does not load, tap **Retry loading chapter**. Choose **Back to versions** to check a different chapter or source.
 
 <p align="center"><img src="../visual-guide/best-version-preview-comparison.png" width="260" alt="Best Version preview comparison"></p>
-<p align="center"><em>Preview samples in an older capture; current builds also offer Retry and Preview chapter.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Earlier page previews. To open a chapter now, use Compare chapters.</em></p>
 
 If the chapter cannot load in the reader either, check the source or another linked version before retrying the preview.
 

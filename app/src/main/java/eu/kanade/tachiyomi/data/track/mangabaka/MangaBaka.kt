@@ -2,14 +2,17 @@
 package eu.kanade.tachiyomi.data.track.mangabaka
 
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.track.interactor.TrackerBindNotStartedException
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.checkAutomaticBind
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.injectLazy
@@ -82,11 +85,21 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         track: Track,
         hasReadChapters: Boolean,
     ): Track {
-        val remoteTrack = api.findLibManga(track)
+        val remoteTrack = try {
+            api.findLibManga(track)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (checkAutomaticBind()) throw TrackerBindNotStartedException(e)
+            throw e
+        }
+        val automatic = checkAutomaticBind(existingEntry = remoteTrack != null)
         return if (remoteTrack != null) {
-            track.copyPersonalFrom(remoteTrack, copyRemotePrivate = false)
+            track.copyPersonalFrom(remoteTrack, copyRemotePrivate = automatic)
             track.title = remoteTrack.title
             track.remote_id = remoteTrack.remote_id
+            // The full PUT also replaces privacy. An existing link needs no remote write.
+            if (automatic) return track
 
             if (track.status != COMPLETED) {
                 val isRereading = track.status == REREADING
@@ -126,8 +139,9 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
     suspend fun login(code: String) {
         try {
             val oauth = api.getAccessToken(code)
-            interceptor.setAuth(oauth)
-            val currentUser = api.getCurrentUser()
+            // Resolve the incoming account without replacing the active session during lookup.
+            val login = MangaBakaApi(id, client, MangaBakaInterceptor(this, oauth))
+            val currentUser = login.getCurrentUser()
             val scoreType = when (currentUser.ratingSteps) {
                 1 -> STEP_1
                 5 -> STEP_5
@@ -136,8 +150,13 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
                 25 -> STEP_25
                 else -> throw Exception("Unknown score step size ${currentUser.ratingSteps}")
             }
-            scorePreference.set(scoreType)
-            saveCredentials(currentUser.displayName(), oauth.accessToken)
+            synchronized(interceptor) {
+                scorePreference.set(scoreType)
+                saveCredentials(currentUser.displayName(), oauth.accessToken)
+                interceptor.setAuth(oauth)
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             logout()
         }
@@ -158,9 +177,11 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
     fun verifyOAuthState(state: String): Boolean = api.verifyOAuthState(state)
 
     override fun logout() {
-        super.logout()
-        trackPreferences.trackToken(this).delete()
-        interceptor.setAuth(null)
+        synchronized(interceptor) {
+            super.logout()
+            trackPreferences.trackToken(this).delete()
+            interceptor.setAuth(null)
+        }
     }
 
     override suspend fun delete(track: DomainTrack) {

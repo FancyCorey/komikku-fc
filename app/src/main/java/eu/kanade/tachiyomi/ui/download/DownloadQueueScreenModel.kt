@@ -192,10 +192,7 @@ class DownloadQueueScreenModel(
 
     suspend fun awaitQueueRestore() = downloadManager.awaitQueueRestore()
 
-    suspend fun findDownloadsOutsideLibrary(): List<Long> = downloadManager.findDownloadsOutsideLibrary()
-
-    fun startOutsideLibraryCleanup(ids: List<Long>, onComplete: (Result<Int>) -> Unit): Boolean =
-        downloadManager.startCleanup({ downloadManager.clearDownloadsOutsideLibrary(ids) }, onComplete)
+    fun startOutsideLibraryCleanup() = downloadManager.startOutsideLibraryCleanup()
 
     fun confirmClearQueue() {
         _pendingCancellation.value = downloadManager.queueState.value.takeIf { it.isNotEmpty() }

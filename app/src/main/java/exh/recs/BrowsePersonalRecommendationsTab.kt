@@ -97,13 +97,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.core.stack.StackEvent
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.browse.components.GlobalSearchCardRow
 import eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem
-import eu.kanade.presentation.browse.components.GlobalSearchLoadingResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.KmkEmptyStateArtwork
@@ -115,6 +113,7 @@ import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
+import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.util.system.toast
 import exh.recs.bestversion.BestVersionCompareScreen
@@ -171,27 +170,26 @@ fun Screen.personalRecommendationsTab(): TabContent {
     val (exclusionRead, retryExclusions) = rememberForYouCandidateExclusions()
     val exclusions = exclusionRead.keys
     // KMK v0.9.0: identity keys; structural equality here compared every card on each update
-    val state = remember(IdentityKey(rawState), IdentityKey(exclusions)) { rawState.forYouDisplayState(exclusions) }
+    val state = remember(IdentityKey(rawState), IdentityKey(exclusions)) {
+        // Keep retained cards private until local eligibility checks finish.
+        rawState.forYouDisplayState(if (rawState.checkingEligibility) null else exclusions)
+    }
     val scope = rememberCoroutineScope()
 
-    // Recommendation settings and nested recommendation screens update shared preferences while
-    // this tab is off-screen. Reuse the established Feed-tab navigation-return lifecycle so the
-    // visible For You result is refreshed once when the nested stack returns to this tab.
-    var nestedRecommendationScreenPushed by remember { mutableStateOf(false) }
-    DisposableEffect(navigator.lastEvent) {
-        if (navigator.lastEvent == StackEvent.Push) {
-            nestedRecommendationScreenPushed = true
+    // The outer navigator owns HomeScreen. A completed push can dispose this composition
+    // before Voyager goes idle, so keep the pending visit with the retained screen model.
+    val atHome = navigator.lastItem == HomeScreen
+    DisposableEffect(screenModel, navigator, atHome) {
+        if (!atHome) {
+            screenModel.nestedVisit.leftHome()
+        } else if (screenModel.nestedVisit.consumeReturn()) {
+            screenModel.reloadAfterNestedVisit()
+        } else if (screenModel.state.value.profileIsEmpty) {
+            screenModel.refresh()
         }
         onDispose {
-            if (navigator.lastEvent == StackEvent.Idle && nestedRecommendationScreenPushed) {
-                nestedRecommendationScreenPushed = false
-                screenModel.refresh()
-            }
+            if (navigator.lastItem != HomeScreen) screenModel.nestedVisit.leftHome()
         }
-    }
-    // KMK: rating manga anywhere in the app can fill an empty taste profile, so look again each time the page is shown
-    LaunchedEffect(Unit) {
-        if (screenModel.state.value.profileIsEmpty) screenModel.refresh()
     }
 
     // KMK --> v0.7.5: source row targeted for export (null = Top Picks)
@@ -246,7 +244,10 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // buildFocusKnownGroups -- not limited to what happens to be visible right now). Deterministic
     // ordering: alphabetical by canonical (normalizeTag()'d) key, via toSortedSet().
     // KMK v0.9.0: Focus tags, deduplicated rows and focused Top Picks are built off the main thread (ForYouDerived)
-    val derived by rememberForYouDerived(state, focusCriteria)
+    // Retain rows only within one visibility decision, never across a new exclusion list or visit.
+    val derived by androidx.compose.runtime.key(state.resultGeneration, IdentityKey(exclusions), state.checkingEligibility) {
+        rememberForYouDerived(state, focusCriteria)
+    }
     // KMK v0.8.21-fix2: AUG-14 slice 3 UI -- saved For You focus modes.
     // KMK v0.8.21-fix4: R4/AUG-14 completion -- rename/edit/delete/reorder and a truthful
     // malformed-preset indicator, previously deferred (see Plan D's "Saved custom modes" frozen
@@ -1165,7 +1166,7 @@ internal fun PersonalRecommendationsContent(
                 }
             }
         }
-        derived == null -> {
+        derived == null || derived.state.resultGeneration != state.resultGeneration -> {
             ForYouLoading(modifier.fillMaxSize().padding(contentPadding))
         }
         else -> {
@@ -1179,22 +1180,6 @@ internal fun PersonalRecommendationsContent(
             val effectiveMap = if (useFocusedResults) display.focusedDeduped else originalDedupedMap
             val visibleOrderedSources = display.visibleSourceOrder(useFocusedResults)
             val allDone = !state.isLoading && !state.loadFailed && !state.isOffline && state.total > 0 && state.progress == state.total
-            // KMK v0.8.24: installed extensions, to say when a failing source's extension is outdated or no longer offered
-            val installedExtensions by remember {
-                try {
-                    Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().installedExtensionsFlow
-                } catch (_: Exception) {
-                    kotlinx.coroutines.flow.MutableStateFlow(emptyList())
-                }
-            }.collectAsState()
-            // KMK v0.8.24: each source's For You history, for the failure suggestions; read once per refresh
-            val sourceFitStats = remember(state.resultGeneration) {
-                try {
-                    SourceFitStatsStore.parse(Injekt.get<SourcePreferences>().recommendationSourceFitStats().get())
-                } catch (_: Exception) {
-                    emptyMap()
-                }
-            }
             // Rows are derived asynchronously. A settled load can briefly render the preceding snapshot.
             val rowsReady = display.state === state && display.focus == focusCriteria
             val combinedOriginal = display.state.combinedResult
@@ -1217,6 +1202,35 @@ internal fun PersonalRecommendationsContent(
                 source.id.takeIf {
                     originalDedupedMap[source] is PersonalRecommendationResult.Error &&
                         state.items[source] is PersonalRecommendationResult.Error
+                }
+            }
+            // Only the error actions need extension metadata and saved fit history.
+            val installedExtensions = if (failedSourceIds.isEmpty()) {
+                emptyList()
+            } else {
+                remember {
+                    try {
+                        Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>().installedExtensionsFlow
+                    } catch (_: Exception) {
+                        kotlinx.coroutines.flow.MutableStateFlow(emptyList())
+                    }
+                }.collectAsState().value
+            }
+            val sourceFitStats = if (failedSourceIds.isEmpty()) {
+                emptyMap()
+            } else {
+                androidx.compose.runtime.key(state.resultGeneration) {
+                    androidx.compose.runtime.produceState<Map<Long, SourceFitStats>>(emptyMap()) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            try {
+                                SourceFitStatsStore.parse(Injekt.get<SourcePreferences>().recommendationSourceFitStats().get())
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                emptyMap()
+                            }
+                        }
+                    }.value
                 }
             }
             val canRetrySources = !state.loadFailed && !state.isOffline
@@ -1484,8 +1498,15 @@ internal fun PersonalRecommendationsContent(
                                             PersonalRecommendationResult.Loading -> {
                                                 if (source.id in state.activeRetrySourceIds) {
                                                     SourceRetryStatus(R.string.kmk_for_you_source_retrying)
+                                                } else {
+                                                    // Avoid an infinite animation for every visible source during refresh.
+                                                    Text(
+                                                        text = stringResource(MR.strings.loading),
+                                                        modifier = Modifier.padding(MaterialTheme.padding.medium),
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
                                                 }
-                                                GlobalSearchLoadingResultItem()
                                             }
                                             is PersonalRecommendationResult.Success -> {
                                                 val shown = effective as? PersonalRecommendationResult.Success
@@ -1875,13 +1896,18 @@ internal fun AutoGroupedNotice(
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Column(
+                // The cover keeps the card's inner margin on every side instead of touching its edge.
                 modifier = Modifier.padding(
                     start = MaterialTheme.padding.medium,
+                    top = MaterialTheme.padding.small,
                     end = MaterialTheme.padding.extraSmall,
                     bottom = MaterialTheme.padding.extraSmall,
                 ),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                ) {
                     group?.cover?.let { cover ->
                         MangaCover.Book(data = cover, modifier = Modifier.width(32.dp))
                     }

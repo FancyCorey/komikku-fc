@@ -561,6 +561,12 @@ class SourcePreferences(
     )
 
     // KMK v0.9.0: sets in Groups with the same name the user chose to keep apart, each as its sorted group IDs joined by ","
+    internal fun groupSafeguardsReadable(): Boolean {
+        val store = preferenceStore as? eu.kanade.tachiyomi.data.preference.DatabaseBackedPreferenceStore ?: return true
+        return store.isReadable(SAME_NAME_GROUPS_KEPT_APART_PREF_KEY) &&
+            store.isReadable(exh.recs.matching.GroupJoinConfirmations.PREFERENCE_KEY)
+    }
+
     fun sameNameGroupsKeptApart() = preferenceStore.getStringSet(SAME_NAME_GROUPS_KEPT_APART_PREF_KEY, emptySet())
 
     fun automaticExactNameGroupJoinEnabled() = preferenceStore.getBoolean("automatic_exact_name_group_join_enabled", true)

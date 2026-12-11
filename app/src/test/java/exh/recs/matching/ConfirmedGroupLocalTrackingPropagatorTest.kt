@@ -7,6 +7,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -212,19 +213,25 @@ class ConfirmedGroupLocalTrackingPropagatorTest {
         val preferences = SourcePreferences(store).also {
             it.confirmedTrackedVersionLocalTrackingPropagationEnabled().set(false)
         }
+        val queued = mutableListOf<Pair<Long, String>>()
+        var saved: String? = null
+        coEvery { repository.upsertSource(any()) } answers { saved = firstArg<LocalTrackedWorkSource>().workId }
         val ratingPropagator = ConfirmedGroupLocalTrackingPropagator(
             repository = repository,
+            enqueue = { id, work -> queued += id to work },
             sourcePreferencesOverride = preferences,
             trackPreferencesOverride = TrackPreferences(store),
             getHistoryOverride = mockk<GetHistory>(relaxed = true),
             getChapterOverride = mockk<GetChapter>(relaxed = true),
             getChaptersByMangaIdOverride = mockk<GetChaptersByMangaId>(relaxed = true),
         )
-        val origin = manga(1, "/origin")
+        val origin = manga(1, "/origin").copy(id = 101L)
         val target = manga(2, "/target")
-        coEvery { repository.getWorkIdBySourceUrl(any(), any()) } returns null
+        coEvery { repository.getWorkIdBySourceUrl(any(), any()) } answers { saved }
 
         assertTrue(ratingPropagator.ensureTrackedForRating(listOf(origin, target)))
+        assertTrue(ratingPropagator.ensureTrackedForRating(listOf(origin, target)))
+        assertEquals(listOf(origin.id to checkNotNull(saved)), queued)
 
         coVerify(exactly = 1) { repository.upsertWork(any()) }
         coVerify(exactly = 1) {

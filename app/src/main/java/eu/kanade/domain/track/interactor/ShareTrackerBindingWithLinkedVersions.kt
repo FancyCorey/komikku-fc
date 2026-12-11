@@ -9,8 +9,11 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.repository.TrackRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 // KMK v0.8.24 -->
 /**
@@ -27,9 +30,9 @@ class ShareTrackerBindingWithLinkedVersions(
     private val insertTrack: () -> InsertTrack = { Injekt.get() },
 ) {
 
-    suspend fun await(bound: Track) {
+    suspend fun await(bound: Track, recipientIds: Set<Long>? = null) {
         try {
-            shareForGroupSetup(bound)
+            shareForGroupSetup(bound, recipientIds)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -50,7 +53,7 @@ class ShareTrackerBindingWithLinkedVersions(
         if (siblingIds.isEmpty()) return
         val existing = getTracks().await(siblingIds)
         val writer = insertTrack()
-        TrackerBindingSharePolicy.newBindings(bound, siblingIds, existing).forEach { writer.await(it) }
+        TrackerBindingSharePolicy.newBindings(bound, siblingIds, existing).forEach { writer.insertIfAbsent(it) }
     }
 }
 
@@ -63,5 +66,54 @@ object TrackerBindingSharePolicy {
             .distinct()
             .filter { siblingId -> existingBySibling[siblingId].orEmpty().none { it.trackerId == bound.trackerId } }
             .map { siblingId -> bound.copy(id = 0L, mangaId = siblingId) }
+}
+// KMK <--
+
+// KMK -->
+/** Keep a bulk bind's progress follow-up inside the same account, title and recipient list. */
+internal class BatchProgressScope(
+    private val repository: TrackRepository,
+    private val mangaId: Long,
+    private val trackerId: Long,
+    private val remoteId: Long,
+    private val recipients: Set<Long>,
+    private val eligible: suspend () -> Boolean = { true },
+    private val current: () -> Boolean,
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<BatchProgressScope>
+
+    private var saved: Track? = null
+
+    suspend fun validateDispatch() {
+        val allowed = try {
+            current() && eligible() && current()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw TrackerBindNotStartedException(e)
+        }
+        if (!allowed) throw TrackerBindNotStartedException(IllegalStateException("Tracker link no longer requested"))
+    }
+
+    suspend fun capture(bound: Track) {
+        val row = repository.getTracksByMangaId(mangaId).single { it.trackerId == trackerId }
+        check(row.copy(id = bound.id) == bound && current())
+        saved = row
+    }
+
+    suspend fun send(target: Track, upload: suspend () -> Track) {
+        check(target.mangaId == mangaId && target.trackerId == trackerId && target.remoteId == remoteId)
+        val before = repository.getTracksByRemoteId(trackerId, remoteId).filter { it.mangaId in recipients }
+        check(current() && before.any { it == saved })
+        val updated = upload()
+        check(updated.mangaId == mangaId && updated.trackerId == trackerId && updated.remoteId == remoteId)
+        var complete = true
+        for (row in before.sortedByDescending { it.mangaId == mangaId }) {
+            check(current())
+            val next = TrackLinkedVersionMirrorPolicy.mirror(row, updated) ?: continue
+            if (!repository.updateIfUnchanged(row, next)) complete = false
+        }
+        check(complete)
+    }
 }
 // KMK <--

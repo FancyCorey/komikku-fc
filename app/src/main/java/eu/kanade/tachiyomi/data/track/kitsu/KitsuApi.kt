@@ -2,6 +2,8 @@ package eu.kanade.tachiyomi.data.track.kitsu
 
 import androidx.core.net.toUri
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerBind
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuAddMangaResult
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuAlgoliaSearchResult
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuCurrentUserResult
@@ -11,6 +13,7 @@ import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuOAuth
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuSearchResult
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.data.track.newTrackerMutation
 import eu.kanade.tachiyomi.network.DELETE
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
@@ -18,10 +21,12 @@ import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
 import eu.kanade.tachiyomi.util.lang.htmlDecode
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.CacheControl
 import okhttp3.FormBody
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.MediaType.Companion.toMediaType
@@ -43,13 +48,14 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
 
     suspend fun addLibManga(track: Track, userId: String): Track {
         return withIOContext {
+            val automatic = currentCoroutineContext()[AutomaticTrackerBind] != null
             val data = buildJsonObject {
                 putJsonObject("data") {
                     put("type", "libraryEntries")
                     putJsonObject("attributes") {
                         put("status", track.toApiStatus())
                         put("progress", track.last_chapter_read.toInt())
-                        put("private", track.private)
+                        if (!automatic) put("private", track.private)
                     }
                     putJsonObject("relationships") {
                         putJsonObject("user") {
@@ -69,7 +75,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
             }
 
             with(json) {
-                authClient.newCall(
+                authClient.newTrackerMutation(
                     POST(
                         "${BASE_URL}library-entries",
                         headers = headersOf("Content-Type", VND_API_JSON),
@@ -88,6 +94,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
 
     suspend fun updateLibManga(track: Track): Track {
         return withIOContext {
+            val automatic = currentCoroutineContext()[AutomaticTrackerBind] != null
             val data = buildJsonObject {
                 putJsonObject("data") {
                     put("type", "libraryEntries")
@@ -98,12 +105,12 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
                         put("ratingTwenty", track.toApiScore())
                         put("startedAt", KitsuDateHelper.convert(track.started_reading_date))
                         put("finishedAt", KitsuDateHelper.convert(track.finished_reading_date))
-                        put("private", track.private)
+                        if (!automatic) put("private", track.private)
                     }
                 }
             }
 
-            authClient.newCall(
+            authClient.newTrackerMutation(
                 Request.Builder()
                     .url("${BASE_URL}library-entries/${track.library_id}")
                     .headers(
@@ -137,6 +144,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
                     .awaitSuccess()
                     .parseAs<KitsuSearchResult>()
                     .let {
+                        check(currentCoroutineContext()[AutomaticTrackerSearch]?.eligible?.invoke() != false)
                         algoliaSearch(it.media.key, query)
                     }
             }
@@ -178,15 +186,15 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
                 .appendQueryParameter("include", "manga")
                 .build()
             with(json) {
-                authClient.newCall(GET(url.toString()))
+                authClient.newCall(GET(url.toString(), cache = CacheControl.FORCE_NETWORK))
                     .awaitSuccess()
                     .parseAs<KitsuListSearchResult>()
-                    .let {
-                        if (it.data.isNotEmpty() && it.included.isNotEmpty()) {
-                            it.firstToTrack()
-                        } else {
-                            null
+                    .let { result ->
+                        if (result.data.isEmpty() && result.included.isEmpty()) return@with null
+                        require(result.data.size == 1 && result.included.singleOrNull()?.id == track.remote_id) {
+                            "Incomplete or ambiguous Kitsu library response"
                         }
+                        result.firstToTrack()
                     }
             }
         }

@@ -1,5 +1,6 @@
 package exh.recs.matching
 
+import eu.kanade.tachiyomi.data.preference.DatabaseBackedPreferenceStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -32,7 +33,7 @@ import uy.kohesive.injekt.api.get
  * entry) stays, because the user may have changed it since.
  */
 class GroupJoinConfirmations(
-    preferenceStore: PreferenceStore = Injekt.get(),
+    private val preferenceStore: PreferenceStore = Injekt.get(),
     private val getDecisions: GetCrossSourceIdentityDecisions = Injekt.get(),
     private val controller: CrossSourceIdentityDecisionController = CrossSourceIdentityDecisionController(),
 ) {
@@ -49,21 +50,20 @@ class GroupJoinConfirmations(
     }
 
     private val pref = preferenceStore.getString(PREFERENCE_KEY, "").also { current ->
+        // The database store imports both names in the same transaction before removing either copy.
+        if (preferenceStore is DatabaseBackedPreferenceStore) return@also
         synchronized(lock) {
             val legacy = preferenceStore.getString(LEGACY_PREFERENCE_KEY, "")
-            if (!current.isSet() && legacy.isSet()) current.set(legacy.get())
-            legacy.delete()
+            if (legacy.isSet() && (current.isSet() || current.commit(legacy.get()))) legacy.delete()
         }
     }
     private val serializer = ListSerializer(Record.serializer())
 
-    private fun records(): List<Record> = pref.get().takeIf { it.isNotBlank() }?.let {
-        try {
-            Json.decodeFromString(serializer, it)
-        } catch (_: Exception) {
-            emptyList()
-        }
-    } ?: emptyList()
+    private fun records(): List<Record>? {
+        if (preferenceStore is DatabaseBackedPreferenceStore && !preferenceStore.isReadable(PREFERENCE_KEY)) return null
+        val raw = pref.get().takeIf { it.isNotBlank() } ?: return emptyList()
+        return runCatching { Json.decodeFromString(serializer, raw) }.getOrNull()
+    }
 
     private fun save(records: List<Record>) = pref.set(Json.encodeToString(serializer, records.takeLast(MAX_RECORDS)))
 
@@ -74,7 +74,7 @@ class GroupJoinConfirmations(
             val written = decisions.filter(CrossSourceIdentityDecisionPolicy::isAuthoritativeConfirmation).map {
                 Record(it.pair.left.source, it.pair.left.url, it.pair.right.source, it.pair.right.url, it.updatedAt, actionId)
             }
-            val current = records()
+            val current = records() ?: return
             val existingByPair = current.associateBy { it.pair }
             val applicable = written.filter { record -> (existingByPair[record.pair]?.updatedAt ?: Long.MIN_VALUE) <= record.updatedAt }
             val pairs = applicable.mapTo(mutableSetOf()) { it.pair }
@@ -97,7 +97,7 @@ class GroupJoinConfirmations(
 
     /** Undo of a join: takes back what that action confirmed. */
     suspend fun reverseForAction(actionId: String, requireComplete: Boolean = false): List<CrossSourceIdentityPair> =
-        reverse(requireComplete = requireComplete) { it.actionId == actionId }
+        reverse(requireComplete = requireComplete, actionId = actionId) { it.actionId == actionId }
 
     /**
      * A title left a group (Remove, Move, Ungroup all): takes back the confirmations grouping made between it and its former group.
@@ -133,10 +133,22 @@ class GroupJoinConfirmations(
 
     private suspend fun reverse(
         requireComplete: Boolean = false,
+        actionId: String? = null,
         onCleared: (List<CrossSourceIdentityDecision>) -> Unit = {},
         matches: (Record) -> Boolean,
     ): List<CrossSourceIdentityPair> {
-        val candidates = synchronized(lock) { records().filter(matches) }
+        val owned = actionId?.let { id ->
+            exh.util.GroupUndoJournal.snapshot().firstOrNull { it.id == id }?.foldConfirmations
+        }.orEmpty().map { decision ->
+            val pair = decision.pair
+            Record(pair.left.source, pair.left.url, pair.right.source, pair.right.url, decision.updatedAt, actionId)
+        }
+        val stored = synchronized(lock) { records()?.filter(matches) }
+        if (stored == null && owned.isEmpty()) {
+            check(!requireComplete) { "Group ownership is unavailable" }
+            return emptyList()
+        }
+        val candidates = (stored.orEmpty() + owned).distinct()
         if (candidates.isEmpty()) return emptyList()
         val stillOurs = candidates.mapNotNull { record ->
             getDecisions.await(record.pair)?.takeIf { current ->
@@ -161,7 +173,7 @@ class GroupJoinConfirmations(
         val keep = stillOurs.filter { it.pair !in cleared }.map { it.pair }.toSet()
         val drop = candidates.map { it.pair }.toSet() - keep
         val obsolete = candidates.filter { it.pair in drop }.toSet()
-        synchronized(lock) { save(records().filterNot { it in obsolete }) }
+        synchronized(lock) { records()?.let { current -> save(current.filterNot { it in obsolete }) } }
         return cleared
     }
 
@@ -172,6 +184,9 @@ class GroupJoinConfirmations(
                 restoredByAction.remove(actionId)
             }
         }
+
+        internal fun isValidLog(raw: String): Boolean = raw.isBlank() ||
+            runCatching { Json.decodeFromString(ListSerializer(Record.serializer()), raw) }.isSuccess
 
         const val LEGACY_PREFERENCE_KEY = "kmk_group_join_confirmations"
         val PREFERENCE_KEY = Preference.appStateKey(LEGACY_PREFERENCE_KEY)

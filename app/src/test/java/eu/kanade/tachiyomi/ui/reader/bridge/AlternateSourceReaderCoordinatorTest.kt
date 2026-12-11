@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader.bridge
 
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.SourceRuntimeFailure
 import eu.kanade.tachiyomi.source.SourceRuntimeFailureKind
 import eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry
@@ -9,8 +10,9 @@ import exh.recs.bridge.AlternateSourceBridgeMutation
 import exh.recs.bridge.AlternateSourceBridgeMutationResult
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.recs.matching.CrossSourceIdentityDecisionController
-import exh.recs.matching.CrossSourceIdentityMutation
-import exh.recs.matching.CrossSourceIdentityMutationResult
+import exh.util.FakePreferenceStore
+import exh.util.FakeTasteRepository
+import exh.util.GroupUndoJournal
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -22,13 +24,18 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.interactor.GetAlternateSourceBridge
+import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
+import tachiyomi.domain.taste.interactor.ReplaceCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.model.AlternateSourceBridge
 import tachiyomi.domain.taste.model.AlternateSourceBridgeMapping
 import tachiyomi.domain.taste.model.AlternateSourceBridgeMappingKey
@@ -37,6 +44,9 @@ import tachiyomi.domain.taste.model.AlternateSourceBridgeMappingState
 import tachiyomi.domain.taste.model.AlternateSourceBridgePolicy
 import tachiyomi.domain.taste.model.AlternateSourceBridgeReviewState
 import tachiyomi.domain.taste.model.AlternateSourceBridgeState
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionValue
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
 
 class AlternateSourceReaderCoordinatorTest {
 
@@ -44,7 +54,33 @@ class AlternateSourceReaderCoordinatorTest {
     private val routeResolver = mockk<AlternateSourceReaderRouteResolver>()
     private val bridgeController = mockk<AlternateSourceBridgeController>()
     private val identityResolver = mockk<CrossSourceIdentityAuthorizationResolver>()
-    private val identityController = mockk<CrossSourceIdentityDecisionController>()
+    private val groups = FakeTasteRepository()
+    private val decisions = GetCrossSourceIdentityDecisions(groups)
+    private val identityController = CrossSourceIdentityDecisionController(decisions, ReplaceCrossSourceIdentityDecisions(groups))
+    private val lookup = mockk<GetManga>()
+    private val preferences = SourcePreferences(FakePreferenceStore())
+    private val groupActions = mutableListOf<String>()
+
+    @AfterEach
+    fun clearGroupActions() {
+        groupActions.forEach { GroupUndoJournal.removeById(it) }
+    }
+
+    private val currentSelection: suspend (Long, Long) -> Boolean = { origin, target ->
+        origin == readerBridgeKey().primary.source && target == readerBridgeKey().alternate.source
+    }
+
+    private fun stubPair() {
+        val key = readerBridgeKey()
+        for (record in listOf(key.primary, key.alternate)) {
+            coEvery { lookup.await(record.url, record.source) } returns Manga.create().copy(
+                id = record.source,
+                source = record.source,
+                url = record.url,
+                ogTitle = "Edition " + record.source,
+            )
+        }
+    }
 
     @Test
     fun `confirmed entry persists pending session before switching and commits afterward`() = runTest {
@@ -139,10 +175,12 @@ class AlternateSourceReaderCoordinatorTest {
             mappingUpdatedAt = 3_000L,
             mappingState = AlternateSourceBridgeMappingState.PROVISIONAL,
         )
-        coEvery { identityResolver.isConfirmed(any(), any(), any(), any()) } returnsMany
-            listOf(false, false, true, true)
-        coEvery { identityController.mutate(any(), CrossSourceIdentityMutation.CONFIRM) } returns
-            CrossSourceIdentityMutationResult.APPLIED
+        stubPair()
+        val key = readerBridgeKey()
+        val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(key.primary, key.alternate)
+        coEvery { identityResolver.isConfirmed(any(), any(), any(), any()) } coAnswers {
+            CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decisions.await(pair))
+        }
         coEvery { getBridge.await(readerBridgeKey()) } returnsMany listOf(null, created)
         coEvery { bridgeController.apply(any(), any()) } returns AlternateSourceBridgeMutationResult.APPLIED
         coEvery {
@@ -165,16 +203,22 @@ class AlternateSourceReaderCoordinatorTest {
             AlternateSourceReaderCommandResult.RequiresPairConfirmation,
             coordinator.select(entryRequest(), "/chapter/alternate"),
         )
-        assertEquals(
-            AlternateSourceReaderCommandResult.PairConfirmed,
-            coordinator.confirmPair(readerBridgeKey()),
-        )
+        assertTrue(groups.getAllCrossSourceMangaLinks().isEmpty())
+        assertEquals(null, decisions.await(pair))
+        assertEquals(AlternateSourceReaderCommandResult.PairConfirmed, coordinator.confirmPair(key, currentSelection))
+        val links = groups.getAllCrossSourceMangaLinks()
+        assertEquals(setOf(key.primary.url, key.alternate.url), links.map { it.url }.toSet())
+        assertEquals(1, links.map { it.groupId }.distinct().size)
+        assertTrue(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decisions.await(pair)))
+        assertEquals(1, groupActions.size)
+        assertFalse(store.hasStoredState())
+        coVerify(exactly = 0) { bridgeController.apply(any(), any()) }
         assertEquals(
             AlternateSourceReaderCommandResult.Entered(READER_TARGET_ID),
             coordinator.select(entryRequest(), "/chapter/alternate", confirmProvisional = true),
         )
         assertEquals(1, switchCount)
-        coVerify(exactly = 1) { identityController.mutate(any(), CrossSourceIdentityMutation.CONFIRM) }
+        assertEquals(1, groupActions.size)
         coVerify(exactly = 1) { bridgeController.apply(any(), any()) }
     }
 
@@ -233,6 +277,9 @@ class AlternateSourceReaderCoordinatorTest {
                 replaceSavedMatch = false,
             ),
         )
+        assertTrue(groups.getAllCrossSourceMangaLinks().isEmpty())
+        assertTrue(groups.getAllCrossSourceIdentityDecisions().isEmpty())
+        coVerify(exactly = 0) { lookup.await(any<String>(), any<Long>()) }
         coVerify(exactly = 0) { bridgeController.apply(any(), any()) }
     }
 
@@ -375,20 +422,120 @@ class AlternateSourceReaderCoordinatorTest {
     }
 
     @Test
-    fun `pair confirmation conflict and ordinary failure create no bridge state`() = runTest {
+    fun rejectedPairKeepsItsDecisionAndCreatesNoBridgeOrMembership() = runTest {
+        stubPair()
+        val key = readerBridgeKey()
+        val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(key.primary, key.alternate)
+        val rejection = CrossSourceIdentityDecisionPolicy.userDecision(pair, CrossSourceIdentityDecisionValue.USER_REJECTED, null, 1L)
+        groups.upsertCrossSourceIdentityDecisions(listOf(rejection))
         val store = sessionStore()
-        coEvery { identityResolver.isConfirmed(any(), any(), any(), any()) } returns false
-        coEvery { identityController.mutate(any(), CrossSourceIdentityMutation.CONFIRM) } returnsMany listOf(
-            CrossSourceIdentityMutationResult.CONFLICT,
-            CrossSourceIdentityMutationResult.FAILED,
-        )
         val coordinator = coordinator(store) { error("must not switch") }
 
-        assertEquals(AlternateSourceReaderCommandResult.Conflict, coordinator.confirmPair(readerBridgeKey()))
-        assertEquals(AlternateSourceReaderCommandResult.Failed, coordinator.confirmPair(readerBridgeKey()))
+        assertEquals(AlternateSourceReaderCommandResult.Conflict, coordinator.confirmPair(key, currentSelection))
+        assertEquals(rejection, decisions.await(pair))
+        assertTrue(groups.getAllCrossSourceMangaLinks().isEmpty())
+        assertTrue(groupActions.isEmpty())
         assertFalse(store.hasStoredState())
         coVerify(exactly = 0) { getBridge.await(any()) }
         coVerify(exactly = 0) { bridgeController.apply(any(), any()) }
+    }
+
+    @Test
+    fun keptApartAndFailedWritesDoNotAuthorizeReading() = runTest {
+        stubPair()
+        val key = readerBridgeKey()
+        val links = listOf(key.primary, key.alternate).map {
+            CrossSourceMangaLink(it.source, it.url, "group-" + it.source, "Edition", 1L, 1L)
+        }
+        groups.upsertCrossSourceMangaLinks(links)
+        preferences.sameNameGroupsKeptApart().set(setOf("group-1,group-2"))
+        val store = sessionStore()
+        val coordinator = coordinator(store) { error("must not switch") }
+        assertEquals(AlternateSourceReaderCommandResult.Conflict, coordinator.confirmPair(key, currentSelection))
+
+        preferences.sameNameGroupsKeptApart().set(emptySet())
+        groups.transactionFailure = IllegalStateException("write failed")
+        assertEquals(AlternateSourceReaderCommandResult.Failed, coordinator.confirmPair(key, currentSelection))
+        assertEquals(links.toSet(), groups.getAllCrossSourceMangaLinks().toSet())
+        assertTrue(groups.getAllCrossSourceIdentityDecisions().isEmpty())
+        assertTrue(groupActions.isEmpty())
+        assertFalse(store.hasStoredState())
+        coVerify(exactly = 0) { bridgeController.apply(any(), any()) }
+    }
+
+    @Test
+    fun explicitJoinPreservesExistingManualTrustAndStillChecksKeepApart() = runTest {
+        stubPair()
+        val key = readerBridgeKey()
+        val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(key.primary, key.alternate)
+        val original = CrossSourceIdentityDecisionPolicy.userDecision(pair, CrossSourceIdentityDecisionValue.USER_CONFIRMED, null, 7L)
+        groups.upsertCrossSourceIdentityDecisions(listOf(original))
+        coEvery { identityResolver.isConfirmed(any(), any(), any(), any()) } returns true
+        val links = listOf(key.primary, key.alternate).map {
+            CrossSourceMangaLink(it.source, it.url, "group-" + it.source, "Edition", 1L, 1L)
+        }
+        groups.upsertCrossSourceMangaLinks(links)
+        val coordinator = coordinator(sessionStore()) { error("must not switch") }
+        preferences.sameNameGroupsKeptApart().set(setOf("group-1,group-2"))
+        assertEquals(AlternateSourceReaderCommandResult.Conflict, coordinator.confirmPair(key, currentSelection))
+        assertEquals(links.toSet(), groups.getAllCrossSourceMangaLinks().toSet())
+
+        preferences.sameNameGroupsKeptApart().set(emptySet())
+        assertEquals(AlternateSourceReaderCommandResult.PairConfirmed, coordinator.confirmPair(key, currentSelection))
+        assertEquals(original, decisions.await(pair))
+        assertEquals(setOf("group-1"), groups.getAllCrossSourceMangaLinks().map { it.groupId }.toSet())
+        assertEquals(2, groups.getAllCrossSourceMangaLinks().size)
+        coVerify(exactly = 0) { bridgeController.apply(any(), any()) }
+    }
+
+    @Test
+    fun changedRouteAtCommitDoesNotConfirmOrJoin() = runTest {
+        stubPair()
+        var active = true
+        val coordinator = coordinator(sessionStore(), beforeWrite = { active = false }) { error("must not switch") }
+        val result = coordinator.confirmPair(readerBridgeKey()) { _, _ -> active }
+        assertEquals(AlternateSourceReaderCommandResult.Stale, result)
+        assertTrue(groups.getAllCrossSourceMangaLinks().isEmpty())
+        assertTrue(groups.getAllCrossSourceIdentityDecisions().isEmpty())
+        assertTrue(groupActions.isEmpty())
+    }
+
+    @Test
+    fun dismissedDuringConfirmationDoesNotWrite() = runTest {
+        stubPair()
+        lateinit var reader: AlternateSourceReaderCoordinator
+        reader = coordinator(sessionStore(), beforeWrite = { reader.dismiss() }) { error("must not switch") }
+        assertEquals(AlternateSourceReaderCommandResult.NoSession, reader.confirmPair(readerBridgeKey(), currentSelection))
+        assertTrue(groups.getAllCrossSourceMangaLinks().isEmpty())
+        assertTrue(groups.getAllCrossSourceIdentityDecisions().isEmpty())
+        assertTrue(groupActions.isEmpty())
+    }
+
+    @Test
+    fun replacedAlternateAtSameUrlCannotJoin() = runTest {
+        stubPair()
+        val key = readerBridgeKey()
+        val alternate = key.alternate
+        val original = requireNotNull(lookup.await(alternate.url, alternate.source))
+        coEvery { lookup.await(alternate.url, alternate.source) } returnsMany listOf(original, original.copy(id = 991L))
+        val reader = coordinator(sessionStore()) { error("must not switch") }
+        assertEquals(AlternateSourceReaderCommandResult.Stale, reader.confirmPair(key, currentSelection))
+        assertTrue(groups.getAllCrossSourceMangaLinks().isEmpty())
+        assertTrue(groups.getAllCrossSourceIdentityDecisions().isEmpty())
+    }
+
+    @Test
+    fun unavailableOrChangedAlternateCannotJoin() = runTest {
+        stubPair()
+        val key = readerBridgeKey()
+        val alternate = key.alternate
+        val coordinator = coordinator(sessionStore()) { error("must not switch") }
+        coEvery { lookup.await(alternate.url, alternate.source) } returns null
+        assertEquals(AlternateSourceReaderCommandResult.Unavailable, coordinator.confirmPair(key, currentSelection))
+        coEvery { lookup.await(alternate.url, alternate.source) } returns Manga.create().copy(id = 2L, source = 2L, url = "/different")
+        assertEquals(AlternateSourceReaderCommandResult.Stale, coordinator.confirmPair(key, currentSelection))
+        assertTrue(groups.getAllCrossSourceMangaLinks().isEmpty())
+        assertTrue(groups.getAllCrossSourceIdentityDecisions().isEmpty())
     }
 
     @Test
@@ -661,18 +808,18 @@ class AlternateSourceReaderCoordinatorTest {
     }
 
     @Test
-    fun `cancellation and fatal identity failures propagate`() {
+    fun `cancellation and fatal confirmation lookup failures propagate`() {
         val store = sessionStore()
-        coEvery { identityResolver.isConfirmed(any(), any(), any(), any()) } throws CancellationException("stop")
+        coEvery { lookup.await(any<String>(), any<Long>()) } throws CancellationException("stop")
         val cancelled = coordinator(store) { true }
         assertThrows(CancellationException::class.java) {
-            kotlinx.coroutines.runBlocking { cancelled.confirmPair(readerBridgeKey()) }
+            kotlinx.coroutines.runBlocking { cancelled.confirmPair(readerBridgeKey(), currentSelection) }
         }
 
-        coEvery { identityResolver.isConfirmed(any(), any(), any(), any()) } throws AssertionError("fatal")
+        coEvery { lookup.await(any<String>(), any<Long>()) } throws AssertionError("fatal")
         val fatal = coordinator(store) { true }
         assertThrows(AssertionError::class.java) {
-            kotlinx.coroutines.runBlocking { fatal.confirmPair(readerBridgeKey()) }
+            kotlinx.coroutines.runBlocking { fatal.confirmPair(readerBridgeKey(), currentSelection) }
         }
     }
 
@@ -1547,6 +1694,7 @@ class AlternateSourceReaderCoordinatorTest {
 
     private fun coordinator(
         store: AlternateSourceReaderSessionStore,
+        beforeWrite: () -> Unit = {},
         switcher: suspend (AlternateSourceReaderRoute) -> Boolean,
     ) = AlternateSourceReaderCoordinator(
         getBridge = getBridge,
@@ -1558,6 +1706,14 @@ class AlternateSourceReaderCoordinatorTest {
         routeSwitcher = AlternateSourceReaderRouteSwitcher(switcher),
         clock = { 3_000L },
         targetId = { READER_TARGET_ID },
+        getManga = { lookup },
+        groupRepository = { groups },
+        sourcePreferences = { preferences },
+        groupTransaction = { write ->
+            beforeWrite()
+            write()
+        },
+        recordGroupConfirmations = { _, id -> groupActions += id },
     )
 
     private fun entryRequest() = AlternateSourceReaderEntryRequest(

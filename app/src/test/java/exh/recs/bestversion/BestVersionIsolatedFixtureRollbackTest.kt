@@ -11,6 +11,7 @@ import exh.util.CrossSourceIdentityUndoJournal
 import exh.util.DispatcherHandle
 import exh.util.FakePreferenceStore
 import exh.util.FakeTasteRepository
+import exh.util.GroupUndoJournal
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.collections.immutable.persistentMapOf
@@ -99,10 +100,13 @@ class BestVersionIsolatedFixtureRollbackTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
     }
 
+    private val groupActions = mutableListOf<String>()
+
     @AfterEach
     fun tearDown() {
         Dispatchers.resetMain()
         CrossSourceIdentityUndoJournal.clear()
+        groupActions.forEach { GroupUndoJournal.removeById(it) }
     }
 
     private fun manga(source: Long, url: String, id: Long) =
@@ -137,6 +141,8 @@ class BestVersionIsolatedFixtureRollbackTest {
 
         val getManga = mockk<GetManga>()
         coEvery { getManga.await(origin.id) } returns null
+        coEvery { getManga.await(origin.url, origin.source) } returns origin
+        coEvery { getManga.await(target.url, target.source) } returns target
         val identityRepository = FakeTasteRepository()
         val model = BestVersionCompareScreenModel(
             originMangaId = origin.id,
@@ -153,6 +159,9 @@ class BestVersionIsolatedFixtureRollbackTest {
             getCrossSourceMangaLinks = GetCrossSourceMangaLinks(identityRepository),
             getCrossSourceGroupPrimary = GetCrossSourceGroupPrimary(identityRepository),
             restoreCrossSourceGroupState = RestoreCrossSourceGroupState(identityRepository),
+            groupRepository = { identityRepository },
+            groupTransaction = { write -> write() },
+            recordGroupConfirmations = { _, id -> groupActions += id },
             identityController = CrossSourceIdentityDecisionController(
                 GetCrossSourceIdentityDecisions(identityRepository),
                 ReplaceCrossSourceIdentityDecisions(identityRepository),

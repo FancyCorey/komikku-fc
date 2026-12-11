@@ -1,14 +1,12 @@
 package exh.recs.bestversion
 
 import android.app.Application
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.view.inspector.WindowInspector
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -38,7 +36,6 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.addSingleton
 import uy.kohesive.injekt.registry.default.DefaultRegistrar
-import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -101,7 +98,7 @@ class BestVersionResultsComposeTest {
         var readFrom = 0L
         compose.setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(Modifier.fillMaxSize()) {
+                Surface(Modifier.fillMaxSize().testTag(BEST_VERSION_FIXTURE)) {
                     SelectChapterContent(
                         state = state,
                         sourceName = {
@@ -128,21 +125,13 @@ class BestVersionResultsComposeTest {
         }
         val source = compose.onNodeWithText("Source B").getUnclippedBoundsInRoot()
         val chapter = compose.onNodeWithText("Chapter 24 · English · North Star").getUnclippedBoundsInRoot()
-        val preview = compose.onNodeWithText("Preview").getUnclippedBoundsInRoot()
+        val preview = compose.onNodeWithText("Compare chapters").getUnclippedBoundsInRoot()
         assertTrue("Chapter details need visual separation from the edition header", chapter.top - source.bottom >= 8.dp)
         assertTrue("Actions need visual separation from chapter details", preview.top - chapter.bottom >= 8.dp)
+        compose.exportBestVersionFixture(screenshot)
         compose.onNodeWithText("Read Chapter 24").assertIsDisplayed().performClick()
         assertEquals(match.id, readFrom)
         compose.onNodeWithText("Read Chapter 23").assertDoesNotExist()
-        compose.runOnIdle {
-            val view = WindowInspector.getGlobalWindowViews().last { it.isShown && it.width > 0 && it.height > 0 }
-            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(bitmap))
-            val directory = File("build/reports/roborazzi").apply { mkdirs() }
-            File(directory, "$screenshot.png").outputStream().use {
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
-            }
-        }
     }
 
     private val Manga.key get() = MangaIdentityKey(source, url)

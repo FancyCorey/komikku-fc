@@ -41,6 +41,7 @@ import exh.util.ActionHistoryScreen
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import mihon.feature.migration.dialog.MigrateMangaDialog
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
@@ -212,14 +213,20 @@ data object HistoryTab : Tab {
         }
 
         LaunchedEffect(Unit) {
-            screenModel.events.collectLatest { e ->
-                when (e) {
-                    HistoryScreenModel.Event.InternalError ->
-                        snackbarHostState.showSnackbar(context.stringResource(MR.strings.internal_error))
-                    HistoryScreenModel.Event.HistoryCleared ->
-                        snackbarHostState.showSnackbar(context.stringResource(MR.strings.clear_history_completed))
-                    is HistoryScreenModel.Event.OpenChapter -> openChapter(context, e.chapter)
+            screenModel.events.collect { event ->
+                val message = when (event) {
+                    HistoryScreenModel.Event.InternalError -> context.stringResource(MR.strings.internal_error)
+                    HistoryScreenModel.Event.EntriesCleared -> context.getString(R.string.kmk_history_entries_cleared)
+                    HistoryScreenModel.Event.MangaHistoryCleared -> context.getString(R.string.kmk_history_manga_cleared)
+                    HistoryScreenModel.Event.HistoryCleared -> context.stringResource(MR.strings.clear_history_completed)
+                    HistoryScreenModel.Event.HistoryClearFailed -> context.getString(R.string.kmk_history_clear_failed)
+                    is HistoryScreenModel.Event.OpenChapter -> {
+                        launch { openChapter(context, event.chapter) }
+                        return@collect
+                    }
                 }
+                // Queue feedback without delaying a later chapter open or cancelling a previous result.
+                launch { snackbarHostState.showSnackbar(message) }
             }
         }
 

@@ -7,16 +7,18 @@ Extensions connect Komikku FC to manga sources. Install only extensions you trus
 Open **Browse > Extensions** to install, update, trust, remove, or export extensions. If the list is empty, tap **How to get manga** for help adding your first extension store. [Suggested for you](sources.md) suggests extensions you do not have yet.
 
 <p align="center"><img src="../visual-guide/browse-evaluation-mode.png" width="260" alt="Browse with installed sources"></p>
-<p align="center"><em>Installed sources in Browse.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Installed sources in Browse.</em></p>
 
 <p align="center"><img src="../visual-guide/extension-export-confirmation.png" width="260" alt="Extension export confirmation"></p>
-<p align="center"><em>Exporting an installed extension.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Exporting an installed extension.</em></p>
 
 ## Installation and trust
 
 1. Open **Settings > Advanced > Extensions > Extension installer** and choose an offered method.
 2. Return to **Browse > Extensions** and choose **Install** or **Update** for an extension you trust.
 3. Follow any Android prompt, then check the result in the extension list.
+
+If [For You hid a source after three failed retries](recommendations.md#when-a-source-fails), refresh For You after updating its extension.
 
 The installer controls how the extension is added. Private installation keeps it inside the app and is not offered in public builds. Other methods can install an Android package or need extra setup. **Shizuku** is a separate helper app that must be installed and set up first; selecting it when it is missing shows a warning and leaves your installer choice unchanged.
 

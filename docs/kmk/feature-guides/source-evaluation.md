@@ -16,6 +16,7 @@ Open **Recommendation Settings** and choose the check you need.
 | Diagnostics and **Reset and clear** | **Recommendation Settings > Troubleshooting**, at the top and directly below. |
 
 <p align="center"><img src="../visual-guide/v0.9.0/find-new-sources.png" width="300" alt="Find new sources with shortcuts for checking new sources and viewing suggestions"></p>
+<p align="center"><em>Find new sources in the v0.9.0 development build.</em></p>
 
 <a id="before-starting-a-check"></a>
 
@@ -26,7 +27,9 @@ Open **Recommendation Settings** and choose the check you need.
 3. In **Find new sources > How checks install extensions**, review how extensions will be installed and removed. If the installer is already ready, the row shows the one in use, for example **Installer: Private (recommended)**. Tap it to change it. Android may ask you to confirm installs or removals. Every source check uses the installer you choose there. Komikku doesn't save this choice: after Android fully closes the app, checks go back to **Private**. If you pick an installer other than Private, Komikku asks you to confirm again before the next check. In **Shizuku setup**, **Use for this run** uses Shizuku for the next check you start on that page only, and asks you to confirm first. The row then reads **Installer for the next check: Shizuku**.
 4. Back on **Check new sources against your taste**, tap **Check N sources** for one batch. The button shows how many sources it can check in that batch. To check all remaining eligible sources in successive batches, choose the separate **Run all eligible sources** button instead.
 
-You can leave the page while the check runs. Return to see progress or tap **Cancel**. After a single batch, tap **Continue next batch** if more sources are waiting. Progress appears where you tapped. The results and remaining count update when the batch finishes. **Run all eligible sources** moves to the next batch automatically.
+You can leave the page while the check runs. Tap the check notification to return to its progress, or open the page again to tap **Cancel**.
+
+After a single batch, tap **Continue next batch** if more sources are waiting. Progress appears where you tapped. The results and remaining count update when the batch finishes. **Run all eligible sources** moves to the next batch automatically.
 
 Check the summary for extensions left installed. If removal needs confirmation, tap **Start uninstall for N leftover extensions** and follow Android's prompts. If a check stopped before it could clean up, **An extension from a check may still be installed** appears at the top of **Find new sources** and of the check page. Tap **Request uninstall** and confirm the removal Android asks about. While another check is running, the button is hidden until it ends. If cleanup failed, open **Browse > Extensions** to check what is still installed.
 
@@ -126,7 +129,7 @@ If too few manga appear, check your minimum chapter count, blocked tags, languag
 **Recommendation Settings > Troubleshooting** also shows your rating counts, suggestions based on repeated ratings, how much manga information a source provides, and its past results. A suggestion needs support from more than one rated manga; one rating does not automatically create a rule for an entire genre.
 
 <p align="center"><img src="../visual-guide/source-quality-diagnostics.png" width="260" alt="Source quality diagnostics"></p>
-<p align="center"><em>Source quality information for one source.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Source quality information for one source.</em></p>
 
 Source-quality marks describe the source's collection, not your opinion of one manga. Use source actions to change those marks; see [Sources](sources.md) for their location and effects. Showing quality-marked results on the evaluation page does not remove the marks. These choices are separate from rating manga. The check is not a security audit or a guarantee that an extension is safe to install.
 

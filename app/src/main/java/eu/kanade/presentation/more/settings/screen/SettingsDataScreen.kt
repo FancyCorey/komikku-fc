@@ -26,11 +26,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +51,7 @@ import com.hippo.unifile.UniFile
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.presentation.components.ClearDataConfirmationDialog
 import eu.kanade.presentation.components.SafArtifactCleanupDialog
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SettingsSecurityScreen.PasswordDialog
@@ -66,8 +69,10 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
+import eu.kanade.tachiyomi.data.cache.CacheClearResult
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.cache.PagePreviewCache
+import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.export.LibraryExporter
 import eu.kanade.tachiyomi.data.export.LibraryExporter.ExportOptions
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
@@ -81,11 +86,15 @@ import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
-import tachiyomi.core.common.util.lang.launchNonCancellable
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.backup.service.BackupPreferences
@@ -103,6 +112,22 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+
+@Composable
+internal fun rememberCacheReadableSize(refresh: Int, read: () -> String): String? {
+    val result by produceState<Pair<Int, String?>?>(initialValue = null, key1 = refresh) {
+        val size = try {
+            withIOContext { read() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A size estimate is optional. Keep the clear action available.
+            null
+        }
+        value = refresh to size
+    }
+    return result?.takeIf { it.first == refresh }?.second
+}
 
 object SettingsDataScreen : SearchableSettings {
     @Suppress("unused")
@@ -340,24 +365,30 @@ object SettingsDataScreen : SearchableSettings {
         )
     }
 
+    // A confirmed clear can finish after Settings has been closed and reopened.
+    private val cacheCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val chapterCacheRevision = mutableIntStateOf(0)
+    private val pagePreviewCacheRevision = mutableIntStateOf(0)
+
     @Composable
     private fun getDataGroup(): Preference.PreferenceGroup {
-        val context = LocalContext.current
-        val scope = rememberCoroutineScope()
-        val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+        return storageCleanupGroup(
+            libraryPreferences = remember { Injekt.get<LibraryPreferences>() },
+            chapterCache = remember { lazy { Injekt.get<ChapterCache>() } },
+            pagePreviewCache = remember { lazy { Injekt.get<PagePreviewCache>() } },
+            onDeleteOutsideLibrary = { Injekt.get<DownloadManager>().startOutsideLibraryCleanup() },
+        )
+    }
 
-        val chapterCache = remember { Injekt.get<ChapterCache>() }
-        var cacheReadableSizeSema by remember { mutableIntStateOf(0) }
-        val cacheReadableSize = remember(cacheReadableSizeSema) { chapterCache.readableSize }
-
-        // SY -->
-        val pagePreviewCache = remember { Injekt.get<PagePreviewCache>() }
-        var pagePreviewReadableSizeSema by remember { mutableIntStateOf(0) }
-        val pagePreviewReadableSize = remember(pagePreviewReadableSizeSema) { pagePreviewCache.readableSize }
-        // SY <--
-
+    @Composable
+    internal fun storageCleanupGroup(
+        libraryPreferences: LibraryPreferences,
+        chapterCache: Lazy<ChapterCache>,
+        pagePreviewCache: Lazy<PagePreviewCache>,
+        onDeleteOutsideLibrary: () -> Unit,
+    ): Preference.PreferenceGroup {
         return Preference.PreferenceGroup(
-            title = stringResource(MR.strings.pref_storage_usage),
+            title = androidx.compose.ui.res.stringResource(R.string.kmk_cleanup_storage),
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.CustomPreference(
                     title = stringResource(MR.strings.pref_storage_usage),
@@ -372,41 +403,24 @@ object SettingsDataScreen : SearchableSettings {
                 },
 
                 Preference.PreferenceItem.TextPreference(
+                    title = androidx.compose.ui.res.stringResource(R.string.kmk_cleanup_delete_outside),
+                    subtitle = androidx.compose.ui.res.stringResource(R.string.kmk_cleanup_outside_summary),
+                    onClick = onDeleteOutsideLibrary,
+                ),
+                cachePreference(
                     title = stringResource(MR.strings.pref_clear_chapter_cache),
-                    subtitle = stringResource(MR.strings.used_cache, cacheReadableSize),
-                    onClick = {
-                        scope.launchNonCancellable {
-                            try {
-                                val deletedFiles = chapterCache.clear()
-                                withUIContext {
-                                    context.toast(context.stringResource(MR.strings.cache_deleted, deletedFiles))
-                                    cacheReadableSizeSema++
-                                }
-                            } catch (e: Throwable) {
-                                logcat(LogPriority.ERROR, e)
-                                withUIContext { context.toast(MR.strings.cache_delete_error) }
-                            }
-                        }
-                    },
+                    message = androidx.compose.ui.res.stringResource(R.string.kmk_cleanup_chapter_cache_message),
+                    revision = chapterCacheRevision,
+                    readSize = { chapterCache.value.readableSize },
+                    clear = { chapterCache.value.clearWithResult() },
                 ),
                 // SY -->
-                Preference.PreferenceItem.TextPreference(
+                cachePreference(
                     title = stringResource(SYMR.strings.pref_clear_page_preview_cache),
-                    subtitle = stringResource(MR.strings.used_cache, pagePreviewReadableSize),
-                    onClick = {
-                        scope.launchNonCancellable {
-                            try {
-                                val deletedFiles = pagePreviewCache.clear()
-                                withUIContext {
-                                    context.toast(context.stringResource(MR.strings.cache_deleted, deletedFiles))
-                                    pagePreviewReadableSizeSema++
-                                }
-                            } catch (e: Throwable) {
-                                logcat(LogPriority.ERROR, e)
-                                withUIContext { context.toast(MR.strings.cache_delete_error) }
-                            }
-                        }
-                    },
+                    message = androidx.compose.ui.res.stringResource(R.string.kmk_cleanup_page_preview_cache_message),
+                    revision = pagePreviewCacheRevision,
+                    readSize = { pagePreviewCache.value.readableSize },
+                    clear = { pagePreviewCache.value.clearWithResult() },
                 ),
                 // SY <--
                 Preference.PreferenceItem.SwitchPreference(
@@ -414,6 +428,54 @@ object SettingsDataScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_auto_clear_chapter_cache),
                 ),
             ),
+        )
+    }
+
+    @Composable
+    private fun cachePreference(
+        title: String,
+        message: String,
+        revision: MutableIntState,
+        readSize: () -> String,
+        clear: () -> CacheClearResult,
+    ): Preference.PreferenceItem.TextPreference {
+        val context = LocalContext.current.applicationContext
+        val size = rememberCacheReadableSize(revision.intValue, readSize)
+        var showConfirmation by rememberSaveable { mutableStateOf(false) }
+
+        if (showConfirmation) {
+            ClearDataConfirmationDialog(
+                title = title,
+                message = message,
+                onDismissRequest = { showConfirmation = false },
+                onClear = {
+                    cacheCleanupScope.launch {
+                        val result = try {
+                            clear()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            logcat(LogPriority.ERROR, e)
+                            CacheClearResult(deleted = 0, incomplete = true)
+                        }
+                        withUIContext {
+                            revision.intValue++
+                            when {
+                                !result.incomplete ->
+                                    context.toast(context.stringResource(MR.strings.cache_deleted, result.deleted))
+                                result.deleted > 0 -> context.toast(R.string.kmk_cleanup_cache_partial)
+                                else -> context.toast(MR.strings.cache_delete_error)
+                            }
+                        }
+                    }
+                },
+            )
+        }
+
+        return Preference.PreferenceItem.TextPreference(
+            title = title,
+            subtitle = size?.let { stringResource(MR.strings.used_cache, it) },
+            onClick = { showConfirmation = true },
         )
     }
 

@@ -257,17 +257,16 @@ class BrowsePersonalRecommendationsFocusAliasTest {
     fun `buildFocusKnownGroups is recomputed after the search loop, not only before searchJob launches`() {
         val text = source("app/src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt")
         val calls = Regex("buildFocusKnownGroups\\(").findAll(text).map { it.range.first }.toList()
-        assertEquals(2, calls.size, "expected exactly two buildFocusKnownGroups(...) call sites: the initial pre-search snapshot and the post-search-loop recomputation")
-
-        val searchJobLaunch = text.indexOf("searchJob = screenModelScope.launch")
-        val lastAwaitAll = text.lastIndexOf(".awaitAll()")
-        assertTrue(searchJobLaunch in 0 until calls[1], "the initial call must come before searchJob launches")
-        assertTrue(calls[0] < searchJobLaunch, "the initial call must come before searchJob launches")
-        assertTrue(
-            calls[1] > lastAwaitAll,
-            "the second buildFocusKnownGroups(...) call must come after the search loop's batches have completed (after the last .awaitAll()), " +
-                "so newly discovered source-filter criteria are available within the SAME refresh, not a hidden second one",
-        )
+        assertEquals(3, calls.size, "offline eligibility, initial online snapshot and post-search recomputation")
+        val offline = text.indexOf("private suspend fun offlineEligibility(")
+        val load = text.indexOf("private suspend fun load(")
+        val launch = text.indexOf("searchJob = screenModelScope.launch")
+        val receive = text.indexOf("outcomeChannel.receive()")
+        val close = text.indexOf("outcomeChannel.close()")
+        assertTrue(offline >= 0 && calls[0] in offline until load)
+        assertTrue(calls[1] in load until launch, "take the initial snapshot before launching the search")
+        assertTrue(launch < receive && receive < close, "finish processing the search outcomes")
+        assertTrue(calls[2] > close, "include newly discovered filters in this same refresh")
     }
 
     // --- source-guard: every production call site must actually pass state.focusAliasMap ---

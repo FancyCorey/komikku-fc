@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.data.backup.models.IntPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.LongPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
+import eu.kanade.tachiyomi.data.preference.DatabaseBackedPreferenceStore
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.preferenceKey
 import eu.kanade.tachiyomi.source.sourcePreferences
@@ -23,7 +24,8 @@ class PreferenceBackupCreator(
 ) {
 
     fun createApp(includePrivatePreferences: Boolean): List<BackupPreference> {
-        return preferenceStore.getAll().toBackupPreferences()
+        val snapshot = (preferenceStore as? DatabaseBackedPreferenceStore)?.checkBackupReadable() ?: preferenceStore.getAll()
+        return snapshot.filterKeys { it != DatabaseBackedPreferenceStore.PREVIEW_KEY }.toBackupPreferences()
             .withPrivatePreferences(includePrivatePreferences, legacySyncCredentialKeys)
     }
 

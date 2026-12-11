@@ -8,7 +8,7 @@ Komikku FC helps you find manga, compare sources, track reading, and manage your
 - **Looking for one feature?** Choose a [Feature guide](feature-guides/README.md) for its controls, limits, and troubleshooting.
 - **Want to see the screens?** Open the [Visual feature guide](visual-guide/README.md).
 - **Want the bigger picture?** Read [How Komikku FC works](how-kmk-works.md) to see how recommendations, sources, reading, and saved data fit together.
-- **Looking for changes?** See the [release history](release-notes.md) or see what changed in [v0.9.0](releases/v0.9.0.md).
+- **Looking for changes?** Read the [release history](release-notes.md) or jump to [v0.9.3](releases/v0.9.3.md), [v0.9.2](releases/v0.9.2.md), [v0.9.1](releases/v0.9.1.md) or [v0.9.0](releases/v0.9.0.md).
 
 ## Privacy and help
 

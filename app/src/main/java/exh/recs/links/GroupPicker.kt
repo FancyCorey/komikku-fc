@@ -234,7 +234,7 @@ internal fun GroupChoiceRow(choice: GroupChoice, selected: Boolean, showRated: B
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
             .selectable(selected = selected, enabled = !choice.rejected, role = Role.RadioButton, onClick = onSelect)
-            .padding(vertical = MaterialTheme.padding.extraSmall),
+            .padding(vertical = MaterialTheme.padding.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null, enabled = !choice.rejected)

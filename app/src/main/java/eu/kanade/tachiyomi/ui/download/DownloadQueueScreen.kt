@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.ui.download
 
 import android.view.LayoutInflater
-import android.widget.Toast
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -39,7 +38,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,7 +61,6 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.databinding.DownloadListBinding
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.Pill
@@ -93,10 +90,6 @@ object DownloadQueueScreen : Screen() {
         LaunchedEffect(screenModel) {
             screenModel.awaitQueueRestore()
             queueRestoring = false
-        }
-        var showCleanup by remember { mutableStateOf(false) }
-        if (showCleanup) {
-            DownloadCleanupDialog(screenModel) { showCleanup = false }
         }
         val pendingCancellation by screenModel.pendingCancellation.collectAsState()
         pendingCancellation?.let { downloads ->
@@ -243,8 +236,8 @@ object DownloadQueueScreen : Screen() {
                                         onClick = screenModel::confirmClearQueue,
                                     ),
                                     AppBar.OverflowAction(
-                                        title = androidStringResource(R.string.kmk_download_cleanup_outside_library),
-                                        onClick = { showCleanup = true },
+                                        title = androidStringResource(R.string.kmk_cleanup_delete_outside),
+                                        onClick = screenModel::startOutsideLibraryCleanup,
                                     ),
                                 ),
                             )
@@ -252,8 +245,8 @@ object DownloadQueueScreen : Screen() {
                             AppBarActions(
                                 persistentListOf(
                                     AppBar.OverflowAction(
-                                        title = androidStringResource(R.string.kmk_download_cleanup_outside_library),
-                                        onClick = { showCleanup = true },
+                                        title = androidStringResource(R.string.kmk_cleanup_delete_outside),
+                                        onClick = screenModel::startOutsideLibraryCleanup,
                                     ),
                                 ),
                             )
@@ -363,61 +356,6 @@ object DownloadQueueScreen : Screen() {
             }
         }
     }
-}
-
-@Composable
-private fun DownloadCleanupDialog(screenModel: DownloadQueueScreenModel, onDismiss: () -> Unit) {
-    val context = LocalContext.current.applicationContext
-    var candidates by remember { mutableStateOf<List<Long>?>(null) }
-    var failed by remember { mutableStateOf(false) }
-
-    LaunchedEffect(screenModel) {
-        try {
-            candidates = screenModel.findDownloadsOutsideLibrary()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            failed = true
-        }
-    }
-
-    val ids = candidates
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(androidStringResource(R.string.kmk_download_cleanup_outside_library)) },
-        text = {
-            when {
-                failed -> Text(androidStringResource(R.string.kmk_download_cleanup_failed))
-                ids == null -> CircularProgressIndicator()
-                ids.isEmpty() -> Text(androidStringResource(R.string.kmk_download_cleanup_empty))
-                else -> Text(androidStringResource(R.string.kmk_download_cleanup_confirm, ids.size))
-            }
-        },
-        confirmButton = {
-            if (ids != null && ids.isNotEmpty() && !failed) {
-                TextButton(onClick = {
-                    val started = screenModel.startOutsideLibraryCleanup(ids) { result ->
-                        val message = result.fold(
-                            onSuccess = { count -> context.getString(R.string.kmk_download_cleanup_done, count) },
-                            onFailure = { context.getString(R.string.kmk_download_cleanup_failed) },
-                        )
-                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                    }
-                    Toast.makeText(
-                        context,
-                        if (started) R.string.kmk_download_cleanup_started else R.string.kmk_download_cleanup_in_progress,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                    onDismiss()
-                }) { Text(stringResource(MR.strings.action_delete)) }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(if (failed || ids?.isEmpty() == true) MR.strings.action_ok else MR.strings.action_cancel))
-            }
-        },
-    )
 }
 
 /** Collect only while the nonempty queue and its Android view are on screen. */

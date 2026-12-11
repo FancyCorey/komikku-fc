@@ -1,9 +1,11 @@
 package tachiyomi.data.history
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.toLong
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.data.Database
 import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.history.model.History
 import tachiyomi.domain.history.model.HistoryUpdate
@@ -57,34 +59,24 @@ class HistoryRepositoryImpl(
     }
 
     // KMK -->
-    override suspend fun resetHistory(historyIds: List<Long>) {
-        try {
-            handler.await { historyQueries.resetHistoryByIds(historyIds) }
-            // KMK <--
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, throwable = e)
-        }
-    }
+    override suspend fun resetHistory(historyIds: List<Long>): Boolean =
+        historyIds.isNotEmpty() && clearHistory { historyQueries.resetHistoryByIds(historyIds) }
 
-    // KMK -->
-    override suspend fun resetHistoryByMangaIds(mangaIds: List<Long>) {
-        try {
-            handler.await { historyQueries.resetHistoryByMangaIds(mangaIds) }
-            // KMK <--
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, throwable = e)
-        }
-    }
+    override suspend fun resetHistoryByMangaIds(mangaIds: List<Long>): Boolean =
+        mangaIds.isNotEmpty() && clearHistory { historyQueries.resetHistoryByMangaIds(mangaIds) }
 
-    override suspend fun deleteAllHistory(): Boolean {
-        return try {
-            handler.await { historyQueries.removeAllHistory() }
-            true
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, throwable = e)
-            false
-        }
+    override suspend fun deleteAllHistory(): Boolean = clearHistory { historyQueries.removeAllHistory() }
+
+    private suspend fun clearHistory(block: suspend Database.() -> Unit): Boolean = try {
+        handler.await(block = block)
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logcat(LogPriority.ERROR, throwable = e)
+        false
     }
+    // KMK <--
 
     override suspend fun upsertHistory(historyUpdate: HistoryUpdate) {
         try {

@@ -18,7 +18,7 @@ Open **Settings > Recommendation Settings**, or tap the gear in the For You tool
 | Troubleshooting | Source diagnostics and loading problems, Reset and clear, sources skipped by the automatic check, taste diagnostics, and source tag quality. |
 
 <p align="center"><img src="../visual-guide/v0.8.24/recommendation-settings.png" width="260" alt="Recommendation Settings first page listing one entry per feature"></p>
-<p align="center"><em>The first page lists one entry per feature, each with its current value.</em></p>
+<p align="center"><em>v0.8.24 · The first page lists one entry per feature, each with its current value.</em></p>
 
 On a phone, choose an entry to open its page, then press Back to return to the list. On a wider screen, the list stays on the left and the chosen page opens beside it. In both layouts, the row for the page you are on keeps a filled icon. The For You menu also has **Check new sources against your taste**.
 
@@ -33,7 +33,7 @@ Each page groups related controls under short headings. Settings search finds se
 Set **Minimum chapter count** to a number from 0 to 50. **0** means **Off**, which is the default, so there is no minimum. Choosing 1 to 50 hides manga with a known count below your choice. This changes recommendations, not your library or saved reading progress.
 
 <p align="center"><img src="../visual-guide/v0.8.24/your-taste.png" width="260" alt="Your taste page with known-manga choices, minimum chapter count and recent reading"></p>
-<p align="center"><em>Your taste: known manga, minimum chapter count, and recent reading.</em></p>
+<p align="center"><em>v0.8.24 · Your taste: known manga, minimum chapter count, and recent reading.</em></p>
 
 Some sources do not give a chapter count with their search results. For You checks the chapter lists of displayed titles with unknown counts and removes titles below your minimum as results arrive. With data saving active, it checks up to 20 titles. Checked counts are remembered for up to two weeks. Titles with unknown counts can still appear.
 
@@ -50,7 +50,7 @@ The setting does not guarantee that every suggested manga has the requested numb
 In 0.9.0, For You always leaves out titles marked **Dislike** or **Not interested**, including their confirmed versions. Under **Ratings and known manga**, choose whether liked and loved titles can reappear or whether to hide all rated titles. **Hide manga you already know** also hides titles you have rated, added to your library, or started reading.
 
 <p align="center"><img src="../visual-guide/v0.8.24/your-taste-tags.png" width="260" alt="Preferred tags shown as neutral placeholders"></p>
-<p align="center"><em>Preferred and blocked tags. Name hiding replaces tag names with placeholders.</em></p>
+<p align="center"><em>v0.8.24 · Preferred and blocked tags. Name hiding replaces tag names with placeholders.</em></p>
 
 Add a genre or tag as **Preferred** to favor matching manga, or as **Blocked** to exclude matches. You can edit or delete your saved choices. Taste suggestions come from your rated manga, and a suggestion is saved as preferred or blocked only when you choose that action. A suggestion is not a setting already applied for you.
 
@@ -73,10 +73,10 @@ At the bottom of **Your taste**, **Source match** checks For You searches for so
 | Source order | Enable or disable each source for recommendations and arrange their priority. You can reset the order, or apply a suggested order based on source fit when that action is offered. |
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed.png" width="260" alt="For You feed settings with the looser matches switch"></p>
-<p align="center"><em>For You feed: looser matches, the preview, new-release exploration, and repeat display.</em></p>
+<p align="center"><em>v0.8.24 · For You feed: looser matches, the preview, new-release exploration, and repeat display.</em></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed-sources.png" width="260" alt="Source priority list with one-line status tags"></p>
-<p align="center"><em>Each source row shows one-line tags. Boosted is outlined because it is your own choice.</em></p>
+<p align="center"><em>v0.8.24 · Each source row shows one-line tags. Boosted is outlined because it is your own choice.</em></p>
 
 <p align="center"><img src="../visual-guide/v0.8.25/for-you-feed-exploration.png" width="260" alt="For You feed settings with Explore new releases, New-release coverage, and the More like what you loved switch"></p>
 <p align="center"><em>More like what you loved, below the new-release settings (v0.8.25).</em></p>
@@ -88,7 +88,7 @@ At the bottom of **Your taste**, **Source match** checks For You searches for so
 Saved **Focus modes** can be renamed, deleted, and moved up or down here. They are the same modes used by For You's Focus control, not a separate set of settings. Deleting a saved mode does not delete manga from your library. See [Recommendations](recommendations.md#focus-on-what-you-want-now) for choosing tags in Focus.
 
 <p align="center"><img src="../visual-guide/v0.8.24/focus-modes-settings.png" width="260" alt="Focus modes page with no saved modes yet"></p>
-<p align="center"><em>Saved Focus modes are listed here once you save one from For You.</em></p>
+<p align="center"><em>v0.8.24 · Saved Focus modes are listed here once you save one from For You.</em></p>
 
 ## Find new sources
 
@@ -109,7 +109,7 @@ Use this page to choose or check sources.
 | Setting | What it changes |
 | --- | --- |
 | Check sources automatically | Off by default. Tests whether For You can still find matches on installed sources. See [which sources are checked](source-evaluation.md#automatic-check). |
-| How often | Every 7, 14, or 30 days, or a custom number of days from 1 to 90. The default is 14 days. Checking more often can use more data. |
+| How often | Every 7, 14, or 30 days, or a custom number of days from 1 to 90. The default is 14 days. Check this row for the next run. **Waiting to check** means the check is due and Android has yet to start it. |
 | Only on connections that don’t count data | Waits for a connection Android treats as not counting data, such as most Wi-Fi networks. On by default. |
 | Only when battery is not low | Skips the check while the battery is low. It is on by default. |
 | Skip sources that find nothing | For You skips a source only when its latest check found no usable picks and For You has shown nothing from it in at least three recent refreshes. Your source order and choices are never changed. |
@@ -129,7 +129,7 @@ Look under **Troubleshooting** to see sources skipped by **Skip sources that fin
 | Never | Uses your normal search settings, without these extra reductions. Other search limits still apply. |
 
 <p align="center"><img src="../visual-guide/v0.8.24/speed-and-data.png" width="260" alt="Speed and data page with Use less data on recommendations set to Automatic"></p>
-<p align="center"><em>Use less data on recommendations, set to Automatic.</em></p>
+<p align="center"><em>v0.8.24 · Use less data on recommendations, set to Automatic.</em></p>
 
 While saving data, For You:
 
@@ -160,7 +160,7 @@ A limit is not a promise that the source will return that many suitable manga.
 A linked version is the same manga available from another source. It is not a software update or a different version of the app. These controls can also be found through settings search.
 
 <p align="center"><img src="../visual-guide/v0.8.24/linked-versions-settings.png" width="260" alt="Groups and ratings page (earlier layout)"></p>
-<p align="center"><em>Rating prompts, linked-version tracking, and same-manga matching.</em></p>
+<p align="center"><em>v0.8.24 · Rating prompts, linked-version tracking, and same-manga matching.</em></p>
 
 | Setting | What it lets you choose |
 | --- | --- |
@@ -174,6 +174,8 @@ A linked version is the same manga available from another source. It is not a so
 | Choose reading status automatically | Use chapter progress to choose Plan to read, Reading, or Completed. On hold and Dropped remain choices you can make yourself. |
 | Choose a primary version automatically | When you have not chosen a version yourself, use the most-read linked version for the group's cover and title; equal read counts prefer the earlier rating. Your explicit choice takes precedence. |
 | Review same-manga matches | Check which versions are confirmed as the same manga and which matches were rejected or still need review. |
+
+To choose external tracker matches yourself, turn off **Settings > Tracking > Link external trackers automatically**. This separate setting is on by default. See [automatic linking](local-tracking.md#connect-an-external-tracker).
 
 See [Ratings](ratings.md) for group actions and [Local tracking](local-tracking.md) for chapter progress, refresh, and stopping progress sharing with one version.
 

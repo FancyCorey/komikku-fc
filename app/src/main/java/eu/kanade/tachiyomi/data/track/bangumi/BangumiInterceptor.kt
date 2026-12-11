@@ -7,30 +7,21 @@ import kotlinx.serialization.json.Json
 import okhttp3.Interceptor
 import okhttp3.Response
 import uy.kohesive.injekt.injectLazy
+import java.io.IOException
 
-class BangumiInterceptor(private val bangumi: Bangumi) : Interceptor {
+class BangumiInterceptor(
+    private val bangumi: Bangumi,
+    private val login: BGMOAuth? = null,
+) : Interceptor {
 
     private val json: Json by injectLazy()
-
-    /**
-     * OAuth object used for authenticated requests.
-     */
-    private var oauth: BGMOAuth? = bangumi.restoreToken()
+    private val refreshLock = Any()
+    private var oauth: BGMOAuth? = login ?: bangumi.restoreToken()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
-
-        var currAuth: BGMOAuth = oauth ?: throw Exception("Not authenticated with Bangumi")
-
-        if (currAuth.isExpired()) {
-            val response = chain.proceed(BangumiApi.refreshTokenRequest(currAuth.refreshToken!!))
-            if (response.isSuccessful) {
-                currAuth = json.decodeFromString<BGMOAuth>(response.body.string())
-                newAuth(currAuth)
-            } else {
-                response.close()
-            }
-        }
+        val current = synchronized(this) { oauth } ?: throw IOException("Not authenticated with Bangumi")
+        val active = if (login == null && current.isExpired()) refresh(chain) else current
 
         return originalRequest.newBuilder()
             .header(
@@ -38,12 +29,29 @@ class BangumiInterceptor(private val bangumi: Bangumi) : Interceptor {
                 "Komikku v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})",
             )
             .apply {
-                addHeader("Authorization", "Bearer ${currAuth.accessToken}")
+                addHeader("Authorization", "Bearer ${active.accessToken}")
             }
             .build()
             .let(chain::proceed)
     }
 
+    // Never hold the session lock over network I/O, or publish a previous account's refresh.
+    private fun refresh(chain: Interceptor.Chain): BGMOAuth = synchronized(refreshLock) {
+        val current = synchronized(this) { oauth } ?: throw IOException("Not authenticated with Bangumi")
+        if (!current.isExpired()) return@synchronized current
+        val token = current.refreshToken ?: throw IOException("Missing refresh token")
+        val refreshed = chain.proceed(BangumiApi.refreshTokenRequest(token)).use { response ->
+            if (!response.isSuccessful) throw IOException("Bangumi refresh failed")
+            json.decodeFromString<BGMOAuth>(response.body.string())
+        }
+        synchronized(this) {
+            if (oauth !== current) throw IOException("Account changed during refresh")
+            newAuth(refreshed)
+            refreshed
+        }
+    }
+
+    @Synchronized
     fun newAuth(oauth: BGMOAuth?) {
         this.oauth = if (oauth == null) {
             null
@@ -54,7 +62,7 @@ class BangumiInterceptor(private val bangumi: Bangumi) : Interceptor {
                 System.currentTimeMillis() / 1000,
                 oauth.expiresIn,
                 oauth.refreshToken,
-                this.oauth?.userId,
+                oauth.userId ?: this.oauth?.userId,
             )
         }
 

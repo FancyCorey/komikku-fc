@@ -740,6 +740,7 @@ data class TrackInfoDialogHomeScreen(
             try {
                 val isCurrent: suspend () -> Boolean = { action.isCurrentLocked(pending.saved) }
                 if (!current.sharingComplete) {
+                    pending.localSetup.newLinks.watch(manga, localTrackerRepository, sourcePreferences)
                     when (val joined = action.resume(pending.saved, forLocalTracking = true)) {
                         GroupJoinResult.Unavailable, GroupJoinResult.Rejected -> {
                             membershipChanged()
@@ -760,6 +761,7 @@ data class TrackInfoDialogHomeScreen(
                             return
                         }
                         true -> {
+                            startLocalTracking.publishNewLinks(pending.localSetup)
                             mutableState.update { it.copy(groupNotice = current.copy(pendingSetup = null)) }
                             return
                         }

@@ -10,6 +10,17 @@ class InsertTrack(
     private val trackRepository: TrackRepository,
 ) {
 
+    /** Binding must report a failed save to the tracker that already accepted the request. */
+    suspend fun saveBinding(track: Track, onlyIfMissing: Boolean) {
+        if (onlyIfMissing) {
+            check(trackRepository.insertIfAbsent(track))
+        } else {
+            trackRepository.insert(track)
+        }
+    }
+
+    suspend fun insertIfAbsent(track: Track): Boolean = trackRepository.insertIfAbsent(track)
+
     suspend fun await(track: Track) {
         try {
             trackRepository.insert(track)

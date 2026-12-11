@@ -4,20 +4,22 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 ## Release status
 
-The latest published Komikku FC release is **v0.9.2**.
+[Download the latest stable release](https://github.com/FancyCorey/komikku-fc/releases/latest).
 
-[Download v0.9.2](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.2) or read the [v0.9.2 Fix 1 candidate notes](releases/v0.9.2-fix1.md).
+[Read the v0.9.3 notes](releases/v0.9.3.md) or [find v0.9.2](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.2).
 
 ## App Updates
 
 Choose an APK for your device on the [Releases page](https://github.com/FancyCorey/komikku-fc/releases). Published releases share one signing certificate, so a newer APK installs over your current app. Back up your library before updating. You can [back up and restore locally](feature-guides/backups.md) on any supported device.
 
-## In development for v0.9.2 Fix 1
+## What changed in v0.9.3
 
+- **[External tracking](feature-guides/local-tracking.md#connect-an-external-tracker).** Automatic linking is on by default. When you start tracking a title locally or For You saves a new version to a group you track, Komikku FC links unique matches on supported trackers you’re signed in to. It skips uncertain matches. To link manually, turn off **Settings > Tracking > Link external trackers automatically**.
 - **[For You retries](feature-guides/recommendations.md#when-a-source-fails).** After three failed retries, For You hides a source until its extension is updated. **Arrange sources** keeps pinned sources in place.
 - **[Find Best Version](feature-guides/versions.md#preview-pages).** Compare saved versions directly, or group matching manga first. Switch versions while comparing and transfer your library entry when you decide.
 - **[Source checks](feature-guides/source-evaluation.md#start-a-check).** Continue a batch or tap its notification to see its progress.
-- **[Downloads](feature-guides/downloads.md#open-the-download-queue-from-history).** Open the queue from History, or select read and unread chapters from the chapter toolbar.
+- **[Downloads](feature-guides/downloads.md#open-the-download-queue-from-history).** Open the queue from History, or select read and unread chapters from the chapter toolbar. [Storage cleanup](feature-guides/downloads.md#free-up-space) can delete downloads outside your library while you use the app.
+- **[Reading history](feature-guides/reading.md#action-history).** If clearing entries fails, your selection stays ready to retry.
 - **[Same-manga review](feature-guides/local-tracking.md#review-same-manga-matches).** Compare covers, jump between pages, and keep scrolling during a refresh.
 
 ## What changed in v0.9.2

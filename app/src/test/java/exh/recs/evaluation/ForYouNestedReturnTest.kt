@@ -1,0 +1,488 @@
+package exh.recs.evaluation
+
+import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
+import cafe.adriel.voyager.core.model.ScreenModelStore
+import cafe.adriel.voyager.core.model.StateScreenModel
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.MangasPage
+import eu.kanade.tachiyomi.source.model.SManga
+import exh.recs.BrowsePersonalRecommendationsScreenModel
+import exh.recs.BrowsePersonalRecommendationsScreenModel.State
+import exh.recs.ForYouDerived
+import exh.recs.PersonalRecommendation
+import exh.recs.PersonalRecommendationResult.Success
+import exh.recs.RecommendationFocusPolicy
+import exh.util.FakePreferenceStore
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.interactor.NetworkToLocalManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.taste.interactor.GetKnownRecommendationMangaIds
+import tachiyomi.domain.taste.interactor.GetMangaTaste
+import tachiyomi.domain.taste.interactor.GetRecommendationCache
+import tachiyomi.domain.taste.interactor.GetRecommendationCandidateMemory
+import tachiyomi.domain.taste.interactor.GetTagAliases
+import tachiyomi.domain.taste.interactor.GetTasteProfile
+import tachiyomi.domain.taste.interactor.UpsertRecommendationCache
+import tachiyomi.domain.taste.model.MangaRating
+import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.RatedMangaVisibility
+import tachiyomi.domain.taste.model.RecommendationCacheEntry
+import tachiyomi.domain.taste.model.RecommendationCandidateMemory
+import tachiyomi.domain.taste.model.TasteProfile
+import java.util.UUID
+
+@OptIn(InternalVoyagerApi::class, ExperimentalCoroutinesApi::class)
+class ForYouNestedReturnTest {
+    private val holder = "nested-return-${UUID.randomUUID()}"
+    private val preferences = SourcePreferences(FakePreferenceStore())
+    private val source = mockk<Source>(relaxed = true)
+    private val lookup = mockk<GetManga>()
+    private val tastes = mockk<GetMangaTaste>()
+    private val known = mockk<GetKnownRecommendationMangaIds>()
+    private val memory = mockk<GetRecommendationCandidateMemory>(relaxed = true)
+    private val cache = mutableMapOf<String, RecommendationCacheEntry>()
+    private var profile = TasteProfile.EMPTY.copy(learnedTagWeights = mapOf("action" to 1.0))
+    private var online = false
+    private var constrained = false
+    private var searches = 0
+    private var offerSecondPage = false
+    private var extraPages = 0
+    private var onCacheRead: () -> Unit = {}
+    private lateinit var model: BrowsePersonalRecommendationsScreenModel
+
+    private fun title(id: Long, genre: String = "Action") = Manga.create().copy(
+        id = id,
+        source = 71L,
+        url = "/title/$id",
+        ogTitle = "Title $id",
+        ogGenre = listOf(genre),
+    )
+
+    private val titles = listOf(title(1), title(2), title(3, "Horror"), title(4))
+
+    @BeforeEach
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        preferences.recommendationHideKnownManga().set(false)
+        preferences.recommendationMinChapterCount().set(0)
+        preferences.recommendationExplorationEnabled().set(false)
+        preferences.recommendationLooserMatches().set(false)
+        preferences.recommendationLatestExplorationEnabled().set(false)
+        preferences.recommendationDataSaving().set("auto")
+        every { source.id } returns 71L
+        every { source.name } returns "Nested return"
+        every { source.lang } returns "en"
+        every { source.supportsLatest } returns false
+        every { source.getFilterList() } returns FilterList()
+        coEvery { source.getSearchManga(any(), any(), any()) } coAnswers {
+            searches++
+            if (firstArg<Int>() > 1) {
+                extraPages++
+                return@coAnswers MangasPage(emptyList(), false)
+            }
+            MangasPage(
+                titles.take(2).map { manga ->
+                    SManga.create().apply {
+                        url = manga.url
+                        title = manga.title
+                        genre = "Action"
+                        status = SManga.ONGOING
+                        initialized = true
+                    }
+                },
+                offerSecondPage,
+            )
+        }
+        coEvery { source.getMangaUpdate(any(), any(), true, false) } answers {
+            eu.kanade.tachiyomi.source.model.SMangaUpdate(firstArg(), emptyList())
+        }
+        val manager = mockk<SourceManager>(relaxed = true)
+        every { manager.getVisibleSources() } returns listOf(source)
+        every { manager.get(71L) } returns source
+        val localize = mockk<NetworkToLocalManga>()
+        coEvery { localize.invoke(any<List<Manga>>(), any()) } answers {
+            firstArg<List<Manga>>().map { item -> titles.single { it.url == item.url } }
+        }
+        coEvery { lookup.await(any<Collection<Long>>()) } answers {
+            val ids = firstArg<Collection<Long>>()
+            titles.filter { it.id in ids }
+        }
+        coEvery { tastes.awaitAll() } returns emptyList()
+        coEvery { known.await(any()) } returns emptySet()
+        val getProfile = mockk<GetTasteProfile>()
+        coEvery { getProfile.await() } answers { profile }
+        val aliases = mockk<GetTagAliases>()
+        coEvery { aliases.awaitAll() } returns emptyList()
+        val read = mockk<GetRecommendationCache>()
+        coEvery { read.await(any()) } answers {
+            onCacheRead()
+            cache[firstArg<String>()]
+        }
+        val write = mockk<UpsertRecommendationCache>()
+        coEvery { write.await(any()) } answers {
+            val entry = firstArg<RecommendationCacheEntry>()
+            cache[entry.cacheKey] = entry
+        }
+        model = ScreenModelStore.getOrPut(holder, null) {
+            BrowsePersonalRecommendationsScreenModel(
+                context = mockk(relaxed = true),
+                isOnline = { online },
+                isNetworkConstrained = { constrained },
+                clock = { 1000L },
+                searchDispatcher = Dispatchers.Main,
+                isLowRamDevice = false,
+                autoLoad = false,
+                readInstalledSourceIdentities = { emptyMap() },
+                getTasteProfile = getProfile,
+                getTagAliases = aliases,
+                getDisabledSources = mockk(relaxed = true),
+                sourceManager = manager,
+                networkToLocalManga = localize,
+                getMangaInteractor = lookup,
+                getMangaTaste = tastes,
+                sourcePreferences = preferences,
+                getRecommendationCache = read,
+                upsertRecommendationCache = write,
+                clearRecommendationCache = mockk(relaxed = true),
+                getKnownMangaIds = known,
+                getChapterCounts = mockk(relaxed = true),
+                getMemory = memory,
+                upsertMemory = mockk(relaxed = true),
+                pruneMemory = mockk(relaxed = true),
+                getDiscoveryProgress = mockk(relaxed = true),
+                upsertDiscoveryProgress = mockk(relaxed = true),
+                setMangaTasteBatch = mockk(relaxed = true),
+                clearMangaTaste = mockk(relaxed = true),
+                localTrackerRepository = mockk(relaxed = true),
+                confirmedMangaGroupTargets = mockk(relaxed = true),
+                getTracks = mockk(relaxed = true),
+                getRecommendationExposure = mockk(relaxed = true),
+                recordRecommendationExposure = mockk(relaxed = true),
+                pruneRecommendationExposure = mockk(relaxed = true),
+            )
+        }
+    }
+
+    @AfterEach
+    fun tearDown() {
+        try {
+            ScreenModelStore.onDisposeNavigator(holder)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    // As in the direct model validation suite, seed Voyager state without adding a production setter.
+    @Suppress("UNCHECKED_CAST")
+    private fun seed(): MutableStateFlow<State> {
+        val field = StateScreenModel::class.java.getDeclaredField("mutableState").apply { isAccessible = true }
+        val flow = field.get(model) as MutableStateFlow<State>
+        val cards = titles.map { manga ->
+            PersonalRecommendation(manga, 1.0, manga.genre.orEmpty(), looser = manga.id == 4L)
+        }
+        val row = Success(cards)
+        flow.value = State(
+            items = persistentMapOf(source to row),
+            sourceOrder = persistentListOf(source),
+            combinedResult = row,
+            combinedDetailResult = row,
+            isLoading = false,
+        )
+        return flow
+    }
+
+    @Test
+    fun `offline return filters every surface and clearing the final preference drops all cards`() = runTest {
+        seed()
+        profile = profile.copy(blockedGroups = setOf("horror"))
+        coEvery { tastes.awaitAll() } returns listOf(MangaTaste(1L, 71L, "/title/1", "A", MangaRating.DISLIKE.value, 0L, 0L))
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val filtered = model.state.value
+        assertTrue(filtered.isOffline)
+        assertFalse(filtered.loadFailed)
+        for (row in listOf(filtered.items[source], filtered.combinedResult, filtered.combinedDetailResult)) {
+            assertEquals(listOf(2L), (row as Success).result.map { it.manga.id })
+        }
+        profile = TasteProfile.EMPTY
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val empty = model.state.value
+        assertTrue(empty.profileIsEmpty)
+        assertTrue(empty.items.isEmpty())
+        assertNull(empty.combinedResult)
+        assertNull(empty.combinedDetailResult)
+        assertEquals(0, searches)
+    }
+
+    @Test
+    fun `offline Focus keeps matching cards without a positive taste profile`() = runTest {
+        seed()
+        profile = TasteProfile.EMPTY
+        model.setActiveFocus(RecommendationFocusPolicy.FocusCriteria(include = setOf("action")))
+        advanceUntilIdle()
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val result = model.state.value
+        assertTrue(result.isOffline)
+        assertFalse(result.profileIsEmpty || result.loadFailed)
+        assertEquals(listOf(source), result.sourceOrder)
+        assertDisplayed(setOf(1L, 2L))
+        model.setShowBroaderResults(true)
+        advanceUntilIdle()
+        assertDisplayed(setOf(1L, 2L, 3L))
+        assertEquals(0, searches)
+    }
+
+    private fun assertDisplayed(expected: Set<Long>) {
+        val state = model.state.value
+        assertTrue(state.isOffline)
+        assertFalse(state.loadFailed || state.isLoading || state.profileIsEmpty)
+        val display = ForYouDerived.build(state, model.activeFocusCriteria.value)
+        val focused = display.focus.isActive && !model.showBroaderResults.value
+        val rows = if (focused) display.focusedDeduped else display.originalDeduped
+        val picks = if (focused) display.focusedTopPicks else state.combinedResult
+        val detail = if (focused) state.focusedTopPicks(display.focus, detail = true) else state.combinedDetailResult
+        for (row in listOf(rows[source], picks, detail)) {
+            assertEquals(expected, (row as Success).result.map { it.manga.id }.toSet())
+        }
+    }
+
+    @Test
+    fun `offline broader results and clearing Focus restore only eligible retained titles`() = runTest {
+        seed()
+        coEvery { tastes.awaitAll() } returns listOf(MangaTaste(1L, 71L, "/title/1", "A", MangaRating.DISLIKE.value, 0L, 0L))
+        model.setActiveFocus(RecommendationFocusPolicy.FocusCriteria(include = setOf("action")))
+        advanceUntilIdle()
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        assertDisplayed(setOf(2L))
+
+        model.setShowBroaderResults(true)
+        advanceUntilIdle()
+        assertDisplayed(setOf(2L, 3L))
+        model.setShowBroaderResults(false)
+        advanceUntilIdle()
+        assertDisplayed(setOf(2L))
+
+        model.setActiveFocus(RecommendationFocusPolicy.FocusCriteria.EMPTY)
+        advanceUntilIdle()
+        assertDisplayed(setOf(2L, 3L))
+        assertEquals(0, searches)
+    }
+
+    @Test
+    fun `same generation source removal during offline lookup stays removed including Top Picks`() = runTest {
+        val flow = seed()
+        val entered = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        coEvery { lookup.await(any<Collection<Long>>()) } coAnswers {
+            entered.complete(Unit)
+            resume.await()
+            titles
+        }
+        model.reloadAfterNestedVisit()
+        entered.await()
+        val generation = flow.value.resultGeneration
+        flow.update { it.copy(items = persistentMapOf()) }
+        resume.complete(Unit)
+        advanceUntilIdle()
+        val result = flow.value
+        assertEquals(generation, result.resultGeneration)
+        assertTrue(result.isOffline)
+        assertFalse(result.isLoading || result.loadFailed)
+        assertTrue(result.items.isEmpty())
+        assertTrue(result.sourceOrder.isEmpty())
+        assertNull(result.combinedResult)
+        assertNull(result.combinedDetailResult)
+        assertEquals(0, searches)
+    }
+
+    @Test
+    fun `local read failure clears unverified cards without attempting discovery`() = runTest {
+        seed()
+        coEvery { lookup.await(any<Collection<Long>>()) } throws IllegalStateException("local read unavailable")
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val result = model.state.value
+        assertTrue(result.isOffline && result.loadFailed)
+        assertTrue(result.items.isEmpty())
+        assertNull(result.combinedResult)
+        assertNull(result.combinedDetailResult)
+        assertEquals(0, searches)
+    }
+
+    @Test
+    fun `known lookup failure withholds cached cards and recovery reuses the cache`() = runTest {
+        online = true
+        constrained = true
+        preferences.recommendationHideKnownManga().set(true)
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val initial = searches
+        assertTrue(initial > 0 && cache.isNotEmpty())
+        assertEquals(setOf(1L, 2L), (model.state.value.items[source] as Success).result.map { it.manga.id }.toSet())
+
+        coEvery { known.await(any()) } throws IllegalStateException("History unavailable")
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val failed = model.state.value
+        assertTrue(failed.loadFailed)
+        assertTrue(failed.items.isEmpty())
+        assertNull(failed.combinedResult)
+        assertNull(failed.combinedDetailResult)
+        assertEquals(initial, searches)
+
+        coEvery { known.await(any()) } returns setOf(1L)
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val recovered = model.state.value
+        assertFalse(recovered.loadFailed || recovered.checkingEligibility)
+        for (row in listOf(recovered.items[source], recovered.combinedResult, recovered.combinedDetailResult)) {
+            assertEquals(listOf(2L), (row as Success).result.map { it.manga.id })
+        }
+        assertEquals(initial, searches)
+    }
+
+    @Test
+    fun `failed memory lookup keeps verified cache hits without searching again`() = runTest {
+        online = true
+        constrained = true
+        preferences.recommendationHideKnownManga().set(true)
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val initial = searches
+        assertTrue(initial > 0 && cache.isNotEmpty())
+
+        val extra = titles.last()
+        val remembered = mockk<RecommendationCandidateMemory>(relaxed = true)
+        every { remembered.sourceId } returns extra.source
+        every { remembered.url } returns extra.url
+        every { remembered.mangaId } returns extra.id
+        coEvery { memory.awaitBySourceQuery(71L, any()) } returns listOf(remembered)
+        coEvery { lookup.await(extra.id) } returns extra
+        var checkedMemory = false
+        coEvery { known.await(any()) } answers {
+            if (extra.id in firstArg<Collection<Long>>()) {
+                checkedMemory = true
+                error("History unavailable")
+            }
+            emptySet()
+        }
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        assertTrue(checkedMemory)
+        val state = model.state.value
+        assertFalse(state.loadFailed)
+        assertEquals(setOf(1L, 2L), (state.items[source] as Success).result.map { it.manga.id }.toSet())
+        assertEquals(initial, searches)
+    }
+
+    @Test
+    fun `forced refresh inherits pending eligibility and drops retained cards on setup failure`() = runTest {
+        val flow = seed()
+        online = true
+        val entered = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        coEvery { tastes.awaitAll() } coAnswers {
+            entered.complete(Unit)
+            resume.await()
+            throw IllegalStateException("Ratings unavailable")
+        }
+        model.reloadAfterNestedVisit()
+        entered.await()
+        val generation = flow.value.resultGeneration
+        assertTrue(flow.value.checkingEligibility)
+        model.refresh()
+        advanceUntilIdle()
+        assertTrue(flow.value.resultGeneration > generation)
+        assertTrue(flow.value.checkingEligibility)
+        resume.complete(Unit)
+        advanceUntilIdle()
+
+        val failed = flow.value
+        assertTrue(failed.loadFailed)
+        assertFalse(failed.isLoading || failed.checkingEligibility)
+        assertTrue(failed.items.isEmpty())
+        assertNull(failed.combinedResult)
+        assertNull(failed.combinedDetailResult)
+        assertEquals(0, searches)
+    }
+
+    @Test
+    fun `preference change during cache read affects only the next search generation`() = runTest {
+        online = true
+        offerSecondPage = true
+        val effort = preferences.recommendationDiscoveryEffortLevel()
+        effort.set("off")
+        onCacheRead = { effort.set("standard") }
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        (model.state.value.items[source] as? exh.recs.PersonalRecommendationResult.Error)?.let { throw it.throwable }
+        assertEquals("standard", effort.get())
+        assertTrue(cache.isNotEmpty() && searches > 0)
+        assertEquals(0, extraPages)
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        assertTrue(extraPages > 0)
+    }
+
+    @Test
+    fun `unchanged returns hit cache while expanded visibility and unrestricted network search again`() = runTest {
+        online = true
+        constrained = true
+        coEvery { tastes.awaitAll() } returns listOf(MangaTaste(1L, 71L, "/title/1", "A", MangaRating.LIKE.value, 0L, 0L))
+        preferences.recommendationRatedMangaVisibility().set(RatedMangaVisibility.HIDE_ALL_RATED)
+        fun shown(): Set<Long> {
+            val row = model.state.value.items[source]
+            if (row is exh.recs.PersonalRecommendationResult.Error) throw row.throwable
+            return (row as Success).result.map { it.manga.id }.toSet()
+        }
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        assertEquals(setOf(2L), shown())
+        assertTrue(cache.isNotEmpty() && searches > 0)
+        val initial = searches
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        assertEquals(setOf(2L), shown())
+        assertEquals(initial, searches)
+
+        preferences.recommendationRatedMangaVisibility().set(RatedMangaVisibility.HIDE_DISLIKED_ONLY)
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        assertTrue(searches > initial)
+        assertEquals(setOf(1L, 2L), shown())
+        val restricted = searches
+        constrained = false
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        assertTrue(searches > restricted)
+        assertEquals(setOf(1L, 2L), shown())
+    }
+}

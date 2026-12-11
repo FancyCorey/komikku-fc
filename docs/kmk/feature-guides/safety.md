@@ -28,7 +28,7 @@ Cancelling does not necessarily reverse work already completed. For example, an 
 Open **History** and tap the clock at the top to review [Action history](reading.md#action-history). Use **Undo** when it is offered for the change you want to reverse. Not every action is reversible.
 
 <p align="center"><img src="../visual-guide/action-history-undo.png" width="360" alt="Action history with Undo"></p>
-<p align="center"><em>Undo is offered only for supported changes.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Undo is offered only for supported changes.</em></p>
 
 Undo checks the value affected by that action before restoring it. If that value no longer matches what the action saved, Undo can report a conflict instead of replacing your current choice. Check the current setting or manga state and make the change directly if needed.
 

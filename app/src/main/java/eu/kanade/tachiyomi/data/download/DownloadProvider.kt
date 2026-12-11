@@ -398,6 +398,18 @@ class DownloadProvider(
             currentSourceFolderRegistration === registration && ownership.snapshot() === claims &&
                 readableChapterStatusRoot()?.uri == rootUri
 
+        /** Validate the same claimed path without scanning the source or title again. */
+        fun ownsCleanupFolder(folder: UniFile, manga: Manga): Boolean {
+            val parent = folder.parentFile ?: return false
+            val sourceName = parent.name ?: return false
+            val title = folder.name ?: return false
+            if (parent.parentFile?.uri != rootUri) return false
+            val sourceOwned = claims.sourceClaimants(sourceName) == setOf(manga.source) ||
+                sourceName == ownerSourceFolder(manga.source)
+            val owners = claims.titleOwners(manga.source, title)
+            return sourceOwned && owners.isNotEmpty() && owners.all { it.url == manga.url } && isCurrent()
+        }
+
         private fun findMangaFolder(sourceName: String, titleName: String): UniFile? {
             if (sourceName !in sourceDirs) {
                 sourceDirs[sourceName] = root.findFile(sourceName)?.takeIf { it.isDirectory }
@@ -890,12 +902,25 @@ class DownloadProvider(
         location: VerifiedLegacyDownloads.Location,
         expectedWeb: (String) -> Boolean,
     ): String? {
+        return verifiedChapterWeb(file, location.titleFolder, expectedWeb)?.takeIf {
+            sharedTitleIsOwned(manga.source, manga.url, location)
+        }
+    }
+
+    /** A legacy display name can survive the removal or replacement of its original chapter row. */
+    internal suspend fun matchesCleanupChapter(file: UniFile, folder: UniFile, source: Source, chapter: Chapter): Boolean {
+        if (source !is HttpSource || file.parentFile?.uri != folder.uri) return false
+        val title = folder.name ?: return false
+        val expected = expectedSharedLegacyUrl(source, SharedLegacyChapter(chapter.name, chapter.scanlator, chapter.url))
+            ?: return false
+        return verifiedChapterWeb(file, title) { it == expected } != null
+    }
+
+    private suspend fun verifiedChapterWeb(file: UniFile, title: String, expectedWeb: (String) -> Boolean): String? {
         val metadata = readSharedDownloadComicInfo(context, file, xml) ?: return null
         val web = metadata.web?.value?.trim()?.split(Regex("\\s+"))?.lastOrNull() ?: return null
         return web.takeIf {
-            expectedWeb(web) &&
-                metadata.series?.value?.let(::getMangaDirName).equals(location.titleFolder, ignoreCase = true) &&
-                sharedTitleIsOwned(manga.source, manga.url, location)
+            expectedWeb(web) && metadata.series?.value?.let(::getMangaDirName).equals(title, ignoreCase = true)
         }
     }
 

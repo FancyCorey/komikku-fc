@@ -64,10 +64,13 @@ class StartLocalTrackingTest {
             identityResolverOverride = identity,
         )
 
+        var evaluation = false
+        val enqueued = mutableListOf<Pair<Long, String>>()
         val start = StartLocalTracking(
-            autoLinkExternalEnabled = { false },
+            enqueue = { id, work -> enqueued += id to work },
             localTrackerRepository = repository,
             sourcePreferences = mockk<SourcePreferences>().also {
+                every { it.evaluationMode().get() } answers { evaluation }
                 every { it.confirmedTrackedVersionLocalTrackingPropagationEnabled().get() } returns propagationEnabled
             },
             confirmedMangaGroupTargets = targets,
@@ -149,6 +152,36 @@ class StartLocalTrackingTest {
     }
 
     @Test
+    fun startQueuesOnlyNewMappingsAndHonorsEvaluation() = runTest {
+        val f = BatchFixture(propagationEnabled = false)
+        f.start.start(f.origin, LocalTrackedWorkStatus.READING)
+        val workId = f.sourceIds.getValue(f.origin.source to f.origin.url)
+        assertEquals(listOf(f.origin.id to workId), f.enqueued)
+        f.start.start(f.origin, LocalTrackedWorkStatus.ON_HOLD)
+        assertEquals(1, f.enqueued.size)
+
+        val masked = BatchFixture(propagationEnabled = false)
+        masked.evaluation = true
+        masked.start.start(masked.origin, LocalTrackedWorkStatus.READING)
+        assertTrue(masked.enqueued.isEmpty())
+    }
+
+    @Test
+    fun batchSetupNotifiesOnceForAnAttachmentMadeBySharing() = runTest {
+        val f = BatchFixture(propagationEnabled = false)
+        val setup = StartLocalTracking.BatchSetup()
+        val preferences = SourcePreferences(exh.util.FakePreferenceStore())
+        setup.newLinks.watch(f.origin, f.repository, preferences)
+        f.addSiblingWork(f.origin.source, f.origin.url, "attached", LocalTrackedWorkStatus.READING)
+        assertEquals(StartLocalTracking.BatchSetupResult.MEMBERSHIP_CHANGED, f.start.completeBatchSetup(f.origin, null, setup) { false })
+        assertTrue(f.enqueued.isEmpty())
+        repeat(2) {
+            assertEquals(StartLocalTracking.BatchSetupResult.COMPLETE, f.start.completeBatchSetup(f.origin, null, setup) { true })
+        }
+        assertEquals(listOf(f.origin.id to "attached"), f.enqueued)
+    }
+
+    @Test
     fun startForANewGroupKeepsTheSavedWorkAndSkipsExcludedOrMovedEditions() = runTest {
         val f = BatchFixture(propagationEnabled = true)
         val existing = f.addSiblingWork(f.origin.source, f.origin.url, "original", LocalTrackedWorkStatus.COMPLETED)
@@ -163,6 +196,7 @@ class StartLocalTrackingTest {
         assertEquals(existing, f.works.getValue("original"))
         assertEquals("original", f.sourceIds[f.origin.source to f.origin.url])
         assertEquals(LocalTrackedWorkStatus.ON_HOLD, f.works.getValue(f.sourceIds.getValue(f.sibling.source to f.sibling.url)).status)
+        assertEquals(listOf(f.sibling.id to f.sourceIds.getValue(f.sibling.source to f.sibling.url)), f.enqueued)
         assertNull(f.sourceIds[excluded.source to excluded.url])
         assertNull(f.sourceIds[moved.source to moved.url])
     }
@@ -288,6 +322,7 @@ class StartLocalTrackingTest {
         val pending = StartLocalTracking.PendingStart(LocalTrackedWorkStatus.ON_HOLD)
         coEvery { f.sync.synchronizeFor(f.origin) } throws IllegalStateException("replay")
         assertEquals("replay", runCatching { f.start.resumeStart(f.origin, pending) }.exceptionOrNull()?.message)
+        assertTrue(f.enqueued.isEmpty())
         val savedId = f.sourceIds.getValue(f.origin.source to f.origin.url)
         coEvery { f.sync.synchronizeFor(f.origin) } returns Unit
         assertEquals(true, f.start.resumeStart(f.origin, pending))
@@ -296,9 +331,22 @@ class StartLocalTrackingTest {
         coVerify(exactly = 1) { f.repository.migrateSourceRelationship(any(), null, any()) }
         coVerify(exactly = 2) { f.sync.synchronizeFor(f.origin) }
 
+        assertEquals(listOf(f.origin.id to savedId), f.enqueued)
         f.sourceIds[f.origin.source to f.origin.url] = "replacement"
         assertEquals(false, f.start.resumeStart(f.origin, pending))
         coVerify(exactly = 2) { f.sync.synchronizeFor(f.origin) }
+    }
+
+    @Test
+    fun skippedSiblingCannotBeQueuedBySharedTrackingOrRetry() = runTest {
+        val f = BatchFixture(propagationEnabled = true)
+        val pending = StartLocalTracking.PendingStart(LocalTrackedWorkStatus.ON_HOLD)
+        pending.newLinks.exclude(setOf(f.sibling.id))
+        f.failSibling = true
+        assertTrue(runCatching { f.start.resumeStart(f.origin, pending) }.isFailure)
+        f.failSibling = false
+        assertTrue(f.start.resumeStart(f.origin, pending))
+        assertEquals(listOf(f.origin.id), f.enqueued.map { it.first })
     }
 
     @Test

@@ -11,12 +11,12 @@ class RemoveHistory(
     }
 
     // KMK -->
-    suspend fun await(historyIds: List<Long>) {
-        repository.resetHistory(historyIds)
+    suspend fun await(historyIds: List<Long>): Boolean {
+        return repository.resetHistory(historyIds)
     }
 
-    suspend fun awaitManga(mangaIds: List<Long>) {
-        repository.resetHistoryByMangaIds(mangaIds)
+    suspend fun awaitManga(mangaIds: List<Long>): Boolean {
+        return repository.resetHistoryByMangaIds(mangaIds)
     }
     // KMK <--
 }

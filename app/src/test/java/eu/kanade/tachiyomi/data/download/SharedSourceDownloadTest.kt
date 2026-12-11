@@ -203,6 +203,35 @@ class SharedSourceDownloadTest {
     }
 
     @Test
+    fun `cleanup requires the stored series and exact chapter URL even for a unique legacy name`() = runTest {
+        val manga = row(10, alpha, "/ordinary", "Ordinary title")
+        val chapter = chapter(manga, 1)
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        val provider = fixture.provider
+        val title = downloads.resolve(provider.getSourceDirName(alpha)).resolve(manga.ogTitle)
+        title.mkdirs()
+        val root = requireNotNull(fixture.chapterStatusRoot)
+        val sourceDir = requireNotNull(root.findFile(provider.getSourceDirName(alpha)))
+        val folder = requireNotNull(sourceDir.findFile(manga.ogTitle))
+        suspend fun matches(web: String?, series: String?): Boolean {
+            val file = writeCbz(title, chapter, "page", web, series)
+            val child = requireNotNull(folder.listFiles()).single { it.name == file.name }
+            assertEquals(folder.uri, child.parentFile?.uri)
+            return provider.matchesCleanupChapter(child, folder, alpha, chapter)
+        }
+        assertFalse(matches(null, null))
+        assertFalse(matches(sourceUrl(chapter) + "-old", manga.ogTitle))
+        assertFalse(matches(sourceUrl(chapter), "Other title"))
+        assertTrue(matches(sourceUrl(chapter), manga.ogTitle))
+        fixture.register()
+        val claims = requireNotNull(provider.chapterStatusLookup())
+        assertTrue(claims.ownsCleanupFolder(folder, manga))
+        assertFalse(claims.ownsCleanupFolder(folder, manga.copy(url = "/different")))
+        provider.beginSourceRegistration()
+        assertFalse(claims.ownsCleanupFolder(folder, manga))
+    }
+
+    @Test
     fun `missing registration ends renewal and retries once a valid registration arrives`() = runTest {
         val manga = row(10, alpha, "/ordinary", "Ordinary title")
         val chapter = chapter(manga, 1)

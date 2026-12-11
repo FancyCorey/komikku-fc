@@ -1,0 +1,605 @@
+package exh.recs.links
+
+import eu.kanade.domain.track.interactor.AddTracks
+import eu.kanade.domain.track.interactor.BatchProgressScope
+import eu.kanade.domain.track.interactor.ReuseConfirmedGroupTrackerLink
+import eu.kanade.domain.track.interactor.TrackerBindNotStartedException
+import eu.kanade.tachiyomi.data.track.Tracker
+import eu.kanade.tachiyomi.data.track.TrackerRegistrationResult
+import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
+import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionValue
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
+import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.repository.TrackRepository
+import java.io.File
+
+class BatchTrackerLinkModelTest {
+
+    @AfterEach
+    fun tearDown() = TrackerAutoLinker.resetForTest()
+
+    private fun result(title: String, id: Long) = TrackSearch.create(1).apply {
+        this.title = title
+        remote_id = id
+        tracking_url = "https://tracker.invalid/$id"
+    }
+
+    @TempDir
+    lateinit var device: File
+
+    private fun newJournal() = TrackerAutoLinker.ReviewJournal(File(device, "tracker-auto-link"))
+
+    private var revision = 10L
+    private val tracker = mockk<Tracker> {
+        every { id } returns 1L
+        every { signInRevision } answers { revision }
+        every { isLoggedIn } returns true
+    }
+    private val second = mockk<Tracker> {
+        every { id } returns 2L
+        every { signInRevision } returns 20L
+        every { isLoggedIn } returns true
+    }
+    private val tracks = mockk<TrackRepository> {
+        coEvery { getTracksByMangaIds(any()) } returns emptyList()
+    }
+    private val reuse = mockk<ReuseConfirmedGroupTrackerLink> {
+        coEvery { await(any(), any(), any()) } returns false
+    }
+    private val titles = mockk<GetManga> {
+        coEvery { await(any<Long>()) } answers {
+            Manga.create().copy(id = firstArg<Long>(), ogTitle = "Title ${firstArg<Long>()}")
+        }
+    }
+    private val add = mockk<AddTracks> {
+        coEvery { bind(any(), any(), any(), recipientIds = any(), expectedRevision = any()) } returns
+            TrackerRegistrationResult.Linked
+    }
+    private var services = listOf(tracker)
+    private var aliases = emptyList<String>()
+
+    private fun linker(timeout: Long = 1_000) = object : TrackerAutoLinker.Linker(
+        tracks = lazyOf(this@BatchTrackerLinkModelTest.tracks),
+        getManga = lazyOf(titles),
+        groupLink = lazyOf(reuse),
+        addTracks = lazyOf(add),
+        journal = lazyOf(newJournal()),
+        searchTimeoutMs = timeout,
+    ) {
+        override fun trackers() = services
+        override suspend fun groupTitles(manga: Manga) = aliases
+    }
+
+    private val latest get() = checkNotNull(TrackerAutoLinker.run.value)
+
+    private fun verifyNoWrites() {
+        coVerify(exactly = 0) { add.bind(any(), any(), any(), recipientIds = any(), expectedRevision = any()) }
+    }
+
+    @Test
+    fun automaticLinksDefaultOnAndRespectAnExplicitOptOut() {
+        val store = exh.util.FakePreferenceStore()
+        val settings = eu.kanade.domain.track.service.TrackPreferences(store)
+        assertTrue(settings.autoLinkExternalTrackersFromLocalTracking().get())
+        settings.autoLinkExternalTrackersFromLocalTracking().set(false)
+        assertFalse(eu.kanade.domain.track.service.TrackPreferences(store).autoLinkExternalTrackersFromLocalTracking().get())
+    }
+
+    @Test
+    fun savedTitlesDrainOnceDuringAnActiveLookup() = runBlocking {
+        val ready = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val seen = mutableListOf<Long>()
+        val complete = CompletableDeferred<Unit>()
+        val drain = LocalLinkDrain(this) {
+            seen += it.id
+            ready.complete(Unit)
+            resume.await()
+            if (it.id == 3L) complete.complete(Unit)
+        }
+        val request = LocalLinkRequest(1, "work", null, mapOf(1L to revision))
+        drain.offer(request)
+        withTimeout(5_000) { ready.await() }
+        drain.offer(request)
+        drain.offer(request.copy(id = 2))
+        drain.offer(request.copy(id = 3))
+        resume.complete(Unit)
+        withTimeout(5_000) { complete.await() }
+        assertEquals(listOf(1L, 2L, 3L), seen)
+    }
+
+    @Test
+    fun savedLinksDoNotReplaceTheForegroundRetryOrAddSkippedSiblings() = runBlocking {
+        coEvery { tracker.search("Title 1") } throws java.io.IOException("offline")
+        coEvery { tracker.search("Title 2") } returns listOf(result("Title 2", 21))
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        val before = latest
+        assertEquals(1, before.failed)
+        val request = LocalLinkRequest(2, "work", "saved", mapOf(1L to revision))
+        TrackerAutoLinker.linkSaved(request, linker(), { true }, { true })
+        assertTrue(before === latest)
+        coVerify(exactly = 1) { add.bind(tracker, any(), 2L, recipientIds = setOf(2L), expectedRevision = revision) }
+    }
+
+    @Test
+    fun undoDisabledSettingAndSwitchedAccountBlockBackgroundLinks() = runBlocking {
+        val request = LocalLinkRequest(1, "work", "group", mapOf(1L to revision))
+        TrackerAutoLinker.linkSaved(request, linker(), { false }, { true })
+        TrackerAutoLinker.linkSaved(request.copy(revisions = mapOf(1L to revision - 1)), linker(), { true }, { true })
+        TrackerAutoLinker.linkSaved(request, linker(), { true }, { false })
+        coVerify(exactly = 0) { tracker.search(any()) }
+        var member = true
+        coEvery { tracker.search("Title 1") } answers {
+            member = false
+            listOf(result("Title 1", 13))
+        }
+        TrackerAutoLinker.linkSaved(request, linker(), { true }, { member })
+        coVerify(exactly = 1) { tracker.search("Title 1") }
+        verifyNoWrites()
+        assertNull(TrackerAutoLinker.run.value)
+    }
+
+    @Test
+    fun onlyOneResultNamedLikeTheTitleOrAGroupVersionCounts() {
+        val names = TrackerMatchPolicy.searchNames("Solo Farming in the Tower", listOf("Solo Farming In The Tower", "Tower Farming"))
+        assertEquals(listOf("Solo Farming in the Tower", "Tower Farming"), names)
+        val exact = result("Solo Farming in the Tower!", 10)
+        fun match(vararg results: TrackSearch) = TrackerMatchPolicy.confidentMatch(names, listOf(results.toList(), emptyList()))
+        assertEquals(exact, match(exact, result("Other", 11)))
+        assertEquals(12L, match(result("Tower Farming", 12))?.remote_id)
+        assertNull(match(result("Solo Farming in the Tower", 1), result("Tower Farming", 2)))
+        assertNull(match(result("Tower Farming Returns", 12)))
+        assertNull(match())
+    }
+
+    @Test
+    fun shortTitleNeedsTheSameExactIdFromDistinctQueries() {
+        val hit = result("Again!", 7)
+        val alias = result("Another Name", 7)
+        val names = listOf("Again", "Another Name")
+        fun match(first: List<TrackSearch>, second: List<TrackSearch>) =
+            TrackerMatchPolicy.confidentMatch(names, listOf(first, second))
+
+        assertNull(match(listOf(hit, hit), emptyList()))
+        assertNull(match(emptyList(), listOf(alias)))
+        assertNull(match(listOf(hit), listOf(result("Again Later", 7))))
+        assertNull(match(listOf(hit), listOf(result("Another Name", 8))))
+        assertNull(TrackerMatchPolicy.confidentMatch(listOf("Again", "AGAIN!"), listOf(listOf(hit), listOf(hit))))
+        assertNull(TrackerMatchPolicy.confidentMatch(listOf("Longer Title", "Kiss"), listOf(emptyList(), listOf(result("Kiss", 9)))))
+        assertEquals(7L, match(listOf(hit), listOf(alias))?.remote_id)
+        assertEquals(7L, match(listOf(hit), listOf(hit))?.remote_id)
+    }
+
+    @Test
+    fun changedGroupNameReopensMissAndCorroboratesShortTitle() = runBlocking {
+        coEvery { titles.await(1L) } returns Manga.create().copy(id = 1L, ogTitle = "Kiss")
+        aliases = listOf("KISS!")
+        coEvery { tracker.search("Kiss") } returns listOf(result("Kiss", 17))
+        coEvery { tracker.search("Second Name") } returns listOf(result("Second Name", 17))
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(1, latest.notFound)
+        verifyNoWrites()
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(0, latest.total)
+        coVerify(exactly = 1) { tracker.search("Kiss") }
+
+        aliases = listOf("Second Name")
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(1, latest.linked)
+        assertTrue(TrackerAutoLinker.tried.value.isEmpty())
+        coVerify(exactly = 2) { tracker.search("Kiss") }
+        coVerify(exactly = 1) { tracker.search("Second Name") }
+        coVerify(exactly = 1) { add.bind(tracker, any(), 1L, recipientIds = setOf(1L), expectedRevision = 10L) }
+    }
+
+    @Test
+    fun verifiedGroupLinkStillWinsForCompactTitle() = runBlocking {
+        coEvery { titles.await(1L) } returns Manga.create().copy(id = 1L, ogTitle = "Kiss")
+        coEvery { reuse.await(1L, tracker, any()) } returns true
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(1, latest.linked)
+        coVerify(exactly = 0) { tracker.search(any()) }
+        verifyNoWrites()
+    }
+
+    @Test
+    fun rejectionDuringFirstQueryStopsBeforeSendingAlias() = runBlocking {
+        val origin = CrossSourceMangaLink(11, "/a", "group", "Original Title", 1, 1)
+        val sibling = CrossSourceMangaLink(22, "/b", "group", "Rejected Alias", 1, 1)
+        coEvery { titles.await(1L) } returns Manga.create().copy(id = 1L, source = 11L, url = "/a", ogTitle = origin.title)
+        val links = mockk<GetCrossSourceMangaLinks>()
+        coEvery { links.awaitBySourceUrl(11L, "/a") } returns origin
+        coEvery { links.awaitByGroupId("group") } returns listOf(origin, sibling)
+        val pair = CrossSourceIdentityDecisionPolicy.canonicalPair(CrossSourceRecordKey(11, "/a"), CrossSourceRecordKey(22, "/b"))
+        var decision = CrossSourceIdentityDecisionPolicy.userDecision(pair, CrossSourceIdentityDecisionValue.USER_CONFIRMED, null, 2)
+        val decisions = mockk<GetCrossSourceIdentityDecisions>()
+        coEvery { decisions.await(pair) } answers { decision }
+        val realLookup = object : TrackerAutoLinker.Linker(
+            tracks = lazyOf(this@BatchTrackerLinkModelTest.tracks),
+            getManga = lazyOf(titles),
+            groupLinks = lazyOf(links),
+            identities = lazyOf(CrossSourceIdentityAuthorizationResolver(decisions)),
+            groupLink = lazyOf(reuse),
+            addTracks = lazyOf(add),
+            journal = lazyOf(newJournal()),
+        ) {
+            override fun trackers() = services
+        }
+        coEvery { tracker.search(origin.title) } answers {
+            decision = CrossSourceIdentityDecisionPolicy.userDecision(pair, CrossSourceIdentityDecisionValue.USER_REJECTED, decision, 3)
+            listOf(result(origin.title, 17))
+        }
+        TrackerAutoLinker.linkAll(listOf(1), realLookup)
+        assertEquals(1, latest.failed)
+        assertTrue(TrackerAutoLinker.tried.value.isEmpty())
+        coVerify(exactly = 1) { tracker.search(origin.title) }
+        coVerify(exactly = 0) { tracker.search(sibling.title) }
+        verifyNoWrites()
+    }
+
+    @Test
+    fun missCacheEvictsOldestAndExpiresWithoutExtendingOnRead() {
+        var time = 0L
+        val cache = TrackerAutoLinker.MissCache(capacity = 2, lifetimeMs = 10L) { time }
+        val first = TrackerAutoLinker.Key(1, 1)
+        val second = TrackerAutoLinker.Key(2, 1)
+        val third = TrackerAutoLinker.Key(3, 1)
+        val names = listOf("Original")
+        cache.remember(first, 10, names)
+        time = 1L
+        cache.remember(second, 10, names)
+        time = 2L
+        cache.remember(third, 10, names)
+        assertEquals(setOf(second, third), cache.keys(mapOf(1L to 10L)))
+        assertFalse(cache.matches(second, 11, names))
+        assertFalse(cache.matches(second, 10, names + "Added"))
+        time = 10L
+        assertTrue(cache.matches(second, 10, names))
+        time = 11L
+        assertEquals(1L, cache.expire())
+        assertEquals(setOf(third), cache.keys(mapOf(1L to 10L)))
+        time = 12L
+        assertNull(cache.expire())
+        assertTrue(cache.keys(mapOf(1L to 10L)).isEmpty())
+    }
+
+    @Test
+    fun competingAliasesCannotBindEvenIfTheFirstResponseWasUnique() = runBlocking {
+        aliases = listOf("Alias", "Alias!")
+        coEvery { tracker.search("Title 1") } returns listOf(result("Title 1", 1))
+        coEvery { tracker.search("Alias") } returns listOf(result("Alias", 2))
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(1, latest.notFound)
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(0, latest.total)
+        coVerify(exactly = 1) { tracker.search("Alias") }
+        verifyNoWrites()
+    }
+
+    @Test
+    fun repeatedRemoteIdAcrossNamesBindsOnceAndExcludesAlreadyLinkedRecipients() = runBlocking {
+        aliases = listOf("Alias")
+        val saved = mockk<Track> {
+            every { mangaId } returns 2L
+            every { trackerId } returns 1L
+        }
+        coEvery { tracks.getTracksByMangaIds(listOf(1L, 2L)) } returns listOf(saved)
+        coEvery { tracker.search("Title 1") } returns listOf(result("Title 1", 7))
+        coEvery { tracker.search("Alias") } returns listOf(result("Alias", 7))
+        TrackerAutoLinker.linkAll(listOf(1, 2), linker())
+        assertEquals(1, latest.total)
+        assertEquals(1, latest.linked)
+        coVerify(exactly = 1) { add.bind(tracker, any(), 1L, recipientIds = setOf(1L), expectedRevision = any()) }
+    }
+
+    @Test
+    fun aliasRemovedAfterLookupCannotAuthorizeMutation() = runBlocking {
+        aliases = listOf("Long Alias")
+        coEvery { tracker.search("Title 1") } returns emptyList()
+        coEvery { tracker.search("Long Alias") } returns listOf(result("Long Alias", 7))
+        var reached = false
+        coEvery { add.bind(tracker, any(), 1L, recipientIds = any(), expectedRevision = any()) } coAnswers {
+            aliases = emptyList()
+            reached = true
+            requireNotNull(currentCoroutineContext()[BatchProgressScope]).validateDispatch()
+            error("A revoked alias authorized a write")
+        }
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertTrue(reached)
+        assertEquals(1, latest.failed)
+    }
+
+    @Test
+    fun changedGroupNamesInvalidateTheMatchBeforeBinding() = runBlocking {
+        aliases = listOf("Alias")
+        coEvery { tracker.search("Title 1") } returns emptyList()
+        coEvery { tracker.search("Alias") } answers {
+            aliases = emptyList()
+            listOf(result("Alias", 7))
+        }
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(1, latest.failed)
+        verifyNoWrites()
+    }
+
+    @Test
+    fun incompleteAliasSearchNeverBindsOrSuppresses() = runBlocking {
+        aliases = listOf("Alias")
+        coEvery { tracker.search("Title 1") } returns listOf(result("Title 1", 1))
+        coEvery { tracker.search("Title 2") } returns emptyList()
+        coEvery { tracker.search("Alias") } coAnswers { awaitCancellation() }
+        TrackerAutoLinker.linkAll(listOf(1, 2), linker(timeout = 50))
+        assertEquals(2, latest.failed)
+        assertTrue(TrackerAutoLinker.tried.value.isEmpty())
+        verifyNoWrites()
+    }
+
+    @Test
+    fun retryRequiresExactIdsAndAccountsAndOnlyPropagatesToFailedPairs() = runBlocking {
+        services = listOf(tracker, second)
+        coEvery { tracker.search("Title 1") } returns listOf(result("Title 1", 1))
+        coEvery { tracker.search("Title 2") } throws IllegalStateException()
+        coEvery { second.search(any()) } returns emptyList()
+        val ids = listOf(1L, 2L, 2L) // Skipped sibling 3 is absent.
+        TrackerAutoLinker.linkAll(ids, linker())
+        val first = latest
+        assertEquals(4, first.total)
+        assertEquals(1, first.failed)
+        assertEquals(1, first.linked)
+        assertTrue(first.matches(listOf(2, 1), services.reversed()))
+        assertFalse(first.matches(listOf(1, 2, 3), services))
+        assertFalse(first.matches(ids, listOf(tracker)))
+        TrackerAutoLinker.linkAll(listOf(1, 3), linker(), retry = true)
+        assertEquals(first, latest)
+        coEvery { tracker.search("Title 2") } returns listOf(result("Title 2", 2))
+        TrackerAutoLinker.linkAll(listOf(2, 1), linker(), retry = true)
+        assertEquals(1, latest.total)
+        assertEquals(1, latest.linked)
+        coVerify(exactly = 1) { add.bind(tracker, any(), 1L, recipientIds = setOf(1L, 2L), expectedRevision = any()) }
+        coVerify(exactly = 1) { add.bind(tracker, any(), 2L, recipientIds = setOf(2L), expectedRevision = any()) }
+        coVerify(exactly = 2) { second.search(any()) }
+    }
+
+    @Test
+    fun changedAccountBlocksAliasSearchBindingAndStaleRetry() = runBlocking {
+        aliases = listOf("Alias")
+        coEvery { tracker.search("Title 1") } answers {
+            revision++
+            listOf(result("Title 1", 1))
+        }
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertFalse(latest.matches(listOf(1), services))
+        TrackerAutoLinker.linkAll(listOf(1), linker(), retry = true)
+        coVerify(exactly = 1) { tracker.search(any()) }
+        verifyNoWrites()
+    }
+
+    @Test
+    fun failedLinkReadStopsBeforeReuseOrSearch() = runBlocking {
+        coEvery { tracks.getTracksByMangaIds(any()) } throws IllegalStateException()
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertTrue(latest.finished)
+        assertEquals(1, latest.failed)
+        coVerify(exactly = 0) { reuse.await(any(), any(), any()) }
+        coVerify(exactly = 0) { tracker.search(any()) }
+        verifyNoWrites()
+    }
+
+    @Test
+    fun siblingLinkArrivingDuringSearchWinsOverBinding() = runBlocking {
+        val saved = mockk<Track> {
+            every { mangaId } returns 1L
+            every { trackerId } returns 1L
+        }
+        coEvery { tracker.search(any()) } answers {
+            coEvery { tracks.getTracksByMangaIds(any()) } returns listOf(saved)
+            listOf(result("Title 1", 1))
+        }
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(1, latest.linked)
+        verifyNoWrites()
+    }
+
+    @Test
+    fun remoteAcceptanceSurvivesRetryAndFreshBatchWithoutAnotherWrite() = runBlocking {
+        coEvery { tracker.search("Title 1") } returns listOf(result("Title 1", 1))
+        coEvery { tracker.search("Title 2") } throws IllegalStateException()
+        coEvery { add.bind(any(), any(), any(), recipientIds = any(), expectedRevision = any()) } returns
+            TrackerRegistrationResult.RemoteAcceptedLocalSaveFailed
+        TrackerAutoLinker.linkAll(listOf(1, 2), linker())
+        assertEquals(1, latest.needsReview)
+        assertEquals(1, latest.failed)
+        TrackerAutoLinker.linkAll(listOf(1, 2), linker(), retry = true)
+        assertEquals(1, latest.needsReview)
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(1, latest.needsReview)
+        assertEquals(0, latest.failed)
+        coVerify(exactly = 1) { add.bind(any(), any(), any(), recipientIds = any(), expectedRevision = any()) }
+        revision++
+        assertTrue(TrackerAutoLinker.triedFor(services).isEmpty())
+    }
+
+    @Test
+    fun freshProcessBlocksOnlyTheUnresolvedPairUntilTheSameRemoteLinkIsSaved() = runBlocking {
+        val key = TrackerAutoLinker.Key(1, 1)
+        coEvery { tracker.search("Title 1") } returns listOf(result("Title 1", 17))
+        coEvery { add.bind(tracker, any(), 1L, recipientIds = any(), expectedRevision = any()) } returns
+            TrackerRegistrationResult.RemoteAcceptedLocalSaveFailed
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(setOf(key), latest.reviewKeys)
+
+        // Recreate every in-memory owner against the same files. The revision counter is process-local.
+        TrackerAutoLinker.resetForTest()
+        revision = 0L
+        services = listOf(tracker, second)
+        coEvery { second.search("Title 1") } returns listOf(result("Title 1", 27))
+        coEvery { second.search("Title 2") } returns emptyList()
+        coEvery { tracker.search("Title 2") } returns listOf(result("Title 2", 37))
+        TrackerAutoLinker.linkAll(listOf(1, 2), linker())
+        assertEquals(setOf(key), latest.reviewKeys)
+        assertEquals(1, latest.needsReview)
+        assertEquals(2, latest.linked)
+        coVerify(exactly = 1) { add.bind(tracker, any(), 2L, recipientIds = setOf(2L), expectedRevision = any()) }
+        coVerify(exactly = 1) { add.bind(second, any(), 1L, recipientIds = setOf(1L, 2L), expectedRevision = 20L) }
+
+        services = listOf(tracker)
+        val local = mockk<Track> {
+            every { mangaId } returns 1L
+            every { trackerId } returns 1L
+            every { remoteId } returns 99L
+        }
+        coEvery { tracks.getTracksByMangaIds(any()) } returns listOf(local)
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(setOf(key), latest.reviewKeys)
+        TrackerAutoLinker.reconcileSaved(latest, listOf(local), linker())
+        assertEquals(setOf(key), latest.reviewKeys)
+        every { local.remoteId } returns 17L
+        TrackerAutoLinker.reconcileSaved(latest, listOf(local), linker())
+        assertTrue(latest.reviewKeys.isEmpty())
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertTrue(latest.reviewKeys.isEmpty())
+        assertEquals(0, latest.needsReview)
+        assertTrue(newJournal().pending(setOf(key)).isEmpty())
+        coVerify(exactly = 1) { tracker.search("Title 1") }
+        coVerify(exactly = 1) { add.bind(tracker, any(), 1L, recipientIds = any(), expectedRevision = any()) }
+    }
+
+    @Test
+    fun laterSiblingCannotPropagateIntoAnUnresolvedPairInTheSameRun() = runBlocking {
+        coEvery { tracker.search("Title 1") } returns listOf(result("Title 1", 17))
+        coEvery { tracker.search("Title 2") } returns listOf(result("Title 2", 37))
+        coEvery { add.bind(tracker, any(), any(), recipientIds = any(), expectedRevision = any()) } returns
+            TrackerRegistrationResult.RemoteAcceptedLocalSaveFailed
+        TrackerAutoLinker.linkAll(listOf(1, 2), linker())
+        assertEquals(setOf(TrackerAutoLinker.Key(1, 1), TrackerAutoLinker.Key(2, 1)), latest.reviewKeys)
+        coVerify(exactly = 1) { add.bind(tracker, any(), any(), recipientIds = setOf(1L, 2L), expectedRevision = any()) }
+        coVerify(exactly = 1) {
+            add.bind(tracker, any(), any(), recipientIds = match { it.size == 1 }, expectedRevision = any())
+        }
+    }
+
+    @Test
+    fun chapterReadFailureBeforeDispatchClearsMarkerAndAllowsRetry() = runBlocking {
+        val key = TrackerAutoLinker.Key(1, 1)
+        coEvery { tracker.search(any()) } returns listOf(result("Title 1", 17))
+        coEvery { add.bind(tracker, any(), 1L, recipientIds = setOf(1L), expectedRevision = 10L) } throws
+            java.io.IOException(java.io.IOException(TrackerBindNotStartedException(IllegalStateException("chapter read failed"))))
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(setOf(key), latest.failures)
+        assertEquals(0, latest.needsReview)
+        assertTrue(newJournal().pending(setOf(key)).isEmpty())
+
+        coEvery { add.bind(tracker, any(), 1L, recipientIds = setOf(1L), expectedRevision = 10L) } returns
+            TrackerRegistrationResult.Linked
+        TrackerAutoLinker.linkAll(listOf(1), linker(), retry = true)
+        assertEquals(1, latest.linked)
+        assertEquals(0, latest.failed)
+        coVerify(exactly = 2) { add.bind(tracker, any(), 1L, recipientIds = setOf(1L), expectedRevision = 10L) }
+    }
+
+    @Test
+    fun accountSwitchInsideWriterClearsMarkerButRejectsRetryOnNewRevision() = runBlocking {
+        val key = TrackerAutoLinker.Key(1, 1)
+        revision = 73L
+        coEvery { tracker.search(any()) } returns listOf(result("Title 1", 17))
+        coEvery { add.bind(tracker, any(), 1L, recipientIds = any(), expectedRevision = 73L) } answers {
+            revision++
+            throw TrackerBindNotStartedException(IllegalStateException("account changed"))
+        }
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(setOf(key), latest.failures)
+        assertTrue(latest.reviewKeys.isEmpty())
+        assertTrue(newJournal().pending(setOf(key)).isEmpty())
+        assertFalse(latest.matches(listOf(1), services))
+        TrackerAutoLinker.linkAll(listOf(1), linker(), retry = true)
+        coVerify(exactly = 1) { add.bind(any(), any(), any(), recipientIds = any(), expectedRevision = any()) }
+        coVerify(exactly = 1) { tracker.search(any()) }
+    }
+
+    @Test
+    fun interruptionInsideBindLeavesDurableProtectionEvenWhenTheNextLinkReadFails() = runBlocking {
+        val key = TrackerAutoLinker.Key(1, 1)
+        coEvery { tracker.search(any()) } returns listOf(result("Title 1", 17))
+        coEvery { add.bind(any(), any(), any(), recipientIds = any(), expectedRevision = any()) } answers {
+            assertEquals(setOf(key), newJournal().pending(setOf(key)))
+            throw java.io.IOException("response lost")
+        }
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(setOf(key), latest.reviewKeys)
+        TrackerAutoLinker.resetForTest()
+        coEvery { tracks.getTracksByMangaIds(any()) } throws IllegalStateException()
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(setOf(key), latest.reviewKeys)
+        assertEquals(0, latest.failed)
+        coEvery { tracks.getTracksByMangaIds(any()) } returns emptyList()
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(setOf(key), latest.reviewKeys)
+        coVerify(exactly = 1) { add.bind(any(), any(), any(), recipientIds = any(), expectedRevision = any()) }
+    }
+
+    @Test
+    fun unavailableJournalPreventsDispatchAndSuccessfulRetryClearsReservation() = runBlocking {
+        val path = File(device, "tracker-auto-link")
+        assertTrue(path.createNewFile())
+        coEvery { tracker.search(any()) } returns listOf(result("Title 1", 17))
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(1, latest.failed)
+        verifyNoWrites()
+        assertTrue(path.delete())
+        TrackerAutoLinker.linkAll(listOf(1), linker(), retry = true)
+        assertEquals(1, latest.linked)
+        assertTrue(newJournal().pending(setOf(TrackerAutoLinker.Key(1, 1))).isEmpty())
+    }
+
+    @Test
+    fun concurrentStartsAreIgnoredAndOnlyTwoSearchesRunPerService() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var active = 0
+        var peak = 0
+        coEvery { tracker.search(any()) } coAnswers {
+            active++
+            peak = maxOf(peak, active)
+            if (active == 2) entered.complete(Unit)
+            release.await()
+            active--
+            emptyList()
+        }
+        val job = launch { TrackerAutoLinker.linkAll(listOf(1, 2, 3), linker()) }
+        try {
+            withTimeout(2_000) { entered.await() }
+            TrackerAutoLinker.start(listOf(4), linker())
+            assertTrue(latest.matches(listOf(1, 2, 3), services))
+        } finally {
+            release.complete(Unit)
+        }
+        job.join()
+        assertEquals(2, peak)
+        assertEquals(3, latest.done)
+        coVerify(exactly = 3) { tracker.search(any()) }
+    }
+}

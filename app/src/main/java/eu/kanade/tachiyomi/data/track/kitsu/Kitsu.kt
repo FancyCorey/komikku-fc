@@ -1,15 +1,18 @@
 package eu.kanade.tachiyomi.data.track.kitsu
 
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.track.interactor.TrackerBindNotStartedException
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.checkAutomaticBind
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.injectLazy
@@ -98,11 +101,20 @@ class Kitsu(id: Long) : BaseTracker(id, "Kitsu"), DeletableTracker {
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
-        val remoteTrack = api.findLibManga(track, getUserId())
+        val remoteTrack = try {
+            api.findLibManga(track, getUserId())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (checkAutomaticBind()) throw TrackerBindNotStartedException(e)
+            throw e
+        }
+        val automatic = checkAutomaticBind(existingEntry = remoteTrack != null)
         return if (remoteTrack != null) {
-            track.copyPersonalFrom(remoteTrack, copyRemotePrivate = false)
+            track.copyPersonalFrom(remoteTrack, copyRemotePrivate = automatic)
             track.remote_id = remoteTrack.remote_id
             track.library_id = remoteTrack.library_id
+            if (automatic) return track
 
             if (track.status != COMPLETED) {
                 track.status = if (hasReadChapters) READING else track.status
@@ -129,14 +141,20 @@ class Kitsu(id: Long) : BaseTracker(id, "Kitsu"), DeletableTracker {
 
     override suspend fun login(username: String, password: String) {
         val token = api.login(username, password)
-        interceptor.newAuth(token)
-        val userId = api.getCurrentUser()
-        saveCredentials(username, userId)
+        // Resolve the incoming account without replacing the active session during lookup.
+        val login = KitsuApi(client, KitsuInterceptor(this, token))
+        val userId = login.getCurrentUser()
+        synchronized(interceptor) {
+            saveCredentials(username, userId)
+            interceptor.newAuth(token)
+        }
     }
 
     override fun logout() {
-        super.logout()
-        interceptor.newAuth(null)
+        synchronized(interceptor) {
+            super.logout()
+            interceptor.newAuth(null)
+        }
     }
 
     override suspend fun getMangaMetadata(track: DomainTrack): TrackMangaMetadata {

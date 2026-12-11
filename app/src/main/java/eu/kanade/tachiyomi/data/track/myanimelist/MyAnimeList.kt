@@ -5,6 +5,8 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.checkAutomaticBind
+import eu.kanade.tachiyomi.data.track.lookupBeforeBind
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
@@ -99,10 +101,12 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
-        val remoteTrack = api.findListItem(track)
+        val remoteTrack = lookupBeforeBind { api.findListItem(track) }
+        val automatic = checkAutomaticBind(existingEntry = remoteTrack != null)
         return if (remoteTrack != null) {
             track.copyPersonalFrom(remoteTrack)
             track.remote_id = remoteTrack.remote_id
+            if (automatic) return track
 
             if (track.status != COMPLETED) {
                 val isRereading = track.status == REREADING
@@ -165,9 +169,12 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
             // KMK -->
             val oauth = exchange.getOrThrow()
             // KMK <--
-            interceptor.setAuth(oauth)
-            val username = api.getCurrentUser()
-            saveCredentials(username, oauth.accessToken)
+            // Resolve the new identity without exposing its token to in-flight binds.
+            val username = api.getCurrentUser(oauth.accessToken)
+            synchronized(interceptor) {
+                saveCredentials(username, oauth.accessToken)
+                interceptor.setAuth(oauth)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -176,9 +183,11 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
     }
 
     override fun logout() {
-        super.logout()
-        trackPreferences.trackToken(this).delete()
-        interceptor.setAuth(null)
+        synchronized(interceptor) {
+            super.logout()
+            trackPreferences.trackToken(this).delete()
+            interceptor.setAuth(null)
+        }
     }
 
     override suspend fun getMangaMetadata(track: DomainTrack): TrackMangaMetadata {

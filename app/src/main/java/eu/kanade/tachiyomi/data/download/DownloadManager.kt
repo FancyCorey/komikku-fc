@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.download
 
 import android.content.Context
+import android.widget.Toast
 import androidx.annotation.StringRes
 import com.hippo.unifile.UniFile
 import eu.kanade.domain.source.service.SourcePreferences
@@ -33,6 +34,7 @@ import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.chapter.interactor.GetChapter
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.manga.interactor.GetAllManga
@@ -237,8 +239,8 @@ class DownloadManager(
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val cleanupRunning = AtomicBoolean()
 
-    /** Keeps a confirmed cleanup alive after its screen closes and serializes cleanup entry points. */
-    internal fun startCleanup(cleanup: suspend () -> Int, onComplete: (Result<Int>) -> Unit): Boolean {
+    /** Keeps cleanup alive after its screen closes and serializes cleanup entry points. */
+    internal fun <T> startCleanup(cleanup: suspend () -> T, onComplete: (Result<T>) -> Unit): Boolean {
         if (!cleanupRunning.compareAndSet(false, true)) return false
         cleanupScope.launch {
             val result = try {
@@ -261,38 +263,87 @@ class DownloadManager(
 
     suspend fun awaitQueueRestore() = downloader.queueRestoreJob.join()
 
-    suspend fun findDownloadsOutsideLibrary(): List<Long> = withContext(Dispatchers.IO) {
-        awaitQueueRestore()
-        check(downloader.isQueueReadyForCleanup()) { "The saved queue could not be restored" }
-        val queuedManga = queueState.value.mapTo(hashSetOf()) { it.manga.id }
-        Injekt.get<GetAllManga>().await().asSequence()
-            .filter { !it.favorite && it.id !in queuedManga }
-            .filter { manga ->
-                val source = sourceManager.get(manga.source)
-                source != null && !source.isLocal() &&
-                    provider.findMangaDirs(manga, source).any { it.listFiles().orEmpty().isNotEmpty() }
-            }
-            .map { it.id }
-            .toList()
+    internal fun startOutsideLibraryCleanup() {
+        val app = context.applicationContext
+        val started = startCleanup(::clearDownloadsOutsideLibrary) { result ->
+            val message = result.fold(
+                onSuccess = { counts ->
+                    app.getString(
+                        if (counts.incomplete) R.string.kmk_cleanup_partial else R.string.kmk_cleanup_result,
+                        counts.downloads,
+                        counts.titles,
+                    )
+                },
+                onFailure = { app.getString(R.string.kmk_download_cleanup_failed) },
+            )
+            Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+        }
+        Toast.makeText(
+            app,
+            if (started) R.string.kmk_download_cleanup_started else R.string.kmk_download_cleanup_in_progress,
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
-    /** Recheck each confirmed title before deleting only its owned download folders. */
-    suspend fun clearDownloadsOutsideLibrary(confirmedIds: List<Long>): Int = withContext(Dispatchers.IO) {
-        awaitQueueRestore()
+    internal suspend fun clearDownloadsOutsideLibrary(): CleanupCounts {
+        checkNotNull(provider.awaitSourceFolderRegistration())
+        val ownership = checkNotNull(provider.chapterStatusLookup())
         val getManga = Injekt.get<GetManga>()
-        var cleared = 0
-        for (id in confirmedIds.distinct()) {
-            val manga = getManga.await(id)?.takeUnless { it.favorite } ?: continue
-            val source = sourceManager.get(manga.source)?.takeUnless { it.isLocal() } ?: continue
-            val folders = provider.findMangaDirs(manga, source).distinctBy { it.uri }.toList()
-            if (folders.isEmpty()) continue
-            if (getManga.await(id)?.favorite != false) continue
-            val deleted = downloader.cleanUnqueuedManga(id) { folders.count { it.delete() } } ?: continue
-            if (deleted > 0) cache.removeManga(manga)
-            check(deleted == folders.size) { "Some confirmed download folders could not be removed" }
-            cleared++
+        val getChapters = Injekt.get<GetChaptersByMangaId>()
+        val queued = queueState.value.mapTo(hashSetOf()) { it.manga.id }
+        val counts = CleanupCounts()
+        for (manga in Injekt.get<GetAllManga>().await()) {
+            if (manga.favorite || manga.id in queued) continue
+            val before = counts.downloads
+            try {
+                val source = sourceManager.get(manga.source)?.takeUnless { it.isLocal() } ?: continue
+                val folders = provider.findMangaDirs(manga, source).distinctBy { it.uri }.toList()
+                if (folders.isEmpty()) continue
+                val chapters = getChapters.await(manga.id).filter { it.mangaId == manga.id }
+                if (chapters.isEmpty()) continue
+                val eligible = getChaptersToDelete(chapters, manga).mapTo(hashSetOf()) { it.id }
+                val names = unambiguousDownloadNames(chapters, eligible, provider)
+                if (names.isEmpty()) continue
+                downloader.cleanUnqueuedManga(manga.id) {
+                    for (folder in folders) {
+                        // Check membership after the final potentially slow provider lookup or directory scan.
+                        counts.deleteKnownDownloads(folder, names.keys, outsideLibrary = {
+                            val current = getManga.await(manga.id) ?: return@deleteKnownDownloads false
+                            !current.favorite && current.source == manga.source && current.url == manga.url &&
+                                current.ogTitle == manga.ogTitle
+                        }) { name, file ->
+                            val candidate = names.getValue(name)
+                            if (!provider.matchesCleanupChapter(file, folder, source, candidate)) {
+                                return@deleteKnownDownloads false
+                            }
+                            // Metadata reads may be slow. Refresh only this row and its protection policy afterwards.
+                            val live = getChapter.await(candidate.id) ?: return@deleteKnownDownloads false
+                            if (live.mangaId != manga.id || live.url != candidate.url ||
+                                live.name != candidate.name || live.scanlator != candidate.scanlator ||
+                                getChaptersToDelete(listOf(live), manga).isEmpty()
+                            ) {
+                                return@deleteKnownDownloads false
+                            }
+
+                            if (sourceManager.get(manga.source) !== source) return@deleteKnownDownloads false
+                            if (!ownership.ownsCleanupFolder(folder, manga)) {
+                                counts.incomplete = true
+                                return@deleteKnownDownloads false
+                            }
+                            true
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                counts.incomplete = true
+            } finally {
+                if (counts.downloads > before) counts.titles++
+            }
         }
-        cleared
+        if (counts.downloads > 0 || counts.incomplete) cache.invalidateCache()
+        return counts
     }
 
     fun cancelQueuedDownloads(downloads: List<Download>) {

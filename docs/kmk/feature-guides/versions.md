@@ -6,22 +6,39 @@ Find the same manga on other sources, confirm the correct matches, and compare t
 
 On a manga page, tap **More** below the title, then **Find best version**. If the manga is already in a group, its saved versions open right away. Otherwise, check which results are the same manga and tap **Group and compare**. Use **Add a source** to look for more versions later.
 
+Choosing **Group and compare** saves the group even if you leave without copying or migrating. Check the titles and covers before you confirm.
+
+```mermaid
+flowchart TD
+    A{"Already in a group?"} -->|Yes| B["Open saved versions"]
+    A -->|No| F["Select matching editions"]
+    F --> C["Tap Group and compare"]
+    B --> D["Check chapter numbers"]
+    C --> D
+    D --> E["Compare chapters"]
+```
+
 ## Compare from search or the reader
 
 - **Global Search.** When the same title appears on multiple sources, tap **Compare versions** above the results. Open the saved group or choose matching versions from your search.
-- **Reader.** Open the source chooser and tap **Compare versions** to compare your current chapter. If **Next** offers other sources, use **Compare versions** to check the next chapter. Use **Continue** when you already know which source to read.
+- **Reader.** Tap **Compare sources** in the source chooser for the current chapter or in the **Next** list for the following chapter. Tap **Read** to return to the reader with your choice. Copy and migration are unavailable here.
 
-The comparison shows the chapter, source, and translation group when known. If a source uses different chapter numbers, use **Choose chapter** and check the number shown before you tap **Read**. If a chapter list fails to load, tap **Retry**. The other results stay available.
+Look for **Main version** to identify the group’s main edition. Check the chapter number and translation group on each source. If there is no match, tap **Choose chapter**. If the suggested chapter is wrong, tap **Change chapter**. Use **Retry** if a chapter list fails to load.
 
-<p align="center"><img src="../visual-guide/v0.9.2/best-version-comparison-phone.png" width="320" alt="Phone comparison with a missing chapter, an exact match and a chapter to check manually"></p>
+<p align="center"><img src="../visual-guide/v0.9.3/best-version-comparison-phone.png" width="300" alt="Source B has chapter 24. Source A lacks it and Source C offers chapter 23."></p>
+<p align="center"><em>Komikku FC v0.9.3 · Phone layout with sample titles.</em></p>
 
-*v0.9.2. In this screenshot, **Preview** is the button now called **Compare chapter**.*
-
-[See the tablet layout from the same version](../visual-guide/v0.9.2/best-version-comparison-tablet.png).
+[See the tablet layout](../visual-guide/v0.9.3/best-version-comparison-tablet.png).
 
 ## Preview pages
 
-Tap **Compare chapter** to open the matched chapter. Use **Next version** to try another source or **Versions** to pick one. Phones show one source at a time. A wide tablet can show two side by side. Each version keeps its place when you switch.
+| What you want to check | Try this |
+| --- | --- |
+| Translation | Find the same conversation in both versions. Page numbers can differ. |
+| Image quality | Zoom in on small text or thin lines. Use **Fit page** before switching. |
+| Missing pages or chapters | Compare the scenes before and after the gap. Check the number before opening a nearby chapter. |
+
+Tap **Compare chapters** beside a matched chapter. On a phone, tap the source names to switch between the two versions. On a wide tablet, you can see both versions side by side. Devices with less memory show one at a time. Use **Versions** to pick a different edition or **Next version** when available to cycle through the others. Each version keeps its place. **Back to versions** returns to the chapter list.
 
 Use the arrows beside the page number to move one page at a time. Tap the page number to jump to a scene. You can also scroll in webtoon mode or swipe across in paged mode. Zoom to check the lettering and use **Fit page** to restore the view. If one page fails, retry that page. Use **Full preview** to open the regular reader with your reader settings. Previewing leaves your reading progress and history as they were.
 
@@ -41,7 +58,7 @@ Both actions refresh the destination’s chapter list and add it to your library
 
 ### After you confirm
 
-Both actions link the selected version to the original before transferring data. If the original has a group, the selected version joins it. Otherwise Best Version uses the selected version’s group if it has one, or starts a new group. If both versions are already in separate confirmed groups, confirming Copy or Migrate combines both groups into the original’s group. That group keeps its primary, or takes the other group’s primary if it has none. If the groups changed, are kept apart, or still need identity confirmation, review them before trying again.
+**Copy** and **Migrate** group the two versions before transferring data. If both already have groups, those groups merge. If a group changed while you were choosing, check it again. The app respects **Keep apart** and **Not the same manga**.
 
 When **Track a group together** is on, opening or refreshing a linked manga can bring its versions into one local tracker. This can happen even when **Tracking** is off in the transfer options. [Local tracking](local-tracking.md#track-locally-with-your-groups)
 

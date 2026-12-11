@@ -218,11 +218,11 @@ internal class ManageGroupCatalogue(
     suspend fun standalone(): List<StandaloneTrackedManga> = withIOContext {
         val sourceNames = sources.managedSourceNames(db)
         db.awaitList {
-            manga_cross_source_linkQueries.catalogueStandalone(LocalSource.ID) { id, source, url, original, favorite, status ->
+            manga_cross_source_linkQueries.catalogueStandalone(LocalSource.ID) { id, source, url, original, favorite, status, rating ->
                 val title = requireNotNull(display(id, original, favorite))
                 val name = sourceNames[source] ?: sources.cachedManagedSourceName(source)
                 val edition = ManagedEdition(CrossSourceRecordKey(source, url), title.takeIf { it.isDisplayTitle(url) }, name)
-                StandaloneTrackedManga(id, title, edition, LocalTrackedWorkStatus.valueOf(status))
+                StandaloneTrackedManga(id, title, edition, LocalTrackedWorkStatus.valueOf(status), rating?.toInt())
             }
         }.sortedBy { it.title.lowercase(Locale.ROOT) }
     }

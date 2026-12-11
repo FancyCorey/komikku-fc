@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.settings.screen
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.webkit.WebStorage
@@ -90,16 +91,20 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import okhttp3.Headers
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchNonCancellable
+import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetAllManga
@@ -115,6 +120,38 @@ import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
+
+/** The manual cleanup may remove unmatched folders only after a successful chapter read. */
+internal class AdvancedDownloadCleanup(private val chapters: GetChaptersByMangaId) {
+    var foldersCleared = 0
+    var lookupFailed = false
+        private set
+
+    suspend fun cleanKnownTitle(mangaId: Long, clean: suspend (List<Chapter>) -> Int) {
+        val rows = chapters.awaitOrNull(mangaId)
+        if (rows == null) {
+            lookupFailed = true
+            return
+        }
+        foldersCleared += clean(rows)
+    }
+}
+
+/** WebView APIs run on the caller's UI thread. Only the filesystem work moves to IO. */
+internal suspend fun clearWebViewStorage(
+    dataDir: String?,
+    delete: (File) -> Boolean = File::deleteRecursively,
+    clearBrowserData: () -> Unit,
+): Boolean {
+    if (dataDir.isNullOrBlank()) return false
+    clearBrowserData()
+    return withIOContext {
+        val parent = File(dataDir)
+        val directory = File(parent, "app_webview")
+        parent.isDirectory && parent.canRead() &&
+            (!directory.exists() || (delete(directory) && !directory.exists()))
+    }
+}
 
 object SettingsAdvancedScreen : SearchableSettings {
     @Suppress("unused")
@@ -274,6 +311,31 @@ object SettingsAdvancedScreen : SearchableSettings {
         )
     }
 
+    private suspend fun clearWebViewData(context: Context) {
+        val app = context.applicationContext
+        val cleared = try {
+            clearWebViewStorage(app.applicationInfo?.dataDir) {
+                val webView = WebView(context)
+                try {
+                    webView.setDefaultSettings()
+                    webView.clearCache(true)
+                    webView.clearFormData()
+                    webView.clearHistory()
+                    webView.clearSslPreferences()
+                } finally {
+                    webView.destroy()
+                }
+                WebStorage.getInstance().deleteAllData()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR) { "WebView cleanup failed: " + e.javaClass.simpleName }
+            false
+        }
+        app.toast(if (cleared) MR.strings.webview_data_deleted else MR.strings.cache_delete_error)
+    }
+
     @Composable
     private fun getNetworkGroup(
         networkPreferences: NetworkPreferences,
@@ -281,6 +343,8 @@ object SettingsAdvancedScreen : SearchableSettings {
         val context = LocalContext.current
         val networkHelper = remember { Injekt.get<NetworkHelper>() }
 
+        val scope = rememberCoroutineScope()
+        var clearingWebView by remember { mutableStateOf(false) }
         val userAgentPref = networkPreferences.defaultUserAgent
         val userAgent by userAgentPref.collectAsState()
 
@@ -296,23 +360,16 @@ object SettingsAdvancedScreen : SearchableSettings {
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_clear_webview_data),
-                    onClick = {
-                        try {
-                            WebView(context).run {
-                                setDefaultSettings()
-                                clearCache(true)
-                                clearFormData()
-                                clearHistory()
-                                clearSslPreferences()
+                    enabled = !clearingWebView,
+                    onClick = clear@{
+                        if (clearingWebView) return@clear
+                        clearingWebView = true
+                        scope.launch {
+                            try {
+                                withNonCancellableContext { clearWebViewData(context) }
+                            } finally {
+                                clearingWebView = false
                             }
-                            WebStorage.getInstance().deleteAllData()
-                            context.applicationInfo?.dataDir?.let {
-                                File("$it/app_webview/").deleteRecursively()
-                            }
-                            context.toast(MR.strings.webview_data_deleted)
-                        } catch (e: Throwable) {
-                            logcat(LogPriority.ERROR, e)
-                            context.toast(MR.strings.cache_delete_error)
                         }
                     },
                 ),
@@ -633,7 +690,7 @@ object SettingsAdvancedScreen : SearchableSettings {
                     val started = downloadManager.startCleanup(
                         cleanup = {
                             val mangaList = Injekt.get<GetAllManga>().await()
-                            var foldersCleared = 0
+                            val progress = AdvancedDownloadCleanup(Injekt.get<GetChaptersByMangaId>())
                             Injekt.get<SourceManager>().getOnlineSources().forEach { source ->
                                 val mangaFolders = downloadManager.getMangaFolders(source)
                                 val sourceManga = mangaList
@@ -648,28 +705,33 @@ object SettingsAdvancedScreen : SearchableSettings {
                                             folderName == mangaFolder.name
                                         }?.first
                                     if (manga == null) {
-                                        foldersCleared += downloadManager.cleanUnclaimedMangaFolder(source, mangaFolder)
-                                    } else {
-                                        val chapterList = Injekt.get<GetChaptersByMangaId>().await(manga.id)
-                                        foldersCleared += downloadManager.cleanupChapters(
-                                            chapterList,
-                                            manga,
+                                        progress.foldersCleared += downloadManager.cleanUnclaimedMangaFolder(
                                             source,
-                                            removeRead,
-                                            removeNonFavorite,
+                                            mangaFolder,
                                         )
+                                    } else {
+                                        progress.cleanKnownTitle(manga.id) { chapterList ->
+                                            downloadManager.cleanupChapters(
+                                                chapterList,
+                                                manga,
+                                                source,
+                                                removeRead,
+                                                removeNonFavorite,
+                                            )
+                                        }
                                     }
                                 }
                             }
-                            foldersCleared
+                            progress
                         },
                         onComplete = { result ->
                             val message = result.fold(
-                                onSuccess = { count ->
-                                    if (count == 0) {
-                                        context.stringResource(SYMR.strings.no_folders_to_cleanup)
-                                    } else {
-                                        context.pluralStringResource(SYMR.plurals.cleanup_done, count, count)
+                                onSuccess = { progress ->
+                                    val count = progress.foldersCleared
+                                    when {
+                                        progress.lookupFailed -> context.getString(R.string.kmk_download_cleanup_failed)
+                                        count == 0 -> context.stringResource(SYMR.strings.no_folders_to_cleanup)
+                                        else -> context.pluralStringResource(SYMR.plurals.cleanup_done, count, count)
                                     }
                                 },
                                 onFailure = { context.getString(R.string.kmk_download_cleanup_failed) },

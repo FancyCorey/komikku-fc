@@ -7,7 +7,7 @@ For You suggests manga from your chosen installed sources. It combines matches f
 Open **Browse**, then select **For You**. Use **Focus** in the toolbar to narrow the feed, the gear to open **Recommendation Settings**, and the heart to open your rated lists. To refresh, pull down or choose **Refresh** from the menu. Each row below shows recommendations from one source. The menu also opens [Check new sources against your taste](source-evaluation.md).
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-rows.png" width="260" alt="For You rows with matching tags and neutral source labels"></p>
-<p align="center"><em>For You with name hiding on: each row is one source.</em></p>
+<p align="center"><em>v0.8.24 · For You with name hiding on: each row is one source.</em></p>
 
 ## What For You is designed to do
 
@@ -35,6 +35,8 @@ The order can change as new results arrive and previously shown manga move lower
 
 With **Group the same manga automatically** on, For You can add eligible exact-title matches to your [saved manga groups](local-tracking.md#join-a-group-with-add-here). The notice shows the group if all the manga joined the same one, or a count if they joined different groups. Tap **Added to** to open that group. **See all** opens the [Track locally page](local-tracking.md) with every manga that joined. Either one dismisses the notice; later joins show a new one. If one is in the wrong group, tap **Already in** to move it to another group or remove it from the group; that page offers its own **Undo**. On the notice, **Undo** reverses all the joins it covers. Close the notice to keep them. If group membership is restored but some shared changes still need to be undone, use **Finish restoring groups** when offered.
 
+When For You saves a new version to a group you track, [automatic linking](local-tracking.md#connect-an-external-tracker) can link it to supported trackers you’re signed in to. You don’t need to open **See all**. To choose links yourself, turn off **Settings > Tracking > Link external trackers automatically**.
+
 ## Arrange Browse tabs
 
 Hold a tab in **Browse** to open **Edit tabs**. Use the arrows to move a tab, or use its switch to show or hide it. **Reset** restores the usual layout.
@@ -60,7 +62,7 @@ Open **More options > Arrange sources**. Drag the handles to reorder sources, or
 
 ## How a refresh finds manga
 
-Pull down to refresh, even when For You is empty. When you return after rating manga, For You checks for recommendations again.
+When you return to For You, the app can reuse your last results. Changing your filters or rating manga prompts a new check. Pull down to refresh at any time, even when For You is empty.
 
 For You searches your enabled sources in your chosen order, a few at a time. The next source starts as soon as a search slot is free. Once enough rows are ready, sources still searching are stopped, and they do not leave a loading row behind.
 
@@ -80,7 +82,7 @@ A source that takes far longer than the other sources in the same refresh is sto
 
 Choose **Try again** on one source or **Retry** on the failure card above the rows to retry the failed sources together. If a search is still running, the retry waits for it to finish. You can open cards in For You and Top Picks while you wait.
 
-In v0.9.2, repeated failures pause automatic searches until you refresh For You or retry the source. In development builds, three failed retries hide the source from For You until its extension is updated. Refresh For You after installing the update. You can still open the source from Browse.
+After three failed retries on the same extension version, For You hides that source and its error. A successful search before the third failure resets the count. You can still use the source in Browse. Update its extension in **Browse > Extensions**, then refresh For You to try it again.
 
 A failed row explains what happened and what you can try.
 
@@ -121,7 +123,7 @@ A note also appears when the extension has an update available or is no longer o
 **Minimum chapter count** under **Your taste** hides manga with a known count below your choice. A new result's count is usually unknown until its chapter list loads. For You starts with the first eight cards in each row. As you scroll, it can check more cards when data saving is off. Titles below your minimum disappear as their counts come in. The app remembers checked counts for two weeks, so later refreshes can use them right away. For group and manga recommendations, Komikku checks the titles shown there. The minimum doesn’t apply to the library’s recommendation search, which uses catalogues such as MangaUpdates and AniList.
 
 <p align="center"><img src="../visual-guide/v0.8.24/your-taste.png" width="260" alt="Minimum chapter count set to 40 under Your taste"></p>
-<p align="center"><em>Minimum chapter count under Your taste.</em></p>
+<p align="center"><em>v0.8.24 · Minimum chapter count under Your taste.</em></p>
 
 Titles with an unknown count stay visible until the app checks them. While saving data, For You limits the initial check and skips extra checks as you scroll.
 
@@ -130,7 +132,7 @@ Titles with an unknown count stay visible until the app checks them. While savin
 **Use less data on recommendations** under **Speed and data** can be Automatic, Always, or Never. Automatic saves data on a metered connection, such as a network marked as limited, or one Android reports as slow. Never keeps your normal configured limits; it does not make searches unlimited.
 
 <p align="center"><img src="../visual-guide/v0.8.24/speed-and-data.png" width="260" alt="Use less data on recommendations set to Automatic"></p>
-<p align="center"><em>Use less data on recommendations under Speed and data.</em></p>
+<p align="center"><em>v0.8.24 · Use less data on recommendations under Speed and data.</em></p>
 
 While saving data, For You:
 
@@ -150,13 +152,13 @@ Add a tag in **Focus** to look for it across your For You sources. For example, 
 - An excluded tag removes every manga that has it, whichever match choice you use.
 
 <p align="center"><img src="../visual-guide/v0.8.24/focus-picker.png" width="260" alt="Focus picker with one included and one excluded tag"></p>
-<p align="center"><em>Manhwa is included (check mark) and Josei is excluded (minus sign).</em></p>
+<p align="center"><em>v0.8.24 · Manhwa is included (check mark) and Josei is excluded (minus sign).</em></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/focus-categories.png" width="260" alt="Focus picker showing grouped tags and More tags folded"></p>
-<p align="center"><em>Tags are grouped by kind, and unrecognized tags are folded under More tags.</em></p>
+<p align="center"><em>v0.8.24 · Tags are grouped by kind, and unrecognized tags are folded under More tags.</em></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/focus-active.png" width="260" alt="For You with an active focus and Show broader results"></p>
-<p align="center"><em>An active focus, with Clear focus and Show broader results.</em></p>
+<p align="center"><em>v0.8.24 · An active focus, with Clear focus and Show broader results.</em></p>
 
 Tags are grouped so the list stays short enough to scan:
 
@@ -176,9 +178,9 @@ With at least one tag included or excluded, use **Save as…** beside **Apply** 
 Top Picks combines the strongest currently available matches into a focused list. The per-source rows stay, so you can still see where broader discovery came from. Looser matches never appear in Top Picks.
 
 <p align="center"><img src="../visual-guide/top-picks-preference-actions.png" width="260" alt="Top Picks in selection mode with preference actions"></p>
-<p align="center"><em>Selecting manga in Top Picks to apply a preference.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Selecting manga in Top Picks to apply a preference.</em></p>
 
-Use a card's selection action to enter selection mode; on a touch screen, this may be a press-and-hold gesture. The selection bar can apply a preference or clear one across the chosen manga. Single-item actions can open the manga or continue into [version comparison](versions.md).
+Hold a card, select any other manga, then tap **Rate** to choose **Love**, **Like**, **Dislike**, or **Not interested** for the selection. Single-item actions can open the manga or continue into [version comparison](versions.md).
 
 Top Picks, an individual source row, or a rated collection can also be exported as a recommendation bundle to share. Import opens a review screen first. Check the manga and source matches before adding anything to your library. Entries that cannot be matched or read are identified rather than silently added as another manga. See [Sharing](sharing.md).
 
@@ -187,7 +189,7 @@ Top Picks, an individual source row, or a rated collection can also be exported 
 Rated and linked-version groups can start a recommendation search using the whole group rather than one manga alone. Results appear source by source, and the preview-size setting controls how many appear at first. Leaving the page stops unfinished work; a slow or failing source affects its own row rather than the whole result.
 
 <p align="center"><img src="../visual-guide/group-recommendations.png" width="260" alt="Group recommendations loading source by source"></p>
-<p align="center"><em>Recommendations for a confirmed group arrive source by source.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Recommendations for a confirmed group arrive source by source.</em></p>
 
 ## One source's row
 

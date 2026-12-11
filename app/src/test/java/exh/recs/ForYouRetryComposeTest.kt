@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.browse.components.GlobalSearchCardRow
 import exh.recs.links.GroupingFixtureCoverShadow
 import exh.util.FakePreferenceStore
 import kotlinx.collections.immutable.persistentListOf
@@ -108,6 +110,7 @@ class ForYouRetryComposeTest {
                 )
             }
         }
+        compose.onNodeWithText("Old manga").assertDoesNotExist()
         compose.runOnIdle {
             assertEquals(emptyList<List<Long>>(), rendered)
             derived = ForYouDerived.build(settled, noFocus)
@@ -117,6 +120,31 @@ class ForYouRetryComposeTest {
             topPadding = 8.dp
         }
         compose.runOnIdle { assertEquals(listOf(listOf(newManga.id)), rendered) }
+    }
+
+    @Test
+    fun filteredRowReplacesThePreviousSubscriptionEvenForUnsavedTitles() {
+        installPreferenceBindings()
+        val first = Manga.create().copy(source = 10L, url = "/first", ogTitle = "First edition")
+        val next = first.copy(url = "/next", ogTitle = "Next edition")
+        var titles by mutableStateOf(listOf(first, next))
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme {
+                GlobalSearchCardRow(
+                    titles = titles,
+                    getManga = { manga -> remember { mutableStateOf(manga) } },
+                    onClick = { opened += it.url },
+                    onLongClick = {},
+                    selection = emptyList(),
+                )
+            }
+        }
+        compose.onNodeWithText("First edition").assertIsDisplayed()
+        compose.runOnIdle { titles = listOf(next) }
+        compose.onNodeWithText("First edition").assertDoesNotExist()
+        compose.onNodeWithText("Next edition").performClick()
+        compose.runOnIdle { assertEquals(listOf("/next"), opened) }
     }
 
     @Test
@@ -242,6 +270,11 @@ class ForYouRetryComposeTest {
             )
         }
         scrollTo("Retrying…").assertIsDisplayed()
+        compose.runOnIdle {
+            state = state.copy(activeRetrySourceIds = emptySet())
+        }
+        scrollTo("Loading…").assertIsDisplayed()
+        compose.onNodeWithText("Retrying…").assertDoesNotExist()
         compose.onNodeWithText("Retry queued…").assertDoesNotExist()
         openCards(topPick, sourceManga)
 

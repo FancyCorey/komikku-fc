@@ -1,0 +1,16 @@
+-- KMK -->
+-- Large app data that used to live in the main settings file, which Android rewrites whole on every settings change.
+CREATE TABLE app_state_value (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+getAll:
+SELECT key, value FROM app_state_value;
+
+upsert:
+INSERT OR REPLACE INTO app_state_value(key, value) VALUES (:key, :value);
+
+delete:
+DELETE FROM app_state_value WHERE key = :key;
+-- KMK <--

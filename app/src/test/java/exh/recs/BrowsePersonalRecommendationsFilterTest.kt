@@ -82,9 +82,7 @@ class BrowsePersonalRecommendationsFilterTest {
     }
 
     @Test
-    fun `empty knownIds (hide-known disabled or lookup failed) keeps candidates visible - fail open`() {
-        // Simulates both "hideKnownManga disabled" and "known-id lookup failed" — both wire an
-        // empty set through, and both must fail open rather than hide anything.
+    fun `empty knownIds keeps candidates visible when hiding known manga is disabled`() {
         val candidates = listOf(manga(id = 1L), manga(id = 2L))
         val result = filter(candidates, knownIds = emptySet())
         assertEquals(setOf(1L, 2L), result.map { it.id }.toSet())

@@ -1,12 +1,16 @@
 package eu.kanade.tachiyomi.ui.reader.bridge
 
+import eu.kanade.domain.source.service.SourcePreferences
 import exh.recs.bridge.AlternateSourceBridgeController
 import exh.recs.bridge.AlternateSourceBridgeMutation
 import exh.recs.bridge.AlternateSourceBridgeMutationResult
+import exh.recs.matching.CrossExtensionGroupSelection
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.recs.matching.CrossSourceIdentityDecisionController
-import exh.recs.matching.CrossSourceIdentityMutation
-import exh.recs.matching.CrossSourceIdentityMutationResult
+import exh.recs.matching.GroupJoinConfirmations
+import exh.recs.matching.MatchGroupWrite
+import exh.recs.matching.isCurrentRecord
+import exh.recs.matching.recordKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -15,12 +19,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import tachiyomi.data.DatabaseHandler
+import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.taste.interactor.GetAlternateSourceBridge
+import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.model.AlternateSourceBridgeKey
 import tachiyomi.domain.taste.model.AlternateSourceBridgeMappingState
 import tachiyomi.domain.taste.model.AlternateSourceBridgePolicy
 import tachiyomi.domain.taste.model.AlternateSourceBridgeState
-import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
+import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
+import tachiyomi.domain.taste.repository.TasteRepository
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -79,6 +89,15 @@ class AlternateSourceReaderCoordinator(
     private val routeSwitcher: AlternateSourceReaderRouteSwitcher,
     private val clock: () -> Long = System::currentTimeMillis,
     private val targetId: () -> String = { UUID.randomUUID().toString() },
+    private val getManga: () -> GetManga = { Injekt.get() },
+    private val groupRepository: () -> TasteRepository = { Injekt.get() },
+    private val sourcePreferences: () -> SourcePreferences = { Injekt.get() },
+    private val groupTransaction: suspend (suspend () -> Boolean) -> Boolean = { write ->
+        Injekt.get<DatabaseHandler>().await(inTransaction = true) { write() }
+    },
+    private val recordGroupConfirmations: (List<CrossSourceIdentityDecision>, String) -> Unit = { decisions, id ->
+        if (decisions.isNotEmpty()) GroupJoinConfirmations().recordWritten(decisions, id)
+    },
 ) {
     private val commandMutex = Mutex()
     private val dismissed = AtomicBoolean(false)
@@ -122,20 +141,57 @@ class AlternateSourceReaderCoordinator(
         AlternateSourceReaderCommandResult.Restored
     }
 
-    suspend fun confirmPair(key: AlternateSourceBridgeKey): AlternateSourceReaderCommandResult = guarded {
+    suspend fun confirmPair(
+        key: AlternateSourceBridgeKey,
+        isCurrent: suspend (Long, Long) -> Boolean,
+    ): AlternateSourceReaderCommandResult = guarded {
+        val command = currentCoroutineContext()
         if (!AlternateSourceBridgePolicy.isValidKey(key)) return@guarded AlternateSourceReaderCommandResult.Invalid
-        if (isPairConfirmed(key)) return@guarded AlternateSourceReaderCommandResult.PairConfirmed
-        when (
-            identityController.mutate(
-                CrossSourceIdentityDecisionPolicy.canonicalPair(key.primary, key.alternate),
-                CrossSourceIdentityMutation.CONFIRM,
-            )
+        // Only this explicit confirmation may join groups. Route selection still requires a trusted pair.
+        val lookup = getManga()
+        val origin = lookup.await(key.primary.url, key.primary.source) ?: return@guarded AlternateSourceReaderCommandResult.Unavailable
+        val target = lookup.await(key.alternate.url, key.alternate.source) ?: return@guarded AlternateSourceReaderCommandResult.Unavailable
+        if (origin.id <= 0L || target.id <= 0L || origin.id == target.id ||
+            origin.recordKey() != key.primary || target.recordKey() != key.alternate ||
+            dismissed.get() || !isCurrent(origin.id, target.id)
         ) {
-            CrossSourceIdentityMutationResult.APPLIED,
-            CrossSourceIdentityMutationResult.UNCHANGED,
-            -> AlternateSourceReaderCommandResult.PairConfirmed
-            CrossSourceIdentityMutationResult.CONFLICT -> AlternateSourceReaderCommandResult.Conflict
-            CrossSourceIdentityMutationResult.FAILED -> AlternateSourceReaderCommandResult.Failed
+            return@guarded AlternateSourceReaderCommandResult.Stale
+        }
+        val repo = groupRepository()
+        val selection = CrossExtensionGroupSelection(
+            GetCrossSourceMangaLinks(repo),
+            identityController,
+            save = repo::upsertCrossSourceMangaLinks,
+            transaction = groupTransaction,
+            isCurrentSelection = {
+                val current = lookup.isCurrentRecord(origin) && lookup.isCurrentRecord(target) &&
+                    isCurrent(origin.id, target.id)
+                command.ensureActive()
+                current && !dismissed.get()
+            },
+        )
+        val result = selection.applyConfirmedGrouping(
+            origin = origin,
+            targets = listOf(target),
+            preferences = sourcePreferences(),
+            repo = repo,
+            inTransaction = groupTransaction,
+            recordConfirmations = recordGroupConfirmations,
+            onSaved = { _, _ -> },
+        )
+        when (result) {
+            MatchGroupWrite.SAVED, MatchGroupWrite.ALREADY_JOINED -> {
+                when {
+                    !isPairConfirmed(key) -> AlternateSourceReaderCommandResult.Conflict
+                    !isCurrent(origin.id, target.id) -> AlternateSourceReaderCommandResult.Stale
+                    else -> AlternateSourceReaderCommandResult.PairConfirmed
+                }
+            }
+            MatchGroupWrite.STALE -> AlternateSourceReaderCommandResult.Stale
+            MatchGroupWrite.FAILED -> AlternateSourceReaderCommandResult.Failed
+            MatchGroupWrite.REJECTED, MatchGroupWrite.KEPT_APART, MatchGroupWrite.MERGE_REQUIRED,
+            MatchGroupWrite.REVIEW_REQUIRED,
+            -> AlternateSourceReaderCommandResult.Conflict
         }
     }
 

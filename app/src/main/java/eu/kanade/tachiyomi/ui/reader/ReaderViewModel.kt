@@ -272,6 +272,7 @@ class ReaderViewModel @JvmOverloads constructor(
     private val alternateSourceReaderCoordinator = AlternateSourceReaderCoordinator(
         getBridge = Injekt.get<GetAlternateSourceBridge>(),
         routeResolver = AlternateSourceReaderRouteResolver(getManga, getChapter),
+        getManga = { getManga },
         bridgeController = AlternateSourceBridgeController(),
         identityResolver = CrossSourceIdentityAuthorizationResolver(),
         identityController = CrossSourceIdentityDecisionController(),
@@ -1798,7 +1799,18 @@ class ReaderViewModel @JvmOverloads constructor(
     fun confirmAlternateSourcePairSelection() {
         val selection = retainedAlternateSourceSelection ?: return
         launchAlternateSourceCommand(AlternateSourceReaderResolvingPurpose.ENTRY, explicitUserCommand = true) {
-            val result = confirmAlternateSourcePair(selection.bridgeKey())
+            val result = alternateSourceReaderCoordinator.confirmPair(selection.bridgeKey()) { originId, targetId ->
+                withUIContext {
+                    val request = selection.request
+                    val current = currentAlternateSourceCandidateRequest(
+                        request.precedingPrimaryChapterId,
+                        request.followingPrimaryChapterId,
+                    )
+                    retainedAlternateSourceSelection === selection &&
+                        originId == request.primaryRoute.mangaId && targetId == selection.candidate.manga.id &&
+                        current?.primaryRoute?.copy(pageIndex = 0) == request.primaryRoute.copy(pageIndex = 0)
+                }
+            }
             if (result == AlternateSourceReaderCommandResult.PairConfirmed) {
                 selectAlternateSourceChapter(selection)
             } else {
@@ -1905,6 +1917,8 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     fun dismissAlternateSourcePresentation() {
+        // Ignore a late result from the confirmation the user just closed.
+        if (retainedAlternateSourceSelection != null) alternateSourceCommandGeneration++
         alternateSourceCandidateGeneration++
         alternateSourceCandidateJob?.cancel()
         alternateSourceCandidateJob = null
@@ -2323,10 +2337,6 @@ class ReaderViewModel @JvmOverloads constructor(
             ?: return AlternateSourceReaderCommandResult.Invalid
         return alternateSourceReaderCoordinator.select(request, alternateChapterUrl)
     }
-
-    suspend fun confirmAlternateSourcePair(
-        bridgeKey: AlternateSourceBridgeKey,
-    ): AlternateSourceReaderCommandResult = alternateSourceReaderCoordinator.confirmPair(bridgeKey)
 
     suspend fun correctAlternateSourceBridge(): AlternateSourceReaderCommandResult {
         val route = currentAlternateSourceRoute() ?: return AlternateSourceReaderCommandResult.NoSession

@@ -1,10 +1,12 @@
 package eu.kanade.tachiyomi.data.track.mdlist
 
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.track.interactor.TrackerBindNotStartedException
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
+import eu.kanade.tachiyomi.data.track.checkAutomaticBind
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.source.SourceRuntime
@@ -66,6 +68,7 @@ class MdList(id: Long) : BaseTracker(id, "MDList") {
     override fun displayScore(track: DomainTrack) = track.score.toInt().toString()
 
     override suspend fun update(track: Track, didReadChapter: Boolean): Track {
+        requireManualWrite()
         return withIOContext {
             val mdex = mdex ?: throw MangaDexNotFoundException()
 
@@ -126,17 +129,22 @@ class MdList(id: Long) : BaseTracker(id, "MDList") {
 
     override fun getRereadingStatus(): Long = FollowStatus.RE_READING.long
 
-    override suspend fun bind(track: Track, hasReadChapters: Boolean): Track = update(
-        refresh(track).also {
-            if (it.status == FollowStatus.UNFOLLOWED.long) {
-                it.status = if (hasReadChapters) {
-                    FollowStatus.READING.long
-                } else {
-                    FollowStatus.PLAN_TO_READ.long
-                }
-            }
-        },
-    )
+    // The installed extension selects its own credentials and can issue multiple requests.
+    // It cannot enforce our account revision at dispatch.
+    private suspend fun requireManualWrite() {
+        if (checkAutomaticBind()) {
+            throw TrackerBindNotStartedException(IllegalStateException("MDList requires manual linking"))
+        }
+    }
+
+    override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
+        requireManualWrite()
+        val remote = refresh(track)
+        if (remote.status == FollowStatus.UNFOLLOWED.long) {
+            remote.status = if (hasReadChapters) FollowStatus.READING.long else FollowStatus.PLAN_TO_READ.long
+        }
+        return update(remote)
+    }
 
     override suspend fun refresh(track: Track): Track {
         return withIOContext {

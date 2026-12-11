@@ -20,6 +20,7 @@ import tachiyomi.domain.history.service.HistoryPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.storage.service.StoragePreferences
 import tachiyomi.domain.updates.service.UpdatesPreferences
+import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektModule
 import uy.kohesive.injekt.api.InjektRegistrar
 import uy.kohesive.injekt.api.addSingletonFactory
@@ -29,7 +30,11 @@ class PreferenceModule(val app: Application) : InjektModule {
 
     override fun InjektRegistrar.registerInjectables() {
         addSingletonFactory<PreferenceStore> {
-            AndroidPreferenceStore(app)
+            // KMK: large saved data is kept in the database instead of the settings file
+            eu.kanade.tachiyomi.data.preference.DatabaseBackedPreferenceStore(
+                delegate = AndroidPreferenceStore(app),
+                backend = eu.kanade.tachiyomi.data.preference.AppStateValueDatabaseBackend { Injekt.get<tachiyomi.data.Database>() },
+            )
         }
         addSingletonFactory {
             NetworkPreferences(

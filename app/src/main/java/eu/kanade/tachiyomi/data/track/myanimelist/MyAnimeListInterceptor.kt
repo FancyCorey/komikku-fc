@@ -13,6 +13,7 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
     private val json: Json by injectLazy()
 
     private var oauth: MALOAuth? = myanimelist.loadOAuth()
+    private val refreshLock = Any()
     private val tokenExpired get() = myanimelist.getIfAuthExpired()
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -21,17 +22,12 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
         }
         val originalRequest = chain.request()
 
-        if (oauth?.isExpired() == true) {
-            refreshToken(chain)
-        }
-
-        if (oauth == null) {
-            throw IOException("MAL: User is not authenticated")
-        }
+        val current = synchronized(this) { oauth } ?: throw IOException("MAL: User is not authenticated")
+        val active = if (current.isExpired()) refreshToken(chain) else current
 
         // Add the authorization header to the original request
         val authRequest = originalRequest.newBuilder()
-            .addHeader("Authorization", "Bearer ${oauth!!.accessToken}")
+            .addHeader("Authorization", "Bearer ${active.accessToken}")
             // TODO(antsy): Add back custom user agent when they stop blocking us for no apparent reason
             // .header("User-Agent", "Komikku v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
             .build()
@@ -48,18 +44,22 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
         myanimelist.saveOAuth(oauth)
     }
 
-    private fun refreshToken(chain: Interceptor.Chain): MALOAuth = synchronized(this) {
+    private fun refreshToken(chain: Interceptor.Chain): MALOAuth = synchronized(refreshLock) {
         if (tokenExpired) throw MALTokenExpired()
-        oauth?.takeUnless { it.isExpired() }?.let { return@synchronized it }
+        val current = synchronized(this) { oauth } ?: throw IOException("MAL: User is not authenticated")
+        if (!current.isExpired()) return@synchronized current
 
         val response = try {
-            chain.proceed(MyAnimeListApi.refreshTokenRequest(oauth!!))
+            chain.proceed(MyAnimeListApi.refreshTokenRequest(current))
         } catch (_: Throwable) {
             throw MALTokenRefreshFailed()
         }
 
         if (response.code == 401) {
-            myanimelist.setAuthExpired()
+            response.close()
+            synchronized(this) {
+                if (oauth === current) myanimelist.setAuthExpired()
+            }
             throw MALTokenExpired()
         }
 
@@ -73,8 +73,12 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
         }
             .getOrNull()
             ?.also {
-                this.oauth = it
-                myanimelist.saveOAuth(it)
+                synchronized(this) {
+                    // A refresh started before a new login must not replace that login's token.
+                    if (oauth !== current) throw IOException("MAL: Account changed during refresh")
+                    this.oauth = it
+                    myanimelist.saveOAuth(it)
+                }
             }
             ?: throw MALTokenRefreshFailed()
     }

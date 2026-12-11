@@ -1,10 +1,12 @@
 package eu.kanade.tachiyomi.data.track.mangaupdates
 
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.track.interactor.TrackerBindNotStartedException
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.checkAutomaticBind
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUListItem
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURating
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.copyTo
@@ -85,16 +87,19 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
-        return try {
-            val (series, rating) = api.getSeriesListItem(track)
-            track.copyFrom(series, rating)
+        val existing = try {
+            api.findSeriesListItem(track)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            track.score = 0.0
-            api.addSeriesToList(track, hasReadChapters)
-            track
+            if (checkAutomaticBind()) throw TrackerBindNotStartedException(e)
+            throw e
         }
+        checkAutomaticBind(existingEntry = existing != null)
+        if (existing != null) return track.copyFrom(existing.first, existing.second)
+        track.score = 0.0
+        api.addSeriesToList(track, hasReadChapters)
+        return track
     }
 
     override suspend fun search(query: String): List<TrackSearch> {
@@ -117,7 +122,6 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
     override suspend fun login(username: String, password: String) {
         val authenticated = api.authenticate(username, password)
         saveCredentials(authenticated.uid.toString(), authenticated.sessionToken)
-        interceptor.newAuth(authenticated.sessionToken)
     }
 
     override suspend fun getMangaMetadata(track: DomainTrack): TrackMangaMetadata {

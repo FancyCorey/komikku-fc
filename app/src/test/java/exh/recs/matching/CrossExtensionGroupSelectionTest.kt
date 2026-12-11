@@ -5,6 +5,8 @@ import eu.kanade.domain.source.service.SourcePreferences
 import exh.util.FakePreferenceStore
 import exh.util.FakeTasteRepository
 import exh.util.GroupUndoJournal
+import exh.util.GroupUndoResult
+import exh.util.GroupUndoService
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -22,12 +24,15 @@ import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
 import tachiyomi.data.taste.TasteRepositoryImpl
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.interactor.ReplaceCrossSourceIdentityDecisions
+import tachiyomi.domain.taste.interactor.RestoreCrossSourceGroupState
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.repository.TasteRepository
 
 class CrossExtensionGroupSelectionTest {
@@ -52,8 +57,15 @@ class CrossExtensionGroupSelectionTest {
     private fun link(manga: Manga, groupId: String) = CrossSourceMangaLink(manga.source, manga.url, groupId, manga.title, 1, 1)
     private fun pair(a: Manga, b: Manga) = CrossSourceIdentityDecisionPolicy.canonicalPair(a.recordKey(), b.recordKey())
 
+    private suspend fun CrossExtensionGroupSelection.addHere(
+        manga: Manga,
+        id: String,
+        shown: List<CrossSourceRecordKey>,
+        repository: TasteRepository = repo,
+    ) = joinSuggested(manga, id, shown, null, emptySet(), preferences, repository, { _, _ -> }, { _, _ -> })
+
     @Test
-    fun `same label in two groups requires a merge before any confirmation or membership change`() = runTest {
+    fun `the conservative favorite path still refuses implicit folds`() = runTest {
         val before = listOf(link(origin, "g1"), link(other, "g2"), link(sibling, "g2"))
         repo.upsertCrossSourceMangaLinks(before)
         assertEquals(MatchGroupWrite.MERGE_REQUIRED, writer.apply(origin, listOf(other), listOf(other)))
@@ -68,13 +80,13 @@ class CrossExtensionGroupSelectionTest {
         repo.upsertCrossSourceMangaLinks(listOf(link(other, "legacy"), link(sibling, "legacy")))
         identity.mutate(pair(origin, sibling), CrossSourceIdentityMutation.REJECT)
         assertEquals(MatchGroupWrite.REJECTED, writer.apply(origin, listOf(other), listOf(other)))
-        assertEquals(MatchGroupWrite.REJECTED, writer.joinSuggested(origin, "legacy", listOf(other.recordKey(), sibling.recordKey())))
+        assertEquals(MatchGroupWrite.REJECTED, writer.addHere(origin, "legacy", listOf(other.recordKey(), sibling.recordKey())))
         assertNull(decisions.await(pair(origin, other)))
         assertNull(links.awaitBySourceUrl(origin.source, origin.url))
     }
 
     @Test
-    fun `neutral admission refuses uncovered peers rejection and Keep apart`() = runTest {
+    fun `neutral admission refuses rejection and Keep apart`() = runTest {
         val before = listOf(link(origin, "origin"), link(other, "donor"), link(sibling, "donor"))
         repo.upsertCrossSourceMangaLinks(before)
         suspend fun apply() = writer.applyConfirmedGrouping(
@@ -87,8 +99,6 @@ class CrossExtensionGroupSelectionTest {
             onSaved = { _, _ -> error("Blocked admission must not publish membership") },
         )
 
-        assertEquals(MatchGroupWrite.REVIEW_REQUIRED, apply())
-        identity.mutate(pair(other, sibling), CrossSourceIdentityMutation.CONFIRM)
         preferences.sameNameGroupsKeptApart().set(setOf("donor,origin,third"))
         assertEquals(MatchGroupWrite.KEPT_APART, apply())
         preferences.sameNameGroupsKeptApart().set(emptySet())
@@ -96,6 +106,35 @@ class CrossExtensionGroupSelectionTest {
         assertEquals(MatchGroupWrite.REJECTED, apply())
         assertEquals(before.toSet(), links.awaitAll().toSet())
         assertNull(decisions.await(pair(origin, other)))
+    }
+
+    @Test
+    fun groupingConfirmsAnExistingMemberWithoutAPathAndUndoClearsBothNewDecisions() = runTest {
+        repo.upsertCrossSourceMangaLinks(listOf(link(other, "saved"), link(sibling, "saved")))
+        val prefs = FakePreferenceStore()
+        val log = GroupJoinConfirmations(prefs, decisions, identity)
+        var action: String? = null
+        val result = writer.applyConfirmedGrouping(
+            origin,
+            listOf(other),
+            preferences,
+            repo,
+            inTransaction = { write -> write() },
+            recordConfirmations = { written, id ->
+                action = id
+                log.recordWritten(written, id)
+            },
+            onSaved = { _, members ->
+                assertEquals(setOf(origin.recordKey(), other.recordKey(), sibling.recordKey()), members)
+            },
+        )
+        assertEquals(MatchGroupWrite.SAVED, result)
+        val expected = setOf(pair(origin, other), pair(origin, sibling))
+        expected.forEach { assertTrue(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decisions.await(it))) }
+        // Simulate the rolling ownership log evicting this action before Undo.
+        prefs.getString(GroupJoinConfirmations.PREFERENCE_KEY).delete()
+        assertEquals(expected, log.reverseForAction(checkNotNull(action), requireComplete = true).toSet())
+        expected.forEach { assertTrue(decisions.await(it)?.deletedAt != null) }
     }
 
     @Test
@@ -173,6 +212,7 @@ class CrossExtensionGroupSelectionTest {
             assertEquals(other.url, repo.getCrossSourceGroupPrimary("origin")?.url)
             assertNull(repo.getCrossSourceGroupPrimary("donor"))
             assertTrue(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decisions.await(pair(origin, other))))
+            // The sibling is already confirmed through the selected source, so no extra decision is needed.
             assertNull(decisions.await(pair(origin, sibling)))
         }
     }
@@ -207,16 +247,24 @@ class CrossExtensionGroupSelectionTest {
                 save = { error("membership write failed") },
                 transaction = transaction,
             )
+            val failingRepo = object : TasteRepository by repo {
+                override suspend fun restoreCrossSourceGroupState(
+                    linkUpserts: List<CrossSourceMangaLink>,
+                    linkDeletes: List<Pair<Long, String>>,
+                    primaryUpserts: List<CrossSourceGroupPrimary>,
+                    primaryDeletes: List<String>,
+                ) = error("membership write failed")
+            }
             val shown = listOf(other.recordKey(), sibling.recordKey())
 
-            assertEquals(MatchGroupWrite.FAILED, failing.joinSuggested(origin, "saved", shown))
+            assertEquals(MatchGroupWrite.FAILED, failing.addHere(origin, "saved", shown, failingRepo))
             assertNull(decisions.await(pair(origin, other)))
             assertEquals(MatchGroupWrite.FAILED, failing.apply(origin, listOf(other), listOf(other)))
             assertNull(decisions.await(pair(origin, other)))
             assertEquals(before.toSet(), links.awaitAll().toSet())
 
             val writer = CrossExtensionGroupSelection(links, identity, repo::upsertCrossSourceMangaLinks, transaction)
-            assertEquals(MatchGroupWrite.SAVED, writer.joinSuggested(origin, "saved", shown))
+            assertEquals(MatchGroupWrite.SAVED, writer.addHere(origin, "saved", shown, repo))
             assertEquals("saved", links.awaitBySourceUrl(origin.source, origin.url)?.groupId)
             assertTrue(CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decisions.await(pair(origin, other))))
         }
@@ -224,34 +272,36 @@ class CrossExtensionGroupSelectionTest {
 
     @Test
     fun `a stale suggestion cannot resurrect a group or move a newly grouped origin`() = runTest {
-        assertEquals(MatchGroupWrite.STALE, writer.joinSuggested(origin, "gone", listOf(other.recordKey())))
+        assertEquals(MatchGroupWrite.STALE, writer.addHere(origin, "gone", listOf(other.recordKey())))
         repo.upsertCrossSourceMangaLinks(listOf(link(sibling, "shown")))
-        assertEquals(MatchGroupWrite.STALE, writer.joinSuggested(origin, "shown", listOf(other.recordKey())))
+        assertEquals(MatchGroupWrite.STALE, writer.addHere(origin, "shown", listOf(other.recordKey())))
         val before = listOf(link(origin, "current"), link(other, "shown"), link(sibling, "shown"))
         repo.upsertCrossSourceMangaLinks(before)
-        assertEquals(MatchGroupWrite.STALE, writer.joinSuggested(origin, "shown", listOf(other.recordKey())))
-        assertEquals(MatchGroupWrite.ALREADY_JOINED, writer.joinSuggested(origin, "current", listOf(other.recordKey())))
+        assertEquals(MatchGroupWrite.STALE, writer.addHere(origin, "shown", listOf(other.recordKey())))
+        assertEquals(MatchGroupWrite.STALE, writer.addHere(origin, "current", listOf(other.recordKey())))
         assertEquals(before.toSet(), links.awaitAll().toSet())
     }
 
     @Test
-    fun `two internally confirmed islands in one legacy group cannot authorize each other`() = runTest {
+    fun `only an explicit Add here connects two islands in one legacy group`() = runTest {
         val third = manga(4)
         val fourth = manga(5)
         repo.upsertCrossSourceMangaLinks(listOf(other, sibling, third, fourth).map { link(it, "legacy") })
         identity.mutate(pair(other, sibling), CrossSourceIdentityMutation.CONFIRM)
         identity.mutate(pair(third, fourth), CrossSourceIdentityMutation.CONFIRM)
         assertEquals(MatchGroupWrite.REVIEW_REQUIRED, writer.apply(origin, listOf(other), listOf(other)))
-        assertEquals(MatchGroupWrite.REVIEW_REQUIRED, writer.joinSuggested(origin, "legacy", listOf(other, sibling, third, fourth).map { it.recordKey() }))
         assertNull(links.awaitBySourceUrl(origin.source, origin.url))
         assertNull(decisions.await(pair(origin, other)))
+        val shown = listOf(other, sibling, third, fourth).map { it.recordKey() }
+        assertEquals(MatchGroupWrite.SAVED, writer.addHere(origin, "legacy", shown))
+        assertTrue(identity.selectionCovers(links.awaitByGroupId("legacy"), listOf(origin.recordKey())))
     }
 
     @Test
     fun `an explicit group choice attaches to one member of a connected group`() = runTest {
         repo.upsertCrossSourceMangaLinks(listOf(link(other, "legacy"), link(sibling, "legacy")))
         identity.mutate(pair(other, sibling), CrossSourceIdentityMutation.CONFIRM)
-        assertEquals(MatchGroupWrite.SAVED, writer.joinSuggested(origin, "legacy", listOf(other.recordKey(), sibling.recordKey())))
+        assertEquals(MatchGroupWrite.SAVED, writer.addHere(origin, "legacy", listOf(other.recordKey(), sibling.recordKey())))
         val explicitEdges = listOf(other, sibling).count {
             CrossSourceIdentityDecisionPolicy.isAuthoritativeConfirmation(decisions.await(pair(origin, it)))
         }
@@ -262,11 +312,98 @@ class CrossExtensionGroupSelectionTest {
     fun `one existing group is reused without confirming legacy siblings by association`() = runTest {
         repo.upsertCrossSourceMangaLinks(listOf(link(other, "legacy"), link(sibling, "legacy")))
         assertEquals(MatchGroupWrite.REVIEW_REQUIRED, writer.apply(origin, listOf(other), listOf(other)))
-        assertEquals(MatchGroupWrite.REVIEW_REQUIRED, writer.joinSuggested(origin, "legacy", listOf(other.recordKey(), sibling.recordKey())))
         assertNull(decisions.await(pair(origin, other)))
         identity.mutate(pair(other, sibling), CrossSourceIdentityMutation.CONFIRM)
         assertEquals(MatchGroupWrite.SAVED, writer.apply(origin, listOf(other), listOf(other)))
         assertEquals(3, links.awaitByGroupId("legacy").size)
         assertNull(decisions.await(pair(origin, sibling)))
+    }
+
+    @Test
+    fun protectedDonorSurvivesFoldAndUndoRestoresLinksPrimaryAndOnlyOwnedDecisions() = runTest {
+        val third = manga(4)
+        val before = listOf(link(origin, "a"), link(other, "b"), link(sibling, "b"), link(third, "c"))
+        repo.upsertCrossSourceMangaLinks(before)
+        val primary = CrossSourceGroupPrimary("a", origin.source, origin.url, 1)
+        repo.upsertCrossSourceGroupPrimary(primary)
+        identity.mutate(pair(other, sibling), CrossSourceIdentityMutation.CONFIRM)
+        val existing = decisions.await(pair(other, sibling))
+        preferences.sameNameGroupsKeptApart().set(setOf("b,c"))
+        val log = GroupJoinConfirmations(FakePreferenceStore(), decisions, identity)
+        var action: String? = null
+        val result = writer.applyConfirmedGrouping(
+            origin,
+            listOf(other),
+            preferences,
+            repo,
+            { it() },
+            recordConfirmations = { written, id ->
+                action = id
+                log.recordWritten(written, id)
+            },
+            onSaved = { id, keys ->
+                assertEquals("b", id)
+                assertEquals(setOf(origin.recordKey(), other.recordKey(), sibling.recordKey()), keys)
+            },
+        )
+        assertEquals(MatchGroupWrite.SAVED, result)
+        assertEquals("b", links.awaitBySourceUrl(origin.source, origin.url)?.groupId)
+        assertEquals(origin.source, repo.getCrossSourceGroupPrimary("b")?.source)
+        assertEquals(setOf("b,c"), preferences.sameNameGroupsKeptApart().get())
+        assertEquals(
+            MatchGroupWrite.KEPT_APART,
+            writer.applyConfirmedGrouping(origin, listOf(third), preferences, repo, { it() }, { _, _ -> }, { _, _ -> }),
+        )
+
+        preferences.sameNameGroupsKeptApart().set(setOf("b,c", "x,y"))
+        val undo = GroupUndoService(links, GetCrossSourceGroupPrimary(repo), RestoreCrossSourceGroupState(repo)) { it() }
+        val id = checkNotNull(action)
+        assertEquals(GroupUndoResult.RESTORED, undo.restore(id).result)
+        assertEquals(listOf(pair(origin, other)), log.reverseForAction(id, requireComplete = true))
+        assertTrue(decisions.await(pair(origin, other))?.deletedAt != null)
+        assertEquals(existing, decisions.await(pair(other, sibling)))
+        assertEquals(before.toSet(), links.awaitAll().toSet())
+        assertEquals(primary, repo.getCrossSourceGroupPrimary("a"))
+        assertNull(repo.getCrossSourceGroupPrimary("b"))
+        assertEquals(setOf("b,c", "x,y"), preferences.sameNameGroupsKeptApart().get())
+    }
+
+    @Test
+    fun twoIndependentSeparationsCannotBeLostByRetiringEitherGroupId() = runTest {
+        val before = listOf(link(origin, "a"), link(other, "b"))
+        repo.upsertCrossSourceMangaLinks(before)
+        preferences.sameNameGroupsKeptApart().set(setOf("a,c", "b,d"))
+        val result = writer.applyConfirmedGrouping(
+            origin,
+            listOf(other),
+            preferences,
+            repo,
+            { error("must not write") },
+            { _, _ -> },
+            { _, _ -> },
+        )
+        assertEquals(MatchGroupWrite.KEPT_APART, result)
+        assertEquals(before.toSet(), links.awaitAll().toSet())
+        assertTrue(decisions.awaitAll().isEmpty())
+    }
+
+    @Test
+    fun foldRejectsNewSiblingAtTransactionBoundary() = runTest {
+        repo.upsertCrossSourceMangaLinks(listOf(link(other, "saved")))
+        val result = writer.applyConfirmedGrouping(
+            origin,
+            listOf(other),
+            preferences,
+            repo,
+            inTransaction = { write ->
+                repo.upsertCrossSourceMangaLinks(listOf(link(sibling, "saved")))
+                write()
+            },
+            recordConfirmations = { _, _ -> error("stale selection") },
+            onSaved = { _, _ -> error("stale selection") },
+        )
+        assertEquals(MatchGroupWrite.STALE, result)
+        assertNull(links.awaitBySourceUrl(origin.source, origin.url))
+        assertTrue(decisions.awaitAll().isEmpty())
     }
 }

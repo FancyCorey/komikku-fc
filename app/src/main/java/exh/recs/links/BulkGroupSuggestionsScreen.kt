@@ -210,7 +210,7 @@ class BulkGroupSuggestionsScreen : Screen() {
             Modifier
                 .fillMaxWidth()
                 .toggleable(value = checked, enabled = target != null, role = Role.Checkbox, onValueChange = onToggle)
-                .padding(horizontal = MaterialTheme.padding.medium, vertical = 4.dp),
+                .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

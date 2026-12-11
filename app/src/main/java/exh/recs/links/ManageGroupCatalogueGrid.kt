@@ -66,15 +66,17 @@ internal enum class GroupListFilter {
     NOT_INTERESTED,
     ;
 
-    fun accepts(preview: CataloguePreview): Boolean = when (this) {
+    fun accepts(preview: CataloguePreview): Boolean = accepts(preview.status, preview.rating)
+
+    fun accepts(status: LocalTrackedWorkStatus?, rating: Int?): Boolean = when (this) {
         ALL -> true
-        READING -> preview.status == LocalTrackedWorkStatus.READING
-        PLANNED -> preview.status == LocalTrackedWorkStatus.PLANNED
-        COMPLETED -> preview.status == LocalTrackedWorkStatus.COMPLETED
-        LOVE -> preview.rating == MangaRating.LOVE.value
-        LIKE -> preview.rating == MangaRating.LIKE.value
-        DISLIKE -> preview.rating == MangaRating.DISLIKE.value
-        NOT_INTERESTED -> preview.rating == MangaRating.NOT_INTERESTED.value
+        READING -> status == LocalTrackedWorkStatus.READING
+        PLANNED -> status == LocalTrackedWorkStatus.PLANNED
+        COMPLETED -> status == LocalTrackedWorkStatus.COMPLETED
+        LOVE -> rating == MangaRating.LOVE.value
+        LIKE -> rating == MangaRating.LIKE.value
+        DISLIKE -> rating == MangaRating.DISLIKE.value
+        NOT_INTERESTED -> rating == MangaRating.NOT_INTERESTED.value
     }
 }
 

@@ -72,9 +72,10 @@ JOIN manga_cross_source_link AS l ON l.url = m.url AND l.source = m.source
 WHERE m._id IN :ids;
 
 catalogueStandalone:
-SELECT m._id, m.source, m.url, m.title, m.favorite, w.status
+SELECT m._id, m.source, m.url, m.title, m.favorite, w.status, t.rating
 FROM local_tracked_work_source AS s
 JOIN local_tracked_work AS w ON w.id = s.work_id
+LEFT JOIN manga_taste AS t ON t.source = s.source AND t.url = s.url
 JOIN mangas AS m ON m._id = (
     SELECT MIN(v._id) FROM mangas AS v INDEXED BY mangas_url_index
     WHERE v.url = s.url AND v.source = s.source

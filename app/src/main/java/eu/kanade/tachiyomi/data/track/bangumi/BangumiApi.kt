@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.track.bangumi
 import android.net.Uri
 import androidx.core.net.toUri
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerBind
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMCollectionResponse
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMOAuth
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMSearchResult
@@ -11,11 +12,13 @@ import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMUser
 import eu.kanade.tachiyomi.data.track.bangumi.dto.Infobox
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.data.track.newTrackerMutation
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.parseAs
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -44,17 +47,18 @@ class BangumiApi(
 
     suspend fun addLibManga(track: Track): Track {
         return withIOContext {
+            val automatic = currentCoroutineContext()[AutomaticTrackerBind] != null
             val url = "$API_URL/v0/users/-/collections/${track.remote_id}"
             val body = buildJsonObject {
                 put("type", track.toApiStatus())
                 put("rate", track.score.toInt().coerceIn(0, 10))
                 put("ep_status", track.last_chapter_read.toInt())
-                put("private", track.private)
+                if (!automatic) put("private", track.private)
             }
                 .toString()
                 .toRequestBody()
             // Returns with 202 Accepted on success with no body
-            authClient.newCall(POST(url, body = body, headers = headersOf("Content-Type", APP_JSON)))
+            authClient.newTrackerMutation(POST(url, body = body, headers = headersOf("Content-Type", APP_JSON)))
                 .awaitSuccess()
             track
         }
@@ -62,12 +66,13 @@ class BangumiApi(
 
     suspend fun updateLibManga(track: Track): Track {
         return withIOContext {
+            val automatic = currentCoroutineContext()[AutomaticTrackerBind] != null
             val url = "$API_URL/v0/users/-/collections/${track.remote_id}"
             val body = buildJsonObject {
                 put("type", track.toApiStatus())
                 put("rate", track.score.toInt().coerceIn(0, 10))
                 put("ep_status", track.last_chapter_read.toInt())
-                put("private", track.private)
+                if (!automatic) put("private", track.private)
             }
                 .toString()
                 .toRequestBody()
@@ -78,7 +83,7 @@ class BangumiApi(
                 .headers(headersOf("Content-Type", APP_JSON))
                 .build()
             // Returns with 204 No Content
-            authClient.newCall(request)
+            authClient.newTrackerMutation(request)
                 .awaitSuccess()
 
             track
@@ -114,8 +119,9 @@ class BangumiApi(
         }
     }
 
-    suspend fun statusLibManga(track: Track, username: String): Track? {
+    suspend fun statusLibManga(track: Track, username: String, refreshPrivacy: Boolean = false): Track? {
         return withIOContext {
+            val automatic = currentCoroutineContext()[AutomaticTrackerBind] != null
             val url = "$API_URL/v0/users/$username/collections/${track.remote_id}"
             with(json) {
                 try {
@@ -124,6 +130,7 @@ class BangumiApi(
                         .parseAs<BGMCollectionResponse>()
                         .let {
                             track.status = it.getStatus()
+                            if (automatic || refreshPrivacy) track.private = it.private
                             track.last_chapter_read = it.epStatus?.toDouble() ?: 0.0
                             track.score = it.rate?.toDouble() ?: 0.0
                             track.total_chapters = it.subject?.eps?.toLong() ?: 0L

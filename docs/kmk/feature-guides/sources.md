@@ -11,7 +11,7 @@ Open **Browse > Extensions** and look for **Suggested for you**. It shows up to 
 Suggestions use your recommendation languages, content filters, source preferences, and available information about the source. Already-installed and untrusted extensions are not suggested. Dismissed, disliked, and poor-quality-marked suggestions are also excluded.
 
 <p align="center"><img src="../visual-guide/sources-to-try-evaluation-mode.png" width="260" alt="Sources to Try suggestions with neutral labels"></p>
-<p align="center"><em>An earlier build called this page Sources to Try. In 0.9.0, open Suggested for you.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Sources to Try is now called Suggested for you.</em></p>
 
 A suggestion is not proof that a source works well or is safe. Some suggestions come from similarities to sources you already use and still need testing. Saved Source evaluation results can help order the list; missing results do not mean that the source passed an evaluation.
 
@@ -53,7 +53,7 @@ In **For You feed**, use the source switch to include or exclude it from recomme
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed-sources.png" width="260" alt="Source priority with reorder handles and switches"></p>
 <p align="center"><em>Source priority in v0.8.24.</em></p>
 
-Refresh For You after changing enabled sources or their order.
+To let For You sort your sources while keeping pinned sources in place, open [Arrange sources](recommendations.md#arrange-sources-on-the-page) and turn on **Arrange automatically**.
 
 A higher-priority source is considered earlier. It does not bypass your manga filters or guarantee more results. A source can have a strong fit rating but show few manga after chapter, taste, or other filters. Fit and the number currently shown describe different things.
 

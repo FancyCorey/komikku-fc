@@ -156,6 +156,14 @@ abstract class BaseTracker(
     // SY <--
 
     private suspend fun updateRemote(track: Track): Unit = withIOContext {
+        val batch = kotlin.coroutines.coroutineContext[eu.kanade.domain.track.interactor.BatchProgressScope]
+        if (batch != null) {
+            batch.send(checkNotNull(track.toDomainTrack(idRequired = false))) {
+                update(track)
+                checkNotNull(track.toDomainTrack(idRequired = false))
+            }
+            return@withIOContext
+        }
         try {
             update(track)
             track.toDomainTrack(idRequired = false)?.let {

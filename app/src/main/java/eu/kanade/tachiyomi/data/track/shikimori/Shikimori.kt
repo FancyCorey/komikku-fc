@@ -1,10 +1,12 @@
 package eu.kanade.tachiyomi.data.track.shikimori
 
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.track.interactor.TrackerBindNotStartedException
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.checkAutomaticBind
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMOAuth
@@ -66,10 +68,19 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
-        val remoteTrack = api.findLibManga(track, getUsername())
+        val remoteTrack = try {
+            api.findLibManga(track, getUsername())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (checkAutomaticBind()) throw TrackerBindNotStartedException(e)
+            throw e
+        }
+        val automatic = checkAutomaticBind(existingEntry = remoteTrack != null)
         return if (remoteTrack != null) {
             track.copyPersonalFrom(remoteTrack)
             track.library_id = remoteTrack.library_id
+            if (automatic) return track
 
             if (track.status != COMPLETED) {
                 val isRereading = track.status == REREADING
@@ -129,9 +140,13 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
     suspend fun login(code: String) {
         try {
             val oauth = api.accessToken(code)
-            interceptor.newAuth(oauth)
-            val user = api.getCurrentUser()
-            saveCredentials(user.toString(), oauth.accessToken)
+            // Resolve the incoming account without replacing the active session during lookup.
+            val login = ShikimoriApi(id, client, ShikimoriInterceptor(this, oauth))
+            val user = login.getCurrentUser()
+            synchronized(interceptor) {
+                saveCredentials(user.toString(), oauth.accessToken)
+                interceptor.newAuth(oauth)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -152,9 +167,11 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
     }
 
     override fun logout() {
-        super.logout()
-        trackPreferences.trackToken(this).delete()
-        interceptor.newAuth(null)
+        synchronized(interceptor) {
+            super.logout()
+            trackPreferences.trackToken(this).delete()
+            interceptor.newAuth(null)
+        }
     }
 
     // KMK -->

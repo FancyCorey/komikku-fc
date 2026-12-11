@@ -7,7 +7,7 @@ You can share recommendation lists, export installed extensions or a library lis
 Open **Settings > Advanced** and, under **Developer tools**, turn on **Hide source names and related labels**. This guide calls it name hiding. Supported source, extension, repository, and preference-tag labels become neutral labels. These labels can change after restarting the app.
 
 <p align="center"><img src="../visual-guide/v0.8.24/hide-names-setting.png" width="360" alt="Hide technical names in screenshots switch turned on"></p>
-<p align="center"><em>Settings, Advanced, Developer tools: Hide technical names in screenshots.</em></p>
+<p align="center"><em>v0.8.24 · Settings, Advanced, Developer tools: Hide technical names in screenshots.</em></p>
 
 This changes supported screen labels and the suggested filename for For You source exports, not saved data or file contents. Manga titles, artwork, reader pages, ratings, history, account names, notifications, and Android controls are not hidden automatically. Download queue headings also use neutral source labels.
 
@@ -26,7 +26,7 @@ Someone importing the file sees a review screen. Opening it alone does not add i
 If the review offers several extensions for a missing source, compare the store and any version or signing key shown before choosing **Install**. With name hiding on, options with identical labels are numbered. If the extension is installed but the source is still unavailable, tap **Refresh** on that row to check again without reinstalling. If the review asks you to trust the extension, do so in **Browse > Extensions** only if you trust it, then return to the bundle and tap **Refresh**.
 
 <p align="center"><img src="../visual-guide/recommendation-bundle-export.png" width="260" alt="Exporting a recommendation bundle"></p>
-<p align="center"><em>Exporting Top Picks as a recommendation bundle.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Exporting Top Picks as a recommendation bundle.</em></p>
 
 **Name hiding does not hide information inside exported files.** Recommendation files can contain real manga titles and links, source and extension names, repository names, cover links, descriptions, genres, recommendation scores, and the preference groups that matched. These details can reveal your reading interests, even without account information.
 

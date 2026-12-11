@@ -7,41 +7,45 @@ import kotlinx.serialization.json.Json
 import okhttp3.Interceptor
 import okhttp3.Response
 import uy.kohesive.injekt.injectLazy
+import java.io.IOException
 
-class MangaBakaInterceptor(private val mangaBaka: MangaBaka) : Interceptor {
+class MangaBakaInterceptor(
+    private val mangaBaka: MangaBaka,
+    private val login: MangaBakaOAuth? = null,
+) : Interceptor {
 
     private val json: Json by injectLazy()
-
-    @Volatile
-    private var oauth: MangaBakaOAuth? = mangaBaka.restoreToken()
+    private val refreshLock = Any()
+    private var oauth: MangaBakaOAuth? = login ?: mangaBaka.restoreToken()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
-
-        var currentAuth = oauth ?: throw Exception("Not authenticated with MangaBaka")
-
-        // Refresh once for all the requests that found the token expired
-        if (currentAuth.isExpired()) {
-            currentAuth = synchronized(this) {
-                val latest = oauth ?: throw Exception("Not authenticated with MangaBaka")
-                if (!latest.isExpired()) return@synchronized latest
-
-                val response = chain.proceed(MangaBakaApi.refreshTokenRequest(latest.refreshToken))
-                if (response.isSuccessful) {
-                    with(json) { response.parseAs<MangaBakaOAuth>() }.also(::setAuth)
-                } else {
-                    response.close()
-                    latest
-                }
-            }
-        }
+        val current = synchronized(this) { oauth } ?: throw IOException("Not authenticated with MangaBaka")
+        val active = if (login == null && current.isExpired()) refresh(chain) else current
 
         return originalRequest.newBuilder()
-            .addHeader("Authorization", "Bearer ${currentAuth.accessToken}")
+            .addHeader("Authorization", "Bearer ${active.accessToken}")
             .build()
             .let(chain::proceed)
     }
 
+    // Never hold the session lock over network I/O, or publish a previous account's refresh.
+    private fun refresh(chain: Interceptor.Chain): MangaBakaOAuth = synchronized(refreshLock) {
+        val current = synchronized(this) { oauth } ?: throw IOException("Not authenticated with MangaBaka")
+        if (!current.isExpired()) return@synchronized current
+        val token = current.refreshToken
+        val refreshed = chain.proceed(MangaBakaApi.refreshTokenRequest(token)).use { response ->
+            if (!response.isSuccessful) throw IOException("MangaBaka refresh failed")
+            with(json) { response.parseAs<MangaBakaOAuth>() }
+        }
+        synchronized(this) {
+            if (oauth !== current) throw IOException("Account changed during refresh")
+            setAuth(refreshed)
+            refreshed
+        }
+    }
+
+    @Synchronized
     fun setAuth(oauth: MangaBakaOAuth?) {
         this.oauth = oauth
 

@@ -141,6 +141,7 @@ class ConfirmedGroupJoinSynchronizer(
         confirmGroup = true,
         progress = progress,
         loadChapters = false,
+        shareExternalBindings = false,
         isCurrentLocked = isCurrentLocked,
     )
 
@@ -157,6 +158,7 @@ class ConfirmedGroupJoinSynchronizer(
         confirmGroup = false,
         progress = progress,
         loadChapters = false,
+        shareExternalBindings = false,
         isCurrentLocked = isCurrentLocked,
     )
 

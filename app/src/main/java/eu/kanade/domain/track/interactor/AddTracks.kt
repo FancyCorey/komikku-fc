@@ -4,6 +4,7 @@ import android.app.Application
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerBind
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -11,6 +12,8 @@ import eu.kanade.tachiyomi.data.track.TrackerRegistrationResult
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withIOContext
@@ -24,6 +27,10 @@ import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.io.IOException
+import kotlin.coroutines.EmptyCoroutineContext
+
+internal class TrackerBindNotStartedException(cause: Exception) : IOException(cause)
 
 class AddTracks(
     private val insertTrack: InsertTrack,
@@ -34,9 +41,33 @@ class AddTracks(
 ) {
 
     // TODO: update all trackers based on common data
-    suspend fun bind(tracker: Tracker, item: Track, mangaId: Long) = withNonCancellableContext {
-        withIOContext {
-            val allChapters = getChaptersByMangaId.await(mangaId)
+    suspend fun bind(
+        tracker: Tracker,
+        item: Track,
+        mangaId: Long,
+        recipientIds: Set<Long>? = null,
+        expectedRevision: Long? = null,
+    ) = withNonCancellableContext {
+        fun checkAccount() {
+            if (recipientIds != null) check(tracker.isLoggedIn && tracker.signInRevision == expectedRevision)
+        }
+        val bindContext = if (recipientIds == null) {
+            EmptyCoroutineContext
+        } else {
+            val revision = expectedRevision ?: throw TrackerBindNotStartedException(
+                IllegalArgumentException("Missing tracker account revision"),
+            )
+            AutomaticTrackerBind(tracker, revision)
+        }
+        withContext(Dispatchers.IO + bindContext) {
+            val allChapters = try {
+                getChaptersByMangaId.await(mangaId).also { checkAccount() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (recipientIds != null) throw TrackerBindNotStartedException(e)
+                throw e
+            }
             val hasReadChapters = allChapters.any { it.read }
             val boundItem = tracker.bind(item, hasReadChapters)
 
@@ -47,23 +78,33 @@ class AddTracks(
                 withUIContext {
                     context.toast(context.stringResource(KMR.strings.tracking_remote_added_local_save_failed))
                 }
-                return@withIOContext TrackerRegistrationResult.RemoteAcceptedLocalSaveFailed
+                return@withContext TrackerRegistrationResult.RemoteAcceptedLocalSaveFailed
             }
             var track = checkNotNull(convertedTrack)
 
             runTrackerBindingFollowUps(
                 persistLocalTrack = {
-                    insertTrack.await(track)
+                    checkAccount()
+                    insertTrack.saveBinding(track, onlyIfMissing = recipientIds != null)
+                    kotlin.coroutines.coroutineContext[BatchProgressScope]?.capture(track)
                     // KMK --> v0.8.24: with "Track linked versions together" on, the entry is linked to every confirmed version
-                    ShareTrackerBindingWithLinkedVersions().await(track)
+                    ShareTrackerBindingWithLinkedVersions().await(track, recipientIds)
                     // KMK <--
                 },
                 synchronize = {
+                    checkAccount()
                     syncLocalTrackingFromExternal?.sync(track, tracker)
+
+                    // Existing automatic links only import the remote snapshot. Even a date-only
+                    // update or a chapter sync could write stale fields back to the tracker.
+                    if (bindContext is AutomaticTrackerBind && bindContext.existingEntry) {
+                        return@runTrackerBindingFollowUps
+                    }
 
                     // TODO: merge into [SyncChapterProgressWithTrack]?
                     // Update chapter progress if newer chapters marked read locally
-                    if (hasReadChapters) {
+                    // MangaBaka only accepts a full replacement, including the reader's privacy choice.
+                    if (hasReadChapters && (recipientIds == null || tracker.id != TrackerManager.MANGABAKA)) {
                         val latestLocalReadChapterNumber = allChapters
                             .sortedBy { it.chapterNumber }
                             .takeWhile { it.read }
@@ -90,6 +131,7 @@ class AddTracks(
                                 lastChapterRead = latestLocalReadChapterNumber,
                             )
                             KMK <-- */
+                            checkAccount()
                             tracker.setRemoteLastChapterRead(withStartDate.toDbTrack(), latestLocalReadChapterNumber.toInt())
                                 // KMK -->
                                 .toDomainTrack(idRequired = false)
@@ -97,6 +139,7 @@ class AddTracks(
                             // KMK <--
                         } else if (startDate != null) {
                             track = withStartDate
+                            checkAccount()
                             tracker.setRemoteStartDate(track.toDbTrack(), startDate)
                         }
                     }

@@ -135,8 +135,8 @@
     <string name="pref_auto_sync_progress_from_trackers">Sync reading progress from connected trackers</string>
     <string name="pref_auto_sync_progress_from_trackers_summary">Use newer tracker progress to mark chapters as read when you open or refresh a manga.</string>
     <string name="pref_auto_update_manga_sync_summary">Send your reading progress to connected trackers.</string>
-    <string name="pref_auto_link_external_from_local">Link external trackers when local tracking starts</string>
-    <string name="pref_auto_link_external_from_local_summary">Reuse a confirmed match from the same group. If the match is unclear, choose it yourself.</string>
+    <string name="pref_auto_link_external_from_local">Link external trackers automatically</string>
+    <string name="pref_auto_link_external_from_local_summary">Add locally tracked manga and new versions from For You to signed-in trackers when there’s a clear match.</string>
     <string name="pref_auto_sync_local_tracking_from_trackers">Update local progress from trackers</string>
     <string name="local_tracking_chapter_dialog_title">Edit local chapter progress</string>
     <string name="local_tracking_chapter_picker_hint">Scroll to pick a chapter, or type a number below. Decimals are allowed.</string>
@@ -456,7 +456,7 @@
     <string name="rec_match_title_like">Like it on other sources</string>
     <string name="rec_match_title_group">Share rating with other sources</string>
     <string name="rec_match_apply_group">Group selected sources</string>
-    <string name="rec_match_apply_group_explanation">Grouping confirms the selected sources are the same manga. If any selected source belongs to another group, its other sources will be included too. Sharing follows your linked source settings.</string>
+    <string name="rec_match_apply_group_explanation">Selected sources join one group. Existing groups merge. Your sharing settings still apply.</string>
     <string name="rec_match_group_kept_apart">You chose to keep these groups apart. Review Groups with the same name before combining them.</string>
     <string name="rec_match_title_dislike">Dislike it on other sources</string>
 
@@ -1471,7 +1471,7 @@
     <!-- KMK v0.8.25 --> <string name="rec_match_existing_group_add">Add here</string>
     <!-- KMK v0.8.25 --> <string name="rec_match_existing_group_joined">Added to %1$s. To add more sources, select them below and confirm.</string>
     <string name="rec_match_merge_required">These sources belong to different groups. Deselect sources from the other group, or open Tracked manga groups and choose Merge with another group.</string>
-    <string name="rec_match_legacy_review">Some sources in this group aren’t confirmed as the same manga yet, so nothing was saved.</string>
+    <string name="rec_match_legacy_review">Could not verify the group. Check its sources and try again.</string>
     <string name="rec_match_review_group">Review group</string>
     <string name="rec_match_review_groups">Review groups</string>
     <string name="rec_match_group_selected">Group selected versions</string>
@@ -2111,7 +2111,7 @@
     <string name="rec_auto_recheck_unmetered">Only on connections that don’t count data</string>
     <string name="rec_auto_recheck_unmetered_summary">Wait for Wi-Fi or another connection Android treats as unmetered.</string>
     <string name="rec_auto_recheck_battery">Only when battery is not low</string>
-    <string name="rec_auto_recheck_battery_summary">Wait until the battery is no longer low.</string>
+    <string name="rec_auto_recheck_battery_summary">Checks wait while Android reports low battery. The level depends on your device.</string>
     <string name="rec_auto_recheck_custom">Custom</string>
     <string name="rec_auto_recheck_custom_days">Days (1 to 90)</string>
     <string name="rec_auto_recheck_dialog_hint">Shorter intervals can use more data.</string>

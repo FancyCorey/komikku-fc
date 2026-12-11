@@ -23,26 +23,20 @@ class AnilistInterceptor(val anilist: Anilist, private var token: String?) : Int
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
 
-        if (token.isNullOrEmpty()) {
-            throw Exception("Not authenticated with Anilist")
-        }
-        if (oauth == null) {
-            oauth = anilist.loadOAuth()
-        }
-        // Refresh access token if null or expired.
-        if (oauth!!.isExpired()) {
-            anilist.logout()
-            throw IOException("Token expired")
-        }
-
-        // Throw on null auth.
-        if (oauth == null) {
-            throw IOException("No authentication token")
+        val accessToken = synchronized(this) {
+            if (token.isNullOrEmpty()) throw IOException("Not authenticated with Anilist")
+            if (oauth == null) oauth = anilist.loadOAuth()
+            val current = oauth ?: throw IOException("No authentication token")
+            if (current.isExpired()) {
+                anilist.logout()
+                throw IOException("Token expired")
+            }
+            current.accessToken
         }
 
         // Add the authorization header to the original request.
         val authRequest = originalRequest.newBuilder()
-            .addHeader("Authorization", "Bearer ${oauth!!.accessToken}")
+            .addHeader("Authorization", "Bearer $accessToken")
             .header("User-Agent", "Komikku v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
             .build()
 

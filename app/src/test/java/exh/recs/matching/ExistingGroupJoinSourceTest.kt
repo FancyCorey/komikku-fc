@@ -24,9 +24,11 @@ class ExistingGroupJoinSourceTest {
     }
 
     @Test
-    fun `the suggestions are only loaded for a manga outside a group`() {
+    fun `suggestions exclude the current group and remember its members for the save check`() {
         val load = model.substringAfter("private suspend fun loadExistingGroups(").substringBefore("fun joinExistingGroup(")
-        assertTrue(load.contains("if (getCrossSourceMangaLinks.awaitBySourceUrl(manga.source, manga.url) != null) return"))
+        assertTrue(load.contains("byGroup.filterKeys { it != originGroup }"))
+        assertTrue(load.contains("originGroup, originMembers)"))
+        assertTrue(load.contains("getCrossSourceMangaLinks.awaitAll()"))
     }
 }
 // KMK <--

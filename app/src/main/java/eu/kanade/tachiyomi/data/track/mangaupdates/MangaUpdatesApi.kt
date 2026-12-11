@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.track.mangaupdates
 
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerBind
 import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.Companion.READING_LIST
 import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.Companion.WISH_LIST
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUContext
@@ -9,14 +10,16 @@ import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MULoginResponse
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURating
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURecord
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUSearchResult
+import eu.kanade.tachiyomi.data.track.newTrackerMutation
 import eu.kanade.tachiyomi.network.DELETE
 import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.PUT
 import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.parseAs
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -24,6 +27,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.CacheControl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -44,16 +48,23 @@ class MangaUpdatesApi(
             .build()
     }
 
-    suspend fun getSeriesListItem(track: Track): Pair<MUListItem, MURating?> {
-        val listItem = with(json) {
-            authClient.newCall(GET("$BASE_URL/v1/lists/series/${track.remote_id}"))
-                .awaitSuccess()
-                .parseAs<MUListItem>()
+    suspend fun getSeriesListItem(track: Track): Pair<MUListItem, MURating?> =
+        findSeriesListItem(track) ?: throw HttpException(404)
+
+    internal suspend fun findSeriesListItem(track: Track): Pair<MUListItem, MURating?>? {
+        val url = "$BASE_URL/v1/lists/series/${track.remote_id}"
+        val response = try {
+            authClient.newCall(GET(url, cache = CacheControl.FORCE_NETWORK)).awaitSuccess()
+        } catch (e: HttpException) {
+            if (e.code == 404) return null
+            throw e
         }
-
-        val rating = getSeriesRating(track)
-
-        return listItem to rating
+        val item = with(json) { response.parseAs<MUListItem>() }
+        val seriesId = item.series?.id
+        require(item.listId != null && (seriesId == null || seriesId == track.remote_id)) {
+            "Incomplete or mismatched MangaUpdates list response"
+        }
+        return item to getSeriesRating(track)
     }
 
     suspend fun addSeriesToList(track: Track, hasReadChapters: Boolean) {
@@ -66,7 +77,7 @@ class MangaUpdatesApi(
                 put("list_id", status)
             }
         }
-        authClient.newCall(
+        authClient.newTrackerMutation(
             POST(
                 url = "$BASE_URL/v1/lists/series",
                 body = body.toString().toRequestBody(CONTENT_TYPE),
@@ -93,7 +104,7 @@ class MangaUpdatesApi(
                 }
             }
         }
-        authClient.newCall(
+        authClient.newTrackerMutation(
             POST(
                 url = "$BASE_URL/v1/lists/series/update",
                 body = body.toString().toRequestBody(CONTENT_TYPE),
@@ -101,7 +112,7 @@ class MangaUpdatesApi(
         )
             .awaitSuccess()
 
-        updateSeriesRating(track)
+        if (currentCoroutineContext()[AutomaticTrackerBind] == null) updateSeriesRating(track)
     }
 
     suspend fun deleteSeriesFromList(track: DomainTrack) {
@@ -120,13 +131,12 @@ class MangaUpdatesApi(
     private suspend fun getSeriesRating(track: Track): MURating? {
         return try {
             with(json) {
-                authClient.newCall(GET("$BASE_URL/v1/series/${track.remote_id}/rating"))
+                authClient.newCall(GET("$BASE_URL/v1/series/${track.remote_id}/rating", cache = CacheControl.FORCE_NETWORK))
                     .awaitSuccess()
                     .parseAs<MURating>()
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        } catch (e: HttpException) {
+            if (e.code != 404) throw e
             null
         }
     }
@@ -137,7 +147,7 @@ class MangaUpdatesApi(
             val body = buildJsonObject {
                 put("rating", track.score)
             }
-            authClient.newCall(
+            authClient.newTrackerMutation(
                 PUT(
                     url = "$BASE_URL/v1/series/${track.remote_id}/rating",
                     body = body.toString().toRequestBody(CONTENT_TYPE),
@@ -145,7 +155,7 @@ class MangaUpdatesApi(
             )
                 .awaitSuccess()
         } else {
-            authClient.newCall(
+            authClient.newTrackerMutation(
                 DELETE(url = "$BASE_URL/v1/series/${track.remote_id}/rating"),
             )
                 .awaitSuccess()

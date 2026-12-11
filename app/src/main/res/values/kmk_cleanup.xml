@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_cleanup_storage">Storage cleanup</string>
+    <string name="kmk_cleanup_delete_outside">Delete downloads outside library</string>
+    <string name="kmk_cleanup_outside_summary">Permanently deletes downloaded chapters for titles outside your library. Keeps queued titles, reading progress and tracking.</string>
+    <string name="kmk_cleanup_chapter_cache_message">This removes temporary copies of chapter pages and page lists. You keep your downloads and reading progress.</string>
+    <string name="kmk_cleanup_page_preview_cache_message">This removes temporary page previews. You keep your downloads and reading progress.</string>
+    <string name="kmk_cleanup_cache_partial">The cache was only partly cleared. Try again.</string>
+    <string name="kmk_cleanup_result">Downloads deleted: %1$d. Titles: %2$d.</string>
+    <string name="kmk_cleanup_partial">Cleanup incomplete. Downloads deleted: %1$d. Titles: %2$d.</string>
+</resources>

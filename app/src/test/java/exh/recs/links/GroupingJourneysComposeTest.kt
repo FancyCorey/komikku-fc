@@ -234,14 +234,15 @@ class GroupingJourneysComposeTest {
         assertTrue(GroupUndoJournal.snapshot().none { it.id == entryId })
     }
 
-    // KMK v0.9.0: tracking now leaves a source from another group where it is (MatchApplyConflictTest); rating still asks.
     @Test
-    fun rateOtherVersionsRefusesMixedGroupsAndOffersManagement() {
+    fun rateOtherVersionsRespectsAnExplicitSeparationBeforeAnyWrite() {
         val before = seedLinks()
+        preferences.sameNameGroupsKeptApart().set(setOf(SameNameGroupPlanner.setKey(before.map { it.groupId })))
         val origin = Manga.create().copy(id = 3L, source = 3L, url = "/$tag/origin", ogTitle = "Fixture series")
         val targets = before.mapIndexed { index, link -> manga(link).copy(ogTitle = "Fixture candidate ${index + 1}") }
         val get = mockk<GetManga>()
         coEvery { get.await(origin.id) } returns null // Keep the discovery coroutine idle.
+        coEvery { get.await(origin.url, origin.source) } returns origin
         targets.forEach { target -> coEvery { get.await(target.url, target.source) } returns target }
         every { get.subscribe(any<String>(), any<Long>()) } returns emptyFlow()
         val resultSource = mockk<Source>()
@@ -264,6 +265,8 @@ class GroupingJourneysComposeTest {
                 dispatcherHandle = DispatcherHandle(Dispatchers.Main),
                 getMangaInteractor = get,
                 setMangaTasteBatch = rating,
+                groupRepository = { repo },
+                inGroupTransaction = { it() },
                 getMangaTaste = GetMangaTaste(repo),
                 updateManga = update,
                 getCategories = mockk(),
@@ -283,10 +286,10 @@ class GroupingJourneysComposeTest {
 
         targets.forEach { target -> compose.onNode(hasText(target.title) and hasClickAction()).performClick() }
         compose.onNodeWithText("Apply Love to 2 sources").assertIsEnabled().performClick()
-        val refusal = "These sources belong to different groups."
+        val refusal = "You chose to keep these groups apart."
         waitFor(refusal, substring = true)
         compose.onNodeWithText(refusal, substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Review groups").assertIsEnabled().assertIsDisplayed()
+        compose.onNodeWithText("Apply Love to 2 sources").assertIsEnabled()
         compose.onNodeWithText("Love it on other sources").assertIsDisplayed()
         assertEquals(before.toSet(), runBlocking { links.awaitAll() }.toSet())
         assertTrue(runBlocking { decisions.awaitAll() }.isEmpty())

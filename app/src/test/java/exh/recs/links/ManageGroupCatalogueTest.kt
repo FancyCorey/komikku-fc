@@ -385,7 +385,11 @@ class ManageGroupCatalogueTest {
                 """.trimIndent(),
                 0,
             )
-            assertEquals("Saved source name", catalogue.standalone().single().edition.sourceName)
+            val standalone = catalogue.standalone().single()
+            assertEquals("Saved source name", standalone.edition.sourceName)
+            assertNull(standalone.rating)
+            db.manga_tasteQueries.upsert(201, 7, "/201", "Candidate", -2, 1, 1)
+            assertEquals(-2, catalogue.standalone().single().rating)
             assertEquals(listOf(setOf(101L, 102L), setOf(201L)), batches.map { it.toSet() })
             coVerify(exactly = 0) { mangas.getFavorites() }
             coVerify(exactly = 0) { mangas.getMangaByUrlAndSourceId(any(), any()) }

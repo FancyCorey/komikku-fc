@@ -1,0 +1,49 @@
+<?xml version='1.0' encoding='utf-8'?>
+<kmk-screenshot-manifest version="1" release="0.9.3" inventory="v0.9.3-screens" hash-algorithm="SHA-256">
+  <candidate-binding>
+    <capture-environment>Komikku FC v0.9.3. Each image records its own layout and origin.</capture-environment>
+    <limits>Sample titles and tracker states illustrate the interface. They do not show a real account.</limits>
+  </candidate-binding>
+  <artifact id="best-version-comparison-phone-v0.9.3" type="screenshot" path="../visual-guide/v0.9.3/best-version-comparison-phone.png" sha256="A9E7866BFA10B66E04DF7AB56E4989C81671ADE0A1E8186CA5B09294BE054F2D" width="360" height="780">
+    <route>manga/best-version</route>
+    <state>best-version-comparison-phone</state>
+    <provenance>v0.9.3 · Compose render with sample data</provenance>
+    <sanitization>No personal titles, account identifiers or local paths</sanitization>
+  </artifact>
+  <artifact id="best-version-comparison-tablet-v0.9.3" type="screenshot" path="../visual-guide/v0.9.3/best-version-comparison-tablet.png" sha256="49B5069373E32B64278D96F1D0536753A79B168ADF195DCB4AA751FD600EE7D5" width="800" height="780">
+    <route>manga/best-version</route>
+    <state>best-version-comparison-tablet</state>
+    <provenance>v0.9.3 · Compose render with sample data</provenance>
+    <sanitization>No personal titles, account identifiers or local paths</sanitization>
+  </artifact>
+  <artifact id="best-version-controls-tablet-ltr-v0.9.3" type="screenshot" path="../visual-guide/v0.9.3/best-version-controls-tablet-ltr.png" sha256="10E2AF50647ED19CE7F76AC706966B18E374AA024627AE5565559ACD4E10907A" width="1024" height="78">
+    <route>manga/best-version/compare</route>
+    <state>best-version-controls-tablet-ltr</state>
+    <provenance>v0.9.3 · Compose render with sample data</provenance>
+    <sanitization>No personal titles, account identifiers or local paths</sanitization>
+  </artifact>
+  <artifact id="aggregator-tracker-card-phone-v0.9.3" type="screenshot" path="../visual-guide/v0.9.3/aggregator-tracker-card-phone.png" sha256="E50F85DEA9A783B7BEC35C872069C4C1811D62346DA6730F2751376916C77245" width="640" height="754">
+    <route>track-locally/links</route>
+    <state>aggregator-tracker-card-phone</state>
+    <provenance>v0.9.3 · Compose render with sample data</provenance>
+    <sanitization>No personal titles, account identifiers or local paths</sanitization>
+  </artifact>
+  <artifact id="aggregator-tracker-tags-phone-v0.9.3" type="screenshot" path="../visual-guide/v0.9.3/aggregator-tracker-tags-phone.png" sha256="E4924CC7EF1BFDB9CC9B564182AA71898A0F600BB3AE55791E4BCA9AE55888D2" width="640" height="486">
+    <route>track-locally/links</route>
+    <state>aggregator-tracker-tags-phone</state>
+    <provenance>v0.9.3 · Compose render with sample data</provenance>
+    <sanitization>No personal titles, account identifiers or local paths</sanitization>
+  </artifact>
+  <artifact id="automatic-tracking-v0.9.3" type="screenshot" path="../visual-guide/v0.9.3/automatic-tracking.png" sha256="10B41DDEAE3F2C5F05F2870991FBBCAEC076ABD3832F36225197515A4A2AE225" width="1080" height="1920">
+    <route>settings/tracking</route>
+    <state>automatic-tracking</state>
+    <provenance>v0.9.3 · Development build on Android 11 emulator</provenance>
+    <sanitization>No personal titles, account identifiers or local paths</sanitization>
+  </artifact>
+  <artifact id="storage-cleanup-v0.9.3" type="screenshot" path="../visual-guide/v0.9.3/storage-cleanup.png" sha256="71743338DF000B5C2E417314666CFE1A1A284DAE53FB97677647044795A963F9" width="1080" height="1920">
+    <route>settings/data-and-storage</route>
+    <state>storage-cleanup</state>
+    <provenance>v0.9.3 · Development build on Android 11 emulator</provenance>
+    <sanitization>No personal titles or account identifiers. Storage shows the generic Android root.</sanitization>
+  </artifact>
+</kmk-screenshot-manifest>

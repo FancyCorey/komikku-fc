@@ -2,6 +2,7 @@ package exh.recs.links
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 
@@ -21,6 +22,33 @@ class GroupListFilterTest {
         assertEquals(listOf(MangaRating.DISLIKE.value), kept(GroupListFilter.DISLIKE))
         assertEquals(listOf(MangaRating.NOT_INTERESTED.value), kept(GroupListFilter.NOT_INTERESTED))
         assertEquals(groups.size, groups.count(GroupListFilter.ALL::accepts))
+    }
+
+    @Test
+    fun `standalone titles combine search with status and rating filters`() {
+        fun entry(id: Long, title: String, status: LocalTrackedWorkStatus, rating: MangaRating?) = StandaloneTrackedManga(
+            id,
+            title,
+            ManagedEdition(CrossSourceRecordKey(id, "/$id"), title, null),
+            status,
+            rating?.value,
+        )
+        val reading = entry(1, "Hero", LocalTrackedWorkStatus.READING, MangaRating.LIKE)
+        val planned = entry(2, "Hero Returns", LocalTrackedWorkStatus.PLANNED, null)
+        val completed = entry(3, "Other", LocalTrackedWorkStatus.COMPLETED, MangaRating.LIKE)
+        val entries = listOf(reading, planned, completed)
+        val list = StandaloneTrackedMangaList(entries, StandaloneTrackedMangaLoad.LOADED) {}
+
+        assertEquals(entries, list.filtered("", GroupListFilter.ALL).entries)
+        assertEquals(listOf(reading), list.filtered(" HERO ", GroupListFilter.READING).entries)
+        assertEquals(listOf(planned), list.filtered("", GroupListFilter.PLANNED).entries)
+        assertEquals(listOf(completed), list.filtered("", GroupListFilter.COMPLETED).entries)
+        assertEquals(listOf(reading), list.filtered("hero", GroupListFilter.LIKE).entries)
+        assertEquals(true, list.filtered("", GroupListFilter.LOVE).hasNoMatches)
+        assertEquals(false, list.filtered("", GroupListFilter.LIKE).hasNoMatches)
+        for (load in listOf(StandaloneTrackedMangaLoad.LOADING, StandaloneTrackedMangaLoad.FAILED)) {
+            assertEquals(false, list.copy(load = load).filtered("missing", GroupListFilter.ALL).hasNoMatches)
+        }
     }
 
     @Test

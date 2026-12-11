@@ -156,17 +156,18 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
-    fun `the patch highlights cover the user-visible fixes`() {
+    fun `the candidate highlights cover the user-visible changes`() {
         val highlights = KmkRecsReleaseNotes.HIGHLIGHTS
-        assertEquals(5, highlights.size)
+        assertEquals(6, highlights.size)
         assertTrue("Best Version opens the versions in your saved group." in highlights)
         assertTrue("Source checks show progress when you continue a batch." in highlights)
         assertTrue("For You hides sources after three failed retries until their extension updates." in highlights)
         assertTrue("Start a manga group from your library or search." in highlights)
         assertTrue("All four ratings are available in For You and your rated lists." in highlights)
-        val patch = sectionBodies().first { it.first == "v0.9.2-fix1" }.second
-        listOf("**Best Version:**", "**Source checks:**", "**For You:**", "**Manga groups:**", "**Ratings:**").forEach { assertTrue(patch.contains(it)) }
-        assertTrue(patch.contains("Arrange sources keeps pinned sources in place."))
+        assertTrue("Automatic linking is on by default for supported trackers you’re signed in to." in highlights)
+        val candidate = sectionBodies().first { it.first == "v0.9.3" }.second
+        listOf("**Best Version:**", "**Source checks:**", "**For You:**", "**Manga groups:**", "**Ratings:**").forEach { assertTrue(candidate.contains(it)) }
+        assertTrue(candidate.contains("Arrange sources keeps pinned sources in place."))
         val section = sectionBodies().first { it.first == "v0.9.2" }.second
         assertTrue(section.contains("**Action history:** Tap the clock icon at the top of History."))
         assertTrue(section.contains("**Suggested extensions:** Best fit shows Strong fit above Worth trying in Extensions and See all."))
@@ -175,7 +176,7 @@ class KmkRecsReleaseNotesTest {
 
     @Test
     fun `the display version uses the approved forward-facing product name`() {
-        assertEquals("Komikku FC v0.9.2-fix1", KmkRecsReleaseNotes.DISPLAY_VERSION_NAME)
+        assertEquals("Komikku FC v0.9.3", KmkRecsReleaseNotes.DISPLAY_VERSION_NAME)
         assertTrue(KmkRecsReleaseNotes.VERSION_NAME.startsWith("KMK-Recs "))
     }
 
@@ -337,9 +338,9 @@ class KmkRecsReleaseNotesTest {
     @Test
     fun `headings are in strictly descending chronological order as written (newest-first)`() {
         // The renderer relies on source order for "newest first" -- verify the file wasn't
-        // accidentally reordered. The newest patch precedes its base release.
+        // accidentally reordered. The candidate precedes the published release.
         val all = headings().drop(5)
-        assertEquals(listOf("v0.9.2-fix1", "v0.9.2", "v0.9.1-fix1", "v0.9.1", "v0.9.0"), headings().take(5))
+        assertEquals(listOf("v0.9.3", "v0.9.2", "v0.9.1-fix1", "v0.9.1", "v0.9.0"), headings().take(5))
         assertEquals("v0.8.25", all[0])
         assertEquals("v0.8.24", all[1])
         assertEquals("v0.8.23.1", all[2])
@@ -434,8 +435,14 @@ class KmkRecsReleaseNotesTest {
 
     // KMK v0.8.23.1 -->
     @Test
-    fun `the maintenance patch appears before its base release`() {
-        assertEquals(listOf("v0.9.2-fix1", "v0.9.2", "v0.9.1-fix1"), sectionBodies().take(3).map { it.first })
+    fun `the candidate advances both version codes and replaces the unpublished patch`() {
+        val androidCode = File("../app/build.gradle.kts").readLines()
+            .single { it.startsWith("private val defaultAndroidVersionCode = ") }
+            .substringAfter(" = ").trim().toInt()
+        assertTrue(androidCode > 104)
+        assertTrue(KmkRecsReleaseNotes.VERSION_CODE > 795)
+        assertEquals("KMK-Recs v0.9.3", KmkRecsReleaseNotes.VERSION_NAME)
+        assertFalse("v0.9.2-fix1" in headings())
     }
 
     // KMK --> v0.8.25: every accepted user-visible change maps to a line in the current entry, in reader language.
@@ -658,14 +665,54 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
-    fun `release notes distinguish the patch candidate from the stable download`() {
+    fun `cleanup guidance identifies the immediate action and its result`() {
+        val guide = File("../docs/kmk/feature-guides/downloads.md").readText()
+        val draft = File("../docs/kmk/releases/v0.9.3.md").readText()
+        for (text in listOf(sectionBodies().first().second, draft, guide)) {
+            assertTrue("Data and storage > Storage cleanup" in text)
+            assertTrue("Delete downloads outside library" in text)
+            assertTrue("starts immediately" in text)
+            assertTrue("how many" in text)
+        }
+        for (text in listOf(sectionBodies().first().second, draft, publicReleaseNotes)) {
+            assertTrue("your selection stays ready to retry" in text || "retry without selecting" in text)
+        }
+    }
+
+    @Test
+    fun `candidate notes explain when automatic linking runs and how to opt out`() {
+        val summary = publicReleaseNotes.substringAfter("## What changed in v0.9.3").substringBefore("\n## ")
+        val draft = File("../docs/kmk/releases/v0.9.3.md").readText()
+        val surfaces = listOf(sectionBodies().first().second, summary, draft)
+        val expected = listOf(
+            "on by default",
+            "start tracking a title locally",
+            "For You saves a new version to a group you track",
+            "unique matches",
+            "supported trackers you’re signed in to",
+            "skips uncertain matches",
+            "link manually",
+            "Settings > Tracking > Link external trackers automatically",
+        )
+        for (notes in surfaces) {
+            for (phrase in expected) {
+                assertTrue(phrase in notes, "Missing automatic linking guidance: $phrase")
+            }
+        }
+    }
+
+    @Test
+    fun `release notes distinguish the candidate from the stable download`() {
         val status = publicReleaseNotes.substringAfter("## Release status").substringBefore("## App Updates")
-        assertTrue(status.contains("latest published Komikku FC release is **v0.9.2**"))
-        assertTrue(status.contains("releases/v0.9.2-fix1.md"))
+        assertTrue(status.contains("[Download the latest stable release](https://github.com/FancyCorey/komikku-fc/releases/latest)"))
+        assertTrue(status.contains("releases/v0.9.3.md"))
         assertTrue(status.contains("releases/tag/v0.9.2)"))
-        assertFalse(status.contains("releases/tag/v0.9.2-fix1)"))
-        val candidate = File("../docs/kmk/releases/v0.9.2-fix1.md").readText()
-        assertTrue(candidate.startsWith("# Komikku FC v0.9.2-fix1"))
+        assertFalse(status.contains("releases/tag/v0.9.3)"))
+        val candidate = File("../docs/kmk/releases/v0.9.3.md").readText()
+        assertEquals("# Komikku FC v0.9.3", candidate.lineSequence().first())
+        assertTrue("Komikku-KMK-v0.9.3.apk" in candidate)
+        assertTrue("/blob/v0.9.3/docs/kmk/feature-guides/" in candidate)
+        assertFalse("v0.9.2-fix1" in candidate)
         val previousRelease = File("../docs/kmk/releases/v0.9.1-fix1.md").readText()
         assertTrue(previousRelease.contains("Google Drive sync requires Google Play services"))
         assertTrue(sectionBodies().first { it.first == "v0.9.1" }.second.contains("**Google Drive sign-in:**"))

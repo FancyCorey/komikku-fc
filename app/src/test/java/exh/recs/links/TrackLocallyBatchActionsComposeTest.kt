@@ -2,8 +2,11 @@ package exh.recs.links
 
 import android.app.Application
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,7 +16,9 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,9 +28,11 @@ import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -35,8 +42,14 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.data.track.Tracker
+import exh.recs.bestversion.BEST_VERSION_FIXTURE
+import exh.recs.bestversion.exportBestVersionFixture
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -252,11 +265,12 @@ class TrackLocallyBatchActionsComposeTest {
 
         compose.onNodeWithText("Already tracked").assertIsDisplayed()
         compose.onNodeWithText("Find group").assertIsEnabled().performClick()
-        compose.onNodeWithText("Other versions").assertIsEnabled().performClick()
+        compose.onNodeWithText("Create a group").assertIsEnabled().performClick()
         compose.onNodeWithContentDescription("Actions for Known alias").performClick()
         compose.onNodeWithText("Choose a group").assertDoesNotExist()
-        compose.onNodeWithText("Create a group").assertIsEnabled().performClick()
-        compose.runOnIdle { assertEquals(listOf("group", "versions", "versions"), calls) }
+        // The menu doesn't repeat the inline Create a group
+        compose.onAllNodesWithText("Create a group").assertCountEquals(1)
+        compose.runOnIdle { assertEquals(listOf("group", "versions"), calls) }
     }
 
     @Test
@@ -344,6 +358,52 @@ class TrackLocallyBatchActionsComposeTest {
     }
 
     @Test
+    fun summaryCountsOnlySuccessfulIncludedTitlesOnce() {
+        val skipped = row(1, TrackLocallyResult.SKIPPED).copy(trackedBeforeBatch = true)
+        val excluded = row(2, TrackLocallyResult.TRACKED).copy(target = TrackLocallyTarget.Skip)
+        val rows = mutableStateOf(listOf(skipped, excluded))
+        compose.setContent { MaterialTheme { BatchResultsSummary(rows.value) } }
+
+        compose.onAllNodesWithText("complete", substring = true).assertCountEquals(0)
+        compose.runOnIdle {
+            rows.value = rows.value + listOf(
+                row(3, TrackLocallyResult.TRACKED),
+                row(4, TrackLocallyResult.TRACKED).copy(trackedBeforeBatch = true),
+                row(5, TrackLocallyResult.ADDED).copy(trackedBeforeBatch = true),
+                row(6, TrackLocallyResult.FAILED).copy(trackedBeforeBatch = true),
+            )
+        }
+        compose.onNodeWithText("3 titles complete · 1 title needs review").assertIsDisplayed()
+        compose.onNodeWithText("1 newly tracked · 1 already tracked · 1 added to a group").assertIsDisplayed()
+    }
+
+    @Test
+    fun failedGroupChoiceTakesPriorityOverPriorTracking() {
+        val result = mutableStateOf(TrackLocallyResult.FAILED)
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    BatchRow(
+                        row = row(1, result.value).copy(trackedBeforeBatch = true),
+                        running = false,
+                        sourceLabel = "Source",
+                        onChooseGroup = {},
+                        onInclude = {},
+                        onFindOtherVersions = {},
+                        onSkip = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Not added: something went wrong").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Already tracked").assertDoesNotExist()
+        compose.runOnIdle { result.value = TrackLocallyResult.NEEDS_GROUP }
+        compose.onNodeWithText("Not added: choose a group").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { result.value = TrackLocallyResult.NEEDS_STATUS }
+        compose.onNodeWithText("Choose a tracking status to retry this title.").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun allSkippedRowsOfferDoneAndReturnWithoutAWarning() {
         val state = mutableStateOf(TrackLocallyBatchScreenModel.State())
         openBatch(state)
@@ -356,9 +416,221 @@ class TrackLocallyBatchActionsComposeTest {
                 rows = listOf(skipped, skipped.copy(manga = skipped.manga.copy(id = 2L), result = TrackLocallyResult.SKIPPED)),
             )
         }
+        val title = compose.onNodeWithText("Track locally (2)").fetchSemanticsNode()
+        assertTrue(done.fetchSemanticsNode().boundsInRoot.top >= title.boundsInRoot.bottom)
         done.assertIsEnabled().performTouchInput { click() }
         compose.onNodeWithText("Leave without tracking?").assertDoesNotExist()
         compose.onNodeWithText("Open batch").assertIsDisplayed()
+    }
+
+    @Composable
+    private fun Modifier.trackerFixture(): Modifier {
+        if (System.getenv("KMK_BEST_VERSION_SCREENSHOT_DIR").isNullOrBlank()) return this
+        return testTag(BEST_VERSION_FIXTURE).background(MaterialTheme.colorScheme.surface)
+    }
+
+    private fun tracker(serviceId: Long, label: String): Tracker = mockk {
+        every { id } returns serviceId
+        every { name } returns label
+        every { isLoggedIn } returns true
+        every { signInRevision } returns 1L
+    }
+
+    @Test
+    fun narrowRowStacksDestinationBelowAccessibleTrackerTags() {
+        val services = listOf(tracker(1, "MyAnimeList"), tracker(2, "AniList"))
+        val group = GroupChoice("group", "Destination", emptyList(), 2, null, null, false)
+        val item = TrackLocallyRow(
+            Manga.create().copy(ogTitle = "Selected edition"),
+            "Source A",
+            matching = false,
+            target = TrackLocallyTarget.Group(group),
+        )
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(320.dp).trackerFixture().verticalScroll(rememberScrollState())) {
+                    BatchRow(
+                        row = item,
+                        running = false,
+                        sourceLabel = item.sourceLabel,
+                        onChooseGroup = {},
+                        onInclude = {},
+                        onFindOtherVersions = {},
+                        onSkip = {},
+                        trackers = services,
+                        linkedTrackers = setOf(1L),
+                        hideCovers = true,
+                    )
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("MyAnimeList: linked").assertIsDisplayed()
+        val lastTag = compose.onNodeWithContentDescription("AniList: not linked").fetchSemanticsNode()
+        val destination = compose.onNodeWithText("Destination").fetchSemanticsNode()
+        assertTrue(destination.boundsInRoot.top >= lastTag.boundsInRoot.bottom)
+        compose.onNodeWithText("MyAnimeList").assertDoesNotExist()
+        compose.exportBestVersionFixture("aggregator-tracker-tags-phone")
+        for (label in listOf("Selected edition", "Destination")) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(label).performScrollTo()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            // Compose rounds measured sizes to physical pixels. Check actual line extents.
+            val last = layout.lineCount - 1
+            assertEquals(label, label.length, layout.getLineEnd(last))
+            assertTrue(label, layout.getLineBottom(last) <= layout.size.height + 1f)
+            for (line in 0..last) {
+                assertFalse(label, layout.isLineEllipsized(line))
+                val right = layout.getLineRight(line)
+                assertTrue("$label ($right of ${layout.size.width})", right <= layout.size.width + 1f)
+                assertTrue(label, layout.getLineLeft(line) >= -1f)
+            }
+        }
+    }
+
+    @Test
+    fun largeTextRowNamesEachAffectedServiceWithoutFlaggingOtherTitles() {
+        val services = listOf(tracker(1, "MyAnimeList"), tracker(2, "AniList"))
+        val run = TrackerAutoLinker.Run(
+            total = 4,
+            done = 4,
+            finished = true,
+            failed = 1,
+            needsReview = 1,
+            ids = setOf(7L, 8L),
+            revisions = mapOf(1L to 1L, 2L to 1L),
+            reviewKeys = setOf(TrackerAutoLinker.Key(7, 1)),
+            failures = setOf(TrackerAutoLinker.Key(7, 2)),
+        )
+        val selected = mutableStateOf(7L)
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
+                    BatchRow(
+                        row = TrackLocallyRow(Manga.create().copy(id = selected.value, ogTitle = "Edition"), "Source", matching = false),
+                        running = false,
+                        sourceLabel = "Source",
+                        onChooseGroup = {},
+                        onInclude = {},
+                        onFindOtherVersions = {},
+                        onSkip = {},
+                        trackers = services,
+                        linkRun = run,
+                    )
+                }
+            }
+        }
+        val statuses = listOf("MyAnimeList: check link", "AniList: link failed")
+        for (status in statuses) {
+            compose.onNodeWithContentDescription("Edition. $status").performScrollTo().assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(status, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertFalse(status, layouts.single().hasVisualOverflow)
+        }
+        compose.runOnIdle { selected.value = 8L }
+        for (status in statuses) compose.onNodeWithContentDescription("Edition. $status").assertDoesNotExist()
+        compose.onNodeWithContentDescription("MyAnimeList: not linked").assertExists()
+        compose.onNodeWithContentDescription("AniList: not linked").assertExists()
+    }
+
+    @Test
+    fun reviewOverridesLinkedTagUntilTheReviewClears() {
+        val services = listOf(tracker(1, "MyAnimeList"), tracker(2, "AniList"))
+        val review = TrackerAutoLinker.Run(
+            total = 2,
+            done = 2,
+            finished = true,
+            needsReview = 1,
+            ids = setOf(7L),
+            revisions = mapOf(1L to 1L, 2L to 1L),
+            reviewKeys = setOf(TrackerAutoLinker.Key(7, 1)),
+        )
+        val run = mutableStateOf(review)
+        compose.setContent {
+            MaterialTheme {
+                TrackerLinkTags(services, setOf(1L, 2L), 7L, "Edition", run.value)
+            }
+        }
+
+        val warning = compose.onNodeWithContentDescription("Edition. MyAnimeList: check link")
+        val linked = compose.onNodeWithContentDescription("MyAnimeList: linked")
+        warning.assertIsDisplayed()
+        compose.onNodeWithText("MyAnimeList: check link", useUnmergedTree = true).assertIsDisplayed()
+        linked.assertDoesNotExist()
+        compose.onNodeWithContentDescription("AniList: linked").assertIsDisplayed()
+
+        compose.runOnIdle { run.value = review.copy(needsReview = 0, reviewKeys = emptySet()) }
+        warning.assertDoesNotExist()
+        linked.assertIsDisplayed()
+    }
+
+    @Test
+    fun trackerCardScopesCountsAndRetryToIncludedTitlesAndCurrentAccounts() {
+        val services = listOf(tracker(1, "MyAnimeList"), tracker(2, "AniList"))
+        val included = row(7, TrackLocallyResult.TRACKED)
+        val ids = TrackLocallyBatchPolicy.externalIds(
+            listOf(row(8, null).copy(target = TrackLocallyTarget.Skip), row(9, TrackLocallyResult.SKIPPED), included, included),
+        )
+        assertEquals(listOf(7L), ids)
+        val finished = TrackerAutoLinker.Run(
+            total = 2,
+            done = 2,
+            failed = 1,
+            finished = true,
+            needsReview = 1,
+            ids = ids.toSet(),
+            revisions = mapOf(1L to 1L, 2L to 1L),
+            reviewKeys = setOf(TrackerAutoLinker.Key(7, 1)),
+            failures = setOf(TrackerAutoLinker.Key(7, 2)),
+        )
+        val other = finished.copy(ids = setOf(42L))
+        val run = mutableStateOf(other.copy(finished = false))
+        var retries = 0
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(320.dp).trackerFixture().verticalScroll(rememberScrollState())) {
+                    TrackerLinksCard(
+                        trackers = services,
+                        links = mapOf(8L to setOf(1L)),
+                        mangaIds = ids,
+                        tried = emptySet(),
+                        run = run.value,
+                        onLink = { error("Unexpected link") },
+                        onTryAgain = { retries++ },
+                        onOpenSettings = {},
+                    )
+                }
+            }
+        }
+        val link = compose.onNodeWithText("Link on all trackers")
+        val retry = compose.onNodeWithText("Try again")
+        val review = compose.onNodeWithText("link needs review", substring = true)
+        compose.onNodeWithText("MyAnimeList 0 of 1 linked").assertExists()
+        compose.onNodeWithText("AniList 0 of 1 linked").assertExists()
+        link.assertDoesNotExist()
+        review.assertDoesNotExist()
+        retry.assertDoesNotExist()
+        compose.runOnIdle { run.value = other }
+        compose.onNodeWithText("Links included titles on the accounts above.").assertExists()
+        compose.exportBestVersionFixture("aggregator-tracker-card-phone")
+        link.performScrollTo().assertIsEnabled()
+        retry.assertDoesNotExist()
+        compose.runOnIdle { run.value = finished.copy(revisions = mapOf(1L to 2L, 2L to 1L)) }
+        retry.assertDoesNotExist()
+        review.assertDoesNotExist()
+        compose.runOnIdle { run.value = finished }
+        link.assertDoesNotExist()
+        review.assertExists()
+        compose.onNodeWithText("1 failed link.").assertExists()
+        retry.performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(1, retries)
+            run.value = finished.copy(failed = 0, failures = emptySet(), linked = 1)
+        }
+        review.assertExists()
+        retry.assertDoesNotExist()
+        link.assertDoesNotExist()
     }
 
     private fun openBatch(state: State<TrackLocallyBatchScreenModel.State>): () -> Unit {

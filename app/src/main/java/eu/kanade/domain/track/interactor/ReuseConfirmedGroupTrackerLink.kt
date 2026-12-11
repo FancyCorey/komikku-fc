@@ -57,6 +57,19 @@ internal class ReuseConfirmedGroupTrackerLink(
         }
     }
 
+    /** Whether [await] has a group link to reuse for this title. Nothing is linked. */
+    suspend fun hasLink(mangaId: Long, tracker: Tracker): Boolean = withIOContext {
+        try {
+            if (!sharingEnabled() || !tracker.isLoggedIn || !tracker.refreshConfirmsLibraryId) return@withIOContext false
+            val manga = getManga.await(mangaId) ?: return@withIOContext false
+            (findLink(manga, tracker.id)?.libraryId ?: 0L) > 0L
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun sharingEnabled(): Boolean = preferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()
 
     private suspend fun findLink(manga: Manga, trackerId: Long): Track? {

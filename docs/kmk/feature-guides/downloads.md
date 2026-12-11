@@ -69,7 +69,24 @@ On a manga's chapter list, turning on the **Downloaded** filter also checks its 
 
 To delete older downloads for one manga, hold a chapter, tap the **Select read** icon at the top, then tap **Delete**. Use the **Select unread** icon to select unread chapters for download. Both actions follow the chapter filters.
 
-Open **Download queue > More > Clean downloads outside library** to free space. Review the number of manga and tap **Delete**. You can leave while the app clears the files. The cleanup keeps your reading progress and tracking and skips manga with downloads in the queue.
+## Free up space
+
+Go to **Settings > Data and storage > Storage cleanup**. Choose what to remove.
+
+| What takes up space | What to use |
+| --- | --- |
+| Chapters you downloaded for manga you no longer keep in your library | **Delete downloads outside library** |
+| Temporary pages from reading online | Clear the chapter cache |
+| Small images used to preview pages | Clear the page preview cache |
+
+Clearing either cache asks for confirmation. Your downloaded chapters stay on the device.
+
+<p align="center"><img src="../visual-guide/v0.9.3/storage-cleanup.png" width="300" alt="Data and storage settings with separate options for downloads, chapter pages and previews"></p>
+<p align="center"><em>v0.9.3 · Choose the files you want to remove in Storage cleanup.</em></p>
+
+**Delete downloads outside library** starts immediately. You can also find it in the download queue’s **More** menu. You can leave the screen. A message tells you how many downloads were deleted and how many titles they came from.
+
+Cleanup skips manga in your library or download queue. It also keeps files it can’t identify and folders your storage provider can’t remove safely. It keeps reading progress and tracking. To read a deleted chapter offline again, download it again.
 
 For more cleanup options, open **Settings > Advanced > Clean up downloaded chapters**.
 

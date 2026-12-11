@@ -95,6 +95,13 @@ class TrackRepositoryImpl(
         insertValues(*tracks.toTypedArray())
     }
 
+    override suspend fun insertIfAbsent(track: Track): Boolean = handler.await(inTransaction = true) {
+        val entries = manga_syncQueries.getTracksByMangaId(track.mangaId, TrackMapper::mapTrack).executeAsList()
+        if (entries.any { it.trackerId == track.trackerId }) return@await false
+        insertTrack(track)
+        true
+    }
+
     override suspend fun insertFromUnchangedLink(expected: Track, newTrack: Track): Boolean {
         return handler.await(inTransaction = true) {
             val current = manga_syncQueries.getTrackById(expected.id, TrackMapper::mapTrack).executeAsOneOrNull()

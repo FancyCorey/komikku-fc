@@ -6,15 +6,13 @@ import okhttp3.Response
 import java.io.IOException
 
 class MangaUpdatesInterceptor(
-    mangaUpdates: MangaUpdates,
+    private val mangaUpdates: MangaUpdates,
 ) : Interceptor {
-
-    private var token: String? = mangaUpdates.restoreSession()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
 
-        val token = token ?: throw IOException("Not authenticated with MangaUpdates")
+        val token = mangaUpdates.restoreSession() ?: throw IOException("Not authenticated with MangaUpdates")
 
         // Add the authorization header to the original request.
         val authRequest = originalRequest.newBuilder()
@@ -23,9 +21,5 @@ class MangaUpdatesInterceptor(
             .build()
 
         return chain.proceed(authRequest)
-    }
-
-    fun newAuth(token: String?) {
-        this.token = token
     }
 }

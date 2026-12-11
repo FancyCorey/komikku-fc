@@ -69,7 +69,13 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import androidx.compose.ui.res.stringResource as androidStringResource
 
-internal data class StandaloneTrackedManga(val id: Long, val title: String, val edition: ManagedEdition, val status: LocalTrackedWorkStatus)
+internal data class StandaloneTrackedManga(
+    val id: Long,
+    val title: String,
+    val edition: ManagedEdition,
+    val status: LocalTrackedWorkStatus,
+    val rating: Int? = null,
+)
 
 internal enum class StandaloneTrackedMangaLoad { LOADING, LOADED, FAILED }
 
@@ -78,12 +84,15 @@ internal data class StandaloneTrackedMangaList(
     val load: StandaloneTrackedMangaLoad,
     val retry: () -> Unit,
 ) {
-    fun matching(query: String): List<StandaloneTrackedManga> {
+    fun filtered(query: String, filter: GroupListFilter): StandaloneTrackedMangaList {
         val term = query.trim()
-        return entries.filter { it.title.contains(term, ignoreCase = true) }
+        if (term.isEmpty() && filter == GroupListFilter.ALL) return this
+        return copy(
+            entries = entries.filter { filter.accepts(it.status, it.rating) && it.title.contains(term, ignoreCase = true) },
+        )
     }
 
-    fun hasNoMatches(query: String): Boolean = load == StandaloneTrackedMangaLoad.LOADED && matching(query).isEmpty()
+    val hasNoMatches: Boolean get() = load == StandaloneTrackedMangaLoad.LOADED && entries.isEmpty()
 }
 
 @Composable
@@ -109,11 +118,9 @@ internal fun rememberCatalogueStandalone(state: LinkGroupManagementScreenModel.S
 
 internal fun LazyListScope.standaloneTrackedMangaItems(
     standalone: StandaloneTrackedMangaList,
-    query: String,
     onOpen: (Long) -> Unit,
 ) {
-    val matches = standalone.matching(query)
-    if (matches.isEmpty() && standalone.load == StandaloneTrackedMangaLoad.LOADED) return
+    if (standalone.hasNoMatches) return
     item(key = "standalone-tracked-manga-heading") {
         Text(
             androidStringResource(R.string.tracking_manga_groups_tracked),
@@ -133,7 +140,7 @@ internal fun LazyListScope.standaloneTrackedMangaItems(
             }
         }
     }
-    items(matches, key = { "standalone-tracked-manga-${it.id}" }) { entry ->
+    items(standalone.entries, key = { "standalone-tracked-manga-${it.id}" }) { entry ->
         val edition = entry.edition
         val label = managedEditionLabels(listOf(edition)).getValue(edition.key)
         val masked = rememberEvaluationModeEnabled()

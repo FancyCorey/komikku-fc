@@ -2,9 +2,6 @@
 <resources>
     <string name="kmk_select_read_chapters">Select read</string>
     <string name="kmk_select_unread_chapters">Select unread</string>
-    <string name="kmk_download_cleanup_outside_library">Clean downloads outside library</string>
-    <string name="kmk_download_cleanup_empty">No downloads to clean up outside your library.</string>
-    <string name="kmk_download_cleanup_confirm">Delete downloaded chapters from %1$d manga outside your library? Reading progress and tracking are kept.</string>
     <string name="kmk_download_cleanup_done">Cleared downloads for %1$d manga.</string>
     <string name="kmk_download_cleanup_started">Cleaning up downloads…</string>
     <string name="kmk_download_cleanup_in_progress">Download cleanup is already running.</string>

@@ -191,7 +191,7 @@ The additional reader-options section under **Settings > Reader** contains these
 **In v0.8.25:** the first tab of the reader settings has a **Preset** row at the top, under **For this series** and above **Reading mode**, in the same chip format. A preset is a saved set of reader settings for a series, for example a webtoon look for one series and a landscape page layout for a comic.
 
 <p align="center"><img src="../visual-guide/v0.8.25/reader-presets.png" width="260" alt="Reader settings, first tab, with the Preset row under For this series showing Usual settings, a saved preset called Webtoon, and the Save as preset, Update and Delete chips"></p>
-<p align="center"><em>The Preset row with Webtoon saved and in use.</em></p>
+<p align="center"><em>v0.8.25 · The Preset row with Webtoon saved and in use.</em></p>
 
 - Open the row to pick **Usual settings** or a saved preset, or choose **Save current settings as a preset** and give it a name. If that name already exists, choose **Go back** to enter a different name or **Replace preset** to update every series using it.
 - When a preset is in use, the row also offers **Update “name”** to save what the reader looks like now into it, and **Delete “name”**.
@@ -207,7 +207,7 @@ A preset holds the cropping, page layout, scaling, zoom, background, tap zones a
 Under **Recommendation Settings > Groups and ratings**, **Ask for a rating after finishing** controls the completion offer. **Ask about other sources** controls the later offer to rate other versions after saving a rating. Neither setting chooses a rating for you.
 
 <p align="center"><img src="../visual-guide/reader-completion-preference.png" width="260" alt="Completion rating offer after the final chapter"></p>
-<p align="center"><em>The rating offer after finishing the latest chapter.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · The rating offer after finishing the latest chapter.</em></p>
 
 The offer is for an unrated manga after reaching the end of its latest available chapter, in a regular reader session that is not schedule-blocked or using an active alternate-source pair. Reading that chapter again can still qualify if the manga remains unrated.
 
@@ -239,17 +239,17 @@ The first time you tap **Continue from another source**, **Read from another sou
 
 ### Switch to another source
 
-1. Open the reader's alternate-source chooser and select an available manga. If the app asks whether it is the same manga, check the title and confirm only when it is correct. The chooser first shows the source you are currently reading from. Use **Search more sources** to look in more of your sources, or **Search another title** if the manga is listed under a different name. Pressing Back in that search returns you to the reader.
+1. Open the reader's alternate-source chooser and select an available manga. If the app asks whether it is the same manga, check the title and confirm only when it is correct. Confirming groups the versions together and can merge their existing groups. The chooser first shows the source you are currently reading from. Use **Search more sources** to look in more of your sources, or **Search another title** if the manga is listed under a different name. Pressing Back in that search returns you to the reader.
 2. In **Choose the matching chapter**, review the suggested chapter. The first chapter with the same number is selected when available. Otherwise, the closest available number is suggested; if two are equally close, the lower number wins. For example, if you are on chapter 5 and the other source has only 4 and 6, it suggests 4.
 3. Check the chapter name and translation-group label when supplied by the source. Several translations may have the same chapter number. You can select a different entry, then choose **Read this chapter**, or **Stay on this source** to cancel.
 4. If the selected chapter fails to open, tap **Retry** to try it again. While you read from the other source, **Back to original source** in the top bar returns to that source. If a chapter can’t be matched, choose it from the list. While that source pair is active, use **Choose another source** in the reader to choose a chapter from the other source. After returning to the primary source, the same action lets you switch back to the alternate source; returning is not the end of the pair.
 
-The chooser also has **Compare sources**. It opens [Best Version](versions.md) above the reader. Each other version offers **Choose a chapter on this source**, which returns you to the reader to choose a chapter on that source. Nothing is migrated and your library is not changed. Back returns to the reader without picking.
+Tap **Compare sources** in the chooser to [compare the current chapter](versions.md#preview-pages). When **Next** offers a list of sources, the same button compares the next chapter. Tap **Read** on your preferred version to return to the reader, or go back without choosing. This comparison has no library transfer options.
 
 <p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="260" alt="Reader alternate-source chooser with Compare versions, Search another title and Search more sources"></p>
-<p align="center"><em>The chooser, with Compare versions.</em></p>
+<p align="center"><em>v0.8.25 · The button shown as Compare versions is now called Compare sources.</em></p>
 
-**In v0.8.25, at the end of a series:** when the last chapter ends, the reader asks the versions you confirmed as the same manga whether any has a chapter after the one you finished. If one does, the **Next** row offers **Continue reading from** and names the source. Tapping it opens the next chapter, using your saved match if you have one. If several do, the Next row opens **Continue reading from**, a short list of only those versions: each shows its latest chapter and the number of available chapters ahead, and the furthest ahead comes first. Choosing one goes straight on to the chapter after the one you finished, without a chapter list; any confirmation the reader needs, such as **Confirm the same manga?**, comes first. Searching other sources and **Compare sources** stay in the full chooser on the swap icon. If the version no longer has that chapter when you tap it, the reader says so and offers **Retry**, and Back returns to the end of the chapter; it never offers the chapter you just finished as the next one. If nothing is ahead, nothing is linked, the check could not answer, or **Use less data on recommendations** is saving data, the end of the chapter looks as it always did, and the chooser still lists each version's latest chapter. It asks at most six versions, two at a time, and reuses its answer for half an hour. It only asks versions you confirmed, never a guess from a search. Turn it off with **Offer when this source has no next chapter** under **Settings > Reader > Alternate sources**.
+**In v0.8.25, at the end of a series:** when the last chapter ends, the reader asks the versions you confirmed as the same manga whether any has a chapter after the one you finished. If one does, the **Next** row offers **Continue reading from** and names the source. Tapping it opens the next chapter, using your saved match if you have one. If several do, the Next row opens **Continue reading from**, a short list of only those versions: each shows its latest chapter and the number of available chapters ahead, and the furthest ahead comes first. Choosing one goes straight on to the chapter after the one you finished, without a chapter list; any confirmation the reader needs, such as **Confirm the same manga?**, comes first. To search more sources, open the full chooser with the swap icon. If the version no longer has that chapter when you tap it, the reader says so and offers **Retry**, and Back returns to the end of the chapter; it never offers the chapter you just finished as the next one. If nothing is ahead, nothing is linked, the check could not answer, or **Use less data on recommendations** is saving data, the end of the chapter looks as it always did, and the chooser still lists each version's latest chapter. It asks at most six versions, two at a time, and reuses its answer for half an hour. It only asks versions you confirmed, never a guess from a search. Turn it off with **Offer when this source has no next chapter** under **Settings > Reader > Alternate sources**.
 
 The suggested chapter number is not a guarantee that the contents match. Some sources split chapters or start numbering at a different point. If the app warns that the match is uncertain, check the pages before continuing. If the chapter you are reading is the right one, use **Save this chapter as the match** when offered. **This chapter is not the match** saves your decision and keeps the chapter open. If you have read ahead and the other source lacks that chapter, choose a suitable chapter from its list instead.
 
@@ -278,7 +278,7 @@ The prompt appears after leaving the reader, not over the final page. Declining 
 After saving a schedule edit, open [Action history](#action-history) and choose **Undo**. This restores the previous time windows, mode and enable switch together. If you changed the schedule again, the app keeps your newer settings.
 
 <p align="center"><img src="../visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="260" alt="Reading schedule dialog with the Enable reading schedule switch and the note about what it does"></p>
-<p align="center"><em>The reading schedule dialog with its enable switch.</em></p>
+<p align="center"><em>v0.8.25 · The reading schedule dialog with its enable switch.</em></p>
 
 Switching sources does not bypass a schedule restriction. The schedule is off by default; the manual timer has its own separate choices.
 
@@ -293,4 +293,4 @@ Open **History** and tap the clock at the top to see recent app actions. The cha
 <p align="center"><img src="../visual-guide/v0.9.2/action-history-empty.png" width="280" alt="Action history with a clock icon and the message No recent actions recorded"></p>
 <p align="center"><em>Action history in the Fix 2 development build. This screen is included in v0.9.2.</em></p>
 
-When you clear reading history, action history, or saved source marks, the prompt explains what will be removed. Choose **Cancel** to keep it. See [what you can undo](safety.md#undoing-supported-changes).
+When you clear reading history, action history, or saved source marks, the prompt explains what will be removed. Choose **Cancel** to keep it. After you clear selected reading history, a message confirms which entries changed. If the action fails, you can retry without selecting them again. See [what you can undo](safety.md#undoing-supported-changes).

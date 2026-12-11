@@ -1,0 +1,50 @@
+<?xml version='1.0' encoding='utf-8'?>
+<kmk-screenshot-manifest version="1" release="0.9.2" inventory="v0.9.2-screenshots-and-mockups" hash-algorithm="SHA-256">
+  <candidate-binding>
+    <capture-environment>Four v0.9.2 candidate Compose renders, one Action history screenshot from the Fix 2 development build and two v0.9.2 candidate UI mockups.</capture-environment>
+    <limits>The Git commit identifies the first revision containing these files. The images have different origins and do not establish the build of a published APK.</limits>
+    <git-commit>394d4dd67b4630535e6238b0f612f7ef3b03d2b8</git-commit>
+  </candidate-binding>
+  <artifact id="action-history-empty-v0.9.2" type="screenshot" path="../visual-guide/v0.9.2/action-history-empty.png" sha256="944A7CED78D528EB1104469F6C4C0F7CC1E0B1B0E95BB1D9CFD4CFBD2A96543D" width="1080" height="1920">
+    <route>history/action-history</route>
+    <state>no-recent-actions</state>
+    <provenance>Fix 2 development build · Screen included in v0.9.2</provenance>
+    <sanitization>empty-history; system-bars-visible; no-account; no-local-path; no-manga-art</sanitization>
+  </artifact>
+  <artifact id="best-version-comparison-phone-v0.9.2" type="screenshot" path="../visual-guide/v0.9.2/best-version-comparison-phone.png" sha256="0C377EB9AE2A830C25D86DD277B66B9C84D27F508F9292DF9F3F8CBB077476E9" width="360" height="519">
+    <route>manga/best-version/compare-chapters</route>
+    <state>exact-nearby-and-unavailable-phone</state>
+    <provenance>v0.9.2 candidate · Compose render · BestVersionResultsComposeTest</provenance>
+    <sanitization>sample-title; neutral-source-labels; no-account; no-local-path; no-manga-art</sanitization>
+  </artifact>
+  <artifact id="best-version-comparison-tablet-v0.9.2" type="screenshot" path="../visual-guide/v0.9.2/best-version-comparison-tablet.png" sha256="9E95E57DE2DB6116448241F4672067367E7629508DC8C37521F616A4C403AB38" width="800" height="503">
+    <route>manga/best-version/compare-chapters</route>
+    <state>exact-nearby-and-unavailable-tablet</state>
+    <provenance>v0.9.2 candidate · Compose render · BestVersionResultsComposeTest</provenance>
+    <sanitization>sample-title; neutral-source-labels; no-account; no-local-path; no-manga-art</sanitization>
+  </artifact>
+  <artifact id="for-you-track-locally-phone-v0.9.2" type="screenshot" path="../visual-guide/v0.9.2/for-you-track-locally-phone.png" sha256="FCB4557591DEC36D2E0D38D14BDB28BD25B75EE89F0420559CE4FE0E04CEE71C" width="320" height="80">
+    <route>browse/for-you/selection</route>
+    <state>track-locally-toolbar-phone</state>
+    <provenance>v0.9.2 candidate · Compose render · ForYouBulkTrackingToolbarComposeTest</provenance>
+    <sanitization>toolbar-only; no-account; no-local-path; no-manga-art</sanitization>
+  </artifact>
+  <artifact id="for-you-track-locally-tablet-v0.9.2" type="screenshot" path="../visual-guide/v0.9.2/for-you-track-locally-tablet.png" sha256="A7E518CE05AEA2E0C4125032FDED05D7DE11F99354C922053D495C0885638699" width="800" height="80">
+    <route>browse/for-you/selection</route>
+    <state>track-locally-toolbar-tablet</state>
+    <provenance>v0.9.2 candidate · Compose render · ForYouBulkTrackingToolbarComposeTest</provenance>
+    <sanitization>toolbar-only; no-account; no-local-path; no-manga-art</sanitization>
+  </artifact>
+  <artifact id="ocr-first-scan-v0.9.2" type="mockup" path="../visual-guide/v0.9.2/guide-examples/ocr-first-scan.png" sha256="127973B369C7D78D672ACE4C217BEA4B5FBE2F5A34102437BD7B51DC35AB4312" width="360" height="320">
+    <route>downloads/search-text</route>
+    <state>first-scan-50-pages</state>
+    <provenance>v0.9.2 candidate · UI mockup</provenance>
+    <sanitization>sample-content; no-account; no-local-path; no-manga-art</sanitization>
+  </artifact>
+  <artifact id="ocr-search-result-v0.9.2" type="mockup" path="../visual-guide/v0.9.2/guide-examples/ocr-search-result.png" sha256="E4D77E6662FD5BD9056168C69AA835374CB2F25127FAAC8F01408DFFFB1CD1EA" width="360" height="355">
+    <route>downloads/search-text</route>
+    <state>exact-match-chapter-4-page-7</state>
+    <provenance>v0.9.2 candidate · UI mockup</provenance>
+    <sanitization>sample-content; no-account; no-local-path; no-manga-art</sanitization>
+  </artifact>
+</kmk-screenshot-manifest>
