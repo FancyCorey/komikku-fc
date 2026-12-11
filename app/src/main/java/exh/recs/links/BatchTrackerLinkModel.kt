@@ -56,22 +56,29 @@ internal object TrackerMatchPolicy {
     // Keep the query boundary: two rows in one response are not independent evidence.
     private const val SHORT_TITLE_LENGTH = 5
 
-    fun confidentMatch(names: List<String>, responses: List<List<TrackSearch>>): TrackSearch? {
-        if (names.isEmpty() || names.size != responses.size) return null
+    fun confidentMatch(
+        names: List<String>,
+        responses: List<List<TrackSearch>>,
+        submitted: List<String> = names,
+    ): TrackSearch? {
+        if (names.isEmpty() || names.size != responses.size || submitted.size != names.size) return null
         val keys = names.map(::normalize)
         if (keys.any { it.isEmpty() }) return null
         val supportingQueries = mutableSetOf<String>()
+        var compact = keys.first().length <= SHORT_TITLE_LENGTH
         var match: TrackSearch? = null
         for ((index, results) in responses.withIndex()) {
             for (result in results) {
-                if (normalize(result.title) !in keys) continue
+                val primary = normalize(result.title)
+                val evidence = (listOf(primary) + result.alternativeTitles.map(::normalize)).filter { it in keys }
+                if (evidence.isEmpty()) continue
                 if (result.remote_id <= 0 || (match != null && match.remote_id != result.remote_id)) return null
-                supportingQueries += keys[index]
+                if (primary.length <= SHORT_TITLE_LENGTH || evidence.all { it.length <= SHORT_TITLE_LENGTH }) compact = true
+                supportingQueries += normalize(submitted[index])
                 if (match == null) match = result
             }
         }
         val candidate = match ?: return null
-        val compact = keys.first().length <= SHORT_TITLE_LENGTH || normalize(candidate.title).length <= SHORT_TITLE_LENGTH
         return candidate.takeIf { !compact || supportingQueries.size >= 2 }
     }
 
@@ -272,11 +279,21 @@ internal object TrackerAutoLinker {
             fun current() = enabled() && tracker.isLoggedIn && tracker.signInRevision == revision
             execution.withLock {
                 if (!current() || !eligible()) return@withLock
+                if (request.joined != null) {
+                    try {
+                        linker.linkJoined(request, tracker, revision, eligible, current = ::current)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // A service that cannot verify its entry must not block other signed-in services.
+                    }
+                    return@withLock
+                }
                 val saved = linker.localTracks(listOf(request.id))
                 if (saved.any { it.mangaId == request.id && it.trackerId == tracker.id }) return@withLock
                 if (key in linker.journal.value.pending(setOf(key))) return@withLock
                 if (key in triedFor(listOf(tracker)) && stillMissed(key, revision, linker.currentNames(request.id))) return@withLock
-                linker.linkOne(request.id, tracker, Mutex(), mutableSetOf(request.id), revision, eligible, ::current)
+                linker.linkOne(request.id, tracker, Mutex(), mutableSetOf(request.id), revision, eligible, current = ::current)
             }
         }
     }
@@ -439,6 +456,54 @@ internal object TrackerAutoLinker {
     ) {
         open fun trackers(): List<Tracker> = linkableTrackers()
 
+        internal open fun automaticGroups() = AutomaticGroupTrackerLinks(
+            groupLinks.value,
+            identities.value,
+            getManga.value,
+            Injekt.get(),
+            tracks.value,
+            allowAlias,
+        )
+
+        suspend fun linkJoined(
+            request: LocalLinkRequest,
+            tracker: Tracker,
+            revision: Long,
+            eligible: suspend () -> Boolean,
+            current: () -> Boolean,
+        ) {
+            val groups = automaticGroups()
+            val group = groups.resolve(request) ?: return
+            val keys = group.members.keys.mapTo(mutableSetOf()) { Key(it, tracker.id) }
+            if (journal.value.pending(keys).isNotEmpty()) return
+            val saved = groups.bindings(group, tracker)
+            suspend fun active() = current() && eligible() && current()
+            if (!active()) return
+            if (saved.isNotEmpty()) {
+                if (saved.map { it.mangaId }.containsAll(group.members.keys)) return
+                val verified = groups.verify(saved, tracker) ?: return
+                groups.share(request, group, tracker, saved, verified, ::active)
+                return
+            }
+
+            // Only a group without any saved entry may search. A miss never takes precedence over reuse.
+            val key = Key(request.id, tracker.id)
+            if (key in triedFor(listOf(tracker)) && stillMissed(key, revision, group.names)) return
+            suspend fun unchanged() = active() && groups.resolve(request) == group && groups.bindings(group, tracker).isEmpty()
+            val binding = BatchProgressScope.GroupBinding(
+                names = group.names,
+                readingChapter = group.readingChapter,
+                persist = { groups.share(request, group, tracker, emptyList(), it, ::active) },
+                stillLinked = { savedRow ->
+                    active() && groups.resolve(request) == group && groups.bindings(group, tracker).let { rows ->
+                        rows.map { it.mangaId }.toSet() == group.members.keys &&
+                            rows.all { it.remoteId == savedRow.remoteId && it.libraryId == savedRow.libraryId }
+                    }
+                },
+            )
+            linkOne(request.id, tracker, Mutex(), group.members.keys.toMutableSet(), revision, ::unchanged, binding, current)
+        }
+
         suspend fun localTracks(mangaIds: List<Long>): List<Track> = tracks.value.getTracksByMangaIds(mangaIds)
 
         private suspend fun linked(key: Key): Boolean =
@@ -456,40 +521,49 @@ internal object TrackerAutoLinker {
             recipientIds: MutableSet<Long>,
             expectedRevision: Long,
             eligible: suspend () -> Boolean = { true },
+            group: BatchProgressScope.GroupBinding? = null,
             current: () -> Boolean,
         ): Outcome {
             val key = Key(mangaId, tracker.id)
             return try {
                 if (!current() || !eligible() || !current()) return Outcome.FAILED
-                if (groupLink.value.await(mangaId, tracker) { current() && eligible() && current() }) return Outcome.LINKED
-                if (linked(key)) return Outcome.LINKED
-                val names = currentNames(mangaId)
+                if (group == null && groupLink.value.await(mangaId, tracker) { current() && eligible() && current() }) {
+                    return Outcome.LINKED
+                }
+                if (linked(key)) return if (group == null) Outcome.LINKED else Outcome.FAILED
+                // Automatic group requests revalidate the entire snapshot, including names, through eligible().
+                suspend fun queryNames() = group?.names ?: currentNames(mangaId)
+                val names = queryNames()
                 if (names.isEmpty()) return Outcome.FAILED
-                suspend fun stillEligible() = current() && eligible() && currentNames(mangaId) == names && current()
-                val searchContext = AutomaticTrackerSearch(::stillEligible)
+                suspend fun stillEligible() = current() && eligible() && queryNames() == names && current()
+                val submitted = mutableListOf<String>()
                 val responses = mutableListOf<List<TrackSearch>>()
                 for ((index, name) in names.withIndex()) {
                     // An earlier search may have suspended while the reader rejected this version.
-                    if (index > 0 && currentNames(mangaId) != names) return Outcome.FAILED
+                    if (index > 0 && queryNames() != names) return Outcome.FAILED
                     if (!current() || !eligible() || !current()) return Outcome.FAILED
+                    val searchContext = AutomaticTrackerSearch(::stillEligible)
                     val hits = withTimeoutOrNull(searchTimeoutMs) {
                         withContext(searchContext) { tracker.search(name) }
                     } ?: return Outcome.FAILED
+                    // A later page could contain a different ID with the same name.
+                    if (searchContext.hasMoreResults) return Outcome.NOT_FOUND
+                    submitted += searchContext.submittedQuery ?: name
                     responses.add(hits)
                 }
                 if (!current() || !eligible() || !current()) return Outcome.FAILED
-                val match = TrackerMatchPolicy.confidentMatch(names, responses)
+                val match = TrackerMatchPolicy.confidentMatch(names, responses, submitted)
                 // A sibling's bind can share its link while these searches are in flight.
                 binding.withLock {
                     when {
                         !current() -> Outcome.FAILED
-                        currentNames(mangaId) != names || !eligible() -> Outcome.FAILED
+                        queryNames() != names || !eligible() -> Outcome.FAILED
                         !current() -> Outcome.FAILED
                         match == null -> {
                             rememberMiss(key, expectedRevision, names)
                             Outcome.NOT_FOUND
                         }
-                        else -> bind(tracker, match, mangaId, recipientIds.toSet(), expectedRevision, current, ::stillEligible).also {
+                        else -> bind(tracker, match, mangaId, recipientIds.toSet(), expectedRevision, current, ::stillEligible, group).also {
                             // A later sibling must not propagate a different entry into this unresolved pair.
                             if (it == Outcome.NEEDS_REVIEW) recipientIds.remove(mangaId)
                         }
@@ -517,6 +591,7 @@ internal object TrackerAutoLinker {
             expectedRevision: Long,
             current: () -> Boolean,
             eligible: suspend () -> Boolean,
+            group: BatchProgressScope.GroupBinding?,
         ): Outcome {
             val key = Key(mangaId, tracker.id)
             val writer = addTracks.value
@@ -525,7 +600,7 @@ internal object TrackerAutoLinker {
             if (!journal.value.reserve(key, match.remote_id)) return Outcome.NEEDS_REVIEW
             val skip = try {
                 when {
-                    linked(key) -> Outcome.LINKED
+                    linked(key) -> if (group == null) Outcome.LINKED else Outcome.FAILED
                     !eligible() || !current() -> Outcome.FAILED
                     else -> null
                 }
@@ -538,7 +613,7 @@ internal object TrackerAutoLinker {
                 return skip
             }
             val result = try {
-                val progress = BatchProgressScope(tracks.value, mangaId, tracker.id, match.remote_id, recipientIds, eligible, current)
+                val progress = BatchProgressScope(tracks.value, mangaId, tracker.id, match.remote_id, recipientIds, eligible, group, current)
                 withContext(progress) {
                     writer.bind(
                         tracker,

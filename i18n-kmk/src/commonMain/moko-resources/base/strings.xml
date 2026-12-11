@@ -136,7 +136,7 @@
     <string name="pref_auto_sync_progress_from_trackers_summary">Use newer tracker progress to mark chapters as read when you open or refresh a manga.</string>
     <string name="pref_auto_update_manga_sync_summary">Send your reading progress to connected trackers.</string>
     <string name="pref_auto_link_external_from_local">Link external trackers automatically</string>
-    <string name="pref_auto_link_external_from_local_summary">Add locally tracked manga and new versions from For You to signed-in trackers when there’s a clear match.</string>
+    <string name="pref_auto_link_external_from_local_summary">Link clear matches when you start local tracking or a version automatically joins a tracked group.</string>
     <string name="pref_auto_sync_local_tracking_from_trackers">Update local progress from trackers</string>
     <string name="local_tracking_chapter_dialog_title">Edit local chapter progress</string>
     <string name="local_tracking_chapter_picker_hint">Scroll to pick a chapter, or type a number below. Decimals are allowed.</string>

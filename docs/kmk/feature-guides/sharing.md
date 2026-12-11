@@ -42,6 +42,9 @@ If the app cannot confirm whether the export finished, it leaves the file as it 
 
 **Keep** leaves the file in place. **Remove** attempts to delete that identified file only. See [Incomplete exports](safety.md#incomplete-exports) for the removal steps and limits.
 
+<p align="center"><img src="../visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="If an export fails — Only the unfinished file is affected by this choice"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Only the unfinished file is affected by this choice.</em></p>
+
 ## Check before sending
 
 For screenshots, inspect the whole image, including the status bar and notifications. Crop or cover information you do not want to share. For exported files, check their contents separately: neutral screen labels do not make the files anonymous.
@@ -54,3 +57,11 @@ For screenshots, inspect the whole image, including the status bar and notificat
 If you cannot remove details you want to keep private, do not send the image or file. Send checked material only to your intended recipient.
 
 Name hiding is a screenshot aid, not a privacy guarantee. Check each image or file yourself.
+
+<details>
+<summary>Show screenshot · Check before sending</summary>
+
+<p align="center"><img src="../visual-guide/browse-evaluation-mode.png" width="280" alt="Check before sending — Check that source names are hidden before sharing"></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Check that source names are hidden before sharing.</em></p>
+
+</details>

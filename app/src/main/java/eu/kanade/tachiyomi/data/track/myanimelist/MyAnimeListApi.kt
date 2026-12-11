@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.core.net.toUri
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALListItem
@@ -22,7 +23,9 @@ import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.parseAs
 import eu.kanade.tachiyomi.util.PkceUtil
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json
+import okhttp3.CacheControl
 import okhttp3.FormBody
 import okhttp3.Headers
 import okhttp3.OkHttpClient
@@ -90,21 +93,24 @@ class MyAnimeListApi(
 
     suspend fun search(query: String): List<TrackSearch> {
         return withIOContext {
+            val automatic = currentCoroutineContext()[AutomaticTrackerSearch]
+            val submitted = query.take(64) // MAL rejects longer queries.
             val url = "$BASE_API_URL/manga".toUri().buildUpon()
-                // MAL API throws a 400 when the query is over 64 characters...
-                .appendQueryParameter("q", query.take(64))
+                .appendQueryParameter("q", submitted)
                 .appendQueryParameter("nsfw", "true")
-                .appendQueryParameter("fields", SEARCH_FIELDS)
+                .appendQueryParameter("fields", if (automatic == null) SEARCH_FIELDS else "$SEARCH_FIELDS,alternative_titles")
                 .build()
             with(json) {
-                authClient.newCall(GET(url.toString()))
-                    .awaitSuccess()
-                    .parseAs<MALSearchResult>()
-                    .data
-                    .filter { !(it.node.mediaType.contains("novel")) }
-                    .map { parseSearchItem(it.node) }
+                val result = authClient.newCall(GET(url.toString())).awaitSuccess().parseAs<MALSearchResult>()
+                searchItems(result, submitted, automatic)
             }
         }
+    }
+
+    internal fun searchItems(result: MALSearchResult, submitted: String, automatic: AutomaticTrackerSearch?): List<TrackSearch> {
+        automatic?.submittedQuery = submitted
+        automatic?.hasMoreResults = !result.paging.next.isNullOrBlank()
+        return result.data.filterNot { it.node.mediaType.contains("novel") }.map { parseSearchItem(it.node) }
     }
 
     suspend fun getMangaDetails(id: Int): TrackSearch {
@@ -179,7 +185,7 @@ class MyAnimeListApi(
                 .appendQueryParameter("fields", "num_chapters,my_list_status{start_date,finish_date}")
                 .build()
             with(json) {
-                authClient.newCall(GET(uri.toString()))
+                authClient.newCall(GET(uri.toString(), cache = CacheControl.FORCE_NETWORK))
                     .awaitSuccess()
                     .parseAs<MALListItem>()
                     .let { item ->
@@ -281,6 +287,7 @@ class MyAnimeListApi(
         return TrackSearch.create(trackId).apply {
             remote_id = searchItem.id
             title = searchItem.title
+            alternativeTitles = searchItem.alternativeTitles?.names().orEmpty()
             summary = searchItem.synopsis
             total_chapters = searchItem.numChapters
             score = searchItem.mean

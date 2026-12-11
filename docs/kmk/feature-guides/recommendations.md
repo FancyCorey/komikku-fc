@@ -21,6 +21,14 @@ With **Hide manga you already know** on, each refresh filters out titles you hav
 
 On the For You page, select a card and choose **More → Why this?** to see what helped place that pick. A focused row can show a different edition when that edition matches the filter.
 
+<details>
+<summary>Show screenshot · What For You is designed to do</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/your-taste-tags.png" width="280" alt="What For You is designed to do — Preferred tags help shape your recommendations"></p>
+<p align="center"><em>v0.8.24 · Preferred tags help shape your recommendations.</em></p>
+
+</details>
+
 ## What you see on the page
 
 - Topic shortcuts provide fast entry points into broad recommendation groups.
@@ -31,23 +39,58 @@ On the For You page, select a card and choose **More → Why this?** to see what
 
 The order can change as new results arrive and previously shown manga move lower. Your filters still apply.
 
+<details>
+<summary>Show screenshot · What you see on the page</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/for-you-rows.png" width="280" alt="What you see on the page — Look below a source name for the tags that matched"></p>
+<p align="center"><em>v0.8.24 · Look below a source name for the tags that matched.</em></p>
+
+</details>
+
 ## When For You adds manga to your groups
 
 With **Group the same manga automatically** on, For You can add eligible exact-title matches to your [saved manga groups](local-tracking.md#join-a-group-with-add-here). The notice shows the group if all the manga joined the same one, or a count if they joined different groups. Tap **Added to** to open that group. **See all** opens the [Track locally page](local-tracking.md) with every manga that joined. Either one dismisses the notice; later joins show a new one. If one is in the wrong group, tap **Already in** to move it to another group or remove it from the group; that page offers its own **Undo**. On the notice, **Undo** reverses all the joins it covers. Close the notice to keep them. If group membership is restored but some shared changes still need to be undone, use **Finish restoring groups** when offered.
 
 When For You saves a new version to a group you track, [automatic linking](local-tracking.md#connect-an-external-tracker) can link it to supported trackers you’re signed in to. You don’t need to open **See all**. To choose links yourself, turn off **Settings > Tracking > Link external trackers automatically**.
 
+<details>
+<summary>Show screenshot · When For You adds manga to your groups</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/group-sharing.png" width="280" alt="When For You adds manga to your groups — Choose whether to group matching manga automatically"></p>
+<p align="center"><em>v0.9.3 development build · Choose whether to group matching manga automatically.</em></p>
+
+</details>
+
 ## Arrange Browse tabs
 
 Hold a tab in **Browse** to open **Edit tabs**. Use the arrows to move a tab, or use its switch to show or hide it. **Reset** restores the usual layout.
+
+<details>
+<summary>Show screenshot · Arrange Browse tabs</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/browse-tabs.png" width="280" alt="Arrange Browse tabs — Decide which tabs appear in Browse"></p>
+<p align="center"><em>v0.9.3 development build · Decide which tabs appear in Browse.</em></p>
+
+</details>
 
 ## More recommendations for a manga
 
 Open a manga’s recommendations and tap **See more recommendations** at the bottom. Press **Back** to return to the manga.
 
+<details>
+<summary>Show screenshot · More recommendations for a manga</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="280" alt="More recommendations for a manga — Start with See Recommendations below the description"></p>
+<p align="center"><em>v0.8.24 · Start with See Recommendations below the description.</em></p>
+
+</details>
+
 ## Rate a source in Extensions
 
 Open the menu on an installed or available extension to rate a source. If the extension contains several sources, pick one first. Ratings stay saved when you uninstall the extension. **Not interested** hides the source from suggestions. You can show it again from the same menu.
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/extension-menu.png" width="280" alt="Rate a source in Extensions — Rate a source without leaving Extensions"></p>
+<p align="center"><em>v0.9.3 development build · Rate a source without leaving Extensions.</em></p>
 
 ## Arrange sources on the page
 
@@ -68,15 +111,39 @@ For You searches your enabled sources in your chosen order, a few at a time. The
 
 For each source, For You first searches for your taste. If those searches return no manga and did not fail, it tries the source's Popular page. Your filters still apply to those results; this does not guarantee a full row. Empty results are not reused from the cache, so the next refresh searches again.
 
+<details>
+<summary>Show screenshot · How a refresh finds manga</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/speed-data.png" width="280" alt="How a refresh finds manga — Check how many results For You can load from each source"></p>
+<p align="center"><em>v0.9.3 development build · Check how many results For You can load from each source.</em></p>
+
+</details>
+
 ### When a source's manga don't match your taste
 
 A source can return manga that all fail your taste matching, often because the source tags its manga poorly or not at all. With **Show looser matches** on, which is the default, that source's row shows up to four of those manga, labelled as looser matches, instead of an empty row.
 
 Looser matches still respect your blocked tags, dislikes, ratings, known-manga choices, and minimum chapter count; only the requirement to share a tag with your taste is relaxed. They are picked from what the source already returned in this refresh, so no extra request is made. They stay in their own source's row, never enter Top Picks, and are not a judgement of quality. The source's status still counts the refresh as filtered out. Turn them off under **Recommendation Settings > For You feed**.
 
+<details>
+<summary>Show screenshot · When a source's manga don't match your taste</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/for-you-feed.png" width="280" alt="When a source&#x27;s manga don&#x27;t match your taste — Review the option to show looser matches"></p>
+<p align="center"><em>v0.8.24 · Review the option to show looser matches.</em></p>
+
+</details>
+
 ### When a source is much slower than the others
 
 A source that takes far longer than the other sources in the same refresh is stopped and shown as an error row with **Try again**. The time limit follows how long your other sources took, and it is always between 30 seconds and 3 minutes. Until the first source finishes, the limit is 3 minutes. On a slow connection every source takes longer, so the limit grows with them instead of cutting sources off at a fixed time.
+
+<details>
+<summary>Show screenshot · Retry controls after a source fails</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/for-you-failed-source.png" width="300" alt="Retry controls after a source fails — Retry controls for a failed source. The reason shown here is an extension error"></p>
+<p align="center"><em>v0.8.24 · Retry controls for a failed source. The reason shown here is an extension error.</em></p>
+
+</details>
 
 ### When a source fails
 
@@ -203,6 +270,14 @@ Rated and linked-version groups can start a recommendation search using the whol
 
 Every path still applies your blocked tags, dislikes, ratings, and known-manga choices first.
 
+<details>
+<summary>Show screenshot · One source's row</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/for-you-check-source.png" width="280" alt="One source&#x27;s row — Check a source that returned an error"></p>
+<p align="center"><em>v0.8.24 · Check a source that returned an error.</em></p>
+
+</details>
+
 ## Which manga can appear
 
 Before ranking, a manga must pass your language, source, rating, known-manga, and blocked-tag choices. With a minimum chapter count enabled:
@@ -213,9 +288,25 @@ Before ranking, a manga must pass your language, source, rating, known-manga, an
 
 These are **For You** rules, not a promise about every recommendation search. Newer discoveries use the same For You filters.
 
+<details>
+<summary>Show screenshot · Which manga can appear</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/taste-main.png" width="280" alt="Which manga can appear — Filter familiar manga and short series"></p>
+<p align="center"><em>v0.9.3 development build · Filter familiar manga and short series.</em></p>
+
+</details>
+
 ## How a title is scored
 
 For You ranks matches using tags from your ratings and [recent reading](recommendation-settings.md#use-recent-reading). Tags you consistently rate well count more. Tags on nearly everything you rate count a little less, and a long tag list carries less weight per tag. One manga you disliked has less effect on a tag than repeated dislikes. To exclude a tag, choose **Block** under **Your taste**.
+
+<details>
+<summary>Show screenshot · How a title is scored</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/troubleshooting.png" width="280" alt="How a title is scored — Compare the tags that influence your recommendations"></p>
+<p align="center"><em>v0.8.24 · Compare the tags that influence your recommendations.</em></p>
+
+</details>
 
 ## More like what you loved
 
@@ -230,6 +321,14 @@ Each search adds at most about one card in six to that source's row, and the row
 
 The name of a title you loved is sent to a source as a search, like any search you type yourself. Turn the cards off with **More like what you loved** under **For You feed**. They are also skipped while [saving data](#saving-data).
 
+<details>
+<summary>Show screenshot · More like what you loved</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.25/for-you-feed-exploration.png" width="280" alt="More like what you loved — Choose whether to search for more manga like your favorites"></p>
+<p align="center"><em>v0.8.25 development build · Choose whether to search for more manga like your favorites.</em></p>
+
+</details>
+
 ## Why repeated cards can move lower
 
 With repeat rotation enabled:
@@ -239,3 +338,11 @@ With repeat rotation enabled:
 Moving a manga lower changes its position only. It does not delete the manga or remove your library entry, rating, or tracking.
 
 The page keeps personalized results, looser matches, recent discoveries, filters, and source status separate so the result remains understandable and predictable.
+
+<details>
+<summary>Show screenshot · Why repeated cards can move lower</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/for-you-feed-sources.png" width="280" alt="Why repeated cards can move lower — Choose how long to wait before repeating a title"></p>
+<p align="center"><em>v0.8.24 · Choose how long to wait before repeating a title.</em></p>
+
+</details>

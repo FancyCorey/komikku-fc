@@ -5,6 +5,10 @@ Use the [feature and code map](../feature-and-code-map.md) to find implementatio
 ## Files
 
 - [Feature reference](feature-reference.xml) lists routes, screen states, privacy notes, guides, and source files.
+- [v0.9.3-fix1 highlights](screenshot-manifest-v0.9.3-fix1.xml) show the updated What’s new screen.
+- [Guide screenshots](screenshot-manifest-v0.9.3-dev.xml) include development screens and sample states. Each entry identifies its build.
+- [v0.9.3 screens](screenshot-manifest-v0.9.3.xml) show comparisons, tracking, and storage cleanup.
+- [v0.9.2 screens](screenshot-manifest-v0.9.2.xml) include the earlier OCR illustrations.
 - [v0.9.1 screenshots](screenshot-manifest-v0.9.1.xml) show backup options, online chapter preloading, and release highlights.
 - [v0.9.0 screenshots](screenshot-manifest-v0.9.0.xml) show setup, the Library checklist, Tracked manga groups, Find new sources, and What's New in development builds.
 - [v0.8.25 screenshots](screenshot-manifest-v0.8.25.xml) show a development build.
@@ -21,6 +25,8 @@ Each screenshot entry describes the build it came from and records a SHA-256 has
 Update a feature entry when its route, visible states, privacy behavior, documentation page, or implementation owner changes. Update a screenshot entry when the image changes, then recompute its SHA-256 hash and repeat the privacy review. A source-only change does not require a new screenshot when the visible screen and behavior remain unchanged.
 
 ### Reviewing screenshots and guide changes for GitHub
+
+Include at least one screenshot per feature subsection. Show the control the reader needs or the result they should see. Keep diagrams for decisions and relationships. If a screenshot shows only where to start, say so in the caption. Add the version below each image and identify sample data or later layouts.
 
 1. Follow the instructions from the same starting screen as the reader. Compare the visible labels, order and result with the text.
 2. Open the image at full size. Check each caption and alt text against the screen, and check the crop for private information or artwork you cannot share. Label older layouts with their version.

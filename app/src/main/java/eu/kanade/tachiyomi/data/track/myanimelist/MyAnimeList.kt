@@ -1,8 +1,10 @@
 package eu.kanade.tachiyomi.data.track.myanimelist
 
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.track.interactor.BatchProgressScope
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.checkAutomaticBind
@@ -14,6 +16,7 @@ import exh.log.xLogW
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -115,14 +118,18 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
 
             update(track)
         } else {
-            // Set default fields if it's not found in the list
-            track.status = if (hasReadChapters) READING else PLAN_TO_READ
+            // Only initialize a new entry. An existing list entry always keeps the server's progress.
+            val chapter = if (automatic) currentCoroutineContext()[BatchProgressScope]?.initialGroupChapter(track.total_chapters) else null
+            if (chapter != null) track.last_chapter_read = chapter.toDouble()
+            track.status = if (hasReadChapters || chapter != null) READING else PLAN_TO_READ
             track.score = 0.0
             add(track)
         }
     }
 
     override suspend fun search(query: String): List<TrackSearch> {
+        // A saved title is always a literal search, never a manual id: or my: command.
+        if (currentCoroutineContext()[AutomaticTrackerSearch] != null) return api.search(query)
         if (query.startsWith(SEARCH_ID_PREFIX)) {
             query.substringAfter(SEARCH_ID_PREFIX).toIntOrNull()?.let { id ->
                 return listOf(api.getMangaDetails(id))

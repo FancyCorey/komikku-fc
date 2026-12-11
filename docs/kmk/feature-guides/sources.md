@@ -46,6 +46,9 @@ Cancellation does not guarantee that completed installs were reversed. A failed 
 
 After installation, open **For You feed** to see whether the source is enabled. If it has an eligible saved check, use [Source match](source-evaluation.md#source-match) under **Your taste** to check its For You searches. See [Extensions](extensions.md) for installation and trust.
 
+<p align="center"><img src="../visual-guide/v0.9.3-dev/suggested-extensions.png" width="280" alt="Install deliberately — Check the suggested extension before tapping its download arrow"></p>
+<p align="center"><em>v0.9.3 development build · Check the suggested extension before tapping its download arrow.</em></p>
+
 ## Set the priority of installed sources
 
 In **For You feed**, use the source switch to include or exclude it from recommendations. **Don't use in For You** on a failing For You row turns the same switch off. Reorder rows by dragging or using the move actions. You can reset the order, or apply a fit-based suggested order when that action is available.
@@ -65,9 +68,25 @@ Opening a source from For You carries its blocked-tag choices, hidden manga link
 
 Recommendation searches use a source's selector only when its label identifies a **genre**, **tag**, **category**, or **theme**. Format and status selectors are left unchanged. Unmatched labels are not guessed as genre filters; the requested terms remain in the source-search text.
 
+<details>
+<summary>Show screenshot · Filter manga within a source</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/blocked-tags.png" width="280" alt="Filter manga within a source — Review blocked tags before browsing recommendations"></p>
+<p align="center"><em>v0.9.3 development build · Review blocked tags before browsing recommendations.</em></p>
+
+</details>
+
 ## Rate a source
 
 In **Browse > Extensions** or the source list in **Recommendation Settings**, open a source’s menu. **Love** gives it first priority in For You searches. **Like** gives it more room for results. **Dislike** keeps it out of For You.
+
+<details>
+<summary>Show screenshot · Rate a source</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/extension-menu.png" width="280" alt="Rate a source — Choose how you feel about a source"></p>
+<p align="center"><em>v0.9.3 development build · Choose how you feel about a source.</em></p>
+
+</details>
 
 ## Keep preference and quality separate
 
@@ -85,3 +104,11 @@ In **Suggested for you**, **Clear dismissed suggestions** makes dismissed items 
 Changing a preference does not remove an extension or erase manga already in your library. Content marks and filters cannot guarantee that every explicit title will be detected.
 
 For information you should check before sharing a screenshot or export, see [Sharing](sharing.md).
+
+<details>
+<summary>Show screenshot · Keep preference and quality separate</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/check-menu.png" width="280" alt="Keep preference and quality separate — Quality marks describe problems with the source"></p>
+<p align="center"><em>v0.9.3 development build · Quality marks describe problems with the source.</em></p>
+
+</details>

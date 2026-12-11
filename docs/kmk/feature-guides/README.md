@@ -11,10 +11,26 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 - [Source evaluation](source-evaluation.md): check sources, understand results, continue interrupted work, and set up automatic checks.
 - [Finding and prioritizing sources](sources.md): choose suggested extensions to install and decide which sources For You searches first.
 
+<details>
+<summary>Show screenshot · Discovery and recommendations</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/rec-index.png" width="280" alt="Discovery and recommendations — Choose a recommendation setting"></p>
+<p align="center"><em>v0.9.3 development build · Choose a recommendation setting.</em></p>
+
+</details>
+
 ## Manga preferences and cross-source tools
 
 - [Rating manga and managing linked versions](ratings.md): save or clear a rating, rate confirmed versions together, manage groups, and undo supported changes.
 - [Comparing versions](versions.md): find the same manga on another source, compare chapters and page quality, and choose which version to keep.
+
+<details>
+<summary>Show screenshot · Manga preferences and cross-source tools</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/group-rating-menu.png" width="280" alt="Manga preferences and cross-source tools — Review the available group ratings"></p>
+<p align="center"><em>v0.8.24 · Review the available group ratings.</em></p>
+
+</details>
 
 ## Reader and local tools
 
@@ -24,6 +40,14 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 - [Searching downloaded pages with OCR](ocr.md): recognize and search page text, open matching pages, and clear saved text.
 - [Backup and restore](backups.md): choose what to save, check restore results, and understand what is not included.
 
+<details>
+<summary>Show screenshot · Reader and local tools</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/local-progress.png" width="280" alt="Reader and local tools — Locate your reading status and chapter"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Locate your reading status and chapter.</em></p>
+
+</details>
+
 ## Source, extension, and safety boundaries
 
 - [Troubleshooting](troubleshooting.md): what to check when a source fails, a task stops, or only some results load.
@@ -31,3 +55,11 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 - [Sharing screenshots and files](sharing.md): what name hiding covers, what exports contain, and how to handle incomplete files.
 - [Links, Undo, and file safety](safety.md): open links carefully, undo supported actions, and remove identified incomplete files.
 - [How features work together](overview.md): how ratings, progress, backups, and network activity fit together.
+
+<details>
+<summary>Show screenshot · Source, extension, and safety boundaries</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Source, extension, and safety boundaries — Find diagnostics for a source"></p>
+<p align="center"><em>v0.8.25 development build · Find diagnostics for a source.</em></p>
+
+</details>

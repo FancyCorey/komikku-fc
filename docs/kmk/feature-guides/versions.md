@@ -18,6 +18,14 @@ flowchart TD
     D --> E["Compare chapters"]
 ```
 
+<details>
+<summary>Show screenshot · Where you find it</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="280" alt="Where you find it — Open More below the manga title"></p>
+<p align="center"><em>v0.8.24 · Open More below the manga title.</em></p>
+
+</details>
+
 ## Compare from search or the reader
 
 - **Global Search.** When the same title appears on multiple sources, tap **Compare versions** above the results. Open the saved group or choose matching versions from your search.
@@ -44,9 +52,22 @@ Use the arrows beside the page number to move one page at a time. Tap the page n
 
 Tap **Read** to start reading the selected version. When a library transfer is available, tap **Copy or migrate** beside the version you want and check the destination before you confirm.
 
+<details>
+<summary>Show screenshot · Preview pages</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3/best-version-controls-tablet-ltr.png" width="420" alt="Preview pages — Switch versions while comparing a chapter"></p>
+<p align="center"><em>v0.9.3 · sample data · Switch versions while comparing a chapter.</em></p>
+
+</details>
+
 ## Migration result
 
+After a successful transfer, tap **Done** to open the destination. If the transfer stops, check both versions before you retry.
+
 <img src="../diagrams/versions/migration-result.svg" width="460" alt="Confirm Migrate or Copy, save the confirmed relationship, then apply migration steps. Check a failed or partial result before retrying; it does not undo the saved link.">
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/migration-complete.png" width="300" alt="Migration result — Tap Done after the transfer finishes"></p>
+<p align="center"><em>v0.9.3 development layout · sample data · Tap Done after the transfer finishes.</em></p>
 
 ### Before you confirm
 
@@ -55,6 +76,9 @@ Tap **Read** to start reading the selected version. When a library transfer is a
 Both actions refresh the destination’s chapter list and add it to your library if needed. The confirmation lists what else can change with your transfer options. A version outside your library can still have saved progress. Transferring chapters can replace read status, bookmarks, and last-page progress on matching chapters. Transferring categories replaces the destination’s categories. A nonblank note can replace a saved note when **Notes** is enabled. A blank note leaves it in place.
 
 **Copy** sets the destination’s **Date added** to now. **Migrate** uses the original’s date. If the original has no date, Migrate clears the destination’s date or leaves it unset. These date rules apply even with all transfer options off.
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/copy-or-migrate.png" width="280" alt="Before you confirm — Review which data will move before confirming"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Review which data will move before confirming.</em></p>
 
 ### After you confirm
 
@@ -66,8 +90,19 @@ If a transfer fails, the link and earlier changes can stay in place. Check both 
 
 When **Rate a group together** is on, an unrated destination can receive the group’s rating, even outside local tracking. An existing rating stays in place. [Ratings](ratings.md#rate-a-whole-group-at-once)
 
+<p align="center"><img src="../visual-guide/v0.9.3-dev/migration-interrupted.png" width="300" alt="After you confirm — An interrupted transfer can leave the versions linked. Check both before trying again"></p>
+<p align="center"><em>v0.9.3 development layout · sample data · An interrupted transfer can leave the versions linked. Check both before trying again.</em></p>
+
 ## Data, privacy, and recovery
 
 Back up your library before replacing entries. Supported backups can include the links between versions and your preferred version for a linked group. The comparison can open existing downloads and cached pages. To keep a chapter for offline reading, download it from its manga page. Name hiding replaces source names on screen without changing which manga you compare or choose. A backup cannot undo changes made to a connected tracker account.
 
 Komikku FC handles finding, linking, and comparing versions. If you choose another version, Komikku then takes you through its normal library-migration steps.
+
+<details>
+<summary>Show screenshot · Data, privacy, and recovery</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.1/create-backup.png" width="280" alt="Data, privacy, and recovery — Back up your library and tracking details before making changes"></p>
+<p align="center"><em>v0.9.1 · Back up your library and tracking details before making changes.</em></p>
+
+</details>

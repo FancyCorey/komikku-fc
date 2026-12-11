@@ -26,7 +26,23 @@ On a phone, choose an entry to open its page, then press Back to return to the l
 
 Each page groups related controls under short headings. Settings search finds settings by name or summary and opens their pages. In v0.9.0, search for **tracked manga groups** (older words such as **linked manga** also work) and choose **Manga groups** to open group management directly. See [Manage groups you already have](local-tracking.md#manage-groups-you-already-have).
 
+<details>
+<summary>Show screenshot · How the settings are organized</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/rec-index.png" width="280" alt="How the settings are organized — Choose a settings page by what you want to change"></p>
+<p align="center"><em>v0.9.3 development build · Choose a settings page by what you want to change.</em></p>
+
+</details>
+
 ## Your taste
+
+<details>
+<summary>Show screenshot · Your taste</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/preferred-tags.png" width="280" alt="Your taste — Check the tags you prefer"></p>
+<p align="center"><em>v0.9.3 development build · Check the tags you prefer.</em></p>
+
+</details>
 
 ### Choose how much there is to read
 
@@ -45,6 +61,14 @@ The setting does not guarantee that every suggested manga has the requested numb
 
 **Minimum chapters counted** controls how strongly very short manga affect recent-reading suggestions. It ranges from 1 to 50 (3 by default). For example, at 3, reading a one-chapter manga counts as one third of a full read for this calculation, rather than a full read. It does not change your reading progress or hide short manga; **Minimum chapter count** above is the separate filter for that.
 
+<details>
+<summary>Show screenshot · Use recent reading</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/taste-main.png" width="280" alt="Use recent reading — Choose how far back to count recent reading"></p>
+<p align="center"><em>v0.9.3 development build · Choose how far back to count recent reading.</em></p>
+
+</details>
+
 ### Control familiar manga and tags
 
 In 0.9.0, For You always leaves out titles marked **Dislike** or **Not interested**, including their confirmed versions. Under **Ratings and known manga**, choose whether liked and loved titles can reappear or whether to hide all rated titles. **Hide manga you already know** also hides titles you have rated, added to your library, or started reading.
@@ -59,6 +83,14 @@ Add a genre or tag as **Preferred** to favor matching manga, or as **Blocked** t
 ### Source match
 
 At the bottom of **Your taste**, **Source match** checks For You searches for sources with eligible saved evaluations. It can temporarily install a missing extension when Private installer is available. If no saved checks are eligible, open **Check new sources against your taste** from the empty state. See [Source match](source-evaluation.md#source-match).
+
+<details>
+<summary>Show screenshot · Source match</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.25/your-taste-source-match.png" width="280" alt="Source match — Check whether installed sources can find manga for you"></p>
+<p align="center"><em>v0.8.25 development build · Check whether installed sources can find manga for you.</em></p>
+
+</details>
 
 ## For You feed
 
@@ -118,7 +150,23 @@ The network and battery requirements apply for the whole check, not only when it
 
 Look under **Troubleshooting** to see sources skipped by **Skip sources that find nothing**. Turn that switch off to stop automatic skipping; your other source choices and content filters still apply. The app also avoids skipping every available source at once.
 
+<details>
+<summary>Show screenshot · Automatic check</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/find-schedule.png" width="280" alt="Automatic check — Set the interval and network conditions for automatic checks"></p>
+<p align="center"><em>v0.9.3 development build · Set the interval and network conditions for automatic checks.</em></p>
+
+</details>
+
 ## Speed and data
+
+<details>
+<summary>Show screenshot · Speed and data</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/data-and-discovery-history.png" width="280" alt="Speed and data — Choose when to use less data"></p>
+<p align="center"><em>v0.9.3 development build · Choose when to use less data.</em></p>
+
+</details>
 
 ### Use less data on recommendations
 
@@ -151,9 +199,25 @@ A limit is not a promise that the source will return that many suitable manga.
 | Search more pages | **Off** checks only the first page. **Standard** checks one additional page per source. **Extended** can check up to three additional pages. More searching can use more data and take longer. |
 | Results from extra pages | Limits extra manga checked on additional pages. A value of 0 turns off that extra checking. Raising it does not guarantee more manga will pass your filters. |
 
+<details>
+<summary>Show screenshot · Choose result and search limits</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/speed-data.png" width="280" alt="Choose result and search limits — Set separate limits for results and detail pages"></p>
+<p align="center"><em>v0.9.3 development build · Set separate limits for results and detail pages.</em></p>
+
+</details>
+
 ### Manage remembered discoveries
 
 **Reset For You discovery history** clears remembered discoveries and their search-page progress. Confirm the reset, then refresh For You to discover again from the beginning. This does not clear your ratings, seen-manga history, or source settings.
+
+<details>
+<summary>Show screenshot · Manage remembered discoveries</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/data-and-discovery-history.png" width="280" alt="Manage remembered discoveries — Find Reset For You discovery history below the search limits"></p>
+<p align="center"><em>v0.9.3 development build · Find Reset For You discovery history below the search limits.</em></p>
+
+</details>
 
 ## Groups and ratings
 
@@ -187,6 +251,14 @@ These settings control which sample pages appear. Tap **Preview chapter** to ins
 
 **Quality signal history** opens the recorded quality information for your sources.
 
+<details>
+<summary>Show screenshot · Choose comparison previews</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/comparison-options.png" width="280" alt="Choose comparison previews — Choose how many sample pages to load per source"></p>
+<p align="center"><em>v0.9.3 development build · Choose how many sample pages to load per source.</em></p>
+
+</details>
+
 ## Troubleshooting
 
 | Section | What it shows |
@@ -206,11 +278,27 @@ These sections explain what the app knows about your sources and preferences. De
 
 Settings are saved automatically; there is no Save button. Return to For You and refresh when prompted to use your new choices.
 
+<details>
+<summary>Show screenshot · Apply a change</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/for-you-rows.png" width="280" alt="Apply a change — Return to For You to see the source rows after a refresh"></p>
+<p align="center"><em>v0.8.24 · Return to For You to see the source rows after a refresh.</em></p>
+
+</details>
+
 ## Navigation map
 
 ![Open Recommendation Settings, choose a feature, then open its page.](../diagrams/recommendation-settings/navigation.svg)
 
 Each entry opens one page. **Find new sources** links to **Check new sources against your taste** and **Suggested for you**. **Search settings** is a separate way to jump directly to a control; it is not another entry.
+
+<details>
+<summary>Show screenshot · Navigation map</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/settings.png" width="280" alt="Navigation map — Open Recommendation Settings from the main settings list"></p>
+<p align="center"><em>v0.9.3 development build · Open Recommendation Settings from the main settings list.</em></p>
+
+</details>
 
 ## Search for a setting
 
@@ -218,8 +306,19 @@ Each entry opens one page. **Find new sources** links to **Check new sources aga
 
 Search results explain both the setting and the page that contains it. In v0.9.0, changing your search takes you to the first match. Open a result and tap Back to return to your place.
 
+<details>
+<summary>Show screenshot · Search for a setting</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/search-group-settings.png" width="280" alt="Search for a setting — Search for a setting by name, then tap the result"></p>
+<p align="center"><em>v0.9.3 development build · Search for a setting by name, then tap the result.</em></p>
+
+</details>
+
 ## Quick-access panel
 
 ![Open the edge panel, choose a settings shortcut, or close it with Back or the handle.](../diagrams/recommendation-settings/quick-access.svg)
 
 On a rated manga list, use the handle at the edge of the screen to open settings shortcuts. Close the panel with **Back** or choose an entry. In For You, use the gear in the toolbar to open Recommendation Settings.
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/quick-access.png" width="300" alt="Quick-access panel — Tap the edge handle to open shortcuts. Tap the cross to close them"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Tap the edge handle to open shortcuts. Tap the cross to close them.</em></p>

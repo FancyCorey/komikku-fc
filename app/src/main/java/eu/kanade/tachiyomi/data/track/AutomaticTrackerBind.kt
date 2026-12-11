@@ -15,6 +15,10 @@ import kotlin.coroutines.CoroutineContext
 internal class AutomaticTrackerSearch(
     val eligible: suspend () -> Boolean,
 ) : AbstractCoroutineContextElement(Key) {
+    // Search adapters may shorten the query or receive only a partial result set.
+    var submittedQuery: String? = null
+    var hasMoreResults = false
+
     companion object Key : CoroutineContext.Key<AutomaticTrackerSearch>
 }
 

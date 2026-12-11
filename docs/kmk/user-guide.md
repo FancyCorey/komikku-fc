@@ -20,6 +20,14 @@ At the end of setup, tap **Finish and show me how** to open **How to get manga**
 
 You supply your own extension store or read files from **Local**. See [Managing extensions](feature-guides/extensions.md) for installation and trust.
 
+<details>
+<summary>Show screenshot · Get manga</summary>
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/setup-entry.png" width="280" alt="Get manga — Open the setup guide for adding a source"></p>
+<p align="center"><em>v0.9.3 development build · Open the setup guide for adding a source.</em></p>
+
+</details>
+
 ## For You
 
 1. Open **Browse**.
@@ -54,6 +62,14 @@ Use **Focus** at the top of For You to narrow the page to a few tags for now: ta
 3. Apply Love, Like, or Dislike from the selection bar. Open **More** for Not interested or Clear rating. With one card selected, version comparison and Open are also available.
 4. Read the completion message before leaving selection mode. Supported local changes also appear in Action History.
 
+<details>
+<summary>Show screenshot · Top Picks and bulk actions</summary>
+
+<p align="center"><img src="visual-guide/top-picks-preference-actions.png" width="280" alt="Top Picks and bulk actions — Choose an action for the selected recommendations"></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Choose an action for the selected recommendations.</em></p>
+
+</details>
+
 ### Recommendation bundles
 
 1. From the For You overflow menu, choose **Export Top Picks** to create a versioned recommendation bundle through Android's document picker. Source-row and rated-collection export actions create the same bundle format for their current list.
@@ -63,12 +79,28 @@ Use **Focus** at the top of For You to narrow the page to a few tags for now: ta
 
 Opening a bundle never adds manga automatically. Invalid structure and unresolved sources remain visible instead of being guessed.
 
+<details>
+<summary>Show screenshot · Recommendation bundles</summary>
+
+<p align="center"><img src="visual-guide/recommendation-bundle-export.png" width="280" alt="Recommendation bundles — Open the export menu in For You"></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Open the export menu in For You.</em></p>
+
+</details>
+
 ### Group recommendations
 
 1. Open a Loved, Liked, Disliked, or linked-version collection.
 2. Open an item's menu and choose its recommendation action, or select a confirmed group and choose **See group recommendations**.
 3. Review the progressive source rows. A row can time out or fail without removing results from another source.
 4. Open a source row to continue beyond its configured initial preview.
+
+<details>
+<summary>Show screenshot · Group recommendations</summary>
+
+<p align="center"><img src="visual-guide/group-recommendations.png" width="280" alt="Group recommendations — Compare recommendations for the group"></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Compare recommendations for the group.</em></p>
+
+</details>
 
 ## Recommendation settings
 
@@ -118,6 +150,14 @@ Open **History** and tap the clock to [undo supported changes](feature-guides/re
 
 Action History keeps a limited record in memory, not a permanent backup. Undo is available only while its entry remains, and can refuse to overwrite a newer choice.
 
+<details>
+<summary>Show screenshot · Manga preferences</summary>
+
+<p align="center"><img src="visual-guide/v0.8.24/manga-page.png" width="280" alt="Manga preferences — Look for the current rating below the cover"></p>
+<p align="center"><em>v0.8.24 · Look for the current rating below the cover.</em></p>
+
+</details>
+
 ## Local tracking
 
 1. Open a manga and select **Trackers**.
@@ -128,6 +168,14 @@ Action History keeps a limited record in memory, not a permanent backup. Undo is
 To add this manga to a group you already have, choose **Track on other sources** and tap **Add here** beside the matching group. To add more versions, select them from the results and tap the button that says how many sources you’ll track. See [Join a group with Add here](feature-guides/local-tracking.md#join-a-group-with-add-here).
 
 For example, progress at chapter 15 can mark available chapters through the matching point read on another participating version. A confirmed chapter match takes priority; otherwise the app uses the highest available number at or below 15. This does not download pages, make later chapters unread, or send an outside tracker update. If you mark an earlier chapter unread but leave saved progress farther ahead, loading or refreshing can mark it read again. See [Local tracking](feature-guides/local-tracking.md) for matching limits and separate external-tracker settings.
+
+<details>
+<summary>Show screenshot · Local tracking</summary>
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/local-progress.png" width="280" alt="Local tracking — Open Your progress to update the chapter or reading status"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Open Your progress to update the chapter or reading status.</em></p>
+
+</details>
 
 ## Checking new sources against your taste (Source evaluation)
 
@@ -192,6 +240,14 @@ If you cancel a search, or one source fails, versions you already accepted remai
 
 See [Reading schedule, completion, and chapter navigation](feature-guides/reading.md) for schedule checks, completion prompts, linked-version ratings, and Jump to last read.
 
+<details>
+<summary>Show screenshot · Reader controls</summary>
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/reader-layout.png" width="280" alt="Reader controls — Choose how the reader displays pages"></p>
+<p align="center"><em>v0.9.3 development build · Choose how the reader displays pages.</em></p>
+
+</details>
+
 ### Switch between sources
 
 Open the reader's alternate-source chooser and select another source offering the same manga. Review the suggested chapter and the translation-group name when available, then open your choice. The chooser starts with the first chapter sharing your current chapter number; without an exact match, it suggests the closest available number, favoring the lower number in a tie.
@@ -212,6 +268,14 @@ While that reading pair is active, **Choose another source** lets you choose a c
 
 The action is unavailable when no valid read position exists.
 
+<details>
+<summary>Show screenshot · Jump to last read</summary>
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/jump-to-last-read.png" width="300" alt="Jump to last read — Tap the clock with the arrow beside Filter"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Tap the clock with the arrow beside Filter.</em></p>
+
+</details>
+
 ### Reading schedule
 
 1. Open **Settings**, then **Reader**.
@@ -221,6 +285,14 @@ The action is unavailable when no valid read position exists.
 In v0.8.25 the reader's schedule dialog also has an **Enable reading schedule** switch, so you can turn it on without leaving the manga.
 
 The schedule is off by default. If you open the reader during a restricted time, reading is blocked immediately. If the restriction begins while you are reading, the visible grace message explains whether you may finish the current chapter. Switching chapters cannot bypass the restriction.
+
+<details>
+<summary>Show screenshot · Reading schedule</summary>
+
+<p align="center"><img src="visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="280" alt="Reading schedule — Add a time window for reading"></p>
+<p align="center"><em>v0.8.25 development build · Add a time window for reading.</em></p>
+
+</details>
 
 ### Completion rating
 
@@ -268,8 +340,8 @@ Extension, recommendation, and library exports use Android's document picker. Ch
 
 If an export is incomplete, fails, or is cancelled, the app can offer **Keep** or **Remove** for the file it identified. Remove affects only that file; it does not scan other storage. A failed removal leaves the file in place. Cancelling an export does not by itself remove an already-created file.
 
-<p align="center"><img src="visual-guide/recommendation-bundle-export.png" width="260" alt="For You with the Export Top Picks action open"></p>
-<p align="center"><em>For You with the Export Top Picks action open.</em></p>
+<p align="center"><img src="visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="Remove incomplete export file with Keep and Remove buttons"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Keep or remove just the incomplete file.</em></p>
 
 ## OCR search for downloads
 
@@ -321,3 +393,11 @@ Choose the ordinary installer under **Settings > Advanced > Extensions > Extensi
 - Review a diagnostic summary before publishing it; do not publish raw errors or logs.
 - A source-specific error should be retried or reassessed independently; it should not require clearing app data.
 - Backup and restore protect supported local app data, but they are not a substitute for reversing tracker writes, extension installation, or other external effects.
+
+<details>
+<summary>Show screenshot · Privacy and troubleshooting</summary>
+
+<p align="center"><img src="visual-guide/v0.8.24/hide-names-setting.png" width="280" alt="Privacy and troubleshooting — Check which names are hidden before sharing"></p>
+<p align="center"><em>v0.8.24 · Check which names are hidden before sharing.</em></p>
+
+</details>

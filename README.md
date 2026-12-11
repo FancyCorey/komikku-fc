@@ -44,6 +44,14 @@ manage compatible source extensions themselves.
 These additions sit alongside Komikku's library, downloads, local reading,
 categories, themes, backups, updates, and supported external trackers.
 
+<details>
+<summary>Show screenshot · What Komikku FC Adds</summary>
+
+<p align="center"><img src="docs/kmk/visual-guide/v0.9.3/best-version-comparison-phone.png" width="280" alt="What Komikku FC Adds — Check chapter availability across versions"></p>
+<p align="center"><em>v0.9.3 · sample data · Check chapter availability across versions.</em></p>
+
+</details>
+
 ## Screenshots
 
 ### Compare chapters across sources
@@ -81,6 +89,14 @@ The [documentation index](./docs/kmk/README.md) links to release notes and contr
 3. Choose the universal APK if you are unsure which file fits your device.
 4. Back up your library before updating or moving from another app.
 
+<details>
+<summary>Show screenshot · Get Started</summary>
+
+<p align="center"><img src="docs/kmk/visual-guide/v0.9.0/how-to-get-manga.png" width="280" alt="Get Started — Find the source setup instructions"></p>
+<p align="center"><em>v0.9.0 development build · Find the source setup instructions.</em></p>
+
+</details>
+
 ## Keeping Up to Date
 
 Use **More > About > Check for updates** to look for a newer published release.
@@ -88,6 +104,14 @@ Background checks need network access, and update notifications need Android
 notification permission. Keep the same public installation when updating;
 development builds are separate apps. See the [release notes](./docs/kmk/release-notes.md#app-updates)
 for update compatibility details.
+
+<details>
+<summary>Show screenshot · Keeping Up to Date</summary>
+
+<p align="center"><img src="docs/kmk/visual-guide/v0.9.3-dev/about.png" width="300" alt="Keeping Up to Date — Find the update check in About. Development builds check for preview releases"></p>
+<p align="center"><em>v0.9.3 development build · Find the update check in About. Development builds check for preview releases.</em></p>
+
+</details>
 
 ## Help and Bug Reports
 
@@ -105,6 +129,14 @@ When reporting a bug, include:
 
 [Open a Komikku FC issue](https://github.com/FancyCorey/komikku-fc/issues/new/choose).
 Do not report Komikku FC-specific behavior to the upstream Komikku project.
+
+<details>
+<summary>Show screenshot · Help and Bug Reports</summary>
+
+<p align="center"><img src="docs/kmk/visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Help and Bug Reports — Locate diagnostics when a source fails"></p>
+<p align="center"><em>v0.8.25 development build · Locate diagnostics when a source fails.</em></p>
+
+</details>
 
 ## Contributing
 
@@ -126,4 +158,3 @@ under the [Apache License 2.0](./LICENSE); the
 [`core:image-decoder` module](./core/image-decoder/LICENSE) uses Mozilla Public
 License 2.0. Third-party components retain their own terms; see the
 [component notes](./docs/kmk/third-party-components.md).
-

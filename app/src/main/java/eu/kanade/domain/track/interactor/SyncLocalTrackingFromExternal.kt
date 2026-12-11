@@ -31,6 +31,8 @@ class SyncLocalTrackingFromExternal(
         if (!trackPreferences.autoSyncLocalTrackingFromTrackers().get()) return
 
         val workId = GroupTrackingMembershipCoordinator.withMembershipLock {
+            // Undo may have detached the edition while this import waited for the membership lock.
+            kotlin.coroutines.coroutineContext[BatchProgressScope]?.checkFollowUp()
             val manga = mangaRepository.getMangaById(track.mangaId)
             val workId = resolveWorkId(manga) ?: return@withMembershipLock null
             val work = localTrackerRepository.getWork(workId) ?: return@withMembershipLock null

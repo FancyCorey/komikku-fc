@@ -102,6 +102,22 @@ class TrackRepositoryImpl(
         true
     }
 
+    override suspend fun insertGroupBindingsIfUnchanged(expected: List<Track>, additions: List<Track>): Boolean {
+        val binding = additions.firstOrNull() ?: return false
+        val rows = expected + additions
+        if (binding.remoteId <= 0L || rows.any { it.trackerId != binding.trackerId || it.remoteId != binding.remoteId }) return false
+        val ids = rows.map { it.mangaId }.distinct()
+        if (ids.size != rows.size) return false
+        return handler.await(inTransaction = true) {
+            val current = ids.chunked(900).flatMap {
+                manga_syncQueries.getTracksByMangaIds(it, TrackMapper::mapTrack).executeAsList()
+            }.filter { it.trackerId == binding.trackerId }
+            if (current.toSet() != expected.toSet()) return@await false
+            additions.forEach { insertTrack(it) }
+            true
+        }
+    }
+
     override suspend fun insertFromUnchangedLink(expected: Track, newTrack: Track): Boolean {
         return handler.await(inTransaction = true) {
             val current = manga_syncQueries.getTrackById(expected.id, TrackMapper::mapTrack).executeAsOneOrNull()

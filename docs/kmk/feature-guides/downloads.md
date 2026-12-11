@@ -10,6 +10,14 @@ Queued chapters show the manga cover when it’s available. You can also open th
 
 Drag a chapter or source to reorder it. Use a source’s menu to retry its failed chapters or cancel its queued chapters. Swipe a chapter to bring up a cancellation prompt. Finished downloads stay on your device.
 
+<details>
+<summary>Show screenshot · Open the download queue from More</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/more.png" width="300" alt="Open the download queue from More — The same queue is available in More, with the number of chapters left"></p>
+<p align="center"><em>v0.9.3 development build · The same queue is available in More, with the number of chapters left.</em></p>
+
+</details>
+
 ## One copy of each chapter
 
 Some series list the same chapter several times, once for each scanlator (the group that translated it). **Download next** and **Download unread**, on a manga screen and from a library selection, take each chapter number once when a series has several scanlators:
@@ -20,17 +28,49 @@ Some series list the same chapter several times, once for each scanlator (the gr
 
 Turn **Settings > Downloads > Download one copy of each chapter** off to let eligible copies from multiple scanlators enter the queue. The switch applies to **Download next** and **Download unread**. Bookmark downloads, explicit chapter selections, and bulk downloads for merged Library entries use their own rules.
 
+<details>
+<summary>Show screenshot · One copy of each chapter</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/downloads.png" width="280" alt="One copy of each chapter — Turn on Download one copy of each chapter to avoid duplicate translations"></p>
+<p align="center"><em>v0.9.3 development build · Turn on Download one copy of each chapter to avoid duplicate translations.</em></p>
+
+</details>
+
 ## Download ahead
 
 In **Settings > Downloads > Download ahead**, choose how many unread chapters to queue with **Auto download while reading**. The check starts once you pass about a quarter of a downloaded chapter, and requires the next chapter to be downloaded too.
+
+<details>
+<summary>Show screenshot · Download ahead</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/download-ahead.png" width="280" alt="Download ahead — Choose how many unread chapters to save ahead"></p>
+<p align="center"><em>v0.9.3 development build · Choose how many unread chapters to save ahead.</em></p>
+
+</details>
 
 ### Preload while reading online
 
 Turn on **Preload while reading online** to save upcoming chapters of manga in your library as you read. The app removes the preloaded chapters after you read them. Downloads you start yourself follow your usual delete settings.
 
+<details>
+<summary>Show screenshot · Preload while reading online</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.1/preload-while-reading.png" width="280" alt="Preload while reading online — Preload upcoming chapters while reading online"></p>
+<p align="center"><em>v0.9.1 · Preload upcoming chapters while reading online.</em></p>
+
+</details>
+
 ## Recheck downloaded chapters
 
 **Settings > Downloads > How often to check for downloaded chapters** controls when the app can rescan chapter files on this device. When the interval has elapsed, the app can rescan the next time it needs an updated download index. Choose **Manual** to skip interval-based scans. If you moved files yourself and the download badges still look wrong, use **Settings > Advanced > Reindex downloads** to rescan now.
+
+<details>
+<summary>Show screenshot · Recheck downloaded chapters</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/download-interval.png" width="280" alt="Recheck downloaded chapters — Choose when to check for files added or removed outside the app"></p>
+<p align="center"><em>v0.9.3 development build · Choose when to check for files added or removed outside the app.</em></p>
+
+</details>
 
 ## Download from one scanlator
 
@@ -45,6 +85,9 @@ If some chapters cannot enter the queue, the dialog keeps your choices and shows
 
 After **Use only**, **From one scanlator…** is still offered, and the dialog says which scanlator the manga shows. Choose another scanlator to switch, or untick the box and choose **Show all scanlators** to show every scanlator again.
 
+<p align="center"><img src="../visual-guide/v0.9.3-dev/choose-scanlator.png" width="280" alt="Download from one scanlator — Choose a team and check how many chapters will download"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Choose a team and check how many chapters will download.</em></p>
+
 ## When a download fails
 
 The queue message counts the chapters added. For example, **Queued 2 of 3 chapters** means only two entered the queue. If none enter, the message explains whether the source is unavailable, the chapters are already present, or there are no eligible chapters.
@@ -57,17 +100,41 @@ Pages are saved in the app's own storage while a chapter downloads, and the fini
 
 If Android stops the app during the final copy, a temporary file or folder can remain in your download folder and take up space.
 
+<details>
+<summary>Show screenshot · When a download fails</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/reindex-downloads.png" width="280" alt="When a download fails — Re-index downloads if a saved chapter is missing from the list"></p>
+<p align="center"><em>v0.9.3 development build · Re-index downloads if a saved chapter is missing from the list.</em></p>
+
+</details>
+
 ## Sources that share a download folder
 
 When two sources use the same folder name, Komikku FC saves new downloads separately for each source. Older shared folders stay in place. While sources reload or Android cannot provide the download folder, the app keeps its last known list of downloads.
 
 On a manga's chapter list, turning on the **Downloaded** filter also checks its older shared folders. Matching chapters appear as the check finishes. If two sources could own the same file, the chapter stays hidden from this view and the file stays on disk.
 
+<details>
+<summary>Show screenshot · Sources that share a download folder</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/storage-top.png" width="280" alt="Sources that share a download folder — Check the storage location before moving any download folders"></p>
+<p align="center"><em>v0.9.3 development build · Check the storage location before moving any download folders.</em></p>
+
+</details>
+
 ## Removing chapters after reading
 
 **Settings > Downloads > After reading automatically delete** chooses which chapter is removed when you finish one. **Last read chapter** removes the chapter you just finished when you leave the reader. **Second to last read chapter** removes the chapter before it. **Exclude categories** keeps downloads in the categories you choose. Turn off **Allow deleting bookmarked chapters** to keep bookmarks downloaded. **After manually marked as read** is a separate switch. It removes a downloaded chapter when you mark it read yourself, for example from the chapter list.
 
 To delete older downloads for one manga, hold a chapter, tap the **Select read** icon at the top, then tap **Delete**. Use the **Select unread** icon to select unread chapters for download. Both actions follow the chapter filters.
+
+<details>
+<summary>Show screenshot · Removing chapters after reading</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/delete-after-reading.png" width="280" alt="Removing chapters after reading — Choose when to delete read chapters and which chapters to protect"></p>
+<p align="center"><em>v0.9.3 development build · Choose when to delete read chapters and which chapters to protect.</em></p>
+
+</details>
 
 ## Free up space
 

@@ -1,0 +1,445 @@
+<?xml version='1.0' encoding='utf-8'?>
+<kmk-screenshot-manifest hash-algorithm="SHA-256" version="1" release="0.9.3-dev" inventory="guide-supplement">
+  <candidate-binding>
+    <capture-environment>Komikku FC development build after v0.9.3 on Android 11. Two group views use saved sample screens from v0.9.3 development.</capture-environment>
+    <limits>Sample states show the app controls with example data. The migration results and trust review use the app layout with example inputs and inactive buttons. They do not record transfers or changes to extension trust.</limits>
+  </candidate-binding>
+  <artifact id="guide-storage-bottom" type="screenshot" path="../visual-guide/v0.9.3-dev/storage-bottom.png" sha256="008A9B8E3653DC7356615D00CCAE6059100A2BA524962E83321BF156F7DCEEF9" width="1080" height="1920">
+    <route>settings/data-and-storage</route>
+    <state>storage-bottom</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-groups-rating-3" type="screenshot" path="../visual-guide/v0.9.3-dev/main-source-and-review.png" sha256="31EC06F232789112AB2C7A441EB3A679DB3D1907857ECB4D7E668D587C0C8D32" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>groups-rating-3</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-storage-cloud" type="screenshot" path="../visual-guide/v0.9.3-dev/storage-cloud.png" sha256="A9CDC2596E5EEA2D274BE09E8F627A0524C80369479237ABF3626D715160B80B" width="1080" height="1920">
+    <route>settings/data-and-storage</route>
+    <state>storage-cloud</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-storage-top" type="screenshot" path="../visual-guide/v0.9.3-dev/storage-top.png" sha256="01BBF2849D479CAC4783B6ECE8D2AFD89C26074B3BAE7466C4B24624214B00E4" width="1080" height="1920">
+    <route>settings/data-and-storage</route>
+    <state>storage-top</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-guide-sync" type="screenshot" path="../visual-guide/v0.9.3-dev/sync-options.png" sha256="CB790CADFAF47F11708C1129B24AF224D7B1C68205EA638F263346B7A11812AC" width="1080" height="1920">
+    <route>settings/data-and-storage</route>
+    <state>guide-sync</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-downloads-1" type="screenshot" path="../visual-guide/v0.9.3-dev/delete-after-reading.png" sha256="B0B16F016F6206BF72DC33E33F23E38CC51E1EF12F308A46E3D5FC2E681CA0C3" width="1080" height="1920">
+    <route>settings/downloads</route>
+    <state>downloads-1</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-advanced-2" type="screenshot" path="../visual-guide/v0.9.3-dev/reindex-downloads.png" sha256="F46755E0F26B59A7ECBDF0CCAB7FDDB93A28D17F2B338BF68F268278073131F8" width="1080" height="1920">
+    <route>settings/advanced</route>
+    <state>advanced-2</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-guide-download" type="screenshot" path="../visual-guide/v0.9.3-dev/choose-scanlator.png" sha256="AC6B2BDAA9DFBFEF91614E0AB9E28C97DF1ED89F6D76F43C63043925369DDF8C" width="1080" height="1920">
+    <route>manga/download</route>
+    <state>guide-download</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-download-interval" type="screenshot" path="../visual-guide/v0.9.3-dev/download-interval.png" sha256="4CCF24FE39ABEEAF2CAB50C388B93D876437AB0587237667A3C8DF7244B44804" width="1080" height="1920">
+    <route>settings/downloads</route>
+    <state>download-interval</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-download-ahead" type="screenshot" path="../visual-guide/v0.9.3-dev/download-ahead.png" sha256="548F6F911FD98F169F5764BEDA48FD25D609DF643630BC884B85379D57C0F335" width="1080" height="1920">
+    <route>settings/downloads</route>
+    <state>download-ahead</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-downloads" type="screenshot" path="../visual-guide/v0.9.3-dev/downloads.png" sha256="A84FB7FE912ECBFCA44A0DB4F35035F40791F6B0D004C9924F74A0B087ED0B89" width="1080" height="1920">
+    <route>settings/downloads</route>
+    <state>downloads</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-more" type="screenshot" path="../visual-guide/v0.9.3-dev/more.png" sha256="ACF540401704CF3005603C92A52F8D738634839DC333C560943EB04FD6B70DF6" width="1080" height="1920">
+    <route>more</route>
+    <state>more</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-find-new" type="screenshot" path="../visual-guide/v0.9.3-dev/find-new.png" sha256="D51CF29A7451F7544BFAC2A474654A5402B6BA1C7F988720D893C448F484EED2" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>find-new</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-guide-cleanup" type="screenshot" path="../visual-guide/v0.9.3-dev/incomplete-export.png" sha256="74CFCE8B8A74313A1C3571834D4BFC3BD9429CCF2F3E24FD7423F0B4A97F7FD6" width="1080" height="1920">
+    <route>exports</route>
+    <state>guide-cleanup</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-installer" type="screenshot" path="../visual-guide/v0.9.3-dev/installer.png" sha256="818B91C221E1C060C61214FD9642401C188DB4ECB17AF1C9A326B861C3FB4608" width="1080" height="1920">
+    <route>settings/advanced</route>
+    <state>installer</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-tracking-top" type="screenshot" path="../visual-guide/v0.9.3-dev/tracking-top.png" sha256="07A755F28E5B4702A18DD39E89A86E3AF3D2ACD3B13F4D810DD3909F550E37FD" width="1080" height="1920">
+    <route>settings/tracking</route>
+    <state>tracking-top</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-same-review" type="screenshot" path="../visual-guide/v0.9.3-dev/same-review.png" sha256="2F93A9C16295BF3AA00AE6273A11EBA5A9FD72C70F70FC0FEE1992C693DD9811" width="640" height="1280">
+    <route>library/tracked-manga-groups</route>
+    <state>same-review</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-guide-add" type="screenshot" path="../visual-guide/v0.9.3-dev/add-here.png" sha256="E0C5B3912C80846C366CE8446BFEF6B8022B036058215CBD73F9FC49778FC182" width="1080" height="243">
+    <route>manga/trackers</route>
+    <state>add-here</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-groups-rating-2" type="screenshot" path="../visual-guide/v0.9.3-dev/group-sharing.png" sha256="B49AA800DF9F02388289801B42B9A83DBF6BB3B2660AFB43A6A58B29C2B2EF56" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>groups-rating-2</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-tracking-middle" type="screenshot" path="../visual-guide/v0.9.3-dev/tracking-middle.png" sha256="28066F2DA2C930BEEF3139CC5BA199E54B12705A744CA99CAD4C6A56E6B9692C" width="1080" height="1920">
+    <route>settings/tracking</route>
+    <state>tracking-middle</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-guide-local" type="screenshot" path="../visual-guide/v0.9.3-dev/track-local-folder.png" sha256="ACEA240A848299FDA576F5EB8C752D0212BF0B4A4074AE2E753D910E26446670" width="1080" height="1920">
+    <route>manga/trackers</route>
+    <state>guide-local</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-guide-remove" type="screenshot" path="../visual-guide/v0.9.3-dev/remove-local-tracking.png" sha256="91FE768A2D2C9735951D26A0A5E96A06B593F5FB4455ADA9156A56ADE9A8D94E" width="1080" height="1920">
+    <route>manga/trackers</route>
+    <state>guide-remove</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-ocr-actions" type="screenshot" path="../visual-guide/v0.9.3-dev/ocr-actions.png" sha256="C0404322FE57868157A078280774245C78ABA993C604E048D7652E39AB3E8613" width="1080" height="1920">
+    <route>more/search-text-in-downloads</route>
+    <state>ocr-actions</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-guide-ocr" type="screenshot" path="../visual-guide/v0.9.3-dev/ocr-result.png" sha256="EBAA94F9F8572957536166D4FFC5717638C79C9344BAFF80171EF3B937D47FD0" width="1080" height="431">
+    <route>more/search-text-in-downloads</route>
+    <state>ocr-result</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-ocr-home" type="screenshot" path="../visual-guide/v0.9.3-dev/ocr-home.png" sha256="96326887DAD7376E10149E5CA38277C6A5A0B01A53CA77DCD2C4BBFFBA971745" width="1080" height="1920">
+    <route>more/search-text-in-downloads</route>
+    <state>ocr-home</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-ocr-page-limit" type="screenshot" path="../visual-guide/v0.9.3-dev/ocr-page-limit.png" sha256="FFEA1D8B9E0787D1111EEC90E750B41F84AD1B8167C41D4E22E93E0859DE740B" width="1080" height="1920">
+    <route>more/search-text-in-downloads</route>
+    <state>ocr-page-limit</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-more-tools" type="screenshot" path="../visual-guide/v0.9.3-dev/more-tools.png" sha256="FAD7E5CBF89D41516B487968FECDD2207B6A001F2D477EFA5849A3D852A6725D" width="1080" height="1920">
+    <route>more</route>
+    <state>more-tools</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-guide-tracked" type="screenshot" path="../visual-guide/v0.9.3-dev/local-progress.png" sha256="8BE1E5552276E9997D7AA5F15244A85B4EA21278DF1548065E6027448A3ED10D" width="1080" height="1920">
+    <route>manga/trackers</route>
+    <state>guide-tracked</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-setup-entry" type="screenshot" path="../visual-guide/v0.9.3-dev/setup-entry.png" sha256="27E32D6971179B2214143D43FD99EA493A5FE9104FBB9E2A005C5892B93E3B20" width="1080" height="1920">
+    <route>more</route>
+    <state>setup-entry</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-rec-index" type="screenshot" path="../visual-guide/v0.9.3-dev/rec-index.png" sha256="D13DBD0E14C29A550379F46C624798CA0182F160FF5EF43D33E54DF2D9B63EEA" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>rec-index</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-groups93" type="screenshot" path="../visual-guide/v0.9.3-dev/group-list.png" sha256="4C1A7CA7294278136FEBDF2F71EBAED5930AE919390A13745E06F1200D1812C7" width="1080" height="2400">
+    <route>library/tracked-manga-groups</route>
+    <state>groups93</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-reader-10" type="screenshot" path="../visual-guide/v0.9.3-dev/reader-controls.png" sha256="46F3182517ADB133A0480BF87C4D6D2B54E6CD9B449ED22F678BBCFD319E41A3" width="1080" height="1920">
+    <route>settings/reader</route>
+    <state>reader-10</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-reader-8" type="screenshot" path="../visual-guide/v0.9.3-dev/reader-page-loading.png" sha256="98A565E53B3DAB2B9FF4F8CF78D15E36AE8B18DB8EE92EAD5E2C2BFCC3203CA7" width="1080" height="1920">
+    <route>settings/reader</route>
+    <state>reader-8</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-reader-7" type="screenshot" path="../visual-guide/v0.9.3-dev/reader-long-strip-gaps-navigation.png" sha256="384E611D0A8769EAD11F8FEBDE6786A8ED9F361EDB78AF18ADE44D913CE1566F" width="1080" height="1920">
+    <route>settings/reader</route>
+    <state>reader-7</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-reader-5" type="screenshot" path="../visual-guide/v0.9.3-dev/reader-long-strip.png" sha256="E66C4671C4D2987F1335686356E932700CCC4821EB0E8D4216674F971FBB7546" width="1080" height="1920">
+    <route>settings/reader</route>
+    <state>reader-5</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-reader-3" type="screenshot" path="../visual-guide/v0.9.3-dev/reader-paged.png" sha256="78CB20193C7B027D060835BAA5C48FD5738C30568F558A4F6EECB4970D9D2883" width="1080" height="1920">
+    <route>settings/reader</route>
+    <state>reader-3</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-reader-2" type="screenshot" path="../visual-guide/v0.9.3-dev/reader-e-ink-and-skipping.png" sha256="EC5051627846CE1247408065905B675C8FD7424B59EE9FCDFD938A0C1AAF3B82" width="1080" height="1920">
+    <route>settings/reader</route>
+    <state>reader-2</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-reader-1" type="screenshot" path="../visual-guide/v0.9.3-dev/reader-display.png" sha256="B2D718B11E646F198235669161A8F395D0AFDEE597E68A95C5E448DEEED96EDD" width="1080" height="1920">
+    <route>settings/reader</route>
+    <state>reader-1</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-reader-layout" type="screenshot" path="../visual-guide/v0.9.3-dev/reader-layout.png" sha256="EA07809895B11E6249497CFA35A5F224D90F9DF91EEF0D447180CF5F1F8CA96A" width="1080" height="1920">
+    <route>settings/reader</route>
+    <state>reader-layout</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-settings" type="screenshot" path="../visual-guide/v0.9.3-dev/settings.png" sha256="301C0E561125AA5F4E80A6E04AD67304D39B2E2195D6B06B89200BB8DA229FF0" width="1080" height="1920">
+    <route>settings</route>
+    <state>settings</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-rec-clean-search" type="screenshot" path="../visual-guide/v0.9.3-dev/search-group-settings.png" sha256="F8243FB44BB2FF13A16C64A6011168FF6722F1ECC9B929D0490968A29A13C079" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>rec-clean-search</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-groups-rating-4" type="screenshot" path="../visual-guide/v0.9.3-dev/comparison-options.png" sha256="58E52A296A892D6E308C2B46EE1F5ECA763F0A39D920A38BC1C99D9EF3CCA0E4" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>groups-rating-4</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-speed-data-2" type="screenshot" path="../visual-guide/v0.9.3-dev/data-and-discovery-history.png" sha256="2FF5BD89B3D2EA5957C98FC36A7F69962AF5F3D288B294AFFD3927E30D974868" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>speed-data-2</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-speed-data" type="screenshot" path="../visual-guide/v0.9.3-dev/speed-data.png" sha256="9475F122C3B758106261C84500555E0875DDEB758DD6E2A41BC3086F96B850FB" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>speed-data</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-find-schedule" type="screenshot" path="../visual-guide/v0.9.3-dev/find-schedule.png" sha256="7AB5EF31CC16A784D430C491992463F8558AB6A797F06F48B3D748F22C9E54B3" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>find-schedule</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-taste-main" type="screenshot" path="../visual-guide/v0.9.3-dev/taste-main.png" sha256="C566BDE7F6FF8D10FFB5AFE5DFC78B6C91380CA66F954283BA573F57E46C6A2F" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>taste-main</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-taste-more" type="screenshot" path="../visual-guide/v0.9.3-dev/preferred-tags.png" sha256="464ED4C0359832E6716FB943651C69C755D8ACFCF5620A2AC7BB921DC191C8A0" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>taste-more</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-extension-menu" type="screenshot" path="../visual-guide/v0.9.3-dev/extension-menu.png" sha256="11B567E9883A34AC72ECA1D4AC1A2D849865D741910FA83061AC7A216071E78C" width="1080" height="1920">
+    <route>browse</route>
+    <state>extension-menu</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-browse-tabs" type="screenshot" path="../visual-guide/v0.9.3-dev/browse-tabs.png" sha256="E9CE28D24576CEBAF1603EAC7DE774A2BAB875035E12EE748D681AF0244FF7D3" width="1080" height="1920">
+    <route>browse</route>
+    <state>browse-tabs</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-check-sources-2" type="screenshot" path="../visual-guide/v0.9.3-dev/checked-source-rows.png" sha256="5587EEC300C85C184B63857CFC10684C8D553C0D0F47AEB1645EB785D287F171" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>check-sources-2</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-check-sources" type="screenshot" path="../visual-guide/v0.9.3-dev/check-sources.png" sha256="EDFF8927CD4095DBC7CC0C50023CB3B925EB651D3F60B19B4ACD66638629EA1F" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>check-sources</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-check-detail" type="screenshot" path="../visual-guide/v0.9.3-dev/check-detail.png" sha256="B245F757667E1A4EF08D077617E99632DD0B28AACC1859FB8883B7F8A03CE1A4" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>check-detail</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-check-sort" type="screenshot" path="../visual-guide/v0.9.3-dev/check-sort.png" sha256="2250ECAA3175217E8D9835AB4E8B2854845A1581145B5239931758FAD73EFC67" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>check-sort</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-check-menu" type="screenshot" path="../visual-guide/v0.9.3-dev/check-menu.png" sha256="BD5B9E49DF5E61A48AAFC4618FD181FDF9C3360741CA07AF97254E80A29B342C" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>check-menu</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-taste-more2" type="screenshot" path="../visual-guide/v0.9.3-dev/blocked-tags.png" sha256="3577A9C74ADA1A0E128841F84C253455570C7BD437FBF0210BDA18C3E6AF1365" width="1080" height="1920">
+    <route>settings/recommendations</route>
+    <state>taste-more2</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-extensions-scroll" type="screenshot" path="../visual-guide/v0.9.3-dev/suggested-extensions.png" sha256="F2E1776E8699BE60A39962D54AF43E56F70A3974A2AE9635AE7FB81CE3B2FBA0" width="1080" height="1920">
+    <route>browse</route>
+    <state>extensions-scroll</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-advanced" type="screenshot" path="../visual-guide/v0.9.3-dev/advanced.png" sha256="6F8F36832FB3058DAE8A389D0828ED5E0168949BD0AC84C39B9DC84F63C32C86" width="1080" height="1920">
+    <route>settings/advanced</route>
+    <state>advanced</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-guide-migrate" type="screenshot" path="../visual-guide/v0.9.3-dev/copy-or-migrate.png" sha256="1A786E92160AAE9A621E7F828662F26D28C7E2A8F4A3577929DCDDC6F39599AF" width="1080" height="1920">
+    <route>manga/best-version</route>
+    <state>guide-migrate</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-browse-home" type="screenshot" path="../visual-guide/v0.9.3-dev/browse-home.png" sha256="189F025503235BFBF4C7CE8C3AC8577539DBDFE9BD42AE8EA4633C8BC47F3D5E" width="1080" height="1920">
+    <route>browse</route>
+    <state>browse-home</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="guide-browse-extensions" type="screenshot" path="../visual-guide/v0.9.3-dev/browse-extensions.png" sha256="D6ADE0282848E4F108941241BF6388054199117D3D26E1372BA0196AD875BDAA" width="1080" height="1920">
+    <route>browse</route>
+    <state>browse-extensions</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="ui-quick" type="screenshot" path="../visual-guide/v0.9.3-dev/quick-access.png" width="1080" height="1920" sha256="6F4E28CF9B993B6F0A1E896D9ECF6802AF5D0EB77AE645794F7AE40927FED3CE">
+    <route>settings/recommendations</route>
+    <state>quick-access</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="ui-jump" type="screenshot" path="../visual-guide/v0.9.3-dev/jump-to-last-read.png" width="1080" height="168" sha256="C3E92666B6730F671E0C8420EB6E8C0368B8C3BAE200D328DEA7F4FF40B0F28A">
+    <route>manga</route>
+    <state>jump-to-last-read</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="ui-picker" type="screenshot" path="../visual-guide/v0.9.3-dev/pick-tracked-group.png" width="1080" height="1920" sha256="09EA7FE64560A1024ADA2BD2FA86C9D71437EC311D60C8E61F4B44AFE4BE2989">
+    <route>manga/trackers</route>
+    <state>pick-tracked-group</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="ui-linked" type="screenshot" path="../visual-guide/v0.9.3-dev/linked-versions.png" width="1080" height="211" sha256="4E92859DAC4785973ABCEBB438B9F453AF7ECA5B64EDE73DE9C96CAAC811F50C">
+    <route>manga/trackers</route>
+    <state>linked-versions</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="ui-dropped" type="screenshot" path="../visual-guide/v0.9.3-dev/dropped-status.png" width="1080" height="1920" sha256="0EC993C98DA5F75FD1C87647FCF65ABC147CFD2FC330A18DCC6C9E1FB315A2FD">
+    <route>manga/trackers</route>
+    <state>dropped-status</state>
+    <provenance>v0.9.3 development build · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="ui-arrange" type="screenshot" path="../visual-guide/v0.9.3-dev/arrange-automatically.png" width="1080" height="1920" sha256="692F982974860AA616DE8C05ECB4FCE99B96B04FF01AB51E754D41655FB9471F">
+    <route>browse/for-you</route>
+    <state>arrange-automatically</state>
+    <provenance>v0.9.3 development build · names hidden</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="ui-about" type="screenshot" path="../visual-guide/v0.9.3-dev/about.png" width="1080" height="1920" sha256="300803E95CD75492517C391C96AE808399D0F2840725E34E2243D7BB87B6F922">
+    <route>more/about</route>
+    <state>about</state>
+    <provenance>v0.9.3 development build</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="ui-r2-29-check-cancelled" type="screenshot" path="../visual-guide/v0.9.3-dev/continue-check.png" width="1080" height="1920" sha256="6434F55774287317E2227EA5857A62006A3D0C2FF52E24AA8067EC3FC4D030AF">
+    <route>settings/find-new-sources</route>
+    <state>continue-check</state>
+    <provenance>v0.9.3 development build · before release</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="ui-r2-21-connectivity-lost" type="screenshot" path="../visual-guide/v0.9.3-dev/retry-after-disconnect.png" width="1080" height="1920" sha256="C1C725FBE92CBDCF79B27A10B2E3F9AE565C09D0527A8E6D80D02166D92631BD">
+    <route>settings/find-new-sources</route>
+    <state>retry-after-disconnect</state>
+    <provenance>v0.9.3 development build · before release</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="ui-r2-28-check-running" type="screenshot" path="../visual-guide/v0.9.3-dev/check-running.png" width="1080" height="1920" sha256="28D8ADC89108FE2F7AD9939106533A91A0317D991E65EE300ED418CC93F760C0">
+    <route>settings/find-new-sources</route>
+    <state>check-running</state>
+    <provenance>v0.9.3 development build · before release</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="ui-done" type="screenshot" path="../visual-guide/v0.9.3-dev/migration-complete.png" width="1080" height="1920" sha256="D48592A5C1C9FE18A5EEEDB80DC8DB44E5669BAE9B4A39734FFAAA16B9C1BF6B">
+    <route>manga/best-version</route>
+    <state>migration-complete</state>
+    <provenance>v0.9.3 development layout · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="ui-interrupted" type="screenshot" path="../visual-guide/v0.9.3-dev/migration-interrupted.png" width="1080" height="1920" sha256="15799A3AF35DEB87B8F47E5D7F013BAE293A24DFD4413D0D4D27B11C7C57349A">
+    <route>manga/best-version</route>
+    <state>migration-interrupted</state>
+    <provenance>v0.9.3 development layout · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="ui-trust" type="screenshot" path="../visual-guide/v0.9.3-dev/review-extensions.png" width="1080" height="1920" sha256="174970BCE5ABFAF6FF96359F5AE6DB7B06A8EC6E8677152960DC1B232B3FB923">
+    <route>browse/extensions</route>
+    <state>review-extensions</state>
+    <provenance>v0.9.3 development layout · sample data</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+</kmk-screenshot-manifest>

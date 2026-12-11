@@ -6,11 +6,39 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 [Download the latest stable release](https://github.com/FancyCorey/komikku-fc/releases/latest).
 
+**v0.9.3-fix1** is a [release candidate](releases/v0.9.3-fix1.md). **v0.9.3** is the latest stable release.
+
 [Read the v0.9.3 notes](releases/v0.9.3.md) or [find v0.9.2](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.2).
 
 ## App Updates
 
 Choose an APK for your device on the [Releases page](https://github.com/FancyCorey/komikku-fc/releases). Published releases share one signing certificate, so a newer APK installs over your current app. Back up your library before updating. You can [back up and restore locally](feature-guides/backups.md) on any supported device.
+
+<details>
+<summary>Show screenshot · Where to back up before updating</summary>
+
+<p align="center"><img src="visual-guide/v0.9.3/more-about.png" width="280" alt="Open Data and storage in More to create a backup"></p>
+<p align="center"><em>v0.9.3 · Open Data and storage in More to create a backup.</em></p>
+
+</details>
+
+## What changed in v0.9.3-fix1
+
+- **[Group tracking](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3-fix1/docs/kmk/feature-guides/local-tracking.md#sources-that-share-a-tracker-entry).** A manga can join a tracked group automatically in For You or when you open it. You have 12 seconds to undo. With group sharing on, the app then reuses a verified tracker entry for the other versions.
+- **[MyAnimeList](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3-fix1/docs/kmk/feature-guides/local-tracking.md#connect-an-external-tracker).** If the group has no link, the app checks up to four group titles. The app now checks alternative titles from MyAnimeList too. If more than one entry matches, you choose the right one. New entries can start at the group’s saved chapter. Existing entries keep their online progress.
+- **[Feature guides](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3-fix1/docs/kmk/feature-guides/README.md).** Each section now includes a screenshot labelled with the app version.
+
+To choose links yourself, turn off **Settings > Tracking > Link external trackers automatically**. Existing links stay in place.
+
+[See the highlights](visual-guide/README.md#komikku-fc-v093-fix1) · [All changes since v0.9.3](https://github.com/FancyCorey/komikku-fc/compare/v0.9.3...v0.9.3-fix1)
+
+<details>
+<summary>Show screenshot · Automatic linking</summary>
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/tracking-top.png" width="280" alt="Tracking settings with Link external trackers automatically enabled"></p>
+<p align="center"><em>v0.9.3 development build · The existing switch also controls checks after a group join.</em></p>
+
+</details>
 
 ## What changed in v0.9.3
 

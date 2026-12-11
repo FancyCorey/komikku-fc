@@ -14,7 +14,7 @@ Open **Browse > Extensions** to install, update, trust, remove, or export extens
 
 ## Installation and trust
 
-1. Open **Settings > Advanced > Extensions > Extension installer** and choose an offered method.
+1. Open **Settings > Advanced > Extensions > Installer** and choose an offered method.
 2. Return to **Browse > Extensions** and choose **Install** or **Update** for an extension you trust.
 3. Follow any Android prompt, then check the result in the extension list.
 
@@ -34,15 +34,34 @@ Set the installer for source checks under **Recommendation Settings > Find new s
 - **Export:** save a copy of installed extension files. Check what you are sharing and whether you may distribute it.
 - **Evaluate:** check recommendation fit separately. A successful installation does not prove the source is useful or safe.
 
+<p align="center"><img src="../visual-guide/v0.9.3-dev/installer.png" width="280" alt="Installation and trust — Select the installer used for extension updates"></p>
+<p align="center"><em>v0.9.3 development build · Select the installer used for extension updates.</em></p>
+
 ## If an extension cannot load
 
 Read its trust or compatibility warning in **Browse > Extensions**. Resolve the warning only if you trust the extension, or choose another one. Repeatedly retrying its manga will not fix an incompatible extension. Other extensions may still work. See [Safety](safety.md) and [Troubleshooting](troubleshooting.md).
+
+<details>
+<summary>Show screenshot · If an extension cannot load</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="If an extension cannot load — Check which sources had trouble loading"></p>
+<p align="center"><em>v0.8.25 development build · Check which sources had trouble loading.</em></p>
+
+</details>
 
 ## Install and remove
 
 <img src="../diagrams/extensions/action-result.svg" width="295" alt="Choose an extension action, respond to any confirmation, then check whether it succeeded, failed or was cancelled.">
 
 Do not assume the requested version was installed just because you pressed its button. Check the result after a cancelled or failed install or update. Supported action-history entries are not a backup of extension files or a guarantee that every package action can be undone.
+
+<details>
+<summary>Show screenshot · Install and remove</summary>
+
+<p align="center"><img src="../visual-guide/extension-export-confirmation.png" width="280" alt="Install and remove — Check which extension you selected before exporting"></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Check which extension you selected before exporting.</em></p>
+
+</details>
 
 ## Exported-file cleanup
 
@@ -59,8 +78,24 @@ Export copies an already-installed extension file without modifying or re-signin
 
 Development builds can offer **Keep** or **Remove** after a successful export. They identify the export as successful and wait for your choice. Cleanup targets only the file created by this export. A failed removal leaves it in place. See [Sharing](sharing.md) for more about cleanup and cancellation.
 
+<details>
+<summary>Show screenshot · Exported-file cleanup</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="Exported-file cleanup — Keep or remove just the unfinished file"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Keep or remove just the unfinished file.</em></p>
+
+</details>
+
 ## Continue to Source evaluation
 
 **Suggested for you** lets you choose which extensions to install. To check manga from an extension before installing it yourself, open [Check new sources against your taste](source-evaluation.md). After installing, you can check its For You searches in [Source match](source-evaluation.md#source-match) if it has an eligible saved evaluation.
 
 Keep your extension list private unless you intend to share it: names and repositories can identify your reading setup.
+
+<details>
+<summary>Show screenshot · Continue to Source evaluation</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/find-new.png" width="280" alt="Continue to Source evaluation — Open Check new sources against your taste to compare extensions"></p>
+<p align="center"><em>v0.9.3 development build · Open Check new sources against your taste to compare extensions.</em></p>
+
+</details>

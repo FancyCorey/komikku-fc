@@ -8,6 +8,9 @@ Public Komikku FC uses the package ID `app.komikku.kmk`. Published releases are 
 
 A new public release must keep that package ID and signing identity and use a higher Android `versionCode`. The feature version, such as **0.8.24**, is a separate label. For the Android versioning rules, see [Version your app](https://developer.android.com/studio/publish/versioning).
 
+<p align="center"><img src="visual-guide/v0.9.3/more-about.png" width="280" alt="Open About in More to check your version"></p>
+<p align="center"><em>v0.9.3 · Open About in More to check your version.</em></p>
+
 ## Development builds
 
 Debug builds use `app.komikku.dev` and the Android debug key. They install beside the public app, have their own data, and do not enable the public in-app updater. Installing one does not update the public app or copy its library.
@@ -15,6 +18,9 @@ Debug builds use `app.komikku.dev` and the Android debug key. They install besid
 The push CI and manual development workflows produce debug APKs for testing, not public releases. The inherited pull-request workflow builds preview APKs; it can use signing and an updater for pull requests from this repository, but those APKs are not the public `app.komikku.kmk` release. See [Build and verification](build-and-verify.md#repository-automation).
 
 Keep unpublished development history locally or in a private repository if it must remain private. A branch in a public repository is public. Private release files require authenticated access and cannot serve as this app's anonymous public update feed.
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/about.png" width="280" alt="The development app shows Debug under Version and checks for a preview release"></p>
+<p align="center"><em>v0.9.3 development build · Look for Debug under Version.</em></p>
 
 ## For release maintainers
 

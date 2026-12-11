@@ -17,6 +17,13 @@ import tachiyomi.domain.release.service.ReleaseService
 class GetApplicationReleaseTest {
 
     @Test
+    fun `v093 fix1 upgrades the base release and precedes the next feature release`() {
+        fun parsed(tag: String) = requireNotNull(parseReleaseVersion(false, tag, allowDebugSuffix = false))
+        (parsed("v0.9.3") < parsed("v0.9.3-fix1")) shouldBe true
+        (parsed("v0.9.3-fix1") < parsed("v0.9.4")) shouldBe true
+    }
+
+    @Test
     fun `fork release comparison accepts only newer compatible tags`() = runTest {
         val cases = listOf(
             "v0.8.23" to true,

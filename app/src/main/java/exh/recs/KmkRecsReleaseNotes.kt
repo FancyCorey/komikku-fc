@@ -2,21 +2,18 @@ package exh.recs
 
 // KMK -->
 object KmkRecsReleaseNotes {
-    const val VERSION_CODE = 796
-    const val VERSION_NAME = "KMK-Recs v0.9.3"
-    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.3"
+    const val VERSION_CODE = 797
+    const val VERSION_NAME = "KMK-Recs v0.9.3-fix1"
+    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.3-fix1"
 
     /**
      * KMK v0.8.25: the short list shown first on What's new, one line each. The full notes below still say everything. Keep it to
      * the changes most people will notice, in plain words, and update it with each version.
      */
     val HIGHLIGHTS = listOf(
-        "Best Version opens the versions in your saved group.",
-        "Source checks show progress when you continue a batch.",
-        "For You hides sources after three failed retries until their extension updates.",
-        "Start a manga group from your library or search.",
-        "Automatic linking is on by default for supported trackers you’re signed in to.",
-        "All four ratings are available in For You and your rated lists.",
+        "New versions can use your group’s existing tracker entry.",
+        "MyAnimeList can match a manga by its other titles.",
+        "Feature guides now include screenshots in every section.",
     )
 
     /** Projects the retained historical notes into the current public product name. */
@@ -34,6 +31,25 @@ object KmkRecsReleaseNotes {
     // ...") that is now expressed by its category heading instead. See the v0.8.10-fix9
     // implementation report for the exact conversion approach and verification.
     val MARKDOWN = """
+        ## KMK-Recs v0.9.3-fix1
+
+        Keep the same tracker entry when another version joins your manga group.
+
+        #### What's Changed
+
+        ##### Fix
+
+        - **Group tracking:** A manga can join a tracked group automatically in For You or when you open it. You have 12 seconds to undo. With group sharing on, the app then reuses a verified tracker entry for the other versions. [Guide](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3-fix1/docs/kmk/feature-guides/local-tracking.md#sources-that-share-a-tracker-entry)
+        - **MyAnimeList:** If the group has no link, the app checks up to four group titles. The app now checks alternative titles from MyAnimeList too. If more than one entry matches, you choose the right one. New entries can start at the group’s saved chapter. Existing entries keep their online progress. [Guide](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3-fix1/docs/kmk/feature-guides/local-tracking.md#connect-an-external-tracker)
+
+        ##### Improve
+
+        - **Feature guides:** Each section now includes a screenshot labelled with the app version. [Guide](https://github.com/FancyCorey/komikku-fc/blob/v0.9.3-fix1/docs/kmk/feature-guides/README.md)
+
+        To choose links yourself, turn off **Settings > Tracking > Link external trackers automatically**. Existing links stay in place.
+
+        [All changes since v0.9.3](https://github.com/FancyCorey/komikku-fc/compare/v0.9.3...v0.9.3-fix1)
+
         ## KMK-Recs v0.9.3
 
         Find new manga by tag, compare chapters across sources and link your local reading list to supported trackers.

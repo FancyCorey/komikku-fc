@@ -51,6 +51,7 @@ class AutomaticTrackerBindTest {
         requests += body
         val result = when {
             request.method == "GET" -> malEntry.also { onLookup() }
+            request.method == "PUT" -> """{"status":"reading","is_rereading":false,"num_chapters_read":58,"score":0}"""
             "mediaList(" in body -> privateEntry.also { onLookup() }
             else -> """{"data":{"SaveMediaListEntry":{"id":3}}}"""
         }
@@ -151,6 +152,23 @@ class AutomaticTrackerBindTest {
     @Test
     fun malChangeDuringLookupStopsAdd() {
         withMalUri { verifyLookupChange(MyAnimeList(1L)) }
+    }
+
+    @Test
+    fun malGroupStartsAtSharedChapterWithoutCompletingTheSeries() {
+        malEntry = """{"num_chapters":58,"my_list_status":null}"""
+        withMalUri {
+            val tracker = MyAnimeList(1L)
+            val binding = BatchProgressScope.GroupBinding(listOf("Title"), 58, { true }, { true })
+            val scope = BatchProgressScope(mockk(), 10L, tracker.id, 42L, setOf(10L), group = binding) { true }
+            runBlocking(scope + AutomaticTrackerBind(tracker, tracker.signInRevision)) {
+                tracker.bind(item(tracker), false)
+            }
+            assertEquals(2, requests.size)
+            val fields = requests.last().split("&")
+            assertTrue("status=reading" in fields)
+            assertTrue("num_chapters_read=58" in fields)
+        }
     }
 
     @Test

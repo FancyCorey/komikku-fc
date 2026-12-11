@@ -36,6 +36,9 @@ interface TrackRepository {
 
     suspend fun insertAll(tracks: List<Track>)
 
+    /** Compare the entire group and fill its missing bindings in the same transaction. */
+    suspend fun insertGroupBindingsIfUnchanged(expected: List<Track>, additions: List<Track>): Boolean
+
     /** Adds an edition's first entry on this tracker while the confirmed sibling link is still current. */
     suspend fun insertFromUnchangedLink(expected: Track, newTrack: Track): Boolean
 }

@@ -17,14 +17,17 @@ On a manga page, choose **Love**, **Like**, **Dislike**, or **Not interested**. 
 
 Each manga has one current rating. Choosing Like after Love replaces Love; choosing Not interested replaces the previous rating too. **Clear rating** removes the choice and returns the manga to an unrated state. Not interested has its own collection and visible marker, just like the other choices.
 
-<p align="center"><img src="../visual-guide/not-interested-other-versions.png" width="260" alt="Preference actions with Not interested selected"></p>
-<p align="center"><em>From the v0.8.20-fix5 guide · Not interested in the earlier menu. Use Share rating with other sources to pick editions.</em></p>
+<p align="center"><img src="../visual-guide/not-interested-other-versions.png" width="260" alt="Choosing other versions for the Not interested rating"></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · The earlier version picker for sharing a Not interested rating.</em></p>
 
 Open the Loved, Liked, Disliked, or Not interested collection from For You to review your choices. A manga appears in the collection for its current rating. Linking versions does not merge their chapter lists or make them a single library entry.
 
 ## When a rating changes tracking
 
 **Dislike** or **Not interested** can set an unfinished tracked manga to **Dropped**. This applies to local tracking and connected trackers that support that status. Clearing or changing the rating restores the previous status if it is still **Dropped**. If an online tracker cannot update, check its status before trying again.
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/dropped-status.png" width="300" alt="When a rating changes tracking — Check for Dropped under Your progress"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Check for Dropped under Your progress.</em></p>
 
 ## Settings that affect rating
 
@@ -52,6 +55,14 @@ These settings do different jobs:
 Turning off linked tracking does not stop the current version from starting local tracking under its separate setting. Turning off automatic creation does not stop an existing tracking record from being shared when linked tracking is on.
 
 When **Rate a group together** is on, clearing a rating also clears it from confirmed versions, including those outside local tracking. It does not delete local tracking or erase chapter progress. Versions that have not been confirmed as the same manga still need your explicit selection.
+
+<details>
+<summary>Show screenshot · Settings that affect rating</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/group-sharing.png" width="280" alt="Settings that affect rating — Choose separately whether to share ratings and tracking"></p>
+<p align="center"><em>v0.9.3 development build · Choose separately whether to share ratings and tracking.</em></p>
+
+</details>
 
 ## Rate a whole group at once
 
@@ -99,9 +110,25 @@ Choosing a primary version yourself takes precedence over that automatic choice 
 
 To manage chapter progress separately, see [Local tracking](local-tracking.md). Rating and selecting a primary version do not, by themselves, turn on updates to outside tracker accounts.
 
+<details>
+<summary>Show screenshot · Which version represents a group?</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/main-source-and-review.png" width="280" alt="Which version represents a group? — Choose how the app picks the main source"></p>
+<p align="center"><em>v0.9.3 development build · Choose how the app picks the main source.</em></p>
+
+</details>
+
 ## Preference states
 
 Every rating replaces the previous choice in one action and moves the manga to the corresponding collection. **Clear rating** returns it to unrated; it does not put the manga in another rating collection.
+
+<details>
+<summary>Show screenshot · Preference states</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/group-rating-menu.png" width="280" alt="Preference states — Choose one rating or return the group to Not rated"></p>
+<p align="center"><em>v0.8.24 · Choose one rating or return the group to Not rated.</em></p>
+
+</details>
 
 ## Change a rating and revisit it
 
@@ -110,6 +137,14 @@ Every rating replaces the previous choice in one action and moves the manga to t
 3. Read the result. If Undo reports a conflict or is unavailable, check the current rating and change it directly if needed.
 
 Only supported saved changes can have an Undo action. Read any failure or conflict message; a message about one action does not mean every related setting or progress change was reversed.
+
+<details>
+<summary>Show screenshot · Change a rating and revisit it</summary>
+
+<p align="center"><img src="../visual-guide/action-history-undo.png" width="280" alt="Change a rating and revisit it — Undo a recent rating from Action history"></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Undo a recent rating from Action history.</em></p>
+
+</details>
 
 ## Create or merge a group
 
@@ -121,6 +156,14 @@ To start with unrated manga, open **Library > Tracked manga groups > New group**
 
 The confirmation also applies when combining existing groups.
 
+<details>
+<summary>Show screenshot · Create or merge a group</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/group-list.png" width="280" alt="Create or merge a group — Start a group from the bottom of the tracked groups page"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Start a group from the bottom of the tracked groups page.</em></p>
+
+</details>
+
 ## Maintain a group
 
 Changing the primary version or merging groups keeps a group together. **Ungroup** separates its members. Removing one version affects the grouped display as follows:
@@ -128,6 +171,14 @@ Changing the primary version or merging groups keeps a group together. **Ungroup
 <img src="../diagrams/ratings/remove-member.svg" width="440" alt="After removing a version, keep a multi-version group if at least two members remain; otherwise show a separate entry. Ratings are kept.">
 
 With fewer than two versions, the rated collection no longer shows a multi-version group. Removing a version or ungrouping does not clear its rating.
+
+<details>
+<summary>Show screenshot · Maintain a group</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.25/manage-linked-versions.png" width="280" alt="Maintain a group — Open a group&#x27;s menu to manage its versions"></p>
+<p align="center"><em>v0.8.25 development build · Open a group's menu to manage its versions.</em></p>
+
+</details>
 
 ## Grouped display
 
@@ -142,3 +193,11 @@ Your collection and sort settings still apply.
 Collections come from the saved preferences and linked versions, so they stay consistent across screens.
 
 Not interested is a full preference with its own collection and marker. It can be changed or cleared like the other choices, and supported local changes can be undone from Action History when nothing newer has replaced them.
+
+<details>
+<summary>Show screenshot · Grouped display</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/main-source-and-review.png" width="300" alt="Grouped display — Choose how the app selects the main source for a group"></p>
+<p align="center"><em>v0.9.3 development build · Choose how the app selects the main source for a group.</em></p>
+
+</details>

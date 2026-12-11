@@ -1,11 +1,19 @@
 # Visual guide to Komikku FC
 
+- [Komikku FC v0.9.3-fix1](#komikku-fc-v093-fix1)
 - [Komikku FC v0.9.3](#komikku-fc-v093)
 - [Komikku FC v0.9.2 candidate](#komikku-fc-v092-candidate)
 - [Komikku FC v0.9.1](#komikku-fc-v091)
 - [Komikku FC v0.9.0](#komikku-fc-v090)
 - [More feature guides](#more-feature-guides)
 - [Screens from earlier versions](#screens-from-earlier-versions)
+
+## Komikku FC v0.9.3-fix1
+
+<p align="center"><img src="v0.9.3-fix1/whats-new.png" width="300" alt="What’s new in v0.9.3-fix1 with highlights for group tracking, MyAnimeList and feature guides"></p>
+<p align="center"><em>v0.9.3-fix1 development build · Tap the version number to expand or collapse its notes.</em></p>
+
+[Learn how tracker links work across versions](../feature-guides/local-tracking.md#connect-an-external-tracker).
 
 ## Komikku FC v0.9.3
 
@@ -31,6 +39,11 @@
 [Choose when to link trackers](../feature-guides/local-tracking.md#connect-an-external-tracker) · [Tracking screenshot](v0.9.3/automatic-tracking.png)
 
 [Free up space](../feature-guides/downloads.md#free-up-space) · [Storage screenshot](v0.9.3/storage-cleanup.png)
+
+### Read the release highlights
+
+<p align="center"><img src="v0.9.3/whats-new.png" width="280" alt="Review the highlights and open a version for details"></p>
+<p align="center"><em>v0.9.3 · Review the highlights and open a version for details.</em></p>
 
 ## Komikku FC v0.9.2 candidate
 
@@ -148,5 +161,7 @@ Labels and layouts in these examples belong to the versions shown.
 <p align="center"><em>The v0.8.25 reading schedule shows where to enable it and add a time window.</em></p>
 
 ## Screenshot manifests
+
+[Guide screenshots and versions](../technical-reference/screenshot-manifest-v0.9.3-dev.xml) include the [local tracking](../feature-guides/local-tracking.md), [reader](../feature-guides/reading.md), and [download search](../feature-guides/ocr.md) examples. Development screenshots can differ from the published app. Examples marked as sample data show app controls with illustrative titles or outcomes.
 
 [v0.9.3 screens](../technical-reference/screenshot-manifest-v0.9.3.xml) · [v0.9.2 screenshots and mockups](../technical-reference/screenshot-manifest-v0.9.2.xml) · [v0.9.1 screenshots](../technical-reference/screenshot-manifest-v0.9.1.xml) · [v0.9.0 screenshot manifest](../technical-reference/screenshot-manifest-v0.9.0.xml) · [Earlier screenshot manifests](../technical-reference/README.md)

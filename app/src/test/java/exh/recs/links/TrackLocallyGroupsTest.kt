@@ -744,8 +744,8 @@ class TrackLocallyGroupsTest {
     }
 
     @Test
-    fun onlyCompletedTrackedFeedJoinsNotifyOnceWithBothGuards() = runTest {
-        for (mode in listOf("feed", "open", "partial", "untracked", "excluded", "evaluation", "unconfirmed")) {
+    fun onlyCompletedTrackedAutomaticJoinsNotifyOnceWithBothGuards() = runTest {
+        for (mode in listOf("feed", "open", "partial", "untracked", "excluded", "evaluation", "unconfirmed", "stale", "separate")) {
             val peers = listOf(link("g1", 1L, "/a", "Hero"), link("g1", 2L, "/b", "Alias"))
             val f = join(peers)
             val candidate = manga(9L, "/candidate", "Hero").copy(id = 42L, initialized = true)
@@ -769,6 +769,7 @@ class TrackLocallyGroupsTest {
             val preferences = SourcePreferences(FakePreferenceStore())
             preferences.automaticExactNameGroupJoinEnabled().set(true)
             preferences.evaluationMode().set(mode == "evaluation")
+            preferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().set(mode != "separate")
             val auto = AutomaticExactNameGroupJoin(
                 preferences,
                 get,
@@ -776,15 +777,15 @@ class TrackLocallyGroupsTest {
                 f.tracker,
                 f.action,
                 lazy { resolver },
-                enqueue = { id, work, group -> queued += Triple(id, work, group) },
+                enqueue = { id, work, link -> queued += Triple(id, work, link.groupId) },
             ) { listOf("g1" to "Hero") }
             if (mode == "open") {
                 assertTrue(auto.onMangaOpened(candidate.id) is AutomaticExactNameGroupJoin.Joined)
             } else {
-                assertEquals(1, auto.onCandidatesFound(listOf(candidate, candidate)).size)
+                assertEquals(1, auto.onCandidatesFound(listOf(candidate, candidate)) { mode != "stale" || !shared }.size)
             }
             assertTrue(auto.onCandidatesFound(listOf(candidate)).isEmpty())
-            val expected = if (mode == "feed") listOf(Triple(42L, "shared", "g1")) else emptyList()
+            val expected = if (mode == "feed" || mode == "open") listOf(Triple(42L, "shared", "g1")) else emptyList()
             assertEquals(expected, queued, mode)
         }
     }

@@ -34,6 +34,9 @@ class TrackSearch : Track {
 
     override lateinit var tracking_url: String
 
+    // KMK: evidence for automatic matching only. Keep the service's display title and ID.
+    var alternativeTitles: List<String> = emptyList()
+
     var authors: List<String> = emptyList()
 
     var artists: List<String> = emptyList()

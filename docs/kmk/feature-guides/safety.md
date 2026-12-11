@@ -10,6 +10,14 @@ After a link opens, check that the manga and source are the ones you expected.
 
 A source can be unavailable even when its address is correct. [Source evaluation](source-evaluation.md) checks how a source works with the app; it is not a security check of that source.
 
+<details>
+<summary>Show screenshot · Opening links</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.0/how-to-get-manga.png" width="280" alt="Opening links — Find a source through Browse if a link fails"></p>
+<p align="center"><em>v0.9.0 development build · Find a source through Browse if a link fails.</em></p>
+
+</details>
+
 ## When an action fails
 
 Read the message for the action that failed. A temporary connection problem may be worth retrying. A rejected link, missing manga, or conflicting Undo needs a different next step.
@@ -22,6 +30,14 @@ Read the message for the action that failed. A temporary connection problem may 
 | You cancelled | Leave the action stopped unless you choose to start it again. |
 
 Cancelling does not necessarily reverse work already completed. For example, an interrupted restore may have restored some items. See [Backups](backups.md) and [Troubleshooting](troubleshooting.md) for the relevant recovery steps.
+
+<details>
+<summary>Show screenshot · When an action fails</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/for-you-check-source.png" width="280" alt="When an action fails — Check which source failed before trying again"></p>
+<p align="center"><em>v0.8.24 · Check which source failed before trying again.</em></p>
+
+</details>
 
 ## Undoing supported changes
 
@@ -56,3 +72,6 @@ The app cannot safely remove an export it cannot identify. A failed removal leav
 Before sending a file, screenshot, or log to someone else, check it for manga titles, recognized page text, links, account details, and other information you do not want to share. Name hiding does not hide everything and does not anonymize exported data. See [Sharing](sharing.md) for what it changes.
 
 To report a security concern, follow the [security policy](../../../SECURITY.md).
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="Incomplete exports — Decide whether to keep an incomplete file"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Decide whether to keep an incomplete file.</em></p>

@@ -85,11 +85,14 @@ class AddTracks(
             runTrackerBindingFollowUps(
                 persistLocalTrack = {
                     checkAccount()
-                    insertTrack.saveBinding(track, onlyIfMissing = recipientIds != null)
-                    kotlin.coroutines.coroutineContext[BatchProgressScope]?.capture(track)
-                    // KMK --> v0.8.24: with "Track linked versions together" on, the entry is linked to every confirmed version
-                    ShareTrackerBindingWithLinkedVersions().await(track, recipientIds)
-                    // KMK <--
+                    val progress = kotlin.coroutines.coroutineContext[BatchProgressScope]
+                    if (progress?.persistGroup(track) == true) {
+                        progress.capture(track)
+                    } else {
+                        insertTrack.saveBinding(track, onlyIfMissing = recipientIds != null)
+                        progress?.capture(track)
+                        ShareTrackerBindingWithLinkedVersions().await(track, recipientIds)
+                    }
                 },
                 synchronize = {
                     checkAccount()
@@ -144,6 +147,7 @@ class AddTracks(
                         }
                     }
 
+                    kotlin.coroutines.coroutineContext[BatchProgressScope]?.checkFollowUp()
                     syncChapterProgressWithTrack.await(mangaId, track, tracker)
                         // KMK -->
                         ?.let {

@@ -11,6 +11,14 @@ Jump to [timer and schedule basics](#what-changes-and-what-stays-familiar), [rea
 - **Completion rating:** configure **Recommendation Settings > Groups and ratings**. An eligible rating offer appears after you leave the reader.
 - **Jump to last read:** look in the manga toolbar when a valid reading position exists in the displayed chapter list.
 
+<details>
+<summary>Show screenshot · Where you find it</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/settings.png" width="280" alt="Where you find it — Open Reader to change how pages behave"></p>
+<p align="center"><em>v0.9.3 development build · Open Reader to change how pages behave.</em></p>
+
+</details>
+
 ## What changes and what stays familiar
 
 These controls are optional. When disabled, they do not restrict ordinary reading. Dismissing a timer or schedule message does not change chapter progress or bypass an active restriction.
@@ -27,11 +35,27 @@ The **manual timer** is separate from the schedule. It counts active reading tim
 
 These choices apply from the moment you start the timer. The extra allowance, when enabled, is for one next chapter reached by normal forward reading, not arbitrary chapter-list jumps. A timer allowance does not override a schedule restriction.
 
+<details>
+<summary>Show screenshot · What changes and what stays familiar</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="280" alt="What changes and what stays familiar — Turn the schedule on only when you want it"></p>
+<p align="center"><em>v0.8.25 development build · Turn the schedule on only when you want it.</em></p>
+
+</details>
+
 ## Page layout and controls
 
-Open **Settings > Reader** to change the default reading mode and its controls. Paged, Webtoon, and Vertical+ sections have their own options; changing a Webtoon gesture does not change the paged reader's gesture setting. Some options are unavailable until a related setting is enabled.
+Open **Settings > Reader** to change the default reading mode and its controls. Paged, Long strip, and Long strip with gaps sections have their own options; changing a scrolling gesture does not change the paged reader's gesture setting. Some options are unavailable until a related setting is enabled.
 
 Expand the reference when you want to look up a particular control.
+
+<details>
+<summary>Show screenshot · Page layout and controls</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/reader-layout.png" width="280" alt="Page layout and controls — Choose a default reading mode and tap layout"></p>
+<p align="center"><em>v0.9.3 development build · Choose a default reading mode and tap layout.</em></p>
+
+</details>
 
 <details>
 <summary>Reader settings reference</summary>
@@ -47,18 +71,18 @@ Expand the reference when you want to look up a particular control.
 | Show vertical seekbar in landscape | Allows the vertical page-position bar when the screen is sideways, unless the horizontal bar is forced. |
 | Left-handed vertical seekbar | Places the vertical page-position bar on the other side. This does not reverse the chapter's reading direction. |
 | Wide images zoom mode | Chooses how the paged reader's automatic wide-image zoom works: fit the image height or use double the starting scale. Enable wide-image zoom with a compatible image scale setting first. |
-| Disable zoom in | Limits zooming in within the paged reader. Its Double tap to zoom option is unavailable while this is enabled. Webtoon has separate gesture controls. |
-| Smart scale on wide screen | In the Webtoon reader, choose Fit screen or a target page proportion. On a wide display, a target proportion can narrow the reading area; it does not stretch the artwork or improve the original image resolution. |
+| Disable zoom in | Limits zooming in within the paged reader. Its Double tap to zoom option is unavailable while this is enabled. Long strip has separate gesture controls. |
+| Smart scale on wide screen | In the Long strip reader, choose Fit screen or a target page proportion. On a wide display, a target proportion can narrow the reading area; it does not stretch the artwork or improve the original image resolution. |
 | Apply Smart scale to Long strip with gaps | Allows that scaling choice in the continuous vertical mode with gaps as well. It is off by default. |
-| Pinch to zoom | Enables or disables two-finger zoom in the Webtoon reader. Double tap to zoom is a separate choice. |
+| Pinch to zoom | Enables or disables two-finger zoom in the Long strip reader. Double tap to zoom is a separate choice. |
 
 For other reader adjustments, use the relevant section:
 
 - **Display** controls rotation, background, fullscreen, keeping the screen awake, and the page number.
 - **E-Ink** controls page-change flashes and their duration, interval, and color. These are display choices, not image-quality improvements.
 - **Reading** controls skipping already-read, filtered, or duplicate chapters and showing chapter transitions.
-- **Paged** and **Webtoon** control tap layouts, page scaling, border cropping, zoom, page transitions, and handling wide or double pages. Splitting double pages and rotating them to fit are alternative choices; enabling either turns the other off.
-- **Vertical+** controls page-sized tap scrolling and border cropping for that mode.
+- **Paged** and **Long strip** control tap layouts, page scaling, border cropping, zoom, page transitions, and handling wide or double pages. Splitting double pages and rotating them to fit are alternative choices; enabling either turns the other off.
+- **Long strip with gaps** controls page-sized tap scrolling and border cropping for that mode.
 - **Navigation** controls volume-key navigation and its direction. **Actions** controls long-press actions and separate manga folders for saved images.
 - **Page downloading** controls preloading, simultaneous page downloads, and cache size. These can affect data use and storage; they cannot repair an unavailable source.
 
@@ -77,6 +101,9 @@ Under **Settings > Reader > Display**, choose how the reader uses your screen:
 | Keep screen on | Keeps the display awake while the reader is open. |
 | Show page number | Shows your page position while reading. |
 
+<p align="center"><img src="../visual-guide/v0.9.3-dev/reader-display.png" width="280" alt="Display — Choose how the reader uses the screen"></p>
+<p align="center"><em>v0.9.3 development build · Choose how the reader uses the screen.</em></p>
+
 ### E-Ink
 
 These settings are intended to reduce lingering images on an E-Ink display. They do not improve the source's page resolution.
@@ -88,6 +115,9 @@ These settings are intended to reduce lingering images on an E-Ink display. They
 | Flash every | Chooses how many page changes occur between flashes. It is available when page-change flashes are enabled. |
 | Flash with | Chooses a black, white, or white-then-black flash. It is available when page-change flashes are enabled. |
 
+<p align="center"><img src="../visual-guide/v0.9.3-dev/reader-e-ink-and-skipping.png" width="280" alt="E-Ink — Adjust screen flashes on an E-Ink display"></p>
+<p align="center"><em>v0.9.3 development build · Adjust screen flashes on an E-Ink display.</em></p>
+
 ### Moving between chapters
 
 Under **Settings > Reader > Reading**, choose which chapters ordinary next/previous navigation passes over. Skipping is not the same as marking a chapter read.
@@ -98,6 +128,9 @@ Under **Settings > Reader > Reading**, choose which chapters ordinary next/previ
 | Skip filtered chapters | Passes over chapters excluded by the manga's chapter filters. |
 | Skip duplicate chapters | Passes over another entry with the same chapter number, such as a second translation. Matching numbers do not guarantee identical contents. |
 | Always show chapter transition | Shows the between-chapter transition even when the adjacent chapter's pages are already loaded. |
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/reader-e-ink-and-skipping.png" width="280" alt="Moving between chapters — Choose which chapters the reader skips"></p>
+<p align="center"><em>v0.9.3 development build · Choose which chapters the reader skips.</em></p>
 
 ### Paged
 
@@ -119,9 +152,14 @@ These choices apply to the paged reader, which moves between individual pages ra
 | Rotate wide pages to fit | Rotates wide pages to fit the display. Enabling this turns off Split wide pages. |
 | Flip orientation of rotated wide pages | Changes the direction of the rotation. It is available while Rotate wide pages to fit is enabled. |
 
-### Webtoon
+<p align="center"><img src="../visual-guide/v0.9.3-dev/reader-paged.png" width="280" alt="Paged — Adjust the layout for one page at a time"></p>
+<p align="center"><em>v0.9.3 development build · Adjust the layout for one page at a time.</em></p>
 
-These choices apply to the continuous Webtoon reader. Its settings are separate from the Paged choices above.
+<a id="webtoon"></a>
+
+### Long strip
+
+These choices apply to the continuous Long strip reader. Its settings are separate from the Paged choices above.
 
 | Setting | What it changes |
 | --- | --- |
@@ -140,12 +178,20 @@ These choices apply to the continuous Webtoon reader. Its settings are separate 
 
 The Smart scale and Pinch to zoom choices are described in the first table. Check the result on an actual page; these settings cannot add detail missing from the source image.
 
-### Vertical+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/reader-long-strip.png" width="280" alt="Long strip — Long strip has its own scrolling and display options"></p>
+<p align="center"><em>v0.9.3 development build · Long strip has its own scrolling and display options.</em></p>
+
+<a id="vertical"></a>
+
+### Long strip with gaps
 
 | Setting | What it changes |
 | --- | --- |
 | Tap scroll by page | Uses the page size instead of the screen size for tap scrolling in this mode. |
-| Crop borders | Crops surrounding borders in the continuous vertical reader. This is separate from the Paged and Webtoon crop settings. |
+| Crop borders | Crops surrounding borders in the continuous vertical reader. This is separate from the Paged and Long strip crop settings. |
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/reader-long-strip-gaps-navigation.png" width="280" alt="Long strip with gaps — Long strip with gaps has separate tap and crop controls"></p>
+<p align="center"><em>v0.9.3 development build · Long strip with gaps has separate tap and crop controls.</em></p>
 
 ### Navigation and actions
 
@@ -155,6 +201,9 @@ The Smart scale and Pinch to zoom choices are described in the first table. Chec
 | Navigation > Invert volume keys | Reverses the buttons' navigation directions. It is available when Volume keys is enabled. |
 | Actions > Show actions on long tap | Opens page actions when you press and hold a page. |
 | Actions > Save pages into separate folders | Places saved page images in folders named after their manga. This concerns saved images, not downloaded chapter organization. |
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/reader-long-strip-gaps-navigation.png" width="280" alt="Navigation and actions — Set up volume keys and long presses"></p>
+<p align="center"><em>v0.9.3 development build · Set up volume keys and long presses.</em></p>
 
 ### Loading and storage
 
@@ -168,6 +217,9 @@ Under **Settings > Reader > Page downloading**, choose how much the reader loads
 | Aggressively load pages | Queues the entire chapter for loading instead of only loading around your current page. It can use data for pages you never reach. |
 
 These choices cannot repair missing pages or an unavailable source. Use ordinary chapter downloads when you want to keep chapters for offline reading.
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/reader-page-loading.png" width="280" alt="Loading and storage — Control page preloading and cache size"></p>
+<p align="center"><em>v0.9.3 development build · Control page preloading and cache size.</em></p>
 
 ### Other reader options
 
@@ -183,6 +235,9 @@ The additional reader-options section under **Settings > Reader** contains these
 | Invert double pages | Swaps the paired-page ordering where supported. This option is unavailable with single-page layout and does not apply while double-page splitting is enabled. |
 | Center margin | Adds space at the center of the selected wide or paired-page layouts, useful when the display has a hinge or an area you want to leave clear. It does not add pages to the chapter. |
 | Archive reader mode | Chooses how pages inside chapter archives such as CBZ or CBR are loaded: directly from the file, through memory, or through a temporary disk cache. Memory and storage limits can cause the reader to use a fallback; the chapter contents are not changed. |
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/reader-controls.png" width="280" alt="Other reader options — Choose which controls appear in the reader"></p>
+<p align="center"><em>v0.9.3 development build · Choose which controls appear in the reader.</em></p>
 
 </details>
 
@@ -219,9 +274,20 @@ The offer is for an unrated manga after reaching the end of its latest available
 
 On manga with long chapter lists, **Jump to last read** scrolls to your saved reading position. It does not mark chapters read, change progress, or open the reader. If there is no saved position, or your current chapter filter hides it, the action is unavailable rather than jumping to an unrelated chapter.
 
+<p align="center"><img src="../visual-guide/v0.9.3-dev/jump-to-last-read.png" width="300" alt="Jump to last read — Tap the clock with the arrow beside Filter"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Tap the clock with the arrow beside Filter.</em></p>
+
 ## Switch between sources
 
 An alternate source is another source offering the same manga. The **primary source** here means the one you started reading from, not the version of the app. Switching sources does not automatically add the other manga to your library.
+
+<details>
+<summary>Show screenshot · Switch between sources</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.24/reader-alternate-sources.png" width="280" alt="Switch between sources — Enable reading from another source"></p>
+<p align="center"><em>v0.8.24 · Enable reading from another source.</em></p>
+
+</details>
 
 ### Choose when it is offered
 
@@ -259,11 +325,27 @@ This shortcut depends on an active reading pair and available chapters. If the s
 
 If a page does not load, check its error message. Opening an alternate source is a separate choice, not an automatic replacement for every failed page.
 
+<details>
+<summary>Show screenshot · Find another source</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="300" alt="Find another source — If the next chapter is missing, look for another version from the reader"></p>
+<p align="center"><em>v0.8.25 · If the next chapter is missing, look for another version from the reader.</em></p>
+
+</details>
+
 ## Completion preference
 
 <img src="../diagrams/reading/completion-rating.svg" width="460" alt="After an eligible completion, leaving the reader can offer a rating. Skipping changes nothing; saving keeps the rating even if you dismiss the later other-versions offer.">
 
 The prompt appears after leaving the reader, not over the final page. Declining the offer does not change your rating; selecting a rating does.
+
+<details>
+<summary>Show screenshot · Completion preference</summary>
+
+<p align="center"><img src="../visual-guide/reader-completion-preference.png" width="280" alt="Completion preference — Choose a rating when you finish reading"></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Choose a rating when you finish reading.</em></p>
+
+</details>
 
 ## Reading schedule
 
@@ -285,6 +367,14 @@ Switching sources does not bypass a schedule restriction. The schedule is off by
 ## Switching a source pair
 
 **Choose another source** opens the other source's chapter list while a pair is active. Review the suggested number and translation-group label, then choose **Read this chapter** or **Stay on this source**. You can switch back the same way. If the pages do not correspond, correct the chapter match rather than trusting the number alone.
+
+<details>
+<summary>Show screenshot · Choose an alternate source</summary>
+
+<p align="center"><img src="../visual-guide/v0.8.23/source-switching-chooser.png" width="300" alt="Choose an alternate source — Select an alternate source before choosing a chapter"></p>
+<p align="center"><em>v0.8.23 · Select an alternate source before choosing a chapter.</em></p>
+
+</details>
 
 ## Action history
 

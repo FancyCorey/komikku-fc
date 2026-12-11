@@ -46,4 +46,22 @@
     <provenance>v0.9.3 · Development build on Android 11 emulator</provenance>
     <sanitization>No personal titles or account identifiers. Storage shows the generic Android root.</sanitization>
   </artifact>
+  <artifact id="backup-options-v0.9.3" type="screenshot" path="../visual-guide/v0.9.3/backup-options.png" sha256="0BA0E464F16D5A5839764AEB19626EFB19C5CA0FCBC29F6EC6D7ED210B9704CC" width="1080" height="1920">
+    <route>settings/data-and-storage</route>
+    <state>backup-fields</state>
+    <provenance>v0.9.3 · Create backup after updating the app</provenance>
+    <sanitization>Reviewed for account details, personal titles and private paths.</sanitization>
+  </artifact>
+  <artifact id="whats-new-v0.9.3" type="screenshot" path="../visual-guide/v0.9.3/whats-new.png" sha256="C50137C41562CA6F2E87CAA2FA867F73AB7416ACE0CD8F2D57F50D988760B515" width="1080" height="1920">
+    <route>more/about</route>
+    <state>What is new in Komikku FC v0.9.3</state>
+    <provenance>v0.9.3 · After updating the public app</provenance>
+    <sanitization>No personal titles, account identifiers or private paths.</sanitization>
+  </artifact>
+  <artifact id="more-about-v0.9.3" type="screenshot" path="../visual-guide/v0.9.3/more-about.png" sha256="212065C9C16C9B221C0110F0DA2856AAFC598F646C7A60D1D8A2C33F93731DE0" width="1080" height="1920">
+    <route>more</route>
+    <state>More with About and Data and storage</state>
+    <provenance>v0.9.3 · After updating the public app</provenance>
+    <sanitization>No personal titles, account identifiers or private paths.</sanitization>
+  </artifact>
 </kmk-screenshot-manifest>

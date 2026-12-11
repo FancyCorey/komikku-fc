@@ -4,6 +4,7 @@ import eu.kanade.domain.track.interactor.AddTracks
 import eu.kanade.domain.track.interactor.BatchProgressScope
 import eu.kanade.domain.track.interactor.ReuseConfirmedGroupTrackerLink
 import eu.kanade.domain.track.interactor.TrackerBindNotStartedException
+import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerRegistrationResult
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
@@ -35,6 +36,10 @@ import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.track.repository.TrackRepository
+import tachiyomi.domain.tracker.model.LocalTrackedWork
+import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
+import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import java.io.File
 
 class BatchTrackerLinkModelTest {
@@ -139,7 +144,7 @@ class BatchTrackerLinkModelTest {
         TrackerAutoLinker.linkAll(listOf(1), linker())
         val before = latest
         assertEquals(1, before.failed)
-        val request = LocalLinkRequest(2, "work", "saved", mapOf(1L to revision))
+        val request = LocalLinkRequest(2, "work", null, mapOf(1L to revision))
         TrackerAutoLinker.linkSaved(request, linker(), { true }, { true })
         assertTrue(before === latest)
         coVerify(exactly = 1) { add.bind(tracker, any(), 2L, recipientIds = setOf(2L), expectedRevision = revision) }
@@ -147,7 +152,7 @@ class BatchTrackerLinkModelTest {
 
     @Test
     fun undoDisabledSettingAndSwitchedAccountBlockBackgroundLinks() = runBlocking {
-        val request = LocalLinkRequest(1, "work", "group", mapOf(1L to revision))
+        val request = LocalLinkRequest(1, "work", null, mapOf(1L to revision))
         TrackerAutoLinker.linkSaved(request, linker(), { false }, { true })
         TrackerAutoLinker.linkSaved(request.copy(revisions = mapOf(1L to revision - 1)), linker(), { true }, { true })
         TrackerAutoLinker.linkSaved(request, linker(), { true }, { false })
@@ -163,6 +168,268 @@ class BatchTrackerLinkModelTest {
         assertNull(TrackerAutoLinker.run.value)
     }
 
+    private inner class JoinedGroup {
+        val origin = CrossSourceMangaLink(11, "/a", "group", "Original Title", 1, 1)
+        val peer = CrossSourceMangaLink(22, "/b", "group", "Saved Alias", 1, 1)
+        val other = CrossSourceMangaLink(33, "/c", "group", "Original Title", 1, 1)
+        val request = LocalLinkRequest(1, "work", origin, mapOf(1L to revision, 2L to 20L))
+        var members = listOf(origin, peer, other)
+        var confirmed = true
+        var chapter = 58.0
+        var excluded = 0L
+        var hidden = 0L
+        var enabled = true
+        val saved = Track(9, 2, 1, 17, 31, "Saved Alias", 6.0, 10, 1, 0.0, "https://example.test/17", 0, 0, false)
+        val rows = mutableListOf<Track>()
+        val links = mockk<GetCrossSourceMangaLinks>()
+        val identities = mockk<CrossSourceIdentityAuthorizationResolver>()
+        val local = mockk<LocalTrackerRepository>()
+        val groups = AutomaticGroupTrackerLinks(links, identities, titles, local, tracks) { it != hidden }
+        val worker = object : TrackerAutoLinker.Linker(
+            tracks = lazyOf(this@BatchTrackerLinkModelTest.tracks),
+            getManga = lazyOf(titles),
+            groupLink = lazyOf(reuse),
+            addTracks = lazyOf(add),
+            journal = lazyOf(newJournal()),
+        ) {
+            override fun trackers() = services
+            override fun automaticGroups() = groups
+        }
+
+        init {
+            every { tracker.refreshConfirmsLibraryId } returns true
+            coEvery { links.awaitByGroupId("group") } answers { members }
+            coEvery { identities.confirmedGroupMembers(11, "/a", any()) } answers {
+                if (confirmed) members else listOf(origin)
+            }
+            coEvery { local.isLocalTrackingExcluded(any(), any()) } answers { firstArg<Long>() == excluded }
+            coEvery { local.getWorkIdBySourceUrl(any(), any()) } returns "work"
+            val work = mockk<LocalTrackedWork>()
+            every { work.lastChapterNumber } answers { chapter }
+            every { work.status } returns LocalTrackedWorkStatus.READING
+            every { work.lastChapterSource } returns peer.source
+            coEvery { local.getWork("work") } returns work
+            val sourceRow = mockk<LocalTrackedWorkSource>()
+            every { sourceRow.source } returns peer.source
+            every { sourceRow.url } returns peer.url
+            every { sourceRow.inheritanceOptedOut } returns false
+            coEvery { local.getSources("work") } returns listOf(sourceRow)
+            members.forEachIndexed { index, link ->
+                coEvery { titles.await(link.url, link.source) } returns Manga.create().copy(
+                    id = index + 1L,
+                    source = link.source,
+                    url = link.url,
+                    ogTitle = if (link == peer) "Current Alias" else link.title,
+                )
+            }
+            coEvery { tracks.getTracksByMangaIds(any()) } answers { rows.filter { it.mangaId in firstArg<List<Long>>() } }
+            coEvery { tracks.insertGroupBindingsIfUnchanged(any(), any()) } answers {
+                val additions = secondArg<List<Track>>()
+                val ids = additions.map { it.mangaId } + firstArg<List<Track>>().map { it.mangaId }
+                val current = rows.filter { it.trackerId == additions.first().trackerId && it.mangaId in ids }
+                if (current != firstArg<List<Track>>()) {
+                    false
+                } else {
+                    rows += additions
+                    true
+                }
+            }
+            coEvery { tracker.refreshExisting(any()) } answers {
+                firstArg<eu.kanade.tachiyomi.data.database.models.Track>().apply { library_id = 31L }
+            }
+            coEvery { tracker.search(any()) } returns emptyList()
+        }
+
+        suspend fun run() = TrackerAutoLinker.linkSaved(request, worker, { enabled }, { true })
+    }
+
+    @Test
+    fun savedGroupLinkWinsEvenAfterAMissAndFillsBothGaps() = runBlocking {
+        val group = JoinedGroup()
+        group.run()
+        group.rows += group.saved
+        group.run()
+        coVerify(exactly = 3) { tracker.search(any()) }
+        coVerify(exactly = 1) { tracker.refreshExisting(any()) }
+        verifyNoWrites()
+        assertEquals(setOf(1L, 2L, 3L), group.rows.map { it.mangaId }.toSet())
+        assertTrue(group.rows.all { it.remoteId == 17L && it.lastChapterRead == 6.0 })
+        assertEquals(group.saved, group.rows.first())
+    }
+
+    @Test
+    fun sharedPositionRequiresAnEligibleSourceAndAStableReadingChapter() = runBlocking {
+        val group = JoinedGroup()
+        group.excluded = group.peer.source
+        assertNull(checkNotNull(group.groups.resolve(group.request)).readingChapter)
+        group.excluded = 0L
+        val original = group.members
+        coEvery { group.local.isLocalTrackingExcluded(group.peer.source, "/another-edition") } returns true
+        group.members = original + group.peer.copy(url = "/another-edition")
+        assertNull(checkNotNull(group.groups.resolve(group.request)).readingChapter)
+        group.members = original
+        group.chapter = Double.NaN
+        assertNull(checkNotNull(group.groups.resolve(group.request)).readingChapter)
+        group.chapter = 58.0
+        coEvery { tracker.search("Saved Alias") } coAnswers {
+            group.chapter = 59.0
+            listOf(result("Saved Alias", 17))
+        }
+        group.run()
+        verifyNoWrites()
+    }
+
+    @Test
+    fun aliasOnlyMatchBindsOnceThenCopiesLocally() = runBlocking {
+        val group = JoinedGroup()
+        coEvery { tracker.search("Saved Alias") } returns listOf(result("Saved Alias", 17))
+        coEvery { add.bind(tracker, any(), 1L, recipientIds = setOf(1L, 2L, 3L), expectedRevision = revision) } coAnswers {
+            val progress = checkNotNull(currentCoroutineContext()[BatchProgressScope])
+            assertEquals(58, progress.initialGroupChapter(0))
+            assertEquals(58, progress.initialGroupChapter(60))
+            assertEquals(58, progress.initialGroupChapter(58))
+            assertNull(progress.initialGroupChapter(40))
+            assertTrue(progress.persistGroup(group.saved.copy(mangaId = 1L)))
+            TrackerRegistrationResult.Linked
+        }
+        group.run()
+        group.run()
+        coVerify(exactly = 1) { tracker.search("Current Alias") }
+        coVerify(exactly = 1) { tracker.search("Saved Alias") }
+        coVerify(exactly = 1) { add.bind(any(), any(), any(), recipientIds = any(), expectedRevision = any()) }
+        assertEquals(listOf(1L, 2L, 3L), group.rows.map { it.mangaId })
+    }
+
+    @Test
+    fun failedVerificationDoesNotPreventAnotherServiceFromSharingItsOwnLink() = runBlocking {
+        val group = JoinedGroup()
+        services = listOf(tracker, second)
+        group.rows += group.saved
+        group.rows += group.saved.copy(id = 10, trackerId = 2, remoteId = 81, libraryId = null)
+        coEvery { tracker.refreshExisting(any()) } throws java.io.IOException("offline")
+        every { second.refreshConfirmsLibraryId } returns false
+        coEvery { second.refreshExisting(any()) } answers { firstArg() }
+        group.run()
+        assertEquals(listOf(group.saved), group.rows.filter { it.trackerId == 1L })
+        assertEquals(setOf(1L, 2L, 3L), group.rows.filter { it.trackerId == 2L && it.remoteId == 81L }.map { it.mangaId }.toSet())
+        coVerify(exactly = 0) { second.search(any()) }
+        verifyNoWrites()
+    }
+
+    @Test
+    fun changedLibraryEntryBlocksFurtherProgressWrites() = runBlocking {
+        val group = JoinedGroup()
+        coEvery { tracker.search("Original Title") } returns listOf(result("Original Title", 17))
+        coEvery { tracks.getTracksByMangaId(1) } answers { group.rows.filter { it.mangaId == 1L } }
+        var rejected = false
+        coEvery { add.bind(tracker, any(), 1L, recipientIds = any(), expectedRevision = revision) } coAnswers {
+            val scope = checkNotNull(currentCoroutineContext()[BatchProgressScope])
+            val bound = group.saved.copy(mangaId = 1L)
+            assertTrue(scope.persistGroup(bound))
+            scope.capture(bound)
+            group.rows[1] = group.rows[1].copy(libraryId = 999L)
+            rejected = runCatching { scope.checkFollowUp() }.exceptionOrNull() is IllegalStateException
+            TrackerRegistrationResult.Linked
+        }
+        group.run()
+        assertTrue(rejected)
+    }
+
+    @Test
+    fun undoAfterRemoteAcceptanceLeavesReviewMarkerAndNoLocalCopies() = runBlocking {
+        val group = JoinedGroup()
+        coEvery { tracker.search("Original Title") } returns listOf(result("Original Title", 17))
+        coEvery { add.bind(tracker, any(), 1L, recipientIds = any(), expectedRevision = revision) } coAnswers {
+            group.confirmed = false
+            checkNotNull(currentCoroutineContext()[BatchProgressScope]).persistGroup(group.saved.copy(mangaId = 1L))
+            TrackerRegistrationResult.Linked
+        }
+        group.run()
+        assertTrue(group.rows.isEmpty())
+        val keys = setOf(TrackerAutoLinker.Key(1L, 1L))
+        assertEquals(keys, newJournal().pending(keys))
+        group.confirmed = true
+        group.run()
+        coVerify(exactly = 1) { add.bind(any(), any(), any(), recipientIds = any(), expectedRevision = any()) }
+    }
+
+    @Test
+    fun competingOrUnverifiableGroupEntriesNeverFallBackToSearch() = runBlocking {
+        val group = JoinedGroup()
+        group.rows += group.saved
+        for (conflict in listOf(group.saved.copy(remoteId = 18), group.saved.copy(libraryId = 32))) {
+            group.rows += conflict.copy(mangaId = 3)
+            group.run()
+            group.rows.removeAt(1)
+        }
+        coVerify(exactly = 0) { tracker.refreshExisting(any()) }
+        coEvery { tracker.refreshExisting(any()) } returns null
+        group.run()
+        coVerify(exactly = 1) { tracker.refreshExisting(any()) }
+        coVerify(exactly = 0) { tracker.search(any()) }
+        coVerify(exactly = 0) { tracks.insertGroupBindingsIfUnchanged(any(), any()) }
+        verifyNoWrites()
+    }
+
+    @Test
+    fun changedMembershipPendingWritesAndDisabledSettingStopAutomaticSharing() = runBlocking {
+        val group = JoinedGroup()
+        group.rows += group.saved
+        group.enabled = false
+        group.run()
+        group.enabled = true
+        group.members = listOf(group.origin.copy(createdAt = 5), group.peer, group.other)
+        group.run()
+        group.members = listOf(group.origin, group.peer, group.other)
+        val key = TrackerAutoLinker.Key(3, 1)
+        assertTrue(newJournal().pending(setOf(key)).isEmpty())
+        assertTrue(newJournal().reserve(key, 22))
+        group.run()
+        assertTrue(newJournal().clear(key))
+        coVerify(exactly = 0) { tracker.refreshExisting(any()) }
+        coEvery { tracker.refreshExisting(any()) } answers {
+            group.confirmed = false
+            firstArg<eu.kanade.tachiyomi.data.database.models.Track>().apply { library_id = 31L }
+        }
+        group.run()
+        coVerify(exactly = 1) { tracker.refreshExisting(any()) }
+        assertEquals(listOf(group.saved), group.rows)
+        verifyNoWrites()
+    }
+
+    @Test
+    fun excludedOrPrivateMembersCannotSupplyNamesOrReceiveLinks() = runBlocking {
+        val group = JoinedGroup()
+        group.hidden = 22
+        group.run()
+        group.excluded = 22
+        group.hidden = 0
+        group.rows += group.saved.copy(mangaId = 3)
+        group.run()
+        coVerify(exactly = 1) { tracker.search("Original Title") }
+        coVerify(exactly = 0) { tracker.search("Saved Alias") }
+        coVerify(exactly = 0) { tracker.search("Current Alias") }
+        assertEquals(listOf(3L, 1L), group.rows.map { it.mangaId })
+    }
+
+    @Test
+    fun differentMatchesAcrossGroupNamesOrUndoDuringSearchPreventBinding() = runBlocking {
+        val group = JoinedGroup()
+        coEvery { tracker.search("Original Title") } returns listOf(result("Original Title", 17))
+        coEvery { tracker.search("Current Alias") } returns listOf(result("Current Alias", 18))
+        group.run()
+        coVerify(exactly = 1) { tracker.search("Saved Alias") }
+        TrackerAutoLinker.resetForTest()
+        coEvery { tracker.search("Original Title") } answers {
+            group.members = listOf(group.peer, group.other)
+            listOf(result("Original Title", 17))
+        }
+        group.run()
+        coVerify(exactly = 2) { tracker.search("Original Title") }
+        coVerify(exactly = 1) { tracker.search("Current Alias") }
+        verifyNoWrites()
+    }
+
     @Test
     fun onlyOneResultNamedLikeTheTitleOrAGroupVersionCounts() {
         val names = TrackerMatchPolicy.searchNames("Solo Farming in the Tower", listOf("Solo Farming In The Tower", "Tower Farming"))
@@ -174,6 +441,44 @@ class BatchTrackerLinkModelTest {
         assertNull(match(result("Solo Farming in the Tower", 1), result("Tower Farming", 2)))
         assertNull(match(result("Tower Farming Returns", 12)))
         assertNull(match())
+    }
+
+    @Test
+    fun remoteAliasesKeepTheCanonicalEntryAndCannotOverrideAConflict() {
+        val names = listOf("Another Name", "Saved Title")
+        val hit = result("Service Title", 7).apply { alternativeTitles = listOf("Saved Title!", "Another Name") }
+        val other = result("Different", 8).apply { alternativeTitles = listOf("Saved Title") }
+        fun match(vararg hits: TrackSearch) = TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit), hits.toList()))
+        assertTrue(match(hit) === hit)
+        assertEquals("Service Title", match()?.title)
+        assertNull(match(other))
+        assertNull(match(result("Another Name", 8)))
+        assertNull(match(result("Other", 0).apply { alternativeTitles = listOf("Another Name") }))
+        assertNull(TrackerMatchPolicy.confidentMatch(listOf("Another Name Returns"), listOf(listOf(hit))))
+    }
+
+    @Test
+    fun shortRemoteAliasNeedsTwoDifferentSubmittedQueries() {
+        val names = listOf("A longer name", "Kiss")
+        val hit = result("Unrelated display name", 7).apply { alternativeTitles = listOf("Kiss", "Kiss!") }
+        val responses = listOf(listOf(hit), listOf(hit))
+        assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit, hit), emptyList())))
+        assertNull(TrackerMatchPolicy.confidentMatch(names, responses, listOf("x".repeat(64), "X".repeat(64))))
+        assertEquals(7L, TrackerMatchPolicy.confidentMatch(names, responses)?.remote_id)
+    }
+
+    @Test
+    fun truncatedResultsNeverAuthorizeAGroupWriteOrCacheAMiss() = runBlocking {
+        val group = JoinedGroup()
+        coEvery { tracker.search("Saved Alias") } coAnswers {
+            checkNotNull(currentCoroutineContext()[AutomaticTrackerSearch]).hasMoreResults = true
+            listOf(result("Other", 17).apply { alternativeTitles = listOf("Saved Alias") })
+        }
+        group.run()
+        group.run()
+        coVerify(exactly = 2) { tracker.search("Saved Alias") }
+        verifyNoWrites()
+        assertTrue(group.rows.isEmpty())
     }
 
     @Test

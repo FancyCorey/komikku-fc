@@ -10,12 +10,28 @@ Komikku FC helps you find manga, compare sources, track reading, and manage your
 - **Want the bigger picture?** Read [How Komikku FC works](how-kmk-works.md) to see how recommendations, sources, reading, and saved data fit together.
 - **Looking for changes?** Read the [release history](release-notes.md) or jump to [v0.9.3](releases/v0.9.3.md), [v0.9.2](releases/v0.9.2.md), [v0.9.1](releases/v0.9.1.md) or [v0.9.0](releases/v0.9.0.md).
 
+<details>
+<summary>Show screenshot · Start here</summary>
+
+<p align="center"><img src="visual-guide/v0.9.0/how-to-get-manga.png" width="280" alt="Start here — Find out how to add your first source"></p>
+<p align="center"><em>v0.9.0 development build · Find out how to add your first source.</em></p>
+
+</details>
+
 ## Privacy and help
 
 - [Privacy and data](privacy-and-data.md): what is stored on your device, what uses the network, and what to check before sharing.
 - [Links, extensions, and recovery](security-and-integration.md): trust choices, failed operations, cancellation, and recovery limits.
 - [Security policy](../../SECURITY.md): how to report a vulnerability without posting sensitive details publicly.
 - [Third-party components](third-party-components.md): additional libraries and their terms.
+
+<details>
+<summary>Show screenshot · Privacy and help</summary>
+
+<p align="center"><img src="visual-guide/v0.8.24/hide-names-setting.png" width="280" alt="Privacy and help — Hide identifying labels before sharing screenshots"></p>
+<p align="center"><em>v0.8.24 · Hide identifying labels before sharing screenshots.</em></p>
+
+</details>
 
 ## For contributors
 
@@ -33,3 +49,11 @@ Komikku FC keeps Komikku's familiar Library, Browse, Reader, Settings, backup, t
 A failed source does not necessarily stop every other source, but some extension crashes can still stop the app. Cancelling pending work does not undo files already written, extensions already installed, or tracker updates already sent.
 
 **Name hiding** changes supported labels—not saved data or file contents—and it does not hide manga artwork or every name on every screen. Check screenshots and files before sharing. See [Privacy and data](privacy-and-data.md).
+
+<details>
+<summary>Show screenshot · Important limits</summary>
+
+<p align="center"><img src="visual-guide/v0.8.24/for-you-failed-source.png" width="280" alt="Important limits — Check a source that could not return results"></p>
+<p align="center"><em>v0.8.24 · Check a source that could not return results.</em></p>
+
+</details>

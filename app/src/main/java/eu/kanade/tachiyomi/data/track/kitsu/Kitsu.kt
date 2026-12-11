@@ -132,6 +132,16 @@ class Kitsu(id: Long) : BaseTracker(id, "Kitsu"), DeletableTracker {
         return api.search(query)
     }
 
+    // Unlike a lookup by cached library ID, this proves the entry belongs to the current account.
+    override suspend fun refreshExisting(track: Track): Track? {
+        val remote = api.findLibManga(track, getUserId()) ?: return null
+        track.copyPersonalFrom(remote, copyRemotePrivate = true)
+        track.remote_id = remote.remote_id
+        track.library_id = remote.library_id
+        track.total_chapters = remote.total_chapters
+        return track
+    }
+
     override suspend fun refresh(track: Track): Track {
         val remoteTrack = api.getLibManga(track)
         track.copyPersonalFrom(remoteTrack)

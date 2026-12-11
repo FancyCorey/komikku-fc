@@ -11,7 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import tachiyomi.domain.manga.interactor.GetManga
-import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -21,7 +21,7 @@ import uy.kohesive.injekt.api.get
 internal data class LocalLinkRequest(
     val id: Long,
     val workId: String?,
-    val groupId: String?,
+    val joined: CrossSourceMangaLink?,
     val revisions: Map<Long, Long>,
 )
 
@@ -70,21 +70,20 @@ internal object LocalTrackerAutoQueue {
     private val incognito by lazy { Injekt.get<GetIncognitoState>() }
     private val repository by lazy { Injekt.get<LocalTrackerRepository>() }
     private val titles by lazy { Injekt.get<GetManga>() }
-    private val groups by lazy { Injekt.get<GetCrossSourceMangaLinks>() }
     private val worker = LocalLinkDrain(scope, ::consume)
 
     private fun enabled() = preferences.autoLinkExternalTrackersFromLocalTracking().get() &&
         !sources.evaluationMode().get() && !incognito.await(null)
 
-    suspend fun enqueue(mangaId: Long, workId: String? = null, expectedGroupId: String? = null) {
+    suspend fun enqueue(mangaId: Long, workId: String? = null, joined: CrossSourceMangaLink? = null) {
         try {
             if (mangaId <= 0L || !enabled()) return
             val manga = titles.await(mangaId) ?: return
             if (incognito.await(manga.source) || !enabled()) return
             val revisions = linkableTrackers().associate { it.id to it.signInRevision }
             if (revisions.isEmpty()) return
-            val request = LocalLinkRequest(mangaId, workId, expectedGroupId, revisions)
-            if (expectedGroupId == null) {
+            val request = LocalLinkRequest(mangaId, workId, joined, revisions)
+            if (joined == null) {
                 worker.offer(request)
             } else {
                 // Give the reader time to undo automatic joins without holding up manual tracking.
@@ -109,8 +108,9 @@ internal object LocalTrackerAutoQueue {
             if (current.source != manga.source || current.url != manga.url || incognito.await(current.source)) return false
             if (repository.isLocalTrackingExcluded(current.source, current.url)) return false
             if (repository.getWorkIdBySourceUrl(current.source, current.url) != work) return false
-            val expected = request.groupId ?: return true
-            return groups.awaitBySourceUrl(current.source, current.url)?.groupId == expected
+            if (request.joined == null) return true
+            return sources.automaticExactNameGroupJoinEnabled().get() &&
+                sources.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()
         }
         TrackerAutoLinker.linkSaved(
             request,

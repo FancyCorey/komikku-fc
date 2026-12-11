@@ -12,6 +12,14 @@ Komikku FC builds on Komikku's library, reader, downloads, tracking, backups, an
 
 Komikku FC does not add a separate recommendation account or server. Local tools can use saved data, but online searches still need a working source and connection.
 
+<details>
+<summary>Show screenshot · What the app uses</summary>
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="What the app uses — Select a source to browse its manga"></p>
+<p align="center"><em>v0.9.3 development build · Select a source to browse its manga.</em></p>
+
+</details>
+
 ## How For You finds manga
 
 For You can show saved results when you return to the page. Refreshing asks sources for new results, using your preferences, recent reading, and previously shown manga.
@@ -22,6 +30,14 @@ The app favors matches to your taste when enough are available. New releases can
 
 **Lower repeated picks** moves recently repeated suggestions lower in the list. This changes their order, not your library or reading progress. Manga you have interacted with—such as by rating or tracking them—can be exempt when that information is available. See [Recommendations](feature-guides/recommendations.md).
 
+<details>
+<summary>Show screenshot · How For You finds manga</summary>
+
+<p align="center"><img src="visual-guide/v0.8.24/for-you-rows.png" width="280" alt="How For You finds manga — Look for the tags matched by each source"></p>
+<p align="center"><em>v0.8.24 · Look for the tags matched by each source.</em></p>
+
+</details>
+
 ## Ratings can change
 
 Choose **Love**, **Like**, **Dislike**, or **Not interested**. You can choose another rating or clear it later. Each rating has a marker and collection.
@@ -29,6 +45,14 @@ Choose **Love**, **Like**, **Dislike**, or **Not interested**. You can choose an
 ![Choose a rating, save it, then change or clear it later.](diagrams/how-kmk-works/ratings.svg)
 
 Some successful changes offer **Undo** in **Action History**. Undo can restore the previous value if the current value still matches. It cannot undo every action, and it does not replace a backup. See [Ratings](feature-guides/ratings.md).
+
+<details>
+<summary>Show screenshot · Ratings can change</summary>
+
+<p align="center"><img src="visual-guide/v0.8.24/group-rating-menu.png" width="280" alt="Ratings can change — Replace the current group rating or clear it"></p>
+<p align="center"><em>v0.8.24 · Replace the current group rating or clear it.</em></p>
+
+</details>
 
 ## Reading, schedules, and rating prompts
 
@@ -40,17 +64,41 @@ After you finish the latest available chapter, the app can offer a rating when y
 
 **Ask about other sources** controls the separate follow-up after a rating. Cancelling that search offer keeps the rating you already saved. See [Reading](feature-guides/reading.md).
 
+<details>
+<summary>Show screenshot · Reading, schedules, and rating prompts</summary>
+
+<p align="center"><img src="visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="280" alt="Reading, schedules, and rating prompts — Choose when to use a reading schedule"></p>
+<p align="center"><em>v0.8.25 development build · Choose when to use a reading schedule.</em></p>
+
+</details>
+
 ## Switching sources and sharing progress
 
 Within an active source pair, **Choose another source** lets you move in either direction. Chapter suggestions use chapter numbers or the closest available number; check the contents yourself because matching numbers do not guarantee matching pages.
 
 Local tracking applies saved progress when a manga opens or refreshes. To join a group you’ve already saved, open **Trackers > Track on other sources** and tap **Add here** beside the group. Confirmed versions can share progress when sharing is enabled. See [Join a group with Add here](feature-guides/local-tracking.md#join-a-group-with-add-here).
 
+<details>
+<summary>Show screenshot · Switching sources and sharing progress</summary>
+
+<p align="center"><img src="visual-guide/v0.9.3-dev/tracking-middle.png" width="280" alt="Switching sources and sharing progress — Choose how progress is shared between versions"></p>
+<p align="center"><em>v0.9.3 development build · Choose how progress is shared between versions.</em></p>
+
+</details>
+
 ## When work stops
 
 One source failing does not necessarily erase useful results from another. Some extension crashes can still stop the app.
 
 Cancelling stops pending work where supported. It does not reverse an extension already installed, a file already exported, or an update already sent to an external tracker. Check the result before retrying or assuming nothing changed.
+
+<details>
+<summary>Show screenshot · When work stops</summary>
+
+<p align="center"><img src="visual-guide/v0.8.24/for-you-failed-source.png" width="280" alt="When work stops — Retry a source without losing the other rows"></p>
+<p align="center"><em>v0.8.24 · Retry a source without losing the other rows.</em></p>
+
+</details>
 
 ## Privacy and backups
 
@@ -59,3 +107,11 @@ Cancelling stops pending work where supported. It does not reverse an extension 
 - **Backups** can include ratings, settings, linked versions, and local tracking when you select their separate options. Sensitive settings are optional; protect any backup you share.
 
 See [Privacy and data](privacy-and-data.md) and [Backups](feature-guides/backups.md).
+
+<details>
+<summary>Show screenshot · Privacy and backups</summary>
+
+<p align="center"><img src="visual-guide/v0.9.3/backup-options.png" width="280" alt="Privacy and backups — Check which details your file will contain"></p>
+<p align="center"><em>v0.9.3 · Check which details your file will contain.</em></p>
+
+</details>

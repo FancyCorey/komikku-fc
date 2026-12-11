@@ -78,15 +78,41 @@ internal class BatchProgressScope(
     private val remoteId: Long,
     private val recipients: Set<Long>,
     private val eligible: suspend () -> Boolean = { true },
+    private val group: GroupBinding? = null,
     private val current: () -> Boolean,
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<BatchProgressScope>
 
+    class GroupBinding(
+        val names: List<String>,
+        val readingChapter: Int?,
+        val persist: suspend (Track) -> Boolean,
+        val stillLinked: suspend (Track) -> Boolean,
+    )
+
+    fun initialGroupChapter(total: Long): Int? = group?.readingChapter?.takeIf { total == 0L || it <= total }
+
     private var saved: Track? = null
+
+    suspend fun persistGroup(bound: Track): Boolean {
+        val binding = group ?: return false
+        check(bound.mangaId == mangaId && bound.trackerId == trackerId && bound.remoteId == remoteId)
+        check(current() && binding.persist(bound))
+        return true
+    }
+
+    suspend fun checkFollowUp() {
+        if (group != null) check(current() && group.stillLinked(checkNotNull(saved)) && current())
+    }
 
     suspend fun validateDispatch() {
         val allowed = try {
-            current() && eligible() && current()
+            if (group != null && saved != null) {
+                checkFollowUp()
+                true
+            } else {
+                current() && eligible() && current()
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -99,13 +125,16 @@ internal class BatchProgressScope(
         val row = repository.getTracksByMangaId(mangaId).single { it.trackerId == trackerId }
         check(row.copy(id = bound.id) == bound && current())
         saved = row
+        checkFollowUp()
     }
 
     suspend fun send(target: Track, upload: suspend () -> Track) {
         check(target.mangaId == mangaId && target.trackerId == trackerId && target.remoteId == remoteId)
         val before = repository.getTracksByRemoteId(trackerId, remoteId).filter { it.mangaId in recipients }
         check(current() && before.any { it == saved })
+        checkFollowUp()
         val updated = upload()
+        checkFollowUp()
         check(updated.mangaId == mangaId && updated.trackerId == trackerId && updated.remoteId == remoteId)
         var complete = true
         for (row in before.sortedByDescending { it.mangaId == mangaId }) {

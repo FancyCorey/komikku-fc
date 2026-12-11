@@ -67,8 +67,8 @@ internal class AutomaticExactNameGroupJoin(
     private val tracker: LocalTrackerRepository = Injekt.get(),
     private val join: GroupJoinAction = GroupJoinAction(),
     private val identity: Lazy<CrossSourceIdentityAuthorizationResolver> = lazy { CrossSourceIdentityAuthorizationResolver() },
-    private val enqueue: suspend (Long, String, String) -> Unit = { id, workId, groupId ->
-        LocalTrackerAutoQueue.enqueue(id, workId, expectedGroupId = groupId)
+    private val enqueue: suspend (Long, String, CrossSourceMangaLink) -> Unit = { id, workId, link ->
+        LocalTrackerAutoQueue.enqueue(id, workId, joined = link)
     },
     private val groupTitles: suspend () -> List<Pair<String, String>> = {
         val customTitles = Injekt.get<GetCustomMangaInfo>().titleOverrides()
@@ -169,7 +169,7 @@ internal class AutomaticExactNameGroupJoin(
         return Match(title, saved, manga.id)
     }
 
-    private suspend fun finish(match: Match, currentFeed: (() -> Boolean)? = null): Joined? {
+    private suspend fun finish(match: Match, isCurrent: () -> Boolean = { true }): Joined? {
         val (title, saved, mangaId) = match
         val (source, url, groupId) = saved.link
         try {
@@ -188,17 +188,18 @@ internal class AutomaticExactNameGroupJoin(
                 confirmJoin = confirmJoin,
             )
             if (result is GroupJoinResult.Added) {
-                // An Undo notice is also returned for partial joins. Only a completed feed join can dispatch.
-                if (currentFeed != null && result.sharingComplete && currentFeed() && !preferences.evaluationMode().get()) {
+                // Both entry points offer Undo for partial joins. Only completed joins can dispatch.
+                if (result.sharingComplete && isCurrent() && !preferences.evaluationMode().get()) {
                     GroupTrackingMembershipCoordinator.withMembershipLock {
                         val workId = tracker.getWorkIdBySourceUrl(source, url)
                         if (!workId.isNullOrBlank() && join.isCurrentLocked(saved) && !tracker.isLocalTrackingExcluded(source, url) &&
                             hasConfirmedIdentity(source, url, saved.members.toList()) &&
                             preferences.automaticExactNameGroupJoinEnabled().get() && !isKeptApart(groupId) &&
                             autoJoinKey(source, url) !in preferences.automaticExactNameGroupJoinExclusions().get() &&
-                            currentFeed() && !preferences.evaluationMode().get()
+                            preferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get() &&
+                            isCurrent() && !preferences.evaluationMode().get()
                         ) {
-                            enqueue(mangaId, workId, groupId)
+                            enqueue(mangaId, workId, saved.link)
                         }
                     }
                 }

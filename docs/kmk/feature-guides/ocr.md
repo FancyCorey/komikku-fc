@@ -6,11 +6,27 @@
 
 Open **More > Search text in downloads**. The search field stays above the scrolling results. If you have yet to process any pages, **Make downloads searchable** stays available while you type. Open **Manage searchable text** from the screen's menu to change the page limit, scan again, or clear saved text.
 
+<details>
+<summary>Show screenshot · Where you find it</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/more-tools.png" width="280" alt="Where you find it — Open Search text in downloads from More"></p>
+<p align="center"><em>v0.9.3 development build · Open Search text in downloads from More.</em></p>
+
+</details>
+
 ## What Search text in downloads is for
 
 First process your downloads, then enter the words you want to find. Processing can take time, storage, and battery. The current text reader uses Latin-script recognition, so do not expect reliable results for every language, unusual lettering, or low-quality image.
 
 The all-download action processes downloads and Local source chapter images for manga in your library. Downloads belonging to manga outside the library are not included in the all-download action. This feature does not fetch every remote chapter or upload your page images for recognition. A page with no recognized text cannot provide a search match, even if the image contains words you can see.
+
+<details>
+<summary>Show screenshot · What Search text in downloads is for</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/ocr-home.png" width="280" alt="What Search text in downloads is for — Start with Make downloads searchable"></p>
+<p align="center"><em>v0.9.3 development build · Start with Make downloads searchable.</em></p>
+
+</details>
 
 ## Choose how much to process
 
@@ -23,15 +39,34 @@ Both actions ask for confirmation before starting.
 
 Choose **Unlimited**, 50, 100, 250, or 500 pages. The limit applies to the downloaded pages considered before already-successful pages are skipped, not just new recognition attempts. It is not a per-manga allowance. Repeating a limited run does not necessarily advance to the next set of pages; increase the limit or choose Unlimited to include more downloads. A limited or cancelled run can leave some downloads unprocessed.
 
+<p align="center"><img src="../visual-guide/v0.9.3-dev/ocr-page-limit.png" width="280" alt="Choose how much to process — Limit how many pages to scan"></p>
+<p align="center"><em>v0.9.3 development build · Limit how many pages to scan.</em></p>
+
 ## Work, cancellation, and results
 
 Processing runs in the background. Cancelling stops further work. If the app could not list the pages in some chapters, it reports those chapters separately from individual pages that failed during recognition. Successfully saved text remains searchable. Check the chapter files and storage access, then run OCR again to retry.
 
 Search puts stronger word matches higher. Changing the query clears the previous results. If a search fails, **Retry** uses the words still in the search box. Finishing an index run or clearing saved text refreshes the current search.
 
+<details>
+<summary>Show screenshot · Work, cancellation, and results</summary>
+
+<p align="center"><img src="../visual-guide/ocr-search-downloads.png" width="280" alt="Work, cancellation, and results — Check the scan totals before starting another scan"></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Check the scan totals before starting another scan.</em></p>
+
+</details>
+
 ## Before sharing a result
 
 Result cards can show recognized page text, manga and chapter titles, source names, and page numbers. These can reveal what you read. Name hiding can hide supported source labels, but not manga titles or recognized text. Inspect the whole screenshot before sharing it; see [Sharing](sharing.md).
+
+<details>
+<summary>Show screenshot · Before sharing a result</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/ocr-result.png" width="280" alt="Before sharing a result — Check the title and text excerpt before sharing a result"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Check the title and text excerpt before sharing a result.</em></p>
+
+</details>
 
 ## Entry and indexing
 
@@ -40,8 +75,8 @@ Result cards can show recognized page text, manga and chapter titles, source nam
 3. To scan again, open **Manage searchable text**, set the limit, and choose **Make all downloads searchable** or **Read all pages again**.
 4. Read the warning and confirm. Watch the progress on screen or in the notification. Tap **Stop** to end the scan. Text already saved remains searchable.
 
-<p align="center"><img src="../visual-guide/v0.9.2/guide-examples/ocr-first-scan.png" width="360" alt="Search text in downloads before the first scan, with Pages to read set to 50 and the Make downloads searchable button"></p>
-<p align="center"><em>UI mockup · v0.9.2 candidate · Start your first scan with a 50-page limit.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/ocr-home.png" width="280" alt="Entry and indexing — Start a scan from the downloads search page"></p>
+<p align="center"><em>v0.9.3 development build · Start a scan from the downloads search page.</em></p>
 
 Leaving the screen does not itself cancel the background run. Android can still stop work; do not assume every download was processed just because you left it running.
 
@@ -49,10 +84,18 @@ Leaving the screen does not itself cancel the background run. Android can still 
 
 Only recognized text can supply a search match. An empty or failed result does not prove the page has no words. Inspect its image and consider the recognition limits before retrying a large run.
 
+<details>
+<summary>Show screenshot · Page processing</summary>
+
+<p align="center"><img src="../visual-guide/ocr-search-downloads.png" width="280" alt="Page processing — Compare the page counts after processing"></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Compare the page counts after processing.</em></p>
+
+</details>
+
 ## Search and navigation
 
-<p align="center"><img src="../visual-guide/v0.9.2/guide-examples/ocr-search-result.png" width="360" alt="Search words on pages field with blue lantern entered. A matching card shows Sample manga, Chapter 4, Page 7, an exact match, a short text excerpt, and a three-dot menu"></p>
-<p align="center"><em>UI mockup · v0.9.2 candidate · Tap the result to open its page. The result’s three-dot menu has options to clear searchable text.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/ocr-result.png" width="280" alt="Search and navigation — Tap a matching page to open it in the reader"></p>
+<p align="center"><em>v0.9.3 development build · sample data · Tap a matching page to open it in the reader.</em></p>
 
 <img src="../diagrams/ocr/search-result.svg" width="420" alt="Search recognized words, select a result and open its saved page. If it is no longer available, check your downloads and process them again.">
 
@@ -74,3 +117,11 @@ These actions do not delete your downloaded pages. You can recognize the text ag
 Removing a manga from your library does not automatically clear its saved OCR text. Use the chapter or manga cleanup action when you want to remove it. **Clear database** also removes OCR entries for non-library manga it deletes, and restoring library entries cleans up OCR entries that no longer match a manga or chapter. Neither action deletes the downloaded page files through OCR cleanup.
 
 Recognized text stays on the device and is excluded from Komikku FC backup and sync. The recognition SDK can still send technical usage information; see [Privacy and data](../privacy-and-data.md#ocr-and-google-ml-kit).
+
+<details>
+<summary>Show screenshot · Privacy and cleanup</summary>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/ocr-actions.png" width="280" alt="Privacy and cleanup — Manage saved text without deleting the downloaded chapters"></p>
+<p align="center"><em>v0.9.3 development build · Manage saved text without deleting the downloaded chapters.</em></p>
+
+</details>
