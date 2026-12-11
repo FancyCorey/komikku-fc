@@ -739,13 +739,14 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
-    fun `release notes distinguish the candidate from the stable download`() {
+    fun `release notes identify the latest stable patch`() {
         val status = publicReleaseNotes.substringAfter("## Release status").substringBefore("## App Updates")
         assertTrue(status.contains("[Download the latest stable release](https://github.com/FancyCorey/komikku-fc/releases/latest)"))
         assertTrue(status.contains("releases/v0.9.3.md"))
         assertTrue(status.contains("releases/tag/v0.9.2)"))
         assertFalse(status.contains("releases/tag/v0.9.3)"))
-        assertTrue("release candidate" in status && "releases/v0.9.3-fix1.md" in status)
+        assertTrue("[Komikku FC v0.9.3-fix1](releases/v0.9.3-fix1.md) is the latest stable release." in status)
+        assertFalse("release candidate" in status)
         val patch = File("../docs/kmk/releases/v0.9.3-fix1.md").readText()
         assertEquals("# Komikku FC v0.9.3-fix1", patch.lineSequence().first())
         assertTrue("Komikku-KMK-v0.9.3-fix1.apk" in patch)

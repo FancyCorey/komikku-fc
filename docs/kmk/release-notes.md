@@ -6,7 +6,7 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 [Download the latest stable release](https://github.com/FancyCorey/komikku-fc/releases/latest).
 
-**v0.9.3-fix1** is a [release candidate](releases/v0.9.3-fix1.md). **v0.9.3** is the latest stable release.
+[Komikku FC v0.9.3-fix1](releases/v0.9.3-fix1.md) is the latest stable release.
 
 [Read the v0.9.3 notes](releases/v0.9.3.md) or [find v0.9.2](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.2).
 
