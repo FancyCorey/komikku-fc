@@ -3,8 +3,8 @@ package eu.kanade.presentation.more.settings.screen
 import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -220,8 +220,6 @@ class SettingsDataCacheSizeTest {
     @Test
     fun readsOffMainAndRefreshesOnlyTheClearedCacheEvenAfterSizeFailure() {
         val refresh = mutableIntStateOf(0)
-        val chapterSize = AtomicReference<String?>()
-        val previewSize = AtomicReference<String?>()
         val previewReads = AtomicInteger()
         val chapterReads = AtomicInteger()
         val readOnMain = AtomicBoolean()
@@ -242,22 +240,22 @@ class SettingsDataCacheSizeTest {
                 previewReads.incrementAndGet()
                 "1 MB"
             }
-            SideEffect {
-                chapterSize.set(chapter)
-                previewSize.set(preview)
+            Column {
+                Text(chapter ?: "Chapter size unavailable")
+                Text(preview ?: "Preview size unavailable")
             }
         }
 
-        compose.waitUntil(timeoutMillis = 5_000L) { chapterSize.get() == "20 MB" && previewSize.get() == "1 MB" }
+        fun showsSize(text: String): Boolean = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+
+        compose.waitUntil(timeoutMillis = 5_000L) { showsSize("20 MB") && showsSize("1 MB") }
         compose.runOnIdle { refresh.intValue++ }
-        compose.waitForIdle()
-        compose.waitUntil(timeoutMillis = 5_000L) { chapterReads.get() == 2 && chapterSize.get() == null }
+        compose.waitUntil(timeoutMillis = 5_000L) { showsSize("Chapter size unavailable") && chapterReads.get() == 2 }
         compose.runOnIdle { refresh.intValue++ }
-        compose.waitForIdle()
-        compose.waitUntil(timeoutMillis = 5_000L) { chapterSize.get() == "0 B" }
+        compose.waitUntil(timeoutMillis = 5_000L) { showsSize("0 B") }
         assertFalse(readOnMain.get())
         assertEquals(3, chapterReads.get())
         assertEquals(1, previewReads.get())
-        assertEquals("1 MB", previewSize.get())
+        compose.onNodeWithText("1 MB").assertIsDisplayed()
     }
 }
