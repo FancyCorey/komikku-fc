@@ -1,0 +1,5 @@
+flowchart TD
+  A{"What stopped reading?"}
+  A -->|A page failed to load| B["Read the error and retry when appropriate"]
+  A -->|The next chapter is missing| C["Check the next-chapter offer or open the source chooser"]
+  C --> D["Verify the chapter on the other source"]

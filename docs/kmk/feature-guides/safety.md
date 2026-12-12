@@ -10,12 +10,7 @@ After a link opens, check that the manga and source are the ones you expected.
 
 A source can be unavailable even when its address is correct. [Source evaluation](source-evaluation.md) checks how a source works with the app; it is not a security check of that source.
 
-```mermaid
-flowchart TD
-  A["Open a manga link you trust"] --> B{"Did the expected manga open?"}
-  B -->|Yes| C["Check the source before reading"]
-  B -->|No| D["Check the address or search in Browse"]
-```
+![Diagram for Opening links](../diagrams/guide-flows/safety/opening-links.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="Sources tab in Browse showing installed sources"></p>
 <p align="center"><em>v0.9.3 development build · If a link fails, open a known source in Browse and search for the title.</em></p>
@@ -33,14 +28,7 @@ Read the message for the action that failed. A temporary connection problem may 
 
 Cancelling does not necessarily reverse work already completed. For example, an interrupted restore may have restored some items. See [Backups](backups.md) and [Troubleshooting](troubleshooting.md) for the relevant recovery steps.
 
-```mermaid
-flowchart TD
-  A["Read the message"] --> B{"Connection failed?"}
-  B -->|Yes| C["Check network and retry"]
-  B -->|No| D{"Was it cancelled?"}
-  D -->|Yes| E["Check completed work"]
-  D -->|No| F["Find missing items or review the Undo conflict"]
-```
+![Diagram for When an action fails](../diagrams/guide-flows/safety/when-an-action-fails.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/retry-after-disconnect.png" width="280" alt="After a lost connection, the results of completed checks stay saved."></p>
 <p align="center"><em>v0.9.3 development build · After a lost connection, the results of completed checks stay saved.</em></p>
@@ -49,13 +37,7 @@ flowchart TD
 
 Open **History** and tap the clock at the top to review [Action history](reading.md#action-history). Use **Undo** when it is offered for the change you want to reverse. Not every action is reversible.
 
-```mermaid
-flowchart TD
-  A["History → clock → Action history"] --> B{"Does the row offer Undo?"}
-  B -->|Yes| C["Tap Undo and check the result"]
-  B -->|No| D["Review any follow-up or change the item directly"]
-  C -->|Conflict or partial result| E["Review each affected item"]
-```
+![Diagram for Undoing supported changes](../diagrams/guide-flows/safety/undoing-supported-changes.svg)
 
 <p align="center"><img src="../visual-guide/action-history-undo.png" width="360" alt="Action history showing Undo beside a rating change"></p>
 <p align="center"><em>v0.8.20-fix5 · Undo is available for this rating change.</em></p>

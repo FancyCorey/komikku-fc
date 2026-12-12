@@ -1,0 +1,5 @@
+flowchart TB
+  V["Run build and unit checks"] --> T["Create the version tag"]
+  T --> A["Verify the signed APKs"]
+  A --> I["Install over the previous public version"]
+  I --> P["Publish and update release notes"]

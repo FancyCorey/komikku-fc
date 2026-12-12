@@ -1,0 +1,12 @@
+flowchart TD
+    N1["For You feed"]
+    N2{"Include the source?"}
+    N3["Turn its switch off"]
+    N4["Turn its switch on"]
+    N5["Move it up or down"]
+    N6["Use automatic order<br/>and pin chosen<br/>sources"]
+    N1 --> N2
+    N2 -->|No| N3
+    N2 -->|Yes| N4
+    N4 --> N5
+    N4 --> N6

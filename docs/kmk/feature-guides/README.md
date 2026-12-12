@@ -21,11 +21,7 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 - [Rating manga and managing linked versions](ratings.md): save or clear a rating, rate confirmed versions together, manage groups, and undo supported changes.
 - [Comparing versions](versions.md): find the same manga on another source, compare chapters and page quality, and choose which version to keep.
 
-```mermaid
-flowchart TD
-    A["Open a manga"] --> B["Rate it or manage its group"]
-    A --> C["Compare versions by chapter"]
-```
+![Diagram for Manga preferences and cross-source tools](../diagrams/guide-flows/feature-guides-index/manga-preferences-and-cross-source-tools.svg)
 
 <p align="center"><img src="../visual-guide/v0.8.24/group-rating-menu.png" width="280" alt="Manga preferences and cross-source tools — Review the available group ratings"></p>
 <p align="center"><em>v0.8.24 · Review the available group ratings.</em></p>
@@ -53,12 +49,7 @@ Use ratings to shape recommendations. Use local tracking to record your reading 
 - [Links, Undo, and file safety](safety.md): open links carefully, undo supported actions, and remove identified incomplete files.
 - [How features work together](overview.md): how ratings, progress, backups, and network activity fit together.
 
-```mermaid
-flowchart TD
-    A["A source fails"] --> B["Check its error in Troubleshooting"]
-    B --> C["Retry or review the extension"]
-    C --> D["Check the result before sharing diagnostics"]
-```
+![Diagram for Source, extension, and safety boundaries](../diagrams/guide-flows/feature-guides-index/source-extension-and-safety-boundaries.svg)
 
 <p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Troubleshooting settings with Source diagnostics and Reset and clear"></p>
 <p align="center"><em>v0.8.25 development build · Open Source diagnostics for a failed source, or use Reset and clear to review the available reset options.</em></p>

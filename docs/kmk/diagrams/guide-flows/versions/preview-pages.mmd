@@ -1,0 +1,7 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Tap Compare chapters"] --> B{"Does the preview show both versions?"}
+    B -->|Yes| C["Compare the same scene side by side"]
+    B -->|One at a time| D["Use source names or Versions to switch"]
+    C --> E["Read begins regular reading"]
+    D --> E

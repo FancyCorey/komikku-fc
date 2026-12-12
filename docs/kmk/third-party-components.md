@@ -23,11 +23,7 @@ The SDK may contact Google for updates or compatibility information and send tec
 <p align="center"><img src="visual-guide/v0.9.3-dev/ocr-home.png" width="280" alt="Search text in downloads shows Make downloads searchable"></p>
 <p align="center"><em>v0.9.3 development build · Open Search text in downloads to start the local index.</em></p>
 
-```mermaid
-flowchart TB
-  A["Downloaded pages"] --> B["On-device text recognition"]
-  B --> C["Search the local index"]
-```
+![Diagram for ML Kit text recognition](diagrams/guide-flows/third-party-components/ml-kit-text-recognition.svg)
 
 ## SQLDelight SQLite driver
 
@@ -45,15 +41,11 @@ Google Drive sync uses Google Play services for sign-in and stores sync data in 
 
 Release maintainers must supply the fork's configuration through the protected release workflow, check Google's permission-screen and sign-in return-address settings, and test both sign-in and revoking access before publishing.
 
-The app stores authorization tokens to keep you signed in. Do not include them in issues, screenshots, backups shared for support, or public build logs.
+Komikku FC remembers your selected account on the device and requests a short-lived Drive access token as needed. When you connect successfully, it clears access and refresh tokens saved by older builds.
 
 Before publishing a release, regenerate or inspect the app's open-source license list so all included libraries and notices match that exact build.
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/storage-cloud.png" width="280" alt="Data and storage shows Google Drive under Sync"></p>
 <p align="center"><em>v0.9.3 development build · Choose Google Drive in the app’s Sync settings.</em></p>
 
-```mermaid
-flowchart TB
-  A["Sign in with Google Play services"] --> B["Choose the sections to sync"]
-  B --> C["Save to the app’s private Drive folder"]
-```
+![Diagram for Google Drive sync](diagrams/guide-flows/third-party-components/google-drive-sync.svg)

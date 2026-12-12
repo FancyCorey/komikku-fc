@@ -1,0 +1,5 @@
+flowchart TB
+  R["Read a downloaded chapter"] --> P["Pass about a quarter of the chapter"]
+  P --> D{"Next chapter already downloaded?"}
+  D -->|Yes| N["Queue more unread chapters"]
+  D -->|No| W["Continue reading"]

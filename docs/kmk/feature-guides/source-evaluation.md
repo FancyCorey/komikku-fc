@@ -11,18 +11,14 @@ Open **Recommendation Settings** and choose the check you need.
 | Check sources you have not installed against your taste | **Recommendation Settings > Find new sources > Check new sources against your taste**, also a row on the Recommendation Settings list and an item in the For You menu. It holds the run options, **Check N sources**, **Run all eligible sources** when available, progress, and past results. |
 | **Refresh suggestions** (check saved results again) | On **Recommendation Settings > Find new sources**, directly under **Suggested for you**. |
 | How checks install extensions | At the bottom of **Recommendation Settings > Find new sources**. |
-| Check For You searches for sources with saved evaluations (**Source match**) | At the bottom of **Recommendation Settings > Your taste**. |
+| Check For You searches for sources with saved evaluations (**Source match**) | In **Recommendation Settings > Your taste**, above **Languages for recommendations**. |
 | Browse suggested extensions and choose which to install | **Recommendation Settings > Find new sources > Suggested for you**. |
 | Diagnostics and **Reset and clear** | **Recommendation Settings > Troubleshooting**, at the top and directly below. |
 
 <p align="center"><img src="../visual-guide/v0.9.0/find-new-sources.png" width="300" alt="Find new sources with shortcuts for checking new sources and viewing suggestions"></p>
 <p align="center"><em>Find new sources in the v0.9.0 development build.</em></p>
 
-```mermaid
-flowchart TD
-    A["Recommendation Settings"] --> B["Find new sources<br/>Check or refresh"]
-    A --> C["Your taste<br/>Run Source match"]
-```
+![Diagram for Where you find it](../diagrams/guide-flows/source-evaluation/where-you-find-it.svg)
 
 <a id="before-starting-a-check"></a>
 
@@ -51,23 +47,7 @@ If **Check N sources** is disabled, read the message below it or check for an ex
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-sources.png" width="280" alt="Start a check — Choose a batch size and check whether any sources are eligible"></p>
 <p align="center"><em>v0.9.3 development build · Choose a batch size and check whether any sources are eligible.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Choose a batch size<br/>and options"]
-    N2["Review the installer<br/>and cleanup warning"]
-    N3{"How much to check?"}
-    N4["Check N sources"]
-    N5["Run all eligible<br/>sources"]
-    N6["Review progress and<br/>results"]
-    N7["Check for extensions<br/>left installed"]
-    N1 --> N2
-    N2 --> N3
-    N3 -->|One batch| N4
-    N3 -->|All eligible| N5
-    N4 --> N6
-    N5 --> N6
-    N6 --> N7
-```
+![Diagram for Start a check](../diagrams/guide-flows/source-evaluation/start-a-check.svg)
 
 <a id="reassess-results"></a>
 <a id="update-results"></a>
@@ -87,42 +67,20 @@ Results appear in **Check new sources against your taste**, and **Suggested for 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/find-new.png" width="280" alt="Find new sources with Refresh suggestions directly below Suggested for you"></p>
 <p align="center"><em>v0.9.3 development build · Open Refresh suggestions below Suggested for you.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Find new sources"]
-    N2["Refresh<br/>suggestions"]
-    N3{"What needs a new<br/>check?"}
-    N4["Recheck with my<br/>current ratings"]
-    N5["Check newer<br/>extension versions"]
-    N6["Recheck outdated<br/>results"]
-    N7["Continue checking<br/>outdated results"]
-    N1 --> N2
-    N2 --> N3
-    N3 -->|Taste changed| N4
-    N3 -->|New versions| N5
-    N3 -->|Old results| N6
-    N6 -->|Interrupted| N7
-```
+![Diagram for Refresh suggestions](../diagrams/guide-flows/source-evaluation/refresh-suggestions.svg)
 
 ## Source match
 
-**Source match** is at the bottom of **Your taste**. It tests whether For You searches find manga that fit your taste, using sources with eligible saved evaluations. It probes installed extensions directly and can temporarily install a missing extension when Private installer is available. If there are no saved checks that Source match can use, choose **Check new sources against your taste**.
+In **Your taste**, find **Source match** above **Languages for recommendations**. It tests whether For You searches find manga that fit your taste, using sources with eligible saved evaluations. It probes installed extensions directly and can temporarily install a missing extension when Private installer is available. If there are no saved checks that Source match can use, choose **Check new sources against your taste**.
 
 <p align="center"><img src="../visual-guide/v0.8.25/your-taste-source-match.png" width="260" alt="Your taste scrolled to its Source match section"></p>
-<p align="center"><em>v0.8.25 Source match at the bottom of Your taste.</em></p>
+<p align="center"><em>v0.8.25 · Earlier layout showing Source match when no saved checks are eligible.</em></p>
 
 **In v0.8.25:** a source's **Great fit**, **Good fit** and similar tags on For You also take your own reactions into account: how many of its titles you loved or liked, and how many you disliked or marked Not interested. A handful of reactions never decides anything; with enough of them a Mixed source can show as a Good fit and a Good fit can drop to Mixed. Errors are never changed by reactions.
 
 When a source's search works but most of its results come without genres, the check cannot tell whether it matches your taste. It then says **Can’t judge: results have no genres** instead of Weak, and the source is not skipped by the automatic check.
 
-```mermaid
-flowchart TD
-    A["Eligible saved check"] --> B{"Extension installed?"}
-    B -->|Yes| C["Test For You search"]
-    B -->|No| D["Temporarily installs<br/>with Private if ready"]
-    D --> C
-    C --> E["Review fit and tag coverage"]
-```
+![Diagram for Source match](../diagrams/guide-flows/source-evaluation/source-match.svg)
 
 ## What an evaluation means
 
@@ -130,18 +88,7 @@ An evaluation samples popular and recent manga and compares their tags with your
 
 For a source that keeps failing in For You, [Check source](recommendations.md#when-a-source-fails) checks the first page of Popular. Use **Source match** for the separate For You search check. See [Read one source’s result](#read-one-sources-result) for an example.
 
-```mermaid
-flowchart TD
-    N1["Sample manga"]
-    N2["Catalogue fit"]
-    N3["Try recommendation searches"]
-    N4["For You search fit"]
-    N5["Open Details and compare coverage"]
-    N1 --> N2
-    N3 --> N4
-    N2 --> N5
-    N4 --> N5
-```
+![Diagram for What an evaluation means](../diagrams/guide-flows/source-evaluation/what-an-evaluation-means.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-detail.png" width="280" alt="An expanded result shows Catalogue and For You search separately."></p>
 <p align="center"><em>v0.9.3 development build · An expanded result shows Catalogue and For You search separately.</em></p>
@@ -182,13 +129,7 @@ With **Skip sources that find nothing** on, For You skips a source only when two
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-running.png" width="300" alt="Progress and result states — The counter shows how much of the batch has finished"></p>
 <p align="center"><em>v0.9.3 development build · The counter shows how much of the batch has finished.</em></p>
 
-```mermaid
-flowchart TD
-    A["Check running"] --> B{"Did it finish?"}
-    B -->|Yes| C["Review saved results"]
-    B -->|No| D["Read the summary"]
-    D --> E["Reconnect and retry,<br/>or continue unfinished work<br/>when offered"]
-```
+![Diagram for Progress and result states](../diagrams/guide-flows/source-evaluation/progress-and-result-states.svg)
 
 ## Why Great fit can show only a few manga
 
@@ -201,20 +142,7 @@ If too few manga appear, check your minimum chapter count, blocked tags, languag
 <p align="center"><img src="../visual-guide/v0.9.3-dev/arrange-automatically.png" width="280" alt="Arrange sources rows showing Great fit badges, Top Picks counts and Shown counts"></p>
 <p align="center"><em>v0.9.3 development build · Read the Great fit badge and earlier Top Picks count alongside the latest Shown count.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Earlier For You refreshes"]
-    N2["Great fit badge and Top Picks<br/>history"]
-    N3["Latest search results"]
-    N4["Apply current filters and remove<br/>duplicates"]
-    N5["Shown count"]
-    N6["Compare the row's history and<br/>current count"]
-    N1 --> N2
-    N3 --> N4
-    N4 --> N5
-    N2 --> N6
-    N5 --> N6
-```
+![Diagram for Why Great fit can show only a few manga](../diagrams/guide-flows/source-evaluation/why-great-fit-can-show-only-a-few-manga.svg)
 
 ## Taste and source-quality diagnostics
 
@@ -225,20 +153,7 @@ flowchart TD
 
 Source-quality marks describe the source's collection, not your opinion of one manga. Use source actions to change those marks; see [Sources](sources.md) for their location and effects. Showing quality-marked results on the evaluation page does not remove the marks. These choices are separate from rating manga. The check is not a security audit or a guarantee that an extension is safe to install.
 
-```mermaid
-flowchart TD
-    N1["Troubleshooting"]
-    N2["Taste diagnostics"]
-    N3["Review rating counts<br/>and tag suggestions"]
-    N4["Source tag checks"]
-    N5["Review missing or<br/>unmatched tags"]
-    N6["Check the source<br/>before changing its<br/>quality mark"]
-    N1 --> N2
-    N2 --> N3
-    N1 --> N4
-    N4 --> N5
-    N5 --> N6
-```
+![Diagram for Taste and source-quality diagnostics](../diagrams/guide-flows/source-evaluation/taste-and-source-quality-diagnostics.svg)
 
 ## Show and sort past results
 
@@ -251,20 +166,7 @@ Sort by Best fit, Newest, Source name, Extension name, For You compatibility, or
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-sort.png" width="280" alt="Show and sort past results — Choose how to sort the checked sources"></p>
 <p align="center"><em>v0.9.3 development build · Choose how to sort the checked sources.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Checked sources"]
-    N2["Set visibility"]
-    N3["Choose a sort order"]
-    N4["Read the displayed<br/>results"]
-    N5["Clear all"]
-    N6["Confirm to remove<br/>saved results"]
-    N1 --> N2
-    N2 --> N3
-    N3 --> N4
-    N1 --> N5
-    N5 --> N6
-```
+![Diagram for Show and sort past results](../diagrams/guide-flows/source-evaluation/show-and-sort-past-results.svg)
 
 ## Reset and clear
 
@@ -274,7 +176,7 @@ Open **Recommendation Settings > Troubleshooting**, then scroll below the diagno
 | --- | --- |
 | Forget disliked sources | Sources you told the app not to suggest can be suggested again. Other filters, quality marks, and disabled-source choices can still exclude them. |
 | Show hidden suggestions again | Makes suggestions you hid eligible again when their other conditions allow them. It does not install them. |
-| Clear Not interested titles | Titles you marked Not interested can show up in For You again. Your ratings are not changed. |
+| Clear Not interested titles | Clears the Not interested rating from every manga marked that way. These titles can appear in For You again if they pass your other filters. |
 | Reset the recheck reminder | Counts all your ratings as new. With 100 or more ratings and saved results, source checks suggest a recheck again. It does not erase your ratings or run a check. |
 
 None of these actions repairs an unavailable source or guarantees that new recommendations will appear. For the separate discovery-history reset and its scope, see [Recommendation settings](recommendation-settings.md).
@@ -282,22 +184,7 @@ None of these actions repairs an unavailable source or guarantees that new recom
 <p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Troubleshooting scrolled far enough to show the first Reset and clear actions"></p>
 <p align="center"><em>v0.8.25 · Scroll below Source diagnostics for Reset and clear.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Troubleshooting"]
-    N2["Reset and clear"]
-    N3["Choose the matching<br/>reset"]
-    N4["Read what it clears"]
-    N5{"Keep the saved choice?"}
-    N6["Cancel"]
-    N7["Confirm and check the<br/>result"]
-    N1 --> N2
-    N2 --> N3
-    N3 --> N4
-    N4 --> N5
-    N5 -->|Yes| N6
-    N5 -->|No| N7
-```
+![Diagram for Reset and clear](../diagrams/guide-flows/source-evaluation/reset-and-clear.svg)
 
 ## Diagnostics
 
@@ -317,20 +204,7 @@ If a source-loading warning appears under Source diagnostics, open **Details**. 
 
 Not every problem offers every action. Retry does not remove the separate saved safety restrictions described below.
 
-```mermaid
-flowchart TD
-    N1["Source diagnostics"]
-    N2["Details"]
-    N3["Choose a listed<br/>action"]
-    N4["Copy Diagnostics"]
-    N5["Read the clipboard<br/>text before<br/>sharing"]
-    N6["View evaluation<br/>warning"]
-    N1 -->|Investigate a load<br/>warning| N2
-    N2 --> N3
-    N1 -->|Need a report| N4
-    N4 --> N5
-    N1 -->|Need the installer<br/>warning| N6
-```
+![Diagram for Diagnostics](../diagrams/guide-flows/source-evaluation/diagnostics.svg)
 
 <p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Open Troubleshooting to see problems that need attention."></p>
 <p align="center"><em>v0.8.25 development build · Open Troubleshooting to see problems that need attention.</em></p>
@@ -348,20 +222,7 @@ In the blocked list, **Allow again** appears for entries that can be removed. It
 
 Check the lists after a clear or allow action. If a previously crashing extension is still installed, allowing it again can cause another crash. Cancel a confirmation to keep the restrictions.
 
-```mermaid
-flowchart TD
-    N1["Troubleshooting"]
-    N2["Safety diagnostics"]
-    N3["Quarantined extensions"]
-    N4["Allow future checks<br/>when resolved"]
-    N5["Blocked extensions"]
-    N6["Allow again when<br/>available"]
-    N1 --> N2
-    N2 -->|Skipped during<br/>evaluation| N3
-    N3 --> N4
-    N2 -->|Prevented from loading| N5
-    N5 --> N6
-```
+![Diagram for Quarantined and blocked extensions](../diagrams/guide-flows/source-evaluation/quarantined-and-blocked-extensions.svg)
 
 <p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Open Safety diagnostics from Troubleshooting to find the saved restrictions."></p>
 <p align="center"><em>v0.8.25 development build · Open Safety diagnostics from Troubleshooting to find the saved restrictions.</em></p>

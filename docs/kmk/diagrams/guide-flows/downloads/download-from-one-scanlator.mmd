@@ -1,0 +1,7 @@
+flowchart TB
+  M["Open From one scanlator"]
+  M --> S["Choose a team and which chapters to queue"]
+  S --> Q{"Did the request succeed?"}
+  Q -->|No| R["Retry remaining chapters"]
+  Q -->|Yes| A["Apply Use only if selected"]
+  M --> F["Show all scanlators clears an existing filter"]

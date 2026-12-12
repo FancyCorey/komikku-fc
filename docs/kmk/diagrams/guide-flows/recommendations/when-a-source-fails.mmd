@@ -1,0 +1,5 @@
+flowchart TD
+    A["Read the failed row"] --> B{"Browser check?"}
+    B -->|Yes| C["Open site, complete<br/>the check, then retry"]
+    B -->|No| D["Follow the row's action"]
+    D --> E["Check source or<br/>manage extension<br/>when offered"]

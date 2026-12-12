@@ -1,0 +1,7 @@
+flowchart TD
+  A{"Where did loading fail?"} -->|Chapter list| B["Retry"]
+  A -->|Pages| C{"Which screen?"}
+  C -->|Comparison| D["Retry loading chapter"]
+  C -->|Reader| E["Check source in Browse"]
+  D -->|Still fails| F["Compare another chapter or version"]
+  E -->|Still fails| F

@@ -1,0 +1,10 @@
+flowchart TD
+    N1["Your taste"]
+    N2["Source match"]
+    N3{"Eligible saved<br/>evaluations?"}
+    N4["Check For You searches"]
+    N5["Check new sources<br/>against your taste"]
+    N1 --> N2
+    N2 --> N3
+    N3 -->|Yes| N4
+    N3 -->|No| N5

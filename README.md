@@ -106,20 +106,18 @@ for update compatibility details.
 
 ## Help and Bug Reports
 
-The general [Komikku FAQ](https://komikku-app.github.io/docs/faq/general) is
-still useful for shared reader behavior. For a Komikku FC problem, search this
-repository's [open issues](https://github.com/FancyCorey/komikku-fc/issues)
-and [release notes](https://github.com/FancyCorey/komikku-fc/releases) first.
+For a Komikku FC problem, start with [Troubleshooting](./docs/kmk/feature-guides/troubleshooting.md)
+and the [release notes](https://github.com/FancyCorey/komikku-fc/releases). The
+[Komikku FAQ](https://komikku-app.github.io/docs/faq/general) covers shared reader behavior.
 
 When reporting a bug, include:
 
-- the app version from **More > About > Version**;
+- the Komikku FC version from **More > About > What’s new in Komikku FC**;
 - clear steps that reproduce the problem;
 - what you expected and what happened instead; and
 - a screenshot or crash log when it helps explain the issue.
 
-[Open a Komikku FC issue](https://github.com/FancyCorey/komikku-fc/issues/new/choose).
-Do not report Komikku FC-specific behavior to the upstream Komikku project.
+GitHub Issues is currently disabled for this fork.
 
 <p align="center"><img src="docs/kmk/visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Help and Bug Reports — Locate diagnostics when a source fails"></p>
 <p align="center"><em>v0.8.25 development build · Locate diagnostics when a source fails.</em></p>
@@ -127,8 +125,8 @@ Do not report Komikku FC-specific behavior to the upstream Komikku project.
 ## Contributing
 
 Contributions are welcome. Please read [CONTRIBUTING.md](./CONTRIBUTING.md)
-before opening a pull request. Major behavior changes should begin with an
-issue so their scope can be discussed first. Participation is governed by the
+before opening a pull request. Explain the scope of major behavior changes in a
+draft pull request. Participation is governed by the
 [Code of Conduct](./CODE_OF_CONDUCT.md).
 
 ## Credits and License

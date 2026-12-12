@@ -1,0 +1,5 @@
+flowchart TD
+  A["More → Download queue"] --> B{"What stopped?"}
+  B -->|Queue is paused| C["Resume"]
+  B -->|Chapters failed| D["Read the error"]
+  D --> E["Retry failed chapters from the source menu"]

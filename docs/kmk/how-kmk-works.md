@@ -12,12 +12,7 @@ Komikku FC builds on Komikku's library, reader, downloads, tracking, backups, an
 
 Komikku FC does not add a separate recommendation account or server. Local tools can use saved data, but online searches still need a working source and connection.
 
-```mermaid
-flowchart TD
-    A["Open a manga source"] --> B["The extension requests results"]
-    B --> C["Browse or read in the app"]
-    C --> D["Library and reading progress are saved on the device"]
-```
+![Diagram for What the app uses](diagrams/guide-flows/how-kmk-works/what-the-app-uses.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="What the app uses — Select a source to browse its manga"></p>
 <p align="center"><em>v0.9.3 development build · Select a source to browse its manga.</em></p>
@@ -63,7 +58,7 @@ After you finish the latest available chapter, the app can offer a rating when y
 
 Within an active source pair, **Choose another source** lets you move in either direction. Chapter suggestions use chapter numbers or the closest available number; check the contents yourself because matching numbers do not guarantee matching pages.
 
-Local tracking applies saved progress when a manga opens or refreshes. To join a group you’ve already saved, open **Trackers > Track on other sources** and tap **Add here** beside the group. Confirmed versions can share progress when sharing is enabled. See [Join a group with Add here](feature-guides/local-tracking.md#join-a-group-with-add-here).
+Local tracking applies saved progress when a manga opens or refreshes. To join a saved group, open the manga’s tracking panel, choose **Track on other sources**, and tap **Add here** beside the group. Confirmed versions can share progress when sharing is enabled. See [Join a group with Add here](feature-guides/local-tracking.md#join-a-group-with-add-here).
 
 When a participating version opens or refreshes, an available confirmed chapter match takes priority. Otherwise the app uses the highest chapter number available at or below the saved progress.
 
@@ -91,12 +86,7 @@ Cancelling stops pending work where supported. It does not reverse an extension 
 
 See [Privacy and data](privacy-and-data.md) and [Backups](feature-guides/backups.md).
 
-```mermaid
-flowchart TD
-    A["Choose Create backup"] --> B["Select the data to include"]
-    B --> C["Save the backup file"]
-    C --> D["Protect the file before sharing"]
-```
+![Diagram for Privacy and backups](diagrams/guide-flows/how-kmk-works/privacy-and-backups.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3/backup-options.png" width="280" alt="Privacy and backups — Check which details your file will contain"></p>
 <p align="center"><em>v0.9.3 · Check which details your file will contain.</em></p>

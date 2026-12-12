@@ -1,0 +1,7 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Open Action History"] --> B{"Undo available?"}
+    B -->|Yes| C["Tap Undo and check the result"]
+    C -->|Restored| D["Earlier rating returns"]
+    C -->|Conflict| E["Newer rating stays"]
+    B -->|No| F["Change the current rating directly if needed"]

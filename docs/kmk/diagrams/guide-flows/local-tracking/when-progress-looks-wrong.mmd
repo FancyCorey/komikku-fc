@@ -1,0 +1,8 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A{"Are these sources confirmed and sharing progress?"}
+    A -->|No| B["Check Confirmed sources and sharing settings"]
+    A -->|Yes| C["Refresh the affected source"]
+    C --> D{"Do the chapter numbers match?"}
+    D -->|No| E["Check numbering and choose the chapter"]
+    D -->|Yes| F["Compare the saved chapter with the read markers"]

@@ -1,0 +1,9 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A{"Chosen primary available in this collection?"}
+    A -->|Yes| B["Show the chosen primary"]
+    A -->|No| C{"Automatic selection on?"}
+    C -->|No| F["Show the collection default"]
+    C -->|Yes| D{"Most-read versions tied?"}
+    D -->|No| E["Show the most-read eligible version"]
+    D -->|Yes| G["Show the one rated first"]

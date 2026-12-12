@@ -1,0 +1,5 @@
+flowchart TB
+  E["Read the extension warning"] --> C{"What is blocking it?"}
+  C -->|Untrusted| T["Verify the origin before trusting"]
+  C -->|Incompatible| U["Check for a compatible update"]
+  C -->|Unknown or untrusted origin| A["Choose another extension"]

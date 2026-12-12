@@ -1,0 +1,6 @@
+flowchart TD
+  A["Reach a chapter transition"] --> B{"Why can't this source continue?"}
+  B -->|Gap in chapter numbers| C["Offer when chapters are missing"]
+  B -->|No next chapter| D["Offer when this source has no next chapter"]
+  C --> E["Follow the offer if enabled"]
+  D --> E

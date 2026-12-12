@@ -1,6 +1,6 @@
 # Contributing to Komikku FC
 
-To report a bug or request a feature, use the fork's [issue forms](https://github.com/FancyCorey/komikku-fc/issues/new/choose). They explain what information to include and which source problems are outside the app's control.
+GitHub Issues is currently disabled for this fork. The [troubleshooting guide](docs/kmk/feature-guides/troubleshooting.md) covers common problems and what information to collect.
 
 ---
 
@@ -11,10 +11,7 @@ Thanks for your interest in contributing to Komikku FC. This fork builds on Komi
 
 Pull requests are welcome!
 
-If you're interested in taking on [an open Komikku FC issue](https://github.com/FancyCorey/komikku-fc/issues), please comment on it so others are aware.
-You do not need to ask for permission nor an assignment.
-
-For a large change, discuss the expected behavior, compatibility, and checks in an issue before starting.
+For a large change, open a draft pull request early and describe the expected behavior, compatibility, and checks.
 
 Upstream Komikku records known problems in [ISSUES.md](ISSUES.md). Check whether a problem also occurs in Komikku FC before working on it.
 
@@ -32,8 +29,8 @@ Code contributions use Android and Kotlin. Familiarity with the following will h
 
 ### Getting help
 
-- Use a Komikku FC issue for questions about this fork's behavior or contribution scope.
-- Use the [upstream Komikku contribution documentation](https://komikku-app.github.io/docs/contribute) for shared project structure and Android development guidance. Report fork-specific problems here rather than asking upstream maintainers to support them.
+- Use the [Komikku FC feature guides](docs/kmk/feature-guides/README.md) for this fork's behavior.
+- Use the [upstream Komikku contribution documentation](https://komikku-app.github.io/docs/contribute) for shared project structure and Android development guidance.
 
 See [Build and verification](docs/kmk/build-and-verify.md) for this fork's build setup and focused checks. For documentation changes, reread the result and inspect diagrams at desktop and phone widths; see the [diagram instructions](docs/kmk/diagrams/README.md).
 

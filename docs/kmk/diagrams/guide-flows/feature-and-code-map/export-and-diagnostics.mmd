@@ -1,0 +1,5 @@
+flowchart TB
+  E["Export or copy diagnostics"] --> C["Review the result"]
+  C --> F{"Was a file left incomplete?"}
+  F -->|Identified| R["Keep or remove that file if offered"]
+  F -->|Unknown| V["Check the folder yourself"]

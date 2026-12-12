@@ -1,0 +1,9 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A{"What are you sharing?"}
+    A -->|Screenshot| B["Review the image, including the status bar"]
+    A -->|Exported file| C["Open the file and review its contents"]
+    B --> D{"Only details you intend to share?"}
+    C --> D
+    D -->|Yes| E["Send to the intended recipient"]
+    D -->|No| F["Remove those details or keep it private"]

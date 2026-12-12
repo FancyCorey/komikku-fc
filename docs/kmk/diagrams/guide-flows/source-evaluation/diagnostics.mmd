@@ -1,0 +1,12 @@
+flowchart TD
+    N1["Source diagnostics"]
+    N2["Details"]
+    N3["Choose a listed<br/>action"]
+    N4["Copy Diagnostics"]
+    N5["Read the clipboard<br/>text before<br/>sharing"]
+    N6["View evaluation<br/>warning"]
+    N1 -->|Investigate a load<br/>warning| N2
+    N2 --> N3
+    N1 -->|Need a report| N4
+    N4 --> N5
+    N1 -->|Need the installer<br/>warning| N6

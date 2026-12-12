@@ -1,0 +1,14 @@
+flowchart TD
+    N1["Find new sources"]
+    N2["Refresh<br/>suggestions"]
+    N3{"What needs a new<br/>check?"}
+    N4["Recheck with my<br/>current ratings"]
+    N5["Check newer<br/>extension versions"]
+    N6["Recheck outdated<br/>results"]
+    N7["Continue checking<br/>outdated results"]
+    N1 --> N2
+    N2 --> N3
+    N3 -->|Taste changed| N4
+    N3 -->|New versions| N5
+    N3 -->|Old results| N6
+    N6 -->|Interrupted| N7

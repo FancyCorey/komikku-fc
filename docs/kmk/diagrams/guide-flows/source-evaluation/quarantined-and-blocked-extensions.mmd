@@ -1,0 +1,12 @@
+flowchart TD
+    N1["Troubleshooting"]
+    N2["Safety diagnostics"]
+    N3["Quarantined extensions"]
+    N4["Allow future checks<br/>when resolved"]
+    N5["Blocked extensions"]
+    N6["Allow again when<br/>available"]
+    N1 --> N2
+    N2 -->|Skipped during<br/>evaluation| N3
+    N3 --> N4
+    N2 -->|Prevented from loading| N5
+    N5 --> N6

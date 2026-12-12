@@ -1,0 +1,4 @@
+flowchart TD
+  A["Retry a failed source in For You"] --> B{"What happened?"}
+  B -->|Success| C["Reset the retry count"]
+  B -->|Third failed retry| D["Hide row until extension update"]

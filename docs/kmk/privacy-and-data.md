@@ -14,13 +14,7 @@ Komikku FC stores your ratings, preferences and reading progress on your device.
 
 For You also remembers checked chapter counts for up to two weeks, with a limit of 3,000 titles. This avoids loading the same chapter lists again just to apply your minimum chapter count.
 
-```mermaid
-flowchart LR
-  R["Ratings and tag choices"] --> D["This device"]
-  H["Reading progress and tracked groups"] --> D
-  O["Recognized chapter text"] --> D
-  A["Supported undo records"] --> D
-```
+![Diagram for What is saved on your device](diagrams/guide-flows/privacy-and-data/what-is-saved-on-your-device.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/preferred-tags.png" width="280" alt="What is saved on your device — Check which tags are saved as preferences"></p>
 <p align="center"><em>v0.9.3 development build · Check which tags are saved as preferences.</em></p>
@@ -33,31 +27,22 @@ In v0.8.25, For You can run up to three extra searches per refresh, one of which
 
 **Use less data on recommendations** reduces optional searching; it does not make recommendations work offline or stop every network request. See [Speed and data](feature-guides/recommendation-settings.md#speed-and-data).
 
-```mermaid
-flowchart LR
-  B["Browse, compare versions or refresh For You"] --> S["Manga sources"]
-  T["Sync a connected tracker"] --> W["Tracker service"]
-  C["Check for app updates"] --> G["Komikku FC releases on GitHub"]
-```
+![Diagram for What uses the network](diagrams/guide-flows/privacy-and-data/what-uses-the-network.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/data-and-discovery-history.png" width="280" alt="What uses the network — Adjust how much data recommendations can use"></p>
 <p align="center"><em>v0.9.3 development build · Adjust how much data recommendations can use.</em></p>
 
-### Ratings, tags and manga groups sync in v0.9.0
+<a name="ratings-tags-and-manga-groups-sync-in-v090"></a>
 
-In v0.9.0, syncing **Ratings, tags and manga groups** is off by default on each device. If you turn it on under **Choose what to sync**, your configured sync service can receive your manga ratings, tag preferences, linked versions and source-quality choices. Turning it off stops this device from sending or applying taste changes. Copies already on the server stay there.
+### Syncing ratings, tags and manga groups
+
+Syncing **Ratings, tags and manga groups** is off by default on each device. If you turn it on under **Choose what to sync**, your configured sync service can receive your manga ratings, tag preferences, linked versions and source-quality choices. Turning it off stops this device from sending or applying taste changes. Copies already on the server stay there.
 
 To move your local tracking records to another device, use a [file backup](feature-guides/backups.md).
 
-```mermaid
-flowchart TB
-  O{"Sync ratings, tags and manga groups?"}
-  O -->|On| S["Exchange the selected data with your sync service"]
-  O -->|Off| H["This device stops sending or applying that data"]
-  H --> K["Existing copies on the service remain"]
-```
+![Diagram for syncing ratings, tags and manga groups](diagrams/guide-flows/privacy-and-data/ratings-tags-and-manga-groups-sync-in-v0-9-0.svg)
 
-<p align="center"><img src="visual-guide/v0.9.3-dev/sync-options.png" width="280" alt="Ratings, tags and manga groups sync in v0.9.0 — Check which data is selected for sync"></p>
+<p align="center"><img src="visual-guide/v0.9.3-dev/sync-options.png" width="280" alt="Choose what to sync with ratings, tags and manga groups listed separately"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Check which data is selected for sync.</em></p>
 
 ### OCR and Google ML Kit
@@ -70,12 +55,7 @@ Google's [Android data disclosure](https://developers.google.com/ml-kit/android-
 
 That disclosure covers Google's latest SDKs. This app uses text recognition version 16.0.1; its exact network events have not been independently measured.
 
-```mermaid
-flowchart TB
-  P["Downloaded chapter pages"] --> O["Recognize text on your device"]
-  O --> I["Search the local text index"]
-  M["ML Kit"] --> U["May connect for updates and technical metrics"]
-```
+![Diagram for OCR and Google ML Kit](diagrams/guide-flows/privacy-and-data/ocr-and-google-ml-kit.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/ocr-home.png" width="280" alt="OCR and Google ML Kit — Choose when to make downloads searchable"></p>
 <p align="center"><em>v0.9.3 development build · Choose when to make downloads searchable.</em></p>
@@ -86,17 +66,11 @@ The inherited analytics and crash-reporting code is not enabled for the public K
 
 Drive sync is optional. Komikku FC uses Google Play services to sign in to the Google account you choose. Komikku FC uses a short-lived access token to read and write its private app-data folder in your Google Drive. The app uses this folder to sync the backup sections you select, such as your library, chapters and categories. Your selected account stays on your device. The account and Drive authorization are excluded from exported backups. Komikku FC does not use Drive data for advertising or analytics.
 
-To remove your cloud backup, use **Clear Sync Data from Google Drive** in **Settings > Data and storage**. Use **Disconnect Google Drive** to stop syncing on that device. Your local library remains available.
+To remove your cloud backup, use **Clear Sync Data from Google Drive** in **Settings > Data and storage**. Use **Disconnect Google Drive** to stop syncing on that device. Existing cloud backups stay in Drive. Your local library remains available.
 
 The updater is available only in builds that enable it. When enabled, it checks this fork's repository, not the original app's repository.
 
-```mermaid
-flowchart TB
-  D["Choose Google Drive and sign in"] --> S["Sync selected backup categories"]
-  S --> F["Private app-data folder in Drive"]
-  D --> X["Disconnect to stop syncing from this device"]
-  F --> C["Clear Sync Data to delete the Drive copy"]
-```
+![Diagram for Analytics, Google Drive, and updates](diagrams/guide-flows/privacy-and-data/analytics-google-drive-and-updates.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/storage-cloud.png" width="280" alt="Analytics, Google Drive, and updates — Check the selected sync service"></p>
 <p align="center"><em>v0.9.3 development build · Check the selected sync service.</em></p>
@@ -109,12 +83,7 @@ Restoring a backup does not undo tracker updates already sent, uninstall extensi
 
 Exports use Android’s file chooser. After a failed export, Komikku can offer to remove the file it created when it can identify that file. If the result is unknown, check the file before sharing it or exporting again.
 
-```mermaid
-flowchart TB
-  A["Choose backup categories"] --> F["File at the location you choose"]
-  F --> R["Restore supported data from the file"]
-  E["Evaluation results and OCR index"] --> D["Stay outside the backup"]
-```
+![Diagram for Backups and exports](diagrams/guide-flows/privacy-and-data/backups-and-exports.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3/backup-options.png" width="280" alt="Backups and exports — Review backup contents before saving"></p>
 <p align="center"><em>v0.9.3 · Review backup contents before saving.</em></p>
@@ -129,13 +98,7 @@ Source evaluation's **Copy Diagnostics** uses short error categories instead of 
 
 See [Sharing](feature-guides/sharing.md), [Backups](feature-guides/backups.md), and [File safety](feature-guides/safety.md).
 
-```mermaid
-flowchart TB
-  N["Enable name hiding if needed"] --> S["Check names, artwork and notifications in the screenshot"]
-  F["Sharing a log, export or layout file?"] --> C["Inspect the file contents separately"]
-  S --> W["Share once the content is safe for your audience"]
-  C --> W
-```
+![Diagram for Before sharing a screenshot or file](diagrams/guide-flows/privacy-and-data/before-sharing-a-screenshot-or-file.svg)
 
 <p align="center"><img src="visual-guide/v0.8.24/hide-names-setting.png" width="280" alt="Before sharing a screenshot or file — Check name hiding before taking a screenshot"></p>
 <p align="center"><em>v0.8.24 · Check name hiding before taking a screenshot.</em></p>
@@ -144,12 +107,7 @@ flowchart TB
 
 OCR text can be cleared for one chapter, one manga, a status group, or the whole index without deleting the downloaded pages. **Action History** can undo only supported changes; it cannot guarantee reversal of an external tracker update or an Android installation.
 
-```mermaid
-flowchart LR
-  O["Clear OCR text"] --> I["Remove the text index entries"]
-  O --> P["Keep downloaded chapter pages"]
-  U["Undo in Action History"] --> C["Reverse supported in-app changes"]
-```
+![Diagram for Clearing data and undo](diagrams/guide-flows/privacy-and-data/clearing-data-and-undo.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/ocr-actions.png" width="280" alt="Clearing data and undo — Manage the text index separately from downloaded chapters"></p>
 <p align="center"><em>v0.9.3 development build · Manage the text index separately from downloaded chapters.</em></p>

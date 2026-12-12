@@ -10,12 +10,7 @@ Open **How to get manga** from setup or the empty Library. The Library checklist
 
 **States to preserve:** no store, no extension, empty library, completed step, dismissed checklist.
 
-```mermaid
-flowchart TB
-  S["Library checklist"] --> E["Get a trusted extension"]
-  E --> F["Find a manga"]
-  F --> L["Add it to your library"]
-```
+![Diagram for Getting started](diagrams/guide-flows/feature-and-code-map/getting-started.svg)
 
 <p align="center"><img src="visual-guide/v0.9.0/library-get-started.png" width="280" alt="Getting started — Start with the Library checklist"></p>
 <p align="center"><em>v0.9.0 development build · Start with the Library checklist.</em></p>
@@ -41,12 +36,7 @@ Review combined top matches; export or import a validated recommendation set.
 
 **States to preserve:** loaded, partial, export chooser, import review, invalid, library-add result.
 
-```mermaid
-flowchart TB
-  P["Top Picks combines source matches"] --> R["Review recommendations"]
-  R --> E["Export a recommendation bundle"]
-  I["Open an imported bundle"] --> V["Review results before adding to your library"]
-```
+![Diagram for Top Picks and recommendation bundles](diagrams/guide-flows/feature-and-code-map/top-picks-and-recommendation-bundles.svg)
 
 <p align="center"><img src="visual-guide/top-picks-preference-actions.png" width="280" alt="Top Picks and recommendation bundles — Select a manga to see preference actions"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Select a manga to see preference actions.</em></p>
@@ -59,12 +49,7 @@ Find related manga for a rated or linked group with progressive source rows.
 
 **States to preserve:** loading, partial, loaded, row timeout, row error, cancelled.
 
-```mermaid
-flowchart TB
-  G["Rated or linked manga group"] --> A["Find related manga"]
-  A --> S["Show each source as it finishes"]
-  S --> R["Keep successful rows if one source fails"]
-```
+![Diagram for Group recommendations](diagrams/guide-flows/feature-and-code-map/group-recommendations.svg)
 
 <p align="center"><img src="visual-guide/group-recommendations.png" width="280" alt="Group recommendations — Review suggestions for a group"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Review suggestions for a group.</em></p>
@@ -142,12 +127,7 @@ Suggest non-installed sources from taste and evaluation signals.
 
 **States to preserve:** loading, suggestions, empty, install screen, unavailable.
 
-```mermaid
-flowchart TB
-  T["Your taste and source checks"] --> S["Suggested uninstalled extensions"]
-  S --> C["Review a suggestion"]
-  C --> I["Choose whether to install"]
-```
+![Diagram for Sources To Try](diagrams/guide-flows/feature-and-code-map/sources-to-try.svg)
 
 <p align="center"><img src="visual-guide/sources-to-try-evaluation-mode.png" width="280" alt="Sources To Try — Review suggestions before installing"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Review suggestions before installing.</em></p>
@@ -167,7 +147,7 @@ Find related versions, create links and groups, choose a primary version.
 
 ## [Best Version](feature-guides/versions.md)
 
-Compare linked versions, inspect a full chapter with View in Reader even when previews fail, and confirm migration separately.
+Compare linked versions and use **Full preview** to inspect a chapter in the reader. Confirm any library transfer separately.
 
 **Code:** [Best Version](../../app/src/main/java/exh/recs/bestversion/).
 
@@ -199,13 +179,7 @@ Switch both ways within an active source pair, review matching chapters and tran
 
 **States to preserve:** choosing source, choosing chapter, suggested match, corrected match, switched, cancelled, unavailable.
 
-```mermaid
-flowchart TB
-  R["Read a chapter"] --> S["Choose another source"]
-  S --> C["Check or correct the chapter match"]
-  C --> A["Continue reading"]
-  A --> P["Switch back from the active source pair"]
-```
+![Diagram for Alternate-source reading](diagrams/guide-flows/feature-and-code-map/alternate-source-reading.svg)
 
 <p align="center"><img src="visual-guide/v0.8.23/source-switching-chooser.png" width="280" alt="Alternate-source reading — Select the source you want to try"></p>
 <p align="center"><em>v0.8.23 · Select the source you want to try.</em></p>
@@ -231,12 +205,7 @@ Choose chapters from one scanlator, keep one copy per chapter number, and look u
 
 **States to preserve:** no eligible chapters, queued, partially queued with retry, folder unavailable, older shared folder.
 
-```mermaid
-flowchart TB
-  C["Select chapters"] --> D["Apply the download action"]
-  D --> Q["Queue eligible chapters"]
-  Q --> F["Save finished chapters in the download folder"]
-```
+![Diagram for Downloads](diagrams/guide-flows/feature-and-code-map/downloads.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/choose-scanlator.png" width="280" alt="Downloads — Select a translation team for downloads"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Select a translation team for downloads.</em></p>
@@ -249,12 +218,7 @@ Build and search a local text index for downloaded chapter pages.
 
 **States to preserve:** no index, indexing, searchable, partial, cancelled, failed.
 
-```mermaid
-flowchart TB
-  D["Downloaded chapters"] --> I["Build a text index"]
-  I --> S["Search the recognized text"]
-  S --> R["Open a matching page"]
-```
+![Diagram for OCR search](diagrams/guide-flows/feature-and-code-map/ocr-search.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/ocr-home.png" width="280" alt="OCR search — Make downloaded pages searchable"></p>
 <p align="center"><em>v0.9.3 development build · Make downloaded pages searchable.</em></p>
@@ -267,12 +231,7 @@ Hide supported source and repository labels; exports and other screens can still
 
 **States to preserve:** disabled, enabled, reversible action available, outside action cannot be undone.
 
-```mermaid
-flowchart TB
-  E["Enable name hiding"] --> L["Supported source and repository labels change"]
-  E --> P["Saved names and file contents remain"]
-  L --> R["Review the whole screenshot before sharing"]
-```
+![Diagram for Name hiding](diagrams/guide-flows/feature-and-code-map/name-hiding.svg)
 
 <p align="center"><img src="visual-guide/v0.8.24/hide-names-setting.png" width="280" alt="Name hiding — Turn on name hiding"></p>
 <p align="center"><em>v0.8.24 · Turn on name hiding.</em></p>
@@ -285,13 +244,7 @@ Export through Android's document picker; diagnostic reports limit identifying d
 
 **States to preserve:** ready, chooser, success, cancelled, failed, created-file cleanup.
 
-```mermaid
-flowchart TB
-  E["Export or copy diagnostics"] --> C["Review the result"]
-  C --> F{"Was a file left incomplete?"}
-  F -->|Identified| R["Keep or remove that file if offered"]
-  F -->|Unknown| V["Check the folder yourself"]
-```
+![Diagram for Export and diagnostics](diagrams/guide-flows/feature-and-code-map/export-and-diagnostics.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="Export and diagnostics — Keep or remove the incomplete export"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Keep or remove the incomplete export.</em></p>
@@ -330,12 +283,7 @@ Check outside input, report failures without leaking raw details, preserve cance
 
 **States to preserve:** accepted, rejected, isolated failure, cancelled, confirmed change.
 
-```mermaid
-flowchart TB
-  L["Open outside input"] --> V{"Input accepted?"}
-  V -->|Yes| O["Continue with the supported action"]
-  V -->|No| R["Show the error and keep other actions available"]
-```
+![Diagram for Security and integration](diagrams/guide-flows/feature-and-code-map/security-and-integration.svg)
 
 <p align="center"><img src="visual-guide/action-history-undo.png" width="280" alt="Security and integration — Review a reversible change"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Review a reversible change.</em></p>
@@ -348,11 +296,7 @@ Present current and historical Komikku FC changes in grouped, readable release f
 
 **States to preserve:** current family, collapsed older family, expanded history, acknowledged.
 
-```mermaid
-flowchart TB
-  W["Open What’s New from About"] --> C["Read the current release highlights"]
-  C --> O["Expand older releases as needed"]
-```
+![Diagram for Komikku FC change history](diagrams/guide-flows/feature-and-code-map/komikku-fc-change-history.svg)
 
 <p align="center"><img src="visual-guide/v0.9.1/whats-new.png" width="280" alt="Komikku FC change history — Check the feature highlights for a release"></p>
 <p align="center"><em>v0.9.1 · Check the feature highlights for a release.</em></p>
@@ -379,11 +323,7 @@ Recoverable source failures can leave other rows available; not every fatal cras
 
 Bulk preference changes made from For You can be reversed through Action History. The confirmation message does not yet include its own **Undo** button, so the reversal is available but less obvious than it should be.
 
-```mermaid
-flowchart TB
-  F["Bulk change from For You"] --> H["Open History, then Action history"]
-  H --> U["Choose Undo beside the recorded change"]
-```
+![Diagram for Known limitation](diagrams/guide-flows/feature-and-code-map/known-limitation.svg)
 
 <p align="center"><img src="visual-guide/action-history-undo.png" width="280" alt="Known limitation — Look for Undo beside a recorded change"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Look for Undo beside a recorded change.</em></p>

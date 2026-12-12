@@ -1,0 +1,5 @@
+flowchart TD
+  A["Find best version"] --> B["Compare chapters"]
+  B --> C{"Prefer another version?"}
+  C -->|Keep looking| D["Back to versions"]
+  C -->|Transfer library data| E["Review Copy or Migrate choices"]

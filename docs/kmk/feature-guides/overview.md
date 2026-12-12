@@ -16,11 +16,7 @@ Komikku FC is an independent Android manga reader based on Komikku. It keeps the
 - [Backups](backups.md): save and restore supported app data.
 - [Sharing](sharing.md), [Safety](safety.md), and [Troubleshooting](troubleshooting.md): review privacy, permissions, and problems.
 
-```mermaid
-flowchart TD
-  A{"What do you need?"} -->|Find or read manga| B["Sources, Reading or Recommendations"]
-  A -->|Save data or fix a problem| C["Backups, Safety or Troubleshooting"]
-```
+![Diagram for Choose the guide you need](../diagrams/guide-flows/overview/choose-the-guide-you-need.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/rec-index.png" width="280" alt="The app groups recommendation controls by task."></p>
 <p align="center"><em>v0.9.3 development build · The app groups recommendation controls by task.</em></p>
@@ -31,14 +27,7 @@ An extension connects the app to a manga source. That source supplies its own ti
 
 Open **More > How to get manga** for setup. To read online, add an [extension store](extensions.md) you trust and install an extension in **Browse > Extensions**. Then open **Browse > Sources**, pick the source, and find a chapter. Add the manga to your library if you want to keep it there. To read files you already have, follow **Read your own files** in the setup guide.
 
-```mermaid
-flowchart TD
-  A["How to get manga"] --> B["Add a trusted store"]
-  B --> C["Install an extension"]
-  C --> D["Browse Sources and open a chapter"]
-  A --> E["Read your own files"]
-  E --> F["Open your manga in Local source"]
-```
+![Diagram for Start with your manga](../diagrams/guide-flows/overview/start-with-your-manga.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/setup-entry.png" width="280" alt="Start with your manga — Find out how to add a source"></p>
 <p align="center"><em>v0.9.3 development build · Find out how to add a source.</em></p>
@@ -60,13 +49,7 @@ Different sources can offer different translations, chapter numbering, or image 
 
 Open **More > Find best version** on the manga page. Choose **Compare chapters** to check the pages, then **Back to versions** to try another chapter. [Compare versions or transfer your library entry](versions.md#preview-pages).
 
-```mermaid
-flowchart TD
-  A["Find best version"] --> B["Compare chapters"]
-  B --> C{"Prefer another version?"}
-  C -->|Keep looking| D["Back to versions"]
-  C -->|Transfer library data| E["Review Copy or Migrate choices"]
-```
+![Diagram for Compare before changing versions](../diagrams/guide-flows/overview/compare-before-changing-versions.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3/best-version-comparison-phone.png" width="280" alt="Compare before changing versions — Compare sources for the same chapter"></p>
 <p align="center"><em>v0.9.3 · sample data · Compare sources for the same chapter.</em></p>
@@ -79,12 +62,7 @@ A backup contains the data selected in the backup options, not every file or acc
 
 Save the backup somewhere you can access later and trust. See [Backups](backups.md) for sensitive-data options and what a restore keeps or replaces. Before installing an update, read its release notes and use the correct build for your installed app. If the app cannot find the update, follow the [manual update instructions](../release-notes.md).
 
-```mermaid
-flowchart TD
-  A{"What are you saving?"} -->|App data| B["Choose items in Create backup"]
-  B --> C["Save the backup file"]
-  A -->|Downloaded pages| D["Keep chapter files separately"]
-```
+![Diagram for Save data before making large changes](../diagrams/guide-flows/overview/save-data-before-making-large-changes.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3/backup-options.png" width="280" alt="Save data before making large changes — Choose what to include in a backup"></p>
 <p align="center"><em>v0.9.3 · Choose what to include in a backup.</em></p>
@@ -99,11 +77,7 @@ Recommendations do not require a separate Komikku FC recommendation account. Tha
 
 Open **Settings > Advanced > Developer tools** and turn on **Hide source names and related labels** to replace supported identifying labels on screen. It does not hide manga titles or artwork, sanitize exported files, or change the source an action uses. Check screenshots and files yourself before sharing them.
 
-```mermaid
-flowchart TD
-  A{"What are you sharing?"} -->|Screenshot| B["Check titles, artwork and visible labels"]
-  A -->|Backup or export| C["Check what the file includes"]
-```
+![Diagram for Know what is shared](../diagrams/guide-flows/overview/know-what-is-shared.svg)
 
 <p align="center"><img src="../visual-guide/v0.8.24/hide-names-setting.png" width="280" alt="Hide technical names in screenshots enabled in Advanced settings"></p>
 <p align="center"><em>v0.8.24 · The name-hiding switch under its earlier label.</em></p>
@@ -112,12 +86,7 @@ flowchart TD
 
 Open **More > About > What's new in Komikku FC**. The in-app history explains Komikku FC feature changes separately from Komikku's upstream release information. Scroll past Highlights and expand a version to read its changes. To install an update, follow the [update instructions](../release-notes.md).
 
-```mermaid
-flowchart TD
-  A["More → About"] --> B["What's new in Komikku FC"]
-  B --> C["Read Highlights"]
-  C --> D["Expand a version for details"]
-```
+![Diagram for Read What's New](../diagrams/guide-flows/overview/read-what-s-new.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-fix2/whats-new.png" width="280" alt="What's new in Komikku FC showing highlights and an expanded version entry"></p>
 <p align="center"><em>v0.9.3-fix2 · Scroll past Highlights to open a version entry.</em></p>

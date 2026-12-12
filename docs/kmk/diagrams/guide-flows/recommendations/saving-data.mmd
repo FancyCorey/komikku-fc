@@ -1,0 +1,5 @@
+flowchart TD
+    A["Use less data on<br/>recommendations"] --> B{"Which setting?"}
+    B -->|Automatic| C["Reduce on slow or<br/>metered connections"]
+    B -->|Always| D["Always reduce"]
+    B -->|Never| E["Use configured limits"]

@@ -1,0 +1,7 @@
+flowchart TB
+  S["Choose a download-ahead amount and enable online preload"]
+  S --> R["Read past a quarter of a chapter in a library title"]
+  R --> N{"Next chapter available?"}
+  N -->|Yes| P["Preload upcoming chapters"]
+  N -->|No| K["Keep reading"]
+  P --> D["Queue temporary copies for removal after reading"]

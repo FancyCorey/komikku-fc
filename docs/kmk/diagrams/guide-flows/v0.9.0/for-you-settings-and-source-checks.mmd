@@ -1,0 +1,4 @@
+flowchart TD
+  A["One or more sources failed"] --> B{"Which action do you need?"}
+  B -->|Retry| C["Retry one source or all failed sources"]
+  B -->|Check source| D["Test whether Popular loads"]

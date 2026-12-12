@@ -1,0 +1,5 @@
+flowchart TB
+  H["History"] --> A["Action history"]
+  A --> U{"Undo available for this change?"}
+  U -->|Yes| R["Undo if the affected data still matches"]
+  U -->|No| B["Check the current data and your backups"]

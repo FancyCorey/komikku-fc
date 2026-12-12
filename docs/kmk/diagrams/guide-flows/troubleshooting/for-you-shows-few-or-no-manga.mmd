@@ -1,0 +1,5 @@
+flowchart TD
+  A["Check enabled sources and filters"] --> B["Refresh For You"]
+  B --> C{"What does the row show?"}
+  C -->|No matches| D["Review filters or try looser matches"]
+  C -->|Load error| E["Use Check source if offered"]

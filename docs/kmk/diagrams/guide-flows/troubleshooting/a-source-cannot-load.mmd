@@ -1,0 +1,5 @@
+flowchart TD
+  A["Check connection and source website"] --> B{"Does the website load?"}
+  B -->|No| C["Wait or use another source"]
+  B -->|Yes| D["Check the extension for an update"]
+  D --> E["Retry the action in the app"]

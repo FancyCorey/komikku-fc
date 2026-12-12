@@ -1,0 +1,6 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Tap Track locally"] --> B{"Which group fits?"}
+    B -->|Confirmed choice| C["Select the group and tap Add to group"]
+    B -->|No match or prefer separate tracking| D["Track on its own"]
+    B -->|Unsure in a batch| E["Skip this row and review later"]

@@ -1,0 +1,5 @@
+flowchart TD
+    A["Troubleshooting"] --> B{"Which result<br/>needs attention?"}
+    B -->|Failed to load| C["Source diagnostics"]
+    C --> D["Open Details"]
+    B -->|Skipped in For You| E["Skipped on For You"]

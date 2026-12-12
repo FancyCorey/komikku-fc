@@ -1,0 +1,4 @@
+flowchart TB
+  L["Open outside input"] --> V{"Input accepted?"}
+  V -->|Yes| O["Continue with the supported action"]
+  V -->|No| R["Show the error and keep other actions available"]

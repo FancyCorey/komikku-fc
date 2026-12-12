@@ -1,0 +1,6 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Trackers"] --> B["Track on other sources"]
+    B --> C["Group rating"]
+    C -->|Choose a rating| D["Set it on confirmed versions"]
+    C -->|Not rated| E["Clear it on confirmed versions"]

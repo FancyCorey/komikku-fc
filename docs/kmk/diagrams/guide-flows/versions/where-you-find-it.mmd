@@ -1,0 +1,7 @@
+flowchart TD
+    A{"Already in a group?"} -->|Yes| B["Open saved versions"]
+    A -->|No| F["Select matching editions"]
+    F --> C["Tap Group and compare"]
+    B --> D["Check chapter numbers"]
+    C --> D
+    D --> E["Compare chapters"]

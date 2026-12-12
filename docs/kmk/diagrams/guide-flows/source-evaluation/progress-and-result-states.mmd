@@ -1,0 +1,5 @@
+flowchart TD
+    A["Check running"] --> B{"Did it finish?"}
+    B -->|Yes| C["Review saved results"]
+    B -->|No| D["Read the summary"]
+    D --> E["Reconnect and retry,<br/>or continue unfinished work<br/>when offered"]

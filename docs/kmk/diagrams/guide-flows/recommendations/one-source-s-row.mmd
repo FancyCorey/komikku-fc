@@ -1,0 +1,13 @@
+flowchart TD
+    N1["Source search"]
+    N2{"Outcome?"}
+    N3["Show a reason and<br/>retry"]
+    N4["Try Popular"]
+    N5["Apply filters"]
+    N6["Show matches,<br/>looser picks, or a<br/>reason the row is<br/>empty"]
+    N1 --> N2
+    N2 -->|Failure| N3
+    N2 -->|No titles and no<br/>error| N4
+    N4 --> N5
+    N2 -->|Titles| N5
+    N5 --> N6

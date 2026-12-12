@@ -1,0 +1,4 @@
+flowchart TB
+  S["Download next or Download unread"] --> D{"Chapter number already read, saved or queued?"}
+  D -->|Yes| K["Skip this number"]
+  D -->|No| P["Queue one copy, preferring the last team you read"]

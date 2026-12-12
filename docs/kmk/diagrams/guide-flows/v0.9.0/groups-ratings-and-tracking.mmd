@@ -1,0 +1,5 @@
+flowchart TD
+  A["Main source is removed"] --> B["Keep its version in the group"]
+  B --> C{"Another version available?"}
+  C -->|Yes| D["Use it as Main"]
+  C -->|No| E["Wait for a source to return"]

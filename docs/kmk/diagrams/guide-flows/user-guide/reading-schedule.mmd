@@ -1,0 +1,5 @@
+flowchart TD
+    A["Set reading windows"] --> B["Reader opens or resumes"]
+    B --> C{"Reading allowed now?"}
+    C -->|Yes| D["Continue reading"]
+    C -->|No| E["Follow the restriction message"]

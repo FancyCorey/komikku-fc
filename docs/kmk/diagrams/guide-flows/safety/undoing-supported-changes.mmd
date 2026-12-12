@@ -1,0 +1,5 @@
+flowchart TD
+  A["History → clock → Action history"] --> B{"Does the row offer Undo?"}
+  B -->|Yes| C["Tap Undo and check the result"]
+  B -->|No| D["Review any follow-up or change the item directly"]
+  C -->|Conflict or partial result| E["Review each affected item"]

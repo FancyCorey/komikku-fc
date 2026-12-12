@@ -1,0 +1,9 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Track on other sources"] --> B{"Same manga under Already in your groups?"}
+    B -->|Yes| C["Check the group and tap Add here"]
+    B -->|No| D["Search for other versions"]
+    C --> E{"What does the result say?"}
+    E -->|Setup stopped| G["Tap Retry setup"]
+    E -->|Sharing stopped| H["Tap Retry"]
+    E -->|Saved| F["Check the group"]

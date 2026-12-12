@@ -20,13 +20,7 @@ At the end of setup, tap **Finish and show me how** to open **How to get manga**
 
 You supply your own extension store or read files from **Local**. See [Managing extensions](feature-guides/extensions.md) for installation and trust.
 
-```mermaid
-flowchart TD
-    A["Open How to get manga"] --> B["Add a store you trust"]
-    B --> C["Install an extension"]
-    C --> D["Browse its source"]
-    D --> E["Add a manga to Library"]
-```
+![Diagram for Get manga](diagrams/guide-flows/user-guide/get-manga.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/setup-entry.png" width="280" alt="Get manga — Open the setup guide for adding a source"></p>
 <p align="center"><em>v0.9.3 development build · Open the setup guide for adding a source.</em></p>
@@ -43,7 +37,7 @@ flowchart TD
 
 <p align="center"><img src="visual-guide/for-you-evaluation-mode.png" width="260" alt="For You with personalized manga rows, matching tags, and hidden source names"></p>
 
-*For You with name hiding on. The recommendations stay visible while source names are hidden.*
+*From the v0.8.20-fix5 guide · For You with source names hidden.*
 
 What affects the results:
 
@@ -64,15 +58,10 @@ Use **Focus** at the top of For You to narrow the page to a few tags for now: ta
 
 1. Open **Top Picks** from For You to review the strongest combined matches.
 2. Use a manga card's selection action to enter selection mode, then select additional cards to include them. On a touch screen, the selection action may be a press-and-hold gesture.
-3. Apply Love, Like, or Dislike from the selection bar. Open **More** for Not interested or Clear rating. With one card selected, version comparison and Open are also available.
+3. Tap **Rate** and choose Love, Like, Dislike, or Not interested. Tap **Track locally** to track the selection. With one card selected, you can also open the manga or compare versions.
 4. Read the completion message before leaving selection mode. Supported local changes also appear in Action History.
 
-```mermaid
-flowchart TD
-    A["Open Top Picks"] --> B["Select manga cards"]
-    B --> C["Apply a rating or open More"]
-    C --> D["Check the result message"]
-```
+![Diagram for Top Picks and bulk actions](diagrams/guide-flows/user-guide/top-picks-and-bulk-actions.svg)
 
 <p align="center"><img src="visual-guide/top-picks-preference-actions.png" width="280" alt="Top Picks and bulk actions — Choose an action for the selected recommendations"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Choose an action for the selected recommendations.</em></p>
@@ -86,13 +75,7 @@ flowchart TD
 
 Opening a bundle never adds manga automatically. Invalid structure and unresolved sources remain visible instead of being guessed.
 
-```mermaid
-flowchart TD
-    A["Export a recommendation list"] --> B["Open the bundle to import"]
-    B --> C["Review entry matches"]
-    C --> D["Select ready entries"]
-    D --> E["Confirm Add to library"]
-```
+![Diagram for Recommendation bundles](diagrams/guide-flows/user-guide/recommendation-bundles.svg)
 
 <p align="center"><img src="visual-guide/recommendation-bundle-export.png" width="280" alt="Recommendation bundles — Open the export menu in For You"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Open the export menu in For You.</em></p>
@@ -104,12 +87,7 @@ flowchart TD
 3. Review the progressive source rows. A row can time out or fail without removing results from another source.
 4. Open a source row to continue beyond its configured initial preview.
 
-```mermaid
-flowchart TD
-    A["Open a confirmed group"] --> B["See group recommendations"]
-    B --> C["Review rows as they load"]
-    C --> D["Open a row for more results"]
-```
+![Diagram for Group recommendations](diagrams/guide-flows/user-guide/group-recommendations.svg)
 
 <p align="center"><img src="visual-guide/group-recommendations.png" width="280" alt="Group recommendations — Compare recommendations for the group"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Compare recommendations for the group.</em></p>
@@ -127,7 +105,7 @@ On a wider screen, the list of entries stays beside the page you opened.
 
 <p align="center"><img src="visual-guide/v0.8.24/recommendation-settings.png" width="260" alt="Recommendation Settings first page with one entry per feature"></p>
 
-*The first page lists one entry per feature, each with its current value.*
+*v0.8.24 · The first page lists recommendation settings and their current values.*
 
 You can configure:
 
@@ -146,7 +124,7 @@ Number settings are checked before use so an invalid saved value does not create
 
 <p align="center"><img src="visual-guide/v0.8.24/speed-and-data.png" width="260" alt="Speed and data with Use less data on recommendations"></p>
 
-*Speed and data: data saving, result limits, and discovery history.*
+*v0.8.24 · Speed and data shows data saving, result limits, and discovery history.*
 
 ## Manga preferences
 
@@ -171,10 +149,10 @@ Action History keeps a limited record in memory, not a permanent backup. Undo is
 
 ## Local tracking
 
-1. Open a manga and select **Trackers**.
-2. In **Local tracking**, select the status, chapter, score, or date to change it. The chapter picker supports scrolling and direct entry, including zero and decimal chapter numbers.
+1. Open a manga, then tap **Tracking** or the tracker count below its title.
+2. Under **Your progress**, select the status, chapter, score, or date to change it. The chapter picker supports scrolling and direct entry, including zero and decimal chapter numbers.
 3. Open or refresh a manga to apply its saved local progress to its available chapters.
-4. To keep confirmed copies from other sources caught up, enable **Share progress across a group** in **Settings > Tracking**. Select the local tracker title to open **Confirmed sources** and turn **Keep reading progress in sync** off for a version you want to keep separate.
+4. To keep confirmed copies from other sources caught up, enable **Share progress across a group** in **Settings > Tracking**. Tap **Your progress** to open **Confirmed sources** and turn **Keep reading progress in sync** off for a version you want to keep separate.
 
 To add this manga to a group you already have, choose **Track on other sources** and tap **Add here** beside the matching group. To add more versions, select them from the results and tap the button that says how many sources you’ll track. See [Join a group with Add here](feature-guides/local-tracking.md#join-a-group-with-add-here).
 
@@ -207,16 +185,11 @@ Source evaluation samples how well a source fits your preferences and separately
 
 See [Sources to try and source priority](feature-guides/sources.md) for suggestion, filtering, and installation handoff states.
 
-```mermaid
-flowchart TD
-    A["Open Suggested for you"] --> B["Review a source suggestion"]
-    B --> C["Choose Install"]
-    C --> D["Check the install result"]
-```
+![Diagram for Sources to try](diagrams/guide-flows/user-guide/sources-to-try.svg)
 
 <p align="center"><img src="visual-guide/sources-to-try-evaluation-mode.png" width="260" alt="Sources to try with ranked suggestions and hidden source names"></p>
 
-*Sort source suggestions by fit, name, or language before choosing an installation action.*
+*From the v0.8.20-fix5 guide · Earlier layout for sorting source suggestions.*
 
 1. Open **Recommendation Settings > Find new sources** and select **Suggested for you**.
 2. Review compatible non-installed source suggestions based on your taste and source evaluations.
@@ -233,25 +206,22 @@ See [Finding and comparing manga versions](feature-guides/versions.md) for searc
 
 <p align="center"><img src="visual-guide/linked-versions-evaluation-mode.png" width="260" alt="Matching manga versions grouped under hidden source names"></p>
 
-*Linked versions in a rated collection.*
+*From the v0.8.20-fix5 guide · Earlier view of linked editions.*
 
-1. Open the manga’s three-dot menu and choose **Find Best Version**.
-2. Check the versions found on other sources. Keep the ones that are the same manga.
-3. Choose chapters that cover the same part of the story.
-4. Compare the page samples, or tap **Preview chapter** to inspect the selected chapter. Press **Back** to return to the comparison. Chapter previews leave your reading progress unchanged.
-5. Choose **Keep current version**, or choose **Select as best version** to review **Copy** and **Migrate**.
+1. On the manga page, tap **More > Find best version**. If the manga has a saved group, its versions open directly. Otherwise, select matching editions and tap **Group and compare**.
+2. Check which sources have your chapter. Tap **Choose chapter** when a source uses a different number.
+3. Tap **Compare chapters** to compare pages. **Full preview** opens the reader without changing your progress or history. Tap **Back to versions** to return to the chapter list.
+4. Tap **Read** to continue with your chosen edition, or choose **Copy or migrate** to review the library transfer options.
 
-<p align="center"><img src="visual-guide/best-version-chapter-selection.png" width="300" alt="Best Version chapter selection with hidden source names"></p>
-<p align="center"><em>Choose comparable chapter samples.</em></p>
+<p align="center"><img src="visual-guide/v0.9.3/best-version-comparison-phone.png" width="300" alt="Chapter 24 is unavailable on Source A, available on Source B, and close to chapter 23 on Source C."></p>
+<p align="center"><em>v0.9.3 · Sample manga. Compare an available chapter or choose a nearby chapter on another source.</em></p>
 
-<p align="center"><img src="visual-guide/best-version-preview-comparison.png" width="300" alt="Best Version page previews with hidden source names"></p>
-<p align="center"><em>Compare page previews from the selected chapters.</em></p>
+<p align="center"><img src="visual-guide/best-version-preview-comparison.png" width="300" alt="Two editions with rendered chapter previews in the earlier Best Version layout."></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Earlier comparison layout with source names hidden.</em></p>
 
 Viewing the comparison leaves your library entry in place. Select another version and confirm **Copy** or **Migrate** to apply the chosen steps. The confirmed link is saved before those steps run.
 
 ![After you confirm Copy or Migrate, Komikku FC saves the link and applies the selected steps. If a step fails, review the result before retrying.](diagrams/versions/migration-result.svg)
-
-The comparison above shows the earlier layout, before the **Preview chapter** button.
 
 If you cancel a search, or one source fails, versions you already accepted remain selected. Migration shows which steps succeeded and which failed. It does not claim to reverse changes that already finished or happened outside the app.
 
@@ -270,19 +240,13 @@ Open the reader's alternate-source chooser and select another source offering th
 
 While that reading pair is active, **Choose another source** lets you choose a chapter from the other source in either direction. Returning to the source you started from does not end the pair. If the pair is unavailable after the session ends, open the alternate-source chooser again. Switching does not add manga to your library or bypass reading-time restrictions. See [Switch between sources](feature-guides/reading.md#switch-between-sources) for the complete steps.
 
-```mermaid
-flowchart TD
-    A["Open alternate sources"] --> B["Choose a matching manga"]
-    B --> C["Review the suggested chapter"]
-    C --> D["Open the chapter"]
-    D --> E["Use Choose another source to switch again"]
-```
+![Diagram for Switch between sources](diagrams/guide-flows/user-guide/switch-between-sources.svg)
 
 <p align="center"><img src="visual-guide/reading-schedule.png" width="260" alt="Reading schedule with recurring time windows"></p>
-<p align="center"><em>Choose recurring reading windows.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Choose recurring reading windows.</em></p>
 
 <p align="center"><img src="visual-guide/reader-completion-preference.png" width="260" alt="Reader completion prompt with all four manga preferences"></p>
-<p align="center"><em>Choose a preference after completing the latest chapter.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Rate a manga after reaching its latest chapter.</em></p>
 
 ### Jump to last read
 
@@ -292,11 +256,7 @@ flowchart TD
 
 The action is unavailable when no valid read position exists.
 
-```mermaid
-flowchart TD
-    A["Open a manga with progress"] --> B["Tap Jump to last read"]
-    B --> C["Chapter list scrolls to that position"]
-```
+![Diagram for Jump to last read](diagrams/guide-flows/user-guide/jump-to-last-read.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/jump-to-last-read.png" width="300" alt="Jump to last read — Tap the clock with the arrow beside Filter"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Tap the clock with the arrow beside Filter.</em></p>
@@ -311,13 +271,7 @@ In v0.8.25 the reader's schedule dialog also has an **Enable reading schedule** 
 
 The schedule is off by default. If you open the reader during a restricted time, reading is blocked immediately. If the restriction begins while you are reading, the visible grace message explains whether you may finish the current chapter. Switching chapters cannot bypass the restriction.
 
-```mermaid
-flowchart TD
-    A["Set reading windows"] --> B["Reader opens or resumes"]
-    B --> C{"Reading allowed now?"}
-    C -->|Yes| D["Continue reading"]
-    C -->|No| E["Follow the restriction message"]
-```
+![Diagram for Reading schedule](diagrams/guide-flows/user-guide/reading-schedule.svg)
 
 <p align="center"><img src="visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="280" alt="Reading schedule — Add a time window for reading"></p>
 <p align="center"><em>v0.8.25 development build · Add a time window for reading.</em></p>
@@ -329,29 +283,25 @@ Enable **Ask for a rating after finishing** under **Recommendation Settings > Gr
 ![Finish the latest chapter in an eligible session and leave the reader. Save or skip the rating, then choose whether to search other versions if asked.](diagrams/how-kmk-works/completion.svg)
 
 <p align="center"><img src="visual-guide/reader-linked-version-follow-up.png" width="260" alt="Reader follow-up for applying the preference to matching versions"></p>
-<p align="center"><em>Reader follow-up for applying the preference to matching versions.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Earlier follow-up for applying a rating to matching versions.</em></p>
 
 ## About and the original Komikku
 
 In v0.8.25, **More > About** has two sections. **Komikku FC** has **What's new in Komikku FC** (a few highlights first, then the full notes for each version), What's coming, the Komikku FC privacy notes, licenses and this repository. **Original Komikku** has **What's new in Komikku**, the original project's release notes, fetched from GitHub, Help translate, Komikku's privacy policy (written for the original app), Sponsor, the website, Discord and GitHub. The Sponsor item reads **Sponsor the original developer**.
 
-```mermaid
-flowchart TD
-    A["More, then About"] --> B["Komikku FC release notes"]
-    A --> C["Original Komikku release notes"]
-```
+![Diagram for About and the original Komikku](diagrams/guide-flows/user-guide/about-and-the-original-komikku.svg)
 
 <p align="center"><img src="visual-guide/v0.8.25/about-komikku-fc.png" width="260" alt="About page, Komikku FC section"></p>
-<p align="center"><em>About: the Komikku FC section.</em></p>
+<p align="center"><em>v0.8.25 · The Komikku FC section of About.</em></p>
 
 <p align="center"><img src="visual-guide/v0.8.25/about-original-komikku.png" width="260" alt="About page, Original Komikku section"></p>
-<p align="center"><em>About: the Original Komikku section.</em></p>
+<p align="center"><em>v0.8.25 · The Original Komikku section of About.</em></p>
 
 <p align="center"><img src="visual-guide/v0.8.25/whats-new-cards.png" width="260" alt="What’s new in Komikku FC with a few highlights first, then one card per version"></p>
-<p align="center"><em>What’s new in Komikku FC: highlights, then one card per version.</em></p>
+<p align="center"><em>v0.8.25 · Highlights appear above the list of versions.</em></p>
 
 <p align="center"><img src="visual-guide/v0.8.25/original-komikku-whats-new.png" width="260" alt="Original Komikku release notes as cards"></p>
-<p align="center"><em>Original Komikku's release notes.</em></p>
+<p align="center"><em>v0.8.25 · Original Komikku’s release notes.</em></p>
 
 ## Name hiding and Action History
 
@@ -359,21 +309,16 @@ See [Name hiding and exports](feature-guides/sharing.md) for presentation privac
 
 Name hiding (**Settings > Advanced > Developer tools > Hide source names and related labels**) replaces supported source names and other labels with neutral text. It does not change saved data, actions, source requests, or network behavior. Download queue headings use neutral source labels too. Chapter titles and artwork remain visible. Review the whole screenshot before sharing it.
 
-```mermaid
-flowchart TD
-    A["Open Action History"] --> B{"Undo available?"}
-    B -->|Yes| C["Tap Undo and check the result"]
-    B -->|No| D["Keep the current choice"]
-```
+![Diagram for Name hiding and Action History](diagrams/guide-flows/user-guide/name-hiding-and-action-history.svg)
 
 <p align="center"><img src="visual-guide/browse-evaluation-mode.png" width="260" alt="Browse with source names replaced by name hiding"></p>
 
-*Browse keeps its normal layout and navigation while name hiding replaces source names.*
+*From the v0.8.20-fix5 guide · Browse with source names hidden.*
 
 Open **Action History** to review supported reversible actions. If the same value changed again after the original action, the app refuses to undo it instead of overwriting newer data. Some outside actions, such as updates sent to a tracking service, can be listed but cannot be reversed locally.
 
 <p align="center"><img src="visual-guide/action-history-undo.png" width="360" alt="Action History with a completed local preference change and its Undo action"></p>
-<p align="center"><em>Action History with a completed local preference change and its Undo action.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Undo appears beside a saved rating in Action history.</em></p>
 
 ## Export and cleanup
 
@@ -424,7 +369,7 @@ OCR text is excluded from backup because it can be regenerated from local downlo
 ![On restore, Komikku FC can use the saved preferred version when the current choice is missing or older.](diagrams/backups/preferred-version.svg)
 
 <p align="center"><img src="visual-guide/backup-and-restore.png" width="260" alt="Data and storage settings with backup, restore, scheduling, and privacy guidance"></p>
-<p align="center"><em>Data and storage settings with backup, restore, scheduling, and privacy guidance.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Earlier backup and restore settings.</em></p>
 
 ## Extension operations
 
@@ -435,7 +380,7 @@ Choose the ordinary installer under **Settings > Advanced > Extensions > Extensi
 ![Choose an extension action, review its confirmation, and check the outcome.](diagrams/extensions/action-result.svg)
 
 <p align="center"><img src="visual-guide/extension-export-confirmation.png" width="260" alt="Extension export confirmation explaining the executable package boundary"></p>
-<p align="center"><em>Extension export confirmation explaining the executable package boundary.</em></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Confirm export of an installed extension.</em></p>
 
 ## Privacy and troubleshooting
 
@@ -445,12 +390,7 @@ Choose the ordinary installer under **Settings > Advanced > Extensions > Extensi
 - A source-specific error should be retried or reassessed independently; it should not require clearing app data.
 - Backup and restore protect supported local app data, but they are not a substitute for reversing tracker writes, extension installation, or other external effects.
 
-```mermaid
-flowchart TD
-    A["Before sharing"] --> B["Enable name hiding"]
-    B --> C["Inspect the whole image or file"]
-    C --> D["Share only after review"]
-```
+![Diagram for Privacy and troubleshooting](diagrams/guide-flows/user-guide/privacy-and-troubleshooting.svg)
 
 <p align="center"><img src="visual-guide/v0.8.24/hide-names-setting.png" width="280" alt="Privacy and troubleshooting — Check which names are hidden before sharing"></p>
 <p align="center"><em>v0.8.24 · Check which names are hidden before sharing.</em></p>

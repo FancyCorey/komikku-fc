@@ -8,9 +8,9 @@ Security fixes are applied to the current `master` branch and to releases identi
 
 Use [GitHub's private vulnerability reporting flow](https://github.com/FancyCorey/komikku-fc/security/advisories/new) when it is available. Include the affected version or commit, the reachable behavior, impact, and the smallest safe reproduction. Do not attach credentials, private manga content, account data, raw backups, unrestricted logs, or device databases.
 
-If private vulnerability reporting is unavailable, open a minimal issue asking the maintainer to enable a private channel. Do not publish exploit details or user data in the issue.
+If the private form is unavailable, ask the maintainer for a private reporting channel before sharing details.
 
-Ordinary bugs, feature requests, and source-extension failures belong in the normal issue tracker. Vulnerabilities inherited from official Komikku should also be disclosed to the upstream project through its preferred private process.
+See [Troubleshooting](docs/kmk/feature-guides/troubleshooting.md) for ordinary app and source problems. Report vulnerabilities inherited from official Komikku to the upstream project through its private reporting process.
 
 ## Security boundaries
 

@@ -1,0 +1,15 @@
+flowchart TD
+    N1["Pull to refresh"]
+    N2["Search an enabled<br/>source for taste<br/>matches"]
+    N3{"Search outcome?"}
+    N4["Try Popular"]
+    N5["Apply filters"]
+    N6["Show retry<br/>controls"]
+    N7["Update the source<br/>row"]
+    N1 --> N2
+    N2 --> N3
+    N3 -->|No titles and no<br/>error| N4
+    N4 --> N5
+    N3 -->|Titles returned| N5
+    N3 -->|Error| N6
+    N5 --> N7

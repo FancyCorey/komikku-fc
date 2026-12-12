@@ -1,0 +1,6 @@
+flowchart TB
+  B["Choose what the backup will contain"] --> S{"Need to transfer sign-in settings?"}
+  S -->|Yes| P["Include sensitive settings and keep the file private"]
+  S -->|No| O["Leave Include sensitive settings off"]
+  O --> K["Keep the file somewhere you trust"]
+  P --> K

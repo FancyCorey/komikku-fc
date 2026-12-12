@@ -1,0 +1,6 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Open a saved group"] --> B{"What do you want to change?"}
+    B -->|Group title and cover| C["Use as main on a source"]
+    B -->|Group membership| D["Add a source, Move or Remove"]
+    B -->|Sharing fell behind| E["Sync group"]

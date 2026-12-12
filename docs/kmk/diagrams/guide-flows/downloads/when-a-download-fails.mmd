@@ -1,0 +1,5 @@
+flowchart TB
+  E["A download fails"] --> D{"What does the message say?"}
+  D -->|Folder unavailable| S["Choose the storage location again"]
+  D -->|Connection or site error| R["Open the queue and retry when available"]
+  D -->|Saved file missing from app| I["Reindex downloads"]

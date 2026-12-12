@@ -1,0 +1,6 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Open or refresh a manga"] --> B["Apply saved local progress"]
+    A --> C{"Which action did you take?"}
+    C -->|Pull down to refresh| D["Try uploading newer progress"]
+    C -->|Open normally| E["Check the tracker if sync is on, online and due"]

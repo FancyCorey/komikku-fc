@@ -23,22 +23,11 @@ When the list is shortened, use **Show more** to see the remaining suggestions. 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/suggested-extensions.png" width="280" alt="Suggested for you section in Browse Extensions with a Strong fit suggestion and See all"></p>
 <p align="center"><em>v0.9.3 development build · Scroll to Suggested for you in Extensions. Tap See all for the full list.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Choose recommendation<br/>languages and content<br/>filters"]
-    N2["Open Suggested for you"]
-    N3["Search or sort"]
-    N4["Check the source<br/>against your taste"]
-    N5["Review the extension<br/>before installing"]
-    N1 --> N2
-    N2 --> N3
-    N3 -->|Want more evidence| N4
-    N3 -->|Want to use the source| N5
-```
+![Diagram for Find a source to try](../diagrams/guide-flows/sources/find-a-source-to-try.svg)
 
 ## Install deliberately
 
-On **Suggested for you**, open **See all** before choosing an install action for multiple extensions.
+Open **Suggested for you** from **Recommendation Settings > Find new sources**, or tap **See all** under **Browse > Extensions > Suggested for you**. Both routes offer actions for installing more than one extension.
 
 - **Install** on a suggestion installs that extension.
 - **Install visible extensions** installs the suggestions currently shown.
@@ -59,21 +48,10 @@ Cancellation does not guarantee that completed installs were reversed. A failed 
 
 After installation, open **For You feed** to see whether the source is enabled. If it has an eligible saved check, use [Source match](source-evaluation.md#source-match) under **Your taste** to check its For You searches. See [Extensions](extensions.md) for installation and trust.
 
-```mermaid
-flowchart TD
-    N1["Choose one, visible,<br/>or selected extensions"]
-    N2["Confirm the installer<br/>prompts"]
-    N3{"What finished?"}
-    N4["Check Browse and For<br/>You feed"]
-    N5["Check Extensions<br/>before retrying"]
-    N1 --> N2
-    N2 --> N3
-    N3 -->|Installed| N4
-    N3 -->|Failed, partial, or<br/>cancelled| N5
-```
+![Diagram for Install deliberately](../diagrams/guide-flows/sources/install-deliberately.svg)
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/check-detail.png" width="280" alt="Review the source result before tapping Install."></p>
-<p align="center"><em>v0.9.3 development build · Review the source result before tapping Install.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/check-detail.png" width="280" alt="The separate Check new sources page shows Install next to an evaluated extension."></p>
+<p align="center"><em>v0.9.3 development build · The separate Check new sources page shows Install next to an evaluated extension.</em></p>
 
 ## Set the priority of installed sources
 
@@ -86,22 +64,9 @@ To let For You sort your sources while keeping pinned sources in place, open [Ar
 
 A higher-priority source is considered earlier. It does not bypass your manga filters or guarantee more results. A source can have a strong fit rating but show few manga after chapter, taste, or other filters. Fit and the number currently shown describe different things.
 
-The **Higher priority** badge identifies sources at the top of your enabled order. **Great fit** describes fit evidence, and the **Top Picks** count records past contributions. **Preview For You** shows your last saved results. See [Recommendation Settings](recommendation-settings.md) and [Recommendations](recommendations.md).
+The **Higher priority** badge identifies sources at the top of your enabled order. **Great fit** describes fit evidence. **Top Picks** counts past contributions, and **Shown** counts matches from the latest refresh. **Preview For You** shows your last saved results. See [Recommendation Settings](recommendation-settings.md) and [Recommendations](recommendations.md).
 
-```mermaid
-flowchart TD
-    N1["For You feed"]
-    N2{"Include the source?"}
-    N3["Turn its switch off"]
-    N4["Turn its switch on"]
-    N5["Move it up or down"]
-    N6["Use automatic order<br/>and pin chosen<br/>sources"]
-    N1 --> N2
-    N2 -->|No| N3
-    N2 -->|Yes| N4
-    N4 --> N5
-    N4 --> N6
-```
+![Diagram for Set the priority of installed sources](../diagrams/guide-flows/sources/set-the-priority-of-installed-sources.svg)
 
 ## Filter manga within a source
 
@@ -109,37 +74,19 @@ Tap the arrow on a source row in **For You** to browse that source. Komikku appl
 
 Recommendation searches use a source's selector only when its label identifies a **genre**, **tag**, **category**, or **theme**. Format and status selectors are left unchanged. Unmatched labels are not guessed as genre filters; the requested terms remain in the source-search text.
 
-```mermaid
-flowchart TD
-    N1["Tap the source arrow<br/>in For You"]
-    N2{"Saved restrictions<br/>readable?"}
-    N3["Browse with supported<br/>filters"]
-    N4["Reopen the source from<br/>For You"]
-    N1 --> N2
-    N2 -->|Yes| N3
-    N2 -->|No| N4
-```
+![Diagram for Filter manga within a source](../diagrams/guide-flows/sources/filter-manga-within-a-source.svg)
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-rows.png" width="280" alt="Tap the arrow beside the source name to browse that source from For You."></p>
 <p align="center"><em>v0.8.24 · Tap the arrow beside the source name to browse that source from For You.</em></p>
 
 ## Rate a source
 
-In **Browse > Extensions** or the source list in **Recommendation Settings**, open a source’s menu. **Love** gives it first priority in For You searches. **Like** gives it more room for results. **Dislike** keeps it out of For You.
+In **Browse > Extensions** or the source list in **Recommendation Settings**, open a source’s menu. **Love** gives it first priority in For You searches. **Like** gives the source a small boost in Top Picks. **Dislike** keeps it out of For You, and **Not interested** hides its suggestion.
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/extension-menu.png" width="280" alt="Rate a source — Choose how you feel about a source"></p>
 <p align="center"><em>v0.9.3 development build · Choose how you feel about a source.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Open the source<br/>menu"]
-    N2["Search it first"]
-    N3["Give it more room<br/>for results"]
-    N4["Exclude it from<br/>For You"]
-    N1 -->|Love| N2
-    N1 -->|Like| N3
-    N1 -->|Dislike| N4
-```
+![Diagram for Rate a source](../diagrams/guide-flows/sources/rate-a-source.svg)
 
 ## Keep preference and quality separate
 
@@ -147,7 +94,7 @@ A source rating describes whether you want recommendations from a source. Qualit
 
 | Choice | What it changes |
 | --- | --- |
-| Love, Like, Dislike, or no rating | Your recommendation preference for the source. |
+| Love, Like, Dislike, Not interested, or no rating | Your recommendation preference for the source. |
 | Poor quality or explicit-content mark | A separate source-quality choice. Clear the mark to return that choice to neutral. |
 | Dismiss | Hides the suggestion from Suggested for you. |
 | For You source switch | Enables or disables an installed source for recommendations. |
@@ -161,15 +108,4 @@ For information you should check before sharing a screenshot or export, see [Sha
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-menu.png" width="280" alt="Checked source menu with Mark source as poor and Mark source as too explicit"></p>
 <p align="center"><em>v0.9.3 development build · Open the checked source’s menu to mark its catalogue as poor or too explicit.</em></p>
 
-```mermaid
-flowchart TD
-    N1["What do you<br/>want to<br/>change?"]
-    N2["Rate the<br/>source"]
-    N3["Apply or clear<br/>a quality mark"]
-    N4["Dismiss it"]
-    N5["Use its For<br/>You switch"]
-    N1 -->|Recommendation<br/>preference| N2
-    N1 -->|Catalogue quality| N3
-    N1 -->|Hide a suggestion| N4
-    N1 -->|Include an<br/>installed source| N5
-```
+![Diagram for Keep preference and quality separate](../diagrams/guide-flows/sources/keep-preference-and-quality-separate.svg)

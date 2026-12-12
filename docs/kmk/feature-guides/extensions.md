@@ -6,19 +6,10 @@ Extensions connect Komikku FC to manga sources. Install only extensions you trus
 
 Open **Browse > Extensions** to install, update, trust, remove, or export extensions. If the list is empty, tap **How to get manga** for help adding your first extension store. [Suggested for you](sources.md) suggests extensions you do not have yet.
 
-```mermaid
-flowchart TB
-  B["Browse"] --> E["Extensions"]
-  E --> I["Install or update"]
-  E --> R["Review trust"]
-  E --> M["Manage installed"]
-```
+![Diagram for Where you find it](../diagrams/guide-flows/extensions/where-you-find-it.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-extensions.png" width="260" alt="The Extensions tab in Browse shows pending extension updates"></p>
 <p align="center"><em>v0.9.3 development build · Browse > Extensions lists extensions and updates.</em></p>
-
-<p align="center"><img src="../visual-guide/extension-export-confirmation.png" width="260" alt="Extension export confirmation"></p>
-<p align="center"><em>From the v0.8.20-fix5 guide · Exporting an installed extension.</em></p>
 
 ## Installation and trust
 
@@ -34,6 +25,9 @@ Confirmation prompts depend on the method and permissions. A missing prompt does
 
 If more than one installed extension needs your approval, **Review all** lets you check them in one list and trust them together at the end.
 
+<p align="center"><img src="../visual-guide/v0.9.3-dev/review-extensions.png" width="280" alt="Review extensions screen with a trust warning and a checklist of installed extensions"></p>
+<p align="center"><em>v0.9.3 development build · Sample extensions that are installed and waiting for a trust decision.</em></p>
+
 Set the installer for source checks under **Recommendation Settings > Find new sources > How checks install extensions**. Changing either installer choice does not install an extension. See [Check new sources against your taste](source-evaluation.md) for cleanup warnings.
 
 - **Install or update:** get the selected extension using your installer choice. Read permission, trust, and compatibility warnings.
@@ -42,32 +36,19 @@ Set the installer for source checks under **Recommendation Settings > Find new s
 - **Export:** save a copy of installed extension files. Check what you are sharing and whether you may distribute it.
 - **Evaluate:** check recommendation fit separately. A successful installation does not prove the source is useful or safe.
 
-```mermaid
-flowchart TB
-  C["Choose an installer"] --> I["Install an extension"]
-  I --> O{"Does the app ask you to review it?"}
-  O -->|Yes| R["Check its origin before trusting it"]
-  O -->|No| V["Check the installed list"]
-  R --> V
-```
+![Diagram for Installation and trust](../diagrams/guide-flows/extensions/installation-and-trust.svg)
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/installer.png" width="280" alt="Installation and trust — Select the installer used for extension updates"></p>
-<p align="center"><em>v0.9.3 development build · Select the installer used for extension updates.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/installer.png" width="280" alt="Installation and trust — Select the installer for extension installs and updates"></p>
+<p align="center"><em>v0.9.3 development build · Select the installer for extension installs and updates.</em></p>
 
 ## If an extension cannot load
 
 Read its trust or compatibility warning in **Browse > Extensions**. Resolve the warning only if you trust the extension, or choose another one. Repeatedly retrying its manga will not fix an incompatible extension. Other extensions may still work. See [Safety](safety.md) and [Troubleshooting](troubleshooting.md).
 
-```mermaid
-flowchart TB
-  E["Read the extension warning"] --> C{"What is blocking it?"}
-  C -->|Untrusted| T["Verify the origin before trusting"]
-  C -->|Incompatible| U["Check for a compatible update"]
-  C -->|Unknown or untrusted origin| A["Choose another extension"]
-```
+![Diagram for If an extension cannot load](../diagrams/guide-flows/extensions/if-an-extension-cannot-load.svg)
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/review-extensions.png" width="280" alt="Review extensions screen with a trust warning and a checklist of installed extensions"></p>
-<p align="center"><em>v0.9.3 development build · Sample extensions that are installed and waiting for a trust decision.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/browse-extensions.png" width="280" alt="Extension rows in Browse with update and management controls."></p>
+<p align="center"><em>v0.9.3 development build · This is where you can open the affected extension. A warning appears only when there is a compatibility or trust problem.</em></p>
 
 ## Install and remove
 
@@ -79,6 +60,9 @@ Do not assume the requested version was installed just because you pressed its b
 <p align="center"><em>v0.9.3 development build · Update an extension from its row, or open its More menu to manage it.</em></p>
 
 ## Exported-file cleanup
+
+<p align="center"><img src="../visual-guide/extension-export-confirmation.png" width="260" alt="Extension export confirmation"></p>
+<p align="center"><em>From the v0.8.20-fix5 guide · Exporting an installed extension.</em></p>
 
 Choose installed extensions to export, then choose a destination in Android's document picker. Check the result before sharing the file:
 
@@ -93,13 +77,7 @@ Export copies an already-installed extension file without modifying or re-signin
 
 Development builds can offer **Keep** or **Remove** after a successful export. They identify the export as successful and wait for your choice. Cleanup targets only the file created by this export. A failed removal leaves it in place. See [Sharing](sharing.md) for more about cleanup and cancellation.
 
-```mermaid
-flowchart TB
-  E["Export to a location you choose"] --> O{"What happened?"}
-  O -->|Completed| K["Keep the finished file"]
-  O -->|Incomplete file identified| R["Keep or remove that file"]
-  O -->|File cannot be identified| C["Check the destination yourself"]
-```
+![Diagram for Exported-file cleanup](../diagrams/guide-flows/extensions/exported-file-cleanup.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="Exported-file cleanup — Keep or remove just the unfinished file"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Keep or remove just the unfinished file.</em></p>
@@ -110,12 +88,7 @@ flowchart TB
 
 Keep your extension list private unless you intend to share it: names and repositories can identify your reading setup.
 
-```mermaid
-flowchart TB
-  S["Suggested for you"] --> I["Choose extensions to install"]
-  C["Check new sources against your taste"] --> E["Evaluate a new extension"]
-  I --> M["Check an installed source’s match for For You"]
-```
+![Diagram for Continue to Source evaluation](../diagrams/guide-flows/extensions/continue-to-source-evaluation.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/find-new.png" width="280" alt="Continue to Source evaluation — Open Check new sources against your taste to compare extensions"></p>
 <p align="center"><em>v0.9.3 development build · Open Check new sources against your taste to compare extensions.</em></p>

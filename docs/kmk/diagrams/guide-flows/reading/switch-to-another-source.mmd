@@ -1,0 +1,7 @@
+flowchart TD
+  A["Choose an edition of the same manga"] --> B{"Same chapter number available?"}
+  B -->|Yes| C["Review the exact-number suggestion"]
+  B -->|No| D["Review the nearest-number suggestion"]
+  C --> E["Check the chapter title, translation and pages"]
+  D --> E
+  E --> F["Read the matching chapter or stay on this source"]

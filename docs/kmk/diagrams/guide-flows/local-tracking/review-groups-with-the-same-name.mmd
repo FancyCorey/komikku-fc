@@ -1,0 +1,6 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Compare Main covers and sources"] --> B{"Same manga?"}
+    B -->|Yes| C["Choose Keep this and check matches"]
+    C --> D["Merge the checked groups"]
+    B -->|Different manga| E["Keep apart"]

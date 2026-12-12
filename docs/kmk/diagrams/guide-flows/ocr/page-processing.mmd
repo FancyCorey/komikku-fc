@@ -1,0 +1,6 @@
+flowchart TD
+  A["Chapter files"] --> B{"Can the app list pages?"}
+  B -->|No| C["Unreadable chapter"]
+  B -->|Yes| D["Read each selected page"]
+  D -->|Words found| E["Searchable text"]
+  D -->|Empty or failed| F["Check the image or retry"]

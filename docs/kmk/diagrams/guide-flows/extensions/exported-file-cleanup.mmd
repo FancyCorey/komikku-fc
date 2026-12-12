@@ -1,0 +1,5 @@
+flowchart TB
+  E["Export to a location you choose"] --> O{"What happened?"}
+  O -->|Completed| K["Keep the finished file"]
+  O -->|Incomplete file identified| R["Keep or remove that file"]
+  O -->|File cannot be identified| C["Check the destination yourself"]

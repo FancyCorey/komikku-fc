@@ -1,0 +1,10 @@
+flowchart TD
+    N1["Choose one, visible,<br/>or selected extensions"]
+    N2["Confirm the installer<br/>prompts"]
+    N3{"What finished?"}
+    N4["Check Browse and For<br/>You feed"]
+    N5["Check Extensions<br/>before retrying"]
+    N1 --> N2
+    N2 --> N3
+    N3 -->|Installed| N4
+    N3 -->|Failed, partial, or<br/>cancelled| N5

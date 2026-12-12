@@ -1,0 +1,14 @@
+flowchart TD
+    N1["Troubleshooting"]
+    N2["Reset and clear"]
+    N3["Choose the matching<br/>reset"]
+    N4["Read what it clears"]
+    N5{"Keep the saved choice?"}
+    N6["Cancel"]
+    N7["Confirm and check the<br/>result"]
+    N1 --> N2
+    N2 --> N3
+    N3 --> N4
+    N4 --> N5
+    N5 -->|Yes| N6
+    N5 -->|No| N7

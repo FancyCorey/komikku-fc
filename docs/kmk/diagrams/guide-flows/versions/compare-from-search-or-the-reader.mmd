@@ -1,0 +1,7 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Global Search: Compare versions"] --> C["Check chapters by source"]
+    B["Reader: Compare sources"] --> C
+    C --> D{"Is the suggested chapter right?"}
+    D -->|Yes| E["Compare chapters or read"]
+    D -->|No| F["Choose or change the chapter"]

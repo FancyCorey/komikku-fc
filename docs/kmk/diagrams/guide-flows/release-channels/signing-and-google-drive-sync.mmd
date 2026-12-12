@@ -1,0 +1,6 @@
+flowchart TB
+  P["Public APK"] --> S["Production signing certificate"]
+  P --> A["Android application ID"]
+  S --> O["Google OAuth client"]
+  A --> O
+  O --> D["Drive app-data access"]

@@ -1,0 +1,5 @@
+flowchart TD
+  A["Automatic linking on"] --> E["Start local tracking or For You adds to a tracked group"]
+  E --> B{"Clear match on a signed-in tracker?"}
+  B -->|Yes| C["Link the tracker entry"]
+  B -->|No| D["Skip the automatic link"]

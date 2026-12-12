@@ -1,0 +1,6 @@
+flowchart TD
+  A{"Does the schedule currently allow reading?"}
+  A -->|Yes or disabled| B["Open a chapter normally"]
+  A -->|No| C{"Already reading a chapter?"}
+  C -->|Yes| D["Finish it and wait before starting another"]
+  C -->|No| E["Wait until reading is allowed"]

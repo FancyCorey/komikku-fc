@@ -1,0 +1,10 @@
+flowchart TD
+    N1["Choose recommendation<br/>languages and content<br/>filters"]
+    N2["Open Suggested for you"]
+    N3["Search or sort"]
+    N4["Check the source<br/>against your taste"]
+    N5["Review the extension<br/>before installing"]
+    N1 --> N2
+    N2 --> N3
+    N3 -->|Want more evidence| N4
+    N3 -->|Want to use the source| N5

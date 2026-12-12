@@ -1,0 +1,5 @@
+flowchart TB
+  O["Search or reader"] --> V["Best Version"]
+  V --> A{"Exact chapter on both sources?"}
+  A -->|Yes| P["Compare the same chapter"]
+  A -->|No| C["Choose the closest chapter to preview"]

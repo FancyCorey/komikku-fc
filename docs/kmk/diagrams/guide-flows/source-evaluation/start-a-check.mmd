@@ -1,0 +1,15 @@
+flowchart TD
+    N1["Choose a batch size<br/>and options"]
+    N2["Review the installer<br/>and cleanup warning"]
+    N3{"How much to check?"}
+    N4["Check N sources"]
+    N5["Run all eligible<br/>sources"]
+    N6["Review progress and<br/>results"]
+    N7["Check for extensions<br/>left installed"]
+    N1 --> N2
+    N2 --> N3
+    N3 -->|One batch| N4
+    N3 -->|All eligible| N5
+    N4 --> N6
+    N5 --> N6
+    N6 --> N7

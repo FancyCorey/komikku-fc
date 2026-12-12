@@ -12,25 +12,18 @@ The previous stable release was [Komikku FC v0.9.3-fix1](releases/v0.9.3-fix1.md
 
 [Read the v0.9.3 notes](releases/v0.9.3.md) or [find v0.9.2](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.2).
 
-```mermaid
-flowchart TB
-  A["Check your feature version in About"] --> N["Open the latest stable release"]
-  N --> G["Read its notes and select an APK"]
-```
+In the app, open **More > About** and look under **What’s new in Komikku FC** for the version listed here. The **Version** row shows the Android build version.
 
-<p align="center"><img src="visual-guide/v0.9.3-fix2/about.png" width="280" alt="About shows the stable app and its Komikku FC version."></p>
-<p align="center"><em>v0.9.3-fix2 · About shows the stable app and its Komikku FC version.</em></p>
+![Diagram for Release status](diagrams/guide-flows/release-notes/release-status.svg)
+
+<p align="center"><img src="visual-guide/v0.9.3-fix2/about.png" width="280" alt="About shows Komikku FC v0.9.3-fix2 below What’s new in Komikku FC."></p>
+<p align="center"><em>v0.9.3-fix2 · Look under What’s new in Komikku FC for the version used on the Releases page.</em></p>
 
 ## App Updates
 
 Choose an APK for your device on the [Releases page](https://github.com/FancyCorey/komikku-fc/releases). Published releases share one signing certificate, so a newer APK installs over your current app. Back up your library before updating. You can [back up and restore locally](feature-guides/backups.md) on any supported device.
 
-```mermaid
-flowchart TB
-  B["Back up your library"] --> D["Download a newer stable APK"]
-  D --> I["Install it over your existing Komikku FC app"]
-  I --> C["Check that your library and progress are present"]
-```
+![Diagram for App Updates](diagrams/guide-flows/release-notes/app-updates.svg)
 
 <p align="center"><img src="visual-guide/v0.9.3/more-about.png" width="280" alt="Open Data and storage in More to create a backup"></p>
 <p align="center"><em>v0.9.3 · Open Data and storage in More to create a backup.</em></p>
@@ -130,11 +123,7 @@ Find new manga by tag, compare chapters across sources and link your local readi
 <p align="center"><img src="visual-guide/v0.9.3/whats-new.png" width="280" alt="The list of Komikku FC changes is visible in What&#x27;s New"></p>
 <p align="center"><em>v0.9.3 · Open What’s New to read the release highlights.</em></p>
 
-```mermaid
-flowchart TB
-  A["Open About"] --> B["Read What’s New"]
-  B --> C["Review release and upstream changes"]
-```
+![Diagram for Upstream Komikku updates](diagrams/guide-flows/release-notes/upstream-komikku-updates.svg)
 
 ## What changed in v0.9.2
 
@@ -314,11 +303,7 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 <p align="center"><img src="visual-guide/v0.9.0/tracked-manga-groups.png" width="280" alt="Tracked manga groups has a display control and status filters"></p>
 <p align="center"><em>v0.9.0 development build · Filter groups by status or rating.</em></p>
 
-```mermaid
-flowchart TB
-  A["Open Tracked manga groups"] --> B["Filter by status or rating"]
-  B --> C["Open or select matching groups"]
-```
+![Diagram for Smaller changes](diagrams/guide-flows/release-notes/smaller-changes.svg)
 
 ### Known limitations in v0.9.0
 
@@ -328,11 +313,7 @@ flowchart TB
 <p align="center"><img src="visual-guide/v0.9.3-dev/storage-top.png" width="280" alt="Data and storage shows the current storage location"></p>
 <p align="center"><em>v0.9.3 development build · Later screenshot showing where to check the download folder.</em></p>
 
-```mermaid
-flowchart TB
-  A["Check the storage location"] --> B["Review older shared folders"]
-  B --> C["Keep files whose source is unclear"]
-```
+![Diagram for Known limitations in v0.9.0](diagrams/guide-flows/release-notes/known-limitations-in-v0-9-0.svg)
 
 ## What changed in v0.8.25
 
@@ -385,11 +366,7 @@ flowchart TB
 <p align="center"><img src="visual-guide/backup-and-restore.png" width="280" alt="Data and storage offers Create backup and Restore backup"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Use Create backup before updating.</em></p>
 
-```mermaid
-flowchart TB
-  A["Create a backup"] --> B["Update the app"]
-  B --> C["Check your library after installation"]
-```
+![Diagram for Known limitations in v0.8.25](diagrams/guide-flows/release-notes/known-limitations-in-v0-8-25.svg)
 
 ## What changed in v0.8.24 and earlier
 
@@ -400,11 +377,7 @@ flowchart TB
 <p align="center"><img src="visual-guide/v0.8.25/about-original-komikku.png" width="280" alt="Original Komikku section in the Komikku FC About screen shows What’s new"></p>
 <p align="center"><em>v0.8.25 development build · In Komikku FC, open More &gt; About &gt; Original Komikku &gt; What’s new for the upstream release notes.</em></p>
 
-```mermaid
-flowchart TB
-  A["Open About in Komikku FC"] --> B["Find Original Komikku"]
-  B --> C["Open the upstream What’s new"]
-```
+![Diagram for Upstream Komikku changes in v0.8.24](diagrams/guide-flows/release-notes/upstream-komikku-changes-in-v0-8-24.svg)
 
 ### Added in v0.8.24
 
@@ -474,11 +447,7 @@ Some older releases compare Komikku's version rather than the Komikku FC feature
 <p align="center"><img src="visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="280" alt="Alternate-source chooser offers to search more sources when it has no usable match"></p>
 <p align="center"><em>v0.8.25 development build · Later layout of the fallback choices when the reader finds no usable alternate source.</em></p>
 
-```mermaid
-flowchart TB
-  A["No alternate source is available"] --> B["Search more sources or compare versions"]
-  B --> C["Choose an edition when you find the chapter"]
-```
+![Diagram for Fix one updates in v0.8.23.1](diagrams/guide-flows/release-notes/fix-one-updates-in-v0-8-23-1.svg)
 
 ## Komikku FC feature overview
 This overview covers features introduced across multiple releases. Each topic links to a guide with the current steps.
@@ -630,11 +599,7 @@ The v0.8.24 release included Komikku v1.14.1 and subsequent upstream changes thr
 <p align="center"><img src="visual-guide/v0.9.0/library-get-started.png" width="280" alt="Empty Komikku FC Library shows a checklist and the regular library tabs"></p>
 <p align="center"><em>v0.9.0 development build · Komikku FC uses Komikku’s library and setup flows.</em></p>
 
-```mermaid
-flowchart TB
-  A["Upstream Komikku"] --> B["Komikku FC uses the same library and reader"]
-  B --> C["FC adds recommendations and local tracking"]
-```
+![Diagram for Compatibility with Komikku](diagrams/guide-flows/release-notes/compatibility-with-komikku.svg)
 
 ## Fork identity
 
@@ -643,11 +608,7 @@ Komikku FC is an independent fork. It has its own app logo, uses the package nam
 <p align="center"><img src="visual-guide/v0.9.3-fix2/about.png" width="280" alt="About identifies the Komikku FC build and has a Check for updates action"></p>
 <p align="center"><em>v0.9.3-fix2 · The feature version and update check are in More &gt; About.</em></p>
 
-```mermaid
-flowchart TB
-  A["Open More"] --> B["Open About"]
-  B --> C["Check the Komikku FC feature version"]
-```
+![Diagram for Fork identity](diagrams/guide-flows/release-notes/fork-identity.svg)
 
 ## Limitations recorded in earlier releases
 

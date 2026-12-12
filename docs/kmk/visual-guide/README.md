@@ -19,6 +19,13 @@
 <p align="center"><img src="v0.9.3-fix2/tracking-panel.png" width="280" alt="The tracking panel covers the bottom of the phone screen"></p>
 <p align="center"><em>v0.9.3-fix2 · Pull down on the panel to close it.</em></p>
 
+### See why a manga was suggested
+
+In For You, hold the manga and tap **More > Why this?**. [How For You ranks your picks](../feature-guides/recommendations.md#how-a-title-is-scored)
+
+<p align="center"><img src="v0.9.3-fix2/why-this.png" width="320" alt="Why this? explains a suggestion using matching tags and a similar manga you loved."></p>
+<p align="center"><em>v0.9.3-fix2 candidate · Sample titles.</em></p>
+
 ## Komikku FC v0.9.3-fix1
 
 ![Confirmed versions can share one local tracking record.](../diagrams/local-tracking/linked-record.svg)
@@ -121,11 +128,7 @@ Open **Settings > Data and storage > Create backup** and choose what to include.
 
 Open **Settings > Downloads**, choose an amount under **Auto download while reading**, and turn on **Preload while reading online**. [Download ahead](../feature-guides/downloads.md#download-ahead)
 
-```mermaid
-flowchart TB
-  R["Read a library title online"] --> P["Upcoming chapters preload"]
-  P --> T["Temporary downloads are removed after reading"]
-```
+![Diagram for Preload chapters while reading](../diagrams/guide-flows/visual-guide-index/preload-chapters-while-reading.svg)
 
 <p align="center"><img src="v0.9.1/preload-while-reading.png" width="420" alt="Downloads settings with Preload while reading online turned on"></p>
 <p align="center"><em>v0.9.1 · Preload while reading online is enabled under Download ahead.</em></p>
@@ -145,12 +148,7 @@ These screens show 0.9.0 development builds. On a wide screen, some pages open b
 
 At the end of setup, tap **Finish and show me how** to open **How to get manga**. To read from an extension, add an extension store you trust, install an extension in **Browse > Extensions**, then open it in **Browse > Sources**.
 
-```mermaid
-flowchart TB
-  S["Open How to get manga"] --> E["Add an extension store you trust"]
-  E --> I["Install an extension"]
-  I --> B["Find manga in Browse"]
-```
+![Diagram for Getting started](../diagrams/guide-flows/visual-guide-index/getting-started.svg)
 
 <p align="center"><img src="v0.9.0/how-to-get-manga.png" width="420" alt="How to get manga shows Open extension stores and explains how to install an extension."></p>
 <p align="center"><em>v0.9.0 development build · Start with Open extension stores.</em></p>
@@ -168,6 +166,9 @@ Open **Library > Tracked manga groups** to search by title. Filter by reading st
 
 <p align="center"><img src="v0.9.0/tracked-manga-groups.png" width="420" alt="Tracked manga groups with a search field, reading status filters, a Tidy up card, and example groups."></p>
 <p align="center"><em>v0.9.0 development build · Search and filters sit above the group list. These example groups use sample titles.</em></p>
+
+<p align="center"><img src="v0.9.0/manage-group-members.png" width="320" alt="Manage group lists four sample editions and labels the main version."></p>
+<p align="center"><em>v0.9.0 development build · Select a group to see its editions under Sources and find the one marked Main.</em></p>
 
 ### Find new sources
 

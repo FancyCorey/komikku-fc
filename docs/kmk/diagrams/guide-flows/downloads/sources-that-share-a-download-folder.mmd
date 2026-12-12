@@ -1,0 +1,6 @@
+flowchart TB
+  D{"Where is the chapter stored?"}
+  D -->|New source folder| N["Use the source that saved it"]
+  D -->|Older shared folder| A{"Can the app identify one source?"}
+  A -->|Yes| Y["Show the chapter after checking"]
+  A -->|No| K["Leave the file on disk"]

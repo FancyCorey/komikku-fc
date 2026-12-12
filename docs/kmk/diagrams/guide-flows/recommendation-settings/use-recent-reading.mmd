@@ -1,0 +1,10 @@
+flowchart TD
+    N1{"Use recent reading<br/>enabled?"}
+    N2["Read within the chosen<br/>window"]
+    N3["Weigh recency and<br/>reading amount"]
+    N4["Boost eligible tags"]
+    N5["Rank without<br/>recent-reading boosts"]
+    N1 -->|Yes| N2
+    N2 --> N3
+    N3 --> N4
+    N1 -->|No| N5

@@ -1,0 +1,13 @@
+flowchart TD
+    N1["Minimum set above<br/>zero"]
+    N2{"Chapter count known?"}
+    N3["Keep visible while<br/>unchecked"]
+    N4{"Below your minimum?"}
+    N5["Hide title"]
+    N6["Keep eligible"]
+    N1 --> N2
+    N2 -->|No| N3
+    N3 -->|Count arrives| N4
+    N2 -->|Yes| N4
+    N4 -->|Yes| N5
+    N4 -->|No| N6

@@ -13,12 +13,7 @@ Name hiding also uses neutral labels in suggested filenames for For You source e
 
 Before taking a screenshot, check the whole screen and cover or crop anything you do not want to share.
 
-```mermaid
-flowchart TD
-    A["Turn on Hide source names and related labels"] --> B["Supported labels become neutral"]
-    B --> C["Inspect the entire screen"]
-    C --> D["Crop or cover details before sharing"]
-```
+![Diagram for Hide labels in screenshots](../diagrams/guide-flows/sharing/hide-labels-in-screenshots.svg)
 
 ## Share a recommendation list
 
@@ -39,13 +34,7 @@ If the review offers several extensions for a missing source, compare the store 
 
 An extension export contains the selected installed extension package, or an archive of selected packages. It is not a backup of your library, ratings, reading history, or tracker accounts. Share only extensions you trust and have permission to distribute.
 
-```mermaid
-flowchart TD
-    A["Export from For You or Top Picks"] --> B["Choose a destination"]
-    B --> C["Check the saved file, then share it"]
-    C --> D["Recipient reviews the manga to import"]
-    D --> E["After a partial import, retry titles still to add"]
-```
+![Diagram for Share a recommendation list](../diagrams/guide-flows/sharing/share-a-recommendation-list.svg)
 
 ## If an export fails
 
@@ -60,14 +49,7 @@ If the app cannot confirm whether the export finished, it leaves the file as it 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="If an export fails — Only the unfinished file is affected by this choice"></p>
 <p align="center"><em>v0.9.3 development build · Sample prompt offering Keep or Remove for the identified export file.</em></p>
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A{"What does the app report?"}
-    A -->|Saved| B["Check the file where you saved it"]
-    A -->|Incomplete file| C["Choose Keep or Remove if offered"]
-    A -->|Result unknown| D["Inspect the file before retrying"]
-```
+![Diagram for If an export fails](../diagrams/guide-flows/sharing/if-an-export-fails.svg)
 
 ## Check before sending
 
@@ -85,14 +67,4 @@ Name hiding is a screenshot aid, not a privacy guarantee. Check each image or fi
 <p align="center"><img src="../visual-guide/browse-evaluation-mode.png" width="280" alt="Browse with neutral source labels such as Source A and Source B"></p>
 <p align="center"><em>v0.8.20-fix5 · Browse with neutral source labels. Check the rest of the screen before sending it.</em></p>
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A{"What are you sharing?"}
-    A -->|Screenshot| B["Review the image, including the status bar"]
-    A -->|Exported file| C["Open the file and review its contents"]
-    B --> D{"Only details you intend to share?"}
-    C --> D
-    D -->|Yes| E["Send to the intended recipient"]
-    D -->|No| F["Remove those details or keep it private"]
-```
+![Diagram for Check before sending](../diagrams/guide-flows/sharing/check-before-sending.svg)

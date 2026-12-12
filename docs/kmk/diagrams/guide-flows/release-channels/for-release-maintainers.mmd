@@ -1,0 +1,5 @@
+flowchart TB
+  T["Tag a reviewed candidate"] --> C["CI checks and signs the APKs"]
+  C --> D["GitHub creates a draft"]
+  D --> V["Verify files and an in-place upgrade"]
+  V --> P["Publish the reviewed draft"]

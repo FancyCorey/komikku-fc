@@ -1,0 +1,5 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Open manga and tap Tracking"] --> B{"Your progress shown?"}
+    B -->|Yes| D["Tap a field to edit it"]
+    B -->|No| C["Tap Track locally"] --> D

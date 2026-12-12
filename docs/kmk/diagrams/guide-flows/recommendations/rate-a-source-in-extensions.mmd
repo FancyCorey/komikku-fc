@@ -1,0 +1,11 @@
+flowchart TD
+    N1["Browse Extensions"]
+    N2["Open extension menu"]
+    N3{"Multiple sources?"}
+    N4["Pick a source"]
+    N5["Choose a rating"]
+    N1 --> N2
+    N2 --> N3
+    N3 -->|Yes| N4
+    N4 --> N5
+    N3 -->|No| N5

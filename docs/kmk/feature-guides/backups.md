@@ -6,12 +6,7 @@ Use Komikku's normal backup screen to save your library together with Komikku FC
 
 Open **Settings > Data and storage**. Tap **Create backup** to save a copy or **Restore backup** to read an existing file. Ratings, manga groups and local tracking appear among the available sections.
 
-```mermaid
-flowchart LR
-  S["Settings"] --> D["Data and storage"]
-  D --> C["Create backup"]
-  D --> R["Restore backup"]
-```
+![Diagram for Where you find it](../diagrams/guide-flows/backups/where-you-find-it.svg)
 
 <p align="center"><img src="../visual-guide/backup-and-restore.png" width="260" alt="Backup and restore choices"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Backup and restore actions in Data and storage.</em></p>
@@ -36,12 +31,7 @@ The **Preview For You** list stays on this device. After restoring on another de
 
 For a backup of linked reading progress, include **Ratings, tags and manga groups** and **Local tracking**, along with the library and chapter data you want to keep. These are separate choices: saving ratings does not automatically save local tracking. A backup does not undo changes on a tracker website or other outside service.
 
-```mermaid
-flowchart TB
-  C["Select backup choices"] --> D["Library, ratings and progress"]
-  D --> F["Save selected data in a file"]
-  S["App and source settings"] --> F
-```
+![Diagram for What Komikku FC adds to a backup](../diagrams/guide-flows/backups/what-komikku-fc-adds-to-a-backup.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3/backup-options.png" width="280" alt="What Komikku FC adds to a backup — Include Local tracking to keep progress alongside your library"></p>
 <p align="center"><em>v0.9.3 · Include Local tracking to keep progress alongside your library.</em></p>
@@ -54,12 +44,7 @@ Use a file backup to transfer **Local tracking**, saved For You focus modes, and
 
 With **SyncYomi v1**, let the first device finish its initial sync before starting sync on a second device. Komikku checks again just before creating the first backup, but the server can still accept a competing first upload between that check and the upload.
 
-```mermaid
-flowchart TB
-  S["Choose what to sync"] --> R["Enable ratings, tags and groups on this device"]
-  R --> D["Share selected data between devices"]
-  L["Local tracking and saved focus modes"] --> B["Transfer with a file backup"]
-```
+![Diagram for Choose what to sync](../diagrams/guide-flows/backups/choose-what-to-sync.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/sync-options.png" width="280" alt="Choose what to sync — Check which groups of data you want to share between devices"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Check which groups of data you want to share between devices.</em></p>
@@ -75,30 +60,18 @@ With **Local tracking** selected for backup and restore, a file can carry your c
 
 Cancelling stops the remaining work and keeps entries already restored. Check the result notification for errors, then review the affected sections before retrying. You may need to reinstall a source extension or sign in again. A backup can restore only fields it saved.
 
-```mermaid
-flowchart TB
-  B["Back up this device first"] --> R["Choose a backup to restore"]
-  R --> C["Select the sections to restore"]
-  C --> O["Read the result"]
-  O --> V["Check library and progress before retrying errors"]
-```
+![Diagram for Restore and check the result](../diagrams/guide-flows/backups/restore-and-check-the-result.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-top.png" width="280" alt="Restore and check the result — Restore backup sits beside Create backup"></p>
 <p align="center"><em>v0.9.3 development build · Restore backup sits beside Create backup.</em></p>
 
 ## Google Drive sync
 
-In **Settings > Data and storage**, select **Google Drive** and sign in. Under **Choose what to sync**, select the parts of your library to keep in Drive. Tap **Sync now** to sync them. On another device, sign in with the same account, choose the data to sync there, and tap **Sync now**.
+In **Settings > Data and storage > Sync**, tap **Service**, select **Google Drive**, then tap **Sign in**. Google Drive must be enabled in your build and requires Google Play services. Under **Choose what to sync**, select the parts of your library to keep in Drive. Tap **Sync now** to sync them. On another device, sign in with the same account, choose the data to sync there, and tap **Sync now**.
 
 Drive sync requires Google Play services. You can back up and restore a local file on any supported device. Local backups exclude your Drive account and its authorization.
 
-```mermaid
-flowchart TB
-  A["Sign in and select categories on the first device"]
-  A --> G["Tap Sync now"]
-  G --> B["Sign in with the same account on the second device"]
-  B --> R["Choose categories and tap Sync now"]
-```
+![Diagram for Google Drive sync](../diagrams/guide-flows/backups/google-drive-sync.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-cloud.png" width="280" alt="Google Drive sync — Choose Google Drive under Sync, then sign in"></p>
 <p align="center"><em>v0.9.3 development build · Choose Google Drive under Sync, then sign in.</em></p>
@@ -109,14 +82,7 @@ Keep the backup somewhere you trust. It can reveal your library, ratings, readin
 
 If a manual backup fails after the app has registered its destination, the file may be incomplete. If prompted, choose **Keep** to leave it in place or **Remove** to delete that file. If the app cannot verify the destination after returning from the file picker, it leaves the file in place. Check a kept file before relying on it.
 
-```mermaid
-flowchart TB
-  B["Choose what the backup will contain"] --> S{"Need to transfer sign-in settings?"}
-  S -->|Yes| P["Include sensitive settings and keep the file private"]
-  S -->|No| O["Leave Include sensitive settings off"]
-  O --> K["Keep the file somewhere you trust"]
-  P --> K
-```
+![Diagram for Protect your backup](../diagrams/guide-flows/backups/protect-your-backup.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.1/create-backup.png" width="280" alt="Protect your backup — Review what the file will contain before you save it"></p>
 <p align="center"><em>v0.9.1 · Review what the file will contain before you save it.</em></p>
@@ -133,8 +99,8 @@ The preferred version is the copy shown for a linked group. A valid saved choice
 
 If the preferred version is no longer in the group, the app can show another available member. This does not migrate your manga to another source.
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/main-source-and-review.png" width="280" alt="Preferred versions after restoring — Check the main source for a group after restoring"></p>
-<p align="center"><em>v0.9.3 development build · Check the main source for a group after restoring.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.0/manage-group-members.png" width="280" alt="Manage group shows a Main badge next to one sample edition."></p>
+<p align="center"><em>v0.9.0 development build · Open Manage group and look for Main next to an edition.</em></p>
 
 ## What a backup does not save
 
@@ -148,13 +114,7 @@ Sign-in details depend on the sensitive-settings option. You may need to sign in
 
 See [Local tracking](local-tracking.md) for shared chapter progress and [Ratings](ratings.md) for linked groups and preferred versions.
 
-```mermaid
-flowchart LR
-  D["Downloaded pages"] --> C["Copy the download folder separately"]
-  O["OCR text"] --> R["Rebuild it from downloaded pages"]
-  X["Extension packages"] --> E["Install trusted extensions again"]
-  T["Changes already sent to a tracker"] --> W["Review those changes on the service"]
-```
+![Diagram for What a backup does not save](../diagrams/guide-flows/backups/what-a-backup-does-not-save.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-bottom.png" width="280" alt="What a backup does not save — Downloads take up space separately from your backup"></p>
 <p align="center"><em>v0.9.3 development build · Downloads take up space separately from your backup.</em></p>

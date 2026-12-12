@@ -1,0 +1,7 @@
+flowchart TB
+  R["Finish a downloaded chapter"] --> D{"After reading automatically delete"}
+  D -->|Last chapter| L["Remove the finished download when you leave the reader"]
+  D -->|Second to last| P["Remove the previous chapter’s download"]
+  D -->|Never| K["Keep the download"]
+  L --> S["Category and bookmark exclusions still apply"]
+  P --> S

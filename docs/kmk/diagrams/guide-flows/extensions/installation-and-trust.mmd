@@ -1,0 +1,6 @@
+flowchart TB
+  C["Choose an installer"] --> I["Install an extension"]
+  I --> O{"Does the app ask you to review it?"}
+  O -->|Yes| R["Check its origin before trusting it"]
+  O -->|No| V["Check the installed list"]
+  R --> V

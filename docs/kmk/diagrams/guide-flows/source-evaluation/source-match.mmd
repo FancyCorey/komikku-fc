@@ -1,0 +1,6 @@
+flowchart TD
+    A["Eligible saved check"] --> B{"Extension installed?"}
+    B -->|Yes| C["Test For You search"]
+    B -->|No| D["Temporarily installs<br/>with Private if ready"]
+    D --> C
+    C --> E["Review fit and tag coverage"]

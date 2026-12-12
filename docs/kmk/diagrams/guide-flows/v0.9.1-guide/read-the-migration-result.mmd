@@ -1,0 +1,5 @@
+flowchart TD
+    Confirm["Choose Copy or Migrate"] --> Steps["Run the selected steps"]
+    Steps --> Complete{"Did all steps succeed?"}
+    Complete -->|Yes| Open["Open the chosen version"]
+    Complete -->|No| Review["Check which steps failed<br/>before retrying"]

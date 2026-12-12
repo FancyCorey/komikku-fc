@@ -1,0 +1,6 @@
+flowchart TD
+  A["Set Pages to read"] --> B{"Which pages need work?"}
+  B -->|Missing, empty or failed text| C["Make all downloads searchable"]
+  B -->|Include already searchable pages| D["Read all pages again"]
+  C --> E["Confirm scan"]
+  D --> E

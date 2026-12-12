@@ -1,0 +1,5 @@
+flowchart TB
+  R["Finish a downloaded chapter"] --> D{"Delete after reading enabled?"}
+  D -->|Yes| C["Check category and bookmark exclusions"]
+  C --> L["Remove the eligible download when you leave the reader"]
+  D -->|No| K["Keep the download"]

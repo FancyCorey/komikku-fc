@@ -22,35 +22,13 @@ On a phone, choose an entry to open its page, then press Back to return to the l
 <p align="center"><img src="../visual-guide/v0.9.3-dev/rec-index.png" width="280" alt="Recommendation Settings entries with a short summary on each row"></p>
 <p align="center"><em>v0.9.3 development build · Choose a feature page from Recommendation Settings.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Main Settings"]
-    N2["Recommendation Settings"]
-    N3["Browse For You"]
-    N4["Gear"]
-    N5["Choose a feature page"]
-    N1 --> N2
-    N3 --> N4
-    N4 --> N2
-    N2 --> N5
-```
+![Diagram for Where you find it](../diagrams/guide-flows/recommendation-settings/where-you-find-it.svg)
 
 ## How the settings are organized
 
 Each page groups related controls under short headings. [Settings search](#search-for-a-setting) finds controls by name or summary and opens their pages. In v0.9.0, search for **tracked manga groups** (older words such as **linked manga** also work) and choose **Manga groups** to open group management directly. See [Manage groups you already have](local-tracking.md#manage-groups-you-already-have).
 
-```mermaid
-flowchart TD
-    N1["Know the feature"]
-    N2["Browse the settings pages"]
-    N3["Open the control"]
-    N4["Know a word from the setting"]
-    N5["Search by name or summary"]
-    N1 --> N2
-    N2 --> N3
-    N4 --> N5
-    N5 --> N3
-```
+![Diagram for How the settings are organized](../diagrams/guide-flows/recommendation-settings/how-the-settings-are-organized.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/rec-index.png" width="280" alt="Tap a topic to open its settings page."></p>
 <p align="center"><em>v0.9.3 development build · Tap a topic to open its settings page.</em></p>
@@ -62,11 +40,7 @@ Open **Your taste** to review the ratings, reading history, tags, and languages 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/taste-main.png" width="280" alt="Your taste with controls for familiar manga, chapter count and recent reading"></p>
 <p align="center"><em>v0.9.3 development build · Start with ratings and known manga, minimum chapter count, or recent reading.</em></p>
 
-```mermaid
-flowchart TD
-    A["Your taste"] --> B["Ratings and reading<br/>Choose familiar manga<br/>and recent reading"]
-    A --> C["Tags and sources<br/>Set tags and languages<br/>or open Source match"]
-```
+![Diagram for Your taste](../diagrams/guide-flows/recommendation-settings/your-taste.svg)
 
 ### Choose how much there is to read
 
@@ -79,14 +53,7 @@ Some sources do not give a chapter count with their search results. For You chec
 
 The setting does not guarantee that every suggested manga has the requested number of chapters. Lower the number or turn it off if too few results remain.
 
-```mermaid
-flowchart TD
-    N1["Minimum chapter count"]
-    N2["Turn off the chapter<br/>filter"]
-    N3["Hide titles with a<br/>known count below that<br/>number"]
-    N1 -->|Zero| N2
-    N1 -->|One to fifty| N3
-```
+![Diagram for Choose how much there is to read](../diagrams/guide-flows/recommendation-settings/choose-how-much-there-is-to-read.svg)
 
 ### Use recent reading
 
@@ -97,18 +64,7 @@ flowchart TD
 <p align="center"><img src="../visual-guide/v0.9.3-dev/preferred-tags.png" width="280" alt="Your taste showing the recent-reading window and minimum reading length above tag preferences"></p>
 <p align="center"><em>v0.9.3 development build · Set the recent-reading window and minimum length above Tag preferences.</em></p>
 
-```mermaid
-flowchart TD
-    N1{"Use recent reading<br/>enabled?"}
-    N2["Read within the chosen<br/>window"]
-    N3["Weigh recency and<br/>reading amount"]
-    N4["Boost eligible tags"]
-    N5["Rank without<br/>recent-reading boosts"]
-    N1 -->|Yes| N2
-    N2 --> N3
-    N3 --> N4
-    N1 -->|No| N5
-```
+![Diagram for Use recent reading](../diagrams/guide-flows/recommendation-settings/use-recent-reading.svg)
 
 ### Control familiar manga and tags
 
@@ -121,33 +77,16 @@ Add a genre or tag as **Preferred** to favor matching manga, or as **Blocked** t
 <p align="center"><img src="../visual-guide/v0.9.3-dev/blocked-tags.png" width="280" alt="Blocked tags and an unapplied preferred-tag suggestion in Your taste"></p>
 <p align="center"><em>v0.9.3 development build · Review your blocked tags. Tap Prefer to apply a suggested preference.</em></p>
 
-```mermaid
-flowchart TD
-    A["Your taste"] --> B{"What are you<br/>filtering?"}
-    B -->|Familiar titles| C["Ratings and<br/>known manga"]
-    B -->|Tags| D["Tag preferences"]
-    D --> E["Prefer or block tags"]
-```
+![Diagram for Control familiar manga and tags](../diagrams/guide-flows/recommendation-settings/control-familiar-manga-and-tags.svg)
 
 ### Source match
 
-At the bottom of **Your taste**, **Source match** checks For You searches for sources with eligible saved evaluations. It can temporarily install a missing extension when Private installer is available. If no saved checks are eligible, open **Check new sources against your taste** from the empty state. See [Source match](source-evaluation.md#source-match).
+In **Your taste**, find **Source match** above **Languages for recommendations**. It checks For You searches for sources with eligible saved evaluations. It can temporarily install a missing extension when Private installer is available. If no saved checks are eligible, open **Check new sources against your taste** from the empty state. See [Source match](source-evaluation.md#source-match).
 
 <p align="center"><img src="../visual-guide/v0.8.25/your-taste-source-match.png" width="280" alt="Source match showing that no saved checks are available"></p>
 <p align="center"><em>v0.8.25 development build · The empty state appears when there are no eligible saved checks.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Your taste"]
-    N2["Source match"]
-    N3{"Eligible saved<br/>evaluations?"}
-    N4["Check For You searches"]
-    N5["Check new sources<br/>against your taste"]
-    N1 --> N2
-    N2 --> N3
-    N3 -->|Yes| N4
-    N3 -->|No| N5
-```
+![Diagram for Source match](../diagrams/guide-flows/recommendation-settings/source-match.svg)
 
 ## For You feed
 
@@ -172,22 +111,7 @@ flowchart TD
 
 **Higher priority** identifies sources at the top of your enabled order. **Great fit** describes fit evidence. The **Top Picks** count records past contributions, and **Shown** counts matches in the latest refresh after filters and duplicate handling.
 
-```mermaid
-flowchart TD
-    N1["For You feed"]
-    N2["Display and<br/>discovery"]
-    N3["Looser matches,<br/>new releases and<br/>repeat display"]
-    N4["Source order"]
-    N5["Choose enabled<br/>sources and<br/>priority"]
-    N6["Preview For You"]
-    N7["Review the last<br/>results"]
-    N1 --> N2
-    N2 --> N3
-    N1 --> N4
-    N4 --> N5
-    N1 --> N6
-    N6 --> N7
-```
+![Diagram for For You feed](../diagrams/guide-flows/recommendation-settings/for-you-feed.svg)
 
 ## Focus modes
 
@@ -196,18 +120,7 @@ Saved **Focus modes** can be renamed, deleted, and moved up or down here. They a
 <p align="center"><img src="../visual-guide/v0.8.24/focus-modes-settings.png" width="260" alt="Focus modes page with no saved modes yet"></p>
 <p align="center"><em>v0.8.24 · Saved Focus modes are listed here once you save one from For You.</em></p>
 
-```mermaid
-flowchart TD
-    N1["For You Focus"]
-    N2["Save as"]
-    N3["Saved mode"]
-    N4["Apply from Focus"]
-    N5["Rename, reorder or<br/>delete in Focus modes"]
-    N1 --> N2
-    N2 --> N3
-    N3 --> N4
-    N3 --> N5
-```
+![Diagram for Focus modes](../diagrams/guide-flows/recommendation-settings/focus-modes.svg)
 
 ## Find new sources
 
@@ -215,7 +128,7 @@ Use this page to choose or check sources.
 
 - **Check new sources against your taste** opens the run screen. Use **Check N sources** for one batch or **Run all eligible sources** for all remaining eligible sources. See [Start a check](source-evaluation.md#before-starting-a-check) for setup and cleanup.
 - **Suggested for you** shows extensions you can choose to install. See [Sources](sources.md).
-- **Refresh suggestions**, directly under **Suggested for you**, checks saved results again with your current ratings, newer extension versions or outdated results. It is unavailable while a check runs and when there is nothing to recheck. See [Refresh suggestions](source-evaluation.md#update-results).
+- **Refresh suggestions**, directly under **Suggested for you**, checks saved results again with your current ratings, newer extension versions or outdated results. It is unavailable while a check runs and when there is nothing to recheck. See [Refresh suggestions](source-evaluation.md#refresh-suggestions).
 - **Check sources automatically** repeats For You search checks on a schedule.
 - **How checks install extensions** controls how the app installs extensions for checks and tries to remove them afterward. When the installer is ready, the row shows the one in use; tap it to change it.
 - If a check left an extension installed, a notice at the top offers **Request uninstall**.
@@ -223,12 +136,7 @@ Use this page to choose or check sources.
 <p align="center"><img src="../visual-guide/v0.9.3-dev/find-new.png" width="280" alt="Find new sources with a check entry, suggestions and Refresh suggestions"></p>
 <p align="center"><em>v0.9.3 development build · Choose a new-source check, review suggestions or refresh saved results.</em></p>
 
-```mermaid
-flowchart TD
-    A["Find new sources"] --> B{"Saved results<br/>to revisit?"}
-    B -->|Yes| C["Refresh suggestions"]
-    B -->|No| D["Check new sources or<br/>browse Suggested for you"]
-```
+![Diagram for Find new sources](../diagrams/guide-flows/recommendation-settings/find-new-sources.svg)
 
 ### Automatic check
 
@@ -247,20 +155,7 @@ Look under **Troubleshooting** to see sources skipped by **Skip sources that fin
 <p align="center"><img src="../visual-guide/v0.9.3-dev/find-schedule.png" width="280" alt="Automatic check — Set the interval and network conditions for automatic checks"></p>
 <p align="center"><em>v0.9.3 development build · Set the interval and network conditions for automatic checks.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Turn on automatic<br/>checks"]
-    N2["Set the interval"]
-    N3{"Due and requirements<br/>met?"}
-    N4["Check eligible<br/>installed sources"]
-    N5["Wait"]
-    N6["See skipped sources in<br/>Troubleshooting when<br/>skipping is enabled"]
-    N1 --> N2
-    N2 --> N3
-    N3 -->|Yes| N4
-    N3 -->|No| N5
-    N4 --> N6
-```
+![Diagram for Automatic check](../diagrams/guide-flows/recommendation-settings/automatic-check.svg)
 
 ## Speed and data
 
@@ -269,22 +164,7 @@ Open **Speed and data** to set how much For You searches and how many results it
 <p align="center"><img src="../visual-guide/v0.9.3-dev/speed-data.png" width="280" alt="Speed and data with result limits, detail limits and extra search pages"></p>
 <p align="center"><em>v0.9.3 development build · Choose limits for results, details and extra pages.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Speed and data"]
-    N2["Results per source"]
-    N3["Limit visible<br/>cards"]
-    N4["Search and details"]
-    N5["Limit requests"]
-    N6["Discovery history"]
-    N7["Start remembered<br/>searches over"]
-    N1 --> N2
-    N2 --> N3
-    N1 --> N4
-    N4 --> N5
-    N1 --> N6
-    N6 --> N7
-```
+![Diagram for Speed and data](../diagrams/guide-flows/recommendation-settings/speed-and-data.svg)
 
 ### Use less data on recommendations
 
@@ -305,16 +185,7 @@ While saving data, For You:
 
 A manga’s Recommendations and the library recommendation search use at most 6 sources instead of 20 and fetch fewer details. During a For You refresh, data saving caps the initial chapter-count check at 20 titles and skips checks triggered by scrolling.
 
-```mermaid
-flowchart TD
-    N1["Use less data on<br/>recommendations"]
-    N2["Reduce searches on<br/>slow or metered<br/>networks"]
-    N3["Reduce searches on<br/>all networks"]
-    N4["Use configured<br/>limits"]
-    N1 -->|Automatic| N2
-    N1 -->|Always| N3
-    N1 -->|Never| N4
-```
+![Diagram for Use less data on recommendations](../diagrams/guide-flows/recommendation-settings/use-less-data-on-recommendations.svg)
 
 ### Choose result and search limits
 
@@ -328,16 +199,7 @@ Choose a limit based on whether you want to show more cards, look up missing tag
 | Search more pages | **Off** checks only the first page. **Standard** checks one additional page per source. **Extended** can check up to three additional pages. More searching can use more data and take longer. |
 | Results from extra pages | Limits extra manga checked on additional pages. A value of 0 turns off that extra checking. Raising it does not guarantee more manga will pass your filters. |
 
-```mermaid
-flowchart TD
-    N1["What do you want<br/>to adjust?"]
-    N2["Results per source"]
-    N3["Detail pages per<br/>source"]
-    N4["Search more pages<br/>and Results from<br/>extra pages"]
-    N1 -->|Cards shown| N2
-    N1 -->|Missing tags to<br/>look up| N3
-    N1 -->|More manga to<br/>search| N4
-```
+![Diagram for Choose result and search limits](../diagrams/guide-flows/recommendation-settings/choose-result-and-search-limits.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/speed-data.png" width="280" alt="Set the results per source, detail page limit, and how many additional pages the app searches."></p>
 <p align="center"><em>v0.9.3 development build · Set the results per source, detail page limit, and how many additional pages the app searches.</em></p>
@@ -349,18 +211,9 @@ flowchart TD
 <p align="center"><img src="../visual-guide/v0.9.3-dev/data-and-discovery-history.png" width="280" alt="Manage remembered discoveries — Find Reset For You discovery history below the search limits"></p>
 <p align="center"><em>v0.9.3 development build · Find Reset For You discovery history below the search limits.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Speed and data"]
-    N2["Reset For You discovery history"]
-    N3["Confirm reset"]
-    N4["Refresh For You"]
-    N5["Search from the beginning"]
-    N1 --> N2
-    N2 --> N3
-    N3 --> N4
-    N4 --> N5
-```
+![Diagram for Manage remembered discoveries](../diagrams/guide-flows/recommendation-settings/manage-remembered-discoveries.svg)
+
+<a name="linked-versions-and-ratings"></a>
 
 ## Groups and ratings
 
@@ -376,7 +229,7 @@ A linked version is the same manga available from another source. It is not a so
 | Rate a group together | Also give your rating to the versions you confirmed as the same manga on other sources (in v0.8.25, whether or not you track them locally). A newly confirmed version receives the group's rating, unless you have already rated that version yourself. Leave this off to rate versions separately. |
 | Track a group together | Starting local tracking on one version can also start it on linked versions, and linking an external tracker entry to one version also links it to confirmed versions that do not have one yet. |
 | Choose reading status automatically | Use chapter progress to choose Plan to read, Reading, or Completed. On hold and Dropped remain choices you can make yourself. |
-| Choose a primary version automatically | When you have not chosen a version yourself, use the most-read linked version for the group's cover and title; equal read counts prefer the earlier rating. Your explicit choice takes precedence. |
+| Choose the main source automatically | When you have not chosen a version yourself, use the most-read linked version for the group's cover and title; equal read counts prefer the earlier rating. Your explicit choice takes precedence. |
 | Review same-manga matches | Check which versions are confirmed as the same manga and which matches were rejected or still need review. |
 
 To choose external tracker matches yourself, turn off **Settings > Tracking > Link external trackers automatically**. This separate setting is on by default. See [automatic linking](local-tracking.md#connect-an-external-tracker).
@@ -386,11 +239,7 @@ See [Ratings](ratings.md) for group actions and [Local tracking](local-tracking.
 <p align="center"><img src="../visual-guide/v0.9.3-dev/group-sharing.png" width="280" alt="Groups and ratings with controls for shared ratings, tracking and automatic grouping"></p>
 <p align="center"><em>v0.9.3 development build · Choose which actions apply across versions of the same manga.</em></p>
 
-```mermaid
-flowchart TD
-    A["Groups and ratings"] --> B["Rating and tracking<br/>Choose prompts<br/>and group sharing"]
-    A --> C["Linked versions<br/>Review matches or<br/>set Best Version previews"]
-```
+![Diagram for Groups and ratings](../diagrams/guide-flows/recommendation-settings/groups-and-ratings.svg)
 
 ### Choose comparison previews
 
@@ -403,21 +252,7 @@ These settings control which sample pages appear. Tap **Preview chapter** to ins
 <p align="center"><img src="../visual-guide/v0.9.3-dev/comparison-options.png" width="280" alt="Choose comparison previews — Choose how many sample pages to load per source"></p>
 <p align="center"><em>v0.9.3 development build · Choose how many sample pages to load per source.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Groups and ratings"]
-    N2["Best Version"]
-    N3["Set sample pages per<br/>source"]
-    N4["Choose whether to<br/>avoid first pages"]
-    N5["Compare versions"]
-    N6["Preview chapter for<br/>the full chapter"]
-    N1 --> N2
-    N2 --> N3
-    N2 --> N4
-    N3 --> N5
-    N5 --> N6
-    N4 --> N5
-```
+![Diagram for Choose comparison previews](../diagrams/guide-flows/recommendation-settings/choose-comparison-previews.svg)
 
 ## Troubleshooting
 
@@ -434,30 +269,13 @@ These sections explain what the app knows about your sources and preferences. De
 <p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Troubleshooting showing Source diagnostics and Reset and clear"></p>
 <p align="center"><em>v0.8.25 · Open Details for the source-loading warning or scroll to Reset and clear.</em></p>
 
-```mermaid
-flowchart TD
-    A["Troubleshooting"] --> B{"Which result<br/>needs attention?"}
-    B -->|Failed to load| C["Source diagnostics"]
-    C --> D["Open Details"]
-    B -->|Skipped in For You| E["Skipped on For You"]
-```
+![Diagram for Troubleshooting](../diagrams/guide-flows/recommendation-settings/troubleshooting.svg)
 
 ## Apply a change
 
 Settings save automatically. Return to For You and refresh when prompted to use your new choices.
 
-```mermaid
-flowchart TD
-    N1["Change a setting"]
-    N2["App saves it"]
-    N3["Return to For You"]
-    N4["Refresh when prompted"]
-    N5["Review the new results"]
-    N1 --> N2
-    N2 --> N3
-    N3 --> N4
-    N4 --> N5
-```
+![Diagram for Apply a change](../diagrams/guide-flows/recommendation-settings/apply-a-change.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/speed-data.png" width="280" alt="The note below Display and performance tells you that changes apply on the next For You refresh."></p>
 <p align="center"><em>v0.9.3 development build · The note below Display and performance tells you that changes apply on the next For You refresh.</em></p>

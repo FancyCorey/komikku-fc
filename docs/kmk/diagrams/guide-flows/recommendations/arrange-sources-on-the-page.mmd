@@ -1,0 +1,14 @@
+flowchart TD
+    N1["More options"]
+    N2["Arrange sources"]
+    N3{"Use automatic order?"}
+    N4["Let For You rank<br/>unpinned sources"]
+    N5["Drag rows into your<br/>order"]
+    N6["Turn sources on or<br/>off"]
+    N7["Done"]
+    N1 --> N2
+    N2 --> N3
+    N3 -->|Yes| N4
+    N3 -->|No| N5
+    N2 --> N6
+    N6 --> N7

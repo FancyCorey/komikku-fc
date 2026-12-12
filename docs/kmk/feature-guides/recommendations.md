@@ -9,18 +9,7 @@ Open **Browse**, then select **For You**. Use **Focus** in the toolbar to narrow
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="Browse with Sources, For You and Extensions tabs"></p>
 <p align="center"><em>v0.9.3 development build · Tap For You from Browse.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Browse"]
-    N2["For You"]
-    N3["Focus for a<br/>temporary filter"]
-    N4["Gear for<br/>Recommendation<br/>Settings"]
-    N5["Heart for rated<br/>manga"]
-    N1 --> N2
-    N2 --> N3
-    N2 --> N4
-    N2 --> N5
-```
+![Diagram for Where you find it](../diagrams/guide-flows/recommendations/where-you-find-it.svg)
 
 ## What For You is designed to do
 
@@ -37,20 +26,7 @@ On the For You page, hold a card to select it, then choose **More → Why this?*
 <p align="center"><img src="../visual-guide/v0.8.24/your-taste-tags.png" width="280" alt="What For You is designed to do — Preferred tags help shape your recommendations"></p>
 <p align="center"><em>v0.8.24 · Preferred tags help shape your recommendations.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Ratings and tag choices"]
-    N2["Taste profile"]
-    N3["Recent reading when enabled"]
-    N4["Rank matches"]
-    N5["Combine with eligible discoveries"]
-    N6["For You"]
-    N1 --> N2
-    N3 --> N2
-    N2 --> N4
-    N4 --> N5
-    N5 --> N6
-```
+![Diagram for What For You is designed to do](../diagrams/guide-flows/recommendations/what-for-you-is-designed-to-do.svg)
 
 ## What you see on the page
 
@@ -65,20 +41,7 @@ The order can change as new results arrive and previously shown manga move lower
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-rows.png" width="280" alt="For You rows with matching tags under each source label"></p>
 <p align="center"><em>v0.8.24 · Each row groups manga from one source. Matching tags appear under the source label.</em></p>
 
-```mermaid
-flowchart TD
-    N1["For You"]
-    N2["Topic shortcuts"]
-    N3["Open a topic"]
-    N4["Source row"]
-    N5["Open a manga card"]
-    N6["Check its status<br/>when results are<br/>missing"]
-    N1 --> N2
-    N2 --> N3
-    N1 --> N4
-    N4 --> N5
-    N4 --> N6
-```
+![Diagram for What you see on the page](../diagrams/guide-flows/recommendations/what-you-see-on-the-page.svg)
 
 ## When For You adds manga to your groups
 
@@ -89,20 +52,7 @@ When For You saves a new version to a group you track, [automatic linking](local
 <p align="center"><img src="../visual-guide/v0.9.3-dev/group-sharing.png" width="280" alt="Groups and ratings with automatic same-manga grouping enabled"></p>
 <p align="center"><em>v0.9.3 development build · Turn on Group the same manga automatically under Groups and ratings.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Eligible exact-title<br/>match"]
-    N2{"Automatic grouping<br/>on?"}
-    N3["Group join notice"]
-    N4["Review matches<br/>yourself"]
-    N5["Review group<br/>membership"]
-    N6["Reverse the joins on<br/>the notice"]
-    N1 --> N2
-    N2 -->|Yes| N3
-    N2 -->|No| N4
-    N3 -->|Added to or See all| N5
-    N3 -->|Undo| N6
-```
+![Diagram for When For You adds manga to your groups](../diagrams/guide-flows/recommendations/when-for-you-adds-manga-to-your-groups.svg)
 
 ## Arrange Browse tabs
 
@@ -111,21 +61,7 @@ Hold a tab in **Browse** to open **Edit tabs**. Use the arrows to move a tab, or
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-tabs.png" width="280" alt="Arrange Browse tabs — Decide which tabs appear in Browse"></p>
 <p align="center"><em>v0.9.3 development build · Decide which tabs appear in Browse.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Hold a Browse tab"]
-    N2["Edit tabs"]
-    N3["Move tabs with<br/>arrows"]
-    N4["OK"]
-    N5["Show or hide tabs<br/>with switches"]
-    N6["Reset to defaults"]
-    N1 --> N2
-    N2 --> N3
-    N3 --> N4
-    N2 --> N5
-    N5 --> N4
-    N2 --> N6
-```
+![Diagram for Arrange Browse tabs](../diagrams/guide-flows/recommendations/arrange-browse-tabs.svg)
 
 ## More recommendations for a manga
 
@@ -134,15 +70,7 @@ On a manga’s page, tap **See Recommendations** below the description. At the b
 <p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="280" alt="Manga page with See Recommendations below the description"></p>
 <p align="center"><em>v0.8.24 · Start with See Recommendations below the description.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Manga page"]
-    N2["See Recommendations"]
-    N3["See more recommendations"]
-    N1 --> N2
-    N2 --> N3
-    N3 -->|Back| N1
-```
+![Diagram for More recommendations for a manga](../diagrams/guide-flows/recommendations/more-recommendations-for-a-manga.svg)
 
 ## Rate a source in Extensions
 
@@ -151,47 +79,20 @@ In **Browse > Extensions**, tap the three-dot menu on an installed or available 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/extension-menu.png" width="280" alt="Rate a source in Extensions — Rate a source without leaving Extensions"></p>
 <p align="center"><em>v0.9.3 development build · Rate a source without leaving Extensions.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Browse Extensions"]
-    N2["Open extension menu"]
-    N3{"Multiple sources?"}
-    N4["Pick a source"]
-    N5["Choose a rating"]
-    N1 --> N2
-    N2 --> N3
-    N3 -->|Yes| N4
-    N4 --> N5
-    N3 -->|No| N5
-```
+![Diagram for Rate a source in Extensions](../diagrams/guide-flows/recommendations/rate-a-source-in-extensions.svg)
 
 ## Arrange sources on the page
 
-With **Arrange automatically** on, **Arrange sources** shows loaded sources in the same order as For You. It uses past source results, your source ratings, and how well new suggestions match your taste. After a refresh, sources with stronger matches can move up. **Love** lifts a source more than **Like**. **Dislike** keeps it out of For You.
+With **Arrange automatically** on, **For You feed** settings list the sources shown on the feed in their displayed order. Other sources remain below them so you can enable or reorder them. For You uses past source results, your source ratings, and how well new suggestions match your taste. After a refresh, sources with stronger matches can move up. **Love** lifts a source more than **Like**. **Dislike** keeps it out of For You.
 
-Pinned sources keep their places, even when For You lists them lower after they find nothing. Turn automatic ordering off to keep your own order, or use **Reset priority** to go back to automatic ordering.
+Pin a source to keep it in the position you see. For You can still move a row with no matches or a loading error lower. Turn automatic ordering off to keep your saved order. **Reset priority** clears pins and brings back automatic ordering on both screens.
 
 Open **More options > Arrange sources**. Drag the handles to reorder sources, or turn a source on or off with its switch. Tap **Done** or press **Back** to refresh For You after a change. If a switch fails to save, try it again. You can also change this list under **Recommendation Settings > For You feed**.
 
 <p align="center"><img src="../visual-guide/v0.8.25/arrange-sources.png" width="260" alt="Arrange sources panel on the For You page with draggable source rows and a Done button"></p>
 <p align="center"><em>Arrange sources in v0.8.25.</em></p>
 
-```mermaid
-flowchart TD
-    N1["More options"]
-    N2["Arrange sources"]
-    N3{"Use automatic order?"}
-    N4["Let For You rank<br/>unpinned sources"]
-    N5["Drag rows into your<br/>order"]
-    N6["Turn sources on or<br/>off"]
-    N7["Done"]
-    N1 --> N2
-    N2 --> N3
-    N3 -->|Yes| N4
-    N3 -->|No| N5
-    N2 --> N6
-    N6 --> N7
-```
+![Diagram for Arrange sources on the page](../diagrams/guide-flows/recommendations/arrange-sources-on-the-page.svg)
 
 ## How a refresh finds manga
 
@@ -201,23 +102,7 @@ For You searches your enabled sources in your chosen order, a few at a time. The
 
 For each source, For You first searches for your taste. If those searches return no manga and did not fail, it tries the source's Popular page. Your filters still apply to those results; this does not guarantee a full row. Empty results are not reused from the cache, so the next refresh searches again.
 
-```mermaid
-flowchart TD
-    N1["Pull to refresh"]
-    N2["Search an enabled<br/>source for taste<br/>matches"]
-    N3{"Search outcome?"}
-    N4["Try Popular"]
-    N5["Apply filters"]
-    N6["Show retry<br/>controls"]
-    N7["Update the source<br/>row"]
-    N1 --> N2
-    N2 --> N3
-    N3 -->|No titles and no<br/>error| N4
-    N4 --> N5
-    N3 -->|Titles returned| N5
-    N3 -->|Error| N6
-    N5 --> N7
-```
+![Diagram for How a refresh finds manga](../diagrams/guide-flows/recommendations/how-a-refresh-finds-manga.svg)
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-rows.png" width="280" alt="Results appear in a row for each source."></p>
 <p align="center"><em>v0.8.24 · Results appear in a row for each source.</em></p>
@@ -231,39 +116,13 @@ Looser matches still respect your blocked tags, dislikes, ratings, known-manga c
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed.png" width="280" alt="Show looser matches turned on in For You feed settings"></p>
 <p align="center"><em>v0.8.24 · Control looser matches from For You feed.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Returned manga"]
-    N2["Apply your filters"]
-    N3{"Any taste matches<br/>left?"}
-    N4["Show matching manga"]
-    N5{"Eligible looser<br/>picks and switch on?"}
-    N6["Show up to four in<br/>the source row"]
-    N7["Show an empty result"]
-    N1 --> N2
-    N2 --> N3
-    N3 -->|Yes| N4
-    N3 -->|No| N5
-    N5 -->|Yes| N6
-    N5 -->|No| N7
-```
+![Diagram for When a source's manga don't match your taste](../diagrams/guide-flows/recommendations/when-a-source-s-manga-don-t-match-your-taste.svg)
 
 ### When a source is much slower than the others
 
 A source that takes far longer than the other sources in the same refresh is stopped and shown as an error row with **Try again**. The time limit follows how long your other sources took, and it is always between 30 seconds and 3 minutes. Until the first source finishes, the limit is 3 minutes. On a slow connection every source takes longer, so the limit grows with them instead of cutting sources off at a fixed time.
 
-```mermaid
-flowchart TD
-    N1["Source still searching"]
-    N2{"Exceeded the refresh<br/>time limit?"}
-    N3["Keep searching"]
-    N4["Show a timeout error"]
-    N5["Try again"]
-    N1 --> N2
-    N2 -->|No| N3
-    N2 -->|Yes| N4
-    N4 --> N5
-```
+![Diagram for When a source is much slower than the others](../diagrams/guide-flows/recommendations/when-a-source-is-much-slower-than-the-others.svg)
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-failed-source.png" width="280" alt="Failed For You rows show Try again beside other recovery actions."></p>
 <p align="center"><em>v0.8.24 · Failed For You rows show Try again beside other recovery actions.</em></p>
@@ -308,13 +167,7 @@ The row offers these actions when they apply:
 
 A note also appears when the extension has an update available or is no longer offered by its repository, which can mean the source stopped working. For a source that failed in most of its recent refreshes, the row also says how often, for example "This source failed in 17 of its last 17 refreshes".
 
-```mermaid
-flowchart TD
-    A["Read the failed row"] --> B{"Browser check?"}
-    B -->|Yes| C["Open site, complete<br/>the check, then retry"]
-    B -->|No| D["Follow the row's action"]
-    D --> E["Check source or<br/>manage extension<br/>when offered"]
-```
+![Diagram for When a source fails](../diagrams/guide-flows/recommendations/when-a-source-fails.svg)
 
 ## Minimum chapter count
 
@@ -325,21 +178,7 @@ flowchart TD
 
 Titles with an unknown count stay visible until the app checks them. While saving data, For You limits the initial check and skips extra checks as you scroll.
 
-```mermaid
-flowchart TD
-    N1["Minimum set above<br/>zero"]
-    N2{"Chapter count known?"}
-    N3["Keep visible while<br/>unchecked"]
-    N4{"Below your minimum?"}
-    N5["Hide title"]
-    N6["Keep eligible"]
-    N1 --> N2
-    N2 -->|No| N3
-    N3 -->|Count arrives| N4
-    N2 -->|Yes| N4
-    N4 -->|Yes| N5
-    N4 -->|No| N6
-```
+![Diagram for Minimum chapter count](../diagrams/guide-flows/recommendations/minimum-chapter-count.svg)
 
 ## Saving data
 
@@ -357,13 +196,7 @@ While saving data, For You:
 
 A manga's Recommendations and the library recommendation search look in at most 6 of your sources instead of 20 and fetch fewer details. Your filters are unchanged.
 
-```mermaid
-flowchart TD
-    A["Use less data on<br/>recommendations"] --> B{"Which setting?"}
-    B -->|Automatic| C["Reduce on slow or<br/>metered connections"]
-    B -->|Always| D["Always reduce"]
-    B -->|Never| E["Use configured limits"]
-```
+![Diagram for Saving data](../diagrams/guide-flows/recommendations/saving-data.svg)
 
 ## Focus on what you want now
 
@@ -395,24 +228,7 @@ While a focus is active, tap **Show broader results** to return to your usual re
 
 With at least one tag included or excluded, use **Save as…** beside **Apply** to name and save the selection. It stays available when the tag search finds no matches. Rename, reorder, or delete saved modes under **Recommendation Settings > Focus modes**.
 
-```mermaid
-flowchart TD
-    N1["Open Focus"]
-    N2["Include or exclude<br/>tags"]
-    N3["Choose Match all or<br/>Match any when shown"]
-    N4["Apply"]
-    N5["Save as a mode"]
-    N6["Active focus"]
-    N7["Show broader results"]
-    N8["Show focus results"]
-    N1 --> N2
-    N2 --> N3
-    N3 --> N4
-    N2 --> N5
-    N4 --> N6
-    N6 --> N7
-    N7 --> N8
-```
+![Diagram for Focus on what you want now](../diagrams/guide-flows/recommendations/focus-on-what-you-want-now.svg)
 
 ## Top Picks, selection, and sharing
 
@@ -425,38 +241,16 @@ Hold a card, select any other manga, then tap **Rate** to choose **Love**, **Lik
 
 Top Picks, an individual source row, or a rated collection can also be exported as a recommendation bundle to share. Import opens a review screen first. Check the manga and source matches before adding anything to your library. Entries that cannot be matched or read are identified rather than silently added as another manga. See [Sharing](sharing.md).
 
-```mermaid
-flowchart TD
-    N1["Top Picks"]
-    N2["Hold a card"]
-    N3["Select manga"]
-    N4["Rate the selection"]
-    N5["Export a<br/>recommendation bundle"]
-    N6["Recipient reviews<br/>matches"]
-    N1 --> N2
-    N2 --> N3
-    N3 --> N4
-    N1 --> N5
-    N5 --> N6
-```
+![Diagram for Top Picks, selection, and sharing](../diagrams/guide-flows/recommendations/top-picks-selection-and-sharing.svg)
 
 ## Recommendations from a group
 
 In a rated list, open the menu for a confirmed group with at least two versions and choose **See group recommendations**. The search uses titles and tags from all confirmed versions. Results appear source by source, and the preview-size setting controls how many appear at first. Leaving the page stops unfinished work; a slow or failing source affects its own row rather than the whole result.
 
-<p align="center"><img src="../visual-guide/group-recommendations.png" width="260" alt="Group recommendations loading source by source"></p>
+<p align="center"><img src="../visual-guide/group-recommendations.png" width="260" alt="Group recommendations grouped by source"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Recommendations for a confirmed group arrive source by source.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Open a confirmed group in a rated<br/>list"]
-    N2["See group recommendations"]
-    N3["Search with the group's titles and<br/>tags"]
-    N4["Show results source by source"]
-    N1 --> N2
-    N2 --> N3
-    N3 --> N4
-```
+![Diagram for Recommendations from a group](../diagrams/guide-flows/recommendations/recommendations-from-a-group.svg)
 
 ## One source's row
 
@@ -470,23 +264,9 @@ flowchart TD
 
 Every path still applies your blocked tags, dislikes, ratings, and known-manga choices first.
 
-```mermaid
-flowchart TD
-    N1["Source search"]
-    N2{"Outcome?"}
-    N3["Show a reason and<br/>retry"]
-    N4["Try Popular"]
-    N5["Apply filters"]
-    N6["Show matches,<br/>looser picks, or a<br/>reason the row is<br/>empty"]
-    N1 --> N2
-    N2 -->|Failure| N3
-    N2 -->|No titles and no<br/>error| N4
-    N4 --> N5
-    N2 -->|Titles| N5
-    N5 --> N6
-```
+![Diagram for One source's row](../diagrams/guide-flows/recommendations/one-source-s-row.svg)
 
-<p align="center"><img src="../visual-guide/v0.8.24/for-you-check-source.png" width="280" alt="Check the source from its row when there is a problem."></p>
+<p align="center"><img src="../visual-guide/v0.8.24/for-you-check-source.png" width="280" alt="The row shows the result after Check source could not load the Popular page."></p>
 <p align="center"><em>v0.8.24 · Check the source from its row when there is a problem.</em></p>
 
 ## Which manga can appear
@@ -502,37 +282,13 @@ These are **For You** rules, not a promise about every recommendation search. Ne
 <p align="center"><img src="../visual-guide/v0.9.3-dev/taste-main.png" width="280" alt="Which manga can appear — Filter familiar manga and short series"></p>
 <p align="center"><em>v0.9.3 development build · Filter familiar manga and short series.</em></p>
 
-```mermaid
-flowchart TD
-    N1["Source and language choices"]
-    N2["Blocked tags and manga choices"]
-    N3["Minimum chapter count"]
-    N4["Rank eligible titles"]
-    N5["Apply result limits"]
-    N1 --> N2
-    N2 --> N3
-    N3 --> N4
-    N4 --> N5
-```
+![Diagram for Which manga can appear](../diagrams/guide-flows/recommendations/which-manga-can-appear.svg)
 
 ## How a title is scored
 
 For You ranks matches using tags from your ratings and [recent reading](recommendation-settings.md#use-recent-reading). Tags you consistently rate well count more. Tags on nearly everything you rate count a little less, and a long tag list carries less weight per tag. One manga you disliked has less effect on a tag than repeated dislikes. To see what raised or lowered a pick, hold its card and choose **More > Why this?**. To exclude a tag from future picks, choose **Block** under **Your taste**.
 
-```mermaid
-flowchart TD
-    N1["Tag preferences and ratings"]
-    N2["Score eligible manga"]
-    N3["Recent reading when enabled"]
-    N4["Rank the results"]
-    N5["Select a card and open More"]
-    N6["Why this?"]
-    N1 --> N2
-    N3 --> N2
-    N2 --> N4
-    N4 --> N5
-    N5 --> N6
-```
+![Diagram for How a title is scored](../diagrams/guide-flows/recommendations/how-a-title-is-scored.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-fix2/why-this.png" width="320" alt="Why this dialog showing tags that raised and lowered a recommendation and a similar loved title"></p>
 <p align="center"><em>v0.9.3-fix2 candidate · Compose render with sample titles. Why this? shows why the title appeared.</em></p>

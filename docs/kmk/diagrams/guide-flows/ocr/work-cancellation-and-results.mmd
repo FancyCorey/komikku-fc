@@ -1,0 +1,5 @@
+flowchart TD
+  A["Scan in progress"] --> B{"Did it finish?"}
+  B -->|Stopped| C["Saved text remains searchable"]
+  B -->|Finished| D["Review the scan totals"]
+  D --> E["Check unreadable chapters and failed pages"]

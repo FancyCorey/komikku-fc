@@ -1,0 +1,6 @@
+flowchart TD
+  A["Read the message"] --> B{"Connection failed?"}
+  B -->|Yes| C["Check network and retry"]
+  B -->|No| D{"Was it cancelled?"}
+  D -->|Yes| E["Check completed work"]
+  D -->|No| F["Find missing items or review the Undo conflict"]

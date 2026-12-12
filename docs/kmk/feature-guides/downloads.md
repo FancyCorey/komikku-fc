@@ -10,13 +10,7 @@ Queued chapters show the manga cover when it’s available. You can also open th
 
 Drag a chapter or source to reorder it. Use a source’s menu to retry its failed chapters or cancel its queued chapters. Swipe a chapter to bring up a cancellation prompt. Finished downloads stay on your device.
 
-```mermaid
-flowchart TB
-  H["History or Updates"] --> C["Tap the download card"]
-  M["More"] --> Q["Download queue"]
-  C --> Q
-  Q --> A["Reorder, retry or cancel queued chapters"]
-```
+![Diagram for Open the download queue from History](../diagrams/guide-flows/downloads/open-the-download-queue-from-history.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/more.png" width="300" alt="Open the download queue from More — The same queue is available in More, with the number of chapters left"></p>
 <p align="center"><em>v0.9.3 development build · The same queue is available in More, with the number of chapters left.</em></p>
@@ -31,12 +25,7 @@ Some series list the same chapter several times, once for each scanlator (the gr
 
 Turn **Settings > Downloads > Download one copy of each chapter** off to let eligible copies from multiple scanlators enter the queue. The switch applies to **Download next** and **Download unread**. Bookmark downloads, explicit chapter selections, and bulk downloads for merged Library entries use their own rules.
 
-```mermaid
-flowchart TB
-  S["Download next or Download unread"] --> D{"Chapter number already read, saved or queued?"}
-  D -->|Yes| K["Skip this number"]
-  D -->|No| P["Queue one copy, preferring the last team you read"]
-```
+![Diagram for One copy of each chapter](../diagrams/guide-flows/downloads/one-copy-of-each-chapter.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/downloads.png" width="280" alt="One copy of each chapter — Turn on Download one copy of each chapter to avoid duplicate translations"></p>
 <p align="center"><em>v0.9.3 development build · Turn on Download one copy of each chapter to avoid duplicate translations.</em></p>
@@ -45,13 +34,7 @@ flowchart TB
 
 In **Settings > Downloads > Download ahead**, choose how many unread chapters to queue with **Auto download while reading**. The check starts once you pass about a quarter of a downloaded chapter, and requires the next chapter to be downloaded too.
 
-```mermaid
-flowchart TB
-  R["Read a downloaded chapter"] --> P["Pass about a quarter of the chapter"]
-  P --> D{"Next chapter already downloaded?"}
-  D -->|Yes| N["Queue more unread chapters"]
-  D -->|No| W["Continue reading"]
-```
+![Diagram for Download ahead](../diagrams/guide-flows/downloads/download-ahead.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/download-ahead.png" width="280" alt="Download ahead — Choose how many unread chapters to save ahead"></p>
 <p align="center"><em>v0.9.3 development build · Choose how many unread chapters to save ahead.</em></p>
@@ -60,15 +43,7 @@ flowchart TB
 
 Choose an amount in **Auto download while reading**, then turn on **Preload while reading online**. After you read past about a quarter of a chapter in a library title, the app can save upcoming chapters if there is a next chapter. The app queues its temporary downloads for removal once read, subject to your download protections. Downloads you start yourself follow the usual delete settings.
 
-```mermaid
-flowchart TB
-  S["Choose a download-ahead amount and enable online preload"]
-  S --> R["Read past a quarter of a chapter in a library title"]
-  R --> N{"Next chapter available?"}
-  N -->|Yes| P["Preload upcoming chapters"]
-  N -->|No| K["Keep reading"]
-  P --> D["Queue temporary copies for removal after reading"]
-```
+![Diagram for Preload while reading online](../diagrams/guide-flows/downloads/preload-while-reading-online.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.1/preload-while-reading.png" width="280" alt="Preload while reading online — Preload upcoming chapters while reading online"></p>
 <p align="center"><em>v0.9.1 · Preload upcoming chapters while reading online.</em></p>
@@ -77,15 +52,13 @@ flowchart TB
 
 **Settings > Downloads > How often to check for downloaded chapters** controls when the app can rescan chapter files on this device. When the interval has elapsed, the app can check the files the next time it needs to update the download list. Choose **Manual** to skip interval-based scans. If you moved files yourself and the download badges still look wrong, use **Settings > Advanced > Reindex downloads** to rescan now.
 
-```mermaid
-flowchart TB
-  C["You copy, move or delete files outside the app"] --> B["Download badges look out of date"]
-  B --> W["Wait for the app’s next download check"]
-  B --> I["Use Reindex downloads to update now"]
-```
+![Diagram for Recheck downloaded chapters](../diagrams/guide-flows/downloads/recheck-downloaded-chapters.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/download-interval.png" width="280" alt="Recheck downloaded chapters — Choose when to check for files added or removed outside the app"></p>
 <p align="center"><em>v0.9.3 development build · Choose when to check for files added or removed outside the app.</em></p>
+
+<p align="center"><img src="../visual-guide/v0.9.3-dev/reindex-downloads.png" width="280" alt="Advanced settings with Reindex downloads under Data."></p>
+<p align="center"><em>v0.9.3 development build · Tap Reindex downloads to check for files now.</em></p>
 
 ## Download from one scanlator
 
@@ -100,15 +73,7 @@ If some chapters cannot enter the queue, the dialog keeps your choices and shows
 
 After **Use only**, **From one scanlator…** is still offered, and the dialog says which scanlator the manga shows. Choose another scanlator to switch, or untick the box and choose **Show all scanlators** to show every scanlator again.
 
-```mermaid
-flowchart TB
-  M["Open From one scanlator"]
-  M --> S["Choose a team and which chapters to queue"]
-  S --> Q{"Did the request succeed?"}
-  Q -->|No| R["Retry remaining chapters"]
-  Q -->|Yes| A["Apply Use only if selected"]
-  M --> F["Show all scanlators clears an existing filter"]
-```
+![Diagram for Download from one scanlator](../diagrams/guide-flows/downloads/download-from-one-scanlator.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/choose-scanlator.png" width="280" alt="Download from one scanlator — Choose a team and check how many chapters will download"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Choose a team and check how many chapters will download.</em></p>
@@ -117,7 +82,7 @@ flowchart TB
 
 The queue message counts the chapters added. For example, **Queued 2 of 3 chapters** means only two entered the queue. If none enter, the message explains whether the source is unavailable, the chapters are already present, or there are no eligible chapters.
 
-If a chapter fails after it was queued, open **Downloads** to find it. The error notification gives the reason when available, such as the site’s HTTP status, a timeout, no connection, or no pages found.
+If a chapter fails after it was queued, open **Download queue** to find it. The error notification gives the reason when available, such as the site’s HTTP status, a timeout, no connection, or no pages found.
 
 Downloads do not start when the app cannot open your download folder, which can happen after restoring a backup on another device or reinstalling. The notice opens **Settings > Data and storage** with **Storage location** highlighted; choose the folder again there.
 
@@ -125,16 +90,10 @@ Pages are saved in the app's own storage while a chapter downloads, and the fini
 
 If Android stops the app during the final copy, a temporary file or folder can remain in your download folder and take up space.
 
-```mermaid
-flowchart TB
-  E["A download fails"] --> D{"What does the message say?"}
-  D -->|Folder unavailable| S["Choose the storage location again"]
-  D -->|Connection or site error| R["Open the queue and retry when available"]
-  D -->|Saved file missing from app| I["Reindex downloads"]
-```
+![Diagram for When a download fails](../diagrams/guide-flows/downloads/when-a-download-fails.svg)
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/reindex-downloads.png" width="280" alt="When a download fails — Re-index downloads if a saved chapter is missing from the list"></p>
-<p align="center"><em>v0.9.3 development build · Re-index downloads if a saved chapter is missing from the list.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.3-dev/storage-top.png" width="280" alt="Data and storage shows Storage location near the top."></p>
+<p align="center"><em>v0.9.3 development build · Use Storage location to reselect a folder the app can no longer open.</em></p>
 
 ## Sources that share a download folder
 
@@ -142,33 +101,18 @@ When two sources use the same folder name, Komikku FC saves new downloads separa
 
 On a manga's chapter list, turning on the **Downloaded** filter also checks its older shared folders. Matching chapters appear as the check finishes. If two sources could own the same file, the chapter stays hidden from this view and the file stays on disk.
 
-```mermaid
-flowchart TB
-  D{"Where is the chapter stored?"}
-  D -->|New source folder| N["Use the source that saved it"]
-  D -->|Older shared folder| A{"Can the app identify one source?"}
-  A -->|Yes| Y["Show the chapter after checking"]
-  A -->|No| K["Leave the file on disk"]
-```
+![Diagram for Sources that share a download folder](../diagrams/guide-flows/downloads/sources-that-share-a-download-folder.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-top.png" width="280" alt="Sources that share a download folder — Check the storage location before moving any download folders"></p>
 <p align="center"><em>v0.9.3 development build · Check the storage location before moving any download folders.</em></p>
 
 ## Removing chapters after reading
 
-**Settings > Downloads > After reading automatically delete** chooses which chapter is removed when you finish one. **Last read chapter** removes the chapter you just finished when you leave the reader. **Second to last read chapter** removes the chapter before it. **Exclude categories** keeps downloads in the categories you choose. Turn off **Allow deleting bookmarked chapters** to keep bookmarks downloaded. **After manually marked as read** is a separate switch. It removes a downloaded chapter when you mark it read yourself, for example from the chapter list.
+**Settings > Downloads > After reading automatically delete** chooses which chapter is removed when you finish one. **Last read chapter** removes the chapter you just finished when you leave the reader. **Second to last read chapter** removes the chapter before it. **Excluded categories** keeps downloads in the categories you choose. Turn off **Allow deleting bookmarked chapters** to keep bookmarks downloaded. **After manually marked as read** is a separate switch. It removes a downloaded chapter when you mark it read yourself, for example from the chapter list.
 
 To delete older downloads for one manga, hold a chapter, tap the **Select read** icon at the top, then tap **Delete**. Use the **Select unread** icon to select unread chapters for download. Both actions follow the chapter filters.
 
-```mermaid
-flowchart TB
-  R["Finish a downloaded chapter"] --> D{"After reading automatically delete"}
-  D -->|Last chapter| L["Remove the finished download when you leave the reader"]
-  D -->|Second to last| P["Remove the previous chapter’s download"]
-  D -->|Never| K["Keep the download"]
-  L --> S["Category and bookmark exclusions still apply"]
-  P --> S
-```
+![Diagram for Removing chapters after reading](../diagrams/guide-flows/downloads/removing-chapters-after-reading.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/delete-after-reading.png" width="280" alt="Removing chapters after reading — Choose when to delete read chapters and which chapters to protect"></p>
 <p align="center"><em>v0.9.3 development build · Choose when to delete read chapters and which chapters to protect.</em></p>
@@ -185,14 +129,7 @@ Go to **Settings > Data and storage > Storage cleanup**. Choose what to remove.
 
 Clearing either cache asks for confirmation. Your downloaded chapters stay on the device.
 
-```mermaid
-flowchart TB
-  S["Data and storage"] --> C["Storage cleanup"]
-  C --> D["Delete downloads outside your library"]
-  C --> T["Clear temporary reader pages"]
-  C --> P["Clear page previews"]
-  D --> R["Review the count when cleanup finishes"]
-```
+![Diagram for Free up space](../diagrams/guide-flows/downloads/free-up-space.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3/storage-cleanup.png" width="300" alt="Data and storage settings with separate options for downloads, chapter pages and previews"></p>
 <p align="center"><em>v0.9.3 · Choose the files you want to remove in Storage cleanup.</em></p>

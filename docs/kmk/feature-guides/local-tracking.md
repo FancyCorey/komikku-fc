@@ -4,7 +4,7 @@ Local tracking remembers your reading status and chapter progress in Komikku FC.
 
 ## Open your progress
 
-1. Open a manga and select **Trackers**.
+1. Open a manga and tap **Tracking** below the title. If trackers are already linked, the button shows their count.
 2. Find its **Local tracking** entry. Tracked versions show **Your progress**. For an untracked version, tap **Track locally**. With **Start tracking when you rate a manga** enabled, saving Love, Like, or Dislike can also start local tracking.
 3. Select the reading status, chapter number, score, or date to change it. In v0.9.0, chapter numbers and scores accept either a period or your decimal separator. An invalid entry stays in the field for correction. Clear the field to remove the saved value.
 
@@ -15,13 +15,7 @@ The chapter picker lets you scroll to a chapter. You can also enter a number, in
 
 The tracking sheet and Local tracking details show the same start and finish dates. You can choose the same day for both, and saving only a score keeps your saved dates. Dates based on a recorded time can show a different day if you change your device's time zone. This can also affect a date you picked to match an automatically recorded one.
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Open manga and tap Trackers"] --> B{"Your progress shown?"}
-    B -->|Yes| D["Tap a field to edit it"]
-    B -->|No| C["Tap Track locally"] --> D
-```
+![Diagram for Open your progress](../diagrams/guide-flows/local-tracking/open-your-progress.svg)
 
 ## Remove local tracking from one version
 
@@ -32,32 +26,18 @@ Open that manga’s **Trackers**, tap **Remove local tracking** under **Your pro
 
 Include **Local tracking** when creating and restoring a [file backup](backups.md#restore-and-check-the-result) to carry this removal to another device. If that device already has a choice for the same version, restore keeps its current choice.
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Tap Remove local tracking"] --> B{"Confirm removal?"}
-    B -->|Cancel| C["Keep this version tracked"]
-    B -->|Confirm| D["Stop tracking this version"]
-    D --> E["Other versions keep their tracking"]
-```
+![Diagram for Remove local tracking from one version](../diagrams/guide-flows/local-tracking/remove-local-tracking-from-one-version.svg)
 
 ## Track a Local source folder
 
-Open a manga from **Local**, open **Trackers**, and tap **Track locally**. The folder keeps its own reading status and chapter progress.
+Open a manga from **Local**, tap **Tracking**, and choose **Track locally**. The folder keeps its own reading status and chapter progress.
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/track-local-folder.png" width="280" alt="Track a Local source folder — Tap Track locally on the folder&#x27;s tracking sheet"></p>
-<p align="center"><em>v0.9.3 development build · sample data · Tap Track locally on the folder's tracking sheet.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.3-fix2/tracking-panel.png" width="280" alt="A Local source manga with Track locally open at the bottom of the screen."></p>
+<p align="center"><em>v0.9.3-fix2 · Sample Local source manga. Tap Track locally to save progress on this device.</em></p>
 
 Include **Local tracking** when you create a file backup. Use Komikku FC v0.9.0 or later to restore this folder's tracking. Older versions such as v0.8.25 can't restore it.
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Local source"] --> B["Manga folder"]
-    B --> C["Chapters in that folder"]
-    B --> D["Track locally"]
-    D --> E["Reading status and progress for that folder"]
-```
+![Diagram for Track a Local source folder](../diagrams/guide-flows/local-tracking/track-a-local-source-folder.svg)
 
 ## Keep another source caught up
 
@@ -95,8 +75,8 @@ When local tracking starts, it begins at the chapter you read most recently on a
 
 <img src="../diagrams/local-tracking/linked-record.svg" width="281" alt="Confirm A with B and B with C; all three versions share one local-tracking record.">
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/tracking-middle.png" width="280" alt="Tracking settings with Share progress across a group enabled"></p>
-<p align="center"><em>v0.9.3 development build · Turn on Share progress across a group to apply saved progress to participating sources.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.0/manage-group-members.png" width="280" alt="Manage group lists four sample editions together and marks the main edition."></p>
+<p align="center"><em>v0.9.0 development build · Sample group. Open Manage group to see all its editions under Sources.</em></p>
 
 ### When you add another source
 
@@ -141,17 +121,7 @@ If you marked two versions **Not the same manga** or chose **Keep apart**, the a
 
 After tracking, you return to the previous screen. If sharing couldn’t finish, open the group and choose **Sync group**.
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Track on other sources"] --> B{"Same manga under Already in your groups?"}
-    B -->|Yes| C["Check the group and tap Add here"]
-    B -->|No| D["Search for other versions"]
-    C --> E{"What does the result say?"}
-    E -->|Setup stopped| G["Tap Retry setup"]
-    E -->|Sharing stopped| H["Tap Retry"]
-    E -->|Saved| F["Check the group"]
-```
+![Diagram for Join a group with Add here](../diagrams/guide-flows/local-tracking/join-a-group-with-add-here.svg)
 
 ## Track several manga from For You
 
@@ -164,13 +134,7 @@ Hold a manga in **For You**, then select the others and tap **Track locally** in
 
 Check the cover, title and source before choosing a group. A version can have its own local tracking record while it is outside a group. After starting a batch, you can go back to For You while tracking continues. Tap **View progress** or **View results** to open the same batch. Tap **Done** when you finish reviewing the results. After **Create a group**, you return to the batch when tracking is finished. If a version needs your attention, **Tracking results** explains what happened.
 
-```mermaid
-flowchart TD
-    A["Hold a title and select more"] --> B["Tap Track locally"]
-    B --> C["Check groups and start tracking"]
-    C --> D["Return via View progress or View results"]
-    D --> E["Review Tracking results and tap Done"]
-```
+![Diagram for Track several manga from For You](../diagrams/guide-flows/local-tracking/track-several-manga-from-for-you.svg)
 
 ### Track locally with your groups
 
@@ -197,14 +161,7 @@ If tracking setup stops after a manga joins a group, the membership is already s
 <p align="center"><img src="../visual-guide/v0.9.3-dev/pick-tracked-group.png" width="300" alt="Track locally with your groups — Check the selected group and tap Add to group"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Check the selected group and tap Add to group.</em></p>
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Tap Track locally"] --> B{"Which group fits?"}
-    B -->|Confirmed choice| C["Select the group and tap Add to group"]
-    B -->|No match or prefer separate tracking| D["Track on its own"]
-    B -->|Unsure in a batch| E["Skip this row and review later"]
-```
+![Diagram for Track locally with your groups](../diagrams/guide-flows/local-tracking/track-locally-with-your-groups.svg)
 
 ### Manage groups you already have
 
@@ -232,14 +189,7 @@ Open **Library → Tracked manga groups** and search for a title. Saved groups c
 
 If an action fails, check which titles are still in the group before retrying. If the group looks right but progress has not caught up, choose **Sync group**.
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Open a saved group"] --> B{"What do you want to change?"}
-    B -->|Group title and cover| C["Use as main on a source"]
-    B -->|Group membership| D["Add a source, Move or Remove"]
-    B -->|Sharing fell behind| E["Sync group"]
-```
+![Diagram for Manage groups you already have](../diagrams/guide-flows/local-tracking/manage-groups-you-already-have.svg)
 
 ### Tidy up
 
@@ -250,13 +200,7 @@ When there is something to review, a **Tidy up** card at the top of **Tracked ma
 <p align="center"><img src="../visual-guide/v0.8.25/group-library-automatically.png" width="280" alt="Tidy up — Review suggested matches before grouping library entries"></p>
 <p align="center"><em>v0.8.25 development build · Earlier review screen. Check or change suggestions before applying them.</em></p>
 
-```mermaid
-flowchart TD
-    A["Tidy up shows suggestions"] --> B["Tap Review"]
-    B --> C["Compare each manga with its suggested group"]
-    C --> D["Keep, Change or uncheck each suggestion"]
-    D --> E["Tap Add to groups"]
-```
+![Diagram for Tidy up](../diagrams/guide-flows/local-tracking/tidy-up.svg)
 
 ### Review groups with the same name
 
@@ -276,18 +220,11 @@ If the groups represent different manga, choose **Keep apart** to hide the sugge
 <p align="center"><img src="../visual-guide/v0.9.3-dev/same-review.png" width="280" alt="Review groups with the same name — Compare the groups and their sources before merging"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Compare the groups and their sources before merging.</em></p>
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Compare Main covers and sources"] --> B{"Same manga?"}
-    B -->|Yes| C["Choose Keep this and check matches"]
-    C --> D["Merge the checked groups"]
-    B -->|Different manga| E["Keep apart"]
-```
+![Diagram for Review groups with the same name](../diagrams/guide-flows/local-tracking/review-groups-with-the-same-name.svg)
 
 ### Stop sharing with one source
 
-1. Select the manga title in its **Local tracking** entry to open **Confirmed sources**, which lists its confirmed sources. Selecting one there opens its full manga page. **Track on other sources**, below the entry, is a separate search for more sources.
+1. Tap **Your progress** in the tracking panel to open **Confirmed sources**. This lists the versions you have confirmed. Selecting one there opens its full manga page. **Track on other sources**, below the entry, is a separate search for more sources.
 2. Find the source you want to keep separate.
 3. Clear **Keep reading progress in sync** for that source. Select it again to rejoin progress sharing.
 
@@ -296,14 +233,7 @@ flowchart TD
 
 This changes progress sharing for that source, not your rating, whether the manga is in your library, or an external tracker account.
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Tap the title in Local tracking"] --> B["Confirmed sources"]
-    B --> C{"Keep reading progress in sync?"}
-    C -->|Checked| D["This source participates"]
-    C -->|Cleared| E["This source stays separate for progress"]
-```
+![Diagram for Stop sharing with one source](../diagrams/guide-flows/local-tracking/stop-sharing-with-one-source.svg)
 
 ### Review same-manga matches
 
@@ -312,13 +242,7 @@ Open **Recommendation Settings > Groups and ratings > Review same-manga matches*
 <p align="center"><img src="../visual-guide/v0.9.3-dev/main-source-and-review.png" width="280" alt="Review same-manga matches — Open Review same-manga matches under Groups and ratings"></p>
 <p align="center"><em>v0.9.3 development build · Open Review same-manga matches under Groups and ratings.</em></p>
 
-```mermaid
-flowchart TD
-    A["Groups and ratings"] --> B["Review same-manga matches"]
-    B --> C["Compare covers, titles and sources"]
-    C --> D["Use arrows to review another page"]
-    D --> E["Refresh to update the page count"]
-```
+![Diagram for Review same-manga matches](../diagrams/guide-flows/local-tracking/review-same-manga-matches.svg)
 
 ## Change automatic behavior
 
@@ -343,14 +267,7 @@ Local tracking and external tracker accounts are separate. Sending chapters you 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/tracking-top.png" width="280" alt="Change automatic behavior — Choose when reading progress goes to your trackers"></p>
 <p align="center"><em>v0.9.3 development build · Choose when reading progress goes to your trackers.</em></p>
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A{"Which direction should progress go?"}
-    A -->|Between confirmed sources| B["Share progress across a group"]
-    A -->|Reading to a connected tracker| C["Update progress after reading"]
-    A -->|Connected tracker to read markers| D["Sync reading progress from connected trackers"]
-```
+![Diagram for Change automatic behavior](../diagrams/guide-flows/local-tracking/change-automatic-behavior.svg)
 
 ### Refreshing and opening a tracked manga
 
@@ -363,14 +280,9 @@ Local tracking still applies saved local progress when external syncing is off o
 <p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="280" alt="Refreshing and opening a tracked manga — Pull down on the manga page to refresh its chapters"></p>
 <p align="center"><em>v0.8.24 · Pull down on the manga page to refresh its chapters.</em></p>
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Open or refresh a manga"] --> B["Apply saved local progress"]
-    A --> C{"Which action did you take?"}
-    C -->|Pull down to refresh| D["Try uploading newer progress"]
-    C -->|Open normally| E["Check the tracker if sync is on, online and due"]
-```
+![Diagram for Refreshing and opening a tracked manga](../diagrams/guide-flows/local-tracking/refreshing-and-opening-a-tracked-manga.svg)
+
+<a name="versions-that-share-a-tracker-entry"></a>
 
 ### Sources that share a tracker entry
 
@@ -386,14 +298,7 @@ When you link a new tracker entry, the app can send your reading progress and st
 
 To check whether two versions share an entry, open **Trackers** on each manga and compare the linked titles on the service. The link count in a batch tells you how many editions use the service.
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Source A tracker link"] --> C["One saved external tracker record"]
-    B["Source B tracker link"] --> C
-    C --> D["Edits to the record appear on both links"]
-    C --> E["Open a manga to apply progress to its chapters"]
-```
+![Diagram for Sources that share a tracker entry](../diagrams/guide-flows/local-tracking/sources-that-share-a-tracker-entry.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/linked-versions.png" width="280" alt="The group summary shows how many editions are linked on each service."></p>
 <p align="center"><em>v0.9.3 development build · The group summary shows how many editions are linked on each service.</em></p>
@@ -402,16 +307,7 @@ flowchart TD
 
 In v0.9.3-fix2 on phones, scroll to the top of the tracker list. Keep pulling down until the panel moves about halfway down, then release to return to the manga page. If the pull is short, the panel returns to its open position so you can keep scrolling. You can also press Android **Back** to close it.
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Tracker list on a phone"] --> B["Scroll to the top"]
-    B --> C["Pull down on the panel and release"]
-    C --> D{"Was the pull far enough?"}
-    D -->|Yes| E["Panel closes"]
-    D -->|Short pull| F["Panel returns to its open position"]
-    A -->|Android Back| E
-```
+![Diagram for Close the tracking panel](../diagrams/guide-flows/local-tracking/close-the-tracking-panel.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-fix2/tracking-panel.png" width="280" alt="Track locally panel open at the bottom of a phone manga screen"></p>
 <p align="center"><em>v0.9.3-fix2 · Sample title. Pull the open panel down and release to return to the manga.</em></p>
@@ -458,16 +354,7 @@ The enhanced-services section lists integrations tied to compatible manga source
 
 Applying local progress marks chapters read; it does not make later chapters unread or create missing pages. If you mark an earlier chapter unread but leave the tracker farther ahead, the next load or refresh can mark it read again. Check the saved tracker progress when you want to move your reading position back.
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Check each signed-in tracker"] --> B{"Can the app verify a saved group link?"}
-    B -->|Yes| C["Reuse the verified entry"]
-    B -->|No saved link| D["Search by group titles"]
-    D -->|Clear match| E["Link the matching entry"]
-    B -->|Links disagree| F["Choose the entry in External tracking"]
-    D -->|Unclear match| F
-```
+![Diagram for Connect an external tracker](../diagrams/guide-flows/local-tracking/connect-an-external-tracker.svg)
 
 ## When progress looks wrong
 
@@ -482,13 +369,4 @@ See [ratings and linked versions](ratings.md), [comparing versions](versions.md)
 <p align="center"><img src="../visual-guide/v0.8.23/local-tracking-decimal-progress.png" width="280" alt="When progress looks wrong — Check the saved chapter number, including any decimal part"></p>
 <p align="center"><em>v0.8.23 · Check the saved chapter number, including any decimal part.</em></p>
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A{"Are these sources confirmed and sharing progress?"}
-    A -->|No| B["Check Confirmed sources and sharing settings"]
-    A -->|Yes| C["Refresh the affected source"]
-    C --> D{"Do the chapter numbers match?"}
-    D -->|No| E["Check numbering and choose the chapter"]
-    D -->|Yes| F["Compare the saved chapter with the read markers"]
-```
+![Diagram for When progress looks wrong](../diagrams/guide-flows/local-tracking/when-progress-looks-wrong.svg)

@@ -1,0 +1,10 @@
+flowchart TD
+    N1["Source still searching"]
+    N2{"Exceeded the refresh<br/>time limit?"}
+    N3["Keep searching"]
+    N4["Show a timeout error"]
+    N5["Try again"]
+    N1 --> N2
+    N2 -->|No| N3
+    N2 -->|Yes| N4
+    N4 --> N5

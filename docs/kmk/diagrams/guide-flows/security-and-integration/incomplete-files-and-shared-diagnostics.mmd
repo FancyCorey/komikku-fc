@@ -1,0 +1,5 @@
+flowchart TB
+  E["Export fails"] --> F{"Can the app identify the unfinished file?"}
+  F -->|Yes| K["Choose Keep or Remove if offered"]
+  F -->|No| C["Check the chosen destination yourself"]
+  D["Before sharing diagnostics"] --> S["Review the copied text for source names"]

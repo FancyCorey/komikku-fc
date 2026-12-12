@@ -1,7 +1,5 @@
-# SQLDelight Migrations
+# SQLDelight migrations
 
-The integrated upstream baseline includes migration 46.
+The number in each `.sqm` filename is the schema version before that migration runs. For example, [81.sqm](81.sqm) moves a database at version 81 to version 82.
 
-KMK additive migrations currently occupy 47 through 64. Before rebasing onto a newer upstream,
-inspect newly added upstream migrations and renumber conflicting KMK migrations while preserving
-their relative order, database registration, and migration-test coverage.
+When merging upstream, compare the migration files and their source schemas before choosing a number. Keep the order required by earlier migrations and verify upgrades from previously published schemas. See [Build and verify Komikku FC](../../../../../../docs/kmk/build-and-verify.md) for host checks.

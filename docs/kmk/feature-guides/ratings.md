@@ -6,19 +6,12 @@ Select manga in **For You** and tap **Rate** to see all four ratings. Your rated
 
 ## Where you find it
 
-On a manga page, tap the rating button below the title and choose **Love**, **Like**, **Dislike**, or **Not interested**. The For You menu opens each collection. Choose **Share rating with other sources** in the rating menu to find matching editions. Select only editions of the same manga, then tap **Group selected sources**. This confirms your picks and merges their existing groups. You can leave other matches unconfirmed. Your sharing settings decide whether a newly linked edition inherits a rating or reading progress. Grouping alone leaves your library selection as it was.
+On a manga page, tap the rating button below the title and choose **Love**, **Like**, **Dislike**, or **Not interested**. Tap the heart in For You to open a rated collection. Choose **Share rating with other sources** in the rating menu to find matching editions. Select only editions of the same manga, then tap **Group selected sources**. This confirms your picks and merges their existing groups. You can leave other matches unconfirmed. Your sharing settings decide whether a newly linked edition inherits a rating or reading progress. Grouping alone leaves your library selection as it was.
 
 <p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="260" alt="Manga page with the Like preference selected"></p>
 <p align="center"><em>v0.8.24 · The preference button shows the current choice, here Like.</em></p>
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Manga page"] --> B["Open the rating menu"]
-    B --> C["Choose a rating for this manga"]
-    B --> D["Share rating with other sources"]
-    D --> E["Check matching editions before grouping"]
-```
+![Diagram for Where you find it](../diagrams/guide-flows/ratings/where-you-find-it.svg)
 
 ## Choose or clear a rating
 
@@ -27,15 +20,9 @@ Each manga has one current rating. Choosing Like after Love replaces Love; choos
 <p align="center"><img src="../visual-guide/top-picks-preference-actions.png" width="320" alt="Selected manga in Top Picks with Clear rating in the actions menu"></p>
 <p align="center"><em>v0.8.20-fix5 · Earlier Top Picks layout showing Clear rating for selected manga.</em></p>
 
-Open the Loved, Liked, Disliked, or Not interested collection from For You to review your choices. A manga appears in the collection for its current rating. Linking versions does not merge their chapter lists or make them a single library entry.
+Tap the heart in For You and choose Loved, Liked, Disliked, or Not interested to review your choices. A manga appears in the collection for its current rating. Linking versions does not merge their chapter lists or make them a single library entry.
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Open the current rating"] --> B{"Change or clear?"}
-    B -->|Choose another rating| C["Move to that rating collection"]
-    B -->|Clear rating| D["Return to unrated"]
-```
+![Diagram for Choose or clear a rating](../diagrams/guide-flows/ratings/choose-or-clear-a-rating.svg)
 
 ## When a rating changes tracking
 
@@ -44,15 +31,7 @@ flowchart TD
 <p align="center"><img src="../visual-guide/v0.9.3-dev/dropped-status.png" width="300" alt="When a rating changes tracking — Check for Dropped under Your progress"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Check for Dropped under Your progress.</em></p>
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Rate Dislike or Not interested"] --> B["An unfinished tracked manga can become Dropped"]
-    B --> C["Clear the rating or choose Love or Like"]
-    C --> D{"Still Dropped?"}
-    D -->|Yes| E["Restore the status this rating replaced"]
-    D -->|Status changed since| F["Keep the newer status"]
-```
+![Diagram for When a rating changes tracking](../diagrams/guide-flows/ratings/when-a-rating-changes-tracking.svg)
 
 ## Settings that affect rating
 
@@ -84,12 +63,7 @@ When **Rate a group together** is on, clearing a rating also clears it from conf
 <p align="center"><img src="../visual-guide/v0.9.3-dev/group-sharing.png" width="280" alt="Settings that affect rating — Choose separately whether to share ratings and tracking"></p>
 <p align="center"><em>v0.9.3 development build · Choose separately whether to share ratings and tracking.</em></p>
 
-```mermaid
-flowchart TD
-    A["Save a rating"] --> B["Rate a group together controls rating sharing"]
-    A --> C["Start tracking when you rate controls new local tracking"]
-    C --> D["Track a group together controls who can join that record"]
-```
+![Diagram for Settings that affect rating](../diagrams/guide-flows/ratings/settings-that-affect-rating.svg)
 
 ## Rate a whole group at once
 
@@ -105,14 +79,7 @@ Select it to choose Love, Like, Dislike, or Not interested, or **Not rated** to 
 
 In v0.8.25, confirming a version through **Best Version** gives it the group's rating when **Rate a group together** is on, even if the version is outside local tracking. A rating you set yourself stays in place.
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Trackers"] --> B["Track on other sources"]
-    B --> C["Group rating"]
-    C -->|Choose a rating| D["Set it on confirmed versions"]
-    C -->|Not rated| E["Clear it on confirmed versions"]
-```
+![Diagram for Rate a whole group at once](../diagrams/guide-flows/ratings/rate-a-whole-group-at-once.svg)
 
 ## What Action History can restore
 
@@ -123,15 +90,7 @@ After a supported rating change, open [Action history](reading.md#action-history
 
 Undoing a local rating is not a promise to undo changes on a tracker website, reinstall extensions, or restore every related reading-progress change. Check the action shown in the history screen.
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Open Action History"] --> B{"Undo available?"}
-    B -->|Yes| C["Tap Undo and check the result"]
-    C -->|Restored| D["Earlier rating returns"]
-    C -->|Conflict| E["Newer rating stays"]
-    B -->|No| F["Change the current rating directly if needed"]
-```
+![Diagram for What Action History can restore](../diagrams/guide-flows/ratings/what-action-history-can-restore.svg)
 
 ## Linked-version behavior
 
@@ -143,13 +102,7 @@ To combine entries, select two or more matching versions in a rated collection, 
 
 **Find other versions** searches for editions to group. Choose **Add versions to library** to save selected editions in your library. You can also request recommendations from one version or from the linked group.
 
-```mermaid
-flowchart TD
-    A["Four editions qualify for the rated list"] --> B["Grouped view"]
-    A --> C["Flat view"]
-    B --> D["One paired card and two separate cards"]
-    C --> F["Four individual rows"]
-```
+![Diagram for Linked-version behavior](../diagrams/guide-flows/ratings/linked-version-behavior.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/group-sharing.png" width="280" alt="Settings for sharing progress and ratings between linked versions."></p>
 <p align="center"><em>v0.9.3 development build · Settings for sharing progress and ratings between linked versions.</em></p>
@@ -167,14 +120,7 @@ To manage chapter progress separately, see [Local tracking](local-tracking.md). 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/main-source-and-review.png" width="280" alt="Which version represents a group? — Choose how the app picks the main source"></p>
 <p align="center"><em>v0.9.3 development build · Choose the main source automatically in Groups and ratings.</em></p>
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Open View group"] --> B["Check the edition used for the group"]
-    B --> C{"Prefer a different available edition?"}
-    C -->|Yes| D["Open Manage group and use that source as main"]
-    C -->|No| E["Keep the current title and cover"]
-```
+![Diagram for Which version represents a group?](../diagrams/guide-flows/ratings/which-version-represents-a-group.svg)
 
 ## Preference states
 
@@ -183,13 +129,7 @@ Every rating replaces the previous choice in one action and moves the manga to t
 <p align="center"><img src="../visual-guide/reader-completion-preference.png" width="280" alt="Reader rating prompt with Love, Like, Dislike and Mark not interested"></p>
 <p align="center"><em>v0.8.20-fix5 · The reader’s optional end-of-chapter prompt shows all four ratings.</em></p>
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A["Choose one rating"] --> B["Loved, Liked, Disliked or Not interested"]
-    B -->|Change rating| D["Move to the new collection"]
-    B -->|Clear rating| C["Unrated"]
-```
+![Diagram for Preference states](../diagrams/guide-flows/ratings/preference-states.svg)
 
 ## Change a rating and revisit it
 
@@ -202,12 +142,7 @@ Only supported saved changes can have an Undo action. Read any failure or confli
 <p align="center"><img src="../visual-guide/action-history-undo.png" width="280" alt="Change a rating and revisit it — Undo a recent rating from Action history"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Undo a recent rating from Action history.</em></p>
 
-```mermaid
-flowchart TD
-    A["Save or clear a rating"] --> B["Check the manga and its rated list"]
-    B --> C["To reverse it, check Action History"]
-    C --> D["If Undo is unavailable, edit the manga's rating"]
-```
+![Diagram for Change a rating and revisit it](../diagrams/guide-flows/ratings/change-a-rating-and-revisit-it.svg)
 
 ## Create or merge a group
 
@@ -222,15 +157,7 @@ The confirmation also applies when combining existing groups.
 <p align="center"><img src="../visual-guide/v0.9.3-dev/group-list.png" width="280" alt="Create or merge a group — Start a group from the bottom of the tracked groups page"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Start a group from the bottom of the tracked groups page.</em></p>
 
-```mermaid
-flowchart TD
-    A["Choose where to start"] --> B["Tracked manga groups: New group"]
-    A --> C["Rated list: select matching versions"]
-    B --> D["Review group and tracking choices"]
-    C --> E["Review the merge confirmation"]
-    D --> F["Save the group"]
-    E --> F
-```
+![Diagram for Create or merge a group](../diagrams/guide-flows/ratings/create-or-merge-a-group.svg)
 
 ## Maintain a group
 
@@ -259,17 +186,7 @@ Not interested is a full preference with its own collection and marker. It can b
 
 If the displayed cover fails to load, the app tries other available covers from the group before showing a placeholder.
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
-flowchart TD
-    A{"Chosen primary available in this collection?"}
-    A -->|Yes| B["Show the chosen primary"]
-    A -->|No| C{"Automatic selection on?"}
-    C -->|No| F["Show the collection default"]
-    C -->|Yes| D{"Most-read versions tied?"}
-    D -->|No| E["Show the most-read eligible version"]
-    D -->|Yes| G["Show the one rated first"]
-```
+![Diagram for Grouped display](../diagrams/guide-flows/ratings/grouped-display.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/main-source-and-review.png" width="280" alt="Choose how the app determines the main edition for a group."></p>
 <p align="center"><em>v0.9.3 development build · Choose how the app determines the main edition for a group.</em></p>

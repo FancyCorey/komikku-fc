@@ -1,0 +1,14 @@
+flowchart TD
+    N1["Returned manga"]
+    N2["Apply your filters"]
+    N3{"Any taste matches<br/>left?"}
+    N4["Show matching manga"]
+    N5{"Eligible looser<br/>picks and switch on?"}
+    N6["Show up to four in<br/>the source row"]
+    N7["Show an empty result"]
+    N1 --> N2
+    N2 --> N3
+    N3 -->|Yes| N4
+    N3 -->|No| N5
+    N5 -->|Yes| N6
+    N5 -->|No| N7

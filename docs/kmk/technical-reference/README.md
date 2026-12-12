@@ -11,7 +11,7 @@ Use the [feature and code map](../feature-and-code-map.md) to find implementatio
 - [v0.9.3 screens](screenshot-manifest-v0.9.3.xml) show comparisons, tracking, and storage cleanup.
 - [v0.9.2 screens](screenshot-manifest-v0.9.2.xml) include the earlier OCR illustrations.
 - [v0.9.1 screenshots](screenshot-manifest-v0.9.1.xml) show backup options, online chapter preloading, and release highlights.
-- [v0.9.0 screenshots](screenshot-manifest-v0.9.0.xml) show setup, the Library checklist, Tracked manga groups, Find new sources, and What's New in development builds.
+- [v0.9.0 screenshots](screenshot-manifest-v0.9.0.xml) show setup, the Library checklist, Tracked manga groups, Manage group, Find new sources, and What’s New in development builds.
 - [v0.8.25 screenshots](screenshot-manifest-v0.8.25.xml) show a development build.
 - [v0.8.24 screenshots](screenshot-manifest-v0.8.24.xml) show Recommendation Settings, For You, Focus, source evaluation, tracking, the reader, and What's New.
 - [v0.8.23 screenshots](screenshot-manifest-v0.8.23.xml) show What's New, decimal chapter progress, Local Tracking refresh, and the alternate-source chooser.

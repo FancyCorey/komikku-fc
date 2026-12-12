@@ -1,0 +1,6 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A["Tap Remove local tracking"] --> B{"Confirm removal?"}
+    B -->|Cancel| C["Keep this version tracked"]
+    B -->|Confirm| D["Stop tracking this version"]
+    D --> E["Other versions keep their tracking"]

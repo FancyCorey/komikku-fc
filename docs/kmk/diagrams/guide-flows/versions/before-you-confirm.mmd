@@ -1,0 +1,8 @@
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 34, "padding": 8, "wrappingWidth": 125}}}%%
+flowchart TD
+    A{"What should happen to your library entry?"}
+    A -->|Keep it and finish comparing| B["Keep current version"]
+    A -->|Keep both editions| C["Copy"]
+    A -->|Replace the original| D["Migrate"]
+    C --> E["Check transfer options before confirming"]
+    D --> E
