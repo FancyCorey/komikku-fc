@@ -2,6 +2,7 @@ package eu.kanade.domain.track.interactor
 
 import eu.kanade.domain.source.service.SourcePreferences
 import exh.recs.matching.ConfirmedMangaGroupTargets
+import exh.recs.matching.GroupTrackingMembershipCoordinator
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -80,6 +81,7 @@ internal class BatchProgressScope(
     private val eligible: suspend () -> Boolean = { true },
     private val group: GroupBinding? = null,
     private val validateLinks: suspend (Track?) -> Boolean = { true },
+    private val guardMembership: Boolean = false,
     private val current: () -> Boolean,
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<BatchProgressScope>
@@ -104,6 +106,16 @@ internal class BatchProgressScope(
 
     suspend fun checkFollowUp() {
         if (group != null) check(current() && group.stillLinked(checkNotNull(saved)) && current())
+        if (guardMembership) check(current() && eligible() && current())
+    }
+
+    suspend fun persistSingle(save: suspend () -> Unit) {
+        if (!guardMembership) return save()
+        GroupTrackingMembershipCoordinator.withMembershipLock {
+            checkFollowUp()
+            check(validateLinks(null) && current())
+            save()
+        }
     }
 
     suspend fun validateDispatch() {

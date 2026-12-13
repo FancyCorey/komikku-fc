@@ -14,6 +14,8 @@ import exh.source.MERGED_SOURCE_ID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -151,8 +153,10 @@ class MergedSource : HttpSource() {
                                         emptyList()
                                     }
                                 } catch (e: Exception) {
-                                    if (e is CancellationException) throw e
-                                    exception = e
+                                    // KMK: an extension's own CancellationException fails this reference only. Rethrown
+                                    // as it is after the others, it would read as cancelling the caller (a library update)
+                                    currentCoroutineContext().ensureActive()
+                                    exception = if (e is CancellationException) Exception(e.message, e) else e
                                     emptyList()
                                 }
                             }

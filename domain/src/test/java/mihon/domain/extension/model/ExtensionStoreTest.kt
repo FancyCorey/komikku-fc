@@ -9,6 +9,16 @@ import org.junit.jupiter.api.parallel.ExecutionMode
 class ExtensionStoreTest {
 
     @Test
+    fun catalogueDistinguishesMissingStoresFromFailedAndEmptyLoads() {
+        val failure = Result.failure<Nothing>(java.io.IOException("offline"))
+        val emptyResponse = Result.success(emptyList<eu.kanade.tachiyomi.extension.model.Extension.Available>())
+        FetchedExtensions.fromStores(emptyList()).status shouldBe ExtensionCatalogueStatus.NO_ENABLED_STORES
+        FetchedExtensions.fromStores(listOf(failure)).status shouldBe ExtensionCatalogueStatus.FAILED
+        FetchedExtensions.fromStores(listOf(emptyResponse)).status shouldBe ExtensionCatalogueStatus.LOADED
+        FetchedExtensions.fromStores(listOf(failure, emptyResponse)).status shouldBe ExtensionCatalogueStatus.LOADED
+    }
+
+    @Test
     fun `Label prefers the badge label over the name`() {
         store(YUZONO_URL, YUZONO_KEY, name = "Yuzono", badgeLabel = "Yu").label shouldBe "Yu"
         store(YUZONO_URL, YUZONO_KEY, name = "Yuzono", badgeLabel = " ").label shouldBe "Yuzono"

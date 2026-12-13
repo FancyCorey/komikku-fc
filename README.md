@@ -32,20 +32,13 @@ manage compatible source extensions themselves.
 
 ## What Komikku FC Adds
 
-- **For You:** personal recommendations based on your ratings, recent reading, filters, and
-  selected sources.
-- **Ratings and versions:** Love, Like, Dislike, or mark a manga Not
-  interested, then manage matching versions from other sources.
-- **Source tools:** evaluate source suitability, compare versions, and find
-  sources that may fit your preferences.
-- **Local tracking:** keep reading status and progress on the device without
-  requiring an external tracking account.
-- **Reader tools:** configurable reading modes, timers, schedules, and
-  continuity options.
-- **Backups:** save your library to a file or [sync it with Google Drive](./docs/kmk/feature-guides/backups.md#google-drive-sync).
+- **For You** recommends manga based on your ratings and recent reading. Choose which sources to use or focus on a tag you want to explore.
+- **Manga groups** link versions of the same manga across sources. Rate them together or share reading progress between confirmed versions.
+- **Local tracking** saves your reading status and progress on your device without an online tracker account.
+- **Source checks and chapter comparison** help you find sources that fit your taste and compare the same chapter before switching versions.
+- **Backup options** add ratings, tags, and manga groups to file backups. Turn on **Ratings, tags and manga groups** to include them when you sync with Google Drive, SyncYomi, or WebDAV.
 
-These additions sit alongside Komikku's library, downloads, local reading,
-categories, themes, backups, updates, and supported external trackers.
+Komikku FC carries over Komikku's library, reader, downloads, file backups, and Google Drive sync. To transfer your **Local tracking** progress, include it in a [file backup](./docs/kmk/feature-guides/backups.md#what-komikku-fc-adds-to-a-backup).
 
 <p align="center"><img src="docs/kmk/visual-guide/v0.8.24/for-you-rows.png" width="280" alt="For You recommendations displayed by source"></p>
 <p align="center"><em>v0.8.24 · For You shows recommendations grouped by source.</em></p>

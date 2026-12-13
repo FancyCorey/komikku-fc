@@ -82,6 +82,7 @@ class ExtensionsScreenModel(
 ) : StateScreenModel<ExtensionsScreenModel.State>(State()) {
 
     private val currentDownloads = MutableStateFlow<Map<String, InstallStep>>(hashMapOf())
+    internal val catalogueStatus get() = extensionManager.catalogueStatus
 
     // KMK: Love, Like and Dislike, saved the same way as on Suggested for you
     private val sourceReactions = SourceReactions(preferences)
@@ -461,8 +462,6 @@ class ExtensionsScreenModel(
         }
     }
 
-    private fun Extension.selectionKey(): String = pkgName + "_$signatureHash"
-
     // KMK -->
     fun reactionTo(suggestion: NonInstalledSourceSuggestion): RecommendationSourcePreference =
         SourceReactions.reactionOf(state.value.sourceReactions, suggestionKeys(suggestion).first())
@@ -521,32 +520,32 @@ class ExtensionsScreenModel(
         }
     }
 
-    fun uninstallSelectedExtensions() {
-        if (state.value.isBulkUninstallingExtensions) return
-        val selectedKeys = state.value.selectedExtensionKeys
-        val toUninstall = state.value.items.values.flatten()
-            .filter { item ->
-                (item.extension is Extension.Installed || item.extension is Extension.Untrusted) &&
-                    item.extension.selectionKey() in selectedKeys &&
-                    item.installStep.isCompleted()
-            }
-            .map { it.extension }
+    fun uninstallSelectedExtensions(confirmed: List<Extension> = state.value.selectedUninstallTargets) {
+        val current = state.value
+        if (current.isBulkUninstallingExtensions) return
+        val confirmedVersions = confirmed.associate { it.selectionKey() to it.versionCode }
+        val toUninstall = current.selectedUninstallTargets.filter {
+            confirmedVersions[it.selectionKey()] == it.versionCode
+        }
         if (toUninstall.isEmpty()) return
         mutableState.update { it.copy(isBulkUninstallingExtensions = true) }
         screenModelScope.launch(ioDispatcher) {
+            val submittedKeys = mutableSetOf<String>()
             try {
                 for (extension in toUninstall) {
                     uninstallExtension(extension)
+                    submittedKeys += extension.selectionKey()
                     // Small delay between uninstall intents to avoid rapid-fire Android prompt stacking.
                     // Android may show one confirmation dialog per extension.
                     delay(300L)
                 }
             } finally {
                 mutableState.update {
+                    val remaining = it.selectedExtensionKeys - submittedKeys
                     it.copy(
                         isBulkUninstallingExtensions = false,
-                        isExtensionSelectionMode = false,
-                        selectedExtensionKeys = emptySet(),
+                        isExtensionSelectionMode = remaining.isNotEmpty(),
+                        selectedExtensionKeys = remaining,
                     )
                 }
             }
@@ -573,8 +572,21 @@ class ExtensionsScreenModel(
         // KMK <--
     ) {
         val isEmpty = items.isEmpty()
+
+        internal val selectedUninstallTargets: List<Extension>
+            get() = items.values.asSequence().flatten()
+                .filter { item ->
+                    (item.extension is Extension.Installed || item.extension is Extension.Untrusted) &&
+                        item.extension.selectionKey() in selectedExtensionKeys &&
+                        item.installStep.isCompleted()
+                }
+                .map { it.extension }
+                .distinctBy { it.selectionKey() }
+                .toList()
     }
 }
+
+private fun Extension.selectionKey(): String = pkgName + "_$signatureHash"
 
 typealias ItemGroups = Map<ExtensionUiModel.Header, List<ExtensionUiModel.Item>>
 

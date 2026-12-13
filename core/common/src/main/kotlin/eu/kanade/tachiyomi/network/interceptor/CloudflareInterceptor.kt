@@ -29,7 +29,6 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.locks.ReentrantReadWriteLock
-import kotlin.concurrent.read
 import kotlin.concurrent.write
 
 class CloudflareInterceptor(
@@ -42,6 +41,7 @@ class CloudflareInterceptor(
 
     // Requests to a host share its lock while a challenge is solved under it alone, so concurrent requests wait for
     // one WebView instead of each opening their own
+    // KMK: only hosts that returned a challenge get one, so every other host the shared client reaches keeps nothing
     private val hostLocks = ConcurrentHashMap<String, ReentrantReadWriteLock>()
 
     // KMK -->
@@ -66,15 +66,25 @@ class CloudflareInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val lock = hostLocks.computeIfAbsent(request.url.host) { ReentrantReadWriteLock() }
 
         // KMK -->
         val host = request.url.host
-        val (response, clearance, attempt) = lock.read {
+        // A host without a lock has never returned a challenge, so there is no solve to wait for
+        val readLock = hostLocks[host]?.readLock()
+        readLock?.lock()
+        val (response, clearance, attempt) = try {
+            // Taken before the request: without a lock, another request may solve the host's first challenge while
+            // this one is sent, and this one's challenge must then count as answered by that solve
+            val clearance = clearance(request.url)
+            val attempt = solveAttempts[host]
             val response = chain.proceed(request)
             if (!shouldIntercept(response)) return response
-            Triple(response, clearance(request.url), solveAttempts[host])
+            Triple(response, clearance, attempt)
+        } finally {
+            readLock?.unlock()
         }
+        // The first challenge creates the lock, and the map keeps it so later requests wait for this host's solves
+        val lock = hostLocks.computeIfAbsent(host) { ReentrantReadWriteLock() }
         // KMK <--
 
         // write releases the read hold of a request made from within another to the same host, like an extension

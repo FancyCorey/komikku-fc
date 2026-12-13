@@ -154,7 +154,10 @@ class ActionHistoryHostRouteFixtureTest {
         val installedFlow = MutableStateFlow(listOf(installed))
         every { extensionManager.installedExtensionsFlow } returns installedFlow
         every { extensionManager.availableExtensionsFlow } returns MutableStateFlow(emptyList())
-        every { extensionManager.uninstallExtension(installed) } answers { installedFlow.value = emptyList() }
+        every { extensionManager.uninstallExtension(installed) } answers {
+            installedFlow.value = emptyList()
+            true
+        }
         actionHistoryFollowUpExtensionManagerProvider = { extensionManager }
         actionHistoryFollowUpSourcePreferencesProvider = { sourcePreferences }
         seedPackageInstall("eligible")

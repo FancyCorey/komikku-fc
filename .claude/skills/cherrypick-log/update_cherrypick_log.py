@@ -159,8 +159,14 @@ BUILD_VERSION_LINE_RE = re.compile(r"^(?:versionCode|versionName)\s*=")
 MIGRATION_VERSION_LINE_RE = re.compile(r"^override val version: Float =")
 # Inline fork markers (`/* SY --> */`, `// KMK <--` at a line's end), removed before comparing.
 INLINE_MARKER_RE = re.compile(r"\s*(?:/\*\s*(?:SY|EXH|KMK)\s*(?:-->|<--)?\s*\*/|//\s*(?:SY|EXH|KMK)\s*(?:-->|<--)\s*$)")
-# App names each fork puts in its strings ("… stored in Mihon"), compared as one.
+# App names each fork puts in its strings ("… stored in Mihon", "Mihonda"), compared as one. Only in user-facing text:
+# string resources and string literals (see `neutral_app_names`), so `MihonSettings` and `TachiyomiSettings` in code
+# stay different.
 APP_NAME_RE = re.compile(r"\b(?:TachiyomiSY|Tachiyomi|Mihon|Komikku)")
+STRING_LITERAL_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
+# Code inside a string literal (`"${MihonSettings.enabled}"`, `"$mihonName"`), which keeps its names.
+INTERPOLATION_RE = re.compile(r"\$\{[^}]*\}|\$[A-Za-z_]\w*")
+STRING_RESOURCE_FILES = ("strings.xml", "plurals.xml")
 # Details text of a secondary row whose O came only from its primary original and whose change differs from it.
 COPY_DIFF_MARK = "differs from"
 # Details of a secondary row naming the primary commits it copies: "pick of mihon `abc`, `def` …".
@@ -388,12 +394,26 @@ def diff_lines(text: str) -> dict[str, Counter]:
             continue
         if line[:1] not in ("+", "-"):
             continue
-        content = APP_NAME_RE.sub("<app>", " ".join(INLINE_MARKER_RE.sub("", line[1:]).split()))
+        content = neutral_app_names(path, " ".join(INLINE_MARKER_RE.sub("", line[1:]).split()))
         if content and not TRIVIAL_DIFF_LINE_RE.match(content) and not (version_re and version_re.match(content)):
             files[path][(line[0], content)] += 1
     for lines in files.values():
         cancel_unchanged(lines)
     return files
+
+
+def neutral_app_names(path: str, content: str) -> str:
+    """`content` of a changed line of `path` with the app names in its user-facing text replaced by one placeholder:
+    the whole line of a string resource, only the text of string literals elsewhere, so identifiers in code (also
+    inside a literal's `${…}`) and class names in other XML keep their names."""
+    if path.rsplit("/", 1)[-1] in STRING_RESOURCE_FILES:
+        return APP_NAME_RE.sub("<app>", content)
+
+    def text_only(literal: re.Match) -> str:
+        parts = re.split(f"({INTERPOLATION_RE.pattern})", literal.group(0))
+        return "".join(part if i % 2 else APP_NAME_RE.sub("<app>", part) for i, part in enumerate(parts))
+
+    return STRING_LITERAL_RE.sub(text_only, content)
 
 
 def cancel_unchanged(lines: Counter) -> None:
@@ -808,12 +828,23 @@ def compare_bumps(bumps: dict[str, Decl], have: dict[str, list[Decl]]) -> tuple[
 NAME_CHARS = "[:alnum:]_.-"
 
 
-def name_pattern(name: str) -> str:
+def name_pattern(name: str, *, split_library: bool = False) -> str:
     """A POSIX extended regex (``git log -G``) for `name` as a whole name: not a part of a longer one, so
     ``androidx.compose:compose-bom`` doesn't match ``androidx.compose:compose-bom-beta``, nor ``androidx.core:core``
     ``androidx.core:core-ktx``. A version may follow (``g:a:1.0``)."""
     escaped = re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", name)
-    return f"(^|[^{NAME_CHARS}]){escaped}([^{NAME_CHARS}]|$)"
+    entire_name = f"(^|[^{NAME_CHARS}]){escaped}([^{NAME_CHARS}]|$)"
+    group, separator, artifact = escaped.partition(":")
+    if not split_library or not separator:
+        return entire_name
+    # TOML strings may use either quote
+    group_field = f"group[[:space:]]*=[[:space:]]*[\"']{group}[\"']"
+    name_field = f"name[[:space:]]*=[[:space:]]*[\"']{artifact}[\"']"
+    return (
+        f'{entire_name}'
+        f'|[{{,][[:space:]]*{group_field}[^{{}}]*,[[:space:]]*{name_field}[[:space:]]*[,}}]'
+        f'|[{{,][[:space:]]*{name_field}[^{{}}]*,[[:space:]]*{group_field}[[:space:]]*[,}}]'
+    )
 
 
 @dataclass
@@ -1176,7 +1207,8 @@ class Builder:
             paths = [WORKFLOW_PREFIX] if kind == "action" else ["gradle/", "*.gradle.kts", "*.gradle"]
             found = None
             if up and name:
-                out = git("log", "--reverse", "--format=%H", f"-G{name_pattern(name)}", up.ref, "--", *paths, cwd=self.root, check=False)
+                pattern = name_pattern(name, split_library=not kind)
+                out = git("log", "--reverse", "--format=%H", f"-G{pattern}", up.ref, "--", *paths, cwd=self.root, check=False)
                 found = next(iter(out.split()), None)
             self._added_by[(repo, key)] = found
         return self._added_by[(repo, key)]
@@ -1636,7 +1668,22 @@ def recheck_kept_row(old_cells: list[str], status: str, details: list[str]) -> l
     return cells
 
 
+def read_snapshot(path: Path) -> bytes | None:
+    """The log as a command starts with it, to tell later whether another command wrote it meanwhile."""
+    return path.read_bytes() if path.exists() else None
+
+
+def write_unless_changed(path: Path, snapshot: bytes | None, text: str) -> None:
+    """Write `text` to the log, unless another command (a `mark`, another `update`) wrote it since `snapshot`: its
+    statuses and notes would be lost. Re-running the command reads them. Only a write between this check and the
+    write itself can still be lost."""
+    if read_snapshot(path) != snapshot:
+        sys.exit(f"{path} changed while this command ran (another update or mark?); nothing was written. Run it again.")
+    path.write_text(text, encoding="utf-8")
+
+
 def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
+    snapshot = read_snapshot(root / cfg.output)
     if not args.no_fetch:
         for up in cfg.upstreams:
             print(f"fetching {up.ref} ...", file=sys.stderr)
@@ -1806,7 +1853,7 @@ def cmd_update(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     if args.dry_run:
         print(text if args.verbose else "\n".join(summary))
     else:
-        out.write_text(text, encoding="utf-8")
+        write_unless_changed(out, snapshot, text)
     print(
         f"{'(dry run) ' if args.dry_run else ''}{out}: {len(entries)} commits, "
         f"{added} new, {changed} status changes, {len(gone)} gone, "
@@ -1891,6 +1938,7 @@ def mark_copy_check(root: Path, cfg: Config, row: Row) -> str:
 
 def cmd_mark(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     out = root / cfg.output
+    snapshot = read_snapshot(out)
     rows = [(i, r) for i, r in parse_rows(out) if r.full.startswith(args.hash.lower())]
     if not rows:
         sys.exit(f"no row matches {args.hash}")
@@ -1916,9 +1964,9 @@ def cmd_mark(root: Path, cfg: Config, args: argparse.Namespace) -> None:
     if args.note:
         note = esc(args.note)
         cells[-1] = note if args.replace_note or not cells[-1] else f"{cells[-1]}; {note}"
-    text_lines = out.read_text(encoding="utf-8").splitlines()
+    text_lines = (snapshot or b"").decode("utf-8").splitlines()
     text_lines[line_no] = format_row(cells)
-    out.write_text("\n".join(text_lines) + "\n", encoding="utf-8")
+    write_unless_changed(out, snapshot, "\n".join(text_lines) + "\n")
     print(f"{row.full[:SHORT_LEN]}: status '{row.status}' -> '{cells[0]}'", file=sys.stderr)
 
 

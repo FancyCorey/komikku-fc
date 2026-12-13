@@ -68,6 +68,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.pluralStringResource as androidPluralStringResource
 import androidx.compose.ui.res.stringResource as androidStringResource
 
 object DownloadQueueScreen : Screen() {
@@ -95,9 +96,10 @@ object DownloadQueueScreen : Screen() {
         pendingCancellation?.let { downloads ->
             AlertDialog(
                 onDismissRequest = screenModel::dismissCancellation,
-                title = { Text(stringResource(MR.strings.action_cancel)) },
+                title = { Text(androidStringResource(R.string.kmk_download_cancel_title)) },
                 text = {
-                    Text(androidStringResource(R.string.kmk_download_cancel_confirm, downloads.size))
+                    val count = downloads.size
+                    Text(androidPluralStringResource(R.plurals.kmk_download_cancel_confirm, count, count))
                 },
                 confirmButton = {
                     TextButton(onClick = screenModel::confirmCancellation) {

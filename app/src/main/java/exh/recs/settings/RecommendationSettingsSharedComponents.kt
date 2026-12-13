@@ -47,19 +47,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -73,6 +72,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.SwapVert
@@ -274,7 +274,8 @@ internal fun HideKnownMangaRow(
 internal fun RatedVisibilityContent(
     current: RatedMangaVisibility,
     onSelect: (RatedMangaVisibility) -> Unit,
-    // KMK: rated manga always count as known, so these chips have no effect while that filter is on.
+    // KMK v0.9.4: For You already hides rated manga while Hide known is on, but Top Picks still reads
+    // this choice, so the chips stay enabled and the note says where they still apply.
     coveredByHideKnown: Boolean = false,
 ) {
     val selectedOption = ForYouRatedVisibility.fromPreference(current)
@@ -288,7 +289,6 @@ internal fun RatedVisibilityContent(
                 FilterChip(
                     selected = selectedOption == option,
                     onClick = { option.preferenceChange(current)?.let(onSelect) },
-                    enabled = !coveredByHideKnown,
                     label = { Text(option.localizedLabel()) },
                 )
             }
@@ -1743,8 +1743,9 @@ enum class RecommendationSettingsQuickAccessDestination {
     ForYouFeed,
     FocusModes,
     FindNewSources,
-    // KMK v0.8.24: the source evaluation page directly, not only through Find new sources
-    SourceEvaluation,
+    // KMK v0.9.4: replaces the direct Source Evaluation row, which duplicated the first row of Find new sources.
+    // The automatic check of installed sources has its own page here instead of a section of Find new sources.
+    AutomaticChecks,
     SpeedAndData,
     LinkedVersions,
     Troubleshooting,
@@ -1755,7 +1756,7 @@ internal fun RecommendationSettingsQuickAccessDestination.hubTitleRes(): StringR
     RecommendationSettingsQuickAccessDestination.ForYouFeed -> KMR.strings.rec_hub_for_you_feed
     RecommendationSettingsQuickAccessDestination.FocusModes -> KMR.strings.rec_hub_focus_modes
     RecommendationSettingsQuickAccessDestination.FindNewSources -> KMR.strings.rec_hub_find_sources
-    RecommendationSettingsQuickAccessDestination.SourceEvaluation -> KMR.strings.rec_hub_check_sources
+    RecommendationSettingsQuickAccessDestination.AutomaticChecks -> KMR.strings.rec_hub_automatic_checks
     RecommendationSettingsQuickAccessDestination.SpeedAndData -> KMR.strings.rec_hub_speed_data
     RecommendationSettingsQuickAccessDestination.LinkedVersions -> KMR.strings.rec_hub_linked_versions
     RecommendationSettingsQuickAccessDestination.Troubleshooting -> KMR.strings.rec_hub_troubleshooting
@@ -1772,7 +1773,7 @@ fun RecommendationSettingsQuickAccessDestination.toScreen(): eu.kanade.presentat
     RecommendationSettingsQuickAccessDestination.FocusModes ->
         RecommendationDiagnosticsSettingsScreen(section = RecommendationDiagnosticsSection.FOCUS_MODES)
     RecommendationSettingsQuickAccessDestination.FindNewSources -> FindNewSourcesScreen()
-    RecommendationSettingsQuickAccessDestination.SourceEvaluation -> exh.recs.evaluation.SourceEvaluationScreen()
+    RecommendationSettingsQuickAccessDestination.AutomaticChecks -> AutomaticChecksScreen()
     RecommendationSettingsQuickAccessDestination.SpeedAndData ->
         RecommendationDiagnosticsSettingsScreen(section = RecommendationDiagnosticsSection.SPEED_AND_DATA)
     RecommendationSettingsQuickAccessDestination.LinkedVersions ->
@@ -1801,8 +1802,8 @@ internal fun RecommendationSettingsQuickAccessDestination.icon(filled: Boolean =
         if (filled) Icons.Filled.FilterAlt else Icons.Outlined.FilterAlt
     RecommendationSettingsQuickAccessDestination.FindNewSources ->
         if (filled) Icons.Filled.Search else Icons.Outlined.Search
-    RecommendationSettingsQuickAccessDestination.SourceEvaluation ->
-        if (filled) Icons.Filled.Assessment else Icons.Outlined.Assessment
+    RecommendationSettingsQuickAccessDestination.AutomaticChecks ->
+        if (filled) Icons.Filled.Schedule else Icons.Outlined.Schedule
     RecommendationSettingsQuickAccessDestination.SpeedAndData ->
         if (filled) Icons.Filled.Bolt else Icons.Outlined.Bolt
     RecommendationSettingsQuickAccessDestination.LinkedVersions ->

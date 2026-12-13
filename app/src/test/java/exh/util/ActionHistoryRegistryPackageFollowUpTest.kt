@@ -189,7 +189,10 @@ class ActionHistoryRegistryPackageFollowUpTest {
         every { extensionManager.availableExtensionsFlow } returns MutableStateFlow(emptyList())
         // Simulates the OS uninstall actually completing the moment it's requested -- the flow update
         // is what lets verifyAndRecordUninstall's first{} resolve instead of running out its timeout.
-        every { extensionManager.uninstallExtension(target) } answers { installedFlow.value = emptyList() }
+        every { extensionManager.uninstallExtension(target) } answers {
+            installedFlow.value = emptyList()
+            true
+        }
         seed(NonUndoableEventType.EXTENSION_INSTALLED, PackageOperationKind.INSTALL)
         val followUp = ActionHistoryRegistry.snapshot().first().followUp ?: error("expected a follow-up to be offered")
 
@@ -227,7 +230,10 @@ class ActionHistoryRegistryPackageFollowUpTest {
         val installedFlow = MutableStateFlow(listOf(target))
         every { extensionManager.installedExtensionsFlow } returns installedFlow
         every { extensionManager.availableExtensionsFlow } returns MutableStateFlow(emptyList())
-        every { extensionManager.uninstallExtension(target) } answers { installedFlow.value = emptyList() }
+        every { extensionManager.uninstallExtension(target) } answers {
+            installedFlow.value = emptyList()
+            true
+        }
         seed(NonUndoableEventType.EXTENSION_INSTALLED, PackageOperationKind.INSTALL)
         val followUp = ActionHistoryRegistry.snapshot().first().followUp ?: error("expected a follow-up to be offered")
 

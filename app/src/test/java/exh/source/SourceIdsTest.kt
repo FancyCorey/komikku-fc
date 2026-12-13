@@ -22,7 +22,7 @@ class SourceIdsTest {
 
     @Test
     fun `Kavita and Suwayomi IDs match their API source IDs`() {
-        KAVITA_IDS shouldBe setOf(7266875667263635239, 3764816291200082561, 778637366235559582)
+        KAVITA_IDS.toList() shouldBe listOf(7266875667263635239, 3764816291200082561, 778637366235559582)
         SUWAYOMI_IDS shouldBe setOf(3100117499901280806)
     }
 }

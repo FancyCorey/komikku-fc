@@ -236,7 +236,7 @@ object SettingsMainScreen : Screen() {
             screen = SettingsBrowseScreen,
         ),
         Item(
-            titleRes = KMR.strings.taste_settings_title,
+            titleRes = KMR.strings.for_you_settings_entry,
             subtitleRes = KMR.strings.rec_settings_summary,
             icon = Icons.Outlined.Star,
             screen = RecommendationSettingsIndexScreen,

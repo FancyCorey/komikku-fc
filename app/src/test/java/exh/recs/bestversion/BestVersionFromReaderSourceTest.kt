@@ -53,6 +53,9 @@ class BestVersionFromReaderSourceTest {
     fun `the pick is handed back like a search selection and Back returns to the reader`() {
         val finish = screen.substringAfter("private fun finishWithSelection(").substringBefore("// KMK --> v0.8.20-fix5")
         assertTrue(finish.contains("MainActivity.EXTRA_ALTERNATE_SOURCE_MANGA_ID, mangaId"))
+        assertTrue(finish.contains("MainActivity.EXTRA_ALTERNATE_SOURCE_PAGE"))
+        assertTrue(screen.contains("finishWithSelection(context, target.manga.id, target.chapter.url, page)"))
+        assertTrue(reader.contains("acceptAlternateSourceSearchResult(mangaId, chapterUrl, page)"))
         assertTrue(finish.contains("android.app.Activity.RESULT_OK"))
         assertTrue(finish.contains("activity.finish()"))
         assertTrue(screen.contains("androidx.activity.compose.BackHandler(enabled = returnSelection) { finishToReader() }"))

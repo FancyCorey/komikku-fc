@@ -104,7 +104,7 @@ class AppUpdateDownloadJobRuntimeContractTest {
                 override fun InjektRegistrar.registerInjectables() {
                     addSingletonFactory<NetworkHelper> {
                         mockk {
-                            every { downloadFileWithResume(any(), any(), any()) } answers {
+                            every { downloadFileWithResume(any(), any(), any(), any()) } answers {
                                 if (firstArg<String>().contains("cancel")) {
                                     throw CancellationException("cancelled test download")
                                 }

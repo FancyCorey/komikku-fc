@@ -59,25 +59,107 @@ internal object TrackerMatchPolicy {
     // Keep the query boundary: two rows in one response are not independent evidence.
     private const val SHORT_TITLE_LENGTH = 5
 
+    /** What the searches establish about one manga on one tracker. */
+    sealed interface Verdict {
+        data class Match(val entry: TrackSearch) : Verdict
+
+        /** Every search completed and none named the manga. */
+        data object NoMatch : Verdict
+
+        /** Possible matches the app can't tell apart, or a search that didn't return all its results. */
+        data object NeedsChoice : Verdict
+    }
+
     fun confidentMatch(
         names: List<String>,
         responses: List<List<TrackSearch>>,
         submitted: List<String> = names,
         editionTitles: Collection<String> = names,
-    ): TrackSearch? {
-        if (names.isEmpty() || names.size != responses.size || submitted.size != names.size) return null
+    ): TrackSearch? = (decide(names, responses, submitted, editionTitles) as? Verdict.Match)?.entry
+
+    /**
+     * [names] starts with the manga's own title ([ownTitle]), then the other names its group knows it by. [complete]
+     * says, per search, whether the tracker returned every result. Without it, every search counts as complete.
+     */
+    fun decide(
+        names: List<String>,
+        responses: List<List<TrackSearch>>,
+        submitted: List<String> = names,
+        editionTitles: Collection<String> = names,
+        complete: List<Boolean> = responses.map { true },
+        ownTitle: String = names.firstOrNull().orEmpty(),
+    ): Verdict {
+        if (names.isEmpty() || names.size != responses.size || submitted.size != names.size || complete.size != names.size) {
+            return Verdict.NoMatch
+        }
         val keys = names.map(::normalize)
-        if (keys.any { it.isEmpty() }) return null
+        if (keys.any { it.isEmpty() }) return Verdict.NoMatch
         val editions = editionTitles.mapTo(mutableSetOf(), ::normalize)
+        if (normalize(ownTitle) == keys[0]) verifiedTitleMatch(keys, responses, submitted, editions, complete)?.let { return it }
+        // A later page could hold another entry with the same name, or the right one
+        if (complete.any { !it }) return Verdict.NeedsChoice
+        return evidenceMatch(keys, responses, submitted, editions)
+    }
+
+    private fun TrackSearch.evidence(keys: List<String>): List<String> =
+        (listOf(normalize(title)) + alternativeTitles.map(::normalize)).filter { it in keys }
+
+    /**
+     * A complete search for the manga's own title that finds exactly one entry named exactly like it settles the
+     * match. Unrelated results don't block it, and a broader search for another name, even one with more pages,
+     * can't veto it on its own: only a result that names the manga (by its title or one of its group's names) and
+     * points to a different entry can. Returns null when the title search can't settle the match by itself.
+     */
+    private fun verifiedTitleMatch(
+        keys: List<String>,
+        responses: List<List<TrackSearch>>,
+        submitted: List<String>,
+        editions: Set<String>,
+        complete: List<Boolean>,
+    ): Verdict? {
+        // A shortened query (MyAnimeList sends 64 characters) didn't search for the whole title
+        if (!complete[0] || normalize(submitted[0]) != keys[0]) return null
+        val own = keys[0]
+        val named = responses[0].filter { own in it.evidence(keys) }
+        if (named.isEmpty()) return null
+        val candidate = named.first()
+        if (candidate.remote_id <= 0 || named.any { it.remote_id != candidate.remote_id }) return Verdict.NeedsChoice
+        var compact = own.length <= SHORT_TITLE_LENGTH
+        val supportingQueries = mutableSetOf<String>()
+        for ((index, results) in responses.withIndex()) {
+            for (result in results) {
+                val evidence = result.evidence(keys)
+                if (evidence.isEmpty()) continue
+                // Concrete evidence for another entry, even on an incomplete page
+                if (result.remote_id != candidate.remote_id) return Verdict.NeedsChoice
+                if (normalize(result.title).length <= SHORT_TITLE_LENGTH || evidence.all { it.length <= SHORT_TITLE_LENGTH }) {
+                    compact = true
+                }
+                // A partial page can't vouch for a short title: the reader's entry could be on the next one
+                if (complete[index] && keys[index] in editions && normalize(submitted[index]) == keys[index]) {
+                    supportingQueries += keys[index]
+                }
+            }
+        }
+        // A short title is too easily shared: it still needs two different names to agree
+        return if (!compact || supportingQueries.size >= 2) Verdict.Match(candidate) else Verdict.NeedsChoice
+    }
+
+    private fun evidenceMatch(
+        keys: List<String>,
+        responses: List<List<TrackSearch>>,
+        submitted: List<String>,
+        editions: Set<String>,
+    ): Verdict {
         val supportingQueries = mutableSetOf<String>()
         var compact = keys.first().length <= SHORT_TITLE_LENGTH
         var match: TrackSearch? = null
         for ((index, results) in responses.withIndex()) {
             for (result in results) {
                 val primary = normalize(result.title)
-                val evidence = (listOf(primary) + result.alternativeTitles.map(::normalize)).filter { it in keys }
+                val evidence = result.evidence(keys)
                 if (evidence.isEmpty()) continue
-                if (result.remote_id <= 0 || (match != null && match.remote_id != result.remote_id)) return null
+                if (result.remote_id <= 0 || (match != null && match.remote_id != result.remote_id)) return Verdict.NeedsChoice
                 if (primary.length <= SHORT_TITLE_LENGTH || evidence.all { it.length <= SHORT_TITLE_LENGTH }) compact = true
                 if (keys[index] in editions && normalize(submitted[index]) == keys[index]) {
                     supportingQueries += keys[index]
@@ -88,26 +170,27 @@ internal object TrackerMatchPolicy {
         val singles = responses.mapNotNull { it.singleOrNull() }
         if (match != null) {
             val candidate = match
-            if (singles.any { it.remote_id != candidate.remote_id }) return null
-            return candidate.takeIf { !compact || supportingQueries.size >= 2 }
+            // Matched only by another name: a search's only result pointing elsewhere may be the canonical entry
+            if (singles.any { it.remote_id != candidate.remote_id }) return Verdict.NeedsChoice
+            return if (!compact || supportingQueries.size >= 2) Verdict.Match(candidate) else Verdict.NeedsChoice
         }
 
         // Some services return only the canonical title. Require two independent, complete
         // searches to agree. A saved alias for the same edition is not a second vote.
-        if (responses.any { it.size > 1 }) return null
-        val candidate = singles.firstOrNull() ?: return null
+        if (responses.any { it.size > 1 }) return Verdict.NoMatch
+        val candidate = singles.firstOrNull() ?: return Verdict.NoMatch
         if (candidate.remote_id <= 0 || singles.any {
                 it.remote_id != candidate.remote_id || it.tracker_id != candidate.tracker_id ||
                     normalize(it.title).length <= SHORT_TITLE_LENGTH
             }
         ) {
-            return null
+            return Verdict.NoMatch
         }
         val votes = responses.indices.filter { index ->
             responses[index].isNotEmpty() && keys[index] in editions && keys[index].length > SHORT_TITLE_LENGTH &&
                 normalize(submitted[index]) == keys[index]
         }.map { keys[it] }.distinct()
-        return candidate.takeIf { votes.size >= 2 }
+        return if (votes.size >= 2) Verdict.Match(candidate) else Verdict.NoMatch
     }
 
     /** The title first, then the other names its group knows it by, without repeats. */
@@ -131,6 +214,9 @@ internal object TrackerAutoLinker {
         internal val ids: Set<Long> = emptySet(),
         internal val revisions: Map<Long, Long> = emptyMap(),
         internal val failures: Set<Key> = emptySet(),
+        // Possible matches the reader picks from, kept apart from searches that found nothing
+        val needsChoice: Int = 0,
+        val choiceKeys: Set<Key> = emptySet(),
     ) {
         fun matches(ids: List<Long>, trackers: List<Tracker>): Boolean =
             this.ids == ids.toSet() && sameAccounts(trackers)
@@ -139,7 +225,8 @@ internal object TrackerAutoLinker {
             trackers.all { it.isLoggedIn } && revisions == trackers.associate { it.id to it.signInRevision }
     }
 
-    enum class Outcome { LINKED, NOT_FOUND, FAILED, NEEDS_REVIEW }
+    /** NOT_FOUND: every search completed without a match. NEEDS_CHOICE: the reader picks among possible matches. */
+    enum class Outcome { LINKED, NOT_FOUND, FAILED, NEEDS_REVIEW, NEEDS_CHOICE }
 
     const val SEARCHES_PER_TRACKER = 2
 
@@ -153,22 +240,27 @@ internal object TrackerAutoLinker {
         private val lifetimeMs: Long = 10 * 60_000L,
         private val now: () -> Long = { System.nanoTime() / 1_000_000L },
     ) {
-        private data class Miss(val revision: Long, val digest: ByteArray, val expiresAt: Long)
+        private data class Miss(val revision: Long, val digest: ByteArray, val expiresAt: Long, val outcome: Outcome)
 
         private val entries = linkedMapOf<Key, Miss>()
 
         private fun digest(names: List<String>): ByteArray =
             MessageDigest.getInstance("SHA-256").digest(names.joinToString("\u0000").toByteArray())
 
-        fun remember(key: Key, revision: Long, names: List<String>) {
+        fun remember(key: Key, revision: Long, names: List<String>, outcome: Outcome = Outcome.NOT_FOUND) {
             entries.remove(key)
-            entries[key] = Miss(revision, digest(names), now() + lifetimeMs)
+            entries[key] = Miss(revision, digest(names), now() + lifetimeMs, outcome)
             if (entries.size > capacity) entries.remove(entries.keys.first())
         }
 
-        fun matches(key: Key, revision: Long, names: List<String>): Boolean {
-            val miss = entries[key] ?: return false
-            return miss.revision == revision && miss.expiresAt > now() && miss.digest.contentEquals(digest(names))
+        fun matches(key: Key, revision: Long, names: List<String>): Boolean = outcome(key, revision, names) != null
+
+        /** How the search that is still remembered for these names ended. */
+        fun outcome(key: Key, revision: Long, names: List<String>): Outcome? {
+            val miss = entries[key] ?: return null
+            return miss.outcome.takeIf {
+                miss.revision == revision && miss.expiresAt > now() && miss.digest.contentEquals(digest(names))
+            }
         }
 
         fun keys(revisions: Map<Long, Long>): Set<Key> {
@@ -219,10 +311,18 @@ internal object TrackerAutoLinker {
     }
 
     @Synchronized
-    private fun rememberMiss(key: Key, revision: Long, names: List<String>) {
-        missed.remember(key, revision, names)
+    private fun rememberMiss(key: Key, revision: Long, names: List<String>, outcome: Outcome) {
+        missed.remember(key, revision, names, outcome)
         publishMisses()
     }
+
+    @Synchronized
+    private fun missedOutcome(key: Key, revision: Long, names: List<String>): Outcome? =
+        missed.outcome(key, revision, names) ?: run {
+            missed.forget(key)
+            publishMisses()
+            null
+        }
 
     @Synchronized
     private fun stillMissed(key: Key, revision: Long, names: List<String>): Boolean {
@@ -233,8 +333,19 @@ internal object TrackerAutoLinker {
     }
 
     /** A reader may have resolved an uncertain entry in the Trackers sheet without starting another batch. */
-    internal suspend fun reconcileSaved(batch: Run, tracks: List<Track>, linker: Linker = Linker()) {
-        if (!batch.finished || batch.reviewKeys.isEmpty() || mutableRun.value !== batch) return
+    internal suspend fun reconcileSaved(run: Run, tracks: List<Track>, linker: Linker = Linker()) {
+        if (!run.finished || mutableRun.value !== run) return
+        // A pick saved in the Trackers sheet settles that choice
+        val choices = run.choiceKeys - tracks.mapTo(HashSet()) { Key(it.mangaId, it.trackerId) }
+        var batch = run
+        if (choices.size != run.choiceKeys.size) {
+            synchronized(this) {
+                if (mutableRun.value !== run) return
+                batch = run.copy(linked = run.linked + run.choiceKeys.size - choices.size, needsChoice = choices.size, choiceKeys = choices)
+                mutableRun.value = batch
+            }
+        }
+        if (batch.reviewKeys.isEmpty()) return
         val remaining = try {
             withContext(Dispatchers.IO) {
                 if (!batch.sameAccounts(linker.trackers())) return@withContext batch.reviewKeys
@@ -283,7 +394,14 @@ internal object TrackerAutoLinker {
         if (trackers.isEmpty() || trackers.any { !it.isLoggedIn }) return null
         val batch = if (retry) {
             if (previous == null || previous.failures.isEmpty() || !previous.matches(ids, trackers)) return null
-            previous.copy(total = previous.failures.size, done = 0, linked = 0, notFound = 0, failed = 0, finished = false)
+            previous.copy(
+                total = previous.failures.size,
+                done = 0,
+                linked = 0,
+                notFound = 0,
+                failed = 0,
+                finished = false,
+            )
         } else {
             Run(total = 0, ids = ids.toSet(), revisions = trackers.associate { it.id to it.signInRevision })
         }
@@ -322,7 +440,8 @@ internal object TrackerAutoLinker {
                         mutableSetOf(request.id),
                         revision,
                         eligible,
-                        skipRecentMiss = true,
+                        skipRecentMiss = request.manualGroupJoin == null,
+                        guardMembership = request.manualGroupJoin != null,
                         current = ::current,
                     )
                 } catch (e: CancellationException) {
@@ -367,6 +486,7 @@ internal object TrackerAutoLinker {
                 return
             }
             // Recheck suppressed pairs on the worker before building the allowed sibling set.
+            val remembered = mutableSetOf<Key>()
             val pending = (candidates - reviews - linked).filterNot { key ->
                 if (key !in mutableTried.value) return@filterNot false
                 val names = try {
@@ -376,13 +496,27 @@ internal object TrackerAutoLinker {
                 } catch (_: Exception) {
                     emptyList()
                 }
-                stillMissed(key, batch.revisions.getValue(key.trackerId), names)
+                when (missedOutcome(key, batch.revisions.getValue(key.trackerId), names)) {
+                    null -> false
+                    // Still waiting for the reader's pick: report it again instead of skipping it silently
+                    Outcome.NEEDS_CHOICE -> {
+                        remembered += key
+                        true
+                    }
+                    else -> true
+                }
             }
+            // A retry keeps earlier choices in its totals. One the reader already picked counts as linked.
+            val carried = batch.choiceKeys
+            val choices = carried - linked + remembered
             mutableRun.value = batch.copy(
-                total = pending.size + reviews.size,
-                done = reviews.size,
+                total = pending.size + reviews.size + remembered.size + carried.size,
+                done = reviews.size + remembered.size + carried.size,
+                linked = batch.linked + carried.count { it in linked },
                 needsReview = reviews.size,
                 reviewKeys = reviews,
+                needsChoice = choices.size,
+                choiceKeys = choices,
                 failures = emptySet(),
             )
             coroutineScope {
@@ -422,6 +556,7 @@ internal object TrackerAutoLinker {
                 reviewKeys = current.reviewKeys + key,
             )
             Outcome.FAILED -> progress.copy(failed = current.failed + 1, failures = current.failures + key)
+            Outcome.NEEDS_CHOICE -> progress.copy(needsChoice = current.needsChoice + 1, choiceKeys = current.choiceKeys + key)
         }
     }
 
@@ -564,6 +699,7 @@ internal object TrackerAutoLinker {
             group: BatchProgressScope.GroupBinding? = null,
             editionTitles: Collection<String>? = null,
             skipRecentMiss: Boolean = false,
+            guardMembership: Boolean = false,
             current: () -> Boolean,
         ): Outcome {
             val key = Key(mangaId, tracker.id)
@@ -582,12 +718,17 @@ internal object TrackerAutoLinker {
                 suspend fun queryNames() = group?.names ?: currentNames(mangaId)
                 val names = queryNames()
                 if (names.isEmpty()) return Outcome.FAILED
-                if (skipRecentMiss && key in triedFor(listOf(tracker)) && stillMissed(key, expectedRevision, names)) {
-                    return Outcome.NOT_FOUND
+                if (skipRecentMiss && key in triedFor(listOf(tracker))) {
+                    missedOutcome(key, expectedRevision, names)?.let { return it }
                 }
-                suspend fun stillEligible() = current() && eligible() && queryNames() == names && current()
+                // The verified-title rule relies on the manga's own title, so it is part of the snapshot too
+                suspend fun ownTitle() = if (group != null) editionTitles?.firstOrNull() else getManga.value.await(mangaId)?.title
+                val ownTitle = ownTitle()
+                suspend fun stillEligible() =
+                    current() && eligible() && queryNames() == names && ownTitle() == ownTitle && current()
                 val submitted = mutableListOf<String>()
                 val responses = mutableListOf<List<TrackSearch>>()
+                val complete = mutableListOf<Boolean>()
                 for ((index, name) in names.withIndex()) {
                     // An earlier search may have suspended while the reader rejected this version.
                     if (index > 0 && queryNames() != names) return Outcome.FAILED
@@ -596,25 +737,44 @@ internal object TrackerAutoLinker {
                     val hits = withTimeoutOrNull(searchTimeoutMs) {
                         withContext(searchContext) { tracker.search(name) }
                     } ?: return Outcome.FAILED
-                    // A later page could contain a different ID with the same name.
-                    if (searchContext.hasMoreResults) return Outcome.NOT_FOUND
                     if (hits.any { it.tracker_id != tracker.id }) return Outcome.FAILED
+                    // A later page of the title search could hold another entry with the same name. The other names
+                    // can't settle that, so the reader picks. An incomplete search is never cached as a miss.
+                    if (index == 0 && searchContext.hasMoreResults) {
+                        return if (current() && eligible() && current()) Outcome.NEEDS_CHOICE else Outcome.FAILED
+                    }
                     submitted += searchContext.submittedQuery ?: name
                     responses.add(hits)
+                    complete += !searchContext.hasMoreResults
                 }
                 if (!current() || !eligible() || !current()) return Outcome.FAILED
-                val match = TrackerMatchPolicy.confidentMatch(names, responses, submitted, editionTitles ?: names)
+                if (ownTitle() != ownTitle) return Outcome.FAILED
+                val verdict = TrackerMatchPolicy.decide(names, responses, submitted, editionTitles ?: names, complete, ownTitle.orEmpty())
                 // A sibling's bind can share its link while these searches are in flight.
                 binding.withLock {
                     when {
                         !current() -> Outcome.FAILED
                         queryNames() != names || !eligible() -> Outcome.FAILED
                         !current() -> Outcome.FAILED
-                        match == null -> {
-                            rememberMiss(key, expectedRevision, names)
+                        verdict == TrackerMatchPolicy.Verdict.NoMatch -> {
+                            rememberMiss(key, expectedRevision, names, Outcome.NOT_FOUND)
                             Outcome.NOT_FOUND
                         }
-                        else -> bind(tracker, match, mangaId, recipientIds.toSet(), expectedRevision, current, ::stillEligible, group).also {
+                        verdict == TrackerMatchPolicy.Verdict.NeedsChoice -> {
+                            if (complete.all { it }) rememberMiss(key, expectedRevision, names, Outcome.NEEDS_CHOICE)
+                            Outcome.NEEDS_CHOICE
+                        }
+                        else -> bind(
+                            tracker,
+                            (verdict as TrackerMatchPolicy.Verdict.Match).entry,
+                            mangaId,
+                            recipientIds.toSet(),
+                            expectedRevision,
+                            current,
+                            ::stillEligible,
+                            group,
+                            guardMembership,
+                        ).also {
                             // A later sibling must not propagate a different entry into this unresolved pair.
                             if (it == Outcome.NEEDS_REVIEW) recipientIds.remove(mangaId)
                         }
@@ -647,6 +807,7 @@ internal object TrackerAutoLinker {
             current: () -> Boolean,
             eligible: suspend () -> Boolean,
             group: BatchProgressScope.GroupBinding?,
+            guardMembership: Boolean,
         ): Outcome {
             val key = Key(mangaId, tracker.id)
             val writer = addTracks.value
@@ -678,6 +839,7 @@ internal object TrackerAutoLinker {
                     eligible,
                     group,
                     ::validateLinks,
+                    guardMembership,
                     current,
                 )
                 withContext(progress) {

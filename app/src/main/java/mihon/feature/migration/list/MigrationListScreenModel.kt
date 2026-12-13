@@ -421,7 +421,8 @@ class MigrationListScreenModel(
                                 skippedCount++
                             }
                         } catch (e: Exception) {
-                            if (e is CancellationException) {
+                            // KMK: an extension's own CancellationException fails this title, not the whole migration
+                            if (e is CancellationException && !isActive) {
                                 manga.migrationResult.value = null
                                 throw e
                             }

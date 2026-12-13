@@ -142,19 +142,19 @@ internal class DownloadNotifier(private val context: Context) {
             setProgress(0, 0, false)
             setOngoing(false)
             clearActions()
-            // Open download manager when clicked
-            setContentIntent(NotificationHandler.openDownloadManagerPendingActivity(context))
+            val openQueue = NotificationHandler.openDownloadManagerPendingActivity(context)
+            setContentIntent(openQueue)
             // Resume action
             addAction(
                 R.drawable.ic_play_arrow_24dp,
                 context.stringResource(MR.strings.action_resume),
                 NotificationReceiver.resumeDownloadsPendingBroadcast(context),
             )
-            // Clear action
+            // Cancel all stays in the queue, where the reader can review and confirm it.
             addAction(
-                R.drawable.ic_close_24dp,
-                context.stringResource(MR.strings.action_cancel_all),
-                NotificationReceiver.clearDownloadsPendingBroadcast(context),
+                R.drawable.ic_format_list_numbered_24dp,
+                context.stringResource(MR.strings.label_download_queue),
+                openQueue,
             )
 
             // KMK -->

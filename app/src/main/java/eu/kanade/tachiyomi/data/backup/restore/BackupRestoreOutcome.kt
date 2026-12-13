@@ -41,4 +41,7 @@ fun shouldRecordBackupRestoreEvent(
     isSync: Boolean,
     outcome: BackupRestoreOutcome,
 ): Boolean = !isSync && outcome is BackupRestoreOutcome.Success
+
+internal fun shouldRecordSyncCompletion(isSync: Boolean, outcome: BackupRestoreOutcome): Boolean =
+    isSync && outcome is BackupRestoreOutcome.Success
 // KMK <--

@@ -158,9 +158,10 @@ class KmkRecsReleaseNotesTest {
     @Test
     fun `the candidate highlights cover the user-visible changes`() {
         val highlights = KmkRecsReleaseNotes.HIGHLIGHTS
-        assertEquals(2, highlights.size)
-        assertTrue(highlights.any { "seven trackers" in it })
-        assertTrue(highlights.any { "tracking panel halfway down" in it })
+        assertEquals(3, highlights.size)
+        assertTrue(highlights.any { "source order" in it })
+        assertTrue(highlights.any { "confirmed tracker entries" in it })
+        assertTrue(highlights.any { "Scheduled source checks" in it })
     }
 
     @Test
@@ -176,7 +177,7 @@ class KmkRecsReleaseNotesTest {
 
     @Test
     fun `the display version uses the approved forward-facing product name`() {
-        assertEquals("Komikku FC v0.9.3-fix2", KmkRecsReleaseNotes.DISPLAY_VERSION_NAME)
+        assertEquals("Komikku FC v0.9.4", KmkRecsReleaseNotes.DISPLAY_VERSION_NAME)
         assertTrue(KmkRecsReleaseNotes.VERSION_NAME.startsWith("KMK-Recs "))
     }
 
@@ -339,10 +340,10 @@ class KmkRecsReleaseNotesTest {
     fun `headings are in strictly descending chronological order as written (newest-first)`() {
         // The renderer relies on source order for "newest first" -- verify the file wasn't
         // accidentally reordered. The candidate precedes the published release.
-        val all = headings().drop(7)
+        val all = headings().drop(8)
         assertEquals(
-            listOf("v0.9.3-fix2", "v0.9.3-fix1", "v0.9.3", "v0.9.2", "v0.9.1-fix1", "v0.9.1", "v0.9.0"),
-            headings().take(7),
+            listOf("v0.9.4", "v0.9.3-fix2", "v0.9.3-fix1", "v0.9.3", "v0.9.2", "v0.9.1-fix1", "v0.9.1", "v0.9.0"),
+            headings().take(8),
         )
         assertEquals("v0.8.25", all[0])
         assertEquals("v0.8.24", all[1])
@@ -438,13 +439,13 @@ class KmkRecsReleaseNotesTest {
 
     // KMK v0.8.23.1 -->
     @Test
-    fun `the patch advances both version codes from v093 fix1`() {
+    fun `v094 advances both version codes from v093 fix2`() {
         val androidCode = File("../app/build.gradle.kts").readLines()
             .single { it.startsWith("private val defaultAndroidVersionCode = ") }
             .substringAfter(" = ").trim().toInt()
-        assertEquals(107, androidCode)
-        assertEquals(798, KmkRecsReleaseNotes.VERSION_CODE)
-        assertEquals("KMK-Recs v0.9.3-fix2", KmkRecsReleaseNotes.VERSION_NAME)
+        assertEquals(108, androidCode)
+        assertEquals(799, KmkRecsReleaseNotes.VERSION_CODE)
+        assertEquals("KMK-Recs v0.9.4", KmkRecsReleaseNotes.VERSION_NAME)
         assertFalse("v0.9.2-fix1" in headings())
     }
 
@@ -741,10 +742,25 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
+    fun `v094 changelogs cover the same changes and guide links`() {
+        val body = File("../docs/kmk/releases/v0.9.4.md").readText()
+        val history = publicReleaseNotes.substringAfter("## What changed in v0.9.4").substringBefore("\n## ")
+        val app = sectionBodies().first { it.first == "v0.9.4" }.second
+        val bullets = body.lines().filter { it.startsWith("- ") }
+        assertTrue(bullets.isNotEmpty())
+        assertEquals(bullets, history.lines().filter { it.startsWith("- ") })
+        for (bullet in bullets) {
+            val url = bullet.substringAfter("](").substringBefore(")")
+            val description = bullet.substringAfter(").** ")
+            assertTrue(url in app && description in app, "Missing v0.9.4 changelog entry: $bullet")
+        }
+    }
+
+    @Test
     fun `fix2 changelogs have the same two changes and guides`() {
         val body = File("../docs/kmk/releases/v0.9.3-fix2.md").readText()
         val history = publicReleaseNotes.substringAfter("## What changed in v0.9.3-fix2").substringBefore("\n## ")
-        val app = sectionBodies().first().second
+        val app = sectionBodies().first { it.first == "v0.9.3-fix2" }.second
         val bullets = body.lines().filter { it.startsWith("- ") }
         assertEquals("# Komikku FC v0.9.3-fix2", body.lineSequence().first())
         assertEquals(2, bullets.size)

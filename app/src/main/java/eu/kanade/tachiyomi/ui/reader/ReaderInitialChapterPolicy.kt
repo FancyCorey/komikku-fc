@@ -1,20 +1,29 @@
 package eu.kanade.tachiyomi.ui.reader
 
+import tachiyomi.domain.chapter.model.Chapter
+
 /**
  * Chooses the chapter used to start a reader session.
  *
- * A restored or delayed launch can refer to a chapter that is no longer in the current list. The
- * requested chapter always wins when present; otherwise the first chapter in the caller's already
- * ordered list is used. An empty list stays an explicit failure rather than inventing content.
+ * A requested chapter can be hidden by a manga filter. Use the exact chapter when it still exists.
+ * For a stale launch, fall back to the first visible chapter only when the caller allows it.
  */
 internal object ReaderInitialChapterPolicy {
-    fun resolveIndex(chapterIds: List<Long?>, requestedId: Long): Int? {
-        if (chapterIds.isEmpty()) return null
-        return chapterIds.indexOfFirst { it == requestedId }.takeUnless { it == -1 } ?: 0
-    }
+    fun selectChapter(
+        visible: List<Chapter>,
+        unfiltered: List<Chapter>,
+        requestedId: Long,
+        requireExact: Boolean,
+    ): Chapter? =
+        visible.firstOrNull { it.id == requestedId }
+            ?: unfiltered.firstOrNull { it.id == requestedId }
+            ?: visible.firstOrNull().takeUnless { requireExact }
 
     fun resolvePage(requestedId: Long, selectedId: Long, requestedPage: Int?, restoredPage: Int? = null): Int? {
         if (requestedId != selectedId) return null
         return restoredPage?.takeIf { it >= 0 } ?: requestedPage?.takeIf { it >= 0 }
     }
+
+    fun resolveAlternatePage(requestedPage: Int, pageCount: Int): Int =
+        requestedPage.takeIf { it in 0 until pageCount } ?: 0
 }

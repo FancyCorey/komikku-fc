@@ -125,16 +125,12 @@ class DownloadQueueScreenModel(
                         }
                     }
                     R.id.cancel_download -> {
-                        cancel(listOf(item.download))
+                        _pendingCancellation.value = listOf(item.download)
                     }
                     R.id.cancel_series -> {
-                        val allDownloadsForSeries = adapter?.currentItems
-                            ?.filterIsInstance<DownloadItem>()
-                            ?.filter { item.download.manga.id == it.download.manga.id }
-                            ?.map(DownloadItem::download)
-                        if (!allDownloadsForSeries.isNullOrEmpty()) {
-                            cancel(allDownloadsForSeries)
-                        }
+                        _pendingCancellation.value = downloadManager.queueState.value
+                            .filter { it.manga.id == item.download.manga.id }
+                            .takeIf { it.isNotEmpty() }
                     }
                     // KMK -->
                     R.id.show_manga -> {

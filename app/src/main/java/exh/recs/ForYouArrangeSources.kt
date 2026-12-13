@@ -223,7 +223,16 @@ internal fun ForYouArrangeSources(
                         onReact = { if (canEdit) screenModel.setInstalledSourcePreference(source.id, it) },
                         // KMK -->
                         pinned = if (state.autoArrangeSources) source.id in state.pinnedSourceIds else null,
-                        onPinnedChange = { if (canEdit) screenModel.setSourcePinned(source.id, it) },
+                        onPinnedChange = { pinned ->
+                            if (canEdit) {
+                                if (pinned) {
+                                    reordered = true
+                                    screenModel.pinSourceAtDisplayedPosition(source.id, sourcesState.map { it.id }.filter { it in displayedSourceIds })
+                                } else {
+                                    screenModel.setSourcePinned(source.id, false)
+                                }
+                            }
+                        },
                         // KMK <--
                         onMoveUp = if (index > 0) {
                             { moveSource(index, index - 1) }

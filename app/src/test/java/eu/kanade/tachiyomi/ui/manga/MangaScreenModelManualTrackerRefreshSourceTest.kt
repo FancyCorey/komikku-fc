@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 // KMK --> v0.8.24: a manual pull on the manga page always uploads newer local progress; marking local chapters from
-// the remote record stays behind "Sync reading progress from connected trackers".
+// the remote record stays behind "Mark chapters read from trackers".
 class MangaScreenModelManualTrackerRefreshSourceTest {
 
     private val source = File("src/main/java/eu/kanade/tachiyomi/ui/manga/MangaScreenModel.kt")

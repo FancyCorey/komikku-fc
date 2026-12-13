@@ -1,4 +1,4 @@
-flowchart TD
-    A["Find new sources"] --> B{"Saved results<br/>to revisit?"}
-    B -->|Yes| C["Refresh suggestions"]
-    B -->|No| D["Check new sources or<br/>browse Suggested for you"]
+flowchart LR
+    A["Find new sources"] --> B["Check new sources<br/>against your taste"]
+    A --> C["Suggested for you"]
+    A --> D["Refresh suggestions"]

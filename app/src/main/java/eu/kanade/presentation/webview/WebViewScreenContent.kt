@@ -51,6 +51,7 @@ import com.kevinnzou.web.WebViewNavigator
 import com.kevinnzou.web.WebViewState
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.components.ClearDataConfirmationDialog
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.util.system.getHtml
@@ -61,9 +62,11 @@ import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import java.net.URI
@@ -366,6 +369,18 @@ fun WebViewScreenContent(
 
     BackHandler(windows.hasPopup, popState)
 
+    // KMK -->
+    var cookiesUrl by remember { mutableStateOf<HttpUrl?>(null) }
+    cookiesUrl?.let { target ->
+        ClearDataConfirmationDialog(
+            title = stringResource(MR.strings.pref_clear_cookies),
+            message = stringResource(KMR.strings.clear_site_cookies_message, target.host),
+            onDismissRequest = { cookiesUrl = null },
+            onClear = { onClearCookies(target.toString()) },
+        )
+    }
+    // KMK <--
+
     Scaffold(
         topBar = {
             Box {
@@ -412,7 +427,7 @@ fun WebViewScreenContent(
                                     ),
                                     AppBar.OverflowAction(
                                         title = stringResource(MR.strings.pref_clear_cookies),
-                                        onClick = { windows.withVisibleUrl(onClearCookies) },
+                                        onClick = { windows.withVisibleUrl { cookiesUrl = it.toHttpUrlOrNull() } },
                                     ),
                                 ).builder().apply {
                                     if (windows.hasPopup) {

@@ -163,7 +163,11 @@ object SettingsDataScreen : SearchableSettings {
             getStorageLocationPref(storagePreferences = storagePreferences),
             Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.pref_storage_location_info)),
 
-            getBackupAndRestoreGroup(backupPreferences = backupPreferences),
+            getBackupAndRestoreGroup(
+                backupPreferences = backupPreferences,
+                // KMK
+                storageDirPref = storagePreferences.baseStorageDirectory,
+            ),
             getDataGroup(),
             getExportGroup(),
         ) +
@@ -261,11 +265,21 @@ object SettingsDataScreen : SearchableSettings {
     }
 
     @Composable
-    private fun getBackupAndRestoreGroup(backupPreferences: BackupPreferences): Preference.PreferenceGroup {
+    private fun getBackupAndRestoreGroup(
+        backupPreferences: BackupPreferences,
+        // KMK
+        storageDirPref: tachiyomi.core.common.preference.Preference<String>,
+    ): Preference.PreferenceGroup {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
 
         val lastAutoBackup by backupPreferences.lastAutoBackupTimestamp.collectAsState()
+        // KMK --> automatic backups can't run without a storage location, so say so instead of showing only the schedule
+        val backupInterval by backupPreferences.backupInterval.collectAsState()
+        val storageDir by storageDirPref.collectAsState()
+        val storageAccessible = remember(storageDir) { directoryAccessible(context, storageDir) }
+        val automaticBackupsPaused = backupInterval > 0 && !storageAccessible
+        // KMK <--
 
         val chooseBackup = rememberLauncherForActivityResult(
             object : ActivityResultContracts.OpenDocument() {
@@ -350,7 +364,16 @@ object SettingsDataScreen : SearchableSettings {
                     },
                 ),
                 Preference.PreferenceItem.InfoPreference(
-                    stringResource(MR.strings.last_auto_backup_info, relativeTimeSpanString(lastAutoBackup)),
+                    // KMK -->
+                    if (automaticBackupsPaused) {
+                        stringResource(
+                            KMR.strings.automatic_backup_paused_no_storage,
+                            stringResource(MR.strings.last_auto_backup_info, relativeTimeSpanString(lastAutoBackup)),
+                        )
+                    } else {
+                        // KMK <--
+                        stringResource(MR.strings.last_auto_backup_info, relativeTimeSpanString(lastAutoBackup))
+                    },
                 ),
                 Preference.PreferenceItem.InfoPreference(
                     stringResource(MR.strings.backup_info),

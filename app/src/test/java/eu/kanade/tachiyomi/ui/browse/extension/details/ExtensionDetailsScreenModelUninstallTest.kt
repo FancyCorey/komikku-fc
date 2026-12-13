@@ -84,6 +84,7 @@ class ExtensionDetailsScreenModelUninstallTest {
     ): ExtensionDetailsScreenModel {
         Dispatchers.setMain(dispatcher)
         every { extensionManager.installedExtensionsFlow } returns installedFlow
+        every { extensionManager.uninstallExtension(any()) } returns true
         val getExtensionSources = mockk<GetExtensionSources>(relaxed = true)
         every { getExtensionSources.subscribe(any()) } returns MutableStateFlow(emptyList())
         return ExtensionDetailsScreenModel(
@@ -97,6 +98,40 @@ class ExtensionDetailsScreenModelUninstallTest {
             preferences = preferences,
             ioDispatcher = dispatcher,
         )
+    }
+
+    @Test
+    fun confirmedUninstallReportsWhenTheInstallerRejectsTheArtifact() = runTest {
+        val original = installedExtension("eu.kanade.tachiyomi.extension.en.a")
+        val manager = mockk<ExtensionManager>(relaxed = true)
+        val flow = MutableStateFlow(listOf(original))
+        val model = buildModel(original.pkgName, flow, manager, UnconfinedTestDispatcher(testScheduler))
+        every { manager.uninstallExtension(original) } returns false
+        advanceUntilIdle()
+
+        assertEquals(false, model.uninstallExtension(original))
+        advanceUntilIdle()
+
+        verify(exactly = 1) { manager.uninstallExtension(original) }
+        assertTrue(NonUndoableEventJournal.snapshot().isEmpty())
+    }
+
+    @Test
+    fun confirmedUninstallNeverSubmitsAReplacedVersion() = runTest {
+        val original = installedExtension("eu.kanade.tachiyomi.extension.en.a")
+        val replacement = original.copy(versionCode = original.versionCode + 1)
+        val manager = mockk<ExtensionManager>(relaxed = true)
+        val flow = MutableStateFlow(listOf(original))
+        val model = buildModel(original.pkgName, flow, manager, UnconfinedTestDispatcher(testScheduler))
+        advanceUntilIdle()
+
+        flow.value = listOf(replacement)
+        advanceUntilIdle()
+        model.uninstallExtension(original)
+        advanceUntilIdle()
+
+        verify(exactly = 0) { manager.uninstallExtension(any()) }
+        assertTrue(NonUndoableEventJournal.snapshot().isEmpty())
     }
 
     @Test

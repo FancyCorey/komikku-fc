@@ -1,5 +1,6 @@
 package exh.util
 
+import tachiyomi.domain.taste.model.MangaTasteClearReceipt
 import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import java.util.UUID
 
@@ -64,6 +65,7 @@ data class EvaluationJournalEntry(
     val schemaVersion: Int = SCHEMA_VERSION,
     val reversible: Boolean = true,
     val ratingWrite: MangaTasteUndoReceipt? = null,
+    val ratingClear: MangaTasteClearReceipt? = null,
 ) {
     companion object {
         // KMK v0.8.21-fix3: bumped -- previousNotInterested/newNotInterested and
@@ -119,9 +121,17 @@ object EvaluationModeUndoJournal {
     private val entries = ArrayDeque<EvaluationJournalEntry>()
 
     /** Adds [entry], evicting the oldest entry (or its whole bulk group) if over [MAX_ENTRIES]. */
-    fun record(entry: EvaluationJournalEntry) {
+    fun record(entry: EvaluationJournalEntry) = recordAll(listOf(entry))
+
+    fun recordAll(newEntries: List<EvaluationJournalEntry>) {
+        val retained = if (newEntries.size > MAX_ENTRIES) {
+            val counts = newEntries.groupingBy { it.bulkOperationId }.eachCount()
+            newEntries.filter { it.bulkOperationId == null || counts.getValue(it.bulkOperationId) <= MAX_ENTRIES }
+        } else {
+            newEntries
+        }
         synchronized(lock) {
-            entries.addLast(entry)
+            entries.addAll(retained)
             while (entries.size > MAX_ENTRIES) {
                 val oldestBulkId = entries.first().bulkOperationId
                 if (oldestBulkId != null) {
@@ -131,15 +141,17 @@ object EvaluationModeUndoJournal {
                 }
             }
         }
-        ActionHistoryDiagnosticTrace.recordCommitted(
-            rowKey = entry.id,
-            family = "taste",
-            operation = entry.actionType.name,
-            readCount = 1,
-            writeCount = 1,
-            affectedCount = 1,
-            timestamp = entry.timestamp,
-        )
+        newEntries.forEach { entry ->
+            ActionHistoryDiagnosticTrace.recordCommitted(
+                rowKey = entry.id,
+                family = "taste",
+                operation = entry.actionType.name,
+                readCount = 1,
+                writeCount = 1,
+                affectedCount = 1,
+                timestamp = entry.timestamp,
+            )
+        }
     }
 
     /** Most recent first. */

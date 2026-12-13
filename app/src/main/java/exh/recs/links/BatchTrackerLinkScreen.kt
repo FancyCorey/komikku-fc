@@ -60,6 +60,7 @@ internal fun TrackerLinkTags(
                 isLinked || run == null -> null
                 key in run.reviewKeys -> stringResource(R.string.kmk_tracker_links_tag_review, tracker.name)
                 key in run.failures -> stringResource(R.string.kmk_tracker_links_tag_failed, tracker.name)
+                key in run.choiceKeys -> stringResource(R.string.kmk_tracker_links_tag_choose, tracker.name)
                 else -> null
             }
             val description = when {
@@ -164,7 +165,7 @@ internal fun TrackerLinksCard(
                     return@Column
                 }
                 RunResult(current, onTryAgain)
-                if (current.failed > 0 || current.needsReview > 0) return@Column
+                if (current.failed > 0 || current.needsReview > 0 || current.needsChoice > 0) return@Column
             }
             val untried = mangaIds.any { id ->
                 trackers.any { it.id !in links[id].orEmpty() && TrackerAutoLinker.Key(id, it.id) !in tried }
@@ -188,6 +189,7 @@ private fun RunResult(run: TrackerAutoLinker.Run, onTryAgain: () -> Unit) {
         if (run.linked > 0) add(pluralStringResource(R.plurals.kmk_tracker_links_linked, run.linked, run.linked))
         if (run.notFound > 0) add(pluralStringResource(R.plurals.kmk_tracker_links_not_found_note, run.notFound, run.notFound))
         if (run.needsReview > 0) add(pluralStringResource(R.plurals.kmk_tracker_links_review, run.needsReview, run.needsReview))
+        if (run.needsChoice > 0) add(pluralStringResource(R.plurals.kmk_tracker_links_choose, run.needsChoice, run.needsChoice))
     }
     Column(Modifier.padding(top = MaterialTheme.padding.small).semantics { liveRegion = LiveRegionMode.Polite }) {
         if (parts.isNotEmpty()) {

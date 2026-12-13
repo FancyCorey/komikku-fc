@@ -44,6 +44,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -249,12 +250,14 @@ class BackupRestorer(
                     mangaJob = mangaJob,
                 )
             }
-            if (options.localTracker && backup.hasLocalTrackingData) {
-                restoreLocalTracker(backup)
-            }
             // KMK <--
 
             // TODO: optionally trigger online library + tracker update
+        }
+
+        // Replay uses the restored manga, identity rules and preferences to decide which chapters to mark.
+        if (options.localTracker && backup.hasLocalTrackingData) {
+            restoreLocalTracker(backup)
         }
 
         // OCR rows are deliberately not part of backups. Remove only rows whose restored
@@ -435,8 +438,8 @@ class BackupRestorer(
     }
     // KMK <--
 
-    private fun CoroutineScope.restoreLocalTracker(backup: Backup) = launch {
-        ensureActive()
+    private suspend fun restoreLocalTracker(backup: Backup) {
+        currentCoroutineContext().ensureActive()
         localTrackerBackupRestorer.restore(backup.backupLocalTrackedWorks, backup.backupLocalTrackingExclusions).forEach { error ->
             recordError(error)
         }

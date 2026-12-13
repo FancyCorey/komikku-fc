@@ -261,6 +261,7 @@ data object LibraryTab : Tab {
                     onClickLovedManga = { navigator.push(LovedMangaScreen()) },
                     onClickLikedManga = { navigator.push(RatedMangaScreen(MangaRating.LIKE.value)) },
                     onClickDislikedManga = { navigator.push(RatedMangaScreen(MangaRating.DISLIKE.value)) },
+                    onClickNotInterestedManga = { navigator.push(RatedMangaScreen(MangaRating.NOT_INTERESTED.value)) },
                     // KMK <--
                     onSearchQueryChange = screenModel::search,
                     onInvalidateDownloadCache = { context ->
@@ -464,7 +465,7 @@ data object LibraryTab : Tab {
                                     val chapter = screenModel.getNextUnreadChapter(it.manga)
                                     if (chapter != null) {
                                         context.startActivity(
-                                            ReaderActivity.newIntent(context, chapter.mangaId, chapter.id),
+                                            ReaderActivity.newIntent(context, it.manga.id, chapter.id),
                                         )
                                     } else {
                                         snackbarHostState.showSnackbar(context.stringResource(MR.strings.no_next_chapter))

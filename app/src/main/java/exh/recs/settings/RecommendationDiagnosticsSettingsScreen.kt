@@ -54,6 +54,7 @@ import exh.recs.RecommendationEnrichmentCapPolicy
 import exh.recs.SavedFocusMode
 import exh.recs.evaluation.SourceEvaluationDialogs
 import exh.recs.evaluation.SourceEvaluationScreenModel
+import exh.recs.evaluation.sourceDiagnosticsItemKeys
 import exh.recs.evaluation.sourceDiagnosticsItems
 import exh.recs.links.LinkGroupManagementScreen
 import exh.recs.matching.CrossSourceIdentityReviewScreen
@@ -114,6 +115,8 @@ class RecommendationDiagnosticsSettingsScreen(
         val navigator = LocalNavigator.currentOrThrow
         val navigateUp = rememberRecommendationSettingsNavigateUp(navigator)
         val openForYou = rememberOpenForYouFromRecommendationSettings(navigator)
+        // KMK v0.9.4: read once, like Source Evaluation does; the For You tab can't change while this screen is open
+        val forYouTabHidden = remember { Injekt.get<eu.kanade.domain.ui.UiPreferences>().hideForYouTab().get() }
         // KMK EC-04 2026-09-04: Navigator-scoped, shared with the other three Recommendation
         // Settings destination screens -- see RecommendationSourcePrioritySettingsScreen.Content().
         val screenModel = navigator.rememberNavigatorScreenModel { RecommendationsSettingsScreenModel() }
@@ -151,44 +154,17 @@ class RecommendationDiagnosticsSettingsScreen(
         val healthIssues by rememberSourceHealthIssues()
         val skippedSourceNames by rememberAutoCheckSkippedSourceNames()
         val lazyListState = rememberLazyListState()
-        val itemKeysInOrder = remember(section) {
-            listOf(
-                "display_performance_header",
-                "refresh_hint",
-                "result_budget",
-                "versions_quality_header",
-                "same_manga_results_per_source",
-                "same_manga_preselect",
-                "rated_manga_action_placement",
-                "chapter_completion_rating_prompt",
-                "chapter_completion_rating_other_versions_prompt",
-                "confirmed_tracked_version_rating_propagation",
-                "confirmed_tracked_version_local_tracking_propagation",
-                "automatic_local_tracking_status_inference",
-                "automatic_rated_group_primary",
-                "manage_link_groups",
-                "identity_review",
-                "best_version_header",
-                "best_version_sample_size",
-                "best_version_avoid_first_pages",
-                "group_preview_budget",
-                "runtime_health_issues",
-                "auto_check_skipped_sources",
-                "source_diagnostics_header",
-                "reset_and_clear_header",
-                "management_header",
-                "quality_signal_history_entry",
-                "discovery_cache_header",
-                "enrichment_cap",
-                "clear_discovery_history",
-                "focus_header",
-                "focus_explanation",
-                "focus_saved_modes",
-                "taste_diagnostics_header",
-                "taste_diagnostics_content",
-                "source_metadata_tag_diagnostics_header",
-                "source_metadata_tag_diagnostics_content",
-            ).filter { section.includes(it) }
+        // KMK v0.9.4: the scroll target is an index into this list, so it must mirror the rows below in their exact
+        // order, including the ones that only appear in some states. RecommendationDiagnosticsAnchorOrderTest checks it.
+        val diagnosticsItemKeys = evalState?.let(::sourceDiagnosticsItemKeys)
+        val showNoSourceIssues = evalState != null && healthIssues.isEmpty() &&
+            evalState.unsafeSources.isEmpty() && evalState.blockedPackages.isEmpty()
+        val diagnosticsRows = diagnosticsItemKeys?.let { keys ->
+            if (showNoSourceIssues) listOf("source_diagnostics_no_issues") + keys else keys
+        }
+        val hasSkippedSources = skippedSourceNames.isNotEmpty()
+        val itemKeysInOrder = remember(section, diagnosticsRows, hasSkippedSources) {
+            RecommendationDiagnosticsAnchorOrder.visibleKeys(section, diagnosticsRows, hasSkippedSources)
         }
         ScrollToAnchorEffect(lazyListState, itemKeysInOrder, anchor)
 
@@ -219,6 +195,25 @@ class RecommendationDiagnosticsSettingsScreen(
             Column(modifier = Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
                 LazyColumn(state = lazyListState, contentPadding = listContentPadding, modifier = Modifier.weight(1f)) {
                     // KMK v0.8.24: the language selector moved to the Your taste page.
+
+                    // KMK --> v0.8.24 For You data saving. KMK v0.9.4: first on Speed and data, the setting its summary reports.
+                    if (section.includes("data_saving_header")) {
+                        item(key = "data_saving_header") {
+                            SectionHeader(
+                                stringResource(KMR.strings.rec_data_saving_title),
+                                summary = stringResource(KMR.strings.rec_data_saving_summary),
+                            )
+                        }
+                    }
+                    if (section.includes("data_saving_content")) {
+                        item(key = "data_saving_content") {
+                            DataSavingContent(
+                                current = state.dataSaving,
+                                onSelect = screenModel::setDataSaving,
+                            )
+                        }
+                    }
+                    // KMK <--
 
                     // KMK v0.8.14: moved in from the retired For You screen.
                     if (section.includes("display_performance_header")) {
@@ -399,6 +394,16 @@ class RecommendationDiagnosticsSettingsScreen(
                             )
                         }
                     }
+                    // KMK v0.9.4: the other half of the group tracking settings lives in Settings › Tracking
+                    if (section.includes("tracking_settings_link")) {
+                        item(key = "tracking_settings_link") {
+                            TextPreferenceWidget(
+                                title = stringResource(MR.strings.pref_category_tracking),
+                                subtitle = stringResource(KMR.strings.groups_tracking_settings_link_summary),
+                                onPreferenceClick = { SettingsCrossLinks.openTracking(navigator) },
+                            )
+                        }
+                    }
                     if (section.includes("manage_link_groups")) {
                         item(key = "manage_link_groups") {
                             TextPreferenceWidget(
@@ -464,11 +469,13 @@ class RecommendationDiagnosticsSettingsScreen(
                     }
 
                     // KMK v0.8.25: the diagnostics are on this page itself, not behind a row that opens another screen
-                    if (evalModel != null && evalState != null && section.includes("source_diagnostics_header")) {
+                    if (evalModel != null && evalState != null && diagnosticsItemKeys != null &&
+                        section.includes("source_diagnostics_header")
+                    ) {
                         item(key = "source_diagnostics_header") {
                             SectionHeader(stringResource(KMR.strings.rec_hub_source_diagnostics_title), summary = null)
                         }
-                        if (healthIssues.isEmpty() && evalState.unsafeSources.isEmpty() && evalState.blockedPackages.isEmpty()) {
+                        if (showNoSourceIssues) {
                             item(key = "source_diagnostics_no_issues") {
                                 TextPreferenceWidget(
                                     title = stringResource(KMR.strings.rec_hub_no_issues_title),
@@ -476,7 +483,7 @@ class RecommendationDiagnosticsSettingsScreen(
                                 )
                             }
                         }
-                        sourceDiagnosticsItems(evalState, evalModel)
+                        sourceDiagnosticsItems(evalState, evalModel, diagnosticsItemKeys)
                     }
 
                     if (section.includes("auto_check_skipped_sources") && skippedSourceNames.isNotEmpty()) {
@@ -497,7 +504,7 @@ class RecommendationDiagnosticsSettingsScreen(
                             SectionHeader(stringResource(KMR.strings.reset_and_clear_header), summary = null)
                         }
                         ResetAndClearActions.Action.entries.forEach { action ->
-                            item(key = "reset_and_clear_${action.name}") {
+                            item(key = RecommendationDiagnosticsAnchorOrder.resetActionKey(action)) {
                                 TextPreferenceWidget(
                                     title = stringResource(action.titleRes()),
                                     subtitle = stringResource(action.summaryRes()),
@@ -563,24 +570,6 @@ class RecommendationDiagnosticsSettingsScreen(
                             )
                         }
                     }
-                    // KMK --> v0.8.24 For You data saving
-                    if (section.includes("data_saving_header")) {
-                        item(key = "data_saving_header") {
-                            SectionHeader(
-                                stringResource(KMR.strings.rec_data_saving_title),
-                                summary = stringResource(KMR.strings.rec_data_saving_summary),
-                            )
-                        }
-                    }
-                    if (section.includes("data_saving_content")) {
-                        item(key = "data_saving_content") {
-                            DataSavingContent(
-                                current = state.dataSaving,
-                                onSelect = screenModel::setDataSaving,
-                            )
-                        }
-                    }
-                    // KMK <--
                     if (section.includes("discovery_candidate_budget")) {
                         item(key = "discovery_candidate_budget") {
                             BoundedIntPreferenceRow(
@@ -614,6 +603,23 @@ class RecommendationDiagnosticsSettingsScreen(
                     if (section.includes("focus_header")) {
                         item(key = "focus_header") {
                             SectionHeader(stringResource(KMR.strings.rec_settings_focus_header))
+                        }
+                    }
+                    // KMK v0.9.4: saving a focus happens on For You, so this page offers a way there
+                    if (section.includes("focus_open_on_for_you")) {
+                        item(key = "focus_open_on_for_you") {
+                            TextPreferenceWidget(
+                                title = stringResource(KMR.strings.rec_settings_focus_open),
+                                subtitle = if (forYouTabHidden) stringResource(KMR.strings.rec_settings_focus_open_tab_hidden) else null,
+                                onPreferenceClick = if (forYouTabHidden) {
+                                    null
+                                } else {
+                                    {
+                                        exh.recs.ForYouFocusRequest.request()
+                                        openForYou()
+                                    }
+                                },
+                            )
                         }
                     }
                     if (section.includes("focus_explanation")) {

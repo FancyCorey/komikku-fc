@@ -43,23 +43,18 @@ internal object SourceAutoArrange {
     private const val LOVE_BONUS = 0.16
     private const val LIKE_BONUS = 0.08
 
-    fun preferenceBonuses(loved: String, liked: String): Map<Long, Double> {
-        val lovedIds = RecommendationSourcePreferenceStore.installedSourceIds(RecommendationSourcePreferenceStore.parse(loved))
-        val likedIds = RecommendationSourcePreferenceStore.installedSourceIds(RecommendationSourcePreferenceStore.parse(liked))
+    fun preferenceBonuses(loved: String, liked: String): Map<Long, Double> =
+        preferenceBonuses(RecommendationSourcePreferenceStore.parse(loved), RecommendationSourcePreferenceStore.parse(liked))
+
+    fun preferenceBonuses(loved: Set<String>, liked: Set<String>): Map<Long, Double> {
+        val lovedIds = RecommendationSourcePreferenceStore.installedSourceIds(loved)
+        val likedIds = RecommendationSourcePreferenceStore.installedSourceIds(liked)
         return likedIds.associateWith { LIKE_BONUS } + lovedIds.associateWith { LOVE_BONUS }
     }
 
-    /** Blend the fresh matches with the source's quality and the reader's explicit preference. */
-    fun arrangeVisibleRows(
-        order: List<Source>,
-        rows: Map<Source, PersonalRecommendationResult>,
-        pinned: Set<Long>,
-        quality: Map<Long, Double>,
-        preferenceBonuses: Map<Long, Double>,
-    ): List<Source> {
-        val evidence = order.mapNotNull { source ->
-            if (source.id in pinned) return@mapNotNull null
-            val row = rows[source] as? PersonalRecommendationResult.Success ?: return@mapNotNull null
+    fun matchScores(rows: Map<Source, PersonalRecommendationResult>): Map<Long, Double> =
+        rows.mapNotNull { (source, result) ->
+            val row = result as? PersonalRecommendationResult.Success ?: return@mapNotNull null
             if (row.isEmpty) return@mapNotNull null
             val score = row.result.asSequence()
                 .filter { !it.looser && it.score.isFinite() && it.score > 0.0 }
@@ -67,20 +62,31 @@ internal object SourceAutoArrange {
                 .sortedDescending()
                 .take(MAX_VISIBLE_MATCHES)
                 .sum()
-            source to score
+            source.id to score
         }.toMap()
+
+    /** Blend the fresh matches with the source's quality and the reader's explicit preference. */
+    fun arrangeVisibleRows(
+        order: List<Source>,
+        matchScores: Map<Long, Double>,
+        pinned: Set<Long>,
+        quality: Map<Long, Double>,
+        preferenceBonuses: Map<Long, Double>,
+    ): List<Source> {
+        val evidence = order.filter { it.id !in pinned && it.id in matchScores }
         if (evidence.size < 2) return order
-        val bestMatch = evidence.values.maxOrNull()?.takeIf { it > 0.0 } ?: return order
-        val ranked = evidence.keys.sortedWith(
-            compareByDescending<Source> { evidence.getValue(it) > 0.0 }
+        val movable = evidence.toHashSet()
+        val bestMatch = evidence.maxOf { matchScores.getValue(it.id) }.takeIf { it > 0.0 } ?: return order
+        val ranked = evidence.sortedWith(
+            compareByDescending<Source> { matchScores.getValue(it.id) > 0.0 }
                 .thenByDescending { source ->
-                    val tasteFit = evidence.getValue(source) / bestMatch
+                    val tasteFit = matchScores.getValue(source.id) / bestMatch
                     QUALITY_WEIGHT * quality.getOrDefault(source.id, 0.0) +
                         TASTE_WEIGHT * tasteFit +
                         preferenceBonuses.getOrDefault(source.id, 0.0)
                 },
         ).iterator()
-        return order.map { if (it in evidence) ranked.next() else it }
+        return order.map { if (it in movable) ranked.next() else it }
     }
 
     private const val QUALITY_WEIGHT = 0.5
@@ -144,6 +150,12 @@ class SourceAutoArrangeRunner(
 ) {
     private val mutableQuality = MutableStateFlow<Map<Long, Double>>(emptyMap())
     internal val quality = mutableQuality.asStateFlow()
+    private val mutableDisplayedOrder = MutableStateFlow<ForYouSourceOrderSnapshot?>(null)
+    internal val displayedOrder = mutableDisplayedOrder.asStateFlow()
+
+    internal fun recordDisplayedOrder(order: ForYouSourceOrderSnapshot?) {
+        mutableDisplayedOrder.value = order
+    }
 
     @OptIn(FlowPreview::class)
     fun start(scope: CoroutineScope) {

@@ -21,6 +21,16 @@ import java.util.UUID
 class PrivateExtensionFileStoreTest {
     @TempDir
     lateinit var directory: File
+
+    @Test
+    fun conditionalRemovalKeepsAReplacement() {
+        val target = File(directory, "reader.apk").apply { writeText("updated") }
+        val store = PrivateExtensionFileStore()
+        assertFalse(store.remove(target, matches = { it.readText() == "first version" }))
+        assertEquals("updated", target.readText())
+        assertTrue(store.remove(target, matches = { it.readText() == "updated" }))
+        assertFalse(target.exists())
+    }
     private val leases = mutableListOf<PrivateExtensionFileStore.Lease>()
 
     private fun lease() = PrivateExtensionFileStore.Lease("reader").also { leases.add(it) }

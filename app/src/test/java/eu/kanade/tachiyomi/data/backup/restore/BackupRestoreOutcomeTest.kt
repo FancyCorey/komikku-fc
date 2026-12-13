@@ -17,6 +17,15 @@ import org.junit.jupiter.api.Test
 class BackupRestoreOutcomeTest {
 
     @Test
+    fun onlyCompletedSyncRestoresAdvanceTheSyncTime() {
+        val success = BackupRestoreOutcome.Success(restoredCount = 4)
+        val partial = BackupRestoreOutcome.PartialSuccess(restoredCount = 2, errorCount = 2)
+        assertTrue(shouldRecordSyncCompletion(isSync = true, outcome = success))
+        assertFalse(shouldRecordSyncCompletion(isSync = true, outcome = partial))
+        assertFalse(shouldRecordSyncCompletion(isSync = false, outcome = success))
+    }
+
+    @Test
     fun `a manual restore with zero errors records an event regardless of Evaluation Mode`() {
         assertTrue(
             shouldRecordBackupRestoreEvent(

@@ -68,7 +68,7 @@ object EvaluationModeJournalRecorder {
 
     /** Commits previously-built entries into the journal. Call only after the corresponding write succeeded. */
     fun commit(entries: List<EvaluationJournalEntry>) {
-        entries.forEach { EvaluationModeUndoJournal.record(it) }
+        EvaluationModeUndoJournal.recordAll(entries)
     }
 
     /**

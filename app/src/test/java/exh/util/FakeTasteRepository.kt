@@ -8,6 +8,7 @@ import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteClearReceipt
 import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.taste.model.TagAlias
 import tachiyomi.domain.taste.model.TagTaste
@@ -108,6 +109,10 @@ class FakeTasteRepository : TasteRepository {
         byMangaId.remove(existing.mangaId)
         tastesFlow.value = byMangaId.values.toList()
     }
+
+    override suspend fun deleteMangaTasteWithUndo(source: Long, url: String): MangaTasteClearReceipt? = error("Use the real repository for clear receipts")
+
+    override suspend fun undoMangaTasteClear(receipt: MangaTasteClearReceipt): Boolean = error("Use the real repository for clear receipts")
 
     override suspend fun deleteAllMangaTastes() {
         undoReceipts.clear()

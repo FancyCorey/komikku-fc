@@ -51,6 +51,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -437,7 +438,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                                                 insertTrack.await(mdList.refresh(track).toDomainTrack(false)!!)
                                             }
                                         } catch (e: Exception) {
-                                            if (e is CancellationException) throw e
+                                            // KMK: an extension's own CancellationException skips this title only
+                                            currentCoroutineContext().ensureActive()
                                             xLogE("Library initial track update failed")
                                         }
                                     }

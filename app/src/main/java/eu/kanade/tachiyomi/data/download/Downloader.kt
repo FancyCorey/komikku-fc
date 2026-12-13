@@ -387,7 +387,9 @@ class Downloader(
                 stop()
             }
         } catch (e: Throwable) {
-            if (e is CancellationException) throw e
+            // KMK: only the job's own cancellation stops here; an extension's CancellationException is a failure
+            currentCoroutineContext().ensureActive()
+            if (e !is CancellationException) rethrowIfFatal(e)
             logcat(LogPriority.ERROR) { "Download job failed" }
             notifier.onError(context.stringResource(MR.strings.download_notifier_unknown_error))
             stop()
@@ -601,7 +603,9 @@ class Downloader(
                                 (this as HttpSource).getImageUrl(page)
                             }.getOrThrowSourceRuntimeException()
                         } catch (e: Throwable) {
-                            rethrowIfFatal(e)
+                            // KMK: an extension's own CancellationException fails the page, like any other error
+                            currentCoroutineContext().ensureActive()
+                            if (e !is CancellationException) rethrowIfFatal(e)
                             page.status = Page.State.Error(e)
                         }
                     }
@@ -659,8 +663,9 @@ class Downloader(
 
             download.status = Download.State.DOWNLOADED
         } catch (error: Throwable) {
-            if (error is CancellationException) throw error
-            rethrowIfFatal(error)
+            // KMK: an extension's own CancellationException fails the chapter instead of leaving it downloading
+            currentCoroutineContext().ensureActive()
+            if (error !is CancellationException) rethrowIfFatal(error)
             val reason = DownloadFailureMessage.of(context, error)
             logcat(LogPriority.ERROR) { "Chapter download failed: $reason" }
             download.status = Download.State.ERROR
@@ -736,7 +741,9 @@ class Downloader(
             page.progress = 100
             page.status = Page.State.Ready
         } catch (e: Throwable) {
-            if (e is CancellationException) throw e
+            // KMK: an extension's own CancellationException fails the page, like any other error
+            currentCoroutineContext().ensureActive()
+            if (e !is CancellationException) rethrowIfFatal(e)
             // Mark this page as error and allow to download the remaining
             page.progress = 0
             page.status = Page.State.Error(e)

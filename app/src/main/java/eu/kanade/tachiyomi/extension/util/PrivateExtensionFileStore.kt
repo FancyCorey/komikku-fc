@@ -138,8 +138,14 @@ internal class PrivateExtensionFileStore(
         BACKUP_CLEANED,
     }
 
-    fun remove(target: File, lease: Lease? = null, onRemoved: () -> Unit = {}): Boolean = withMutation(target) {
+    fun remove(
+        target: File,
+        lease: Lease? = null,
+        matches: (File) -> Boolean = { true },
+        onRemoved: () -> Unit = {},
+    ): Boolean = withMutation(target) {
         if (lease != null && owners[target] !== lease) return@withMutation false
+        if (!matches(target)) return@withMutation false
         val removed = target.delete()
         if (removed || !target.exists()) {
             owners.remove(target)?.let { owner ->
@@ -160,7 +166,7 @@ internal class PrivateExtensionFileStore(
             return@withMutation
         }
         if (owners[target] !== lease) return@withMutation
-        if (!remove(target, lease, onRemoved) && target.exists()) {
+        if (!remove(target, lease, onRemoved = onRemoved) && target.exists()) {
             throw IOException("Could not remove temporary extension ${lease.packageName}")
         }
     }

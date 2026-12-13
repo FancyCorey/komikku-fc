@@ -114,5 +114,17 @@ class RecommendationSettingsSectionSummariesTest {
             }
         }
     }
+
+    @Test
+    fun `the index count ignores turned-off sources that are no longer listed`() {
+        // 4 listed, 1 of them turned off, plus a turned-off source that was uninstalled: 3 in use, not 2.
+        assertEquals(3, RecommendationSettingsSectionSummaries.enabledSourceCount(listOf(1L, 2L, 3L, 4L), setOf(2L, 99L)))
+        val summary = RecommendationSettingsSectionSummaries.sourcePrioritySummary(
+            listOf(1L to "a", 2L to "b", 3L to "c", 4L to "d"),
+            setOf(2L, 99L),
+            evaluationModeEnabled = false,
+        )
+        assertEquals(summary.enabledCount, RecommendationSettingsSectionSummaries.enabledSourceCount(listOf(1L, 2L, 3L, 4L), setOf(2L, 99L)))
+    }
 }
 // KMK <--

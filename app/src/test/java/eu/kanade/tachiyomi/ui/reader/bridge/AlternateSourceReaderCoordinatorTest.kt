@@ -227,25 +227,26 @@ class AlternateSourceReaderCoordinatorTest {
         val store = sessionStore()
         coEvery { identityResolver.isConfirmed(any(), any(), any(), any()) } returns true
         coEvery { getBridge.await(readerBridgeKey()) } returns bridgeState()
+        val previewPage = 3
+        val alternate = readerRoute(AlternateSourceReaderRouteRole.ALTERNATE, pageIndex = previewPage)
         coEvery {
             routeResolver.resolve(
                 readerBridgeKey(),
                 AlternateSourceReaderRouteRole.ALTERNATE,
                 "/chapter/alternate",
-                0,
+                previewPage,
             )
-        } returns AlternateSourceReaderRouteResolver.Result.Resolved(
-            readerRoute(AlternateSourceReaderRouteRole.ALTERNATE),
-        )
+        } returns AlternateSourceReaderRouteResolver.Result.Resolved(alternate)
         var switchCount = 0
-        val coordinator = coordinator(store) {
+        val coordinator = coordinator(store) { route ->
+            assertEquals(alternate, route)
             switchCount++
             true
         }
 
         assertEquals(
             AlternateSourceReaderCommandResult.Entered(READER_TARGET_ID),
-            coordinator.select(entryRequest(), "/chapter/alternate"),
+            coordinator.select(entryRequest(), "/chapter/alternate", confirmProvisional = false, selectedPage = previewPage),
         )
         assertEquals(1, switchCount)
         coVerify(exactly = 0) { bridgeController.apply(any(), any()) }
@@ -275,12 +276,35 @@ class AlternateSourceReaderCoordinatorTest {
                 "/chapter/guessed-by-number",
                 confirmProvisional = false,
                 replaceSavedMatch = false,
+                selectedPage = 3,
             ),
         )
         assertTrue(groups.getAllCrossSourceMangaLinks().isEmpty())
         assertTrue(groups.getAllCrossSourceIdentityDecisions().isEmpty())
         coVerify(exactly = 0) { lookup.await(any<String>(), any<Long>()) }
         coVerify(exactly = 0) { bridgeController.apply(any(), any()) }
+    }
+
+    @Test
+    fun `a shorter alternate chapter keeps its actual starting page and the primary position on restore`() = runTest {
+        val store = sessionStore()
+        val request = entryRequest().let { it.copy(primaryRoute = it.primaryRoute.copy(pageIndex = 4)) }
+        val alternate = readerRoute(AlternateSourceReaderRouteRole.ALTERNATE, pageIndex = 5)
+        coEvery { identityResolver.isConfirmed(any(), any(), any(), any()) } returns true
+        coEvery { getBridge.await(readerBridgeKey()) } returns bridgeState()
+        coEvery {
+            routeResolver.resolve(readerBridgeKey(), AlternateSourceReaderRouteRole.ALTERNATE, "/chapter/alternate", 5)
+        } returns AlternateSourceReaderRouteResolver.Result.Resolved(alternate)
+        val coordinator = coordinator(store, effectivePage = { 0 }) { true }
+
+        assertEquals(
+            AlternateSourceReaderCommandResult.Entered(READER_TARGET_ID),
+            coordinator.select(request, "/chapter/alternate", confirmProvisional = false, selectedPage = 5),
+        )
+        val restored = coordinator(store) { true }
+        assertEquals(AlternateSourceReaderCommandResult.Restored, restored.restore(alternate.copy(pageIndex = 0)))
+        assertEquals(4, restored.state.value.session?.primaryResumeRoute?.pageIndex)
+        assertEquals(0, restored.state.value.session?.currentRoute?.pageIndex)
     }
 
     @Test
@@ -1695,6 +1719,7 @@ class AlternateSourceReaderCoordinatorTest {
     private fun coordinator(
         store: AlternateSourceReaderSessionStore,
         beforeWrite: () -> Unit = {},
+        effectivePage: (AlternateSourceReaderRoute) -> Int = { it.pageIndex },
         switcher: suspend (AlternateSourceReaderRoute) -> Boolean,
     ) = AlternateSourceReaderCoordinator(
         getBridge = getBridge,
@@ -1703,7 +1728,9 @@ class AlternateSourceReaderCoordinatorTest {
         identityResolver = identityResolver,
         identityController = identityController,
         sessionStore = store,
-        routeSwitcher = AlternateSourceReaderRouteSwitcher(switcher),
+        routeSwitcher = AlternateSourceReaderRouteSwitcher { route ->
+            if (switcher(route)) effectivePage(route) else null
+        },
         clock = { 3_000L },
         targetId = { READER_TARGET_ID },
         getManga = { lookup },

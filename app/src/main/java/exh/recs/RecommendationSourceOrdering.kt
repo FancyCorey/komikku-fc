@@ -99,13 +99,16 @@ internal object RecommendationSourceOrdering {
     fun prioritizeHealthySources(
         orderedSources: List<Source>,
         statuses: Map<Long, RecommendationSourceRunStatus>,
-    ): List<Source> = orderedSources.sortedBy { source ->
-        statuses[source.id]?.status in setOf(
+    ): List<Source> = orderedSources.sortedBy { source -> hasUnhealthyStatus(statuses[source.id]) }
+
+    internal fun hasUnhealthyStatus(status: RecommendationSourceRunStatus?): Boolean =
+        when (status?.status) {
             RecommendationSourceStatus.NoMatches,
             RecommendationSourceStatus.FilteredOut,
             RecommendationSourceStatus.Error,
-        )
-    }
+            -> true
+            else -> false
+        }
 
     /**
      * Merges a reordered visible-language subset back into the full stored order, preserving
@@ -122,6 +125,29 @@ internal object RecommendationSourceOrdering {
     ): List<Long> {
         val hiddenIds = existingStoredOrder.filter { it !in allVisibleSourceIds }
         return (visibleOrderedIds + hiddenIds).distinct()
+    }
+}
+
+/** Ranking inputs for the last settled page, without retaining any cards. */
+internal data class ForYouSourceOrderSnapshot(
+    val visibleIds: Set<Long>,
+    val baseOrder: List<Long>,
+    val matchScores: Map<Long, Double>,
+    val unhealthyIds: Set<Long>,
+    val focus: RecommendationFocusPolicy.FocusCriteria = RecommendationFocusPolicy.FocusCriteria.EMPTY,
+) {
+    fun settingsOrder(
+        configured: List<Source>,
+        storedOrder: List<Long>,
+        pinned: Set<Long>,
+        excluded: Set<Long>,
+        quality: Map<Long, Double>,
+        preferenceBonuses: Map<Long, Double>,
+    ): List<Source> {
+        val (shown, other) = configured.partition { it.id in visibleIds && it.id !in excluded }
+        val feedBase = RecommendationSourceOrdering.applyAll(RecommendationSourceOrdering.applyAll(shown, baseOrder), storedOrder)
+        return SourceAutoArrange.arrangeVisibleRows(feedBase, matchScores, pinned, quality, preferenceBonuses)
+            .sortedBy { it.id in unhealthyIds } + other
     }
 }
 // KMK <--

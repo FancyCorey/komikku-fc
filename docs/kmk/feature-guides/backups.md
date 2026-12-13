@@ -6,6 +6,8 @@ Use Komikku's normal backup screen to save your library together with Komikku FC
 
 Open **Settings > Data and storage**. Tap **Create backup** to save a copy or **Restore backup** to read an existing file. Ratings, manga groups and local tracking appear among the available sections.
 
+Automatic backups need a storage location. Choose one under **Storage location** at the top of Data and storage. Until you do, the line under **Automatic backup frequency** says automatic backups are paused and shows when the last one ran.
+
 ![Diagram for Where you find it](../diagrams/guide-flows/backups/where-you-find-it.svg)
 
 <p align="center"><img src="../visual-guide/backup-and-restore.png" width="260" alt="Backup and restore choices"></p>

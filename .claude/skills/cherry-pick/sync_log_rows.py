@@ -63,6 +63,7 @@ def place(marked: list[str], updated: list[str], touched: set[str]) -> list[str]
     present = {key(line) for line in result if key(line)}
     # where the table's rows start: every line above the first row is kept, so its index is the same in `result`
     first_row = next((j for j, line in enumerate(marked) if key(line)), len(marked))
+    next_movable_at = len(result)
     for i in range(len(order) - 1, -1, -1):  # back to front, so the row after each one is already placed
         h = order[i]
         if h not in movable:
@@ -72,7 +73,10 @@ def place(marked: list[str], updated: list[str], touched: set[str]) -> list[str]
             at = max((j + 1 for j, line in enumerate(result) if key(line)), default=first_row)
         else:
             at = next(j for j, line in enumerate(result) if key(line) == after)
+        # Untouched rows may be in a different order from the update. Never cross a touched row already placed.
+        at = min(at, next_movable_at)
         result.insert(at, rows[h])
+        next_movable_at = at
         present.add(h)
     return result + gone
 
@@ -116,16 +120,23 @@ def main() -> int:
     if not touched:
         print("no rows changed against", args.base)
         return 0
-    try:
-        run = subprocess.run([sys.executable, UPDATE, "update", "--no-fetch"], cwd=root, capture_output=True, text=True)
-        updated = path.read_text().split("\n")
-    finally:
-        path.write_text(marked_text)  # never leave the full update behind
+    run = subprocess.run([sys.executable, UPDATE, "update", "--no-fetch"], cwd=root, capture_output=True, text=True)
     if run.returncode != 0:
+        # `update` writes the log only when it succeeds, so the file holds whatever was there, including a mark
+        # made meanwhile, which `update` refuses to overwrite
         sys.stderr.write(run.stdout + run.stderr)
         return run.returncode
-    result = recount(place(marked, updated, touched))
-    path.write_text("\n".join(result))
+    updated_text = path.read_text()
+    result: list[str] | None = None
+    try:
+        result = recount(place(marked, updated_text.split("\n"), touched))
+    finally:
+        # Never leave the full update behind (the marked log goes back if placing failed), nor overwrite a write
+        # made after the update
+        if path.read_text() != updated_text:
+            sys.exit(f"{path} changed while the rows were placed; nothing was written. Run it again.")
+        path.write_text(marked_text if result is None else "\n".join(result))
+
     def neighbours(lines: list[str]) -> dict[str, tuple[str | None, str | None]]:
         keys = [key(line) for line in lines if key(line)]
         return {h: (keys[i - 1] if i else None, keys[i + 1] if i + 1 < len(keys) else None) for i, h in enumerate(keys)}

@@ -634,19 +634,37 @@ class CopyCheckTest(unittest.TestCase):
             "+  fun keep()",
             "-",
             "--- a SQL comment the header check must not take for a file header",
-            '+<string name="a">Stored in Mihon</string>',
-        ) + unified("app/res/icon.png", binary=True)
+        ) + unified("i18n/src/commonMain/moko-resources/base/strings.xml", '+<string name="a">Stored in Mihon</string>') + unified(
+            "app/res/icon.png", binary=True
+        )
         self.assertEqual(
             m.diff_lines(text),
             {
                 "app/A.kt": Counter({
                     ("+", "val x = 1"): 1,
                     ("-", "-- a SQL comment the header check must not take for a file header"): 1,
+                }),
+                "i18n/src/commonMain/moko-resources/base/strings.xml": Counter({
                     ("+", '<string name="a">Stored in <app></string>'): 1,
                 }),
                 "app/res/icon.png": Counter({("~", "binary icon.png"): 1}),
             },
         )
+
+    def test_app_names_count_as_one_only_in_user_facing_text(self):
+        mihon = unified("app/A.kt", '+    val s = MihonSettings("Stored in Mihon")', '+class MihonApp')
+        sy = unified("app/A.kt", '+    val s = TachiyomiSettings("Stored in TachiyomiSY")', '+class MihonApp')
+        self.assertEqual(
+            m.diff_lines(mihon)["app/A.kt"] - m.diff_lines(sy)["app/A.kt"],
+            Counter({("+", 'val s = MihonSettings("Stored in <app>")'): 1}),
+        )
+        self.assertEqual(m.neutral_app_names("a/plurals.xml", "<item>Mihon's</item>"), "<item><app>'s</item>")
+        self.assertEqual(m.neutral_app_names("A.kt", 'log("Komikku") // Komikku'), 'log("<app>") // Komikku')
+        self.assertEqual(
+            m.neutral_app_names("A.kt", 'log("Mihon ${MihonSettings.enabled} $mihonName")'),
+            'log("<app> ${MihonSettings.enabled} $mihonName")',
+        )
+        self.assertEqual(m.neutral_app_names("res/layout/a.xml", "<app.MihonView />"), "<app.MihonView />")
 
     def test_version_lines_are_trivial_only_in_build_files_and_app_migrations(self):
         text = (
@@ -665,9 +683,10 @@ class CopyCheckTest(unittest.TestCase):
         )
 
     def test_app_names_compare_as_one(self):
-        mihon = m.diff_lines(unified("i18n/tr.xml", "-Mihonda saklanan"))
-        sy = m.diff_lines(unified("i18n/tr.xml", "-Tachiyomida saklanan"))
-        self.assertEqual(mihon["i18n/tr.xml"], sy["i18n/tr.xml"])
+        path = "i18n/src/commonMain/moko-resources/tr/strings.xml"
+        mihon = m.diff_lines(unified(path, "-Mihonda saklanan"))
+        sy = m.diff_lines(unified(path, "-Tachiyomida saklanan"))
+        self.assertEqual(mihon[path], sy[path])
 
     def test_copy_differences(self):
         original = m.diff_lines(
@@ -767,6 +786,20 @@ class MarkTest(unittest.TestCase):
         check, row = self.mark(status="O")
         check.assert_called_once()
         self.assertEqual(row.status, "?")
+
+    def test_a_write_made_while_marking_is_kept(self):
+        self.write("?")
+        other = (self.dir / "out.md").read_text(encoding="utf-8").replace("| t |", "| changed elsewhere |")
+
+        def concurrent_write(*_):
+            (self.dir / "out.md").write_text(other, encoding="utf-8")
+            return ""
+
+        args = dict(hash=self.full[:10], status="O", note=None, replace_note=False, force=False, no_verify=False)
+        with mock.patch.object(m, "mark_copy_check", side_effect=concurrent_write), mock.patch("sys.stderr"):
+            with self.assertRaises(SystemExit):
+                m.cmd_mark(self.dir, self.cfg, m.argparse.Namespace(**args))
+        self.assertEqual((self.dir / "out.md").read_text(encoding="utf-8"), other)
 
     def test_note_on_an_o_row_keeps_its_status(self):
         self.write("O")
@@ -1008,8 +1041,10 @@ class VersionsPresentTest(unittest.TestCase):
             if args[0] == "log":
                 pattern = next(a[2:] for a in args if a.startswith("-G"))
                 prefix, suffix = m.name_pattern("\0").split("\0")
-                self.assertTrue(pattern.startswith(prefix) and pattern.endswith(suffix))
-                needle = re.sub(r"\\(.)", r"\1", pattern[len(prefix) : -len(suffix)])
+                self.assertTrue(pattern.startswith(prefix))
+                name_end = pattern.index(suffix, len(prefix))
+                needle = re.sub(r"\\(.)", r"\1", pattern[len(prefix) : name_end])
+                self.assertEqual(pattern, m.name_pattern(needle, split_library=":" in needle))
                 self.searches.append((needle, args[args.index("--") + 1 :]))
                 return "".join(f"{h}\n" for h in (added or {}).get(needle, []))
             rev, path = args[1].split(":", 1)
@@ -1072,7 +1107,9 @@ class VersionsPresentTest(unittest.TestCase):
                 'bom = { module = "androidx.compose:compose-bom-beta", version = "1" }',
                 'core = { module = "androidx.core:core-ktx", version = "1" }',
                 'bom-stable = { module = "androidx.compose:compose-bom", version = "1" }',
-                'core-plain = "androidx.core:core:1.2.0"',
+                'core-plain = { group = "androidx.core", name = "core", version = "1.2.0" }',
+                "core-compat = { name = 'compat', version = '1.0.0', group = 'androidx.core' }",
+                'core-other = "androidx.core:core:1.3.0"',
             ]
             hashes = []
             for i in range(len(lines)):
@@ -1085,6 +1122,7 @@ class VersionsPresentTest(unittest.TestCase):
             builder = m.Builder(root, m.Config("master", "2026-01-01", "out.md", "renovate", up, []))
             self.assertEqual(builder.added_by("up", "androidx.compose:compose-bom"), hashes[2])
             self.assertEqual(builder.added_by("up", "androidx.core:core"), hashes[3])
+            self.assertEqual(builder.added_by("up", "androidx.core:compat"), hashes[4])
             self.assertEqual(builder.added_by("up", "androidx.core:core-ktx"), hashes[1])
             self.assertIsNone(builder.added_by("up", "androidx.core:core-splashscreen"))
 

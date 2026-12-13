@@ -333,10 +333,6 @@
             <item quantity="one">%1$d language selected</item>
             <item quantity="other">%1$d languages selected</item>
         </plurals>
-    <plurals name="rec_settings_summary_ratings_known_manga">
-            <item quantity="one">%1$s, min %2$d chapter</item>
-            <item quantity="other">%1$s, min %2$d chapters</item>
-        </plurals>
     <plurals name="rec_settings_summary_sources_to_try">
             <item quantity="one">%1$d suggestion</item>
             <item quantity="other">%1$d suggestions</item>

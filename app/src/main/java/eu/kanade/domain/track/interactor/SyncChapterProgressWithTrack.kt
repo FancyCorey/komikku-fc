@@ -54,7 +54,7 @@ class SyncChapterProgressWithTrack(
         tracker: Tracker,
         queueFailedUpload: Boolean = true,
         // KMK --> v0.8.24: a manual pull always uploads newer local progress, but marking local chapters from
-        // the remote record is the separate "Sync reading progress from connected trackers" setting.
+        // the remote record is the separate "Mark chapters read from trackers" setting.
         applyRemoteToLocal: Boolean = true,
         // KMK <--
     ): Int? {

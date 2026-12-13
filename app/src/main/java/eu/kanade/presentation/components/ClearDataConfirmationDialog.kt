@@ -22,6 +22,7 @@ internal fun ClearDataConfirmationDialog(
     message: String,
     onDismissRequest: () -> Unit,
     onClear: () -> Unit,
+    confirmLabel: String = stringResource(KMR.strings.source_evaluation_clear_confirm),
     scopeOption: (@Composable () -> Unit)? = null,
 ) {
     AlertDialog(
@@ -49,7 +50,7 @@ internal fun ClearDataConfirmationDialog(
                     onClear()
                 },
             ) {
-                Text(stringResource(KMR.strings.source_evaluation_clear_confirm))
+                Text(confirmLabel)
             }
         },
     )

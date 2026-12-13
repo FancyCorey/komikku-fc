@@ -10,7 +10,7 @@ Jump to [timer and schedule basics](#what-changes-and-what-stays-familiar), [rea
 
 - **Timer:** open the timer action inside the reader.
 - **Schedule:** open it from the timer dialog or **Settings > Reader > Reading schedule**. Turn it on to apply your chosen times.
-- **Completion rating:** configure **Recommendation Settings > Groups and ratings**. An eligible rating offer appears after you leave the reader.
+- **Completion rating:** configure **Settings > For You > Groups and ratings**. An eligible rating offer appears after you leave the reader.
 - **Jump to last read:** look in the manga toolbar when a valid reading position exists in the displayed chapter list.
 
 ![Diagram for Where you find it](../diagrams/guide-flows/reading/where-you-find-it.svg)
@@ -264,7 +264,7 @@ A preset holds the cropping, page layout, scaling, zoom, background, tap zones a
 
 ## Completion and rating behavior
 
-Under **Recommendation Settings > Groups and ratings**, **Ask for a rating after finishing** controls the completion offer. **Ask about other sources** controls the later offer to rate other versions after saving a rating. Neither setting chooses a rating for you.
+Under **Settings > For You > Groups and ratings**, **Ask for a rating after finishing** controls the completion offer. **Ask about other sources** controls the later offer to rate other versions after saving a rating. Neither setting chooses a rating for you.
 
 ![Diagram for Completion and rating behavior](../diagrams/guide-flows/reading/completion-and-rating-behavior.svg)
 

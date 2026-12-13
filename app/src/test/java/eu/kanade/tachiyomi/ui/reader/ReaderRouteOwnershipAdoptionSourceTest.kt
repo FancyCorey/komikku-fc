@@ -45,7 +45,11 @@ class ReaderRouteOwnershipAdoptionSourceTest {
     @Test
     fun `alternate source navigation reuses the serialized route owner and exact merged owner`() {
         assertTrue(source.contains("routeSwitcher = AlternateSourceReaderRouteSwitcher(::switchReaderRoute)"))
-        assertTrue(source.contains("replaceReaderRoute(route.mangaId, route.chapterId, route.pageIndex)"))
+        val routeArguments = source.substringAfter("private suspend fun switchReaderRoute(")
+            .substringAfter("replaceReaderRoute(")
+            .substringBefore(")")
+        assertTrue(Regex("""route\.mangaId,\s*route\.chapterId,\s*route\.pageIndex,""").containsMatchIn(routeArguments))
+        assertTrue(routeArguments.contains("checkAlternatePage = route.role == AlternateSourceReaderRouteRole.ALTERNATE"))
         assertTrue(source.contains("route.mergedManga?.get(chapter.chapter.manga_id)"))
         assertTrue(source.contains("manga.source != record.source || manga.url != record.url"))
         assertTrue(source.contains("alternateSourceReaderCoordinator.automaticReturn(completedChapterUrl)"))

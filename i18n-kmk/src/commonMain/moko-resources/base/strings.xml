@@ -118,6 +118,8 @@
     <!-- Extension section -->
     <string name="extensions_page_need_refresh">Refresh extension page to update list.</string>
     <string name="extensions_page_more">More extensions...</string>
+    <string name="extension_catalogue_load_failed">Couldn’t load extensions</string>
+    <string name="extension_catalogue_empty">Your stores have no extensions available.</string>
     <string name="ext_update_signature_mismatch">%1$s was not updated: the update is signed by a different key than the installed extension</string>
     <string name="ext_store_signing_key_changed">Extension repo %1$s now points to %2$s, which is signed by a different key, so it was not updated. If you trust the new repo, remove %1$s and add it again.</string>
     <!-- Extension repos -->
@@ -132,20 +134,20 @@
     <string name="download_cache_renew_interval_summary">%1$s skips regular scans. Use %2$s in %3$s to check downloaded files now.</string>
     <string name="download_cache_renew_interval_info">With Manual selected, refresh a manga to check its chapters, or go to Settings &gt; Advanced &gt; Reindex downloads to check all downloads.</string>
     <!-- Tracking section -->
-    <string name="pref_auto_sync_progress_from_trackers">Sync reading progress from connected trackers</string>
+    <string name="pref_auto_sync_progress_from_trackers">Mark chapters read from trackers</string>
     <string name="pref_auto_sync_progress_from_trackers_summary">Use newer tracker progress to mark chapters as read when you open or refresh a manga.</string>
     <string name="pref_auto_update_manga_sync_summary">Send your reading progress to connected trackers.</string>
     <string name="pref_auto_link_external_from_local">Link external trackers automatically</string>
     <string name="pref_auto_link_external_from_local_summary">Link clear matches when you start local tracking or a version automatically joins a tracked group.</string>
-    <string name="pref_auto_sync_local_tracking_from_trackers">Update local progress from trackers</string>
+    <string name="pref_auto_sync_local_tracking_from_trackers">Update local tracking from trackers</string>
     <string name="local_tracking_chapter_dialog_title">Edit local chapter progress</string>
     <string name="local_tracking_chapter_picker_hint">Scroll to pick a chapter, or type a number below. Decimals are allowed.</string>
     <string name="local_tracking_chapter_error">Enter 0 or a higher chapter number.</string>
-    <string name="pref_auto_sync_local_tracking_from_trackers_summary">Catch up your local progress when a connected tracker is ahead.</string>
+    <string name="pref_auto_sync_local_tracking_from_trackers_summary">Move the status and chapter saved on this device forward when a connected tracker is ahead.</string>
     <string name="pref_auto_create_local_tracking_from_rating">Start tracking when you rate a manga</string>
     <string name="pref_auto_create_local_tracking_from_rating_summary">Save reading status and chapter progress on this device.</string>
     <string name="pref_auto_inherit_local_progress">Share progress across a group</string>
-    <string name="pref_auto_inherit_local_progress_summary">Mark matching chapters as read in this app across confirmed versions.</string>
+    <string name="pref_auto_inherit_local_progress_summary">Mark matching chapters as read on the other sources in the group.</string>
     <string name="pref_match_tracker_progress_by_reading_order">Match progress when chapter numbers differ</string>
     <string name="pref_match_tracker_progress_by_reading_order_summary">Use chapter order to match tracker progress when a source starts at a higher chapter number.</string>
     <string name="sync_progress_from_trackers_up_to_chapter">Sync progress from Trackers up to chapter %d</string>
@@ -361,8 +363,10 @@
     <string name="taste_clear">Clear rating</string>
     <string name="taste_recommendations_tab">For You</string>
     <string name="taste_recommendations_empty">Rate some manga to get personalized recommendations</string>
-    <string name="taste_settings_title">Recommendation Settings</string>
-    <string name="rec_settings_summary">Choose which manga and sources appear in your recommendations.</string>
+    <string name="taste_settings_title">For You settings</string>
+    <!-- KMK v0.9.4: the Settings entry and screen title use the tab's name -->
+    <string name="for_you_settings_entry">For You</string>
+    <string name="rec_settings_summary">Taste, sources, groups and ratings</string>
     <string name="taste_settings_tag_prefs">Tag preferences</string>
     <string name="taste_settings_tag_prefs_empty">No tag preferences set</string>
     <string name="taste_settings_add_tag">Add tag</string>
@@ -380,7 +384,7 @@
     <!-- KMK --> <string name="taste_pref_prefer_hint">Rank manga with this tag higher in For You.</string>
     <!-- KMK --> <string name="taste_pref_dislike_hint">Rank manga with this tag lower in For You.</string>
     <!-- KMK --> <string name="taste_pref_block_hint">Hide manga with this tag from For You.</string>
-    <!-- KMK --> <string name="rec_rated_visibility_covered_by_known">Rated manga are already hidden because “Hide manga you already know” is on.</string>
+    <!-- KMK --> <string name="rec_rated_visibility_covered_by_known">Still applies to Top Picks. For You already hides rated manga while “Hide manga you already know” is on.</string>
     <!-- KMK v0.8.12: replaced by show_n_more/show_all/show_fewer (bounded progressive reveal) -->
     <string name="taste_settings_tag_group_show_fewer">Show fewer</string>
     <!-- KMK v0.8.12 -->
@@ -406,7 +410,7 @@
     <!-- KMK v0.8.13-fix1 --> <string name="rec_source_priority_languages_header">Source languages</string>
     <string name="rec_source_priority">Source priority</string>
     <string name="rec_source_priority_summary">Choose which sources For You checks first. The first three show more results. Drag to change the order.</string>
-    <string name="rec_source_boosted">Higher priority</string>
+    <string name="rec_source_boosted">Search priority</string>
     <string name="rec_reset_source_order">Reset priority</string>
     <string name="kmk_recs_whats_new">Komikku FC What\'s new</string>
     <string name="kmk_recs_updated">Updated to %1$s</string>
@@ -424,7 +428,7 @@
     <string name="rec_source_status_not_searched_limit">Not reached in the last refresh</string>
     <string name="rec_source_status_not_checked">Not checked yet</string>
     <string name="rec_source_status_duplicate_hidden">Hidden: already shown from other sources</string>
-    <string name="rec_source_status_note">Statuses below are from the last For You refresh.</string>
+    <string name="rec_source_status_note">Sources with results follow the feed order. You can also arrange sources that aren’t shown.</string>
     <!-- KMK v0.8.17 (Phase C: diagnostic-first For You quality); tap-to-explain detail for each
          source status, shown in a dialog instead of crowding the compact row. -->
     <string name="rec_source_status_explain_title">Why this status?</string>
@@ -667,6 +671,10 @@
     <!-- KMK --> <string name="source_evaluation_clear_confirm_title">Clear all source check results?</string>
     <!-- KMK --> <string name="source_evaluation_clear_confirm_message">This clears results from Check new sources against your taste.</string>
     <!-- KMK --> <string name="source_evaluation_clear_confirm">Clear</string>
+    <!-- KMK --> <string name="clear_all_browser_cookies_message">Clear cookies for all sites opened by the app. You may need to sign in to those sites again.</string>
+    <!-- KMK --> <string name="clear_webview_storage_message">Clear cached pages, form data, and other data saved by sites in the app browser. You may need to sign in to those sites again.</string>
+    <!-- KMK --> <string name="clear_site_cookies_message">Clear cookies used by this page on %1$s. You may need to sign in again.</string>
+    <!-- KMK --> <string name="clear_extension_cookies_message">Clear cookies for this extension’s source home pages. You may need to sign in again.</string>
     <!-- KMK v0.6.16 -->
     <!-- KMK --> <string name="source_evaluation_screen_error_title">Source evaluation error</string>
     <!-- KMK --> <string name="source_evaluation_screen_error_dismiss">Dismiss</string>
@@ -747,6 +755,11 @@
     <!-- KMK --> <string name="rec_bulk_action_clear_rating_partial">%1$s; %2$s</string>
     <!-- KMK -->
     <!-- KMK --> <string name="rec_bulk_action_undo">Undo</string>
+    <!-- KMK --> <string name="rec_no_ratings_to_clear">No ratings to clear.</string>
+    <!-- KMK --> <string name="rec_clear_ratings_undone">Ratings restored.</string>
+    <!-- KMK --> <string name="rec_clear_ratings_undo_failed">Couldn’t restore these ratings.</string>
+    <!-- KMK --> <string name="extension_remove_target_changed">The extension changed. Open it again to remove it.</string>
+    <!-- KMK --> <string name="reset_series_reader_settings_confirmation">Remove custom reading modes and orientations for all series? Each series will use your defaults again.</string>
     <!-- KMK --> <string name="rec_bulk_action_undo_partial_failure">Restored %1$d of %2$d. The rest couldn’t be restored.</string>
     <!-- KMK: Evaluation Mode Action History (Settings > Advanced > Developer tools), a bounded,
          in-memory-only history of recent user actions. Entries are undoable only when a verified
@@ -1092,7 +1105,7 @@
     <!-- KMK v0.8.11 --> <string name="rec_source_preference_preferred_badge">Preferred</string>
     <!-- KMK v0.8.11 --> <string name="source_quality_marked_poor_badge">Marked poor quality</string>
     <!-- KMK v0.8.11 --> <string name="source_quality_marked_explicit_badge">Marked too explicit</string>
-    <!-- KMK --> <string name="same_manga_match_results_per_source_title">Results per source</string>
+    <!-- KMK --> <string name="same_manga_match_results_per_source_title">Possible matches per source</string>
     <!-- KMK --> <string name="same_manga_match_results_per_source_summary">Choose how many possible matches to show from each source when the app looks for other sources. This does not change normal search.</string>
     <!-- KMK --> <string name="same_manga_match_preselect_title">Select matches by default</string>
     <!-- KMK v0.8.21-fix2: default selection is explicit and reversible. --> <string name="same_manga_match_preselect_summary">Choose which possible matches are selected for you when the results open.</string>
@@ -1108,9 +1121,9 @@
     <string name="chapter_completion_rating_other_versions_prompt_title">Ask about other sources</string>
     <string name="chapter_completion_rating_other_versions_prompt_summary">After you rate a manga you just finished, offer to find it on other sources and give them the same rating.</string>
     <string name="confirmed_tracked_version_rating_propagation_title">Rate a group together</string>
-    <string name="confirmed_tracked_version_rating_propagation_summary">Rating one source in a group rates the others you confirmed as the same manga.</string>
+    <string name="confirmed_tracked_version_rating_propagation_summary">Rating one source in a group rates the other sources in that group.</string>
     <string name="confirmed_tracked_version_local_tracking_propagation_title">Track a group together</string>
-    <string name="confirmed_tracked_version_local_tracking_propagation_summary">Tracking one source in a group tracks the others you confirmed as the same manga, including connected tracker entries.</string>
+    <string name="confirmed_tracked_version_local_tracking_propagation_summary">Tracking one source in a group tracks the other sources in that group, including connected tracker entries.</string>
     <string name="automatic_local_tracking_status_inference_title">Choose reading status automatically</string>
     <string name="automatic_local_tracking_status_inference_summary">Use your progress to set the starting status when you track a manga.</string>
     <string name="automatic_rated_group_primary_title">Choose the main source automatically</string>
@@ -1360,7 +1373,7 @@
          backed data as the For You page's Focus dialog. -->
     <string name="rec_settings_focus_header">Focus</string>
     <string name="rec_settings_focus_explanation">Include or exclude tags with Focus on For You. Choose Save as… to reuse those filters.</string>
-    <string name="rec_settings_focus_empty">To save a focus, open For You, tap Focus, then choose Save as…</string>
+    <string name="rec_settings_focus_empty">No saved focus modes yet.</string>
     <!-- KMK v0.7.26: minimum chapter count filter -->
     <!-- KMK --> <string name="rec_latest_exploration">Explore new releases</string>
     <!-- KMK --> <string name="rec_latest_exploration_summary">Check some sources’ latest updates for new manga. Not used while For You is saving data.</string>
@@ -1780,14 +1793,13 @@
     <!-- KMK v0.8.7: Recommendation Settings section state summaries -->
     <!-- KMK -->
     <!-- KMK -->
-    <!-- KMK --> <string name="rec_settings_summary_ratings_known_manga_no_min">%1$s, no minimum chapters</string>
 
     <!-- KMK v0.8.7: Rated Manga bulk-action Undo -->
     <!-- KMK --> <string name="rated_manga_undo_cleared">%1$d rating(s) cleared</string>
     <!-- KMK --> <string name="rated_manga_undo_not_interested">%1$d marked not interested</string>
 
     <!-- KMK v0.8.7: additional Recommendation Settings section summaries -->
-    <!-- KMK --> <string name="rec_settings_summary_source_priority">%1$d enabled, top: %2$s</string>
+    <!-- KMK --> <string name="rec_settings_summary_source_priority">%1$d enabled. First enabled: %2$s</string>
     <!-- KMK --> <string name="rec_settings_summary_source_priority_none">No sources enabled</string>
     <!-- KMK --> <string name="rec_settings_summary_same_manga_matching">%1$d result(s) per source, preselect %2$s</string>
     <!-- KMK -->
@@ -2095,7 +2107,7 @@
     <string name="rec_hub_focus_modes_link_summary">Saved focus modes for the For You page</string>
     <string name="rec_hub_linked_versions_link">Rating prompts and groups</string>
     <string name="rec_hub_linked_versions_link_summary">Rate and track a manga on all its sources together</string>
-    <string name="rec_hub_find_sources_summary">Try suggested extensions, run source checks, and schedule rechecks.</string>
+    <string name="rec_hub_find_sources_summary">Try suggested extensions and run source checks.</string>
     <string name="rec_hub_check_sources">Check new sources against your taste</string>
     <!-- KMK v0.8.25 --> <string name="rec_hub_check_sources_short">Check new sources</string>
     <string name="rec_hub_check_sources_summary">Temporarily install extensions to see how well their manga match your taste.</string>
@@ -2108,7 +2120,14 @@
     <string name="rec_auto_recheck_interval_next">%1$s. Next check around %2$s</string>
     <string name="rec_auto_recheck_interval_due">%1$s. Waiting to check</string>
     <string name="rec_auto_recheck_interval_running">%1$s. Checking now</string>
-    <string name="rec_auto_recheck_unmetered">Only on connections that don’t count data</string>
+    <string name="tracking_group_settings_link_summary">Track a group together and group the same manga automatically</string>
+    <string name="groups_tracking_settings_link_summary">Mark chapters read from trackers and link trackers automatically</string>
+    <string name="rec_settings_focus_open">Open Focus on For You</string>
+    <string name="rec_settings_focus_open_tab_hidden">The For You tab is hidden. Turn off Hide For You tab in Settings › Browse to use Focus.</string>
+    <string name="rec_hub_automatic_checks">Automatic checks</string>
+    <string name="rec_hub_automatic_checks_summary">%1$s · Re-check installed sources on a schedule</string>
+    <string name="automatic_backup_paused_no_storage">Automatic backups are paused until you choose a storage location above. %1$s</string>
+    <string name="rec_auto_recheck_unmetered">Only on unmetered network</string>
     <string name="rec_auto_recheck_unmetered_summary">Wait for Wi-Fi or another connection Android treats as unmetered.</string>
     <string name="rec_auto_recheck_battery">Only when battery is not low</string>
     <string name="rec_auto_recheck_battery_summary">Checks wait while Android reports low battery. The level depends on your device.</string>

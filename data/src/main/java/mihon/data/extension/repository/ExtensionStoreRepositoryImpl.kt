@@ -8,6 +8,7 @@ import kotlinx.coroutines.supervisorScope
 import logcat.LogPriority
 import mihon.data.extension.service.ExtensionStoreService
 import mihon.domain.extension.model.ChangedExtensionStore
+import mihon.domain.extension.model.ExtensionCatalogueStatus
 import mihon.domain.extension.model.ExtensionStore
 import mihon.domain.extension.model.ExtensionStoreChangedException
 import mihon.domain.extension.model.ExtensionStoresRefresh
@@ -129,12 +130,7 @@ class ExtensionStoreRepositoryImpl(
                     }
                     .awaitAll()
                 // KMK -->
-                FetchedExtensions(
-                    extensions = results.flatMap { it.getOrDefault(emptyList()) },
-                    changedStores = results.mapNotNull {
-                        (it.exceptionOrNull() as? ExtensionStoreChangedException)?.changed
-                    },
-                )
+                FetchedExtensions.fromStores(results)
                 // KMK <--
             }
         } catch (e: CancellationException) {
@@ -142,7 +138,7 @@ class ExtensionStoreRepositoryImpl(
         } catch (_: Exception) {
             logcat(LogPriority.ERROR) { "Extension listing failed" }
             // KMK -->
-            FetchedExtensions()
+            FetchedExtensions(status = ExtensionCatalogueStatus.FAILED)
             // KMK <--
         }
     }

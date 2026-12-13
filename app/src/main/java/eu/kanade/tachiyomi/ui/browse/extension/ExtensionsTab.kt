@@ -54,9 +54,10 @@ fun extensionsTab(
     val context = LocalContext.current
 
     val state by extensionsScreenModel.state.collectAsState()
+    val catalogueStatus by extensionsScreenModel.catalogueStatus.collectAsState()
     var privateExtensionToUninstall by remember { mutableStateOf<Extension?>(null) }
     // KMK -->
-    var showBulkUninstallConfirmDialog by remember { mutableStateOf(false) }
+    var pendingBulkUninstall by remember { mutableStateOf(emptyList<Extension>()) }
     // KMK v0.8.18: manual extension APK export -- bulk export of the current selection as one zip
     // (raw APK/archive bytes + non-sensitive manifest.json). Never repackages/re-signs anything.
     var showBulkExportConfirmDialog by remember { mutableStateOf(false) }
@@ -144,13 +145,16 @@ fun extensionsTab(
             // KMK <--
             ExtensionScreen(
                 state = state,
+                catalogueStatus = catalogueStatus,
                 contentPadding = contentPadding,
                 searchQuery = state.searchQuery,
                 onLongClickItem = { extension ->
                     when (extension) {
                         is Extension.Available -> extensionsScreenModel.installExtension(extension)
                         else -> {
-                            if (context.isPackageInstalled(extension.pkgName)) {
+                            val isShared = (extension as? Extension.Installed)?.isShared
+                                ?: context.isPackageInstalled(extension.pkgName)
+                            if (isShared) {
                                 extensionsScreenModel.uninstallExtension(extension)
                             } else {
                                 privateExtensionToUninstall = extension
@@ -179,7 +183,7 @@ fun extensionsTab(
                 onRefresh = extensionsScreenModel::findAvailableExtensions,
                 // KMK -->
                 onToggleExtensionSelected = extensionsScreenModel::toggleExtensionSelected,
-                onRequestUninstallSelected = { showBulkUninstallConfirmDialog = true },
+                onRequestUninstallSelected = { pendingBulkUninstall = state.selectedUninstallTargets },
                 onRequestExportSelected = { showBulkExportConfirmDialog = true },
                 onExitSelectionMode = extensionsScreenModel::exitExtensionSelectionMode,
                 onReactToExtensionSource = { extension, id, reaction ->
@@ -233,17 +237,14 @@ fun extensionsTab(
             }
 
             // KMK -->
-            if (showBulkUninstallConfirmDialog) {
-                val selectedCount = state.selectedExtensionKeys.size
+            if (pendingBulkUninstall.isNotEmpty()) {
                 ExtensionBulkUninstallConfirmation(
-                    count = selectedCount,
+                    count = pendingBulkUninstall.size,
                     onClickConfirm = {
-                        extensionsScreenModel.uninstallSelectedExtensions()
-                        showBulkUninstallConfirmDialog = false
+                        extensionsScreenModel.uninstallSelectedExtensions(pendingBulkUninstall)
+                        pendingBulkUninstall = emptyList()
                     },
-                    onDismissRequest = {
-                        showBulkUninstallConfirmDialog = false
-                    },
+                    onDismissRequest = { pendingBulkUninstall = emptyList() },
                 )
             }
             // KMK v0.8.18: manual extension APK export confirmation
@@ -348,7 +349,7 @@ private fun ExtensionBulkUninstallConfirmation(
 // KMK <--
 
 @Composable
-private fun ExtensionUninstallConfirmation(
+internal fun ExtensionUninstallConfirmation(
     extensionName: String,
     onClickConfirm: () -> Unit,
     onDismissRequest: () -> Unit,

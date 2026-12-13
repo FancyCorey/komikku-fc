@@ -205,7 +205,7 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
                 if (!attemptStore.runIfCurrentAndRun(attemptId) { updateApk.prepare(url) }) {
                     return@coroutineScope DownloadOutcome.Cancelled
                 }
-                network.downloadFileWithResume(url, apkFile, progressListener)
+                network.downloadFileWithResume(url, apkFile, progressListener, isCancelled = { isStopped })
                 if (isStopped) {
                     cancel()
                     return@coroutineScope DownloadOutcome.Cancelled

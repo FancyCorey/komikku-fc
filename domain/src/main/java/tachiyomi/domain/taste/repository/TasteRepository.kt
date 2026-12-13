@@ -8,6 +8,7 @@ import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
 import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteClearReceipt
 import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.taste.model.TagAlias
 import tachiyomi.domain.taste.model.TagTaste
@@ -45,6 +46,10 @@ interface TasteRepository {
     suspend fun deleteMangaTaste(mangaId: Long)
 
     suspend fun deleteMangaTaste(source: Long, url: String)
+
+    suspend fun deleteMangaTasteWithUndo(source: Long, url: String): MangaTasteClearReceipt?
+
+    suspend fun undoMangaTasteClear(receipt: MangaTasteClearReceipt): Boolean
 
     suspend fun deleteAllMangaTastes()
 

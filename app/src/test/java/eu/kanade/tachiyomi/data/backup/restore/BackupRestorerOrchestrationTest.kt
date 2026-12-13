@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWork
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkList
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkSource
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWorkSourceProgress
+import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupMangaTaste
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
@@ -24,11 +25,13 @@ import exh.ocr.OcrIndexRepository
 import exh.recs.links.SameNameGroupPlanner
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.util.FakePreferenceStore
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -147,6 +150,9 @@ class BackupRestorerOrchestrationTest {
         tasteRepositories: TasteRepositories,
         ocrIndexRepository: OcrIndexRepository = mockk(relaxed = true),
         preferenceRestorer: PreferenceRestorer = mockk(relaxed = true),
+        mangaRestorer: MangaRestorer = mockk(relaxed = true),
+        localTrackerRestorer: LocalTrackerBackupRestorer = LocalTrackerBackupRestorer(localTrackerRepository),
+        tasteRestore: TasteRestorer = tasteRestorer(tasteRepositories.taste, tasteRepositories.manga),
     ) = BackupRestorer(
         context = mockk<Context>(relaxed = true),
         notifier = mockk<BackupNotifier>(relaxed = true),
@@ -154,13 +160,109 @@ class BackupRestorerOrchestrationTest {
         categoriesRestorer = mockk(relaxed = true),
         preferenceRestorer = preferenceRestorer,
         extensionStoreRestorer = mockk(relaxed = true),
-        mangaRestorer = mockk<MangaRestorer>(relaxed = true),
+        mangaRestorer = mangaRestorer,
         savedSearchRestorer = mockk(relaxed = true),
         feedRestorer = mockk(relaxed = true),
-        tasteRestorer = tasteRestorer(tasteRepositories.taste, tasteRepositories.manga),
-        localTrackerBackupRestorer = LocalTrackerBackupRestorer(localTrackerRepository),
+        tasteRestorer = tasteRestore,
+        localTrackerBackupRestorer = localTrackerRestorer,
         ocrIndexRepository = ocrIndexRepository,
     )
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun localTrackerRestoreWaitsForLibrarySettingsAndGroups() = runTest {
+        for (finishLibraryFirst in listOf(true, false)) {
+            val repositories = freshTasteRepositories()
+            val library = mockk<MangaRestorer>()
+            val preferences = mockk<PreferenceRestorer>()
+            val groups = mockk<TasteRestorer>()
+            val tracker = mockk<LocalTrackerBackupRestorer>()
+            val manga = BackupManga(source = 10L, url = "/reader-test", title = "Reader test")
+            val work = BackupLocalTrackedWork(
+                id = "reader-test",
+                title = manga.title,
+                normalizedTitle = "reader test",
+                status = LocalTrackedWorkStatus.READING.name,
+                createdAt = 1L,
+                updatedAt = 1L,
+            )
+            val group = BackupCrossSourceMangaLink(manga.source, manga.url, "reader-test", updatedAt = 1L)
+            val libraryStarted = CompletableDeferred<Unit>()
+            val preferencesStarted = CompletableDeferred<Unit>()
+            val groupsStarted = CompletableDeferred<Unit>()
+            val finishLibrary = CompletableDeferred<Unit>()
+            val finishPreferences = CompletableDeferred<Unit>()
+            val finishGroups = CompletableDeferred<Unit>()
+            coEvery { library.sortByNew(listOf(manga)) } returns listOf(manga)
+            coEvery { library.restore(manga, emptyList()) } coAnswers {
+                libraryStarted.complete(Unit)
+                finishLibrary.await()
+            }
+            coEvery { preferences.restoreApp(emptyList(), null) } coAnswers {
+                preferencesStarted.complete(Unit)
+                finishPreferences.await()
+                0
+            }
+            coEvery {
+                groups.restoreTasteProfileBundle(
+                    any(), any(), any(), any(), eq(listOf(group)), any(), any(), any(), any(), any(), any(), any(), any(),
+                )
+            } coAnswers {
+                groupsStarted.complete(Unit)
+                finishGroups.await()
+                emptyList()
+            }
+            coEvery { tracker.restore(listOf(work), emptyList()) } returns emptyList()
+
+            val restore = async {
+                restorer(
+                    mockk(),
+                    repositories,
+                    preferenceRestorer = preferences,
+                    mangaRestorer = library,
+                    localTrackerRestorer = tracker,
+                    tasteRestore = groups,
+                ).restoreDecodedBackup(
+                    Backup(
+                        backupManga = listOf(manga),
+                        backupCrossSourceMangaLinks = listOf(group),
+                        backupLocalTrackedWorks = listOf(work),
+                    ),
+                    RestoreOptions(categories = false, extensionStores = false, sourceSettings = false, savedSearchesFeeds = false),
+                )
+            }
+            try {
+                runCurrent()
+                assertTrue(libraryStarted.isCompleted)
+                assertTrue(preferencesStarted.isCompleted)
+                coVerify(exactly = 0) { tracker.restore(any(), any()) }
+
+                if (finishLibraryFirst) {
+                    finishLibrary.complete(Unit)
+                    runCurrent()
+                    assertTrue(groupsStarted.isCompleted)
+                    finishGroups.complete(Unit)
+                } else {
+                    finishPreferences.complete(Unit)
+                }
+                runCurrent()
+                coVerify(exactly = 0) { tracker.restore(any(), any()) }
+
+                if (!finishLibraryFirst) {
+                    finishLibrary.complete(Unit)
+                    runCurrent()
+                    assertTrue(groupsStarted.isCompleted)
+                    coVerify(exactly = 0) { tracker.restore(any(), any()) }
+                }
+            } finally {
+                finishLibrary.complete(Unit)
+                finishPreferences.complete(Unit)
+                finishGroups.complete(Unit)
+            }
+            restore.await()
+            coVerify(exactly = 1) { tracker.restore(listOf(work), emptyList()) }
+        }
+    }
 
     private fun roundTripThroughWire(backup: Backup): Backup {
         val bytes = ProtoBuf.encodeToByteArray(Backup.serializer(), backup)

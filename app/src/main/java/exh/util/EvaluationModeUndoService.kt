@@ -79,6 +79,9 @@ class EvaluationModeUndoService(
                 val receipt = entry.ratingWrite ?: return EvaluationUndoItemResult.CONFLICT
                 return if (setMangaTaste.undo(receipt)) EvaluationUndoItemResult.RESTORED else EvaluationUndoItemResult.CONFLICT
             }
+            entry.ratingClear?.let { receipt ->
+                return if (clearMangaTaste.undo(receipt)) EvaluationUndoItemResult.RESTORED else EvaluationUndoItemResult.CONFLICT
+            }
             val currentTaste = getMangaTaste.await(entry.source, entry.url)
             val currentRating = currentTaste?.rating
 

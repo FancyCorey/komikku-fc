@@ -30,10 +30,10 @@ Open **Library > Tracked manga groups** and check the group's versions. If you w
 
 ## For You shows few or no manga
 
-1. Open **Recommendation Settings > For You feed** and check enabled sources.
+1. Open **Settings > For You > For You feed** and check enabled sources.
 2. In **Your taste**, check recommendation languages, tag filters, and minimum chapter count.
 3. Read each source row's message, then refresh For You after changing a setting.
-4. If results are still missing, use **Check source** when offered, or open **Recommendation Settings > Troubleshooting** to see the loading problem and its options.
+4. If results are still missing, use **Check source** when offered, or open **Settings > For You > Troubleshooting** to see the loading problem and its options.
 
 ![Diagram for For You shows few or no manga](../diagrams/guide-flows/troubleshooting/for-you-shows-few-or-no-manga.svg)
 
@@ -44,7 +44,7 @@ A strong source-fit rating does not guarantee many visible recommendations. Fit 
 
 An empty list does not prove the source has no manga. If its searches return no manga without an error, For You tries its Popular page, still using your filters. If manga return but none share a tag with your taste, **Show looser matches** under **For You feed** can show a few eligible ones instead of an empty row.
 
-**Recommendation Settings > Troubleshooting** lists sources that failed to load, and any sources the automatic check is skipping on For You. See [Recommendations](recommendations.md), [Recommendation settings](recommendation-settings.md), and [Sources](sources.md) for the controls that affect this list.
+**Settings > For You > Troubleshooting** lists sources that failed to load, and any sources the automatic check is skipping on For You. See [Recommendations](recommendations.md), [Recommendation settings](recommendation-settings.md), and [Sources](sources.md) for the controls that affect this list.
 
 In **Suggested for you**, clear a search that finds nothing before changing your settings. Also check dismissed suggestions, dislikes, content filters, languages, and repository availability.
 

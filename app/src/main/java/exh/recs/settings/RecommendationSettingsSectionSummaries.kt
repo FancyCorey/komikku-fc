@@ -40,6 +40,10 @@ object RecommendationSettingsSectionSummaries {
      */
     data class SourcePrioritySummary(val enabledCount: Int, val topSourceLabel: String?)
 
+    /** Sources For You uses: the listed ones that aren't turned off. Disabled ids of sources no longer listed don't count. */
+    fun enabledSourceCount(orderedSourceIds: List<Long>, disabledSourceIds: Set<Long>): Int =
+        orderedSourceIds.count { it !in disabledSourceIds }
+
     /**
      * @param orderedSourceIdsAndNames every source in its current priority order, paired with its
      * display name, in the exact order used to resolve "the top enabled source."

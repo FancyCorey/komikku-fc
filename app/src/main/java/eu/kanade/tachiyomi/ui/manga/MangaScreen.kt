@@ -118,6 +118,8 @@ import exh.ui.smartsearch.SmartSearchScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
@@ -1014,7 +1016,8 @@ class MangaScreen(
                 }
                 context.toast(SYMR.strings.entry_merged)
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
+                // KMK: an extension's own CancellationException fails the merge; only a cancelled screen stops here
+                currentCoroutineContext().ensureActive()
 
                 context.toast(
                     context.stringResource(

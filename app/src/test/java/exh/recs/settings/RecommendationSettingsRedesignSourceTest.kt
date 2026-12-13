@@ -64,6 +64,7 @@ class RecommendationSettingsRedesignSourceTest {
             "RecommendationNonInstalledDiscoverySettingsScreen.kt",
             "RecommendationDiagnosticsSettingsScreen.kt",
             "FindNewSourcesScreen.kt",
+            "AutomaticChecksScreen.kt",
         ).forEach { assertFalse(source("src/main/java/exh/recs/settings/$it").contains("QuickAccessRow(")) }
     }
 
@@ -106,7 +107,8 @@ class RecommendationSettingsRedesignSourceTest {
         listOf("RECENT_READING", "DATA_SAVING").forEach {
             assertTrue(model.contains("PreferenceJournalActionType.$it"), "$it must be journalled")
         }
-        val find = source("src/main/java/exh/recs/settings/FindNewSourcesScreen.kt")
+        // KMK v0.9.4: the automatic check moved to its own page
+        val find = source("src/main/java/exh/recs/settings/AutomaticChecksScreen.kt")
         assertTrue(find.contains("PreferenceJournalActionType.AUTO_RECHECK"))
         assertFalse(find.contains("Pref.set(it)"), "automatic check writes must go through the journal")
         val registry = source("src/main/java/exh/util/ActionHistoryRegistry.kt")

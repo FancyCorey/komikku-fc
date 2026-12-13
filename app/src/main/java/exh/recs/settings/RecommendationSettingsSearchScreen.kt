@@ -465,8 +465,9 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             title = stringResource(KMR.strings.rec_auto_recheck),
             summary = stringResource(KMR.strings.rec_auto_recheck_summary),
             category = evaluation,
-            synonyms = listOf("check automatically", "automatic check", "schedule", "re-check sources", "how often", "use results on for you"),
-            destination = FindNewSourcesScreen(),
+            synonyms = listOf("check automatically", "automatic check", "automatic checks", "schedule", "re-check sources", "how often", "use results on for you"),
+            destination = AutomaticChecksScreen(anchor = "auto_recheck_enabled"),
+            anchor = "auto_recheck_enabled",
         ),
 
         // -- For You sources --

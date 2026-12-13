@@ -81,6 +81,35 @@ class MangaTasteInsertIfAbsentRepositoryTest {
         assertEquals(later, repository.getAllMangaTastes().maxByOrNull { it.updatedAt })
     }
 
+    @Test
+    fun clearReturnsExactRatingsAndUndoPreservesNewerRatings() = runTest {
+        val (mangas, repository) = repositories()
+        val rows = mangas.insertNetworkManga(
+            (1..22).map { number ->
+                Manga.create().copy(source = 41, url = "/clear-$number", ogTitle = "Title $number")
+            },
+            updateInfo = false,
+        )
+        val ratings = rows.map { manga ->
+            MangaTaste(manga.id, manga.source, manga.url, manga.title, MangaRating.LOVE.value, 10L, 20L)
+        }
+        ratings.forEach { repository.upsertMangaTaste(it) }
+        val cleared = ratings.map { requireNotNull(repository.deleteMangaTasteWithUndo(it.source, it.url)) }
+        assertEquals(ratings, cleared.map { it.deleted })
+        assertNull(repository.deleteMangaTasteWithUndo(ratings.first().source, ratings.first().url))
+
+        val newer = ratings.first().copy(rating = MangaRating.LIKE.value, updatedAt = 30L)
+        repository.upsertMangaTaste(newer)
+        val latestClear = requireNotNull(repository.deleteMangaTasteWithUndo(newer.source, newer.url))
+
+        assertEquals(21, cleared.count { repository.undoMangaTasteClear(it) })
+        assertNull(repository.getMangaTaste(newer.mangaId))
+        assertTrue(repository.undoMangaTasteClear(latestClear))
+        assertEquals(newer, repository.getMangaTaste(newer.mangaId))
+        assertEquals(ratings.drop(1), ratings.drop(1).map { repository.getMangaTaste(it.mangaId) })
+        assertFalse(repository.undoMangaTasteClear(latestClear))
+    }
+
     private fun repositories(): Pair<MangaRepositoryImpl, TasteRepositoryImpl> {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         driver.execute(null, "PRAGMA foreign_keys = ON", 0)

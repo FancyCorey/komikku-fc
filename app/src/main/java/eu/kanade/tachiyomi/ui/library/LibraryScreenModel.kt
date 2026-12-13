@@ -886,7 +886,7 @@ class LibraryScreenModel(
         val linePreference = manga.source
             .takeUnless { it == MERGED_SOURCE_ID }
             ?.let { chapterLinePreferenceRepository.getOnce(manga.id, it) }
-        return if (manga.id == MERGED_SOURCE_ID) {
+        return if (manga.source == MERGED_SOURCE_ID) {
             getMergedChaptersByMangaId.await(manga.id, applyFilter = true)
         } else {
             getChaptersByMangaId.await(manga.id, applyFilter = true)

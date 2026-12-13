@@ -303,7 +303,7 @@ Present current and historical Komikku FC changes in grouped, readable release f
 
 ## Settings
 
-Recommendation settings use the app's normal list and section patterns. The first page lists one entry per feature: Your taste, For You feed, Focus modes, Find new sources, Check new sources against your taste, Speed and data, Groups and ratings, and Troubleshooting. Recommendation and repeat-display choices are saved as settings and checked before use.
+The **For You** settings list opens **Your taste**, **For You feed**, **Focus modes**, **Find new sources**, **Automatic checks**, **Speed and data**, **Groups and ratings**, and **Troubleshooting**. To check new extensions, open **Find new sources**. **Automatic checks** schedules checks for installed sources. Recommendation and repeat-display choices are saved as settings and checked before use.
 
 ![Find recommendation settings by the task you want to change.](diagrams/recommendation-settings/navigation.svg)
 

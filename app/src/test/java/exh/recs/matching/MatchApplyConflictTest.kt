@@ -356,6 +356,7 @@ class MatchApplyConflictTest {
         val summaries: MutableList<CrossExtensionMatchScreenModel.AutomaticTrackSummary>,
     ) {
         val queued = mutableListOf<Pair<Long, String>>()
+        val queuedGroupJoins = mutableListOf<Triple<Long, String, CrossSourceMangaLink>>()
         val decisions = GetCrossSourceIdentityDecisions(repo)
         val identity = CrossSourceIdentityDecisionController(decisions, ReplaceCrossSourceIdentityDecisions(repo))
         fun pair(a: Manga, b: Manga) = CrossSourceIdentityDecisionPolicy.canonicalPair(a.recordKey(), b.recordKey())
@@ -419,6 +420,7 @@ class MatchApplyConflictTest {
             it.confirmedTrackedVersionLocalTrackingPropagationEnabled().set(propagation)
         },
         enqueue = { id, work -> queued += id to work },
+        enqueueGroupJoin = { id, work, link -> queuedGroupJoins += Triple(id, work, link) },
         notify = { summaries += it },
         showAutomaticSummary = showAutomaticSummary,
         extraTargets = extraTargets,
@@ -600,9 +602,12 @@ class MatchApplyConflictTest {
         model.joinExistingGroup(case.savedGroup())
         advanceUntilIdle()
         assertTrue(case.queued.isEmpty())
+        assertTrue(case.queuedGroupJoins.isEmpty())
         model.retryGroupSetup {}
         advanceUntilIdle()
-        assertEquals(listOf(case.origin.id to "shared"), case.queued)
+        assertTrue(case.queued.isEmpty())
+        val link = case.repo.getCrossSourceMangaLinkBySourceUrl(case.origin.source, case.origin.url)
+        assertEquals(listOf(Triple(case.origin.id, "shared", link)), case.queuedGroupJoins)
         model.onDispose()
     }
 
@@ -704,7 +709,11 @@ class MatchApplyConflictTest {
     @Test
     fun `Add here tracks an untracked manga with the chosen status when the group is not tracked`() = runAuto { dispatcher ->
         val case = autoCase()
-        coEvery { case.tracking.getWorkIdBySourceUrl(case.origin.source, case.origin.url) } returns null
+        var savedWorkId: String? = null
+        coEvery { case.tracking.getWorkIdBySourceUrl(case.origin.source, case.origin.url) } answers { savedWorkId }
+        coEvery { case.tracking.migrateSourceRelationship(any(), null, any()) } answers {
+            savedWorkId = firstArg<LocalTrackedWorkSource>().workId
+        }
         val model = case.addHereModel(dispatcher)
         model.joinExistingGroup(case.savedGroup())
         advanceUntilIdle()
@@ -716,6 +725,9 @@ class MatchApplyConflictTest {
         assertEquals(LocalTrackedWorkStatus.READING, work.captured.status)
         assertEquals(work.captured.id, source.captured.workId)
         assertEquals(case.origin.source to case.origin.url, source.captured.source to source.captured.url)
+        val link = case.repo.getCrossSourceMangaLinkBySourceUrl(case.origin.source, case.origin.url)
+        assertEquals(listOf(Triple(case.origin.id, source.captured.workId, link)), case.queuedGroupJoins)
+        assertTrue(case.queued.isEmpty())
         coVerify(exactly = 0) { case.tracking.upsertWork(any()) }
         coVerify(exactly = 0) { case.tracking.upsertSource(any()) }
         model.onDispose()
@@ -799,15 +811,35 @@ class MatchApplyConflictTest {
     }
 
     @Test
-    fun `Add here leaves an already tracked manga entry alone`() = runAuto { dispatcher ->
+    fun `Add here checks external trackers without changing an already tracked entry`() = runAuto { dispatcher ->
         val case = autoCase()
         val model = case.addHereModel(dispatcher)
         model.joinExistingGroup(case.savedGroup())
         advanceUntilIdle()
 
+        assertEquals("saved", case.groupOf(case.origin))
+        assertTrue(case.queued.isEmpty())
+        val link = case.repo.getCrossSourceMangaLinkBySourceUrl(case.origin.source, case.origin.url)
+        assertEquals(listOf(Triple(case.origin.id, "work", link)), case.queuedGroupJoins)
         coVerify(exactly = 0) { case.tracking.upsertWork(any()) }
         coVerify(exactly = 0) { case.tracking.upsertSource(any()) }
         coVerify(exactly = 0) { case.tracking.migrateSourceRelationship(any(), any(), any()) }
+        model.onDispose()
+    }
+
+    @Test
+    fun `Add here does not queue tracker linking for a replaced membership`() = runAuto { dispatcher ->
+        val case = autoCase()
+        val model = case.addHereModel(dispatcher, sharingResult = {
+            val saved = checkNotNull(case.repo.getCrossSourceMangaLinkBySourceUrl(case.origin.source, case.origin.url))
+            case.repo.upsertCrossSourceMangaLinks(listOf(saved.copy(updatedAt = saved.updatedAt + 1)))
+            true
+        })
+        model.joinExistingGroup(case.savedGroup())
+        advanceUntilIdle()
+
+        assertEquals("saved", case.groupOf(case.origin))
+        assertTrue(case.queuedGroupJoins.isEmpty())
         model.onDispose()
     }
     // KMK <--
@@ -923,6 +955,7 @@ class MatchApplyConflictTest {
         showAutomaticSummary: Boolean = false,
         extraTargets: List<Manga> = emptyList(),
         enqueue: (Long, String) -> Unit = { _, _ -> },
+        enqueueGroupJoin: (Long, String, CrossSourceMangaLink) -> Unit = { _, _, _ -> },
         get: GetManga = mockk(),
         insertRating: InsertMangaTasteIfAbsent = mockk(),
         share: suspend (
@@ -946,6 +979,7 @@ class MatchApplyConflictTest {
             networkToLocalManga = mockk(),
             dispatcherHandle = DispatcherHandle(dispatcher),
             enqueue = enqueue,
+            enqueueGroupJoin = enqueueGroupJoin,
             getMangaInteractor = get,
             setMangaTasteBatch = setRating,
             insertRating = lazyOf(insertRating),

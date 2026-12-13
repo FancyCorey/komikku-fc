@@ -24,6 +24,7 @@ class RecommendationSettingsTwoPaneSourceTest {
     fun `pages leave recommendation settings when nothing is behind them in the right pane`() {
         listOf(
             "src/main/java/exh/recs/settings/FindNewSourcesScreen.kt",
+            "src/main/java/exh/recs/settings/AutomaticChecksScreen.kt",
             "src/main/java/exh/recs/settings/RecommendationDiagnosticsSettingsScreen.kt",
             "src/main/java/exh/recs/settings/RecommendationNonInstalledDiscoverySettingsScreen.kt",
             "src/main/java/exh/recs/settings/RecommendationSourcePrioritySettingsScreen.kt",

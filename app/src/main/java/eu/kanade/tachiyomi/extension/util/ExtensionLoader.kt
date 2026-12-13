@@ -187,6 +187,16 @@ internal object ExtensionLoader {
         privateFiles.remove(File(getPrivateExtensionDir(context), "$pkgName.$PRIVATE_EXTENSION_EXTENSION"))
     }
 
+    internal fun uninstallMatchingPrivateExtension(context: Context, extension: Extension): Boolean {
+        val target = File(getPrivateExtensionDir(context), "${extension.pkgName}.$PRIVATE_EXTENSION_EXTENSION")
+        return privateFiles.remove(target, matches = { file ->
+            val info = context.packageManager.getPackageArchiveInfo(file.absolutePath, PACKAGE_FLAGS) ?: return@remove false
+            info.packageName == extension.pkgName &&
+                PackageInfoCompat.getLongVersionCode(info) == extension.versionCode &&
+                getSignatures(info)?.lastOrNull() == extension.signatureHash
+        })
+    }
+
     fun removeTemporaryPrivateExtension(context: Context, lease: PrivateExtensionFileStore.Lease) {
         val target = File(getPrivateExtensionDir(context), "${lease.packageName}.$PRIVATE_EXTENSION_EXTENSION")
         privateFiles.removeTemporary(target, lease) { ExtensionInstallReceiver.notifyRemoved(context, lease.packageName) }

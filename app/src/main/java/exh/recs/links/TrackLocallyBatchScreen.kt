@@ -907,7 +907,9 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
         val ids = remember(state.rows) { TrackLocallyBatchPolicy.externalIds(state.rows) }
         val rowRun = linkRun?.takeIf { it.finished && it.matches(ids, trackers) }
         LaunchedEffect(rowRun, allTracks) {
-            if (rowRun != null && rowRun.reviewKeys.isNotEmpty()) TrackerAutoLinker.reconcileSaved(rowRun, allTracks)
+            if (rowRun != null && (rowRun.reviewKeys.isNotEmpty() || rowRun.choiceKeys.isNotEmpty())) {
+                TrackerAutoLinker.reconcileSaved(rowRun, allTracks)
+            }
         }
         val trackerLinks = remember(allTracks, trackers, state.rows) {
             trackerLinks(allTracks, state.rows.map { it.manga.id }, trackers)

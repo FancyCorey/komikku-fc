@@ -224,7 +224,8 @@ open class ReaderActivity : BaseActivity() {
                 ?.takeIf { it > 0L }
                 ?.let { mangaId ->
                     val chapterUrl = result.data?.getStringExtra(MainActivity.EXTRA_ALTERNATE_SOURCE_CHAPTER_URL)
-                    viewModel.acceptAlternateSourceSearchResult(mangaId, chapterUrl)
+                    val page = result.data?.getIntExtra(MainActivity.EXTRA_ALTERNATE_SOURCE_PAGE, -1)?.takeIf { it >= 0 }
+                    viewModel.acceptAlternateSourceSearchResult(mangaId, chapterUrl, page)
                 }
         }
     }
@@ -822,7 +823,7 @@ open class ReaderActivity : BaseActivity() {
                                     onClick = { viewModel.markNotInterestedFromChapterCompletionPrompt(dialog.mangaId) },
                                     modifier = Modifier.defaultMinSize(minWidth = 120.dp, minHeight = 48.dp),
                                 ) {
-                                    Text(stringResource(KMR.strings.rated_manga_action_mark_not_interested))
+                                    Text(stringResource(KMR.strings.rec_mark_seen))
                                 }
                             }
                         },

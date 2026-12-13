@@ -68,6 +68,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -155,13 +157,14 @@ fun Screen.personalRecommendationsTab(): TabContent {
     val context = LocalContext.current
     val hideSourceNamesForExport = rememberEvaluationModeEnabled()
     // KMK v0.8.24: the recent-reading interactor is passed explicitly (see the screen model's constructor).
+    val sourceArranger = remember { Injekt.get<SourceAutoArrangeRunner>() }
     val screenModel = rememberScreenModel {
         ForYouStartupTrace.begin("model_construct_start")
         BrowsePersonalRecommendationsScreenModel(
             getRecentReadingTagWeights = Injekt.get(),
             isNetworkConstrained = { ForYouDataSavingPolicy.isConstrained(context) },
             getSourceRecommendationFit = Injekt.get(),
-            sourceOrderQuality = Injekt.get<SourceAutoArrangeRunner>().quality,
+            sourceOrderQuality = sourceArranger.quality,
             // KMK v0.8.25: the load does its own work off the main thread; see the constructor
             loadDispatcher = kotlinx.coroutines.Dispatchers.Default,
         )
@@ -203,6 +206,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
         selectedManga = selectedManga.filterValues { exclusions != null && MangaTasteKey(it.source, it.url) !in exclusions }
     }
     val selectionMode = ForYouSelectionPolicy.isSelectionMode(selectedManga)
+    var ratingsToClear by remember { mutableStateOf<List<Manga>?>(null) }
 
     // KMK v0.8.17-fix1: rate-other-versions continuation -- offered only when exactly one manga was
     // selected for a Love/Like/Dislike action, per the plan's decision not to prompt per-item during
@@ -226,6 +230,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // Match All, the default; false = Match Any). showBroaderResults is a purely transient,
     // non-persisted UI toggle -- see its own doc below.
     var focusDialogOpen by remember { mutableStateOf(false) }
+    // KMK v0.9.4: Settings › For You › Focus modes can open this dialog directly
+    LaunchedEffect(Unit) { ForYouFocusRequest.requests.collect { focusDialogOpen = true } }
     // KMK v0.8.25: arrange the sources on this page; the settings model it needs is only created while arranging
     var arrangingSources by rememberSaveable { mutableStateOf(false) }
     val persistedFocus by screenModel.activeFocusCriteria.collectAsState()
@@ -247,6 +253,17 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // Retain rows only within one visibility decision, never across a new exclusion list or visit.
     val derived by androidx.compose.runtime.key(state.resultGeneration, IdentityKey(exclusions), state.checkingEligibility) {
         rememberForYouDerived(state, focusCriteria)
+    }
+    LaunchedEffect(IdentityKey(state), derived, showBroaderResults) {
+        val display = derived ?: return@LaunchedEffect
+        val rowsReady = display.state === state && display.focus == focusCriteria
+        val settled = !state.checkingEligibility && !state.isLoading && state.progress == state.total
+        if (rowsReady && settled && display.focus == persistedFocus) {
+            val snapshot = display.sourceOrderSnapshot(display.focus.isActive && !showBroaderResults)
+            sourceArranger.recordDisplayedOrder(
+                snapshot.takeIf { !state.loadFailed && !state.isOffline && !state.profileIsEmpty && it.matchScores.isNotEmpty() },
+            )
+        }
     }
     // KMK v0.8.21-fix2: AUG-14 slice 3 UI -- saved For You focus modes.
     // KMK v0.8.21-fix4: R4/AUG-14 completion -- rename/edit/delete/reorder and a truthful
@@ -737,7 +754,56 @@ fun Screen.personalRecommendationsTab(): TabContent {
             ),
             // KMK <--
         ),
-        content = { contentPadding, _ ->
+        content = { contentPadding, snackbarHostState ->
+            ratingsToClear?.let { targets ->
+                val canClear = exclusions != null && targets.all { target ->
+                    MangaIdentityKey(target.source, target.url) in selectedManga &&
+                        MangaTasteKey(target.source, target.url) !in exclusions
+                }
+                if (!canClear) {
+                    LaunchedEffect(targets) { ratingsToClear = null }
+                    return@let
+                }
+                val count = targets.size
+                eu.kanade.presentation.components.ClearDataConfirmationDialog(
+                    title = stringResource(KMR.strings.rated_manga_action_clear_rating),
+                    message = pluralStringResource(KMR.plurals.rated_manga_confirm_clear_rating, count, count),
+                    onDismissRequest = { ratingsToClear = null },
+                    onClear = clear@{
+                        if (!canClear) return@clear
+                        selectedManga = ForYouSelectionPolicy.clear()
+                        scope.launch {
+                            val (outcome, cleared) = screenModel.clearSelectedRatings(targets)
+                            if (outcome.isNoOp) {
+                                context.toast(KMR.strings.rec_no_ratings_to_clear)
+                            } else if (cleared.isEmpty()) {
+                                showBulkActionFeedback(context, BulkTasteActionType.CLEAR_RATING, outcome)
+                            } else {
+                                val message = bulkTasteActionMessage(context, BulkTasteActionType.CLEAR_RATING, outcome) ?: return@launch
+                                val choice = snackbarHostState.showSnackbar(
+                                    message = message,
+                                    actionLabel = context.contextStringResource(MR.strings.action_undo),
+                                    withDismissAction = true,
+                                    duration = SnackbarDuration.Long,
+                                )
+                                if (choice == SnackbarResult.ActionPerformed) {
+                                    val result = screenModel.restoreClearedRatings(cleared)
+                                    val feedback = when {
+                                        result.allSuccess -> context.contextStringResource(KMR.strings.rec_clear_ratings_undone)
+                                        result.partialFailure -> context.contextStringResource(
+                                            KMR.strings.rec_bulk_action_undo_partial_failure,
+                                            result.successCount,
+                                            result.requestedCount,
+                                        )
+                                        else -> context.contextStringResource(KMR.strings.rec_clear_ratings_undo_failed)
+                                    }
+                                    context.toast(feedback)
+                                }
+                            }
+                        }
+                    },
+                )
+            }
             // KMK v0.8.25: debug-only start-up stage trace; see ForYouStartupTrace
             LaunchedEffect(Unit) { ForYouStartupTrace.mark("tab_content_composed") }
             LaunchedEffect(state.items.isNotEmpty()) {
@@ -903,12 +969,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                 }
                             },
                             onClearRatingSelected = {
-                                val targets = selectedManga.values.toList()
-                                selectedManga = ForYouSelectionPolicy.clear()
-                                scope.launch {
-                                    val outcome = screenModel.clearSelectedRatings(targets)
-                                    showBulkActionFeedback(context, BulkTasteActionType.CLEAR_RATING, outcome)
-                                }
+                                ratingsToClear = selectedManga.values.toList().takeIf { it.isNotEmpty() }
                             },
                             onFindBestVersionSelected = {
                                 val target = selectedManga.values.singleOrNull()
@@ -965,7 +1026,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                     bottom = feedPadding.calculateBottomPadding() + MaterialTheme.padding.small,
                                 )
                                 .widthIn(max = 480.dp),
-                            visible = !state.isLoading && selectedManga.isEmpty(),
+                            visible = !state.isLoading && selectedManga.isEmpty() && snackbarHostState.currentSnackbarData == null,
                             undoInProgress = undoInProgress,
                             onUndo = {
                                 val recovery = autoGrouped.filter { it.recoveryPending }
@@ -1775,24 +1836,6 @@ private fun ForYouActionButton(
     }
 }
 
-// KMK v0.8.17-fix1: shows one short toast summarizing a bulk For You action's outcome. Failures are
-// never silently swallowed -- a partial or total failure gets distinct wording from a clean success.
-// KMK v0.8.19: message text now comes from the shared bulkTasteActionMessage() (BulkTasteActionFeedback.kt),
-// naming the specific action (Love/Like/Dislike/Not Interested/Clear Rating) with correct
-// singular/plural wording, instead of the previous generic "N manga updated" text -- the same
-// builder Loved/Liked/Disliked use, so the wording matches across screens for the same action.
-// KMK v0.8.19 code-review follow-up: still no Undo here (unlike Loved/Liked/Disliked), and this is a
-// real, acknowledged gap in the Undo Journal's safety-net coverage -- not merely a documentation note.
-// The blocker is structural: this Tab renders inside `BrowseTab`'s own shared `Scaffold` (see the
-// `RecommendationCollectionQuickAccessPanel` overlay comment further up this file), which has no
-// `SnackbarHostState` and is shared across every Browse tab, not just For You. Wiring Undo here
-// requires either (a) adding a `SnackbarHost` to that shared Scaffold -- a change that affects every
-// Browse tab's layout and needs its own dedicated verification pass, not a drive-by edit alongside
-// unrelated fixes -- or (b) giving this Tab its own local Snackbar surface layered above its content,
-// mirroring the `showFabMenu`-style overlay pattern already used near line 262. Both are real,
-// scoped implementation work. Until one is adopted, the Evaluation Mode Undo Journal
-// (`EvaluationModeActionHistoryScreen`) remains the supported recovery surface for these actions;
-// this Tab's inline feedback intentionally does not claim to provide Undo.
 // KMK v0.9.0 -->
 /** KMK v0.9.0: says what raised and lowered one manga's place in For You, in the words the settings use. */
 @Composable

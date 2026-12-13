@@ -60,6 +60,7 @@ enum class RecommendationDiagnosticsSection(
             "automatic_exact_name_group_join",
             "automatic_local_tracking_status_inference",
             "automatic_rated_group_primary",
+            "tracking_settings_link",
             "manage_link_groups",
             "identity_review",
             // KMK v0.8.24: Best Version is part of how linked versions work, so it is a section of this page
@@ -73,7 +74,7 @@ enum class RecommendationDiagnosticsSection(
 
     FOCUS_MODES(
         KMR.strings.rec_hub_focus_modes,
-        setOf("focus_header", "focus_explanation", "focus_saved_modes"),
+        setOf("focus_header", "focus_open_on_for_you", "focus_explanation", "focus_saved_modes"),
     ),
 
     TROUBLESHOOTING(

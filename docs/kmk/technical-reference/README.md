@@ -5,6 +5,7 @@ Use the [feature and code map](../feature-and-code-map.md) to find implementatio
 ## Files
 
 - [Feature reference](feature-reference.xml) lists routes, screen states, privacy notes, guides, and source files.
+- [v0.9.4 screenshots](screenshot-manifest-v0.9.4.xml) show the updated For You and storage settings and the reader reset prompt.
 - [v0.9.3-fix2 screenshots](screenshot-manifest-v0.9.3-fix2.xml) include the phone tracking panel, About, What’s New, and illustrated sample states.
 - [v0.9.3-fix1 highlights](screenshot-manifest-v0.9.3-fix1.xml) show the updated What’s new screen.
 - [Guide screenshots](screenshot-manifest-v0.9.3-dev.xml) include development screens and sample states. Each entry identifies its build.

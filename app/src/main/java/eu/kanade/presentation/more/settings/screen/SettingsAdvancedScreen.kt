@@ -39,6 +39,7 @@ import eu.kanade.domain.extension.interactor.TrustExtension
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.source.service.SourcePreferences.DataSaver
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.components.ClearDataConfirmationDialog
 import eu.kanade.presentation.crash.rememberCrashLogShareAction
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseScreen
@@ -92,6 +93,7 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import okhttp3.Headers
@@ -154,6 +156,10 @@ internal suspend fun clearWebViewStorage(
 }
 
 object SettingsAdvancedScreen : SearchableSettings {
+    private enum class BrowserDataToClear { COOKIES, WEBVIEW }
+
+    private val webViewCleanupRunning = MutableStateFlow(false)
+
     @Suppress("unused")
     private fun readResolve(): Any = SettingsAdvancedScreen
 
@@ -344,7 +350,39 @@ object SettingsAdvancedScreen : SearchableSettings {
         val networkHelper = remember { Injekt.get<NetworkHelper>() }
 
         val scope = rememberCoroutineScope()
-        var clearingWebView by remember { mutableStateOf(false) }
+        val clearingWebView by webViewCleanupRunning.collectAsStateWithLifecycle()
+        var pendingClear by rememberSaveable { mutableStateOf<BrowserDataToClear?>(null) }
+
+        // KMK -->
+        when (pendingClear) {
+            BrowserDataToClear.COOKIES -> ClearDataConfirmationDialog(
+                title = stringResource(MR.strings.pref_clear_cookies),
+                message = stringResource(KMR.strings.clear_all_browser_cookies_message),
+                onDismissRequest = { pendingClear = null },
+                onClear = {
+                    networkHelper.cookieJar.removeAll()
+                    context.toast(MR.strings.cookies_cleared)
+                },
+            )
+            BrowserDataToClear.WEBVIEW -> ClearDataConfirmationDialog(
+                title = stringResource(MR.strings.pref_clear_webview_data),
+                message = stringResource(KMR.strings.clear_webview_storage_message),
+                onDismissRequest = { pendingClear = null },
+                onClear = {
+                    scope.launch {
+                        if (!webViewCleanupRunning.compareAndSet(expect = false, update = true)) return@launch
+                        try {
+                            withNonCancellableContext { clearWebViewData(context) }
+                        } finally {
+                            webViewCleanupRunning.value = false
+                        }
+                    }
+                },
+            )
+            null -> Unit
+        }
+        // KMK <--
+
         val userAgentPref = networkPreferences.defaultUserAgent
         val userAgent by userAgentPref.collectAsState()
 
@@ -353,25 +391,12 @@ object SettingsAdvancedScreen : SearchableSettings {
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_clear_cookies),
-                    onClick = {
-                        networkHelper.cookieJar.removeAll()
-                        context.toast(MR.strings.cookies_cleared)
-                    },
+                    onClick = { pendingClear = BrowserDataToClear.COOKIES },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_clear_webview_data),
                     enabled = !clearingWebView,
-                    onClick = clear@{
-                        if (clearingWebView) return@clear
-                        clearingWebView = true
-                        scope.launch {
-                            try {
-                                withNonCancellableContext { clearWebViewData(context) }
-                            } finally {
-                                clearingWebView = false
-                            }
-                        }
-                    },
+                    onClick = { pendingClear = BrowserDataToClear.WEBVIEW },
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = networkPreferences.dohProvider,
@@ -431,6 +456,28 @@ object SettingsAdvancedScreen : SearchableSettings {
         val context = LocalContext.current
         // KMK -->
         val uiPreferences = remember { Injekt.get<UiPreferences>() }
+        var confirmResetReaderSettings by rememberSaveable { mutableStateOf(false) }
+        if (confirmResetReaderSettings) {
+            ClearDataConfirmationDialog(
+                title = stringResource(MR.strings.pref_reset_viewer_flags),
+                message = stringResource(KMR.strings.reset_series_reader_settings_confirmation),
+                onDismissRequest = { confirmResetReaderSettings = false },
+                confirmLabel = stringResource(MR.strings.action_reset),
+                onClear = {
+                    scope.launchNonCancellable {
+                        val success = Injekt.get<ResetViewerFlags>().await()
+                        withUIContext {
+                            val message = if (success) {
+                                MR.strings.pref_reset_viewer_flags_success
+                            } else {
+                                MR.strings.pref_reset_viewer_flags_error
+                            }
+                            context.toast(message)
+                        }
+                    }
+                },
+            )
+        }
         // KMK <--
 
         return Preference.PreferenceGroup(
@@ -449,19 +496,7 @@ object SettingsAdvancedScreen : SearchableSettings {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_reset_viewer_flags),
                     subtitle = stringResource(MR.strings.pref_reset_viewer_flags_summary),
-                    onClick = {
-                        scope.launchNonCancellable {
-                            val success = Injekt.get<ResetViewerFlags>().await()
-                            withUIContext {
-                                val message = if (success) {
-                                    MR.strings.pref_reset_viewer_flags_success
-                                } else {
-                                    MR.strings.pref_reset_viewer_flags_error
-                                }
-                                context.toast(message)
-                            }
-                        }
-                    },
+                    onClick = { confirmResetReaderSettings = true },
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.updateMangaTitles,

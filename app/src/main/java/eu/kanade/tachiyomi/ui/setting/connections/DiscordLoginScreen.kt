@@ -43,6 +43,7 @@ import com.kevinnzou.web.rememberWebViewState
 import eu.kanade.domain.connections.service.ConnectionsPreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.components.ClearDataConfirmationDialog
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.connections.ConnectionsManager
 import eu.kanade.tachiyomi.data.connections.discord.DiscordAccount
@@ -50,16 +51,17 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.toast
+import exh.log.xLogD
+import exh.log.xLogE
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import logcat.LogPriority
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.util.lang.launchIO
-import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -84,15 +86,26 @@ class DiscordLoginScreen : Screen() {
         val context = LocalContext.current
 
         var currentUrl by remember { mutableStateOf(DISCORD_LOGIN_URL) }
+        // KMK -->
+        var cookiesUrl by remember { mutableStateOf<HttpUrl?>(null) }
+        cookiesUrl?.let { target ->
+            ClearDataConfirmationDialog(
+                title = stringResource(MR.strings.pref_clear_cookies),
+                message = stringResource(KMR.strings.clear_site_cookies_message, target.host),
+                onDismissRequest = { cookiesUrl = null },
+                onClear = { clearCookies(target.toString()) },
+            )
+        }
+        // KMK <--
 
         val webViewClient = remember {
             object : AccompanistWebViewClient() {
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     // Not handling it kills the app along with the page
-                    logcat(LogPriority.ERROR) {
+                    xLogE(
                         "Discord login WebView renderer gone: crashed=${detail.didCrash()}, " +
-                            "priority=${detail.rendererPriorityAtExit()}"
-                    }
+                            "priority=${detail.rendererPriorityAtExit()}",
+                    )
                     context.toast(MR.strings.information_webview_crashed, Toast.LENGTH_LONG)
                     navigator.pop()
                     return true
@@ -213,7 +226,7 @@ class DiscordLoginScreen : Screen() {
                                         ),
                                         AppBar.OverflowAction(
                                             title = stringResource(MR.strings.pref_clear_cookies),
-                                            onClick = { clearCookies(currentUrl) },
+                                            onClick = { cookiesUrl = currentUrl.toHttpUrlOrNull() },
                                         ),
                                     ),
                                 )
@@ -321,7 +334,7 @@ class DiscordLoginScreen : Screen() {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                logcat(LogPriority.ERROR) { "Discord login failed" }
+                xLogE("Discord login failed")
                 // Show toast on main thread
                 withContext(Dispatchers.Main) {
                     context.toast(KMR.strings.login_failed)
@@ -335,7 +348,7 @@ class DiscordLoginScreen : Screen() {
 
         url.toHttpUrlOrNull()?.let {
             val cleared = networkHelper.cookieJar.remove(it)
-            logcat { "Discord cookies cleared: $cleared" }
+            xLogD("Discord cookies cleared: $cleared")
         }
     }
 }

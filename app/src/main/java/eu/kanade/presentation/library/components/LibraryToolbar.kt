@@ -54,6 +54,7 @@ fun LibraryToolbar(
     onClickLovedManga: (() -> Unit)? = null,
     onClickLikedManga: (() -> Unit)? = null,
     onClickDislikedManga: (() -> Unit)? = null,
+    onClickNotInterestedManga: (() -> Unit)? = null,
     // KMK <--
 ) = when {
     selectedCount > 0 -> LibrarySelectionToolbar(
@@ -82,6 +83,7 @@ fun LibraryToolbar(
         onClickLovedManga = onClickLovedManga,
         onClickLikedManga = onClickLikedManga,
         onClickDislikedManga = onClickDislikedManga,
+        onClickNotInterestedManga = onClickNotInterestedManga,
         // KMK <--
     )
 }
@@ -107,6 +109,7 @@ private fun LibraryRegularToolbar(
     onClickLovedManga: (() -> Unit)? = null,
     onClickLikedManga: (() -> Unit)? = null,
     onClickDislikedManga: (() -> Unit)? = null,
+    onClickNotInterestedManga: (() -> Unit)? = null,
     // KMK <--
 ) {
     val context = LocalContext.current
@@ -200,6 +203,15 @@ private fun LibraryRegularToolbar(
                             AppBar.OverflowAction(
                                 title = stringResource(KMR.strings.disliked_manga_title),
                                 onClick = onClickDislikedManga,
+                            ),
+                        )
+                    }
+                    // KMK: the same four rated lists as the For You menu
+                    if (onClickNotInterestedManga != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(KMR.strings.not_interested_manga_title),
+                                onClick = onClickNotInterestedManga,
                             ),
                         )
                     }

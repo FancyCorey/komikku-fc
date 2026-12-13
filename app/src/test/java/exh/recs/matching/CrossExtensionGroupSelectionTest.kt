@@ -62,7 +62,7 @@ class CrossExtensionGroupSelectionTest {
         id: String,
         shown: List<CrossSourceRecordKey>,
         repository: TasteRepository = repo,
-    ) = joinSuggested(manga, id, shown, null, emptySet(), preferences, repository, { _, _ -> }, { _, _ -> })
+    ) = joinSuggested(manga, id, shown, null, emptySet(), preferences, repository, { _, _ -> }, { _, _, _ -> })
 
     @Test
     fun `the conservative favorite path still refuses implicit folds`() = runTest {

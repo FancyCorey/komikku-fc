@@ -129,17 +129,8 @@ class RecommendationTasteTagsSettingsScreen(
                 LazyColumn(state = lazyListState, contentPadding = listContentPadding, modifier = Modifier.weight(1f)) {
                     // KMK v0.8.14: moved in from the retired For You screen -- see class doc.
                     item(key = "rated_header") {
-                        val visibilityLabel = if (state.hideKnownManga) {
-                            stringResource(KMR.strings.rec_hide_known_manga)
-                        } else {
-                            ForYouRatedVisibility.fromPreference(state.ratedMangaVisibility).localizedLabel()
-                        }
-                        val ratedSummary = if (state.minChapterCount > 0) {
-                            pluralStringResource(KMR.plurals.rec_settings_summary_ratings_known_manga, count = state.minChapterCount, visibilityLabel, state.minChapterCount)
-                        } else {
-                            stringResource(KMR.strings.rec_settings_summary_ratings_known_manga_no_min, visibilityLabel)
-                        }
-                        SectionHeader(stringResource(KMR.strings.rec_settings_ratings_known_manga_header), summary = ratedSummary)
+                        // KMK v0.9.4: no summary line; it repeated the three controls right below it.
+                        SectionHeader(stringResource(KMR.strings.rec_settings_ratings_known_manga_header))
                     }
                     item(key = "hide_known_manga") {
                         HideKnownMangaRow(

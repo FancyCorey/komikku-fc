@@ -89,8 +89,11 @@ class AddTracks(
                     if (progress?.persistGroup(track) == true) {
                         progress.capture(track)
                     } else {
-                        insertTrack.saveBinding(track, onlyIfMissing = recipientIds != null)
-                        progress?.capture(track)
+                        suspend fun save() {
+                            insertTrack.saveBinding(track, onlyIfMissing = recipientIds != null)
+                            progress?.capture(track)
+                        }
+                        if (progress == null) save() else progress.persistSingle(::save)
                         ShareTrackerBindingWithLinkedVersions().await(track, recipientIds)
                     }
                 },

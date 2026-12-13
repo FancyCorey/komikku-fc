@@ -174,6 +174,29 @@ class ExtensionsScreenModelUninstallSelectedTest {
     }
 
     @Test
+    fun `confirmation uses its visible targets and preserves other selections`() = runTest {
+        val extA = installedExtension("eu.kanade.tachiyomi.extension.en.a")
+        val extB = installedExtension("eu.kanade.tachiyomi.extension.en.b")
+        val extensionManager = mockk<ExtensionManager>(relaxed = true)
+        every { extensionManager.installedExtensionsFlow } returns MutableStateFlow(emptyList())
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val header = ExtensionUiModel.Header.Text("Installed")
+        val selected = setOf(key(extA), key(extB))
+        val model = buildModel(mapOf(header to listOf(item(extB))), selected, extensionManager, dispatcher = dispatcher)
+
+        val confirmed = model.state.value.selectedUninstallTargets
+        assertEquals(listOf(extB), confirmed)
+        forceItemsAndSelection(model, mapOf(header to listOf(item(extA), item(extB))), selected)
+        model.uninstallSelectedExtensions(confirmed)
+        advanceUntilIdle()
+
+        verify(exactly = 0) { extensionManager.uninstallExtension(extA) }
+        verify(exactly = 1) { extensionManager.uninstallExtension(extB) }
+        assertEquals(setOf(key(extA)), model.state.value.selectedExtensionKeys)
+        assertTrue(model.state.value.isExtensionSelectionMode)
+    }
+
+    @Test
     fun `untrusted extensions are included in bulk uninstall`() = runTest {
         val untrusted = untrustedExtension("eu.kanade.tachiyomi.extension.en.untrusted")
         val extensionManager = mockk<ExtensionManager>(relaxed = true)

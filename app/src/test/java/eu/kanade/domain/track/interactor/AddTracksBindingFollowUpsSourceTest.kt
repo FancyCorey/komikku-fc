@@ -108,6 +108,46 @@ class AddTracksBindingFollowUpsSourceTest {
     }
 
     @Test
+    fun aManualGroupBindResponseCannotSaveAfterItsMembershipChanges() = runBlocking {
+        var stillJoined = true
+        val service = mockk<Tracker> {
+            every { id } returns 2L
+            every { isLoggedIn } returns true
+            every { signInRevision } returns 12L
+            coEvery { bind(any(), any()) } answers {
+                stillJoined = false
+                firstArg<Track>()
+            }
+        }
+        val item = Track.create(2L).apply {
+            manga_id = 10L
+            remote_id = 42L
+            title = "Fixture"
+        }
+        val chapters = mockk<GetChaptersByMangaId> { coEvery { await(10L) } returns emptyList() }
+        val insert = mockk<InsertTrack>()
+        val local = mockk<SyncLocalTrackingFromExternal>()
+        val scope = BatchProgressScope(
+            mockk(),
+            10L,
+            2L,
+            42L,
+            setOf(10L),
+            eligible = { stillJoined },
+            guardMembership = true,
+        ) { true }
+
+        val outcome = kotlinx.coroutines.withContext(scope) {
+            AddTracks(insert, mockk(), chapters, mockk(), local).bind(service, item, 10L, setOf(10L), 12L)
+        }
+
+        assertEquals(TrackerRegistrationResult.RemoteAcceptedLocalSaveFailed, outcome)
+        coVerify(exactly = 1) { service.bind(any(), any()) }
+        coVerify(exactly = 0) { insert.saveBinding(any(), any()) }
+        coVerify(exactly = 0) { local.sync(any(), any()) }
+    }
+
+    @Test
     fun `remote accepted binding persists before follow-up sync with distinct failure callbacks`() {
         val providerBind = bindSource.indexOf("val boundItem = tracker.bind(item, hasReadChapters)")
         val followUps = bindSource.indexOf("runTrackerBindingFollowUps(")

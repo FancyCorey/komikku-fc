@@ -25,6 +25,7 @@ import eu.kanade.tachiyomi.extension.util.ExtensionApkExporter
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.source.baseUrlOrNull
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.browse.extension.ExtensionUninstallConfirmation
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.toast
 import exh.util.EvaluationModeFormatter
@@ -54,6 +55,18 @@ data class ExtensionDetailsScreen(
         // KMK -->
         val source = state.extension?.sources?.getOrNull(0)
         val evaluationModeEnabled = rememberEvaluationModeEnabled()
+        var privateExtensionToUninstall by remember { mutableStateOf<Extension.Installed?>(null) }
+        privateExtensionToUninstall?.let { extension ->
+            ExtensionUninstallConfirmation(
+                extensionName = if (evaluationModeEnabled) EvaluationModeFormatter.sourceLabel(extension.pkgName) else extension.name,
+                onClickConfirm = {
+                    if (!screenModel.uninstallExtension(extension)) {
+                        context.toast(KMR.strings.extension_remove_target_changed)
+                    }
+                },
+                onDismissRequest = { privateExtensionToUninstall = null },
+            )
+        }
         // KMK <--
 
         // KMK v0.8.18: manual extension APK export -- confirmation dialog, then SAF document picker,
@@ -123,7 +136,15 @@ data class ExtensionDetailsScreen(
             onClickEnableAll = { screenModel.toggleSources(true) },
             onClickDisableAll = { screenModel.toggleSources(false) },
             onClickClearCookies = screenModel::clearCookies,
-            onClickUninstall = screenModel::uninstallExtension,
+            onClickUninstall = {
+                state.extension?.let { extension ->
+                    if (!extension.isShared) {
+                        privateExtensionToUninstall = extension
+                    } else if (!screenModel.uninstallExtension(extension)) {
+                        context.toast(KMR.strings.extension_remove_target_changed)
+                    }
+                }
+            },
             onClickSource = screenModel::toggleSource,
             onClickIncognito = screenModel::toggleIncognito,
             // KMK v0.8.18: manual extension APK export

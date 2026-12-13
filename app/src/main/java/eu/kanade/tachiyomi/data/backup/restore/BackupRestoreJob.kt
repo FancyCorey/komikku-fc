@@ -12,6 +12,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.Operation
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
 import eu.kanade.tachiyomi.data.notification.Notifications
@@ -23,6 +24,8 @@ import exh.util.NonUndoableEvent
 import exh.util.NonUndoableEventJournal
 import exh.util.NonUndoableEventType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.runBlocking
 import logcat.LogPriority
@@ -59,6 +62,10 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
 
         return try {
             val outcome = BackupRestorer(context, notifier, isSync).restore(uri, options)
+            if (shouldRecordSyncCompletion(isSync, outcome)) {
+                currentCoroutineContext().ensureActive()
+                Injekt.get<SyncPreferences>().lastSyncTimestamp.set(System.currentTimeMillis())
+            }
             // KMK Code-Only Completion Plan 2026-07-31: a non-undoable Action History event is
             // recorded only for a manual (non-sync), fully successful restore -- never for a sync-
             // triggered restore (the user didn't consciously choose to restore a backup in that

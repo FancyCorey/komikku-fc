@@ -189,9 +189,15 @@ class ExtensionDetailsScreenModel(
         logcat { "Extension cookies cleared: $cleared" }
     }
 
-    fun uninstallExtension() {
-        val extension = state.value.extension ?: return
-        extensionManager.uninstallExtension(extension)
+    fun uninstallExtension(extension: Extension.Installed? = state.value.extension): Boolean {
+        if (extension == null) return false
+        val current = state.value.extension ?: return false
+        if (current.pkgName != extension.pkgName || current.signatureHash != extension.signatureHash ||
+            current.versionCode != extension.versionCode || current.isShared != extension.isShared
+        ) {
+            return false
+        }
+        if (!extensionManager.uninstallExtension(current)) return false
         // KMK Confirmed Blocker Remediation Corrective Completion Plan V2 2026-07-29: this screen is a
         // separate uninstall call site from ExtensionsScreenModel.uninstallExtension() -- without this,
         // uninstalling from Extension Details produced no Action History entry and no
@@ -206,6 +212,7 @@ class ExtensionDetailsScreenModel(
                 versionCode = extension.versionCode,
             )
         }
+        return true
     }
 
     fun toggleSource(sourceId: Long) {

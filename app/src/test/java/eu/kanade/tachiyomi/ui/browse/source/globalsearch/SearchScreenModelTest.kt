@@ -250,6 +250,51 @@ class SearchScreenModelTest {
     }
 
     @Test
+    fun `switching the source filter reuses the results still waiting for the next batch`() = runBlocking<Unit> {
+        // Sources 1 to 3 answer only after source 0's result is in the state, so theirs wait in the channel while
+        // the collector waits for the next batch
+        val gate = CompletableDeferred<Unit>()
+        val calls = List(4) { AtomicInteger() }
+        val answered = AtomicInteger()
+        val sources = List(4) { i ->
+            FakeSource(
+                id = 1_000L + i,
+                name = "Source $i",
+                lang = "en",
+                fails = false,
+                throwsError = false,
+                paths = listOf("/manga/$i"),
+                pinned = i != 3,
+            ) {
+                calls[i].incrementAndGet()
+                if (i != 0) gate.await()
+                answered.incrementAndGet()
+            }
+        }
+        val model = object : TestSearchScreenModel(sources) {
+            // Like GlobalSearchScreenModel: Pinned searches only the pinned sources
+            override fun getEnabledSources() = super.getEnabledSources()
+                .filter { state.value.sourceFilter != SourceFilter.PinnedOnly || it.id != 1_003L }
+        }
+
+        try {
+            model.updateSearchQuery("query")
+            model.setSourceFilter(SourceFilter.PinnedOnly)
+            withTimeout(10.seconds) { model.state.first { it.progress == 1 } }
+            gate.complete(Unit)
+            withTimeout(10.seconds) { while (answered.get() < 3) delay(1) }
+            // Well within RESULTS_BATCH_INTERVAL, so sources 1 and 2 are sent but still queued
+            delay(50)
+            model.setSourceFilter(SourceFilter.All)
+            withTimeout(10.seconds) { model.state.first { it.progress == 4 } }
+        } finally {
+            gate.complete(Unit)
+        }
+
+        calls.map { it.get() } shouldBe listOf(1, 1, 1, 1)
+    }
+
+    @Test
     fun `disabled sources are left out, and a pinned source counts only while it is enabled`() {
         val sources = createSources { _, _ -> }
         val pinned = sources.filter { it.pinned }
@@ -299,7 +344,7 @@ class SearchScreenModelTest {
         }
     }
 
-    private class TestSearchScreenModel(
+    private open class TestSearchScreenModel(
         sources: List<FakeSource>,
         preferences: SourcePreferences = sourcePreferences(
             pinnedIds = sources.filter { it.pinned }.map { "${it.id}" }.toSet(),
@@ -393,6 +438,7 @@ class SearchScreenModelTest {
 
         private fun <T> preference(value: T) = mockk<Preference<T>> {
             every { get() } returns value
+            every { set(any()) } returns Unit
             every { changes() } returns emptyFlow()
         }
     }

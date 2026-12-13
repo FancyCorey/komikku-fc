@@ -37,6 +37,13 @@ class RecountTest(unittest.TestCase):
 
 
 class PlaceTest(unittest.TestCase):
+    def test_unmoved_anchors_cannot_reverse_touched_rows(self):
+        main = ["## Commits", "| Status |", "|:-:|"]
+        gone = ["", "## Gone from upstream", row("X", "eeeeeeeeee")]
+        a, b, c, d = (row("O", character * 10) for character in "abcd")
+        out = s.place(main + [a, b, c, d] + gone, main + [a, d, b, c], {"aaaaaaaaaa", "bbbbbbbbbb"})
+        self.assertEqual(out, main + [a, b, c, d] + gone)
+
     def test_a_row_moved_to_the_end_stays_above_the_gone_section(self):
         main = ["## Commits", "| Status |", "|:-:|"]
         gone = ["", "## Gone from upstream", "", "| Status |", "|:-:|", row("", "eeeeeeeeee")]

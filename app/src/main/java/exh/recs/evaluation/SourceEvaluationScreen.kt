@@ -2861,17 +2861,26 @@ fun rememberRecQualityQueue(state: SourceEvaluationScreenModel.State): SourceRec
     }
 }
 
+internal fun sourceDiagnosticsItemKeys(state: SourceEvaluationScreenModel.State): List<String> {
+    if (!state.queueState.isIdle) return emptyList()
+    return buildList {
+        if (state.unsafeSources.isNotEmpty() || state.blockedPackages.isNotEmpty()) add("safety_diagnostics")
+        if (state.runtimeHealthIssues.isNotEmpty()) add("runtime_health_warning")
+        add("copy_diagnostics")
+    }
+}
+
 /** Safety diagnostics, runtime health, and the copy / warning rows. Shown on Troubleshooting under its own header. */
-fun androidx.compose.foundation.lazy.LazyListScope.sourceDiagnosticsItems(
+internal fun androidx.compose.foundation.lazy.LazyListScope.sourceDiagnosticsItems(
     state: SourceEvaluationScreenModel.State,
     screenModel: SourceEvaluationScreenModel,
+    itemKeys: List<String>,
 ) {
-    val queueState = state.queueState
-    if (queueState.isIdle) {
+    if (itemKeys.isNotEmpty()) {
         // KMK --> v0.6.19: safety diagnostics row (demoted from top-of-screen cards)
         val unsafeCount = state.unsafeSources.size
         val blockedCount = state.blockedPackages.size
-        if (unsafeCount > 0 || blockedCount > 0) {
+        if ("safety_diagnostics" in itemKeys) {
             item(key = "safety_diagnostics") {
                 SafetyDiagnosticsRow(
                     unsafeCount = unsafeCount,
@@ -2885,7 +2894,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceDiagnosticsItems(
         // KMK <--
 
         // KMK v0.8.10-fix5: non-blocking source-runtime health warning
-        if (state.runtimeHealthIssues.isNotEmpty()) {
+        if ("runtime_health_warning" in itemKeys) {
             item(key = "runtime_health_warning") {
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
@@ -3320,7 +3329,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateItems(
         }
         return
     }
-    sourceEvaluationUpdateResultItems(state, screenModel)
+    sourceEvaluationUpdateResultItems(state, screenModel, onShowUpdateResults)
 }
 
 /** The Refresh suggestions row on its own. */
@@ -3351,6 +3360,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationRefr
 private fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdateResultItems(
     state: SourceEvaluationScreenModel.State,
     screenModel: SourceEvaluationScreenModel,
+    onShowUpdateResults: () -> Unit,
 ) {
     if (state.queueState.isTerminal) {
         item(key = "reassess_summary") {
@@ -3370,6 +3380,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sourceEvaluationUpdat
                     state.updatedEvaluatedExtensionCount,
                     state.updatedEvaluatedExtensionCount,
                 ),
+                // KMK v0.9.4: the notice leads to the existing chooser, which keeps its consent and installer checks
+                actionLabel = stringResource(KMR.strings.source_evaluation_reassess_updated_button),
+                onAction = onShowUpdateResults,
                 modifier = Modifier.padding(
                     horizontal = MaterialTheme.padding.medium,
                     vertical = MaterialTheme.padding.extraSmall,

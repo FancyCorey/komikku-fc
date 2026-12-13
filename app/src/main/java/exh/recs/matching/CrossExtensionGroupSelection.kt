@@ -202,7 +202,9 @@ internal class CrossExtensionGroupSelection(
         expected: SelectionMembership? = null,
     ): MatchGroupWrite = GroupTrackingMembershipCoordinator.withMembershipLock {
         val titles = (listOf(origin) + targets).associate { it.recordKey() to it.title }
-        foldLocked(origin.recordKey(), titles, expected, null, preferences, repo, inTransaction, recordConfirmations, onSaved)
+        foldLocked(origin.recordKey(), titles, expected, null, preferences, repo, inTransaction, recordConfirmations) { destination, members, _ ->
+            onSaved(destination, members)
+        }
     }
 
     /** Add here authorizes exactly the two groups shown. Never infer membership from a title match. */
@@ -215,7 +217,7 @@ internal class CrossExtensionGroupSelection(
         preferences: SourcePreferences,
         repo: TasteRepository,
         recordConfirmations: (List<CrossSourceIdentityDecision>, String) -> Unit,
-        onSaved: (String, Set<CrossSourceRecordKey>) -> Unit,
+        onSaved: (String, Set<CrossSourceRecordKey>, CrossSourceMangaLink) -> Unit,
     ): MatchGroupWrite = GroupTrackingMembershipCoordinator.withMembershipLock {
         val key = origin.recordKey()
         val anchor = shown.firstOrNull() ?: return@withMembershipLock MatchGroupWrite.STALE
@@ -240,7 +242,7 @@ internal class CrossExtensionGroupSelection(
         repo: TasteRepository,
         inTransaction: suspend (suspend () -> Boolean) -> Boolean,
         recordConfirmations: (List<CrossSourceIdentityDecision>, String) -> Unit,
-        onSaved: (String, Set<CrossSourceRecordKey>) -> Unit,
+        onSaved: (String, Set<CrossSourceRecordKey>, CrossSourceMangaLink) -> Unit,
     ): MatchGroupWrite {
         val selectedKeys = titles.keys.toList()
         if (selectedKeys.size < 2 || selectedKeys.any { it.source <= 0 || it.url.isBlank() }) return MatchGroupWrite.STALE
@@ -284,6 +286,7 @@ internal class CrossExtensionGroupSelection(
         // The planner also emits rows for already-selected destination members. Keep those rows byte-for-byte.
         val writes = plan.writes.filter { previous[it.recordKey()]?.groupId != plan.targetGroupId }
             .map { it.copy(updatedAt = maxOf(it.updatedAt, previous[it.recordKey()]?.updatedAt ?: now)) }
+        val savedOrigin = writes.firstOrNull { it.recordKey() == origin } ?: previous.getValue(origin)
         val pairs = (selectedKeys + alreadyGrouped).distinct().filterNot { it == origin }
             .map { CrossSourceIdentityDecisionPolicy.canonicalPair(origin, it) }
 
@@ -332,7 +335,7 @@ internal class CrossExtensionGroupSelection(
                 GroupUndoJournal.record(it.copy(foldConfirmations = confirmed.written))
                 recordConfirmations(confirmed.written, it.id)
             }
-            onSaved(plan.targetGroupId, affected)
+            onSaved(plan.targetGroupId, affected, savedOrigin)
             MatchGroupWrite.SAVED
         }
     }

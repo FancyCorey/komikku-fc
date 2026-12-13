@@ -52,7 +52,10 @@ import tachiyomi.presentation.core.components.TwoPanelBox
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.secondaryItemAlpha
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import eu.kanade.presentation.util.Screen as KomikkuScreen
 
 // KMK v0.8.24 -->
@@ -119,7 +122,12 @@ object RecommendationSettingsIndexScreen : KomikkuScreen() {
         val state by screenModel.state.collectAsState()
 
         val recentReading = stringResource(if (state.recentReadingEnabled) KMR.strings.rec_hub_on else KMR.strings.rec_hub_off)
-        val enabledSources = (state.orderedSources.size - state.disabledSourceIds.size).coerceAtLeast(0)
+        // KMK: count like the For You feed screen does. Subtracting undercounts when the disabled set still holds a source that is
+        // no longer installed.
+        val enabledSources = RecommendationSettingsSectionSummaries.enabledSourceCount(
+            state.orderedSources.map { it.id },
+            state.disabledSourceIds,
+        )
         val dataSaving = stringResource(
             when (state.dataSaving) {
                 ForYouDataSaving.AUTO -> KMR.strings.rec_hub_data_saving_auto
@@ -127,6 +135,15 @@ object RecommendationSettingsIndexScreen : KomikkuScreen() {
                 ForYouDataSaving.NEVER -> KMR.strings.rec_hub_data_saving_never
             },
         )
+        // KMK v0.9.4: the Automatic checks row says whether the check is on and how often it runs
+        val sourcePreferences = remember { Injekt.get<eu.kanade.domain.source.service.SourcePreferences>() }
+        val autoCheckEnabled by sourcePreferences.recommendationAutoRecheckEnabled().collectAsState()
+        val autoCheckDays by sourcePreferences.recommendationAutoRecheckIntervalDays().collectAsState()
+        val automaticCheckState = if (autoCheckEnabled) {
+            pluralStringResource(KMR.plurals.rec_auto_recheck_every_days, count = autoCheckDays, autoCheckDays)
+        } else {
+            stringResource(KMR.strings.rec_hub_off)
+        }
         val healthIssues by rememberSourceHealthIssues()
         val troubleshootingSummary = if (healthIssues.isEmpty()) {
             stringResource(KMR.strings.rec_hub_troubleshooting_summary)
@@ -152,8 +169,8 @@ object RecommendationSettingsIndexScreen : KomikkuScreen() {
                 } else {
                     pluralStringResource(KMR.plurals.rec_hub_suggestions_count, count = state.nonInstalledSuggestions.size, state.nonInstalledSuggestions.size)
                 },
-            RecommendationSettingsQuickAccessDestination.SourceEvaluation to
-                stringResource(KMR.strings.rec_hub_check_sources_summary),
+            RecommendationSettingsQuickAccessDestination.AutomaticChecks to
+                stringResource(KMR.strings.rec_hub_automatic_checks_summary, automaticCheckState),
             RecommendationSettingsQuickAccessDestination.SpeedAndData to
                 stringResource(KMR.strings.rec_hub_speed_summary, dataSaving),
             RecommendationSettingsQuickAccessDestination.LinkedVersions to
@@ -164,7 +181,7 @@ object RecommendationSettingsIndexScreen : KomikkuScreen() {
         Scaffold(
             topBar = { scrollBehavior ->
                 AppBar(
-                    title = stringResource(KMR.strings.taste_settings_title),
+                    title = stringResource(KMR.strings.for_you_settings_entry),
                     navigateUp = onNavigateUp,
                     scrollBehavior = scrollBehavior,
                     actions = {

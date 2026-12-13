@@ -24,12 +24,28 @@ internal class ForYouDerived(
     val focusedDeduped: PersistentMap<Source, PersonalRecommendationResult>,
     val focusedOrder: List<Source>,
     val focusedTopPicks: PersonalRecommendationResult?,
+    private val originalMatchScores: Map<Long, Double>,
+    private val focusedMatchScores: Map<Long, Double>,
 ) {
     private val visibleOriginalOrder = visibleOrder(originalDeduped, orderedSources)
     private val visibleFocusedOrder = if (focus.isActive) visibleOrder(focusedDeduped, focusedOrder) else visibleOriginalOrder
 
     fun visibleSourceOrder(useFocusedResults: Boolean): List<Source> =
         if (useFocusedResults) visibleFocusedOrder else visibleOriginalOrder
+
+    fun sourceOrderSnapshot(useFocusedResults: Boolean): ForYouSourceOrderSnapshot {
+        val visibleIds = visibleSourceOrder(useFocusedResults).map { it.id }
+        val statuses = state.sourceStatuses
+        return ForYouSourceOrderSnapshot(
+            visibleIds = visibleIds.toSet(),
+            baseOrder = state.sourceOrder.map { it.id },
+            matchScores = if (useFocusedResults) focusedMatchScores else originalMatchScores,
+            unhealthyIds = visibleIds.filterTo(mutableSetOf()) { id ->
+                RecommendationSourceOrdering.hasUnhealthyStatus(statuses[id])
+            },
+            focus = focus,
+        )
+    }
 
     private fun visibleOrder(rows: Map<Source, PersonalRecommendationResult>, order: List<Source>): List<Source> {
         return RecommendationSourceOrdering.prioritizeHealthySources(
@@ -60,8 +76,12 @@ internal class ForYouDerived(
                 .toSortedSet()
                 .toList()
             val original = state.dedupedItems()
-            val originalOrder = state.forYouSourceDisplayOrder(original)
+            val needsScores = (!state.isLoading && state.progress == state.total) ||
+                (state.automaticSourceOrder && state.activeRetrySourceIds.isNotEmpty())
+            val originalScores = if (needsScores) SourceAutoArrange.matchScores(original) else emptyMap()
+            val originalOrder = state.forYouSourceDisplayOrder(original, matchScores = originalScores)
             val focused = if (focus.isActive) state.dedupedItems(focus) else original
+            val focusedScores = if (focus.isActive && needsScores) SourceAutoArrange.matchScores(focused) else originalScores
             return ForYouDerived(
                 state = state,
                 focus = focus,
@@ -70,8 +90,10 @@ internal class ForYouDerived(
                 originalDeduped = original,
                 orderedSources = originalOrder,
                 focusedDeduped = focused,
-                focusedOrder = if (focus.isActive) state.forYouSourceDisplayOrder(focused) else originalOrder,
+                focusedOrder = if (focus.isActive) state.forYouSourceDisplayOrder(focused, matchScores = focusedScores) else originalOrder,
                 focusedTopPicks = if (focus.isActive) state.focusedTopPicks(focus) else state.combinedResult,
+                originalMatchScores = originalScores,
+                focusedMatchScores = focusedScores,
             )
         }
     }
@@ -80,6 +102,7 @@ internal class ForYouDerived(
 internal fun BrowsePersonalRecommendationsScreenModel.State.forYouSourceDisplayOrder(
     rows: Map<Source, PersonalRecommendationResult>,
     settled: Boolean = !isLoading && progress == total,
+    matchScores: Map<Long, Double> = SourceAutoArrange.matchScores(rows),
 ): List<Source> {
     val retrying = !settled && activeRetrySourceIds.isNotEmpty()
     val loadingNewRows = automaticSourceOrder && !settled && !retrying
@@ -87,10 +110,10 @@ internal fun BrowsePersonalRecommendationsScreenModel.State.forYouSourceDisplayO
     val configuredOrder = RecommendationSourceOrdering.applyAll(sourceOrder, order)
     return if (automaticSourceOrder && !loadingNewRows) {
         // A targeted retry keeps the healthy rows ranked by their existing evidence until it settles.
-        val rankingRows = if (retrying) rows.filterKeys { it.id !in activeRetrySourceIds } else rows
+        val rankingScores = if (retrying) matchScores.filterKeys { it !in activeRetrySourceIds } else matchScores
         SourceAutoArrange.arrangeVisibleRows(
             configuredOrder,
-            rankingRows,
+            rankingScores,
             pinnedSourceIds,
             sourceOrderQuality,
             sourceOrderPreferenceBonuses,

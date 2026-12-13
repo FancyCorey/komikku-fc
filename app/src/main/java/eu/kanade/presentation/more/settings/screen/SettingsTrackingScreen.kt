@@ -98,6 +98,9 @@ object SettingsTrackingScreen : SearchableSettings {
         val trackPreferences = remember { Injekt.get<TrackPreferences>() }
         val trackerManager = remember { Injekt.get<TrackerManager>() }
         val sourceManager = remember { Injekt.get<SourceManager>() }
+        // KMK -->
+        val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+        // KMK <--
 
         var dialog by remember { mutableStateOf<Any?>(null) }
         dialog?.run {
@@ -182,6 +185,12 @@ object SettingsTrackingScreen : SearchableSettings {
                 preference = trackPreferences.matchTrackerProgressByReadingOrder(),
                 title = stringResource(KMR.strings.pref_match_tracker_progress_by_reading_order),
                 subtitle = stringResource(KMR.strings.pref_match_tracker_progress_by_reading_order_summary),
+            ),
+            // v0.9.4: the other half of the group tracking settings
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(KMR.strings.rec_hub_linked_versions),
+                subtitle = stringResource(KMR.strings.tracking_group_settings_link_summary),
+                onClick = navigator?.let { { exh.recs.settings.SettingsCrossLinks.openGroupsAndRatings(it) } },
             ),
             // KMK <--
             // SY -->

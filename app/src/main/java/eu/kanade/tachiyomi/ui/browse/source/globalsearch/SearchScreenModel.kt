@@ -17,7 +17,6 @@ import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toPersistentMap
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -25,6 +24,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
@@ -63,6 +63,9 @@ abstract class SearchScreenModel(
 
     // Numbers the searches, so a batch from one that a newer search replaced is never written into its items
     private var lastSearchId = 0
+
+    // The channel of the running search, whose results wait there for the next batch
+    private var pendingResults: ReceiveChannel<Pair<Source, SearchItemResult>>? = null
     // KMK <--
 
     private val enabledLanguages = sourcePreferences.enabledLanguages.get()
@@ -207,13 +210,18 @@ abstract class SearchScreenModel(
         searchJob?.cancel()
         // KMK -->
         val searchId = ++lastSearchId
+        // Results the cancelled search had received but not yet added to the state. They are reused with the
+        // rest when the query is the same, so switching the source filter doesn't fetch them again.
+        val queuedResults = generateSequence { pendingResults?.tryReceive()?.getOrNull() }.toMap()
+        val results = Channel<Pair<Source, SearchItemResult>>(Channel.UNLIMITED)
+        pendingResults = results
         // KMK <--
 
         val sources = getSelectedSources()
 
         // Reuse previous results if possible
         if (sameQuery) {
-            val existingResults = state.value.items
+            val existingResults = state.value.items /* KMK --> */ + queuedResults /* KMK <-- */
             updateItems(
                 sources
                     .associateWith { existingResults[it] ?: SearchItemResult.Loading }
@@ -236,7 +244,6 @@ abstract class SearchScreenModel(
         searchJob = ioCoroutineScope.launch {
             // KMK -->
             // Sources hand their results to a single collector, which adds them to the state in batches
-            val results = Channel<Pair<Source, SearchItemResult>>(Channel.UNLIMITED)
             launch { collectResults(results, searchId) }
             // KMK <--
             sources.map { source ->
@@ -252,10 +259,10 @@ abstract class SearchScreenModel(
                         }
                         // KMK -->
                         // SourceRuntime rethrows an Error such as TODO(), which would fail the whole search and
-                        // crash the app. A cancelled search sends nothing, as before.
-                    } catch (e: CancellationException) {
-                        throw e
+                        // crash the app. A cancelled search sends nothing, as before, but a CancellationException
+                        // of the source's own (its withTimeout) only fails that source instead of the search.
                     } catch (e: Throwable) {
+                        ensureActive()
                         // Only its message is shown, so log its stack trace.
                         this@SearchScreenModel.xLogE("Search failed in ${source.name} (${source.lang}, ${source.id})", e)
                         Result.failure(e)

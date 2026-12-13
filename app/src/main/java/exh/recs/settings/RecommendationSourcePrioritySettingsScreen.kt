@@ -47,9 +47,12 @@ import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.Source
+import exh.recs.ActiveFocusStore
 import exh.recs.ForYouExclusionRead
 import exh.recs.ForYouExclusionStatus
+import exh.recs.RecommendationSourceOrdering
 import exh.recs.RecommendationSourceStatus
+import exh.recs.SourceAutoArrangeRunner
 import exh.recs.SourceDisplayOrderInput
 import exh.recs.SourceStatusDisplayOrder
 import exh.recs.forYouDisplaySnapshot
@@ -141,7 +144,22 @@ class RecommendationSourcePrioritySettingsScreen(
                 bottom = contentPadding.calculateBottomPadding(),
             )
             val lazyListState = rememberLazyListState()
-            val sourcesState = remember { state.orderedSources.toMutableStateList() }
+            val sourceArranger = remember { Injekt.get<SourceAutoArrangeRunner>() }
+            val displayedOrder by sourceArranger.displayedOrder.collectAsState()
+            val sourceQuality by sourceArranger.quality.collectAsState()
+            val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
+            val storedOrder by sourcePreferences.recommendationSourceOrder().collectPreferenceAsState()
+            val activeFocusRaw by sourcePreferences.activeForYouFocus().collectPreferenceAsState()
+            val activeFocus = remember(activeFocusRaw) { ActiveFocusStore.parse(activeFocusRaw) }
+            val currentSnapshot = displayedOrder?.takeIf { it.focus == activeFocus }
+            val displayOrder = remember(state, currentSnapshot, sourceQuality, storedOrder) {
+                state.forYouSettingsOrder(currentSnapshot, sourceQuality, RecommendationSourceOrdering.parse(storedOrder))
+            }
+            val sourcesState = remember { displayOrder.toMutableStateList() }
+            val searchPriorityIds = remember(state.orderedSources, state.disabledSourceIds, state.dislikedSourceKeys, state.qualityDislikedSourceKeys) {
+                val excluded = state.excludedFeedSourceIds()
+                RecommendationSourceOrdering.boostedSourceIds(state.orderedSources.filterNot { it.id in excluded })
+            }
             fun moveSource(fromIndex: Int, toIndex: Int) {
                 if (fromIndex !in sourcesState.indices || toIndex !in sourcesState.indices || fromIndex == toIndex) return
                 val item = sourcesState.removeAt(fromIndex)
@@ -185,10 +203,10 @@ class RecommendationSourcePrioritySettingsScreen(
                 moveSource(fromSourceIndex, toSourceIndex.coerceIn(0, sourcesState.lastIndex))
             }
 
-            LaunchedEffect(state.orderedSources) {
-                if (!reorderableState.isAnyItemDragging) {
+            LaunchedEffect(displayOrder, reorderableState.isAnyItemDragging) {
+                if (!reorderableState.isAnyItemDragging && sourcesState != displayOrder) {
                     sourcesState.clear()
-                    sourcesState.addAll(state.orderedSources)
+                    sourcesState.addAll(displayOrder)
                 }
             }
 
@@ -293,7 +311,7 @@ class RecommendationSourcePrioritySettingsScreen(
                         // this is the one place this decision is made, instead of being
                         // re-implemented at each summary call site.
                         val summary = RecommendationSettingsSectionSummaries.sourcePrioritySummary(
-                            state.orderedSources.map { it.id to it.name },
+                            displayOrder.map { it.id to it.name },
                             state.disabledSourceIds,
                             rememberEvaluationModeEnabled(),
                         )
@@ -356,7 +374,7 @@ class RecommendationSourcePrioritySettingsScreen(
                             SourcePriorityItem(
                                 source = source,
                                 rank = index + 1,
-                                isBoosted = source.id in state.boostedSourceIds,
+                                isBoosted = source.id in searchPriorityIds,
                                 enabled = source.id !in state.disabledSourceIds,
                                 status = state.sourceStatuses[source.id],
                                 fitStats = state.sourceFitStats[source.id],
@@ -368,7 +386,14 @@ class RecommendationSourcePrioritySettingsScreen(
                                 onReact = { screenModel.setInstalledSourcePreference(source.id, it) },
                                 // KMK -->
                                 pinned = if (state.autoArrangeSources) source.id in state.pinnedSourceIds else null,
-                                onPinnedChange = { screenModel.setSourcePinned(source.id, it) },
+                                onPinnedChange = { pinned ->
+                                    if (pinned) {
+                                        val shownIds = currentSnapshot?.visibleIds.orEmpty()
+                                        screenModel.pinSourceAtDisplayedPosition(source.id, sourcesState.map { it.id }.filter { it in shownIds })
+                                    } else {
+                                        screenModel.setSourcePinned(source.id, false)
+                                    }
+                                },
                                 // KMK <--
                                 onMoveUp = if (index > 0) {
                                     { moveSource(index, index - 1) }

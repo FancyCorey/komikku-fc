@@ -172,12 +172,15 @@ class AndroidSourceManager(
                         // SY <--
                     }
                     val incoming = mutableMapOf<Long, Source>()
+                    // KMK -->
+                    val delegated = mutableMapOf<Long, DelegatedSource>()
+                    // KMK <--
                     extensions.forEach { extension ->
                         extension.sources.mapNotNull {
                             // KMK -->
                             try {
                                 // KMK <--
-                                it.toInternalSource(/* KMK --> */isHentaiEnabled/* KMK <-- */)
+                                it.toInternalSource(/* KMK --> */isHentaiEnabled, delegated/* KMK <-- */)
                                 // KMK -->
                             } catch (e: Throwable) {
                                 // Delegating a source builds Komikku's version of it, which reads the extension (its
@@ -196,6 +199,10 @@ class AndroidSourceManager(
                             }
                         }
                     }
+                    // KMK -->
+                    // Replaced, not added to, so an uninstalled extension's sources stop being delegated
+                    replaceDelegatedSources(delegated)
+                    // KMK <--
                     val folderAttempt = downloadProvider.beginSourceRegistration()
                     sourcesMapFlow.value = mutableMap
                     _isSourceMapReady.value = true
@@ -332,6 +339,7 @@ class AndroidSourceManager(
     private fun Source.toInternalSource(
         // KMK -->
         isHentaiEnabled: Boolean,
+        delegated: MutableMap<Long, DelegatedSource>,
         // KMK <--
     ): Source? {
         // EXH -->
@@ -344,7 +352,7 @@ class AndroidSourceManager(
                 delegate.newSourceClass.constructors.find { it.parameters.size == 2 }!!.call(this, context),
             )
 
-            currentDelegatedSources[enhancedSource.originalSource.id] = DelegatedSource(
+            delegated[enhancedSource.originalSource.id] = DelegatedSource(
                 enhancedSource.originalSource.name,
                 enhancedSource.originalSource.id,
                 // KMK -->
@@ -512,6 +520,13 @@ class AndroidSourceManager(
         val currentDelegatedSources: MutableMap<Long, DelegatedSource> =
             ListenMutableMap(mutableMapOf(), ::handleSourceLibrary)
 
+        // KMK -->
+        /** Makes [sources] the delegated sources, updating the ID lists of [handleSourceLibrary] once. */
+        internal fun replaceDelegatedSources(sources: Map<Long, DelegatedSource>) {
+            (currentDelegatedSources as ListenMutableMap).replaceWith(sources)
+        }
+        // KMK <--
+
         data class DelegatedSource(
             val sourceName: String,
             val sourceId: Long,
@@ -544,6 +559,16 @@ class AndroidSourceManager(
             internalMap.putAll(from)
             listener()
         }
+
+        // KMK -->
+        fun replaceWith(from: Map<out K, V>) {
+            synchronized(internalMap) {
+                internalMap.clear()
+                internalMap.putAll(from)
+            }
+            listener()
+        }
+        // KMK <--
 
         override fun remove(key: K): V? {
             val removeResult = internalMap.remove(key)

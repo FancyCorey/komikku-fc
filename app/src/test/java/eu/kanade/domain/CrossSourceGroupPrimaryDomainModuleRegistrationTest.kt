@@ -10,6 +10,7 @@ import tachiyomi.domain.taste.interactor.SetCrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteClearReceipt
 import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.taste.model.TagAlias
 import tachiyomi.domain.taste.model.TagTaste
@@ -57,6 +58,10 @@ class CrossSourceGroupPrimaryDomainModuleRegistrationTest {
         override suspend fun undoMangaTaste(receipt: MangaTasteUndoReceipt): Boolean = error("Unused")
         override suspend fun deleteMangaTaste(mangaId: Long) {}
         override suspend fun deleteMangaTaste(source: Long, url: String) {}
+
+        override suspend fun deleteMangaTasteWithUndo(source: Long, url: String): MangaTasteClearReceipt? = error("Use the real repository for clear receipts")
+
+        override suspend fun undoMangaTasteClear(receipt: MangaTasteClearReceipt): Boolean = error("Use the real repository for clear receipts")
         override suspend fun deleteAllMangaTastes() {}
         override suspend fun getTagTaste(normalizedTag: String): TagTaste? = null
         override suspend fun getAllTagTastes(): List<TagTaste> = emptyList()

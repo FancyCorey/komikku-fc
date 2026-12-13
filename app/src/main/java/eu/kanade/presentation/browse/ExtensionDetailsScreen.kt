@@ -49,6 +49,7 @@ import eu.kanade.domain.extension.interactor.ExtensionSourceItem
 import eu.kanade.presentation.browse.components.ExtensionIcon
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.components.ClearDataConfirmationDialog
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TrailingWidgetBuffer
@@ -63,6 +64,7 @@ import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -111,6 +113,18 @@ fun ExtensionDetailsScreen(
             ?: state.extension?.store?.indexUrl
     }
 
+    // KMK -->
+    var confirmClearCookies by remember(state.extension?.pkgName) { mutableStateOf(false) }
+    if (confirmClearCookies) {
+        ClearDataConfirmationDialog(
+            title = stringResource(MR.strings.pref_clear_cookies),
+            message = stringResource(KMR.strings.clear_extension_cookies_message),
+            onDismissRequest = { confirmClearCookies = false },
+            onClear = onClickClearCookies,
+        )
+    }
+    // KMK <--
+
     Scaffold(
         topBar = { scrollBehavior ->
             AppBar(
@@ -152,7 +166,7 @@ fun ExtensionDetailsScreen(
                                         ),
                                         AppBar.OverflowAction(
                                             title = stringResource(MR.strings.pref_clear_cookies),
-                                            onClick = onClickClearCookies,
+                                            onClick = { confirmClearCookies = state.extension != null },
                                         ),
                                     ),
                                 )

@@ -15,6 +15,7 @@ import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.LovedTitle
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteClearReceipt
 import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.taste.model.TagAlias
 import tachiyomi.domain.taste.model.TagPreference
@@ -240,6 +241,10 @@ class GetTasteProfileTest {
         override suspend fun getMangaTaste(source: Long, url: String): MangaTaste? = mangaTastes.find { it.source == source && it.url == url }
         override fun getMangaTasteAsFlow(source: Long, url: String): Flow<MangaTaste?> = flowOf(mangaTastes.find { it.source == source && it.url == url })
         override suspend fun deleteMangaTaste(source: Long, url: String) {}
+
+        override suspend fun deleteMangaTasteWithUndo(source: Long, url: String): MangaTasteClearReceipt? = error("Use the real repository for clear receipts")
+
+        override suspend fun undoMangaTasteClear(receipt: MangaTasteClearReceipt): Boolean = error("Use the real repository for clear receipts")
         // KMK --> v0.7.0: cross-source manga links
         override suspend fun getCrossSourceMangaLinksByGroupId(groupId: String): List<CrossSourceMangaLink> = emptyList()
         override suspend fun getCrossSourceMangaLinkBySourceUrl(source: Long, url: String): CrossSourceMangaLink? = null

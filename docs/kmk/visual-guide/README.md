@@ -1,5 +1,6 @@
 # Visual guide to Komikku FC
 
+- [Komikku FC v0.9.4](#komikku-fc-v094)
 - [Komikku FC v0.9.3-fix2](#komikku-fc-v093-fix2)
 - [Komikku FC v0.9.3-fix1](#komikku-fc-v093-fix1)
 - [Komikku FC v0.9.3](#komikku-fc-v093)
@@ -8,6 +9,25 @@
 - [Komikku FC v0.9.0](#komikku-fc-v090)
 - [More feature guides](#more-feature-guides)
 - [Screens from earlier versions](#screens-from-earlier-versions)
+
+## Komikku FC v0.9.4
+
+[Read the release notes](../releases/v0.9.4.md) · [Open the For You settings guide](../feature-guides/recommendation-settings.md)
+
+<p align="center"><img src="v0.9.4/for-you-settings.png" width="280" alt="For You settings list with Automatic checks and Focus modes"></p>
+<p align="center"><em>v0.9.4 development preview · For You settings list with Automatic checks and Focus modes.</em></p>
+
+<p align="center"><img src="v0.9.4/automatic-checks.png" width="280" alt="Automatic checks with schedule, network, and battery options"></p>
+<p align="center"><em>v0.9.4 development preview · Choose when installed sources are checked.</em></p>
+
+<p align="center"><img src="v0.9.4/focus-modes.png" width="280" alt="Focus modes with Open Focus on For You"></p>
+<p align="center"><em>v0.9.4 development preview · Open the Focus picker from Settings.</em></p>
+
+<p align="center"><img src="v0.9.4/automatic-backup-paused.png" width="280" alt="Data and storage with automatic backups paused"></p>
+<p align="center"><em>v0.9.4 development preview · Data and storage shows why automatic backups are paused.</em></p>
+
+<p align="center"><img src="v0.9.4/reset-reader-settings.png" width="280" alt="Confirmation for resetting per-series reader settings"></p>
+<p align="center"><em>v0.9.4 development preview · Review what changes before you reset per-series reader settings.</em></p>
 
 ## Komikku FC v0.9.3-fix2
 
@@ -172,12 +192,12 @@ Open **Library > Tracked manga groups** to search by title. Filter by reading st
 
 ### Find new sources
 
-Open **Settings > Recommendation Settings > Find new sources**. **Check new sources against your taste** temporarily installs extensions to sample their manga. **Suggested for you** lets you choose which extensions to install. Turn on **Check sources automatically** to test For You searches on eligible installed sources. [Source checks and results](../feature-guides/source-evaluation.md)
+Open **Settings > For You > Find new sources**. **Check new sources against your taste** temporarily installs extensions to sample their manga. **Suggested for you** lets you choose which extensions to install. For scheduled checks of installed sources, open **Settings > For You > Automatic checks**. [Source checks and results](../feature-guides/source-evaluation.md)
 
 ![Choose a batch or check all eligible extensions and review the results.](../diagrams/source-evaluation/overview.svg)
 
 <p align="center"><img src="v0.9.0/find-new-sources.png" width="420" alt="Find new sources with Check new sources against your taste, Suggested for you, and automatic source checks switched off."></p>
-<p align="center"><em>v0.9.0 development build · Turn on Check sources automatically to see its schedule and options.</em></p>
+<p align="center"><em>v0.9.0 development build · This earlier layout includes the controls now under Automatic checks.</em></p>
 
 ### What's new
 
@@ -191,7 +211,7 @@ Open **More > About > What's new in Komikku FC** for the highlights. Scroll down
 | If you want to… | Open the guide |
 | --- | --- |
 | Explore For You, retry a source, use Focus, or rate several manga | [For You and Top Picks](../feature-guides/recommendations.md) |
-| Change which manga appear, adjust source order, or reduce data use | [Recommendation Settings](../feature-guides/recommendation-settings.md) |
+| Change which manga appear, adjust source order, or reduce data use | [For You settings](../feature-guides/recommendation-settings.md) |
 | Rate manga, open rated collections, or share a rating with other sources | [Ratings](../feature-guides/ratings.md) |
 | Set local tracking progress or keep it in sync across sources | [Local tracking](../feature-guides/local-tracking.md) |
 | Search for other versions or compare them in Best Version | [Finding and comparing versions](../feature-guides/versions.md) |
@@ -226,4 +246,4 @@ Labels and layouts in these examples belong to the versions shown.
 
 [Guide screenshots and versions](../technical-reference/screenshot-manifest-v0.9.3-dev.xml) include the [local tracking](../feature-guides/local-tracking.md), [reader](../feature-guides/reading.md), and [download search](../feature-guides/ocr.md) examples. Development screenshots can differ from the published app. Examples marked as sample data show app controls with illustrative titles or outcomes.
 
-[v0.9.3-fix2 screenshots](../technical-reference/screenshot-manifest-v0.9.3-fix2.xml) · [v0.9.3 screens](../technical-reference/screenshot-manifest-v0.9.3.xml) · [v0.9.2 screenshots and mockups](../technical-reference/screenshot-manifest-v0.9.2.xml) · [v0.9.1 screenshots](../technical-reference/screenshot-manifest-v0.9.1.xml) · [v0.9.0 screenshot manifest](../technical-reference/screenshot-manifest-v0.9.0.xml) · [Earlier screenshot manifests](../technical-reference/README.md)
+[v0.9.4 screenshots](../technical-reference/screenshot-manifest-v0.9.4.xml) · [v0.9.3-fix2 screenshots](../technical-reference/screenshot-manifest-v0.9.3-fix2.xml) · [v0.9.3 screens](../technical-reference/screenshot-manifest-v0.9.3.xml) · [v0.9.2 screenshots and mockups](../technical-reference/screenshot-manifest-v0.9.2.xml) · [v0.9.1 screenshots](../technical-reference/screenshot-manifest-v0.9.1.xml) · [v0.9.0 screenshot manifest](../technical-reference/screenshot-manifest-v0.9.0.xml) · [Earlier screenshot manifests](../technical-reference/README.md)

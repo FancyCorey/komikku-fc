@@ -28,7 +28,7 @@ If more than one installed extension needs your approval, **Review all** lets yo
 <p align="center"><img src="../visual-guide/v0.9.3-dev/review-extensions.png" width="280" alt="Review extensions screen with a trust warning and a checklist of installed extensions"></p>
 <p align="center"><em>v0.9.3 development build · Sample extensions that are installed and waiting for a trust decision.</em></p>
 
-Set the installer for source checks under **Recommendation Settings > Find new sources > How checks install extensions**. Changing either installer choice does not install an extension. See [Check new sources against your taste](source-evaluation.md) for cleanup warnings.
+Set the installer for source checks under **Settings > For You > Find new sources > How checks install extensions**. Changing either installer choice does not install an extension. See [Check new sources against your taste](source-evaluation.md) for cleanup warnings.
 
 - **Install or update:** get the selected extension using your installer choice. Read permission, trust, and compatibility warnings.
 - **Trust:** allow an untrusted installed extension to load. Check its origin first; this is not a safety guarantee.

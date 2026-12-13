@@ -24,7 +24,7 @@ class EdgeQuickAccessPanelLayoutPolicyTest {
                 RecommendationSettingsQuickAccessDestination.ForYouFeed,
                 RecommendationSettingsQuickAccessDestination.FocusModes,
                 RecommendationSettingsQuickAccessDestination.FindNewSources,
-                RecommendationSettingsQuickAccessDestination.SourceEvaluation,
+                RecommendationSettingsQuickAccessDestination.AutomaticChecks,
                 RecommendationSettingsQuickAccessDestination.SpeedAndData,
                 RecommendationSettingsQuickAccessDestination.LinkedVersions,
                 RecommendationSettingsQuickAccessDestination.Troubleshooting,

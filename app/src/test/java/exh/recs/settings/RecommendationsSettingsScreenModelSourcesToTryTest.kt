@@ -6,6 +6,13 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
+import eu.kanade.tachiyomi.source.Source
+import exh.recs.BrowsePersonalRecommendationsScreenModel
+import exh.recs.ForYouDerived
+import exh.recs.PersonalRecommendation
+import exh.recs.PersonalRecommendationResult
+import exh.recs.RecommendationFocusPolicy
+import exh.recs.RecommendationSourceOrdering
 import exh.recs.discovery.GetNonInstalledSourceSuggestions
 import exh.recs.discovery.NonInstalledSourceSuggestion
 import exh.recs.discovery.SuggestionConfidence
@@ -21,6 +28,9 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +57,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.ClearRecommendationCandidateMemory
 import tachiyomi.domain.taste.interactor.ClearTagTaste
@@ -147,9 +159,10 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
         setSourceEnabled: SetRecommendationSourceEnabled = mockk(relaxed = true),
         clearMemory: ClearRecommendationCandidateMemory = mockk(relaxed = true),
         getTasteDiagnostics: GetTasteDiagnostics = mockk(relaxed = true),
+        visibleSources: List<Source> = emptyList(),
     ): RecommendationsSettingsScreenModel {
         val sourceManager = mockk<SourceManager>(relaxed = true)
-        every { sourceManager.getVisibleSources() } returns emptyList()
+        every { sourceManager.getVisibleSources() } returns visibleSources
 
         val getTagTaste = mockk<GetTagTaste>(relaxed = true)
         every { getTagTaste.subscribeAll() } returns flowOf(emptyList())
@@ -191,6 +204,46 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
         }
         val priorPriority = sourcePreferences.recommendationSourcePriority()
         val model = buildModel(fakeExtensionManager(), sourcePreferences)
+        val better = StubSource(10L, "en", "Better match")
+        val pinned = StubSource(20L, "en", "Pinned first")
+        val unseen = StubSource(30L, "en", "No row")
+        val configured = listOf(unseen, pinned, better)
+        fun result(source: StubSource, score: Double) = PersonalRecommendationResult.Success(
+            listOf(PersonalRecommendation(Manga.create().copy(source = source.id, url = "/work", ogTitle = source.name), score, emptyList())),
+        )
+        val baseline = BrowsePersonalRecommendationsScreenModel.State(
+            sourceOrder = persistentListOf(unseen, pinned, better),
+            isLoading = false,
+            items = persistentMapOf(pinned to result(pinned, 1.0), better to result(better, 4.0)),
+        )
+        val evidence = ForYouDerived.build(baseline, RecommendationFocusPolicy.FocusCriteria.EMPTY).sourceOrderSnapshot(false)
+
+        fun assertOrder(feedOrder: List<Long>, settingsOrder: List<Long>) {
+            val priority = sourcePreferences.recommendationSourcePriority()
+            val configuredIds = RecommendationSourceOrdering.parse(priority.order)
+            val pins = priority.pins.mapNotNull { it.toLongOrNull() }.toSet()
+            val currentFeed = baseline.copy(
+                configuredSourceOrder = persistentListOf(*configuredIds.toTypedArray()),
+                automaticSourceOrder = priority.automatic,
+                pinnedSourceIds = pins,
+            )
+            assertEquals(
+                feedOrder,
+                ForYouDerived.build(currentFeed, RecommendationFocusPolicy.FocusCriteria.EMPTY).visibleSourceOrder(false).map { it.id },
+            )
+            val settings = RecommendationsSettingsScreenModel.State(
+                orderedSources = persistentListOf(*RecommendationSourceOrdering.applyAll(configured, configuredIds).toTypedArray()),
+                autoArrangeSources = priority.automatic,
+                pinnedSourceIds = persistentSetOf(*pins.toTypedArray()),
+            )
+            assertEquals(settingsOrder, settings.forYouSettingsOrder(evidence, emptyMap(), configuredIds).map { it.id })
+        }
+
+        assertOrder(listOf(20L, 10L), listOf(20L, 10L, 30L))
+        sourcePreferences.recommendationSourceAutoArrange().set(true)
+        assertOrder(listOf(20L, 10L), listOf(20L, 10L, 30L))
+        sourcePreferences.recommendationSourceAutoArrange().set(false)
+
         model.requestResetSourceOrder()
         assertTrue(model.state.value.showResetSourceOrderDialog)
         model.dismissResetSourceOrderDialog()
@@ -204,12 +257,42 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
         assertEquals("", automatic.order)
         assertTrue(automatic.pins.isEmpty())
         assertEquals(setOf("en", "es"), sourcePreferences.recommendationSourceLanguages().get())
+        // The retained feed scores can be ranked immediately while Settings is on screen.
+        assertOrder(listOf(10L, 20L), listOf(10L, 20L, 30L))
 
         // Once the arranger stores its result, it must still be possible to undo the reset.
         sourcePreferences.saveRecommendationSourceOrder("10,20")
         val entry = PreferenceUndoJournal.snapshot().single()
         assertEquals(exh.util.GroupUndoResult.RESTORED, exh.util.PreferenceUndoService().undo(entry.id))
         assertEquals(priorPriority, sourcePreferences.recommendationSourcePriority())
+        assertOrder(listOf(20L, 10L), listOf(20L, 10L, 30L))
+    }
+
+    @Test
+    fun `pinning the first displayed source preserves existing pins and unseen positions`() = runTest {
+        val configured = (1L..4L).map { StubSource(it, "en", "Source $it") }
+        val sourcePreferences = SourcePreferences(FakePreferenceStore()).apply {
+            recommendationSourceOrder().set("1,2,3,4")
+            recommendationPinnedSourceIds().set(setOf("3"))
+            recommendationSourceLanguages().set(setOf("en"))
+        }
+        val disabledSources = mockk<GetDisabledRecommendationSources> {
+            every { subscribe() } returns flowOf(listOf(2L))
+        }
+        val model = buildModel(
+            fakeExtensionManager(),
+            sourcePreferences,
+            getDisabledSources = disabledSources,
+            visibleSources = configured,
+        )
+        model.state.first { 2L in it.disabledSourceIds }
+
+        // The last feed snapshot can still contain a source just excluded from Settings.
+        model.pinSourceAtDisplayedPosition(4L, listOf(4L, 3L, 1L, 2L))
+
+        val priority = sourcePreferences.recommendationSourcePriority()
+        assertEquals("4,2,3,1", priority.order)
+        assertEquals(setOf("3", "4"), priority.pins)
     }
 
     @Test

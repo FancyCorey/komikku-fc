@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<kmk-screenshot-manifest hash-algorithm="SHA-256" version="1" release="0.9.4" inventory="guide-supplement">
+  <candidate-binding>
+    <capture-environment>Android 11 emulator, v0.9.4 development worktree before the version bump.</capture-environment>
+  </candidate-binding>
+  <artifact id="for-you-settings-v0.9.4" type="screenshot" path="../visual-guide/v0.9.4/for-you-settings.png" sha256="EDD31E49CEE37038784BC3A2EB8EC930C8F2293929CE0D061591E09A79B56B11" width="1080" height="1920">
+    <route>settings/for-you</route>
+    <state>For You settings list with Automatic checks and Focus modes</state>
+    <provenance>Captured on the Android 11 emulator while validating the 0.9.4 changes.</provenance>
+    <sanitization>The settings screen shows no manga titles, source names, or account identities.</sanitization>
+  </artifact>
+  <artifact id="automatic-checks-v0.9.4" type="screenshot" path="../visual-guide/v0.9.4/automatic-checks.png" sha256="6BEBBEA5750D1BFCD7850C3633B9E9290B47EEBD5B06478D02D7823B6DBD4AC7" width="1080" height="1920">
+    <route>settings/for-you/automatic-checks</route>
+    <state>Automatic checks with schedule, network, and battery options</state>
+    <provenance>Captured on the Android 11 emulator while validating the 0.9.4 changes.</provenance>
+    <sanitization>The settings screen shows no manga titles, source names, or account identities.</sanitization>
+  </artifact>
+  <artifact id="focus-modes-v0.9.4" type="screenshot" path="../visual-guide/v0.9.4/focus-modes.png" sha256="093DB0FB4366A6271889C514AA7EB09A8A16409036473773DCE8EB916D4DF8F3" width="1080" height="1920">
+    <route>settings/for-you/focus-modes</route>
+    <state>Focus modes with Open Focus on For You</state>
+    <provenance>Captured on the Android 11 emulator while validating the 0.9.4 changes.</provenance>
+    <sanitization>The settings screen shows no manga titles, source names, or account identities.</sanitization>
+  </artifact>
+  <artifact id="automatic-backup-paused-v0.9.4" type="screenshot" path="../visual-guide/v0.9.4/automatic-backup-paused.png" sha256="7E86A33E3E04634146BF18E9A2E3DE02DC2341339FDAF81BE304B4B9757F81BF" width="1080" height="1920">
+    <route>settings/data-and-storage</route>
+    <state>Data and storage with automatic backups paused</state>
+    <provenance>Captured on the Android 11 emulator while validating the 0.9.4 changes.</provenance>
+    <sanitization>No storage path, titles, sources, or account identities shown.</sanitization>
+  </artifact>
+  <artifact id="reset-reader-settings-v0.9.4" type="screenshot" path="../visual-guide/v0.9.4/reset-reader-settings.png" sha256="E6030BAB2EE893F7FBE2F2392A9C0339AA3008D76D6600835C6FEFA7C373C760" width="1080" height="1920">
+    <route>settings/advanced/reset-reader-settings</route>
+    <state>Confirmation for resetting per-series reader settings</state>
+    <provenance>Captured on the Android 11 emulator while validating the 0.9.4 changes.</provenance>
+    <sanitization>No storage path, titles, sources, or account identities shown.</sanitization>
+  </artifact>
+</kmk-screenshot-manifest>

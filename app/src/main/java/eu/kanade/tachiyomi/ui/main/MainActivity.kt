@@ -985,6 +985,7 @@ class MainActivity : BaseActivity() {
         const val INTENT_SEARCH_FILTER = "filter"
         const val EXTRA_ALTERNATE_SOURCE_RETURN_SELECTION = "alternate_source_return_selection"
         const val EXTRA_ALTERNATE_SOURCE_CHAPTER_URL = "alternate_source_chapter_url"
+        const val EXTRA_ALTERNATE_SOURCE_PAGE = "alternate_source_page"
         const val EXTRA_COMPARE_CHAPTER_NUMBER = "compare_chapter_number"
         const val EXTRA_COMPARE_CHAPTER_ID = "compare_chapter_id"
         const val EXTRA_ALTERNATE_SOURCE_MANGA_ID = "alternate_source_manga_id"

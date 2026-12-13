@@ -115,7 +115,6 @@ class KmkDirectPluralResourceContractTest {
             "rec_match_apply_love",
             "rec_match_apply_seen",
             "rec_settings_summary_languages",
-            "rec_settings_summary_ratings_known_manga",
             "rec_settings_summary_sources_to_try",
             "rec_source_metadata_tag_diagnostics_enrichment",
             "rec_source_metadata_tag_diagnostics_metadata",

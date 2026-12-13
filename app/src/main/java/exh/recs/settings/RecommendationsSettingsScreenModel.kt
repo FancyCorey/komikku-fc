@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.source.Source
 import exh.recs.ForYouArrangementSnapshot
 import exh.recs.ForYouResultBudgetPolicy
+import exh.recs.ForYouSourceOrderSnapshot
 import exh.recs.GroupPreviewBudgetPolicy
 import exh.recs.RecommendationEnrichmentCapPolicy
 import exh.recs.RecommendationLanguageAvailabilityPolicy
@@ -21,6 +22,7 @@ import exh.recs.RecommendationSourceRunStatus
 import exh.recs.RecommendationSourceRunStatusStore
 import exh.recs.SavedFocusMode
 import exh.recs.SavedFocusModeStore
+import exh.recs.SourceAutoArrange
 import exh.recs.SourceFitStats
 import exh.recs.SourceFitStatsStore
 import exh.recs.discovery.GetNonInstalledSourceSuggestions
@@ -1007,6 +1009,21 @@ class RecommendationsSettingsScreenModel(
         pref.set(if (pinned) current + key else current - key)
     }
 
+    fun pinSourceAtDisplayedPosition(sourceId: Long, displayedSourceIds: List<Long>) = synchronized(sourcePreferences) {
+        val current = state.value
+        val displayed = displayedSourceIds.filterNot { it in current.excludedFeedSourceIds() }
+        if (sourceId !in displayed) {
+            setSourcePinned(sourceId, true)
+            return@synchronized
+        }
+        val priority = sourcePreferences.recommendationSourcePriority()
+        val storedOrder = RecommendationSourceOrdering.parse(priority.order)
+        val configured = RecommendationSourceOrdering.applyAll(current.orderedSources, storedOrder)
+        val pins = priority.pins.mapNotNull(String::toLongOrNull).toSet()
+        val order = RecommendationSourceOrdering.alignWithFeed(configured, displayed, pins)
+        setSourceOrder(order.map { it.id }, movedSourceId = sourceId)
+    }
+
     fun clearSourcePins() = synchronized(sourcePreferences) {
         sourcePreferences.recommendationPinnedSourceIds().set(emptySet())
     }
@@ -1978,6 +1995,25 @@ class RecommendationsSettingsScreenModel(
         val forYouPreviewSnapshot: RecommendationForYouPreviewSnapshot? = null,
         // KMK <--
     ) {
+        internal fun forYouSettingsOrder(
+            snapshot: ForYouSourceOrderSnapshot?,
+            quality: Map<Long, Double>,
+            storedOrder: List<Long>,
+        ): List<Source> {
+            if (!autoArrangeSources || snapshot == null) return orderedSources
+            return snapshot.settingsOrder(
+                configured = orderedSources,
+                storedOrder = storedOrder,
+                pinned = pinnedSourceIds,
+                excluded = excludedFeedSourceIds(),
+                quality = quality,
+                preferenceBonuses = SourceAutoArrange.preferenceBonuses(lovedSourceKeys, likedSourceKeys),
+            )
+        }
+
+        internal fun excludedFeedSourceIds(): Set<Long> = disabledSourceIds +
+            RecommendationSourcePreferenceStore.installedSourceIds(dislikedSourceKeys + qualityDislikedSourceKeys)
+
         // KMK --> v0.7.19: show the "Suggest priority order" button when enough sources have run history
         internal fun priorityEligibleIds(installedIds: Set<Long>): Set<Long> {
             val excluded = disabledSourceIds + savingSourceIds +

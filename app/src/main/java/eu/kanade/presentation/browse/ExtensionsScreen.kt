@@ -77,6 +77,7 @@ import exh.util.EvaluationModeFormatter
 import exh.util.RecommendationSourcePreferenceUndoState
 import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
+import mihon.domain.extension.model.ExtensionCatalogueStatus
 import mihon.domain.extension.model.ExtensionStore
 import mihon.domain.extension.model.KOMIKKU_SIGNATURE
 import tachiyomi.domain.taste.model.SourceEvaluationVerdict
@@ -100,6 +101,7 @@ import tachiyomi.presentation.core.util.secondaryItemAlpha
 @Composable
 fun ExtensionScreen(
     state: ExtensionsScreenModel.State,
+    catalogueStatus: ExtensionCatalogueStatus?,
     contentPadding: PaddingValues,
     searchQuery: String?,
     onLongClickItem: (Extension) -> Unit,
@@ -153,6 +155,8 @@ fun ExtensionScreen(
             else -> {
                 ExtensionContent(
                     state = state,
+                    catalogueStatus = catalogueStatus,
+                    onRefresh = onRefresh,
                     contentPadding = contentPadding,
                     onLongClickItem = onLongClickItem,
                     onClickItemCancel = onClickItemCancel,
@@ -182,6 +186,8 @@ fun ExtensionScreen(
 @Composable
 private fun ExtensionContent(
     state: ExtensionsScreenModel.State,
+    catalogueStatus: ExtensionCatalogueStatus?,
+    onRefresh: () -> Unit,
     contentPadding: PaddingValues,
     onLongClickItem: (Extension) -> Unit,
     onClickItemCancel: (Extension) -> Unit,
@@ -208,6 +214,7 @@ private fun ExtensionContent(
     val installGranted = rememberRequestPackageInstallsPermissionState(initialValue = true)
     // KMK -->
     val navigator = LocalNavigator.current
+    val uninstallCount = remember(state.items, state.selectedExtensionKeys) { state.selectedUninstallTargets.size }
     val selectedCount = remember(state.items, state.selectedExtensionKeys) {
         state.items.values.flatten().count { item ->
             (item.extension is Extension.Installed || item.extension is Extension.Untrusted) &&
@@ -219,6 +226,22 @@ private fun ExtensionContent(
     FastScrollLazyColumn(
         contentPadding = contentPadding + topSmallPaddingValues,
     ) {
+        if (catalogueStatus == ExtensionCatalogueStatus.FAILED) {
+            item(key = "catalogue_load_failed") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(KMR.strings.extension_catalogue_load_failed),
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onRefresh, enabled = !state.isRefreshing) {
+                        Text(stringResource(MR.strings.action_retry))
+                    }
+                }
+            }
+        }
         if (!installGranted && state.installer?.requiresSystemPermission == true) {
             item(key = "extension-permissions-warning") {
                 WarningBanner(
@@ -234,6 +257,21 @@ private fun ExtensionContent(
         val untrustedCount = state.items.values.sumOf { list -> list.count { it.extension is Extension.Untrusted } }
         // KMK <--
         state.items.forEach { (header, items) ->
+            if (header == ExtensionUiModel.Header.Resource(KMR.strings.extensions_page_more)) {
+                when (catalogueStatus) {
+                    null, ExtensionCatalogueStatus.FAILED -> return@forEach
+                    ExtensionCatalogueStatus.LOADED -> {
+                        item(key = "catalogue_empty") {
+                            Text(
+                                text = stringResource(KMR.strings.extension_catalogue_empty),
+                                modifier = Modifier.padding(MaterialTheme.padding.medium),
+                            )
+                        }
+                        return@forEach
+                    }
+                    ExtensionCatalogueStatus.NO_ENABLED_STORES -> Unit
+                }
+            }
             // KMK -->: several untrusted extensions can be reviewed and trusted together
             if (
                 untrustedCount >= exh.extension.BulkTrustPolicy.MIN_FOR_REVIEW &&
@@ -355,9 +393,9 @@ private fun ExtensionContent(
                     ) {
                         Button(
                             onClick = onRequestUninstallSelected,
-                            enabled = selectedCount > 0 && !state.isBulkUninstallingExtensions,
+                            enabled = uninstallCount > 0 && !state.isBulkUninstallingExtensions,
                         ) {
-                            Text(stringResource(KMR.strings.extension_uninstall_selected, selectedCount))
+                            Text(stringResource(KMR.strings.extension_uninstall_selected, uninstallCount))
                         }
                         // KMK v0.8.18: manual extension APK export -- bulk export shares the same
                         // selection-mode UI uninstall already uses.

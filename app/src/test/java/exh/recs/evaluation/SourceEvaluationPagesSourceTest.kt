@@ -47,7 +47,9 @@ class SourceEvaluationPagesSourceTest {
 
     @Test
     fun `Troubleshooting shows the diagnostics on the page itself`() {
-        assertTrue(troubleshooting.contains("sourceDiagnosticsItems(evalState, evalModel)"))
+        assertTrue(troubleshooting.contains("evalState?.let(::sourceDiagnosticsItemKeys)"))
+        assertTrue(troubleshooting.contains("sourceDiagnosticsItems(evalState, evalModel, diagnosticsItemKeys)"))
+        assertTrue(troubleshooting.contains("visibleKeys(section, diagnosticsRows, hasSkippedSources)"))
         assertTrue(troubleshooting.contains("SourceEvaluationDialogs(evalState, evalModel)"), "Details and the other buttons need their dialogs here")
         assertFalse(troubleshooting.contains("SourceEvaluationScreen("), "no row that opens the evaluation screen for diagnostics")
         val diagnostics = screen.substringAfter("sourceDiagnosticsItems(").substringBefore("sourceMatchItems(")
@@ -119,12 +121,11 @@ class SourceEvaluationPagesSourceTest {
             "item(key = \"check_my_sources\")",
             "item(key = \"suggested_sources\")",
             "sourceEvaluationUpdateItems(evalState, evalModel",
-            "item(key = \"auto_recheck_header\")",
             "sourceEvaluationInstallerItems(evalState, evalModel)",
         ).map { list.indexOf(it) }
         assertTrue(order.all { it >= 0 } && order == order.sorted(), "page order: $order")
         val keys = find.substringAfter("val itemKeysInOrder").substringBefore("val anchorReady")
-        val keyOrder = listOf("sourceEvaluationLeftoverKeys(", "\"suggested_sources\"", "sourceEvaluationUpdateKeys(", "\"auto_recheck_header\"", "sourceEvaluationInstallerKeys(")
+        val keyOrder = listOf("sourceEvaluationLeftoverKeys(", "\"suggested_sources\"", "sourceEvaluationUpdateKeys(", "sourceEvaluationInstallerKeys(")
             .map { keys.indexOf(it) }
         assertTrue(keyOrder.all { it >= 0 } && keyOrder == keyOrder.sorted(), "anchor keys mirror the page: $keyOrder")
         assertTrue(find.contains("onSetUpInstaller = { installerScrollRequest++ }"), "Set up installer scrolls to the installer")
@@ -204,4 +205,25 @@ class SourceEvaluationPagesSourceTest {
         val summary = strings.substringAfter("name=\"rec_auto_recheck_summary\">").substringBefore("</string>")
         assertEquals("See if For You can still find manga on your installed sources.", summary)
     }
+
+    // KMK v0.9.4 -->
+    @Test
+    fun `the automatic check of installed sources has its own page`() {
+        assertFalse(find.contains("auto_recheck"), "Find new sources is about sources you don't have yet")
+        val automatic = File("src/main/java/exh/recs/settings/AutomaticChecksScreen.kt").readText()
+        listOf("auto_recheck_enabled", "auto_recheck_interval", "auto_recheck_unmetered", "auto_recheck_apply", "auto_recheck_battery")
+            .forEach { assertTrue(automatic.contains("item(key = \"$it\")"), it) }
+        assertTrue(automatic.contains("PreferenceJournalActionType.AUTO_RECHECK"), "changes stay undoable in Action History")
+        assertTrue(automatic.contains("SourceAutoRecheckScheduler.sync(appContext, preferences)"))
+        val search = File("src/main/java/exh/recs/settings/RecommendationSettingsSearchScreen.kt").readText()
+        assertTrue(search.contains("AutomaticChecksScreen(anchor = \"auto_recheck_enabled\")"))
+    }
+
+    @Test
+    fun `the newer versions notice opens the existing chooser`() {
+        val screen = File("src/main/java/exh/recs/evaluation/SourceEvaluationScreen.kt").readText()
+        val notice = screen.substringAfter("item(key = \"updated_evaluated_notice\")").substringBefore("item(key = ")
+        assertTrue(notice.contains("onAction = onShowUpdateResults"))
+    }
+    // KMK <--
 }

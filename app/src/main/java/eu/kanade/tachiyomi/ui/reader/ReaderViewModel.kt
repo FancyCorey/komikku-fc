@@ -337,6 +337,7 @@ class ReaderViewModel @JvmOverloads constructor(
         val confirmProvisional: Boolean = false,
         // KMK v0.8.25: the chapter was picked by number for the Next row, so it never replaces a match the user saved
         val keepSavedMatch: Boolean = false,
+        val page: Int? = null,
     )
 
     /**
@@ -1170,6 +1171,9 @@ class ReaderViewModel @JvmOverloads constructor(
         restoredPage: Int? = null,
         preview: Boolean = savedState.get<Boolean>(ReaderActivity.EXTRA_PREVIEW) == true,
         ocrTarget: OcrReaderTarget? = null,
+        checkAlternatePage: Boolean = false,
+        requireExactChapter: Boolean = false,
+        canCommit: () -> Boolean = { true },
     ): ReaderRouteReplacementResult {
         var presetValues: Map<String, String> = emptyMap()
         return routeOwner.replace(
@@ -1182,8 +1186,18 @@ class ReaderViewModel @JvmOverloads constructor(
                     restoredPage,
                     preview,
                     ocrTarget,
+                    requireExactChapter,
                 )
                 try {
+                    if (checkAlternatePage && candidate.selectedChapterId == requestedChapterId) {
+                        candidate.viewerChapters?.currChapter?.let { chapter ->
+                            // A changed page list must not turn a stale preview position into chapter completion.
+                            chapter.requestedPage = ReaderInitialChapterPolicy.resolveAlternatePage(
+                                chapter.requestedPage,
+                                chapter.pages.orEmpty().size,
+                            )
+                        }
+                    }
                     presetValues = readerPresetsHolder.value?.valuesFor(candidate.manga).orEmpty()
                     candidate
                 } catch (e: Throwable) {
@@ -1192,6 +1206,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 }
             },
             commit = { candidate, generation ->
+                if (!canCommit()) throw CancellationException("Reader selection no longer current")
                 // Only the winning generation may change global settings, before the viewer observes the new route.
                 readerPresetsHolder.value?.applyValues(presetValues)
                 commitReaderRoute(candidate, generation)
@@ -1200,14 +1215,31 @@ class ReaderViewModel @JvmOverloads constructor(
         )
     }
 
-    private suspend fun switchReaderRoute(route: AlternateSourceReaderRoute): Boolean =
-        when (replaceReaderRoute(route.mangaId, route.chapterId, route.pageIndex)) {
-            is ReaderRouteReplacementResult.Applied -> true
+    private suspend fun switchReaderRoute(route: AlternateSourceReaderRoute): Int? =
+        when (
+            val result = replaceReaderRoute(
+                route.mangaId,
+                route.chapterId,
+                route.pageIndex,
+                checkAlternatePage = route.role == AlternateSourceReaderRouteRole.ALTERNATE,
+                requireExactChapter = true,
+            )
+        ) {
+            is ReaderRouteReplacementResult.Applied ->
+                activeRoute
+                    ?.takeIf { it.generation == result.generation }
+                    ?.let { current ->
+                        if (route.role == AlternateSourceReaderRouteRole.ALTERNATE && current.selectedChapterId == route.chapterId) {
+                            current.viewerChapters?.currChapter?.requestedPage ?: route.pageIndex
+                        } else {
+                            route.pageIndex
+                        }
+                    }
             is ReaderRouteReplacementResult.Failed,
             ReaderRouteReplacementResult.Stale,
             ReaderRouteReplacementResult.Closed,
             ReaderRouteReplacementResult.GenerationExhausted,
-            -> false
+            -> null
         }
 
     private suspend fun buildReaderRoute(
@@ -1218,6 +1250,7 @@ class ReaderViewModel @JvmOverloads constructor(
         restoredPage: Int? = null,
         preview: Boolean,
         ocrTarget: OcrReaderTarget?,
+        requireExactChapter: Boolean,
     ): ReaderRouteState {
         val manga = getManga.await(mangaId) ?: if (ocrTarget != null) {
             throw OcrPageUnavailableException()
@@ -1251,14 +1284,18 @@ class ReaderViewModel @JvmOverloads constructor(
             }
         if (ocrTarget != null && ocrTarget.chapterId != requestedChapterId) throw OcrPageUnavailableException()
         val ocrValidator = ocrTarget?.let { OcrResultPageValidator(Injekt.get<Application>()) }
-        val chapters = if (ocrTarget != null && ocrValidator != null) {
+        val availableChapters = if (ocrTarget != null && ocrValidator != null) {
             ocrValidator.filteredReaderChapters(manga.id, ocrTarget, ::loadFilteredChapters)
         } else {
             loadFilteredChapters()
         }
-        val selectedIndex = ReaderInitialChapterPolicy.resolveIndex(chapters.map { it.id }, requestedChapterId)
-        val selectedChapter = chapters.getOrNull(selectedIndex ?: -1)
-            ?: error("No chapters available for reader")
+        val selectedChapter = ReaderInitialChapterPolicy.selectChapter(
+            visible = availableChapters,
+            unfiltered = if (ocrTarget == null) unfilteredChapters else emptyList(),
+            requestedId = requestedChapterId,
+            requireExact = requireExactChapter || ocrTarget != null,
+        ) ?: if (ocrTarget != null) throw OcrPageUnavailableException() else error("Requested chapter unavailable for reader")
+        val chapters = if (selectedChapter in availableChapters) availableChapters else availableChapters + selectedChapter
         if (selectedChapter.id != requestedChapterId) {
             logcat(LogPriority.WARN) { "Reader launch chapter was unavailable; using the first ordered chapter" }
         }
@@ -1568,7 +1605,43 @@ class ReaderViewModel @JvmOverloads constructor(
         )
     }
 
-    fun acceptAlternateSourceSearchResult(mangaId: Long, chapterUrl: String? = null) {
+    fun acceptAlternateSourceSearchResult(mangaId: Long, chapterUrl: String? = null, page: Int? = null) {
+        val route = activeRoute
+        if (route != null && route.manga.id == mangaId && !chapterUrl.isNullOrBlank()) {
+            val chooserRequest = lastAlternateSourceCandidateRequest ?: return
+            val startingChapter = route.viewerChapters?.currChapter
+            fun selectionIsCurrent() =
+                activeRoute === route && route.viewerChapters?.currChapter === startingChapter &&
+                    lastAlternateSourceCandidateRequest === chooserRequest &&
+                    !isChapterNavigationBlockedBySchedule()
+
+            launchAlternateSourceCandidateWork {
+                val chapter = checkNotNull(getChapter.await(chapterUrl, mangaId))
+                if (!selectionIsCurrent()) return@launchAlternateSourceCandidateWork
+                try {
+                    updateHistory(route)
+                    if (!selectionIsCurrent()) return@launchAlternateSourceCandidateWork
+                    val replacement = replaceReaderRoute(
+                        mangaId,
+                        chapter.id,
+                        page,
+                        checkAlternatePage = true,
+                        requireExactChapter = true,
+                        canCommit = ::selectionIsCurrent,
+                    )
+                    if (replacement is ReaderRouteReplacementResult.Failed && selectionIsCurrent()) {
+                        mutableAlternateSourcePresentation.value = AlternateSourceReaderPresentation.RecoverableFailure(
+                            AlternateSourceReaderRecoveryReason.FAILED,
+                            canRetry = false,
+                            invalidateTokens = false,
+                        )
+                    }
+                } finally {
+                    if (activeRoute?.manga?.id == mangaId && chapterReadStartTime == null) restartReadTimer()
+                }
+            }
+            return
+        }
         val request = lastAlternateSourceCandidateRequest ?: return
         launchAlternateSourceCandidateWork {
             val manga = getManga.await(mangaId)
@@ -1590,6 +1663,7 @@ class ReaderViewModel @JvmOverloads constructor(
                     request = request,
                     candidate = candidate,
                     chapterUrl = chapterUrl,
+                    page = page,
                     confirmProvisional = true,
                     keepSavedMatch = current.continuation,
                 )
@@ -2007,6 +2081,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 confirmProvisional = selection.confirmProvisional,
                 onAdmittedRoute = onAdmittedRoute,
                 replaceSavedMatch = !selection.keepSavedMatch,
+                selectedPage = selection.page,
             )
         }
     }

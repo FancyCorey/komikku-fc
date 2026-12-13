@@ -11,7 +11,6 @@ import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.util.storage.getUriCompat
-import eu.kanade.tachiyomi.util.system.isPackageInstalled
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -222,17 +221,22 @@ internal class ExtensionInstaller(
     }
 
     /**
-     * Starts an intent to uninstall the extension by the given package name.
-     *
-     * @param pkgName The package name of the extension to uninstall
+     * Removes the confirmed private APK or asks Android to remove the confirmed shared package.
      */
-    fun uninstallApk(pkgName: String) {
-        if (context.isPackageInstalled(pkgName)) {
+    fun uninstallApk(extension: Extension): Boolean {
+        val pkgName = extension.pkgName
+        val shared = ExtensionLoader.readSharedInstalledIdentity(context, pkgName)
+        val sharedMatches = shared != null && shared.versionCode == extension.versionCode && shared.signer == extension.signatureHash
+        val explicitlyShared = (extension as? Extension.Installed)?.isShared
+        if (explicitlyShared != false && sharedMatches) {
             requestSharedExtensionUninstall(context, pkgName)
-        } else {
-            ExtensionLoader.uninstallPrivateExtension(context, pkgName)
-            ExtensionInstallReceiver.notifyRemoved(context, pkgName)
+            return true
         }
+        if (explicitlyShared != true && ExtensionLoader.uninstallMatchingPrivateExtension(context, extension)) {
+            ExtensionInstallReceiver.notifyRemoved(context, pkgName)
+            return true
+        }
+        return false
     }
 
     /**

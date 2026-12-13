@@ -108,6 +108,7 @@ import tachiyomi.domain.taste.model.CrossSourceIdentityPair
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteClearReceipt
 import tachiyomi.domain.taste.model.RatedMangaVisibility
 import tachiyomi.domain.taste.model.RecommendationCacheEntry
 import tachiyomi.domain.taste.model.RecommendationDiscoveryProgress
@@ -4387,37 +4388,49 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         return BulkTasteOutcome(manga.size, succeeded, manga.size - succeeded)
     }
 
-    // KMK v0.8.17-fix1: Clear Rating for For You selection -- reuses the same `ClearMangaTaste`
-    // interactor manga detail's `MangaInfoHeader`/`MangaScreenModel.clearMangaTaste()` already use.
-    // Deletes by (source, url) since selected recommendation candidates aren't guaranteed to carry a
-    // persisted mangaId. Per-item try/catch so one failure doesn't abort the rest of the batch, and
-    // cancellation is never swallowed (KMK v0.8.19: previously used runCatching, which also caught
-    // CancellationException).
-    suspend fun clearSelectedRatings(manga: List<Manga>): BulkTasteOutcome {
-        if (manga.isEmpty()) return BulkTasteOutcome(0, 0, 0)
-        // KMK v0.8.19: build pre-write entries for the local Action History journal. Each entry is
-        // committed individually below, only for the manga whose clear write actually succeeded --
-        // a per-item failure must not leave a stale journal entry.
-        val journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChange(
-            getMangaTaste,
-            manga,
-            null,
-            exh.util.EvaluationJournalActionType.CLEAR_RATING,
-        )
-        var successCount = 0
-        var failureCount = 0
-        manga.forEachIndexed { index, m ->
+    // Use the source and URL because a recommendation may carry a temporary manga ID.
+    // Each database write returns the exact rating removed, for both Undo and Action history.
+    suspend fun clearSelectedRatings(manga: List<Manga>): Pair<BulkTasteOutcome, List<Pair<MangaTasteClearReceipt, String>>> {
+        val deleted = mutableListOf<MangaTasteClearReceipt>()
+        var failures = 0
+        val journalEntries: List<exh.util.EvaluationJournalEntry>
+        try {
+            for (target in manga) {
+                try {
+                    clearMangaTaste.awaitWithUndo(target.source, target.url)?.let(deleted::add)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    failures++
+                }
+            }
+        } finally {
+            journalEntries = exh.util.EvaluationModeJournalRecorder.buildRatingChangeFromTaste(
+                deleted.map { it.deleted },
+                null,
+                exh.util.EvaluationJournalActionType.CLEAR_RATING,
+            ).zip(deleted) { entry, receipt -> entry.copy(ratingClear = receipt) }
+            exh.util.EvaluationModeJournalRecorder.commit(journalEntries)
+        }
+        val cleared = deleted.zip(journalEntries.map { it.id })
+        return BulkTasteOutcome(manga.size, deleted.size, failures) to cleared
+    }
+
+    suspend fun restoreClearedRatings(snapshot: List<Pair<MangaTasteClearReceipt, String>>): BulkTasteOutcome {
+        var restored = 0
+        for ((receipt, journalId) in snapshot) {
             try {
-                clearMangaTaste.await(m.source, m.url)
-                successCount++
-                journalEntries.getOrNull(index)?.let { exh.util.EvaluationModeJournalRecorder.commit(listOf(it)) }
+                if (clearMangaTaste.undo(receipt)) {
+                    restored++
+                    exh.util.EvaluationModeUndoJournal.removeById(journalId)
+                }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                failureCount++
+            } catch (_: Exception) {
+                continue
             }
         }
-        return BulkTasteOutcome(requestedCount = manga.size, successCount = successCount, failureCount = failureCount)
+        return BulkTasteOutcome(snapshot.size, restored, snapshot.size - restored)
     }
 
     private suspend fun propagateConfirmedLocalTracking(manga: List<Manga>) {

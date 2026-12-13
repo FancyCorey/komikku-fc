@@ -3,6 +3,8 @@ package exh.recs.settings
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 
 // KMK v0.8.10 -->
 /**
@@ -26,9 +28,14 @@ fun ScrollToAnchorEffect(
     anchor: String?,
     focusRequest: Int = 0,
 ) {
+    val currentKeys by rememberUpdatedState(itemKeysInOrder)
     LaunchedEffect(anchor, focusRequest) {
-        val index = resolveAnchorIndex(itemKeysInOrder, anchor) ?: return@LaunchedEffect
+        val index = resolveAnchorIndex(currentKeys, anchor) ?: return@LaunchedEffect
         lazyListState.animateScrollToItem(index)
+        // A diagnostics result can add rows while the first scroll is in flight. Correct that
+        // scroll without starting a new one for later updates after the reader has moved on.
+        val settledIndex = resolveAnchorIndex(currentKeys, anchor)
+        if (settledIndex != null && settledIndex != index) lazyListState.scrollToItem(settledIndex)
     }
 }
 

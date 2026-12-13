@@ -9,7 +9,11 @@
     <string name="kmk_download_source_actions">Source download actions</string>
     <string name="kmk_download_source_retry">Retry failed downloads from this source</string>
     <string name="kmk_download_source_cancel">Cancel downloads from this source</string>
-    <string name="kmk_download_cancel_confirm">Remove %1$d from the download queue? Finished downloads stay on your device.</string>
+    <string name="kmk_download_cancel_title">Cancel downloads?</string>
+    <plurals name="kmk_download_cancel_confirm">
+        <item quantity="one">Remove %1$d chapter from the queue and delete its unfinished download? Finished downloads stay on your device.</item>
+        <item quantity="other">Remove %1$d chapters from the queue and delete their unfinished downloads? Finished downloads stay on your device.</item>
+    </plurals>
     <string name="kmk_download_cancel_confirm_action">Cancel downloads</string>
     <string name="kmk_download_keep">Keep downloads</string>
     <string name="kmk_download_enqueue_during_cleanup">Cleanup is using this manga’s download folder. Try downloading again when cleanup finishes.</string>

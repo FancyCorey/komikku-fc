@@ -152,6 +152,30 @@ class BatchTrackerLinkModelTest {
     }
 
     @Test
+    fun manualGroupJoinRechecksAMissReusesAnotherTrackerAndLeavesUncertainResultsManual() = runBlocking {
+        val link = CrossSourceMangaLink(11, "/a", "group", "Title 1", 1, 1)
+        services = listOf(tracker, second)
+        coEvery { tracker.search("Title 1") } returns listOf(result("Different title", 13))
+        coEvery { reuse.tryReuse(1L, second, any()) } returns ReuseConfirmedGroupTrackerLink.Decision.LINKED
+        val request = LocalLinkRequest(1, "work", null, mapOf(1L to revision, 2L to 20L))
+        val linker = linker()
+
+        TrackerAutoLinker.linkSaved(request, linker, { true }, { true })
+        TrackerAutoLinker.linkSaved(request, linker, { true }, { true })
+        coVerify(exactly = 1) { tracker.search("Title 1") }
+        val manualJoin = request.copy(manualGroupJoin = link)
+        TrackerAutoLinker.linkSaved(manualJoin, linker, { true }, { false })
+        coVerify(exactly = 1) { tracker.search("Title 1") }
+
+        TrackerAutoLinker.linkSaved(manualJoin, linker, { true }, { true })
+
+        coVerify(exactly = 2) { tracker.search("Title 1") }
+        coVerify(exactly = 3) { reuse.tryReuse(1L, second, any()) }
+        coVerify(exactly = 0) { second.search(any()) }
+        verifyNoWrites()
+    }
+
+    @Test
     fun undoDisabledSettingAndSwitchedAccountBlockBackgroundLinks() = runBlocking {
         val request = LocalLinkRequest(1, "work", null, mapOf(1L to revision))
         TrackerAutoLinker.linkSaved(request, linker(), { false }, { true })
@@ -345,7 +369,8 @@ class BatchTrackerLinkModelTest {
         assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit), emptyList())))
         assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit), listOf(other))))
         assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit), listOf(hit, other))))
-        assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(listOf(result(names.first(), 99)), listOf(other))))
+        // The complete search for the manga's own title found it: another name's lone, unnamed result can't veto it
+        assertEquals(99L, TrackerMatchPolicy.confidentMatch(names, listOf(listOf(result(names.first(), 99)), listOf(other)))?.remote_id)
         assertNull(TrackerMatchPolicy.confidentMatch(names, responses, listOf("First edition", "FIRST EDITION")))
         assertNull(TrackerMatchPolicy.confidentMatch(listOf("Short", "Other translation"), responses))
         assertNull(TrackerMatchPolicy.confidentMatch(listOf("First edition", "First edition!"), responses))
@@ -616,10 +641,11 @@ class BatchTrackerLinkModelTest {
         coEvery { tracker.search("Kiss") } returns listOf(result("Kiss", 17))
         coEvery { tracker.search("Second Name") } returns listOf(result("Second Name", 17))
         TrackerAutoLinker.linkAll(listOf(1), linker())
-        assertEquals(1, latest.notFound)
+        // An uncorroborated short title is a possible match for the reader to confirm, not a miss
+        assertEquals(1, latest.needsChoice)
         verifyNoWrites()
         TrackerAutoLinker.linkAll(listOf(1), linker())
-        assertEquals(0, latest.total)
+        assertEquals(1, latest.needsChoice)
         coVerify(exactly = 1) { tracker.search("Kiss") }
 
         aliases = listOf("Second Name")
@@ -708,9 +734,12 @@ class BatchTrackerLinkModelTest {
         coEvery { tracker.search("Title 1") } returns listOf(result("Title 1", 1))
         coEvery { tracker.search("Alias") } returns listOf(result("Alias", 2))
         TrackerAutoLinker.linkAll(listOf(1), linker())
-        assertEquals(1, latest.notFound)
+        assertEquals(0, latest.notFound)
+        assertEquals(1, latest.needsChoice)
+        assertEquals(setOf(TrackerAutoLinker.Key(1, 1)), latest.choiceKeys)
         TrackerAutoLinker.linkAll(listOf(1), linker())
-        assertEquals(0, latest.total)
+        // Reported again without searching again
+        assertEquals(1, latest.needsChoice)
         coVerify(exactly = 1) { tracker.search("Alias") }
         verifyNoWrites()
     }
@@ -1016,5 +1045,181 @@ class BatchTrackerLinkModelTest {
         assertEquals(2, peak)
         assertEquals(3, latest.done)
         coVerify(exactly = 3) { tracker.search(any()) }
+    }
+
+    private fun paged(vararg results: TrackSearch): suspend () -> List<TrackSearch> = {
+        checkNotNull(currentCoroutineContext()[AutomaticTrackerSearch]).hasMoreResults = true
+        results.toList()
+    }
+
+    @Test
+    fun oneExactTitleMatchAmongUnrelatedResultsLinks() = runBlocking {
+        val exact = result("Title 1", 7)
+        coEvery { tracker.search("Title 1") } returns listOf(result("Title 10", 5), exact, result("Unrelated", 8))
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(1, latest.linked)
+        assertEquals(0, latest.notFound + latest.needsChoice)
+        coVerify(exactly = 1) { add.bind(tracker, exact, 1L, recipientIds = setOf(1L), expectedRevision = revision) }
+        val names = listOf("Solo Farming in the Tower")
+        val responses = listOf(listOf(result("Solo Farming", 1), result("Solo Farming in the Tower", 2), result("Tower", 3)))
+        assertEquals(TrackerMatchPolicy.Verdict.Match(responses[0][1]), TrackerMatchPolicy.decide(names, responses))
+    }
+
+    @Test
+    fun pagedAliasSearchCannotVetoAVerifiedTitleMatch() = runBlocking {
+        aliases = listOf("Group Alias")
+        val exact = result("Title 1", 7)
+        coEvery { tracker.search("Title 1") } returns listOf(exact, result("Another manga", 8))
+        val broader = paged(result("Something else", 9), result("Different", 10))
+        coEvery { tracker.search("Group Alias") } coAnswers { broader() }
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(1, latest.linked)
+        coVerify(exactly = 1) { add.bind(tracker, exact, 1L, recipientIds = setOf(1L), expectedRevision = revision) }
+
+        // A lone unrelated result from a complete alias search can't veto it either
+        val names = listOf("Title 1", "Group Alias")
+        val complete = listOf(listOf(exact), listOf(result("Something else", 9)))
+        assertEquals(7L, TrackerMatchPolicy.confidentMatch(names, complete)?.remote_id)
+        // Concrete evidence still wins: a result named like the manga's group, even on a later page, points elsewhere
+        val conflict = listOf(listOf(exact), listOf(result("Group Alias", 9)))
+        assertEquals(TrackerMatchPolicy.Verdict.NeedsChoice, TrackerMatchPolicy.decide(names, conflict, complete = listOf(true, false)))
+        val renamed = listOf(listOf(exact), listOf(result("Other", 9).apply { alternativeTitles = listOf("Title 1") }))
+        assertEquals(TrackerMatchPolicy.Verdict.NeedsChoice, TrackerMatchPolicy.decide(names, renamed, complete = listOf(true, false)))
+    }
+
+    @Test
+    fun pagedAliasSearchInAnAutomaticGroupKeepsTheVerifiedTitleMatch() = runBlocking {
+        val group = JoinedGroup()
+        coEvery { tracker.search("Original Title") } returns listOf(result("Original Title", 17), result("Original Title Returns", 40))
+        val broader = paged(result("Unrelated", 41))
+        coEvery { tracker.search("Current Alias") } coAnswers { broader() }
+        coEvery { add.bind(tracker, any(), 1L, recipientIds = setOf(1L, 2L, 3L), expectedRevision = revision) } coAnswers {
+            val hit = secondArg<TrackSearch>()
+            val progress = checkNotNull(currentCoroutineContext()[BatchProgressScope])
+            check(progress.persistGroup(group.saved.copy(mangaId = 1L, remoteId = hit.remote_id)))
+            TrackerRegistrationResult.Linked
+        }
+        group.run()
+        assertEquals(setOf(1L, 2L, 3L), group.rows.map { it.mangaId }.toSet())
+        assertTrue(group.rows.all { it.remoteId == 17L })
+        coVerify(exactly = 1) { add.bind(tracker, any(), any(), recipientIds = any(), expectedRevision = any()) }
+    }
+
+    @Test
+    fun duplicateExactMatchesLeaveTheChoiceToTheReader() = runBlocking {
+        coEvery { tracker.search("Title 1") } returns listOf(result("Title 1", 7), result("Unrelated", 8), result("TITLE 1!", 9))
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(1, latest.needsChoice)
+        assertEquals(setOf(TrackerAutoLinker.Key(1, 1)), latest.choiceKeys)
+        assertEquals(0, latest.notFound + latest.failed + latest.linked)
+        verifyNoWrites()
+        // A remembered choice is reported as a choice again, not as a search that found nothing
+        TrackerAutoLinker.linkSaved(LocalLinkRequest(1, "work", null, mapOf(1L to revision)), linker(), { true }, { true })
+        coVerify(exactly = 1) { tracker.search("Title 1") }
+        val alias = listOf(listOf(result("Long Title", 7)), listOf(result("Long Title", 9)))
+        assertEquals(
+            TrackerMatchPolicy.Verdict.NeedsChoice,
+            TrackerMatchPolicy.decide(listOf("Long Title", "Group Alias"), alias),
+        )
+        verifyNoWrites()
+    }
+
+    @Test
+    fun incompleteTitleSearchAsksTheReaderAndStaysDistinctFromMissesAndErrors() = runBlocking {
+        aliases = listOf("Group Alias")
+        val truncated = paged(result("Title 1", 7))
+        coEvery { tracker.search("Title 1") } coAnswers { truncated() }
+        coEvery { tracker.search("Title 2") } returns listOf(result("Unrelated", 20))
+        coEvery { tracker.search("Title 3") } throws java.io.IOException("offline")
+        coEvery { tracker.search("Group Alias") } returns emptyList()
+        TrackerAutoLinker.linkAll(listOf(1, 2, 3), linker())
+        assertEquals(1, latest.needsChoice)
+        assertEquals(setOf(TrackerAutoLinker.Key(1, 1)), latest.choiceKeys)
+        assertEquals(1, latest.notFound)
+        assertEquals(1, latest.failed)
+        assertEquals(setOf(TrackerAutoLinker.Key(3, 1)), latest.failures)
+        // The other names can't prove the title search had no second entry, and nothing is cached
+        assertEquals(setOf(TrackerAutoLinker.Key(2, 1)), TrackerAutoLinker.tried.value)
+        TrackerAutoLinker.linkSaved(LocalLinkRequest(1, "work", null, mapOf(1L to revision)), linker(), { true }, { true })
+        coVerify(exactly = 2) { tracker.search("Title 1") }
+        // Only Title 2's complete search went on to the other name
+        coVerify(exactly = 1) { tracker.search("Group Alias") }
+        verifyNoWrites()
+        assertEquals(
+            TrackerMatchPolicy.Verdict.NeedsChoice,
+            TrackerMatchPolicy.decide(listOf("Title 1"), listOf(listOf(result("Title 1", 7))), complete = listOf(false)),
+        )
+        assertEquals(TrackerMatchPolicy.Verdict.NoMatch, TrackerMatchPolicy.decide(listOf("Title 1"), listOf(listOf(result("Other", 7)))))
+    }
+
+    @Test
+    fun confirmedGroupLinkIsReusedBeforeAnySearch() = runBlocking {
+        coEvery { reuse.tryReuse(1L, tracker, any()) } returns ReuseConfirmedGroupTrackerLink.Decision.LINKED
+        coEvery { tracker.search(any()) } returns listOf(result("Title 1", 7), result("Title 1", 8))
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(1, latest.linked)
+        assertEquals(0, latest.needsChoice)
+        coVerify(exactly = 0) { tracker.search(any()) }
+        verifyNoWrites()
+
+        val group = JoinedGroup()
+        group.rows += group.saved
+        coEvery { tracker.search("Original Title") } returns listOf(result("Original Title", 99))
+        group.run()
+        coVerify(exactly = 0) { tracker.search("Original Title") }
+        verifyNoWrites()
+        assertTrue(group.rows.all { it.remoteId == 17L })
+        assertEquals(setOf(1L, 2L, 3L), group.rows.map { it.mangaId }.toSet())
+    }
+
+    @Test
+    fun onlyTheWholeOwnTitleWithCompleteCorroborationIsVerified() {
+        val unrelated = listOf(result("Unrelated", 8))
+        val names = listOf("Group Alias", "Second Name")
+        val responses = listOf(listOf(result("Group Alias", 7)), unrelated)
+        // An alias promoted because the own title had no letters or digits can't verify itself
+        assertEquals(TrackerMatchPolicy.Verdict.NeedsChoice, TrackerMatchPolicy.decide(names, responses, ownTitle = "!!!"))
+        assertEquals(7L, TrackerMatchPolicy.confidentMatch(listOf("Group Alias"), listOf(responses[0])).let { it?.remote_id })
+        // A shortened query never searched for the whole title
+        val long = "A Very Long Title ".repeat(4).trim()
+        val shortened = listOf(long.take(64), "Second Name")
+        assertEquals(
+            TrackerMatchPolicy.Verdict.NeedsChoice,
+            TrackerMatchPolicy.decide(listOf(long, "Second Name"), listOf(listOf(result(long, 7)), unrelated), shortened),
+        )
+        // A partial page can't supply a short title's second vote
+        val short = listOf("Again", "Second Edition")
+        val votes = listOf(listOf(result("Again", 7)), listOf(result("Again", 7)))
+        assertEquals(TrackerMatchPolicy.Verdict.NeedsChoice, TrackerMatchPolicy.decide(short, votes, complete = listOf(true, false)))
+        assertEquals(TrackerMatchPolicy.Verdict.Match(votes[0][0]), TrackerMatchPolicy.decide(short, votes))
+    }
+
+    @Test
+    fun choicesSurviveRetryAreReportedAgainAndClearWhenTheReaderPicks() = runBlocking {
+        coEvery { tracker.search("Title 1") } returns listOf(result("Title 1", 7), result("Title 1", 8))
+        coEvery { tracker.search("Title 2") } throws java.io.IOException("offline")
+        val linker = linker()
+        TrackerAutoLinker.linkAll(listOf(1, 2), linker)
+        assertEquals(1, latest.needsChoice)
+        assertEquals(1, latest.failed)
+
+        coEvery { tracker.search("Title 2") } returns listOf(result("Title 2", 20))
+        TrackerAutoLinker.linkAll(listOf(1, 2), linker, retry = true)
+        assertEquals(1, latest.linked)
+        assertEquals(setOf(TrackerAutoLinker.Key(1, 1)), latest.choiceKeys)
+        assertEquals(1, latest.needsChoice)
+        assertEquals(2, latest.total)
+        assertEquals(2, latest.done)
+
+        TrackerAutoLinker.linkAll(listOf(1), linker)
+        assertEquals(setOf(TrackerAutoLinker.Key(1, 1)), latest.choiceKeys)
+        assertEquals(1, latest.total)
+        coVerify(exactly = 1) { tracker.search("Title 1") }
+
+        val picked = Track(9, 1, 1, 8, 31, "Title 1", 0.0, 10, 1, 0.0, "https://example.test/8", 0, 0, false)
+        TrackerAutoLinker.reconcileSaved(latest, listOf(picked), linker)
+        assertEquals(0, latest.needsChoice)
+        assertTrue(latest.choiceKeys.isEmpty())
+        assertEquals(1, latest.linked)
     }
 }

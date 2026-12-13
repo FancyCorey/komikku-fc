@@ -83,6 +83,21 @@ class EvaluationModeUndoJournalTest {
     }
 
     @Test
+    fun oversizedCompletedBatchNeverLeavesPartialUndoInActionHistory() {
+        val older = entry()
+        EvaluationModeUndoJournal.record(older)
+        val bulkId = EvaluationJournalEntry.newBulkId()
+        val bulk = List(EvaluationModeUndoJournal.MAX_ENTRIES + 2) {
+            entry(bulkId = bulkId, actionType = EvaluationJournalActionType.CLEAR_RATING).copy(previousRating = 2, newRating = null)
+        }
+
+        EvaluationModeJournalRecorder.commit(bulk)
+
+        assertTrue(EvaluationModeUndoJournal.entriesForBulk(bulkId).isEmpty())
+        assertEquals(listOf(older), EvaluationModeUndoJournal.snapshot())
+    }
+
+    @Test
     fun `removeByBulkId removes exactly the entries in that bulk operation`() {
         val bulkId = EvaluationJournalEntry.newBulkId()
         EvaluationModeUndoJournal.record(entry(id = "a", bulkId = bulkId))

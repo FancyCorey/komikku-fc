@@ -128,13 +128,16 @@ import uy.kohesive.injekt.api.get
 import androidx.compose.ui.res.stringResource as androidStringResource
 
 // KMK v0.8.25: hands the chosen version back to the reader that opened this screen, like the in-app search does
-private fun finishWithSelection(context: android.content.Context, mangaId: Long, chapterUrl: String? = null) {
+private fun finishWithSelection(context: android.content.Context, mangaId: Long, chapterUrl: String? = null, page: Int? = null) {
     val activity = context as? android.app.Activity ?: return
     activity.setResult(
         android.app.Activity.RESULT_OK,
         android.content.Intent()
             .putExtra(eu.kanade.tachiyomi.ui.main.MainActivity.EXTRA_ALTERNATE_SOURCE_MANGA_ID, mangaId)
-            .putExtra(eu.kanade.tachiyomi.ui.main.MainActivity.EXTRA_ALTERNATE_SOURCE_CHAPTER_URL, chapterUrl),
+            .putExtra(eu.kanade.tachiyomi.ui.main.MainActivity.EXTRA_ALTERNATE_SOURCE_CHAPTER_URL, chapterUrl)
+            .apply {
+                page?.let { putExtra(eu.kanade.tachiyomi.ui.main.MainActivity.EXTRA_ALTERNATE_SOURCE_PAGE, it) }
+            },
     )
     activity.finish()
 }
@@ -250,14 +253,6 @@ class BestVersionCompareScreen(
 
         fun playChapter(target: BestVersionTrialTarget, preview: Boolean, page: Int? = null) {
             if (launchingChapter) return
-            if (!preview && returnSelection) {
-                if (target.manga.id == originMangaId) {
-                    (context as? android.app.Activity)?.finish()
-                } else {
-                    finishWithSelection(context, target.manga.id, target.chapter.url)
-                }
-                return
-            }
             launchingChapter = true
             readerScope.launch {
                 try {
@@ -267,6 +262,8 @@ class BestVersionCompareScreen(
                         ?: getChapterByUrlAndMangaId.await(target.chapter.url, target.manga.id)
                     if (localChapter == null) {
                         Toast.makeText(context, chapterUnavailableText, Toast.LENGTH_SHORT).show()
+                    } else if (!preview && returnSelection) {
+                        finishWithSelection(context, target.manga.id, target.chapter.url, page)
                     } else {
                         context.startActivity(ReaderActivity.newIntent(context, target.manga.id, localChapter.id, page, preview))
                     }

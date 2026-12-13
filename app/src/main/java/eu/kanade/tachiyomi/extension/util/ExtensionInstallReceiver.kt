@@ -77,7 +77,7 @@ internal class ExtensionInstallReceiver(
                 val pkgName = getPackageNameFromIntent(intent)
                 if (pkgName != null) {
                     launchAfterInitialization {
-                        listener.onPackageUninstalled(pkgName)
+                        listener.onPackageUninstalled(pkgName, privateRemoval = intent.action == ACTION_EXTENSION_REMOVED)
                     }
                 }
             }
@@ -136,7 +136,7 @@ internal class ExtensionInstallReceiver(
         fun onExtensionInstalled(extension: Extension.Installed)
         fun onExtensionUpdated(extension: Extension.Installed)
         fun onExtensionUntrusted(extension: Extension.Untrusted)
-        fun onPackageUninstalled(pkgName: String)
+        suspend fun onPackageUninstalled(pkgName: String, privateRemoval: Boolean)
     }
 
     companion object {

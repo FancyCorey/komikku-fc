@@ -38,4 +38,19 @@ data class ExtensionStoresRefresh(
 data class FetchedExtensions(
     val extensions: List<Extension.Available> = emptyList(),
     val changedStores: List<ChangedExtensionStore> = emptyList(),
-)
+    val status: ExtensionCatalogueStatus = ExtensionCatalogueStatus.LOADED,
+) {
+    companion object {
+        fun fromStores(results: List<Result<List<Extension.Available>>>): FetchedExtensions = FetchedExtensions(
+            extensions = results.flatMap { it.getOrDefault(emptyList()) },
+            changedStores = results.mapNotNull { (it.exceptionOrNull() as? ExtensionStoreChangedException)?.changed },
+            status = when {
+                results.isEmpty() -> ExtensionCatalogueStatus.NO_ENABLED_STORES
+                results.all { it.isFailure } -> ExtensionCatalogueStatus.FAILED
+                else -> ExtensionCatalogueStatus.LOADED
+            },
+        )
+    }
+}
+
+enum class ExtensionCatalogueStatus { NO_ENABLED_STORES, LOADED, FAILED }

@@ -18,6 +18,7 @@ import tachiyomi.domain.taste.model.CrossSourceIdentityReviewState
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaTaste
+import tachiyomi.domain.taste.model.MangaTasteClearReceipt
 import tachiyomi.domain.taste.model.MangaTasteUndoReceipt
 import tachiyomi.domain.taste.model.TagAlias
 import tachiyomi.domain.taste.model.TagTaste
@@ -33,6 +34,7 @@ class TasteRepositoryImpl(
 
     private val ratingWriteMutex = Mutex()
     private val ratingUndoReceipts = WeakHashMap<MangaTasteUndoReceipt, Unit>()
+    private val ratingClearReceipts = WeakHashMap<MangaTasteClearReceipt, Unit>()
 
     override suspend fun getMangaTaste(mangaId: Long): MangaTaste? {
         return handler.awaitOneOrNull {
@@ -153,24 +155,68 @@ class TasteRepositoryImpl(
     override suspend fun deleteMangaTaste(mangaId: Long) = mutateMangaTaste {
         handler.await { manga_tasteQueries.delete(mangaId) }
         ratingUndoReceipts.keys.removeAll { it.written.mangaId == mangaId }
+        ratingClearReceipts.keys.removeAll { it.deleted.mangaId == mangaId }
         Unit
     }
 
     override suspend fun deleteMangaTaste(source: Long, url: String) = mutateMangaTaste {
         handler.await { manga_tasteQueries.deleteBySourceUrl(source, url) }
         ratingUndoReceipts.keys.removeAll { it.written.source == source && it.written.url == url }
+        ratingClearReceipts.keys.removeAll { it.deleted.source == source && it.deleted.url == url }
         Unit
+    }
+
+    override suspend fun deleteMangaTasteWithUndo(source: Long, url: String): MangaTasteClearReceipt? = mutateMangaTaste {
+        val deleted = handler.await(inTransaction = true) {
+            val previous = manga_tasteQueries.getBySourceUrl(source, url, mangaTasteMapper).executeAsOneOrNull()
+                ?: return@await null
+            manga_tasteQueries.deleteBySourceUrl(source, url)
+            previous
+        } ?: return@mutateMangaTaste null
+        invalidateMangaTasteReceipts(deleted)
+        MangaTasteClearReceipt(deleted).also { ratingClearReceipts[it] = Unit }
+    }
+
+    override suspend fun undoMangaTasteClear(receipt: MangaTasteClearReceipt): Boolean = mutateMangaTaste {
+        if (receipt !in ratingClearReceipts) return@mutateMangaTaste false
+        val deleted = receipt.deleted
+        val restored = handler.await(inTransaction = true) {
+            val manga = mangasQueries.getMangaById(deleted.mangaId).executeAsOneOrNull()
+            if (manga == null || manga.source != deleted.source || manga.url != deleted.url) return@await false
+            if (manga_tasteQueries.getBySourceUrl(deleted.source, deleted.url).executeAsOneOrNull() != null ||
+                manga_tasteQueries.getByMangaId(deleted.mangaId).executeAsOneOrNull() != null
+            ) {
+                return@await false
+            }
+            manga_tasteQueries.upsert(
+                mangaId = deleted.mangaId,
+                source = deleted.source,
+                url = deleted.url,
+                title = deleted.title,
+                rating = deleted.rating.toLong(),
+                createdAt = deleted.createdAt,
+                updatedAt = deleted.updatedAt,
+            )
+            true
+        }
+        ratingClearReceipts.remove(receipt)
+        restored
     }
 
     override suspend fun deleteAllMangaTastes() = mutateMangaTaste {
         handler.await { manga_tasteQueries.deleteAll() }
         ratingUndoReceipts.clear()
+        ratingClearReceipts.clear()
     }
 
     private fun invalidateMangaTasteReceipts(taste: MangaTaste) {
         ratingUndoReceipts.keys.removeAll {
             val written = it.written
             written.mangaId == taste.mangaId || (written.source == taste.source && written.url == taste.url)
+        }
+        ratingClearReceipts.keys.removeAll {
+            val deleted = it.deleted
+            deleted.mangaId == taste.mangaId || (deleted.source == taste.source && deleted.url == taste.url)
         }
     }
 

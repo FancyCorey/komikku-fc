@@ -52,6 +52,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.extension.model.ChangedExtensionStore
+import mihon.domain.extension.model.ExtensionCatalogueStatus
 import mihon.domain.extension.model.label
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withIOContext
@@ -117,6 +118,8 @@ class ExtensionManager(
     private val availableExtensionMapFlow = MutableStateFlow(emptyMap<String, Extension.Available>())
     private val availableExtensionsLock = Mutex()
     private var availableExtensionsLoaded = false
+    private val mutableCatalogueStatus = MutableStateFlow<ExtensionCatalogueStatus?>(null)
+    internal val catalogueStatus = mutableCatalogueStatus.asStateFlow()
 
     // SY -->
     val availableExtensionsFlow = availableExtensionMapFlow.map { it.filterNotBlacklisted().values.toList() }
@@ -259,21 +262,19 @@ class ExtensionManager(
 
     suspend fun findAvailableExtensions(onlyIfUnloaded: Boolean = false) = availableExtensionsLock.withLock {
         if (onlyIfUnloaded && availableExtensionsLoaded) return@withLock
-        val extensions: List<Extension.Available> = try {
+        val catalogue = try {
             awaitInitialization()
-            api.findExtensions()
-                // KMK -->
-                .also { warnAboutChangedStores(it.changedStores) }
-                .extensions
-            // KMK <--
+            api.findExtensions().also { warnAboutChangedStores(it.changedStores) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             logcat(LogPriority.ERROR) { "Extension list loading failed" }
-            withUIContext { context.toast(MR.strings.extension_api_error) }
+            availableExtensionsLoaded = false
+            mutableCatalogueStatus.value = ExtensionCatalogueStatus.FAILED
             return@withLock
         }
 
+        val extensions = catalogue.extensions
         enableAdditionalSubLanguages(extensions)
 
         // KMK -->
@@ -285,7 +286,8 @@ class ExtensionManager(
         // KMK <--
         updatedInstalledExtensionsStatuses(extensions)
         setupAvailableExtensionsSourcesDataMap(extensions)
-        availableExtensionsLoaded = true
+        availableExtensionsLoaded = catalogue.status != ExtensionCatalogueStatus.FAILED
+        mutableCatalogueStatus.value = catalogue.status
     }
 
     // KMK -->
@@ -496,9 +498,7 @@ class ExtensionManager(
      *
      * @param extension The extension to uninstall.
      */
-    fun uninstallExtension(extension: Extension) {
-        installer.uninstallApk(extension.pkgName)
-    }
+    fun uninstallExtension(extension: Extension): Boolean = installer.uninstallApk(extension)
 
     /**
      * Adds the given extension to the list of trusted extensions. It also loads in background the
@@ -584,8 +584,25 @@ class ExtensionManager(
             updatePendingUpdatesCount()
         }
 
-        override fun onPackageUninstalled(pkgName: String) {
-            ExtensionLoader.uninstallPrivateExtension(context, pkgName)
+        override suspend fun onPackageUninstalled(pkgName: String, privateRemoval: Boolean) {
+            if (privateRemoval) {
+                // The private APK has already been deleted. Adopt a surviving shared copy or a replacement.
+                if (ExtensionLoader.getExtensionPackageInfoFromPkgName(context, pkgName) != null) {
+                    when (val remaining = ExtensionLoader.loadExtensionFromPkgName(context, pkgName)) {
+                        is LoadResult.Success -> {
+                            onExtensionUpdated(remaining.extension)
+                            return
+                        }
+                        is LoadResult.Untrusted -> {
+                            onExtensionUntrusted(remaining.extension)
+                            return
+                        }
+                        else -> Unit
+                    }
+                }
+            } else {
+                ExtensionLoader.uninstallPrivateExtension(context, pkgName)
+            }
             unregisterExtension(pkgName)
             updatePendingUpdatesCount()
         }

@@ -1,8 +1,11 @@
 package eu.kanade.tachiyomi.ui.reader
 
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.chapter.model.Chapter
 
 class ReaderInitialChapterPolicyTest {
     @Test
@@ -29,22 +32,39 @@ class ReaderInitialChapterPolicyTest {
     }
 
     @Test
-    fun `requested chapter remains preferred`() {
-        assertEquals(1, ReaderInitialChapterPolicy.resolveIndex(listOf(10L, 20L, 30L), 20L))
+    fun `a shorter alternate chapter starts at the first page instead of the last`() {
+        assertEquals(0, ReaderInitialChapterPolicy.resolveAlternatePage(requestedPage = 5, pageCount = 3))
+        assertEquals(2, ReaderInitialChapterPolicy.resolveAlternatePage(requestedPage = 2, pageCount = 3))
     }
 
     @Test
-    fun `stale requested chapter falls back to first ordered chapter`() {
-        assertEquals(0, ReaderInitialChapterPolicy.resolveIndex(listOf(10L, 20L, 30L), 99L))
+    fun `exact chapter opens even if the manga filter hides it`() {
+        val visible = mockk<Chapter> { every { id } returns 1L }
+        val requested = mockk<Chapter> { every { id } returns 12L }
+        assertEquals(
+            requested,
+            ReaderInitialChapterPolicy.selectChapter(listOf(visible), listOf(visible, requested), 12L, requireExact = true),
+        )
+    }
+
+    @Test
+    fun `switching sources cannot silently open a different chapter`() {
+        val visible = mockk<Chapter> { every { id } returns 1L }
+        assertNull(ReaderInitialChapterPolicy.selectChapter(listOf(visible), listOf(visible), 12L, requireExact = true))
+    }
+
+    @Test
+    fun `stale reader launch falls back to the first visible chapter`() {
+        val first = mockk<Chapter> { every { id } returns 5L }
+        val second = mockk<Chapter> { every { id } returns 10L }
+        assertEquals(
+            first,
+            ReaderInitialChapterPolicy.selectChapter(listOf(first, second), listOf(first, second), 99L, requireExact = false),
+        )
     }
 
     @Test
     fun `empty chapter list remains unavailable`() {
-        assertNull(ReaderInitialChapterPolicy.resolveIndex(emptyList(), 99L))
-    }
-
-    @Test
-    fun `null chapter ids do not prevent deterministic fallback`() {
-        assertEquals(0, ReaderInitialChapterPolicy.resolveIndex(listOf(null, 20L), 99L))
+        assertNull(ReaderInitialChapterPolicy.selectChapter(emptyList(), emptyList(), 99L, requireExact = false))
     }
 }

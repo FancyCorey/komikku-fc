@@ -2,17 +2,18 @@ package exh.recs
 
 // KMK -->
 object KmkRecsReleaseNotes {
-    const val VERSION_CODE = 798
-    const val VERSION_NAME = "KMK-Recs v0.9.3-fix2"
-    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.3-fix2"
+    const val VERSION_CODE = 799
+    const val VERSION_NAME = "KMK-Recs v0.9.4"
+    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.4"
 
     /**
      * KMK v0.8.25: the short list shown first on What's new, one line each. The full notes below still say everything. Keep it to
      * the changes most people will notice, in plain words, and update it with each version.
      */
     val HIGHLIGHTS = listOf(
-        "Automatic linking checks alternate titles across seven trackers.",
-        "Pull the tracking panel halfway down and release to close it.",
+        "For You follows the source order in Settings.",
+        "Manga groups can reuse confirmed tracker entries.",
+        "Scheduled source checks have their own settings page.",
     )
 
     /** Projects the retained historical notes into the current public product name. */
@@ -30,6 +31,30 @@ object KmkRecsReleaseNotes {
     // ...") that is now expressed by its category heading instead. See the v0.8.10-fix9
     // implementation report for the exact conversion approach and verification.
     val MARKDOWN = """
+        ## KMK-Recs v0.9.4
+
+        This update makes For You follow the order you set, improves how manga groups link to trackers, and gives scheduled source checks their own settings page.
+
+        #### What's Changed
+
+        ##### Improve
+
+        - **For You order:** Source rows follow the order shown in For You feed settings. The settings also show how many sources are enabled. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendation-settings.md#for-you-feed)
+        - **For You settings:** Manage scheduled checks under Automatic checks. Open the Focus picker from Focus modes, and find Groups and ratings from Tracking. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendation-settings.md#automatic-checks)
+        - **Tracker links:** Add here can reuse the group’s confirmed tracker entry. Automatic linking can use one exact title match among unrelated results. If the match is unclear, pick the entry in Trackers. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#connect-an-external-tracker)
+        - **Manga groups:** Versions you select can join an existing group without dropping its other members. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#keep-another-source-caught-up)
+
+        ##### Fix
+
+        - **Library and reader:** Resume uses the right chapter list for merged manga. Best Version opens the alternate chapter you chose at the page you were comparing. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#switch-between-sources)
+        - **Ratings and confirmations:** Not interested is available in the Library menu. Clearing a rating in For You asks for confirmation and offers Undo after you clear it. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/ratings.md)
+        - **Backups and sync:** Data and storage shows why automatic backups are paused when no folder is set. Restored groups keep their local tracking progress, and a successful restore updates the last sync time. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md)
+        - **Downloads:** A paused download notification opens the queue. When you cancel unfinished downloads from a chapter menu, the app shows what it will remove. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/downloads.md#open-the-download-queue-from-history)
+        - **Search and extensions:** Switching between Pinned and All in global search keeps results that already loaded. An extension catalogue that fails to load can be retried, and extension removal is confirmed before it starts. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/extensions.md)
+        - **Other reliability fixes:** A source timeout is less likely to interrupt work from other titles. Restarting a download after a connection drops no longer appends a second copy to the partial app update. Clearing saved browser data and resetting all per-series reader settings now ask for confirmation. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md)
+
+        [All changes since v0.9.3-fix2](https://github.com/FancyCorey/komikku-fc/compare/v0.9.3-fix2...v0.9.4)
+
         ## KMK-Recs v0.9.3-fix2
 
         This update completes the automatic tracker linking fix and makes the tracking panel easier to close on phones.

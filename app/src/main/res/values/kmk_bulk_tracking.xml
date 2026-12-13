@@ -61,6 +61,7 @@
     <string name="kmk_tracker_links_tag_not_linked">%s: not linked</string>
     <string name="kmk_tracker_links_tag_review">%s: check link</string>
     <string name="kmk_tracker_links_tag_failed">%s: link failed</string>
+    <string name="kmk_tracker_links_tag_choose">%s: pick the match</string>
     <string name="kmk_tracker_links_row_status">%1$s. %2$s</string>
     <string name="kmk_tracker_links_running">Linking trackers · %1$d of %2$d</string>
     <plurals name="kmk_tracker_links_linked">
@@ -68,8 +69,12 @@
         <item quantity="other">%d tracker links saved.</item>
     </plurals>
     <plurals name="kmk_tracker_links_not_found_note">
-        <item quantity="one">%d link had no clear match. Review it in Trackers.</item>
-        <item quantity="other">%d links had no clear match. Review them in Trackers.</item>
+        <item quantity="one">%d link had no match. Search for it in Trackers.</item>
+        <item quantity="other">%d links had no match. Search for them in Trackers.</item>
+    </plurals>
+    <plurals name="kmk_tracker_links_choose">
+        <item quantity="one">%d link needs you to pick the right match in Trackers.</item>
+        <item quantity="other">%d links need you to pick the right match in Trackers.</item>
     </plurals>
     <plurals name="kmk_tracker_links_review">
         <item quantity="one">%d link needs review. Check the tracker.</item>

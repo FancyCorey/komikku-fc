@@ -35,7 +35,8 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 fun interface AlternateSourceReaderRouteSwitcher {
-    suspend fun switchTo(route: AlternateSourceReaderRoute): Boolean
+    /** Returns the page the reader actually opened, or null when the switch failed. */
+    suspend fun switchTo(route: AlternateSourceReaderRoute): Int?
 }
 
 class AlternateSourceReaderSessionStore(
@@ -221,11 +222,15 @@ class AlternateSourceReaderCoordinator(
         // KMK v0.8.25: false when the chapter was only guessed by number (the Next row); a match already saved for this place is
         // then kept and used, and only an explicit choice in the chooser may replace it.
         replaceSavedMatch: Boolean = true,
+        selectedPage: Int? = null,
     ): AlternateSourceReaderCommandResult = guarded {
         if (!validRequest(request)) return@guarded AlternateSourceReaderCommandResult.Invalid
         if (!isPairConfirmed(request.bridgeKey)) {
             return@guarded AlternateSourceReaderCommandResult.RequiresPairConfirmation
         }
+        suspend fun enterSelectedChapter() =
+            enterLocked(request, confirmProvisional, onAdmittedRoute, alternateChapterUrl, selectedPage)
+
         val current = getBridge.await(request.bridgeKey)
         val existing = AlternateSourceReaderBridgePolicy.resolveEntry(
             current,
@@ -236,12 +241,12 @@ class AlternateSourceReaderCoordinator(
         when (existing) {
             is AlternateSourceReaderBridgePolicy.EntryDecision.Confirmed -> {
                 if (existing.alternateChapterUrl == alternateChapterUrl || !replaceSavedMatch) {
-                    return@guarded enterLocked(request, confirmProvisional, onAdmittedRoute)
+                    return@guarded enterSelectedChapter()
                 }
             }
             is AlternateSourceReaderBridgePolicy.EntryDecision.RequiresConfirmation -> {
                 if (!replaceSavedMatch) {
-                    return@guarded enterLocked(request, confirmProvisional, onAdmittedRoute)
+                    return@guarded enterSelectedChapter()
                 }
             }
             else -> Unit
@@ -268,8 +273,7 @@ class AlternateSourceReaderCoordinator(
             AlternateSourceBridgeMutation.CORRECT_MAPPING
         }
         when (bridgeController.apply(replacement.value, mutation)) {
-            AlternateSourceBridgeMutationResult.APPLIED ->
-                enterLocked(request, confirmProvisional, onAdmittedRoute)
+            AlternateSourceBridgeMutationResult.APPLIED -> enterSelectedChapter()
             AlternateSourceBridgeMutationResult.UNCHANGED -> AlternateSourceReaderCommandResult.Stale
             AlternateSourceBridgeMutationResult.CONFLICT -> AlternateSourceReaderCommandResult.Conflict
             AlternateSourceBridgeMutationResult.FAILED -> AlternateSourceReaderCommandResult.Failed
@@ -497,6 +501,8 @@ class AlternateSourceReaderCoordinator(
         request: AlternateSourceReaderEntryRequest,
         confirmProvisional: Boolean,
         onAdmittedRoute: (suspend (AlternateSourceReaderRoute) -> Unit)? = null,
+        selectedChapterUrl: String? = null,
+        selectedPage: Int? = null,
     ): AlternateSourceReaderCommandResult {
         if (!validRequest(request)) return AlternateSourceReaderCommandResult.Invalid
         if (!isPairConfirmed(request.bridgeKey)) {
@@ -540,11 +546,14 @@ class AlternateSourceReaderCoordinator(
         }
         val generation = begin(AlternateSourceReaderEvent.BeginEntry)
             ?: return AlternateSourceReaderCommandResult.Stale
+        val initialPage = selectedPage?.takeIf {
+            target.alternateChapterUrl == selectedChapterUrl && it in 0..AlternateSourceReaderSession.MAX_PAGE_INDEX
+        } ?: 0
         val alternate = resolve(
             request.bridgeKey,
             AlternateSourceReaderRouteRole.ALTERNATE,
             target.alternateChapterUrl,
-            0,
+            initialPage,
         ) ?: run {
             fail(generation, AlternateSourceReaderFailureReason.ROUTE_UNAVAILABLE, failedEntryRetry)
             return AlternateSourceReaderCommandResult.Unavailable
@@ -581,13 +590,14 @@ class AlternateSourceReaderCoordinator(
             cancelResolvingCommand()
             return AlternateSourceReaderCommandResult.Stale
         }
-        if (!routeSwitcher.switchTo(alternate)) {
+        val openedPage = routeSwitcher.switchTo(alternate)
+        if (openedPage == null) {
             fail(generation, AlternateSourceReaderFailureReason.ROUTE_UNAVAILABLE, pending)
             return AlternateSourceReaderCommandResult.Failed
         }
         val committed = AlternateSourceReaderRoutePolicy.commit(
             pending,
-            alternate,
+            alternate.copy(pageIndex = openedPage),
             AlternateSourceReaderTransitionReason.GAP_ENTRY,
         ) as? AlternateSourceReaderRoutePolicy.CommitResult.Applied
             ?: return cancel(generation, AlternateSourceReaderCommandResult.Stale)
@@ -714,7 +724,8 @@ class AlternateSourceReaderCoordinator(
             cancelResolvingCommand()
             return AlternateSourceReaderCommandResult.Stale
         }
-        if (!routeSwitcher.switchTo(destination)) {
+        val openedPage = routeSwitcher.switchTo(destination)
+        if (openedPage == null) {
             fail(generation, AlternateSourceReaderFailureReason.ROUTE_UNAVAILABLE, prepared)
             return AlternateSourceReaderCommandResult.Failed
         }
@@ -723,7 +734,7 @@ class AlternateSourceReaderCoordinator(
         } else {
             AlternateSourceReaderTransitionReason.AUTOMATIC_RETURN
         }
-        val committed = AlternateSourceReaderRoutePolicy.commit(prepared, destination, reason)
+        val committed = AlternateSourceReaderRoutePolicy.commit(prepared, destination.copy(pageIndex = openedPage), reason)
         if (committed !is AlternateSourceReaderRoutePolicy.CommitResult.Applied) {
             return cancel(generation, AlternateSourceReaderCommandResult.Stale)
         }

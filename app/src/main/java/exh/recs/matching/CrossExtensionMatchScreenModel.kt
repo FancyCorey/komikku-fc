@@ -52,6 +52,7 @@ import tachiyomi.domain.taste.interactor.UpsertCrossSourceMangaLinks
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecision
 import tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy
 import tachiyomi.domain.taste.model.CrossSourceIdentityPair
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.repository.TasteRepository
@@ -155,6 +156,9 @@ class CrossExtensionMatchScreenModel(
     private val preserveTrackedStatus: Boolean = false,
     private val insertRating: Lazy<InsertMangaTasteIfAbsent> = lazy { Injekt.get() },
     private val enqueue: suspend (Long, String) -> Unit = { id, workId -> LocalTrackerAutoQueue.enqueue(id, workId) },
+    private val enqueueGroupJoin: suspend (Long, String, CrossSourceMangaLink) -> Unit = { id, workId, link ->
+        LocalTrackerAutoQueue.enqueue(id, workId, manualGroupJoin = link)
+    },
 ) : StateScreenModel<CrossExtensionMatchScreenModel.State>(State()) {
 
     private data class PendingSharing(
@@ -165,9 +169,12 @@ class CrossExtensionMatchScreenModel(
         val suggestedGroupId: String? = null,
         val leftOut: Set<CrossSourceRecordKey> = emptySet(),
         val trackingOrigin: Manga? = null,
+        val trackerJoin: GroupTrackerOrigin? = null,
         val needsSharing: Boolean = true,
         val newLinks: NewLocalTrackerLinks = NewLocalTrackerLinks(),
     )
+
+    private data class GroupTrackerOrigin(val mangaId: Long, val link: CrossSourceMangaLink)
 
     private var pendingSharing: PendingSharing? = null
 
@@ -831,7 +838,6 @@ class CrossExtensionMatchScreenModel(
     }
 
     private suspend fun finishSharing(sharing: PendingSharing): Boolean {
-        sharing.trackingOrigin?.let { sharing.newLinks.watch(it, localTrackerRepository, sourcePreferences) }
         val outcome = try {
             if (sharing.needsSharing) {
                 shareMatcherGroup(sharing.groupId, sharing.receivers, sharing.members, sharing.leftOut)
@@ -864,9 +870,31 @@ class CrossExtensionMatchScreenModel(
             )
         }
         if (feedback == null && mode is CrossExtensionMatchMode.LocalTracking) {
-            sharing.newLinks.publish(localTrackerRepository, sourcePreferences, enqueue)
+            val join = sharing.trackerJoin
+            if (join != null) {
+                enqueueSavedGroupJoin(sharing, join)
+            } else {
+                sharing.newLinks.publish(localTrackerRepository, sourcePreferences, enqueue)
+            }
         }
         return feedback == null
+    }
+
+    private suspend fun enqueueSavedGroupJoin(sharing: PendingSharing, join: GroupTrackerOrigin) {
+        try {
+            val (source, url) = join.link
+            val workId = GroupTrackingMembershipCoordinator.withMembershipLock {
+                if (getCrossSourceMangaLinks.awaitBySourceUrl(source, url) != join.link || !isCurrentLocked(sharing)) {
+                    return@withMembershipLock null
+                }
+                localTrackerRepository.getWorkIdBySourceUrl(source, url)
+            }
+            if (!workId.isNullOrBlank()) enqueueGroupJoin(join.mangaId, workId, join.link)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            logcat(LogPriority.WARN) { "Automatic tracker linking unavailable" }
+        }
     }
 
     private suspend fun finishTrackingSetup(origin: Manga, sharing: PendingSharing): MatchGroupFeedback? = try {
@@ -1005,7 +1033,7 @@ class CrossExtensionMatchScreenModel(
                     sourcePreferences,
                     groupRepository(),
                     recordGroupConfirmations,
-                ) { destination, members ->
+                ) { destination, members, link ->
                     saved = PendingSharing(
                         destination,
                         members.map { it.source to it.url },
@@ -1013,6 +1041,7 @@ class CrossExtensionMatchScreenModel(
                         suggestedGroupLabel = group.label,
                         suggestedGroupId = group.groupId,
                         trackingOrigin = origin.takeIf { mode is CrossExtensionMatchMode.LocalTracking },
+                        trackerJoin = GroupTrackerOrigin(origin.id, link).takeIf { mode is CrossExtensionMatchMode.LocalTracking },
                     )
                 }
                 when (write) {

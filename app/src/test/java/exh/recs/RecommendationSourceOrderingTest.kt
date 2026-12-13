@@ -55,6 +55,20 @@ class RecommendationSourceOrderingTest {
     }
 
     @Test
+    fun `settings use the feed base order for ties after Reset`() {
+        val snapshot = ForYouSourceOrderSnapshot(
+            visibleIds = setOf(1L, 3L, 4L),
+            baseOrder = listOf(4L, 3L, 1L),
+            matchScores = mapOf(1L to 0.0, 3L to 0.0, 4L to 0.0),
+            unhealthyIds = emptySet(),
+        )
+
+        val order = snapshot.settingsOrder(allSources, emptyList(), emptySet(), emptySet(), emptyMap(), emptyMap())
+
+        assertEquals(listOf(s4, s3, s1, s2, s5), order)
+    }
+
+    @Test
     fun `suggested priority leaves excluded slots and unrated ties in place`() {
         val order = listOf(10L, 99L, 20L, 30L, 40L, 98L)
         val eligible = setOf(10L, 20L, 30L, 40L)

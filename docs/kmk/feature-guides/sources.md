@@ -2,7 +2,7 @@
 
 A source is a website or service whose manga you can browse through an installed extension. **Suggested for you** shows extensions you have not installed. The source list in **For You feed** controls which installed sources contribute recommendations and their priority.
 
-Open **Recommendation Settings**, then choose **Find new sources > Suggested for you** for extension suggestions, or **For You feed** for the source list.
+Open **Settings > For You**, then choose **Find new sources > Suggested for you** for extension suggestions, or **For You feed** for the source list.
 
 ## Find a source to try
 
@@ -12,7 +12,7 @@ Suggestions use your recommendation languages, content filters, source preferenc
 
 A suggestion is not proof that a source works well or is safe. Some suggestions come from similarities to sources you already use and still need testing. Saved Source evaluation results can help order the list; missing results do not mean that the source passed an evaluation.
 
-1. Check your recommendation languages and content filters in **Recommendation Settings**.
+1. Check your recommendation languages and content filters in **Settings > For You**.
 2. Open **Find new sources > Suggested for you** and search or sort the suggestions.
 3. Choose **Install** for an extension you want to try, dismiss a suggestion you do not want, or open [Source evaluation](source-evaluation.md) to check sources first.
 
@@ -27,7 +27,7 @@ When the list is shortened, use **Show more** to see the remaining suggestions. 
 
 ## Install deliberately
 
-Open **Suggested for you** from **Recommendation Settings > Find new sources**, or tap **See all** under **Browse > Extensions > Suggested for you**. Both routes offer actions for installing more than one extension.
+Open **Suggested for you** from **Settings > For You > Find new sources**, or tap **See all** under **Browse > Extensions > Suggested for you**. Both routes offer actions for installing more than one extension.
 
 - **Install** on a suggestion installs that extension.
 - **Install visible extensions** installs the suggestions currently shown.
@@ -64,7 +64,7 @@ To let For You sort your sources while keeping pinned sources in place, open [Ar
 
 A higher-priority source is considered earlier. It does not bypass your manga filters or guarantee more results. A source can have a strong fit rating but show few manga after chapter, taste, or other filters. Fit and the number currently shown describe different things.
 
-The **Higher priority** badge identifies sources at the top of your enabled order. **Great fit** describes fit evidence. **Top Picks** counts past contributions, and **Shown** counts matches from the latest refresh. **Preview For You** shows your last saved results. See [Recommendation Settings](recommendation-settings.md) and [Recommendations](recommendations.md).
+The **Higher priority** badge identifies sources at the top of your enabled order. **Great fit** describes fit evidence. **Top Picks** counts past contributions, and **Shown** counts matches from the latest refresh. **Preview For You** shows your last saved results. See [For You settings](recommendation-settings.md) and [Recommendations](recommendations.md).
 
 ![Diagram for Set the priority of installed sources](../diagrams/guide-flows/sources/set-the-priority-of-installed-sources.svg)
 
@@ -81,7 +81,7 @@ Recommendation searches use a source's selector only when its label identifies a
 
 ## Rate a source
 
-In **Browse > Extensions** or the source list in **Recommendation Settings**, open a source’s menu. **Love** gives it first priority in For You searches. **Like** gives the source a small boost in Top Picks. **Dislike** keeps it out of For You, and **Not interested** hides its suggestion.
+In **Browse > Extensions** or the source list in **Settings > For You > For You feed**, open a source’s menu. **Love** gives it first priority in For You searches. **Like** gives the source a small boost in Top Picks. **Dislike** keeps it out of For You, and **Not interested** hides its suggestion.
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/extension-menu.png" width="280" alt="Rate a source — Choose how you feel about a source"></p>
 <p align="center"><em>v0.9.3 development build · Choose how you feel about a source.</em></p>

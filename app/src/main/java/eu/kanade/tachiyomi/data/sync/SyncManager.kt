@@ -247,7 +247,6 @@ class SyncManager(
         } else {
             BackupRestoreJob.start(context, backupUri, sync = true, options = options)
         }
-        syncPreferences.lastSyncTimestamp.set(Date().time)
     }
 
     // KMK -->
