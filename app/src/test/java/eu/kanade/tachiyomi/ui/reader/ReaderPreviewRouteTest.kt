@@ -12,13 +12,16 @@ class ReaderPreviewRouteTest {
     fun `comparison reads return the chosen chapter to the active reader`() {
         val source = File("src/main/java/exh/recs/bestversion/BestVersionCompareScreen.kt").readText()
         val play = source.substringAfter("fun playChapter(").substringBefore("val trialTargets =")
-        val handback = play.substringAfter("if (!preview && returnSelection) {").substringBefore("launchingChapter = true")
+        val handback = play.substringAfter("} else if (!preview && returnSelection) {", "").substringBefore("} else {")
+        val reader = File("src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderActivity.kt").readText()
 
-        assertTrue(play.contains("if (!preview && returnSelection) {"))
-        assertTrue(handback.contains("finishWithSelection(context, target.manga.id, target.chapter.url)"))
-        assertTrue(handback.contains("return"))
+        assertTrue(play.substringBefore("} else if (!preview && returnSelection) {").contains("if (localChapter == null)"))
+        assertTrue(handback.contains("finishWithSelection(context, target.manga.id, target.chapter.url, page)"))
         assertFalse(handback.contains("startActivity"))
         assertFalse(handback.contains("updateMangaFromRemote"))
+        assertTrue(source.contains("putExtra(eu.kanade.tachiyomi.ui.main.MainActivity.EXTRA_ALTERNATE_SOURCE_PAGE, it)"))
+        assertTrue(reader.contains("getIntExtra(MainActivity.EXTRA_ALTERNATE_SOURCE_PAGE, -1)"))
+        assertTrue(reader.contains("viewModel.acceptAlternateSourceSearchResult(mangaId, chapterUrl, page)"))
         assertTrue(source.contains("onRead = { target, page -> playChapter(target, preview = false, page = page) }"))
         assertTrue(source.contains("playChapter(BestVersionTrialTarget(manga, chapter), preview = false)"))
     }

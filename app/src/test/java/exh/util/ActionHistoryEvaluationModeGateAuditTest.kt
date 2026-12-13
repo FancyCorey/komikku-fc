@@ -103,16 +103,12 @@ class ActionHistoryEvaluationModeGateAuditTest {
         }
 
         val recommendations = source("src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt")
-        assertFalse(
-            recommendations.substringAfter("suspend fun markSelectedNotInterested")
-                .substringBefore("// KMK v0.8.17-fix1: Clear Rating")
-                .contains("evaluationMode().get()"),
-        )
-        assertFalse(
-            recommendations.substringAfter("suspend fun clearSelectedRatings")
-                .substringBefore("// KMK -->")
-                .contains("evaluationMode().get()"),
-        )
+        val mark = recommendations.substringAfter("suspend fun markSelectedNotInterested(", "").substringBefore("\n    }")
+        val clear = recommendations.substringAfter("suspend fun clearSelectedRatings(", "").substringBefore("\n    }")
+        assertTrue(mark.contains("EvaluationModeJournalRecorder.recordRatingWrites"))
+        assertTrue(clear.contains("EvaluationModeJournalRecorder.commit(journalEntries)"))
+        assertFalse(mark.contains("evaluationMode().get()"))
+        assertFalse(clear.contains("evaluationMode().get()"))
     }
 
     @Test
