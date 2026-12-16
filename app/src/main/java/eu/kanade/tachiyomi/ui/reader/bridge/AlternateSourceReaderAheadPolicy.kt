@@ -89,6 +89,9 @@ object AlternateSourceReaderAheadPolicy {
             version.chapterNumbers.filter { it.isUsable() }.maxOrNull()?.let { version.key to it }
         }.toMap()
 
+    internal fun hasComparableChapters(numbers: List<Float>): Boolean =
+        numbers.isNotEmpty() && numbers.all { it.isUsable() }
+
     private fun Float.isUsable() = !isNaN() && !isInfinite() && this >= 0f
 }
 // KMK <--

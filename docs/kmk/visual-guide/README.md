@@ -1,5 +1,6 @@
 # Visual guide to Komikku FC
 
+- [Komikku FC v0.9.5](#komikku-fc-v095)
 - [Komikku FC v0.9.4](#komikku-fc-v094)
 - [Komikku FC v0.9.3-fix2](#komikku-fc-v093-fix2)
 - [Komikku FC v0.9.3-fix1](#komikku-fc-v093-fix1)
@@ -9,6 +10,19 @@
 - [Komikku FC v0.9.0](#komikku-fc-v090)
 - [More feature guides](#more-feature-guides)
 - [Screens from earlier versions](#screens-from-earlier-versions)
+
+## Komikku FC v0.9.5
+
+[Read the candidate notes](../releases/v0.9.5.md)
+
+<p align="center"><img src="v0.9.5/group-options.png" width="280" alt="Open Categories to organize groups, or switch to Filter or Sort"></p>
+<p align="center"><em>v0.9.5 development build · Open Categories to organize groups, or switch to Filter or Sort.</em></p>
+
+<p align="center"><img src="v0.9.5/queue.png" width="280" alt="Open the queue from the download icon in History"></p>
+<p align="center"><em>v0.9.5 development build · Open the queue from the download icon in History.</em></p>
+
+<p align="center"><img src="v0.9.5/cleanup.png" width="280" alt="Choose read chapters or manga outside your library"></p>
+<p align="center"><em>v0.9.5 development build · Choose read chapters or manga outside your library.</em></p>
 
 ## Komikku FC v0.9.4
 

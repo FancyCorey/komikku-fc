@@ -68,14 +68,13 @@ class SettingsDataCacheSizeTest {
         awaitSize(chapter, "20 MB")
         awaitSize(preview, "1 MB")
         val messages = listOf(
-            chapter to "temporary copies of chapter pages",
-            preview to "temporary page previews",
+            chapter to "Clear cached pages and page lists?",
+            preview to "Clear cached page previews?",
         )
         for ((title, message) in messages) {
             compose.onNodeWithText(title).performClick()
-            compose.onNodeWithText(message, substring = true).assertIsDisplayed()
-            compose.onNodeWithText("You keep your downloads and reading progress.", substring = true)
-                .assertIsDisplayed()
+            compose.onNodeWithText(message).assertIsDisplayed()
+            compose.onNodeWithText("Clear").assertIsDisplayed()
             compose.onNodeWithText("Cancel").performClick()
             compose.onNodeWithText("Clear").assertDoesNotExist()
         }

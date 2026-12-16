@@ -28,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -49,6 +51,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -83,7 +86,10 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import exh.debug.DebugToggles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -131,6 +137,24 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         val gridPreference = remember { Injekt.get<eu.kanade.domain.source.service.SourcePreferences>().mangaGroupsGridView() }
         val gridView by gridPreference.collectAsState()
         var filter by rememberSaveable { mutableStateOf(GroupListFilter.ALL) }
+        val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+        val categoryPreferences = remember(context) {
+            TrackedGroupCategoryStore.preferences(context)
+        }
+        val categoryStore = remember(categoryPreferences) { TrackedGroupCategoryStore(categoryPreferences) }
+        var categories by remember(categoryStore) { mutableStateOf(categoryStore.read()) }
+        DisposableEffect(categoryPreferences) {
+            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+                categories = categoryStore.read()
+            }
+            categoryPreferences.registerOnSharedPreferenceChangeListener(listener)
+            onDispose { categoryPreferences.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+        var categoryId by rememberSaveable { mutableStateOf<String?>(null) }
+        val category = categories.categories.find { it.id == categoryId }
+        var sort by rememberSaveable { mutableStateOf(TrackedGroupSort.RELEVANCE) }
+        var optionsOpen by rememberSaveable { mutableStateOf(false) }
+        var categoryTargets by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
         var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
         var mergingPicked by remember { mutableStateOf(false) }
         fun togglePicked(groupId: String) {
@@ -148,15 +172,47 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         var memberSheetKey by rememberSaveable(selectedId) { mutableStateOf<String?>(null) }
         val hydrateList = dialog == null && memberSheetKey == null && pendingEdits == 0
         val catalogueScroll = rememberLazyListState()
+        // Keep the current results while typing. Only start a new catalogue read once typing pauses.
+        var settledQuery by remember { mutableStateOf(query.trim()) }
+        LaunchedEffect(query) {
+            if (query.isNotBlank()) delay(175)
+            settledQuery = query.trim()
+        }
+        val listing = listOf(settledQuery, category?.id, sort.name, filter.name)
+        var previousListing by rememberSaveable { mutableStateOf(ArrayList(listing)) }
+        LaunchedEffect(listing) {
+            if (listing != previousListing) {
+                catalogueScroll.scrollToItem(0)
+                previousListing = ArrayList(listing)
+            }
+        }
         val groupFocus = remember { FocusRequester() }
         val snapshot = state as? LinkGroupManagementScreenModel.State.Success
         val catalogue = snapshot?.catalogue
         val selectedRead = selectedId?.let { id -> snapshot?.let { catalogueRead(it, id) { model.detail(id) } } }
         val selected = (selectedRead as? CatalogueRead.Loaded)?.value
-        val term = query.trim()
+        val term = settledQuery
         // This window and its filter survive the single-pane switch to group details.
         val showCatalogue = focusedGroupId == null || selectedId == null || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
-        val window = catalogue?.takeIf { showCatalogue }?.let { rememberCatalogueWindow(model, it, term) }
+        val needsOrder = term.isNotEmpty() || category != null || sort == TrackedGroupSort.TITLE_DESC
+        val orderRead = catalogue?.takeIf { showCatalogue && needsOrder }?.let { directory ->
+            val allowed = remember(category, categories) {
+                category?.let { selected -> categories.effectiveMembership.filterValues { selected.id in it }.keys }
+            }
+            when (val entries = catalogueRead(directory, model) { model.searchEntries(directory) }) {
+                is CatalogueRead.Loaded -> catalogueRead(entries, Triple(term, sort, allowed)) {
+                    withContext(Dispatchers.Default) {
+                        TrackedGroupOrder(TrackedGroupSearch(term).order(entries.value, sort, allowed))
+                    }
+                }
+                is CatalogueRead.Failed -> entries
+                CatalogueRead.Loading -> CatalogueRead.Loading
+            }
+        }
+        val order = (orderRead as? CatalogueRead.Loaded)?.value
+        val window = catalogue?.takeIf { showCatalogue && (!needsOrder || order != null) }?.let {
+            rememberCatalogueWindow(model, it, order = order)
+        }
         val selectedNameRead = catalogue?.let { directory ->
             selectedId?.let { id ->
                 val known = window?.groups?.find { it.groupId == id } ?: directory.byId[id]
@@ -236,6 +292,34 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
             }
         }
 
+        if (optionsOpen) {
+            TrackedGroupsOptions(
+                categories.categories,
+                category?.id,
+                filter,
+                sort,
+                onCategory = { categoryId = it },
+                onFilter = { filter = it },
+                onSort = { sort = it },
+                onManage = {
+                    optionsOpen = false
+                    categoryTargets = arrayListOf()
+                },
+                onDismiss = { optionsOpen = false },
+            )
+        }
+        categoryTargets?.let { targets ->
+            TrackedGroupsCategoriesDialog(
+                categories,
+                targets,
+                onChange = { change -> categories = categoryStore.update(change) },
+                onDismiss = {
+                    categoryTargets = null
+                    if (targets.isNotEmpty()) picked = emptyList()
+                },
+            )
+        }
+
         if (mergingPicked) {
             val pickedGroups = picked.mapNotNull { id -> window?.groups?.find { it.groupId == id } }
             if (pickedGroups.size < 2) {
@@ -247,8 +331,9 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                     onMerge = { keep, others ->
                         mergingPicked = false
                         undoLabel = R.string.kmk_manage_undo_merge
+                        val absorbedIds = others.map { it.groupId }
                         fun merge() {
-                            model.mergeGroups(others.map { it.groupId }, keep.groupId) { result ->
+                            model.mergeGroups(absorbedIds, keep.groupId) { result ->
                                 handle(result, ::merge)
                                 if (result.succeeded) {
                                     picked = emptyList()
@@ -266,17 +351,35 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         Scaffold(topBar = { scroll ->
             if (createOpen && !wideLayout) return@Scaffold
             AppBar(
-                title = if (selectedId != null) stringResource(KMR.strings.rated_manga_action_manage_group) else androidString(R.string.kmk_manage_catalogue),
+                title = when {
+                    selectedId != null -> stringResource(KMR.strings.rated_manga_action_manage_group)
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f -> stringResource(KMR.strings.group_picker_results)
+                    else -> androidString(R.string.kmk_manage_catalogue)
+                },
                 navigateUp = ::back,
                 actionModeCounter = if (selectedId == null) picked.size else 0,
                 onCancelActionMode = { picked = emptyList() },
                 actionModeActions = {
+                    IconButton(onClick = { categoryTargets = ArrayList(picked) }) {
+                        Icon(Icons.Outlined.Folder, contentDescription = androidString(R.string.kmk_groups_assign_categories))
+                    }
                     TextButton(enabled = picked.size >= 2, onClick = { mergingPicked = true }) {
                         Text(stringResource(KMR.strings.same_name_groups_bulk_confirm))
                     }
                 },
                 actions = {
                     if (focusedGroupId == null && selectedId == null && catalogue != null) {
+                        val active = category != null || filter != GroupListFilter.ALL || sort != TrackedGroupSort.RELEVANCE
+                        IconButton(
+                            onClick = { optionsOpen = true },
+                            modifier = Modifier.semantics { this.selected = active },
+                        ) {
+                            Icon(
+                                Icons.Outlined.FilterList,
+                                contentDescription = androidString(R.string.kmk_groups_options),
+                                tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         IconButton(onClick = { gridPreference.set(!gridView) }) {
                             Icon(
                                 if (gridView) {
@@ -292,6 +395,13 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                     }
                     selected?.takeIf { selectedName != null }?.let { group ->
                         OverflowMenu(stringResource(KMR.strings.link_group_management_group_actions)) { close ->
+                            DropdownMenuItem(
+                                text = { Text(androidString(R.string.kmk_groups_assign_categories)) },
+                                onClick = {
+                                    close()
+                                    categoryTargets = arrayListOf(group.groupId)
+                                },
+                            )
                             DropdownMenuItem(enabled = pendingEdits == 0, text = { Text(androidString(R.string.new_group_sync)) }, onClick = {
                                 close()
                                 fun sync() {
@@ -426,12 +536,18 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                     val catalogueVisible = showCatalogue && (twoPane || (selectedId == null && !createOpen))
                     val s = state
                     var standaloneRequested by remember { mutableStateOf(false) }
-                    val standalone = if (snapshot != null && window != null && !window.hasMore && (standaloneRequested || term.isNotEmpty())) {
+                    val standalone = if (category == null && snapshot != null && window != null && !window.hasMore && (standaloneRequested || term.isNotEmpty())) {
                         rememberCatalogueStandalone(snapshot, model)
                     } else {
                         StandaloneTrackedMangaList(emptyList(), StandaloneTrackedMangaLoad.LOADING) {}
                     }
-                    val filteredStandalone = remember(standalone, term, filter) { standalone.filtered(term, filter) }
+                    val filteredStandalone = remember(standalone, term, filter, category, sort) {
+                        if (category != null) {
+                            StandaloneTrackedMangaList(emptyList(), StandaloneTrackedMangaLoad.LOADED) {}
+                        } else {
+                            standalone.filtered(term, filter, sort)
+                        }
+                    }
                     when (s) {
                         LinkGroupManagementScreenModel.State.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
@@ -442,8 +558,11 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                         }
                         is LinkGroupManagementScreenModel.State.Success -> {
                             Row(Modifier.fillMaxSize()) {
-                                if (catalogueVisible && window != null) {
-                                    val matches = window.groups.filter { filter.accepts(it.preview) }
+                                if (catalogueVisible) {
+                                    val matches = remember(window?.groups, filter) {
+                                        val groups = window?.groups.orEmpty()
+                                        if (filter == GroupListFilter.ALL) groups else groups.filter { filter.accepts(it.preview) }
+                                    }
                                     val columns = if (gridView) {
                                         (((if (splitView) 320.dp else availableWidth) - 24.dp) / 112.dp).toInt().coerceIn(2, 8)
                                     } else {
@@ -452,11 +571,14 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                     val anchor = focusRow
                                     val anchorIndex = if (anchor == null) -1 else matches.indexOfFirst { it.groupId == anchor }
                                     val restore = if (anchor != null && anchorIndex == -1 && catalogue != null) {
-                                        catalogueRead(catalogue, anchor to term) { model.window(catalogue, term, only = anchor).groups.isNotEmpty() }
+                                        catalogueRead(catalogue, Triple(anchor, order, filter)) {
+                                            (order == null || anchor in order.positions) &&
+                                                model.window(catalogue, only = anchor).groups.any { filter.accepts(it.preview) }
+                                        }
                                     } else {
                                         null
                                     }
-                                    LaunchedEffect(anchor, anchorIndex, restore, window.after) {
+                                    LaunchedEffect(anchor, anchorIndex, restore, window?.after) {
                                         if (anchor == null) return@LaunchedEffect
                                         if (anchorIndex >= 0) {
                                             if (catalogueScroll.layoutInfo.visibleItemsInfo.none { it.key == anchor }) {
@@ -465,13 +587,15 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                             // Grid tiles do not take focus the way list rows do, so the scroll is the whole job
                                             if (gridView) focusRow = null
                                         } else if (restore is CatalogueRead.Loaded) {
-                                            if (restore.value && window.hasMore) window.next() else focusRow = null
+                                            if (window != null) {
+                                                if (restore.value && window.hasMore) window.next() else focusRow = null
+                                            }
                                         }
                                     }
                                     // KMK v0.9.0: the Tidy up card is counted after the list shows. A list still at its top
                                     // scrolls up to reveal it, instead of keeping the first group at the top with the card hidden above.
-                                    val showTidy = focusedGroupId == null && filter == GroupListFilter.ALL && picked.isEmpty() &&
-                                        (tidyUnknown || tidy?.isEmpty == false)
+                                    val showTidy = focusedGroupId == null && filter == GroupListFilter.ALL && category == null && term.isEmpty() &&
+                                        picked.isEmpty() && (tidyUnknown || tidy?.isEmpty == false)
                                     LaunchedEffect(showTidy) {
                                         if (showTidy && catalogueScroll.firstVisibleItemIndex == 1 && catalogueScroll.firstVisibleItemScrollOffset == 0) {
                                             catalogueScroll.scrollToItem(0)
@@ -480,12 +604,19 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                     Column(if (splitView) Modifier.width(320.dp) else Modifier.fillMaxWidth()) {
                                         OutlinedTextField(
                                             value = query,
-                                            onValueChange = { query = it },
+                                            onValueChange = {
+                                                query = it
+                                                picked = emptyList()
+                                                focusRow = null
+                                            },
                                             singleLine = true,
-                                            label = { Text(androidString(R.string.kmk_manage_search)) },
+                                            label = { Text(androidString(R.string.kmk_groups_search)) },
                                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                                         )
-                                        GroupFilterChips(filter, onSelect = { filter = it }, Modifier.padding(top = 4.dp))
+                                        category?.let {
+                                            Text(it.name, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), maxLines = 1)
+                                        }
+                                        if (window == null && orderRead != null) CatalogueReadNotice(orderRead)
                                         LazyColumn(
                                             state = catalogueScroll,
                                             // room for the New group button over the last row
@@ -500,9 +631,14 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                     )
                                                 }
                                             }
-                                            if (matches.isEmpty() && !window.hasMore && filteredStandalone.hasNoMatches) {
+                                            if (matches.isEmpty() && window?.hasMore == false && filteredStandalone.hasNoMatches) {
                                                 item {
-                                                    Text(if (query.isEmpty()) stringResource(KMR.strings.link_group_management_empty) else androidString(R.string.kmk_manage_no_matches), Modifier.padding(16.dp))
+                                                    val message = if (term.isEmpty() && category == null && filter == GroupListFilter.ALL) {
+                                                        stringResource(KMR.strings.link_group_management_empty)
+                                                    } else {
+                                                        androidString(R.string.kmk_manage_no_matches)
+                                                    }
+                                                    Text(message, Modifier.padding(16.dp))
                                                 }
                                             }
                                             if (gridView) {
@@ -598,12 +734,12 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                     )
                                                 }
                                             }
-                                            if (window.hasMore) {
+                                            if (window?.hasMore == true) {
                                                 item(key = "catalogue-next") { CatalogueNextPage(window) }
-                                            } else if (!standaloneRequested) {
+                                            } else if (window != null && category == null && !standaloneRequested) {
                                                 item(key = "load-standalone") { LaunchedEffect(Unit) { standaloneRequested = true } }
                                             }
-                                            if (!window.hasMore) {
+                                            if (window?.hasMore == false && category == null) {
                                                 standaloneTrackedMangaItems(filteredStandalone) { navigator.push(TrackedMangaGroupActionsScreen(it)) }
                                             }
                                         }
@@ -625,6 +761,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                             focusGroup = true
                                             query = ""
                                             filter = GroupListFilter.ALL
+                                            categoryId = null
                                             sharingIncompleteGroup = result.groupId.takeIf { result.sharing == LinkGroupSharing.INCOMPLETE }
                                             trackingRecoveryGroup = result.groupId.takeIf { result.trackingIncomplete.isNotEmpty() }
                                             trackingStatusName = status.name

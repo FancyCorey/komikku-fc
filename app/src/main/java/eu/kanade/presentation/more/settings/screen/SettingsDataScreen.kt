@@ -427,7 +427,6 @@ object SettingsDataScreen : SearchableSettings {
 
                 Preference.PreferenceItem.TextPreference(
                     title = androidx.compose.ui.res.stringResource(R.string.kmk_cleanup_delete_outside),
-                    subtitle = androidx.compose.ui.res.stringResource(R.string.kmk_cleanup_outside_summary),
                     onClick = onDeleteOutsideLibrary,
                 ),
                 cachePreference(

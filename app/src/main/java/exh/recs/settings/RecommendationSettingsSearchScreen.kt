@@ -557,7 +557,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
         // see that screen's class doc.
         RecommendationSettingsSearchIndex.Entry(
             key = "diagnostics_result_budget",
-            title = stringResource(KMR.strings.rec_result_budget_title),
+            title = androidx.compose.ui.res.stringResource(R.string.kmk_followup_5_for_you_results),
             summary = stringResource(KMR.strings.rec_result_budget_summary),
             category = diagnostics,
             synonyms = listOf("for you results", "result budget"),

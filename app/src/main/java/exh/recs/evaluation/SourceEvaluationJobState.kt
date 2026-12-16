@@ -132,11 +132,16 @@ object SourceEvaluationJobState {
         activeQueueState.value.takeIf { generation == activeGeneration }
     }
 
-    fun publish(generation: Long, state: SourceEvaluationQueueState?): Boolean = synchronized(lock) {
+    fun publish(
+        generation: Long,
+        state: SourceEvaluationQueueState?,
+        beforePublish: () -> Unit = {},
+    ): Boolean = synchronized(lock) {
         if (generation != activeGeneration) return@synchronized false
         if (activeQueueState.value?.status == SourceEvaluationQueueState.Status.Cancelling && state?.isTerminal != true) {
             return@synchronized false
         }
+        beforePublish()
         activeQueueState.value = state
         true
     }

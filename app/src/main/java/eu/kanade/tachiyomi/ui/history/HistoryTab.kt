@@ -4,7 +4,12 @@ import android.content.Context
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -51,6 +56,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 data object HistoryTab : Tab {
     @Suppress("unused")
@@ -100,7 +106,7 @@ data object HistoryTab : Tab {
         val queue by downloads.queueState.collectAsState()
         val running by remember(downloads) { downloads.isDownloaderRunning }.collectAsState(initial = false)
         val active by downloads.leadingActiveDownload.collectAsState()
-        val currentDownload = active?.takeIf { running && it in queue } ?: queue.firstOrNull()
+        val currentDownload = active?.takeIf { running && it in queue }
         // KMK <--
 
         HistoryScreen(
@@ -120,17 +126,19 @@ data object HistoryTab : Tab {
             onOpenActionHistory = { navigator.push(ActionHistoryScreen()) },
             hasActiveFilters = state.hasActiveFilters,
             usePanoramaCover = usePanoramaCover,
-            downloadShortcut = currentDownload?.let { item ->
+            onOpenDownloads = openDownloadQueue,
+            downloadShortcut = if (currentDownload == null) {
+                null
+            } else {
                 { modifier ->
                     HistoryDownloadShortcut(
-                        item = item,
+                        item = currentDownload,
                         running = running,
                         onOpenQueue = openDownloadQueue,
                         modifier = modifier,
                     )
                 }
             },
-            // KMK <--
         )
 
         val onDismissRequest = { screenModel.setDialog(null) }

@@ -1,6 +1,7 @@
 package exh.recs.links
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -14,9 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -84,96 +88,122 @@ internal fun GroupPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (moving) androidStringResource(R.string.manage_group_move_picker) else stringResource(KMR.strings.track_locally)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MangaCover.Book(
-                        data = manga?.asMangaCover(),
-                        modifier = Modifier.width(32.dp),
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(mangaTitle, style = MaterialTheme.typography.titleSmall)
-                        if (sourceLabel != null) {
-                            Text(
-                                sourceLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+            BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                // Leave room for the search field and multiple results after dialog chrome and IME insets.
+                val pinSearch = maxHeight >= (180 + 40 * LocalDensity.current.fontScale).dp
+                val search: @Composable () -> Unit = {
+                    Surface(color = AlertDialogDefaults.containerColor) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            label = { Text(stringResource(KMR.strings.group_picker_search)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text(stringResource(KMR.strings.group_picker_search)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (offerOtherVersions && query.isBlank()) {
-                    Text(
-                        androidStringResource(R.string.kmk_bulk_tracking_no_matching_group),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    if (query.isBlank()) {
-                        matches.selectionOutsideSuggestions(selected)?.let { selectedChoice ->
-                            item(key = "selected") {
-                                GroupChoiceRow(selectedChoice, selected = true, showRated = repeated(selectedChoice)) { selected = selectedChoice.groupId }
-                            }
+                Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                    if (pinSearch) search()
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    ) {
+                        if (!pinSearch) {
+                            item(key = "search") { search() }
                         }
-                        if (matches.exact.isNotEmpty()) {
-                            item(key = "h-exact") {
-                                SectionLabel(
-                                    stringResource(
-                                        if (matches.exact.size == 1) KMR.strings.group_picker_matches_one else KMR.strings.group_picker_matches_many,
-                                    ),
+                        item(key = "manga") {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                MangaCover.Book(
+                                    data = manga?.asMangaCover(),
+                                    modifier = Modifier.width(32.dp),
                                 )
-                            }
-                            if (matches.exact.size > 1 && onReviewGroups != null) {
-                                item(key = "review-groups") {
-                                    TextButton(onClick = onReviewGroups) {
-                                        Text(stringResource(KMR.strings.group_picker_review_same_name))
+                                Column(Modifier.weight(1f)) {
+                                    Text(mangaTitle, style = MaterialTheme.typography.titleSmall)
+                                    if (sourceLabel != null) {
+                                        Text(
+                                            sourceLabel,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                     }
                                 }
                             }
-                            items(matches.exact, key = { "e-${it.groupId}" }) {
-                                GroupChoiceRow(it, it.groupId == selected, showRated = repeated(it)) { selected = it.groupId }
+                        }
+                        if (onFindOtherVersions != null && !offerOtherVersions) {
+                            item(key = "other-versions") {
+                                TextButton(onClick = onFindOtherVersions) {
+                                    Text(stringResource(KMR.strings.local_tracking_other_versions))
+                                }
                             }
                         }
-                        if (matches.close.isNotEmpty()) {
-                            item(key = "h-close") { SectionLabel(stringResource(KMR.strings.group_picker_close)) }
-                            items(matches.close, key = { "c-${it.groupId}" }) {
-                                GroupChoiceRow(it, it.groupId == selected, showRated = repeated(it)) { selected = it.groupId }
-                            }
-                        }
-                    } else {
-                        // the chosen group stays on top while searching, so the button never acts on a group out of sight
-                        val found = listOfNotNull(chosen) + matches.all.filter { it.groupId != selected && GroupMatchFinder.matchesQuery(it, query) }
-                        item(key = "h-all") { SectionLabel(stringResource(KMR.strings.group_picker_results)) }
-                        items(found, key = { "a-${it.groupId}" }) {
-                            GroupChoiceRow(it, it.groupId == selected, showRated = repeated(it)) { selected = it.groupId }
-                        }
-                    }
-                    if (!offerOtherVersions) {
-                        item(key = "own") {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .selectable(selected = standalone, role = Role.RadioButton) {
-                                        selected = null
-                                        pickedStandalone = true
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(selected = standalone, onClick = null)
+                        if (offerOtherVersions && query.isBlank()) {
+                            item(key = "no-matching-group") {
                                 Text(
-                                    stringResource(if (moving) KMR.strings.rated_manga_action_remove_from_group else KMR.strings.group_picker_on_its_own),
-                                    Modifier.padding(start = MaterialTheme.padding.small),
+                                    androidStringResource(R.string.kmk_bulk_tracking_no_matching_group),
+                                    style = MaterialTheme.typography.bodyMedium,
                                 )
+                            }
+                        }
+                        if (query.isBlank()) {
+                            matches.selectionOutsideSuggestions(selected)?.let { selectedChoice ->
+                                item(key = "selected") {
+                                    GroupChoiceRow(selectedChoice, selected = true, showRated = repeated(selectedChoice)) { selected = selectedChoice.groupId }
+                                }
+                            }
+                            if (matches.exact.isNotEmpty()) {
+                                item(key = "h-exact") {
+                                    SectionLabel(
+                                        stringResource(
+                                            if (matches.exact.size == 1) KMR.strings.group_picker_matches_one else KMR.strings.group_picker_matches_many,
+                                        ),
+                                    )
+                                }
+                                if (matches.exact.size > 1 && onReviewGroups != null) {
+                                    item(key = "review-groups") {
+                                        TextButton(onClick = onReviewGroups) {
+                                            Text(stringResource(KMR.strings.group_picker_review_same_name))
+                                        }
+                                    }
+                                }
+                                items(matches.exact, key = { "e-${it.groupId}" }) {
+                                    GroupChoiceRow(it, it.groupId == selected, showRated = repeated(it)) { selected = it.groupId }
+                                }
+                            }
+                            if (matches.close.isNotEmpty()) {
+                                item(key = "h-close") { SectionLabel(stringResource(KMR.strings.group_picker_close)) }
+                                items(matches.close, key = { "c-${it.groupId}" }) {
+                                    GroupChoiceRow(it, it.groupId == selected, showRated = repeated(it)) { selected = it.groupId }
+                                }
+                            }
+                        } else {
+                            // the chosen group stays on top while searching, so the button never acts on a group out of sight
+                            val found = listOfNotNull(chosen) + matches.all.filter { it.groupId != selected && GroupMatchFinder.matchesQuery(it, query) }
+                            item(key = "h-all") { SectionLabel(stringResource(KMR.strings.group_picker_results)) }
+                            items(found, key = { "a-${it.groupId}" }) {
+                                GroupChoiceRow(it, it.groupId == selected, showRated = repeated(it)) { selected = it.groupId }
+                            }
+                        }
+                        if (!offerOtherVersions) {
+                            item(key = "own") {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .selectable(selected = standalone, role = Role.RadioButton) {
+                                            selected = null
+                                            pickedStandalone = true
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    RadioButton(selected = standalone, onClick = null)
+                                    Text(
+                                        stringResource(if (moving) KMR.strings.rated_manga_action_remove_from_group else KMR.strings.group_picker_on_its_own),
+                                        Modifier.padding(start = MaterialTheme.padding.small),
+                                    )
+                                }
                             }
                         }
                     }
@@ -207,12 +237,7 @@ internal fun GroupPickerDialog(
             }
         },
         dismissButton = {
-            FlowRow {
-                onFindOtherVersions?.takeUnless { offerOtherVersions }?.let { find ->
-                    TextButton(onClick = find) { Text(stringResource(KMR.strings.local_tracking_other_versions)) }
-                }
-                TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) }
-            }
+            TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) }
         },
     )
 }

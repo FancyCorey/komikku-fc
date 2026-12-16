@@ -57,12 +57,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -872,6 +874,14 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                         }
                     }
                     autoGroupedNow.update { it + receipts }
+                    val entryIds = receipts.mapTo(mutableSetOf()) { it.entryId }
+                    screenModelScope.launch {
+                        delay(30_000L)
+                        autoGroupUndoRunning.first { !it }
+                        autoGroupedNow.update { entries ->
+                            entries.filterNot { it.entryId in entryIds && !it.recoveryPending && !it.undoFailed }
+                        }
+                    }
                 }
             }
         }

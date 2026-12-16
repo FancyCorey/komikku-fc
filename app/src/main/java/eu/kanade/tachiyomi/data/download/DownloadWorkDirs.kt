@@ -12,6 +12,32 @@ import java.io.File
  * private storage, so checking which pages are already there costs nothing, and an interrupted download resumes from them.
  */
 internal object DownloadWorkDirs {
+    // The original is deleted last. After a process kill it is the only reliable copy.
+    // Clean the page before deciding whether to split it again, even if splitting is now off.
+    private val splitLock = Mutex()
+    private val partName = Regex("""([0-9]+)__([0-9]{3,})[.]jpg""")
+
+    suspend fun <T> withImageDecoder(work: () -> T): T = splitLock.withLock { work() }
+
+    fun savedPage(dir: UniFile, prefix: String): UniFile? {
+        val files = checkNotNull(dir.listFiles())
+        val original = files.filter {
+            it.isFile && it.name.orEmpty().startsWith("$prefix.") && !it.name.orEmpty().endsWith(".tmp")
+        }
+        check(original.size <= 1) { "Multiple page originals" }
+        val parts = files.mapNotNull { file ->
+            val match = partName.matchEntire(file.name.orEmpty()) ?: return@mapNotNull null
+            if (!file.isFile || match.groupValues[1] != prefix) return@mapNotNull null
+            match.groupValues[2].toInt() to file
+        }.sortedBy { it.first }
+        if (parts.isEmpty()) return original.singleOrNull()
+        if (original.isEmpty() && parts.withIndex().all { (index, part) -> part.first == index + 1 && part.second.length() > 0 }) {
+            return parts.first().second
+        }
+        for ((_, part) in parts) check(part.delete()) { "Cannot remove unfinished page pieces" }
+        return original.singleOrNull()
+    }
+
     private const val ROOT = "download_work"
 
     fun root(context: Context): File = File(context.filesDir, ROOT)

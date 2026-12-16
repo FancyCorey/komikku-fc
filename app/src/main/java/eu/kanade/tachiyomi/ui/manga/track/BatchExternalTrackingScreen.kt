@@ -55,6 +55,7 @@ internal data class BatchExternalTrackingScreen(
     private val mangaId: Long,
     private val mangaTitle: String,
     private val sourceId: Long,
+    private val selectedTrackerId: Long? = null,
 ) : Screen() {
     @Composable
     override fun Content() {
@@ -64,11 +65,12 @@ internal data class BatchExternalTrackingScreen(
         val reuseGroupLink = remember {
             ReuseConfirmedGroupTrackerLink(Injekt.get(), Injekt.get(), Injekt.get(), Injekt.get<SourcePreferences>())
         }
-        val itemsFlow = remember(mangaId, sourceId) {
+        val itemsFlow = remember(mangaId, sourceId, selectedTrackerId) {
             val manager = Injekt.get<TrackerManager>()
             val sourceManager = Injekt.get<SourceManager>()
             Injekt.get<GetTracks>().subscribe(mangaId).combine(manager.loggedInTrackersFlow()) { tracks, _ ->
                 tracks.toLocalTrackItems(mangaId, sourceId, manager, sourceManager)
+                    .filter { selectedTrackerId == null || it.tracker.id == selectedTrackerId }
             }
         }
         val items by itemsFlow.collectAsState(initial = null)
@@ -101,7 +103,7 @@ internal data class BatchExternalTrackingScreen(
 
         LaunchedEffect(items) {
             val available = items ?: return@LaunchedEffect
-            if (checkedSingleTracker) return@LaunchedEffect
+            if (selectedTrackerId != null || checkedSingleTracker) return@LaunchedEffect
             checkedSingleTracker = true
             val only = available.singleOrNull() ?: return@LaunchedEffect
             val saved = only.track

@@ -232,6 +232,16 @@ class SharedSourceDownloadTest {
     }
 
     @Test
+    fun `cleanup skips provider lookups for unclaimed manga`() = runTest {
+        val manga = row(10, alpha, "/never-downloaded", "Never downloaded")
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        fixture.register()
+        val root = fixture.countedRoot(downloads)
+        assertTrue(fixture.provider.findMangaDirs(manga, alpha).none())
+        io.mockk.verify(exactly = 0) { root.file.findFile(any()) }
+    }
+
+    @Test
     fun `missing registration ends renewal and retries once a valid registration arrives`() = runTest {
         val manga = row(10, alpha, "/ordinary", "Ordinary title")
         val chapter = chapter(manga, 1)

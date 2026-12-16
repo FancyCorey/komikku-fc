@@ -78,7 +78,7 @@ class AlternateSourceReaderDialogComposeTest {
             }
         }
 
-        for (hint in listOf("picks up where you left off", "match may be approximate", "reader menu")) {
+        for (hint in listOf("Choose where to continue", "match may be approximate", "reader menu")) {
             composeTestRule.onNodeWithText(hint, substring = true).assertIsDisplayed()
         }
         composeTestRule.onNodeWithText("Stay on this source").assertIsDisplayed()
@@ -132,8 +132,7 @@ class AlternateSourceReaderDialogComposeTest {
         composeTestRule.onNodeWithText("Choose another source").assertIsDisplayed()
         composeTestRule.onNodeWithText("Couldn’t do that. Try again.").assertIsDisplayed()
         composeTestRule.onNodeWithText("Retry").assertIsDisplayed().assertIsEnabled().performClick()
-        // With nothing to choose, OK is left out rather than shown disabled
-        composeTestRule.onNodeWithText("OK").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Use source").assertDoesNotExist()
         assertEquals(1, retryCalls)
         assertEquals(0, dismissCalls)
         assertEquals(0, searchMoreCalls)
@@ -158,7 +157,7 @@ class AlternateSourceReaderDialogComposeTest {
 
         composeTestRule.onNodeWithText("Healthy alternate").assertIsDisplayed()
         composeTestRule.onNodeWithText("Retry").assertDoesNotExist()
-        composeTestRule.onNodeWithText("OK").assertIsNotEnabled()
+        composeTestRule.onNodeWithText("Use source").assertIsNotEnabled()
         assertEquals(1, retryCalls)
         assertEquals(0, selectCalls)
         assertEquals(0, confirmCalls)
@@ -168,7 +167,7 @@ class AlternateSourceReaderDialogComposeTest {
             assertEquals(healthyToken, selectedSourceToken)
         }
         composeTestRule.onNodeWithText("Healthy alternate").assertIsSelected()
-        composeTestRule.onNodeWithText("OK").assertIsEnabled()
+        composeTestRule.onNodeWithText("Use source").assertIsEnabled()
         assertEquals(1, selectCalls)
         assertEquals(0, confirmCalls)
 
@@ -252,7 +251,7 @@ class AlternateSourceReaderDialogComposeTest {
         assertEquals(1, retryCalls)
         composeTestRule.onNodeWithText("Manga Alpha").assertIsDisplayed()
         composeTestRule.onNodeWithText("Manga Beta").assertIsDisplayed()
-        composeTestRule.onNodeWithText("OK").assertIsNotEnabled()
+        composeTestRule.onNodeWithText("Use source").assertIsNotEnabled()
         assertEquals(0, confirmCalls)
         assertEquals(emptyList<AlternateSourceReaderOpaqueToken>(), selections)
 
@@ -262,10 +261,10 @@ class AlternateSourceReaderDialogComposeTest {
             assertEquals(listOf(secondToken), selections)
         }
         composeTestRule.onNodeWithText("Manga Beta").assertIsSelected()
-        composeTestRule.onNodeWithText("OK").assertIsEnabled()
+        composeTestRule.onNodeWithText("Use source").assertIsEnabled()
         assertEquals(0, confirmCalls)
 
-        composeTestRule.onNodeWithText("OK").performClick()
+        composeTestRule.onNodeWithText("Use source").performClick()
         assertEquals(1, confirmCalls)
         assertEquals(secondToken, confirmedToken)
         assertEquals(listOf(secondToken), selections)

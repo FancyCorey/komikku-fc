@@ -5,6 +5,7 @@ import eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress
 import eu.kanade.domain.track.interactor.SyncLocalTrackingFromExternal
 import eu.kanade.domain.track.model.LocalTrackingActionPolicy
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.all.MergedSource
@@ -613,9 +614,16 @@ internal suspend fun List<Track>.toLocalTrackItems(
     trackerManager: TrackerManager,
     sourceManager: SourceManager,
 ): List<TrackItem> {
+    return trackerManager.loggedInTrackers().eligibleLocalTrackers(mangaId, sourceId, sourceManager)
+        .map { service -> TrackItem(find { it.trackerId == service.id }, service) }
+}
+
+internal suspend fun List<Tracker>.eligibleLocalTrackers(
+    mangaId: Long,
+    sourceId: Long,
+    sourceManager: SourceManager,
+): List<Tracker> {
     val source = sourceManager.getOrStub(sourceId)
     val sources = if (source is MergedSource) sourceManager.getMergedSources(mangaId) else listOf(source)
-    return trackerManager.loggedInTrackers()
-        .filter { (it as? EnhancedTracker)?.accept(sources) ?: true }
-        .map { service -> TrackItem(find { it.trackerId == service.id }, service) }
+    return filter { (it as? EnhancedTracker)?.accept(sources) ?: true }
 }

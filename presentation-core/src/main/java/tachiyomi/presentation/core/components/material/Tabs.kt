@@ -6,20 +6,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import tachiyomi.presentation.core.components.Pill
 
 @Composable
-fun TabText(text: String, badgeCount: Int? = null) {
+fun TabText(
+    text: String,
+    badgeCount: Int? = null,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+) {
     val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
 
     Row(
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = text,
-            maxLines = 1,
+            modifier = if (maxLines > 1) Modifier.weight(1f, fill = false) else Modifier,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
         )
         if (badgeCount != null) {

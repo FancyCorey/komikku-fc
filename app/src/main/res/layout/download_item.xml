@@ -48,9 +48,9 @@
             android:layout_marginStart="8dp"
             android:layout_marginEnd="8dp"
             android:ellipsize="end"
-            android:maxLines="1"
+            android:maxLines="2"
             android:textAppearance="?attr/textAppearanceBodyMedium"
-            app:layout_constraintEnd_toStartOf="@+id/download_progress_text"
+            app:layout_constraintEnd_toStartOf="@id/menu"
             app:layout_constraintStart_toEndOf="@id/cover"
             app:layout_constraintTop_toTopOf="parent"
             tools:text="Manga title" />
@@ -62,7 +62,7 @@
             android:layout_marginTop="2dp"
             android:layout_toEndOf="@id/reorder"
             android:ellipsize="end"
-            android:maxLines="1"
+            android:maxLines="2"
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textSize="12sp"
             app:layout_constraintEnd_toStartOf="@+id/menu"
@@ -78,7 +78,7 @@
             android:layout_marginTop="8dp"
             android:layout_marginBottom="4dp"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toStartOf="@+id/menu"
+            app:layout_constraintEnd_toStartOf="@id/download_progress_text"
             app:layout_constraintStart_toEndOf="@id/cover"
             app:layout_constraintTop_toBottomOf="@+id/chapter_title" />
 
@@ -91,9 +91,9 @@
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?android:textColorSecondary"
             android:textSize="12sp"
-            app:layout_constraintBottom_toBottomOf="@+id/manga_full_title"
+            app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toStartOf="@+id/menu"
-            app:layout_constraintTop_toTopOf="@+id/manga_full_title"
+            app:layout_constraintTop_toBottomOf="@id/chapter_title"
             tools:text="0/10" />
 
         <ImageButton

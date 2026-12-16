@@ -57,17 +57,22 @@ class BestVersionPageZoomGestureTest {
     }
 
     @Test
-    fun forwardSwipeTurnsAPagedPreview() {
+    fun forwardSwipeTurnsAPagedPhonePreview() {
         lateinit var pager: PagerState
         compose.setContent {
             pager = rememberPagerState { 3 }
             HorizontalPager(pager, Modifier.fillMaxSize().testTag("pages")) {
                 val zoom = rememberTransformableState { _, _, _, _ -> }
-                Box(Modifier.fillMaxSize().bestVersionPageZoom(zoom) { false })
+                BestVersionCompactPage {
+                    Box(Modifier.fillMaxWidth().height(1_200.dp).bestVersionPageZoom(zoom) { false })
+                }
             }
         }
 
-        compose.onNodeWithTag("pages").performTouchInput { swipeLeft() }
+        val pages = compose.onNodeWithTag("pages")
+        pages.performTouchInput { swipeUp() }
+        compose.runOnIdle { assertEquals(0, pager.currentPage) }
+        pages.performTouchInput { swipeLeft() }
         compose.waitForIdle()
 
         assertEquals(1, pager.currentPage)

@@ -512,6 +512,9 @@ class SourcePreferences(
 
     // KMK --> v0.7.31: C3 — rated count at the time evaluation was last launched (for profile-changed prompt)
     /** Total rated manga count when source evaluation was last started. -1 = never run. */
+    // -2 falls back to old evaluation preferences. -1 means the reader reset the reminder.
+    fun sourceEvaluationSuggestionRatingBaseline() = preferenceStore.getInt("source_evaluation_suggestion_rating_baseline", -2)
+
     fun sourceEvaluationLastRunRatingCount() = preferenceStore.getInt("source_evaluation_last_run_rating_count", -1)
     // KMK <--
 

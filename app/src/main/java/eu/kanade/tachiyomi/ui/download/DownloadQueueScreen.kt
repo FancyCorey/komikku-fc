@@ -3,10 +3,15 @@ package eu.kanade.tachiyomi.ui.download
 import android.view.LayoutInflater
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.PlayArrow
@@ -15,7 +20,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +38,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +48,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -113,6 +122,20 @@ object DownloadQueueScreen : Screen() {
                 },
             )
         }
+        var showCleanup by rememberSaveable { mutableStateOf(false) }
+        if (showCleanup) {
+            DownloadCleanupDialog(
+                onDismiss = { showCleanup = false },
+                onDeleteRead = {
+                    showCleanup = false
+                    screenModel.startReadChapterCleanup()
+                },
+                onDeleteOutsideLibrary = {
+                    showCleanup = false
+                    screenModel.startOutsideLibraryCleanup()
+                },
+            )
+        }
         val downloadList by screenModel.state.collectAsState()
         val downloadCount by remember {
             derivedStateOf { downloadList.sumOf { it.subItems.size } }
@@ -144,118 +167,119 @@ object DownloadQueueScreen : Screen() {
 
         Scaffold(
             topBar = {
-                AppBar(
-                    titleContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = stringResource(MR.strings.label_download_queue),
-                                maxLines = 1,
-                                modifier = Modifier.weight(1f, false),
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (downloadCount > 0) {
-                                val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
-                                Pill(
-                                    text = "$downloadCount",
-                                    modifier = Modifier.padding(start = 4.dp),
-                                    color = MaterialTheme.colorScheme.onBackground
-                                        .copy(alpha = pillAlpha),
-                                    fontSize = 14.sp,
-                                )
-                            }
-                        }
-                    },
-                    navigateUp = closeQueue,
-                    actions = {
-                        if (downloadList.isNotEmpty()) {
-                            var sortExpanded by remember { mutableStateOf(false) }
-                            val onDismissRequest = { sortExpanded = false }
-                            DropdownMenu(
-                                expanded = sortExpanded,
-                                onDismissRequest = onDismissRequest,
-                            ) {
-                                NestedMenuItem(
-                                    text = { Text(text = stringResource(MR.strings.action_order_by_upload_date)) },
-                                    children = { closeMenu ->
-                                        DropdownMenuItem(
-                                            text = { Text(text = stringResource(MR.strings.action_newest)) },
-                                            onClick = {
-                                                screenModel.reorderQueue(
-                                                    { it.download.chapter.dateUpload },
-                                                    true,
-                                                )
-                                                closeMenu()
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(text = stringResource(MR.strings.action_oldest)) },
-                                            onClick = {
-                                                screenModel.reorderQueue(
-                                                    { it.download.chapter.dateUpload },
-                                                    false,
-                                                )
-                                                closeMenu()
-                                            },
-                                        )
+                Column {
+                    AppBar(
+                        titleContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val largeText = LocalDensity.current.fontScale > 1.3f
+                                Text(
+                                    text = if (largeText) {
+                                        androidStringResource(R.string.kmk_queue_short)
+                                    } else {
+                                        stringResource(MR.strings.label_download_queue)
                                     },
+                                    style = if (largeText) MaterialTheme.typography.titleMedium else androidx.compose.material3.LocalTextStyle.current,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f, false),
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                NestedMenuItem(
-                                    text = { Text(text = stringResource(MR.strings.action_order_by_chapter_number)) },
-                                    children = { closeMenu ->
-                                        DropdownMenuItem(
-                                            text = { Text(text = stringResource(MR.strings.action_asc)) },
-                                            onClick = {
-                                                screenModel.reorderQueue(
-                                                    { it.download.chapter.chapterNumber },
-                                                    false,
-                                                )
-                                                closeMenu()
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(text = stringResource(MR.strings.action_desc)) },
-                                            onClick = {
-                                                screenModel.reorderQueue(
-                                                    { it.download.chapter.chapterNumber },
-                                                    true,
-                                                )
-                                                closeMenu()
-                                            },
-                                        )
-                                    },
-                                )
+                                if (downloadCount > 0) {
+                                    val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
+                                    Pill(
+                                        text = "$downloadCount",
+                                        modifier = Modifier.padding(start = 4.dp),
+                                        color = MaterialTheme.colorScheme.onBackground
+                                            .copy(alpha = pillAlpha),
+                                        fontSize = 14.sp,
+                                    )
+                                }
                             }
+                        },
+                        navigateUp = closeQueue,
+                        actions = {
+                            if (downloadList.isNotEmpty()) {
+                                var sortExpanded by remember { mutableStateOf(false) }
+                                val onDismissRequest = { sortExpanded = false }
+                                DropdownMenu(
+                                    expanded = sortExpanded,
+                                    onDismissRequest = onDismissRequest,
+                                ) {
+                                    NestedMenuItem(
+                                        text = { Text(text = stringResource(MR.strings.action_order_by_upload_date)) },
+                                        children = { closeMenu ->
+                                            DropdownMenuItem(
+                                                text = { Text(text = stringResource(MR.strings.action_newest)) },
+                                                onClick = {
+                                                    screenModel.reorderQueue(
+                                                        { it.download.chapter.dateUpload },
+                                                        true,
+                                                    )
+                                                    closeMenu()
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(text = stringResource(MR.strings.action_oldest)) },
+                                                onClick = {
+                                                    screenModel.reorderQueue(
+                                                        { it.download.chapter.dateUpload },
+                                                        false,
+                                                    )
+                                                    closeMenu()
+                                                },
+                                            )
+                                        },
+                                    )
+                                    NestedMenuItem(
+                                        text = { Text(text = stringResource(MR.strings.action_order_by_chapter_number)) },
+                                        children = { closeMenu ->
+                                            DropdownMenuItem(
+                                                text = { Text(text = stringResource(MR.strings.action_asc)) },
+                                                onClick = {
+                                                    screenModel.reorderQueue(
+                                                        { it.download.chapter.chapterNumber },
+                                                        false,
+                                                    )
+                                                    closeMenu()
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(text = stringResource(MR.strings.action_desc)) },
+                                                onClick = {
+                                                    screenModel.reorderQueue(
+                                                        { it.download.chapter.chapterNumber },
+                                                        true,
+                                                    )
+                                                    closeMenu()
+                                                },
+                                            )
+                                        },
+                                    )
+                                }
 
-                            AppBarActions(
-                                persistentListOf(
-                                    AppBar.Action(
-                                        title = stringResource(MR.strings.action_sort),
-                                        icon = Icons.AutoMirrored.Outlined.Sort,
-                                        onClick = { sortExpanded = true },
+                                AppBarActions(
+                                    persistentListOf(
+                                        AppBar.Action(
+                                            title = stringResource(MR.strings.action_sort),
+                                            icon = Icons.AutoMirrored.Outlined.Sort,
+                                            onClick = { sortExpanded = true },
+                                        ),
+                                        AppBar.OverflowAction(
+                                            title = stringResource(MR.strings.action_cancel_all),
+                                            onClick = screenModel::confirmClearQueue,
+                                        ),
                                     ),
-                                    AppBar.OverflowAction(
-                                        title = stringResource(MR.strings.action_cancel_all),
-                                        onClick = screenModel::confirmClearQueue,
-                                    ),
-                                    AppBar.OverflowAction(
-                                        title = androidStringResource(R.string.kmk_cleanup_delete_outside),
-                                        onClick = screenModel::startOutsideLibraryCleanup,
-                                    ),
-                                ),
-                            )
-                        } else {
-                            AppBarActions(
-                                persistentListOf(
-                                    AppBar.OverflowAction(
-                                        title = androidStringResource(R.string.kmk_cleanup_delete_outside),
-                                        onClick = screenModel::startOutsideLibraryCleanup,
-                                    ),
-                                ),
-                            )
-                        }
-                    },
-                    scrollBehavior = scrollBehavior,
-                )
+                                )
+                            }
+                        },
+                        scrollBehavior = scrollBehavior,
+                    )
+                    TextButton(
+                        onClick = { showCleanup = true },
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) {
+                        Text(androidStringResource(R.string.kmk_download_cleanup_open))
+                    }
+                }
             },
             floatingActionButton = {
                 val isRunning by screenModel.isDownloaderRunning.collectAsState()
@@ -299,7 +323,7 @@ object DownloadQueueScreen : Screen() {
             }
             if (downloadList.isEmpty()) {
                 EmptyScreen(
-                    stringRes = MR.strings.information_no_downloads,
+                    message = androidStringResource(R.string.kmk_download_queue_empty),
                     modifier = Modifier.padding(contentPadding),
                 )
                 return@Scaffold
@@ -367,4 +391,52 @@ internal fun ObserveDownloadQueue(screenModel: DownloadQueueScreenModel) {
         launch { screenModel.getDownloadStatusFlow().collect(screenModel::onStatusChange) }
         launch { screenModel.getDownloadProgressFlow().collect(screenModel::onUpdateDownloadedPages) }
     }
+}
+
+@Composable
+internal fun DownloadCleanupDialog(
+    onDismiss: () -> Unit,
+    onDeleteRead: () -> Unit,
+    onDeleteOutsideLibrary: () -> Unit,
+) {
+    var readOnly by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(androidStringResource(R.string.kmk_download_cleanup_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                listOf(
+                    true to R.string.kmk_download_cleanup_read,
+                    false to R.string.kmk_download_cleanup_outside,
+                ).forEach { (read, label) ->
+                    ListItem(
+                        colors = androidx.compose.material3.ListItemDefaults.colors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        ),
+                        leadingContent = { RadioButton(selected = readOnly == read, onClick = null) },
+                        modifier = Modifier.selectable(
+                            selected = readOnly == read,
+                            role = Role.RadioButton,
+                            onClick = { readOnly = read },
+                        ),
+                    ) { Text(androidStringResource(label)) }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = readOnly != null,
+                onClick = {
+                    when (readOnly) {
+                        true -> onDeleteRead()
+                        false -> onDeleteOutsideLibrary()
+                        null -> Unit
+                    }
+                },
+            ) { Text(stringResource(MR.strings.action_delete)) }
+        },
+    )
 }

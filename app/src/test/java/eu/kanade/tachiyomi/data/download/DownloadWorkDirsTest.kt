@@ -25,6 +25,26 @@ class DownloadWorkDirsTest {
     private fun dir(id: Long) = File(DownloadWorkDirs.root(context()), id.toString())
 
     @Test
+    fun decoderIsBoundedAcrossChaptersAndReleasesOnFailure() = runBlocking {
+        val active = java.util.concurrent.atomic.AtomicInteger()
+        val peak = java.util.concurrent.atomic.AtomicInteger()
+        runCatching { DownloadWorkDirs.withImageDecoder { error("interrupted") } }
+        kotlinx.coroutines.coroutineScope {
+            repeat(15) {
+                launch(kotlinx.coroutines.Dispatchers.Default) {
+                    DownloadWorkDirs.withImageDecoder {
+                        val count = active.incrementAndGet()
+                        peak.updateAndGet { previous -> maxOf(previous, count) }
+                        Thread.sleep(5)
+                        active.decrementAndGet()
+                    }
+                }
+            }
+        }
+        assertEquals(1, peak.get())
+    }
+
+    @Test
     fun workDirectoryFailureIsLocalToOneChapter() {
         val ctx = context()
         DownloadWorkDirs.root(ctx).mkdirs()

@@ -85,12 +85,14 @@ class SourceEvaluationJobStateLeakSafetyTest {
             continuationMetadata = metadata("second", listOf(second)),
         )
 
+        var baselineWrites = 0
         assertFalse(
             SourceEvaluationJobState.publish(
                 firstGeneration,
                 SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Completed),
-            ),
+            ) { baselineWrites++ },
         )
+        assertEquals(0, baselineWrites)
         assertFalse(SourceEvaluationJobState.finish(firstGeneration, setOf("first-key")))
         assertEquals(SourceEvaluationQueueState.Status.Running, SourceEvaluationJobState.activeQueueState.value?.status)
         assertEquals(secondGeneration, SourceEvaluationJobState.pendingRun()?.generation)
@@ -100,8 +102,9 @@ class SourceEvaluationJobStateLeakSafetyTest {
             SourceEvaluationJobState.publish(
                 secondGeneration,
                 SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Completed),
-            ),
+            ) { baselineWrites++ },
         )
+        assertEquals(1, baselineWrites)
         assertTrue(SourceEvaluationJobState.finish(secondGeneration, setOf("second-key")))
         assertEquals(setOf("second-key"), SourceEvaluationJobState.lastCompletedCandidateKeys)
         assertNull(SourceEvaluationJobState.pendingRun())

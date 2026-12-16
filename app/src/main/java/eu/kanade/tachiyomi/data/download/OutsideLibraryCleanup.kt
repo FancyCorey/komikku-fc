@@ -5,11 +5,20 @@ import eu.kanade.tachiyomi.util.storage.DiskUtil.NOMEDIA_FILE
 import kotlinx.coroutines.CancellationException
 import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.history.model.History
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
+
+internal fun latestCompletedDownloadCandidate(chapters: List<Chapter>, history: List<History>): Chapter? {
+    val completed = chapters.filter { it.read }.associateBy { it.id }
+    val visits = history.filter { (it.readAt?.time ?: 0L) > 0L && it.chapterId in completed }
+    val latest = visits.maxOfOrNull { requireNotNull(it.readAt) } ?: return null
+    val chapterId = visits.asSequence().filter { it.readAt == latest }.map { it.chapterId }.distinct().singleOrNull()
+    return completed[chapterId]
+}
 
 // Include protected chapters in collision detection, even when they cannot be deleted.
 internal fun unambiguousDownloadNames(

@@ -4,11 +4,12 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 ## Release status
 
+[v0.9.5](releases/v0.9.5.md) is a release candidate.
 [Download the latest stable release](https://github.com/FancyCorey/komikku-fc/releases/latest).
 
-[Komikku FC v0.9.3-fix2](releases/v0.9.3-fix2.md) is the latest stable release.
+[Komikku FC v0.9.4](releases/v0.9.4.md) is the latest stable release.
 
-The previous stable release was [Komikku FC v0.9.3-fix1](releases/v0.9.3-fix1.md).
+The previous stable release was [Komikku FC v0.9.3-fix2](releases/v0.9.3-fix2.md).
 
 [Read the v0.9.3 notes](releases/v0.9.3.md) or [find v0.9.2](https://github.com/FancyCorey/komikku-fc/releases/tag/v0.9.2).
 
@@ -27,6 +28,19 @@ Choose an APK for your device on the [Releases page](https://github.com/FancyCor
 
 <p align="center"><img src="visual-guide/v0.9.3/more-about.png" width="280" alt="Open Data and storage in More to create a backup"></p>
 <p align="center"><em>v0.9.3 · Open Data and storage in More to create a backup.</em></p>
+
+## What changed in v0.9.5
+
+- **[Manga groups](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md).** Sort tracked manga, organize groups into categories and search by initials or part of a title.
+- **[Downloads](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/downloads.md).** Open Downloads from History even with an empty queue. While a chapter downloads, tap its progress card to open the queue.
+- **[Later chapters](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md).** At the end of a source, check other versions in the group for later chapters.
+- **[Best Version](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/versions.md).** Scroll through tall pages and switch versions on a phone.
+- **[External tracking](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md).** Tap a tracker in Track locally to review its match.
+- **[Source suggestions](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/source-evaluation.md).** Check sources from Extensions and see when new ratings make a refresh worthwhile.
+- **[For You](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md).** The feed stays visible while versions join groups. The group notice closes after 30 seconds.
+- **[Download cleanup](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/downloads.md).** Refreshing a manga applies your automatic deletion setting to downloaded chapters you’ve read.
+- **[Tall pages](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/downloads.md).** Downloads split one tall image at a time to use less memory and discard unfinished pieces on retry.
+- **[Small screens](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendation-settings.md).** Settings tabs wrap long labels when you use larger text.
 
 ## What changed in v0.9.4
 

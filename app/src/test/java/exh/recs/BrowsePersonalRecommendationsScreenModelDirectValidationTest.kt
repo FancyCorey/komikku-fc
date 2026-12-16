@@ -40,6 +40,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
@@ -286,7 +287,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         assertEquals(listOf(1L to FOR_YOU_AUTO_GROUP_LIMIT), calls)
 
         finish.complete(Unit)
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(listOf(1L to FOR_YOU_AUTO_GROUP_LIMIT, 3L to (FOR_YOU_AUTO_GROUP_LIMIT - 1)), calls)
         assertEquals(listOf("entry-1", "entry-3"), model.autoGrouped.value.map { it.entryId })
     }
@@ -319,7 +320,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
     }
 
     @Test
-    fun `refresh retains the notice until close and never republishes an acknowledged batch`() = runTest {
+    fun `grouped notice expires after thirty seconds and does not replay on refresh or return`() = runTest {
         val action = mockk<AutomaticExactNameGroupJoin>()
         val first = candidate(1L, 1L, "/first")
         val next = candidate(2L, 2L, "/next")
@@ -332,40 +333,44 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         val model = buildHarness(isOnline = { false }, exactNameJoin = lazyOf(action)).model
         forceState(model, BrowsePersonalRecommendationsScreenModel.State(resultGeneration = 1L, isLoading = false))
         model.autoGroupDisplayedCandidates(1L, listOf(first))
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(batch.map { it.entryId }, model.autoGrouped.value.map { it.entryId })
 
         model.refresh()
-        advanceUntilIdle()
+        runCurrent()
         val refreshed = model.state.value
         assertEquals(2L, refreshed.resultGeneration)
         assertEquals(batch.map { it.entryId }, model.autoGrouped.value.map { it.entryId })
         forceState(model, refreshed.copy(isLoading = false, isOffline = false))
         model.autoGroupDisplayedCandidates(2L, listOf(next))
-        advanceUntilIdle()
+        runCurrent()
         coVerify(exactly = 1) { action.onCandidatesFound(any(), any(), any()) }
 
-        model.autoGroupedShown(batch.mapTo(mutableSetOf()) { it.entryId })
+        testScheduler.advanceTimeBy(29_999)
+        runCurrent()
+        assertEquals(batch.map { it.entryId }, model.autoGrouped.value.map { it.entryId })
+        testScheduler.advanceTimeBy(1)
+        runCurrent()
         assertTrue(model.autoGrouped.value.isEmpty())
         model.autoGroupDisplayedCandidates(1L, listOf(first))
-        advanceUntilIdle()
+        runCurrent()
         assertTrue(model.autoGrouped.value.isEmpty())
 
-        model.refresh()
-        advanceUntilIdle()
+        model.reloadAfterNestedVisit()
+        runCurrent()
         val reopened = model.state.value
         assertEquals(3L, reopened.resultGeneration)
         assertTrue(model.autoGrouped.value.isEmpty())
         forceState(model, reopened.copy(isLoading = false, isOffline = false))
         model.autoGroupDisplayedCandidates(3L, listOf(next))
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(listOf(later.entryId), model.autoGrouped.value.map { it.entryId })
 
         model.autoGroupedShown(batch.mapTo(mutableSetOf()) { it.entryId })
         assertEquals(listOf(later.entryId), model.autoGrouped.value.map { it.entryId })
         model.autoGroupedShown(setOf(later.entryId))
         model.autoGroupDisplayedCandidates(3L, listOf(next))
-        advanceUntilIdle()
+        runCurrent()
         assertTrue(model.autoGrouped.value.isEmpty())
         coVerify(exactly = 2) { action.onCandidatesFound(any(), any(), any()) }
     }

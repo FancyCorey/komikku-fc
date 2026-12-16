@@ -47,6 +47,34 @@ internal class ForYouDerived(
         )
     }
 
+    internal fun retainEligibleCards(
+        previousExclusions: Set<MangaTasteKey>?,
+        currentExclusions: Set<MangaTasteKey>?,
+    ): ForYouDerived {
+        val newlyExcluded = currentExclusions.orEmpty() - previousExclusions.orEmpty()
+        if (newlyExcluded.isEmpty()) return this
+
+        val original = originalDeduped.withoutExcluded(newlyExcluded)
+        val focused = if (focusedDeduped === originalDeduped) {
+            original
+        } else {
+            focusedDeduped.withoutExcluded(newlyExcluded)
+        }
+        return ForYouDerived(
+            state = state.forYouDisplayState(newlyExcluded),
+            focus = focus,
+            focusOptions = focusOptions,
+            focusShownNow = focusShownNow,
+            originalDeduped = original,
+            orderedSources = orderedSources,
+            focusedDeduped = focused,
+            focusedOrder = focusedOrder,
+            focusedTopPicks = focusedTopPicks?.withoutExcluded(newlyExcluded),
+            originalMatchScores = originalMatchScores,
+            focusedMatchScores = focusedMatchScores,
+        )
+    }
+
     private fun visibleOrder(rows: Map<Source, PersonalRecommendationResult>, order: List<Source>): List<Source> {
         return RecommendationSourceOrdering.prioritizeHealthySources(
             orderedSources = order.filter { source ->
@@ -131,11 +159,20 @@ internal fun BrowsePersonalRecommendationsScreenModel.State.forYouSourceDisplayO
 internal fun rememberForYouDerived(
     state: BrowsePersonalRecommendationsScreenModel.State,
     focus: RecommendationFocusPolicy.FocusCriteria,
+    exclusions: Set<MangaTasteKey>? = null,
 ): State<ForYouDerived?> {
-    // Keyed by identity: comparing two states structurally walks every card on the main thread.
-    return produceState<ForYouDerived?>(null, IdentityKey(state), focus) {
-        value = withContext(Dispatchers.Default) { ForYouDerived.build(state, focus) }
+    // Publish the rows and their exclusion set together. Link writes can change the set
+    // repeatedly within one generation, so keep the existing feed during derivation.
+    val snapshot = produceState<Pair<Set<MangaTasteKey>?, ForYouDerived>?>(null, IdentityKey(state), focus, IdentityKey(exclusions)) {
+        value = exclusions to withContext(Dispatchers.Default) { ForYouDerived.build(state, focus) }
     }
+    val published = snapshot.value
+    val display = androidx.compose.runtime.remember(published, IdentityKey(exclusions)) {
+        published?.let { (previousExclusions, derived) ->
+            derived.retainEligibleCards(previousExclusions, exclusions)
+        }
+    }
+    return androidx.compose.runtime.rememberUpdatedState(display)
 }
 /** Equal only to itself, so a Compose key never compares large values structurally. */
 internal class IdentityKey(private val value: Any?) {

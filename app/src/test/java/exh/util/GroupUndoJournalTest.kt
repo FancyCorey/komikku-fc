@@ -27,6 +27,21 @@ class GroupUndoJournalTest {
     )
 
     @Test
+    fun `rated merge with a new destination inherits categories until undo`() {
+        val key = RatedLinkKey(1L, "/rated")
+        val before = GroupLinkSnapshot(1L, key.url, "original", "Title", 1L, 1L)
+        val merge = entry("rated", setOf(key)).copy(
+            actionType = GroupJournalActionType.MERGE,
+            previousLinks = mapOf(key to before),
+            expectedPostLinks = mapOf(key to before.copy(groupId = "target")),
+        )
+        val original = exh.recs.links.TrackedGroupCategories(membership = mapOf("original" to setOf("weekend")))
+        val updated = original.recordMerge(merge, setOf(merge.id))
+        assertEquals(setOf("weekend"), updated.effectiveMembership["target"])
+        assertEquals(original, updated.undoMerge(merge.id))
+    }
+
+    @Test
     fun `record then snapshot returns the entry newest-first`() {
         GroupUndoJournal.record(entry("e1"))
         GroupUndoJournal.record(entry("e2"))

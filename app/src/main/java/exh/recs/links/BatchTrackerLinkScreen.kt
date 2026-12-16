@@ -1,5 +1,6 @@
 package exh.recs.links
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -28,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -50,6 +53,8 @@ internal fun TrackerLinkTags(
     title: String,
     run: TrackerAutoLinker.Run?,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onTrackerClick: ((Long) -> Unit)? = null,
 ) {
     if (trackers.isEmpty()) return
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall)) {
@@ -68,11 +73,19 @@ internal fun TrackerLinkTags(
                 isLinked -> stringResource(R.string.kmk_tracker_links_tag_linked, tracker.name)
                 else -> stringResource(R.string.kmk_tracker_links_tag_not_linked, tracker.name)
             }
+            val tagModifier = if (onTrackerClick == null) {
+                Modifier.clearAndSetSemantics { contentDescription = description }
+            } else {
+                val label = if (issue != null) description else stringResource(R.string.kmk_tracker_links_row_status, title, description)
+                Modifier.heightIn(min = 48.dp)
+                    .clickable(enabled = enabled, role = Role.Button) { onTrackerClick(tracker.id) }
+                    .clearAndSetSemantics { contentDescription = label }
+            }
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = if (isLinked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
                 border = if (isLinked) null else AssistChipDefaults.assistChipBorder(enabled = true),
-                modifier = Modifier.padding(top = MaterialTheme.padding.extraSmall).clearAndSetSemantics { contentDescription = description },
+                modifier = Modifier.padding(top = MaterialTheme.padding.extraSmall).then(tagModifier),
             ) {
                 Row(
                     Modifier.padding(horizontal = MaterialTheme.padding.small, vertical = 2.dp),

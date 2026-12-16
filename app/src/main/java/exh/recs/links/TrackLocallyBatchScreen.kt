@@ -39,7 +39,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -68,6 +70,7 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.manga.track.BatchExternalTrackingScreen
 import eu.kanade.tachiyomi.ui.manga.track.StartLocalTracking
+import eu.kanade.tachiyomi.ui.manga.track.eligibleLocalTrackers
 import exh.recs.matching.CrossExtensionMatchMode
 import exh.recs.matching.CrossExtensionMatchScreen
 import kotlinx.coroutines.CancellationException
@@ -889,15 +892,21 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
         }
         val scope = rememberCoroutineScope()
         var picking by remember { mutableStateOf<Long?>(null) }
-        var externalTrackingManga by remember { mutableStateOf<Manga?>(null) }
+        var externalTracking by remember { mutableStateOf<Pair<Manga, Long?>?>(null) }
         val hideNames = exh.util.rememberEvaluationModeEnabled()
         // KMK: each row shows which trackers it is linked on
         val manager = remember { Injekt.get<eu.kanade.tachiyomi.data.track.TrackerManager>() }
-        val accounts by remember(manager) {
-            manager.loggedInTrackersFlow().map {
-                linkableTrackers(manager).map { tracker -> tracker to tracker.signInRevision }
+        val sourceManager = remember { Injekt.get<SourceManager>() }
+        val manualAccounts by remember(manager) {
+            manager.loggedInTrackersFlow().map { trackers ->
+                trackers.map { tracker -> tracker to tracker.signInRevision }
             }
         }.collectAsState(initial = emptyList())
+        val manualTrackers = remember(manualAccounts) { manualAccounts.map { it.first } }
+        val accounts = remember(manualAccounts) {
+            val automaticTrackers = linkableTrackers(manager).toSet()
+            manualAccounts.filter { it.first in automaticTrackers }
+        }
         val trackers = remember(accounts) { accounts.map { it.first } }
         val allTracks by remember { Injekt.get<tachiyomi.domain.track.repository.TrackRepository>().getTracksAsFlow() }
             .collectAsState(initial = emptyList())
@@ -911,8 +920,8 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
                 TrackerAutoLinker.reconcileSaved(rowRun, allTracks)
             }
         }
-        val trackerLinks = remember(allTracks, trackers, state.rows) {
-            trackerLinks(allTracks, state.rows.map { it.manga.id }, trackers)
+        val trackerLinks = remember(allTracks, manualTrackers, state.rows) {
+            trackerLinks(allTracks, state.rows.map { it.manga.id }, manualTrackers)
         }
 
         fun findOtherVersions(mangaId: Long) {
@@ -994,6 +1003,11 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
                             )
                         }
                         val rowBusy = state.busy || linkRun?.let { !it.finished && row.manga.id in it.ids } == true
+                        val eligibleTrackers = key(manualAccounts, row.manga.id, row.manga.source) {
+                            produceState(emptyList(), sourceManager) {
+                                value = manualTrackers.eligibleLocalTrackers(row.manga.id, row.manga.source, sourceManager)
+                            }.value
+                        }
                         BatchRow(
                             row = row,
                             running = rowBusy,
@@ -1004,8 +1018,8 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
                             onSkip = { model.setTarget(index, TrackLocallyTarget.Skip) },
                             onChangeGroup = { model.prepareMove(row.manga.id) },
                             onRemoveFromGroup = { model.moveTo(row.manga.id, null) },
-                            onExternalTracking = { externalTrackingManga = row.manga },
-                            trackers = trackers,
+                            onExternalTracking = { trackerId -> externalTracking = row.manga to trackerId },
+                            trackers = eligibleTrackers,
                             linkedTrackers = trackerLinks[row.manga.id].orEmpty(),
                             hideCovers = hideNames,
                             linkRun = rowRun,
@@ -1029,12 +1043,12 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
             }
         }
 
-        externalTrackingManga?.let { manga ->
+        externalTracking?.let { (manga, trackerId) ->
             NavigatorAdaptiveSheet(
-                screen = BatchExternalTrackingScreen(manga.id, manga.title, manga.source),
+                screen = BatchExternalTrackingScreen(manga.id, manga.title, manga.source, trackerId),
                 nestedDismissFraction = TRACKING_SHEET_DISMISS_FRACTION,
                 enableSwipeDismiss = { it.lastItem is BatchExternalTrackingScreen },
-                onDismissRequest = { externalTrackingManga = null },
+                onDismissRequest = { externalTracking = null },
             )
         }
 
@@ -1428,7 +1442,7 @@ internal fun BatchRow(
     // KMK v0.9.0: for a manga already in a group
     onChangeGroup: () -> Unit = {},
     onRemoveFromGroup: () -> Unit = {},
-    onExternalTracking: (() -> Unit)? = null,
+    onExternalTracking: ((Long?) -> Unit)? = null,
     trackers: List<eu.kanade.tachiyomi.data.track.Tracker> = emptyList(),
     linkedTrackers: Set<Long> = emptySet(),
     hideCovers: Boolean = false,
@@ -1453,7 +1467,15 @@ internal fun BatchRow(
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(sourceLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TrackerLinkTags(trackers, linkedTrackers, row.manga.id, row.manga.title, linkRun)
+            TrackerLinkTags(
+                trackers,
+                linkedTrackers,
+                row.manga.id,
+                row.manga.title,
+                linkRun,
+                enabled = !running,
+                onTrackerClick = onExternalTracking,
+            )
         }
     }
     val destination: @Composable RowScope.() -> Unit = {
@@ -1584,7 +1606,7 @@ internal fun BatchRow(
                         text = { Text(androidStringResource(R.string.kmk_bulk_external_tracking)) },
                         onClick = {
                             menu = false
-                            onExternalTracking()
+                            onExternalTracking(null)
                         },
                     )
                 }

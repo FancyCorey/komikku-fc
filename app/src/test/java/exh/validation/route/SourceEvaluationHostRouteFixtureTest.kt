@@ -1137,6 +1137,7 @@ class SourceEvaluationHostRouteFixtureTest {
             coEvery { await() } returns TasteProfile.EMPTY
         }
         val getMangaTaste = mockk<GetMangaTaste>(relaxed = true) {
+            every { subscribeAll() } returns flowOf(emptyList())
             coEvery { awaitAll() } returns emptyList()
         }
         val getRecommendationFit = mockk<GetSourceRecommendationFit>(relaxed = true) {

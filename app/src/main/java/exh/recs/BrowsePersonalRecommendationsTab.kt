@@ -9,6 +9,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,13 +58,13 @@ import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -250,9 +251,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // buildFocusKnownGroups -- not limited to what happens to be visible right now). Deterministic
     // ordering: alphabetical by canonical (normalizeTag()'d) key, via toSortedSet().
     // KMK v0.9.0: Focus tags, deduplicated rows and focused Top Picks are built off the main thread (ForYouDerived)
-    // Retain rows only within one visibility decision, never across a new exclusion list or visit.
-    val derived by androidx.compose.runtime.key(state.resultGeneration, IdentityKey(exclusions), state.checkingEligibility) {
-        rememberForYouDerived(state, focusCriteria)
+    val derived = androidx.compose.runtime.key(state.resultGeneration, state.checkingEligibility, exclusions == null) {
+        rememberForYouDerived(state, focusCriteria, exclusions).value
     }
     LaunchedEffect(IdentityKey(state), derived, showBroaderResults) {
         val display = derived ?: return@LaunchedEffect
@@ -1099,8 +1099,25 @@ private fun ForYouLoadFailure(
 
 @Composable
 private fun ForYouLoading(modifier: Modifier) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
+    // A new visit can change exclusions. Do not display old covers during this check.
+    // Keep a static feed silhouette instead of alternating between cards and a blank screen.
+    val tint = MaterialTheme.colorScheme.surfaceContainerHighest
+    Column(
+        modifier = modifier.padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        repeat(2) {
+            Spacer(Modifier.width(112.dp).height(18.dp).background(tint, MaterialTheme.shapes.small))
+            Row(
+                modifier = Modifier.fillMaxWidth().weight(1f).heightIn(max = 220.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                repeat(3) {
+                    Spacer(Modifier.weight(1f).fillMaxSize().background(tint, MaterialTheme.shapes.small))
+                }
+            }
+        }
     }
 }
 
@@ -1202,7 +1219,7 @@ internal fun PersonalRecommendationsContent(
             }
         }
         // KMK <--
-        // Keep the initial empty load as a centered spinner, but retain partial source rows once
+        // Keep partial source rows once
         // batched refresh work has registered them so a slow source cannot hide completed results.
         state.isLoading && state.items.isEmpty() -> {
             ForYouLoading(modifier.fillMaxSize().padding(contentPadding))
@@ -2061,6 +2078,8 @@ private fun ActiveFocusSummary(
                 summaryParts.joinToString("; "),
             ),
             style = MaterialTheme.typography.labelMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         TextButton(onClick = onClearFocus) {

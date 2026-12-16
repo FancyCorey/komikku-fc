@@ -56,6 +56,7 @@ data class AlternateSourceReaderMangaCandidate internal constructor(
 data class AlternateSourceReaderCandidateDiscovery(
     val candidates: List<AlternateSourceReaderMangaCandidate>,
     val failedSourceCount: Int,
+    val unresolvedConfirmedCount: Int = 0,
 ) {
     init {
         require(failedSourceCount >= 0)
@@ -146,6 +147,7 @@ class AlternateSourceReaderCandidateGateway internal constructor(
             ?: return AlternateSourceReaderCandidateDiscovery(emptyList(), 0)
         val originKey = CrossSourceRecordKey(context.origin.source, context.origin.url)
         val candidates = LinkedHashMap<CrossSourceRecordKey, AlternateSourceReaderMangaCandidate>()
+        val confirmedRecords = mutableSetOf<CrossSourceRecordKey>()
 
         val projectedMappings = AlternateSourceBridgePolicy.projectConflicts(reads.mappings())
             .groupBy { it.key.bridge }
@@ -170,6 +172,7 @@ class AlternateSourceReaderCandidateGateway internal constructor(
                     bridge.key.primary
                 }
                 if (bridge.key.alternate == originKey && !reads.isConfirmed(originKey, record)) return@forEach
+                if (record != originKey) confirmedRecords.add(record)
                 addCandidate(
                     candidates = candidates,
                     origin = originKey,
@@ -189,6 +192,7 @@ class AlternateSourceReaderCandidateGateway internal constructor(
                 .distinct()
                 .forEach { record ->
                     val confirmed = reads.isConfirmed(originKey, record)
+                    if (confirmed) confirmedRecords.add(record)
                     addCandidate(
                         candidates = candidates,
                         origin = originKey,
@@ -204,6 +208,7 @@ class AlternateSourceReaderCandidateGateway internal constructor(
         }
 
         reads.confirmedRecords(originKey).forEach { record ->
+            if (record != originKey) confirmedRecords.add(record)
             addCandidate(
                 candidates = candidates,
                 origin = originKey,
@@ -247,6 +252,7 @@ class AlternateSourceReaderCandidateGateway internal constructor(
                     .thenBy { it.manga.url },
             ),
             failedSourceCount = failedSources,
+            unresolvedConfirmedCount = confirmedRecords.count { it !in candidates },
         )
     }
 

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,16 +19,22 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -51,12 +58,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -93,6 +103,7 @@ import tachiyomi.presentation.core.i18n.stringResource as sharedStringResource
 internal data class BestVersionTrialTarget(val manga: Manga, val chapter: SChapter) {
     val key = MangaIdentityKey(manga.source, manga.url)
     val selector = "${manga.id}:${chapter.url}"
+    val chapterLabel = listOfNotNull(chapter.name, chapter.scanlator).filter(String::isNotBlank).joinToString(" · ")
 }
 
 @Composable
@@ -119,40 +130,54 @@ internal fun BestVersionReaderComparison(
     ) {
         androidx.compose.material3.Surface {
             BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
-                val split = allowSplit && maxWidth >= 720.dp && partner != null
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BestVersionComparisonHeader(
-                        alternativeCount = alternatives.size,
-                        split = split,
-                        showingPartner = showingPartner,
-                        onDismiss = onDismiss,
-                        onChooseVersion = { picker = true },
-                        onNextVersion = {
-                            if (split || showingPartner) {
-                                val current = alternatives.indexOfFirst { it.selector == partner?.selector }
-                                partnerKey = alternatives[(current + 1) % alternatives.size].selector
-                            }
-                            showingPartner = true
-                        },
-                    )
-                    if (!split && partner != null) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = !showingPartner,
-                                onClick = { showingPartner = false },
-                                label = { Text(sourceLabel(primary.manga.source)) },
-                            )
-                            FilterChip(
-                                selected = showingPartner,
-                                onClick = { showingPartner = true },
-                                label = { Text(sourceLabel(partner.manga.source)) },
-                            )
-                        }
-                    }
-                    val visible = if (split) {
-                        listOf(primary, requireNotNull(partner))
+                val layout = bestVersionComparisonLayout(maxWidth, maxHeight, allowSplit && partner != null)
+                val split = layout == BestVersionComparisonLayout.Split
+                val compact = layout == BestVersionComparisonLayout.Compact
+                val selected = partner?.takeIf { showingPartner } ?: primary
+                val visible = if (split) listOf(primary, requireNotNull(partner)) else listOf(selected)
+                Column(verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+                    if (compact) {
+                        BestVersionCompactComparisonHeader(
+                            source = sourceLabel(selected.manga.source),
+                            chapter = selected.chapterLabel,
+                            switchSource = partner?.let { sourceLabel((if (showingPartner) primary else it).manga.source) },
+                            onDismiss = onDismiss,
+                            onSwitchVersion = { showingPartner = !showingPartner },
+                            onChooseVersion = if (alternatives.size > 1) {
+                                { picker = true }
+                            } else {
+                                null
+                            },
+                        )
                     } else {
-                        listOf(partner?.takeIf { showingPartner } ?: primary)
+                        BestVersionComparisonHeader(
+                            alternativeCount = alternatives.size,
+                            split = split,
+                            showingPartner = showingPartner,
+                            onDismiss = onDismiss,
+                            onChooseVersion = { picker = true },
+                            onNextVersion = {
+                                if (split || showingPartner) {
+                                    val current = alternatives.indexOfFirst { it.selector == partner?.selector }
+                                    partnerKey = alternatives[(current + 1) % alternatives.size].selector
+                                }
+                                showingPartner = true
+                            },
+                        )
+                        if (!split && partner != null) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = !showingPartner,
+                                    onClick = { showingPartner = false },
+                                    label = { Text(sourceLabel(primary.manga.source)) },
+                                )
+                                FilterChip(
+                                    selected = showingPartner,
+                                    onClick = { showingPartner = true },
+                                    label = { Text(sourceLabel(partner.manga.source)) },
+                                )
+                            }
+                        }
                     }
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         visible.forEach { target ->
@@ -160,6 +185,7 @@ internal fun BestVersionReaderComparison(
                                 BestVersionTrialPane(
                                     target = target,
                                     label = sourceLabel(target.manga.source),
+                                    compact = compact,
                                     savedPage = positions[target.selector] ?: 0,
                                     onPageChange = { positions[target.selector] = it },
                                     onFullPreview = { index -> onFullPreview(target, index) },
@@ -257,10 +283,92 @@ internal fun BestVersionComparisonHeader(
     }
 }
 
+internal enum class BestVersionComparisonLayout {
+    Compact,
+    Single,
+    Split,
+}
+
+internal fun bestVersionComparisonLayout(width: Dp, height: Dp, canSplit: Boolean): BestVersionComparisonLayout =
+    when {
+        height < 480.dp || width < 600.dp -> BestVersionComparisonLayout.Compact
+        canSplit && width >= 720.dp -> BestVersionComparisonLayout.Split
+        else -> BestVersionComparisonLayout.Single
+    }
+
+@Composable
+internal fun BestVersionCompactComparisonHeader(
+    source: String,
+    chapter: String,
+    switchSource: String?,
+    onDismiss: () -> Unit,
+    onSwitchVersion: () -> Unit,
+    onChooseVersion: (() -> Unit)?,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onDismiss) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.kmk_compare_close))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(source, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(chapter, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (switchSource != null) {
+            IconButton(onClick = onSwitchVersion) {
+                Icon(Icons.Outlined.SwapHoriz, stringResource(R.string.kmk_compare_switch_version, switchSource))
+            }
+        }
+        if (onChooseVersion != null) {
+            IconButton(onClick = onChooseVersion) {
+                Icon(Icons.AutoMirrored.Outlined.List, stringResource(R.string.kmk_compare_choose_version))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BestVersionCompactComparisonActions(
+    onFullPreview: () -> Unit,
+    onRead: () -> Unit,
+    onMigrate: (() -> Unit)?,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val buttonPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(onClick = onFullPreview, modifier = Modifier.weight(1f), contentPadding = buttonPadding) {
+            Text(stringResource(R.string.kmk_compare_full_preview))
+        }
+        Button(onClick = onRead, modifier = Modifier.weight(1f), contentPadding = buttonPadding) {
+            Text(stringResource(R.string.kmk_compare_read))
+        }
+        if (onMigrate != null) {
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Outlined.MoreVert, sharedStringResource(MR.strings.label_more))
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.kmk_compare_copy_or_migrate)) },
+                        onClick = {
+                            menuOpen = false
+                            onMigrate()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun BestVersionTrialPane(
     target: BestVersionTrialTarget,
     label: String,
+    compact: Boolean,
     savedPage: Int,
     onPageChange: (Int) -> Unit,
     onFullPreview: (Int) -> Unit,
@@ -329,14 +437,14 @@ private fun BestVersionTrialPane(
     val chapter = loaded?.getOrNull()
     val pages = chapter?.pages.orEmpty()
     val loader = chapter?.pageLoader
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = MaterialTheme.typography.titleMedium)
-        Text(
-            listOf(target.chapter.name, target.chapter.scanlator).filterNotNull().filter(String::isNotBlank).joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val frame = Modifier.fillMaxSize().padding(horizontal = display.sidePaddingDp(maxWidth.value).dp)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp)) {
+        if (!compact) {
+            Text(label, style = MaterialTheme.typography.titleMedium)
+            Text(target.chapterLabel, style = MaterialTheme.typography.bodySmall)
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            val sidePadding = if (compact) 0.dp else display.sidePaddingDp(maxWidth.value).dp
+            val frame = Modifier.fillMaxSize().padding(horizontal = sidePadding)
             when {
                 loaded == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 pages.isEmpty() || loader == null -> TextButton(
@@ -364,7 +472,14 @@ private fun BestVersionTrialPane(
                         destination = -1
                     }
                     HorizontalPager(pager, frame) { index ->
-                        BestVersionTrialPage(loader, index, pages[index], Modifier.fillMaxSize())
+                        if (compact) {
+                            // Let tall pages use the phone's width. Vertical drags reveal the rest of the page.
+                            BestVersionCompactPage {
+                                BestVersionTrialPage(loader, index, pages[index], Modifier.fillMaxWidth().heightIn(min = 160.dp))
+                            }
+                        } else {
+                            BestVersionTrialPage(loader, index, pages[index], Modifier.fillMaxSize())
+                        }
                     }
                 }
             }
@@ -389,11 +504,20 @@ private fun BestVersionTrialPane(
                 }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(onClick = { onFullPreview(savedPage) }) { Text(stringResource(R.string.kmk_compare_full_preview)) }
-            Button(onClick = { onRead(savedPage) }) { Text(stringResource(R.string.kmk_compare_read_named, target.chapter.name)) }
-            if (onMigrate != null && pages.isNotEmpty()) {
-                TextButton(onClick = onMigrate) { Text(stringResource(R.string.kmk_compare_copy_or_migrate)) }
+        val migrate = onMigrate?.takeIf { pages.isNotEmpty() }
+        if (compact) {
+            BestVersionCompactComparisonActions(
+                onFullPreview = { onFullPreview(savedPage) },
+                onRead = { onRead(savedPage) },
+                onMigrate = migrate,
+            )
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = { onFullPreview(savedPage) }) { Text(stringResource(R.string.kmk_compare_full_preview)) }
+                Button(onClick = { onRead(savedPage) }) { Text(stringResource(R.string.kmk_compare_read_named, target.chapter.name)) }
+                if (migrate != null) {
+                    TextButton(onClick = migrate) { Text(stringResource(R.string.kmk_compare_copy_or_migrate)) }
+                }
             }
         }
     }
@@ -425,6 +549,11 @@ private fun BestVersionTrialPane(
             },
         )
     }
+}
+
+@Composable
+internal fun BestVersionCompactPage(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { content() }
 }
 
 @Composable

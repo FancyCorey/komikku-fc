@@ -2,13 +2,16 @@ package eu.kanade.tachiyomi.data.download
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hippo.unifile.UniFile
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
 import io.mockk.spyk
+import io.mockk.unmockkObject
 import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -19,12 +22,67 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import tachiyomi.core.common.util.system.ImageUtil
 import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
 
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class, sdk = [30])
 class DownloadPublicationTest {
+    @Test
+    fun ordinaryPageKeepsOriginalWithoutScanningForPieces() {
+        val page = temp.newFile("001.png")
+        val bitmap = Bitmap.createBitmap(48, 72, Bitmap.Config.ARGB_8888)
+        try {
+            page.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            bitmap.recycle()
+        }
+        val dir = mockk<UniFile>()
+        val original = requireNotNull(UniFile.fromFile(page))
+        // The animation probe uses an Android native library unavailable on the host.
+        mockkObject(ImageUtil)
+        try {
+            for (animated in listOf(false, true)) {
+                every { ImageUtil.isAnimatedAndSupported(any()) } returns animated
+                assertEquals(ImageUtil.SplitResult.UNCHANGED, ImageUtil.splitTallImage(dir, original, "001"))
+            }
+        } finally {
+            unmockkObject(ImageUtil)
+        }
+        verify(exactly = 0) { dir.listFiles() }
+        assertEquals(listOf("001.png"), temp.root.list()?.toList())
+    }
+
+    @Test
+    fun retryUsesOriginalAfterInterruptedSplitAndKeepsOtherPages() = runBlocking {
+        val dir = requireNotNull(UniFile.fromFile(temp.root))
+        fun page(name: String) = temp.newFile(name).apply { writeText("page") }
+        for (n in 1..18) {
+            val prefix = n.toString().padStart(3, '0')
+            page("${prefix}__001.jpg")
+            page("${prefix}__002.jpg")
+            if (n <= 7) page("$prefix.jpg")
+        }
+        assertThrows(java.io.IOException::class.java) { DownloadPublication.completedFiles(dir, 18) }
+        for (n in 1..18) {
+            val prefix = n.toString().padStart(3, '0')
+            val expected = if (n <= 7) "$prefix.jpg" else "${prefix}__001.jpg"
+            repeat(2) { assertEquals(expected, DownloadWorkDirs.savedPage(dir, prefix)?.name) }
+        }
+        assertEquals(29, DownloadPublication.completedFiles(dir, 18).size)
+    }
+
+    @Test
+    fun missingSplitPartRequiresRedownloadWithoutTouchingOtherPrefixes() {
+        val dir = requireNotNull(UniFile.fromFile(temp.root))
+        listOf("0001__001.jpg", "0001__003.jpg", "0001.tmp", "00010.jpg").forEach {
+            temp.newFile(it).writeText("page")
+        }
+        assertEquals(null, DownloadWorkDirs.savedPage(dir, "0001"))
+        assertEquals(setOf("00010.jpg", "0001.tmp"), temp.root.list()!!.toSet())
+    }
+
     @get:Rule
     val temp = TemporaryFolder()
 

@@ -1,5 +1,6 @@
 package exh.util
 
+import exh.recs.links.TrackedGroupCategoryStore
 import tachiyomi.domain.taste.model.CrossSourceGroupChanges
 import tachiyomi.domain.taste.model.CrossSourceGroupPrimary
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
@@ -176,6 +177,11 @@ object GroupUndoJournal {
             }
         }
         evicted?.let { exh.recs.matching.GroupJoinConfirmations.forgetClears(it) }
+        // All merge writers, including Rated manga, record only committed changes here.
+        if (entry.actionType == GroupJournalActionType.MERGE) {
+            val undoable = snapshot().mapTo(mutableSetOf()) { it.id }
+            TrackedGroupCategoryStore.fromApplication()?.update { it.recordMerge(entry, undoable) }
+        }
         ActionHistoryDiagnosticTrace.recordCommitted(
             rowKey = entry.id,
             family = "group",

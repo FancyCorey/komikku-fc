@@ -19,6 +19,7 @@ import eu.kanade.presentation.reader.NextFromLinkedVersion
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel
+import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderAheadChecker
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderAheadPolicy
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +43,7 @@ class ReaderTransitionView @JvmOverloads constructor(
 
     // KMK v0.8.25 -->
     private var linkedVersionAhead: LinkedVersionAhead? by mutableStateOf(null)
+    private var linkedVersionCoverage by mutableStateOf(AlternateSourceReaderAheadChecker.Coverage.UNKNOWN)
     private var linkedVersionAheadJob: Job? = null
 
     /**
@@ -51,6 +53,7 @@ class ReaderTransitionView @JvmOverloads constructor(
     fun observeLinkedVersionsAhead(scope: CoroutineScope, viewModel: ReaderViewModel, transition: ChapterTransition) {
         linkedVersionAheadJob?.cancel()
         linkedVersionAhead = null
+        linkedVersionCoverage = AlternateSourceReaderAheadChecker.Coverage.UNKNOWN
         val finishedId = (transition as? ChapterTransition.Next)
             ?.takeIf { it.to == null }
             ?.from?.chapter?.id
@@ -58,7 +61,9 @@ class ReaderTransitionView @JvmOverloads constructor(
         viewModel.checkLinkedVersionsAhead(finishedId)
         linkedVersionAheadJob = scope.launch {
             viewModel.linkedVersionsAhead.collect { state ->
-                linkedVersionAhead = state?.takeIf { it.finishedChapterId == finishedId }?.let { answered ->
+                val matchingState = state?.takeIf { it.finishedChapterId == finishedId }
+                linkedVersionCoverage = matchingState?.report?.coverage ?: AlternateSourceReaderAheadChecker.Coverage.UNKNOWN
+                linkedVersionAhead = matchingState?.let { answered ->
                     when (val offer = answered.report.offer) {
                         AlternateSourceReaderAheadPolicy.Offer.None -> null
                         is AlternateSourceReaderAheadPolicy.Offer.One -> LinkedVersionAhead(
@@ -160,6 +165,7 @@ class ReaderTransitionView @JvmOverloads constructor(
                         offerAtEnd = readerPreferences.alternateSourceOfferAtEnd().get(),
                         nextFromLinkedVersion = linkedVersionAhead?.next,
                         onNextFromLinkedVersion = linkedVersionAhead?.open,
+                        linkedVersionCoverage = linkedVersionCoverage,
                     )
                 }
             }

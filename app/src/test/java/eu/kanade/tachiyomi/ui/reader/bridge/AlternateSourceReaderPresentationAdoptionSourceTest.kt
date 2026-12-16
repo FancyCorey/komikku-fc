@@ -107,11 +107,10 @@ class AlternateSourceReaderPresentationAdoptionSourceTest {
     @Test
     fun `dialog is scrollable resource backed and uses accessible selection targets`() {
         val dialog = presentation("AlternateSourceReaderDialog.kt")
-        assertTrue(dialog.contains("verticalScroll(rememberScrollState())"))
+        assertTrue(dialog.contains("LazyColumn("))
         assertTrue(dialog.contains("heightIn(max = 420.dp)"))
         assertTrue(dialog.contains("defaultMinSize(minHeight = 48.dp)"))
         assertTrue(dialog.contains("role = Role.RadioButton"))
-        assertTrue(dialog.contains("stateDescription = label"))
         assertTrue(dialog.contains("stringResource(KMR.strings."))
         assertFalse(dialog.contains("Text(\""))
     }

@@ -7,7 +7,7 @@ import mihon.gradle.tasks.ReplaceShortcutsPlaceholderTask
 import java.time.Instant
 
 private val defaultAndroidVersionName = "1.14.2"
-private val defaultAndroidVersionCode = 108
+private val defaultAndroidVersionCode = 109
 
 plugins {
     alias(mihonx.plugins.android.application)

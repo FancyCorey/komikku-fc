@@ -49,6 +49,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.Home
@@ -111,6 +112,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -122,6 +124,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.navigator.Navigator
@@ -519,7 +522,7 @@ private fun TagPreferenceGroup(
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
             if (TasteSuggestionVisibilityPolicy.canShowMore(tags.size, visibleCount)) {
                 TextButton(onClick = { visibleCount = TasteSuggestionVisibilityPolicy.nextVisibleCount(tags.size, visibleCount) }) {
                     Text(
@@ -760,7 +763,7 @@ internal fun BoundedIntPreferenceRow(
     onEnabledChange: ((Boolean) -> Unit)? = null,
     onValueChange: (Int) -> Unit,
 ) {
-    var showDialog by rememberSaveable { mutableStateOf(false) }
+    var showDialog by rememberSaveable(enabled) { mutableStateOf(false) }
     val hasSwitch = onEnabledChange != null
     onEnabledChange?.let { onToggle ->
         SwitchPreferenceWidget(
@@ -773,9 +776,14 @@ internal fun BoundedIntPreferenceRow(
     TextPreferenceWidget(
         title = if (hasSwitch) valueTitle else title,
         subtitle = if (hasSwitch) valueLabel(current) else "${summary}\n${valueLabel(current)}",
-        onPreferenceClick = { if (enabled) showDialog = true },
+        widget = if (enabled) {
+            { Icon(Icons.Default.Edit, contentDescription = null) }
+        } else {
+            null
+        },
+        onPreferenceClick = if (enabled) ({ showDialog = true }) else null,
     )
-    if (showDialog) {
+    if (showDialog && enabled) {
         var sliderValue by rememberSaveable(current) { mutableStateOf(current.toFloat()) }
         var textValue by rememberSaveable(current) { mutableStateOf(current.toString()) }
         val typedValue = textValue.toIntOrNull()
@@ -785,8 +793,12 @@ internal fun BoundedIntPreferenceRow(
             onDismissRequest = { showDialog = false },
             title = { Text(valueTitle) },
             text = {
-                Column {
-                    Text(sliderLabel, style = MaterialTheme.typography.titleMedium)
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    if (!hasSwitch && summary.isNotBlank()) {
+                        Text(summary, style = MaterialTheme.typography.bodyMedium)
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                    Text(sliderLabel, style = MaterialTheme.typography.bodyLarge)
                     Slider(
                         value = sliderValue,
                         onValueChange = {
@@ -945,8 +957,6 @@ internal fun ReorderableCollectionItemScope.SourcePriorityItem(
                 Text(
                     text = sourceDisplayLabel,
                     style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 // KMK <--
@@ -1524,7 +1534,7 @@ private fun TasteSuggestionGroup(
         visible.forEach { candidate ->
             TasteSuggestionRow(candidate = candidate, actionLabel = actionLabel, onAdd = { onAdd(candidate) })
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
             if (TasteSuggestionVisibilityPolicy.canShowMore(candidates.size, visibleCount)) {
                 TextButton(onClick = { visibleCount = TasteSuggestionVisibilityPolicy.nextVisibleCount(candidates.size, visibleCount) }) {
                     Text(
@@ -1855,10 +1865,11 @@ internal fun <T> EdgeQuickAccessPanel(
                     ),
             )
         }
+        val edge = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
         AnimatedVisibility(
             visible = expanded,
-            enter = slideInHorizontally(tween(200)) { it },
-            exit = slideOutHorizontally(tween(200)) { it },
+            enter = slideInHorizontally(tween(200)) { it * edge },
+            exit = slideOutHorizontally(tween(200)) { it * edge },
             modifier = Modifier.align(Alignment.CenterEnd),
         ) {
             // Layout repair. See

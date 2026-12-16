@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_suggestion_rating_threshold">Suggestions may need a refresh after your rating count changes by %1$d.</string>
+    <string name="kmk_suggestion_evaluate">Evaluate sources</string>
+    <string name="kmk_suggestion_reevaluate">Reevaluate sources</string>
+    <string name="kmk_suggestion_reset_summary">Clear the reminder until a source check completes again.</string>
+</resources>

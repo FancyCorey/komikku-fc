@@ -1,8 +1,10 @@
 package eu.kanade.presentation.reader
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,23 +13,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderCandidateRow
@@ -78,6 +89,8 @@ fun AlternateSourceReaderDialog(
             onSelect = onSelectSource,
             selectedToken = presentation.selectedToken,
             onConfirm = onConfirmSource,
+            confirmLabel = stringResource(KMR.strings.alternate_source_reader_use_source),
+            sourceChoices = true,
             extraAction = onSearchMore.takeUnless { presentation.continuation },
             inAppAction = onSearchInApp.takeUnless { presentation.continuation },
             compareAction = onCompareVersions,
@@ -167,17 +180,18 @@ private fun SelectionDialog(
     onDismiss: () -> Unit,
     onSelect: (AlternateSourceReaderOpaqueToken) -> Unit,
     selectedToken: AlternateSourceReaderOpaqueToken? = null,
-    onConfirm: (() -> Unit)? = null,
+    onConfirm: () -> Unit,
+    confirmLabel: String,
+    sourceChoices: Boolean = false,
     extraAction: (() -> Unit)? = null,
     inAppAction: (() -> Unit)? = null,
     compareAction: (() -> Unit)? = null,
     retryAction: (() -> Unit)? = null,
     bringSelectedIntoView: Boolean = false,
-    confirmLabel: String? = null,
     dismissLabel: String? = null,
 ) {
     val selectedListState = rememberLazyListState()
-    LaunchedEffect(bringSelectedIntoView, selectedToken, content) {
+    LaunchedEffect(bringSelectedIntoView, content) {
         if (bringSelectedIntoView) {
             val selectedContent =
                 content as? AlternateSourceReaderLoadState.Content<AlternateSourceReaderCandidateRow>
@@ -185,18 +199,24 @@ private fun SelectionDialog(
                 ?.items
                 ?.indexOfFirst { it.token == selectedToken }
                 ?: -1
-            if (selectedIndex >= 0) {
-                val partialFailureOffset = if (selectedContent?.hasPartialFailure == true) 1 else 0
-                selectedListState.scrollToItem(selectedIndex + partialFailureOffset)
+            if (selectedIndex >= 0 && selectedContent?.hasPartialFailure != true) {
+                selectedListState.scrollToItem(selectedIndex)
             }
         }
     }
 
+    val hasCandidates = content is AlternateSourceReaderLoadState.Content
+    val showSearchMenu = (hasCandidates || content == AlternateSourceReaderLoadState.Loading) &&
+        (extraAction != null || inAppAction != null)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title)
+                val compactTitle = LocalDensity.current.fontScale >= 1.5f
+                Text(
+                    title,
+                    style = if (compactTitle) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                )
                 subtitle?.let {
                     Text(
                         text = it,
@@ -207,99 +227,105 @@ private fun SelectionDialog(
             }
         },
         confirmButton = {
-            FlowRow(
-                horizontalArrangement = Arrangement.End,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                compareAction?.let {
-                    TextButton(onClick = it, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                        Text(stringResource(KMR.strings.alternate_source_reader_compare_versions))
-                    }
-                }
-                inAppAction?.let {
-                    TextButton(onClick = it, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                        Text(stringResource(KMR.strings.alternate_source_reader_search_in_app))
-                    }
-                }
-                extraAction?.let {
-                    TextButton(onClick = it, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                        Text(stringResource(KMR.strings.alternate_source_reader_search_more))
-                    }
-                }
-                if (
-                    content is AlternateSourceReaderLoadState.Failed ||
-                    (content as? AlternateSourceReaderLoadState.Content)?.hasPartialFailure == true
+                val padding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = if (hasCandidates) Modifier.weight(1f) else Modifier,
+                    contentPadding = padding,
                 ) {
-                    retryAction?.let {
-                        TextButton(onClick = it, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                            Text(stringResource(MR.strings.action_retry))
-                        }
-                    }
+                    Text(dismissLabel ?: stringResource(MR.strings.action_cancel), textAlign = TextAlign.Center)
                 }
-                // KMK v0.9.0: with nothing to choose, OK is left out instead of shown disabled between the search buttons
-                onConfirm?.takeIf { content is AlternateSourceReaderLoadState.Content<*> }?.let {
-                    TextButton(
-                        onClick = it,
+                if (hasCandidates) {
+                    Button(
+                        onClick = onConfirm,
                         enabled = selectedToken != null,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        modifier = Modifier.weight(1f),
+                        contentPadding = padding,
                     ) {
-                        Text(confirmLabel ?: stringResource(MR.strings.action_ok))
+                        Text(confirmLabel, textAlign = TextAlign.Center)
                     }
                 }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text(dismissLabel ?: stringResource(MR.strings.action_cancel))
             }
         },
         text = {
-            if (bringSelectedIntoView && content is AlternateSourceReaderLoadState.Content) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp),
-                    state = selectedListState,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (content.hasPartialFailure) {
-                        item {
-                            Text(
-                                text = stringResource(KMR.strings.alternate_source_reader_partial),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+            Column {
+                if (compareAction != null || showSearchMenu) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        if (compareAction != null) {
+                            Box(Modifier.weight(1f)) {
+                                TextButton(onClick = compareAction) {
+                                    Text(stringResource(KMR.strings.alternate_source_reader_compare_versions))
+                                }
+                            }
                         }
-                    }
-                    items(content.items, key = { it.token.value }) { row ->
-                        CandidateRow(row, selectedToken, onSelect)
+                        if (showSearchMenu) {
+                            SourceSearchMenu(extraAction, inAppAction)
+                        }
                     }
                 }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).selectableGroup(),
+                    state = selectedListState,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     when (content) {
-                        AlternateSourceReaderLoadState.Loading -> {
-                            CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
-                            Text(stringResource(KMR.strings.alternate_source_reader_loading))
+                        AlternateSourceReaderLoadState.Loading -> item {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CircularProgressIndicator()
+                                Text(stringResource(KMR.strings.alternate_source_reader_loading))
+                            }
                         }
-                        AlternateSourceReaderLoadState.Empty -> Text(
-                            stringResource(KMR.strings.alternate_source_reader_empty),
-                        )
-                        is AlternateSourceReaderLoadState.Failed -> Text(stringResource(content.reason.resource))
+                        AlternateSourceReaderLoadState.Empty -> item {
+                            Text(stringResource(KMR.strings.alternate_source_reader_empty))
+                        }
+                        is AlternateSourceReaderLoadState.Failed -> item {
+                            Column {
+                                Text(stringResource(content.reason.resource))
+                                RetryButton(retryAction)
+                            }
+                        }
                         is AlternateSourceReaderLoadState.Content -> {
                             if (content.hasPartialFailure) {
-                                Text(
-                                    text = stringResource(KMR.strings.alternate_source_reader_partial),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                item {
+                                    Column {
+                                        Text(
+                                            text = stringResource(KMR.strings.alternate_source_reader_partial),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        RetryButton(retryAction)
+                                    }
+                                }
                             }
-                            content.items.forEach { row ->
-                                CandidateRow(row, selectedToken, onSelect)
+                            items(content.items, key = { it.token.value }) { row ->
+                                CandidateRow(row, selectedToken, onSelect, sourceChoices = sourceChoices)
+                            }
+                        }
+                    }
+                    if (!showSearchMenu) {
+                        extraAction?.let { search ->
+                            item {
+                                TextButton(onClick = search) {
+                                    Text(stringResource(KMR.strings.alternate_source_reader_search_more))
+                                }
+                            }
+                        }
+                        inAppAction?.let { search ->
+                            item {
+                                TextButton(onClick = search) {
+                                    Text(stringResource(KMR.strings.alternate_source_reader_search_in_app))
+                                }
                             }
                         }
                     }
@@ -310,10 +336,48 @@ private fun SelectionDialog(
 }
 
 @Composable
+private fun RetryButton(onRetry: (() -> Unit)?) {
+    if (onRetry != null) {
+        TextButton(onClick = onRetry) { Text(stringResource(MR.strings.action_retry)) }
+    }
+}
+
+@Composable
+private fun SourceSearchMenu(onSearchMore: (() -> Unit)?, onSearchInApp: (() -> Unit)?) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(Icons.Default.Search, stringResource(MR.strings.action_search))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            onSearchMore?.let { search ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(KMR.strings.alternate_source_reader_search_more)) },
+                    onClick = {
+                        expanded = false
+                        search()
+                    },
+                )
+            }
+            onSearchInApp?.let { search ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(KMR.strings.alternate_source_reader_search_in_app)) },
+                    onClick = {
+                        expanded = false
+                        search()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CandidateRow(
     row: AlternateSourceReaderCandidateRow,
     selectedToken: AlternateSourceReaderOpaqueToken?,
     onSelect: (AlternateSourceReaderOpaqueToken) -> Unit,
+    sourceChoices: Boolean,
 ) {
     val label = row.primaryLabel ?: row.genericLabel?.let { generic ->
         stringResource(
@@ -324,7 +388,13 @@ private fun CandidateRow(
             generic.ordinal,
         )
     }.orEmpty()
-    Column(
+    val sourceName = row.secondaryLabel?.takeIf { sourceChoices && it.isNotBlank() }
+    val supportingLabel = when {
+        sourceName != null -> label
+        sourceChoices && row.primaryLabel != null -> stringResource(KMR.strings.identity_review_source_unavailable)
+        else -> row.secondaryLabel
+    }
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -333,51 +403,41 @@ private fun CandidateRow(
                 role = Role.RadioButton,
                 onClick = { onSelect(row.token) },
             )
-            .semantics { stateDescription = label }
             .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
-        ) {
-            RadioButton(
-                selected = row.token == selectedToken,
-                onClick = null,
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(top = 12.dp),
-            ) {
-                Text(label, style = MaterialTheme.typography.bodyLarge)
-                row.secondaryLabel?.let {
+        RadioButton(
+            selected = row.token == selectedToken,
+            onClick = null,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(sourceName ?: label, style = MaterialTheme.typography.bodyLarge)
+            supportingLabel?.takeIf { it.isNotBlank() && it != (sourceName ?: label) }?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            row.latestChapter?.let { latest ->
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = it,
+                        text = stringResource(MR.strings.display_mode_chapter, formatChapterNumber(latest.toDouble())),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-                // KMK v0.8.25 -->
-                row.latestChapter?.let { latest ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (row.chaptersAhead > 0) {
                         Text(
-                            text = stringResource(MR.strings.display_mode_chapter, formatChapterNumber(latest.toDouble())),
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = pluralStringResource(
+                                KMR.plurals.alternate_source_reader_chapters_ahead,
+                                count = row.chaptersAhead,
+                                row.chaptersAhead,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
                         )
-                        if (row.chaptersAhead > 0) {
-                            Text(
-                                text = pluralStringResource(
-                                    KMR.plurals.alternate_source_reader_chapters_ahead,
-                                    count = row.chaptersAhead,
-                                    row.chaptersAhead,
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
                     }
                 }
-                // KMK <--
             }
         }
     }

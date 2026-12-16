@@ -84,12 +84,20 @@ internal data class StandaloneTrackedMangaList(
     val load: StandaloneTrackedMangaLoad,
     val retry: () -> Unit,
 ) {
-    fun filtered(query: String, filter: GroupListFilter): StandaloneTrackedMangaList {
-        val term = query.trim()
-        if (term.isEmpty() && filter == GroupListFilter.ALL) return this
-        return copy(
-            entries = entries.filter { filter.accepts(it.status, it.rating) && it.title.contains(term, ignoreCase = true) },
+    fun filtered(
+        query: String,
+        filter: GroupListFilter,
+        sort: TrackedGroupSort = TrackedGroupSort.RELEVANCE,
+    ): StandaloneTrackedMangaList {
+        val matches = entries.filter { filter.accepts(it.status, it.rating) }
+        if (query.isBlank() && sort == TrackedGroupSort.RELEVANCE) return copy(entries = matches)
+        val byId = matches.associateBy { it.id.toString() }
+        val ordered = TrackedGroupSearch(query).order(
+            matches.map { TrackedGroupSearchEntry(it.id.toString(), it.title, listOfNotNull(it.edition.title)) },
+            sort,
+            allowed = null,
         )
+        return copy(entries = ordered.mapNotNull(byId::get))
     }
 
     val hasNoMatches: Boolean get() = load == StandaloneTrackedMangaLoad.LOADED && entries.isEmpty()

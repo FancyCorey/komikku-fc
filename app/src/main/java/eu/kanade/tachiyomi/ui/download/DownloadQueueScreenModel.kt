@@ -190,6 +190,8 @@ class DownloadQueueScreenModel(
 
     fun startOutsideLibraryCleanup() = downloadManager.startOutsideLibraryCleanup()
 
+    fun startReadChapterCleanup() = downloadManager.startReadChapterCleanup()
+
     fun confirmClearQueue() {
         _pendingCancellation.value = downloadManager.queueState.value.takeIf { it.isNotEmpty() }
     }

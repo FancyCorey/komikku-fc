@@ -55,7 +55,7 @@ If **Check N sources** is disabled, read the message below it or check for an ex
 
 ## Refresh suggestions
 
-On **Find new sources**, tap **Refresh suggestions**, directly under **Suggested for you**. The dialog shows what can be checked again. The row is unavailable while a check runs (it says **Available when the current check ends.**) and when none of the three choices has anything to check (**Nothing to refresh right now.**). After you rate about 100 more titles, the row says **Your suggestions may be out of date.** You can refresh at any time before that.
+On **Find new sources**, tap **Refresh suggestions**, directly under **Suggested for you**. The dialog shows what can be checked again. The row is unavailable while a check runs (it says **Available when the current check ends.**) and when none of the three choices has anything to check (**Nothing to refresh right now.**). When your rated-title count increases or decreases by 20% of the count at evaluation, rounded up to at least one title, the row says **Your suggestions may be out of date.** You can refresh at any time before that.
 
 | Choice | When you can use it | What it does |
 | --- | --- | --- |
@@ -180,7 +180,7 @@ Open **Settings > For You > Troubleshooting**, then scroll below the diagnostics
 | Forget disliked sources | Sources you told the app not to suggest can be suggested again. Other filters, quality marks, and disabled-source choices can still exclude them. |
 | Show hidden suggestions again | Makes suggestions you hid eligible again when their other conditions allow them. It does not install them. |
 | Clear Not interested titles | Clears the Not interested rating from every manga marked that way. These titles can appear in For You again if they pass your other filters. |
-| Reset the recheck reminder | Counts all your ratings as new. With 100 or more ratings and saved results, source checks suggest a recheck again. It does not erase your ratings or run a check. |
+| Reset the recheck reminder | Clears the reminder until the next completed source check. The reminder then uses the rated-title count from when that check began. It does not erase your ratings or run a check. |
 
 None of these actions repairs an unavailable source or guarantees that new recommendations will appear. For the separate discovery-history reset and its scope, see [Recommendation settings](recommendation-settings.md).
 

@@ -720,12 +720,8 @@ class Downloader(
         // Delete temp file if it exists
         tmpFile?.delete()
 
-        // Try to find the image file
-        val imageFile = tmpDir.listFiles()?.firstOrNull {
-            it.name!!.startsWith("$filename.") || it.name!!.startsWith("${filename}__001")
-        }
-
         try {
+            val imageFile = DownloadWorkDirs.savedPage(tmpDir, filename)
             // If the image is already downloaded, do nothing. Otherwise download from network
             val file = when {
                 imageFile != null -> imageFile
@@ -735,9 +731,7 @@ class Downloader(
             }
 
             // When the page is ready, set page path, progress (just in case) and status
-            splitTallImageIfNeeded(page, tmpDir)
-
-            page.uri = file.uri
+            page.uri = splitTallImageIfNeeded(file, tmpDir, filename).uri
             page.progress = 100
             page.status = Page.State.Ready
         } catch (e: Throwable) {
@@ -838,24 +832,19 @@ class Downloader(
         return ImageUtil.getExtensionFromMimeType(mime) { file.openInputStream() }
     }
 
-    private fun splitTallImageIfNeeded(page: Page, tmpDir: UniFile) {
-        if (!downloadPreferences.splitTallImages.get()) return
-
-        try {
-            val filenamePrefix = "%03d".format(Locale.ENGLISH, page.number)
-            val imageFile = tmpDir.listFiles()?.firstOrNull { it.name.orEmpty().startsWith(filenamePrefix) }
-                ?: error(context.stringResource(MR.strings.download_notifier_split_page_not_found, page.number))
-
-            // If the original page was previously split, then skip
-            if (imageFile.name.orEmpty().startsWith("${filenamePrefix}__")) return
-
-            ImageUtil.splitTallImage(
-                tmpDir,
-                imageFile,
-                filenamePrefix,
-            )
-        } catch (_: Exception) {
-            logcat(LogPriority.ERROR) { "Downloaded image split failed" }
+    private suspend fun splitTallImageIfNeeded(file: UniFile, tmpDir: UniFile, prefix: String): UniFile {
+        if (!downloadPreferences.splitTallImages.get() || file.name.orEmpty().startsWith("${prefix}__")) return file
+        // Network transfers stay parallel. Only one page at a time owns a decoder and its bitmaps.
+        return DownloadWorkDirs.withImageDecoder {
+            try {
+                if (ImageUtil.splitTallImage(tmpDir, file, prefix) == ImageUtil.SplitResult.UNCHANGED) {
+                    return@withImageDecoder file
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                logcat(LogPriority.ERROR) { "Downloaded image split failed" }
+            }
+            checkNotNull(DownloadWorkDirs.savedPage(tmpDir, prefix))
         }
     }
 

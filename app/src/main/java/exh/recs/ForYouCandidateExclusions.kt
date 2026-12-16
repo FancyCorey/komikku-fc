@@ -14,9 +14,9 @@ import androidx.compose.ui.Modifier
 import eu.kanade.domain.source.service.SourcePreferences
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.recs.settings.RecommendationForYouPreviewSnapshot
+import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
-import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -164,6 +164,38 @@ internal fun ForYouExclusionStatus(read: ForYouExclusionRead, onRetry: () -> Uni
     }
 }
 
+// Most source rows are unchanged. Allocate a replacement only on the first hidden title.
+internal fun PersonalRecommendationResult.withoutExcluded(excluded: Set<MangaTasteKey>): PersonalRecommendationResult {
+    if (this !is PersonalRecommendationResult.Success || excluded.isEmpty()) return this
+    var kept: ArrayList<PersonalRecommendation>? = null
+    for ((index, card) in result.withIndex()) {
+        if (MangaTasteKey(card.manga.source, card.manga.url) in excluded) {
+            if (kept == null) {
+                kept = ArrayList(result.size - 1)
+                for (previous in 0 until index) kept.add(result[previous])
+            }
+        } else {
+            kept?.add(card)
+        }
+    }
+    return if (kept == null) this else copy(result = kept)
+}
+
+internal fun <K> PersistentMap<K, PersonalRecommendationResult>.withoutExcluded(
+    excluded: Set<MangaTasteKey>,
+): PersistentMap<K, PersonalRecommendationResult> {
+    if (excluded.isEmpty()) return this
+    var updated: PersistentMap.Builder<K, PersonalRecommendationResult>? = null
+    for ((key, row) in this) {
+        val filtered = row.withoutExcluded(excluded)
+        if (filtered !== row) {
+            if (updated == null) updated = builder()
+            updated[key] = filtered
+        }
+    }
+    return updated?.build() ?: this
+}
+
 /** Projects the retained results before the UI deduplicates rows or opens a drill-down. */
 internal fun BrowsePersonalRecommendationsScreenModel.State.forYouDisplayState(
     exclusions: Set<MangaTasteKey>?,
@@ -173,19 +205,13 @@ internal fun BrowsePersonalRecommendationsScreenModel.State.forYouDisplayState(
     }
     if (exclusions.isEmpty()) return this
 
-    fun PersonalRecommendationResult.filtered(): PersonalRecommendationResult = when (this) {
-        is PersonalRecommendationResult.Success -> copy(
-            result = result.filterNot { MangaTasteKey(it.manga.source, it.manga.url) in exclusions },
-        )
-        else -> this
-    }
     fun PersonalRecommendationResult.nonEmpty(): PersonalRecommendationResult? =
         if (this is PersonalRecommendationResult.Success && result.isEmpty()) null else this
 
     return copy(
-        items = items.mapValues { (_, result) -> result.filtered() }.toPersistentMap(),
-        combinedResult = combinedResult?.filtered()?.nonEmpty(),
-        combinedDetailResult = combinedDetailResult?.filtered()?.nonEmpty(),
+        items = items.withoutExcluded(exclusions),
+        combinedResult = combinedResult?.withoutExcluded(exclusions)?.nonEmpty(),
+        combinedDetailResult = combinedDetailResult?.withoutExcluded(exclusions)?.nonEmpty(),
     )
 }
 

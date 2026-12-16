@@ -13,7 +13,6 @@ import tachiyomi.domain.taste.model.SourceEvaluation
 import tachiyomi.domain.taste.model.SourceEvaluationKeys
 import tachiyomi.domain.taste.model.SourceEvaluationVerdict
 import tachiyomi.domain.taste.model.SourceRecommendationFit
-import java.io.File
 
 /**
  * v0.8.25: besides missing and out-of-date results, the automatic check also re-checks sources whose result is current when
@@ -30,10 +29,8 @@ class SourceAutoRecheckTriggersTest {
     }
 
     @Test
-    fun `the threshold matches the manual reassessment prompt`() {
+    fun `the automatic installed source check retains its own threshold`() {
         assertEquals(100, SourceAutoRecheckPolicy.TASTE_CHANGE_RATED_THRESHOLD)
-        val screen = File("src/main/java/exh/recs/evaluation/SourceEvaluationScreen.kt").readText()
-        assertTrue(screen.contains("private const val REASSESSMENT_THRESHOLD = 100"))
     }
 
     @Test

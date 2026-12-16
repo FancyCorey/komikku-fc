@@ -216,6 +216,12 @@ class ForYouCandidateExclusionsTest {
         assertNull(saved.forYouDisplaySnapshot(null))
         val exclusions = setOf(original, alternate)
         val visible = state.forYouDisplayState(exclusions)
+        assertTrue(visible.items[nearbyRow] === nearby)
+        assertTrue(visible.items.withoutExcluded(exclusions) === visible.items)
+        assertEquals(state.items.keys.toList(), visible.items.keys.toList())
+        val mixed = PersonalRecommendationResult.Success(nearby.result + hidden.result + nearby.result + hidden.result)
+        val remaining = mixed.withoutExcluded(exclusions) as PersonalRecommendationResult.Success
+        assertEquals(nearby.result + nearby.result, remaining.result)
         assertTrue(visible.isOffline)
         assertNull(visible.combinedResult)
         assertEquals(nearby, visible.combinedDetailResult)
@@ -224,6 +230,49 @@ class ForYouCandidateExclusionsTest {
         assertEquals(listOf(likedTitle.id), saved.forYouDisplaySnapshot(exclusions)?.rows?.single()?.mangas?.map { it.mangaId })
         assertEquals(state, state.forYouDisplayState(emptySet()))
         assertEquals(saved, saved.forYouDisplaySnapshot(emptySet()))
+    }
+
+    @Test
+    fun `rapid exclusion changes filter the same completed snapshot until new rows arrive`() {
+        val source = mockk<Source> { every { id } returns 1L }
+        val cards = listOf(original, alternate, secondTitle).mapIndexed { index, key ->
+            PersonalRecommendation(manga(key, id = index + 1L), 1.0, emptyList())
+        }
+        val results = PersonalRecommendationResult.Success(cards)
+        val rows = persistentMapOf<Source, PersonalRecommendationResult>(source to results)
+        val snapshot = ForYouDerived(
+            state = BrowsePersonalRecommendationsScreenModel.State(
+                items = rows,
+                combinedResult = results,
+                combinedDetailResult = results,
+            ),
+            focus = RecommendationFocusPolicy.FocusCriteria.EMPTY,
+            focusOptions = emptyList(),
+            focusShownNow = emptySet(),
+            originalDeduped = rows,
+            orderedSources = listOf(source),
+            focusedDeduped = rows,
+            focusedOrder = listOf(source),
+            focusedTopPicks = results,
+            originalMatchScores = emptyMap(),
+            focusedMatchScores = emptyMap(),
+        )
+
+        for ((excluded, expected) in listOf(
+            setOf(original) to cards.drop(1),
+            setOf(original, alternate) to cards.takeLast(1),
+            setOf(alternate) to listOf(cards.first(), cards.last()),
+            emptySet<MangaTasteKey>() to cards,
+        )) {
+            val retained = snapshot.retainEligibleCards(emptySet(), excluded)
+            val expectedResult = PersonalRecommendationResult.Success(expected)
+            assertEquals(expectedResult, retained.originalDeduped[source])
+            assertEquals(expectedResult, retained.focusedDeduped[source])
+            assertEquals(expectedResult, retained.focusedTopPicks)
+            assertEquals(expectedResult, retained.state.combinedResult)
+            assertEquals(expectedResult, retained.state.combinedDetailResult)
+            assertEquals(listOf(source), retained.visibleSourceOrder(false))
+        }
     }
 
     private fun link(key: MangaTasteKey) =

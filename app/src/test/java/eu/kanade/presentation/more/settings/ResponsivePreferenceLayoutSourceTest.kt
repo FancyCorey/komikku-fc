@@ -17,6 +17,6 @@ class ResponsivePreferenceLayoutSourceTest {
         assertFalse(source.contains(".align(Alignment.End)"))
         assertTrue(source.contains("verticalAlignment = Alignment.CenterVertically"))
         assertTrue(source.contains(".weight(1f)"))
-        assertTrue(source.contains("maxLines = 2"))
+        assertFalse(source.contains("maxLines ="))
     }
 }

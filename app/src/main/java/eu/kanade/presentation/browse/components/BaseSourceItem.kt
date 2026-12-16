@@ -75,8 +75,6 @@ private val defaultContent: @Composable RowScope.(
                         )
             },
             // KMK <--
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyMedium,
         )
         // KMK -->

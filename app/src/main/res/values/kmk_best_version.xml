@@ -23,5 +23,7 @@
     <string name="kmk_compare_copy_or_migrate">Copy or migrate</string>
     <string name="kmk_for_you_rate_selection">Rate</string>
     <string name="kmk_compare_next_version">Next version</string>
+    <string name="kmk_compare_switch_version">Switch to %1$s</string>
+    <string name="kmk_compare_read">Read</string>
     <string name="kmk_compare_change_chapter">Change chapter</string>
 </resources>

@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="kmk_local_untrack_manga_confirmation">Other versions keep their local tracking. Your groups, ratings, connected trackers, and library entries stay as they are.</string>
+    <string name="kmk_local_untrack_manga_confirmation">Stop local tracking for this version only.</string>
 </resources>

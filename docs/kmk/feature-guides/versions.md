@@ -40,7 +40,7 @@ Look for **Main version** to identify the group’s main edition. Check the chap
 | Image quality | Zoom in on small text or thin lines. Use **Fit page** before switching. |
 | Missing pages or chapters | Compare the scenes before and after the gap. Check the number before opening a nearby chapter. |
 
-Tap **Compare chapters** beside a matched chapter. On a phone, tap the source names to switch between the two versions. On a wide tablet, you can see both versions side by side. Devices with less memory show one at a time. Use **Versions** to pick a different edition or **Next version** when available to cycle through the others. Each version keeps its place. **Back to versions** returns to the chapter list.
+Tap **Compare chapters** beside a matched chapter. On a phone, tap a source name to switch versions. Scroll down to see the rest of a tall page. On a wide tablet, you can see both versions side by side. Devices with less memory show one at a time. Use **Versions** to pick a different edition or **Next version** when available to cycle through the others. Each version keeps its place. **Back to versions** returns to the chapter list.
 
 Use the arrows beside the page number to move one page at a time. Tap the page number to jump to a scene. You can also scroll in webtoon mode or swipe across in paged mode. Zoom to check the lettering and use **Fit page** to restore the view. If one page fails, retry that page. Use **Full preview** to open the regular reader with your reader settings. Previewing leaves your reading progress and history as they were.
 

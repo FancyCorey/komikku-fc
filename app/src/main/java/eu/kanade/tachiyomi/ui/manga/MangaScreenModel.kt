@@ -123,6 +123,7 @@ import logcat.LogPriority
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.manga.model.toDomainManga
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import mihon.domain.source.models.RemoteMangaUpdate
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.TriState
@@ -728,7 +729,7 @@ class MangaScreenModel(
     fun fetchAllFromSource(manualFetch: Boolean = true) {
         screenModelScope.launch {
             updateSuccessState { it.copy(isRefreshingData = true) }
-            fetchAllFromSource(
+            val refreshed = fetchAllFromSource(
                 manualFetch = manualFetch,
                 fetchDetails = true,
                 fetchChapters = true,
@@ -737,6 +738,12 @@ class MangaScreenModel(
             // Await reconciliation after the source refresh so external progress can be mapped
             // onto the newly loaded chapter rows before the screen exposes the refreshed state.
             syncTrackers(manualRefresh = manualFetch)
+            if (refreshed != null) {
+                withIOContext {
+                    successState?.source?.let { downloadManager.deleteLastReadDownloadAfterRefresh(refreshed.manga, it) }
+                }
+                if (manualFetch) downloadNewChapters(refreshed.newChapters)
+            }
             // KMK <--
             updateSuccessState { it.copy(isRefreshingData = false) }
         }
@@ -746,9 +753,9 @@ class MangaScreenModel(
         manualFetch: Boolean,
         fetchDetails: Boolean,
         fetchChapters: Boolean,
-    ) {
-        val state = successState ?: return
-        try {
+    ): RemoteMangaUpdate? {
+        val state = successState ?: return null
+        return try {
             withIOContext {
                 // KMK --> 1.14.0 reconciliation: getMangaDetails/getChapterList/awaitUpdateFromSource/
                 // syncChaptersWithSource were replaced by the unified updateMangaFromRemote interactor
@@ -768,12 +775,10 @@ class MangaScreenModel(
                 clearErrorFromDB(state.manga.id)
                 // KMK <--
 
-                if (manualFetch) {
-                    downloadNewChapters(update.newChapters)
-                }
+                update
             }
         } catch (_: CancellationException) {
-            // ignore
+            null
             // KMK -->
             // Throwable, not Exception: getOrThrow() rethrows an Error from the extension (TODO(), a class missing from
             // the app), which would crash the app instead of showing in the snackbar
@@ -792,6 +797,7 @@ class MangaScreenModel(
             // KMK -->
             writeErrorToDB(state.manga to LibraryUpdateErrorMessageKey.Unknown)
             // KMK <--
+            null
         }
     }
 

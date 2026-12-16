@@ -12,7 +12,7 @@
     <string name="kmk_bulk_tracking_results">Tracking results</string>
     <string name="kmk_bulk_tracking_view_results">View results</string>
     <string name="kmk_bulk_tracking_needs_status">Choose a tracking status to retry this title.</string>
-    <string name="kmk_bulk_tracking_lookup_failed">Could not check tracking. Reopen this list to try again.</string>
+    <string name="kmk_bulk_tracking_lookup_failed">Couldn’t check tracking. Reopen the list to retry.</string>
     <string name="kmk_bulk_tracking_include">Include</string>
     <string name="kmk_bulk_tracking_no_matching_group">No matching group</string>
     <string name="kmk_bulk_external_tracking">External tracking</string>
@@ -54,7 +54,7 @@
     <string name="kmk_tracker_links_action">Link on all trackers</string>
     <string name="kmk_tracker_links_scope">Links included titles on the accounts above.</string>
     <string name="kmk_tracker_links_evaluation">Linking updates your real accounts, even in evaluation mode.</string>
-    <string name="kmk_tracker_links_busy">Another list is linking. Wait for it to finish.</string>
+    <string name="kmk_tracker_links_busy">Another list is linking.</string>
     <string name="kmk_tracker_links_sign_in">Sign in to a tracker to link these titles.</string>
     <string name="kmk_tracker_links_open_settings">Open tracker settings</string>
     <string name="kmk_tracker_links_tag_linked">%s: linked</string>

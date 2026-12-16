@@ -28,8 +28,8 @@ class SourceEvaluationInstallerModeStoreTest {
         assertEquals(RefreshSuggestionsRowState.AVAILABLE, refreshSuggestionsRowState(ready.copy(updatedEvaluatedExtensionCount = 1)))
         assertEquals(RefreshSuggestionsRowState.AVAILABLE, refreshSuggestionsRowState(ready.copy(staleCandidates = listOf(candidate))))
         val saved = ready.copy(savedResultsCandidates = listOf(candidate), reassessmentBaselineCount = 10)
-        assertEquals(RefreshSuggestionsRowState.AVAILABLE, refreshSuggestionsRowState(saved.copy(currentRatedCount = 109)))
-        assertEquals(RefreshSuggestionsRowState.STALE_REMINDER, refreshSuggestionsRowState(saved.copy(currentRatedCount = 110)))
+        assertEquals(RefreshSuggestionsRowState.AVAILABLE, refreshSuggestionsRowState(saved.copy(currentRatedCount = 11)))
+        assertEquals(RefreshSuggestionsRowState.STALE_REMINDER, refreshSuggestionsRowState(saved.copy(currentRatedCount = 12)))
         // The reminder is about saved results; ratings alone with only outdated work keep the plain wording.
         assertEquals(
             RefreshSuggestionsRowState.AVAILABLE,

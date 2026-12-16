@@ -49,7 +49,7 @@ class SafArtifactCleanupDialogComposeTest {
             }
         }
 
-        val successBody = "The archive was exported successfully. You can remove the exported archive now, or keep it."
+        val successBody = "Archive exported."
         val failureBody =
             "The export didn’t finish. The archive you chose may be empty or incomplete. Remove it or keep it to check later."
 

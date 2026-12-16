@@ -2,18 +2,18 @@ package exh.recs
 
 // KMK -->
 object KmkRecsReleaseNotes {
-    const val VERSION_CODE = 799
-    const val VERSION_NAME = "KMK-Recs v0.9.4"
-    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.4"
+    const val VERSION_CODE = 800
+    const val VERSION_NAME = "KMK-Recs v0.9.5"
+    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.5"
 
     /**
      * KMK v0.8.25: the short list shown first on What's new, one line each. The full notes below still say everything. Keep it to
      * the changes most people will notice, in plain words, and update it with each version.
      */
     val HIGHLIGHTS = listOf(
-        "For You follows the source order in Settings.",
-        "Manga groups can reuse confirmed tracker entries.",
-        "Scheduled source checks have their own settings page.",
+        "Organize tracked manga into categories.",
+        "Open Downloads from History even when the queue is empty.",
+        "Find sources with later chapters in the reader.",
     )
 
     /** Projects the retained historical notes into the current public product name. */
@@ -31,6 +31,33 @@ object KmkRecsReleaseNotes {
     // ...") that is now expressed by its category heading instead. See the v0.8.10-fix9
     // implementation report for the exact conversion approach and verification.
     val MARKDOWN = """
+        ## KMK-Recs v0.9.5
+
+        Organize your tracked manga, find later chapters on other sources and manage downloads from History.
+
+        #### What's Changed
+
+        ##### New
+
+        - **Manga groups:** Sort tracked manga, organize groups into categories and search by initials or part of a title. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md)
+        - **Downloads:** Open Downloads from History even with an empty queue. While a chapter downloads, tap its progress card to open the queue. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/downloads.md)
+        - **Later chapters:** At the end of a source, check other versions in the group for later chapters. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md)
+
+        ##### Improve
+
+        - **Best Version:** Scroll through tall pages and switch versions on a phone. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/versions.md)
+        - **External tracking:** Tap a tracker in Track locally to review its match. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md)
+        - **Source suggestions:** Check sources from Extensions and see when new ratings make a refresh worthwhile. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/source-evaluation.md)
+
+        ##### Fix
+
+        - **For You:** The feed stays visible while versions join groups. The group notice closes after 30 seconds. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md)
+        - **Download cleanup:** Refreshing a manga applies your automatic deletion setting to downloaded chapters you’ve read. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/downloads.md)
+        - **Tall pages:** Downloads split one tall image at a time to use less memory and discard unfinished pieces on retry. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/downloads.md)
+        - **Small screens:** Settings tabs wrap long labels when you use larger text. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendation-settings.md)
+
+        [All changes since v0.9.4](https://github.com/FancyCorey/komikku-fc/compare/v0.9.4...v0.9.5)
+
         ## KMK-Recs v0.9.4
 
         This update makes For You follow the order you set, improves how manga groups link to trackers, and gives scheduled source checks their own settings page.

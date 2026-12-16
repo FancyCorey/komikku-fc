@@ -161,9 +161,13 @@ internal class ManageGroupCatalogue(
         after: CatalogueName? = null,
         only: String? = null,
         exclude: String? = null,
+        ordered: TrackedGroupOrder? = null,
     ): CatalogueDirectory = db.await(inTransaction = only != null && driver.currentTransaction() == null) {
-        driver.readCatalogueWindow(inputs, term, after, only, exclude, customInfo, customCoverPath)
+        driver.readCatalogueWindow(inputs, term, after, only, exclude, customInfo, customCoverPath, ordered)
     }
+
+    suspend fun searchEntries(inputs: CatalogueInputs): List<TrackedGroupSearchEntry> =
+        db.await { driver.readTrackedGroupSearchEntries(inputs) }
 
     suspend fun reviewDestination(inputs: CatalogueInputs, id: String, links: GetCrossSourceMangaLinks): ReviewedDestination? =
         db.await(inTransaction = true) {

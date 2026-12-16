@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -104,6 +103,9 @@ internal fun Screen.MigrateMangaDialog(
                         modifier = Modifier.padding(bottom = MaterialTheme.padding.small),
                     )
                 }
+                TextButton(onClick = onClickTitle) {
+                    Text(text = stringResource(MR.strings.action_show_manga))
+                }
                 state.applicableFlags.fastForEach { flag ->
                     LabeledCheckbox(
                         label = stringResource(flag.getLabel()),
@@ -117,20 +119,6 @@ internal fun Screen.MigrateMangaDialog(
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
             ) {
-                TextButton(
-                    onClick = {
-                        // KMK -->
-                        // Allow `migrate` mangas when using `Bulk-favorite`
-                        // onDismissRequest()
-                        // KMK <--
-                        onClickTitle()
-                    },
-                ) {
-                    Text(text = stringResource(MR.strings.action_show_manga))
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
                 TextButton(
                     onClick = {
                         scope.launchIO {

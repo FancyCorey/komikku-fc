@@ -10,10 +10,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
@@ -68,6 +70,19 @@ class HistoryClearAndActionHistoryComposeTest {
     @Config(qualifiers = "en-rUS-sw800dp-w800dp-h1200dp-xhdpi")
     fun tabletKeepsBothClearScopesUsable() = verifyConfirmation()
 
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h420dp-xhdpi", fontScale = 2f)
+    fun phoneHistorySearchKeepsTheFieldAndActionsReachable() {
+        compose.setContent { MaterialTheme { Navigator(ReadingHistoryForTest) } }
+
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNode(hasSetTextAction()).assertIsDisplayed().performTextInput("Chapter")
+        compose.onNodeWithText("Chapter").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Action history").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Action history").assertIsDisplayed()
+    }
+
     private fun verifyNavigation() {
         compose.setContent {
             MaterialTheme {
@@ -76,7 +91,8 @@ class HistoryClearAndActionHistoryComposeTest {
         }
         compose.onNodeWithText("History").assertIsDisplayed()
         compose.onNodeWithText("Action history").assertDoesNotExist()
-        compose.onNodeWithContentDescription("More options").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Downloads").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Opened queue").assertIsDisplayed()
         compose.onNodeWithContentDescription("Action history").assertIsDisplayed().performClick()
         compose.onNodeWithText("Action history").assertIsDisplayed()
         compose.onNodeWithText("History").assertDoesNotExist()
@@ -129,10 +145,14 @@ class HistoryClearAndActionHistoryComposeTest {
         @Composable
         override fun Content() {
             val navigator = LocalNavigator.currentOrThrow
+            var query by remember { mutableStateOf<String?>(null) }
+            var opened by remember { mutableStateOf(false) }
+            if (opened) androidx.compose.material3.Text("Opened queue")
             HistoryScreen(
-                state = HistoryScreenModel.State(isLoading = false),
+                onOpenDownloads = { opened = true },
+                state = HistoryScreenModel.State(isLoading = false, searchQuery = query),
                 snackbarHostState = remember { SnackbarHostState() },
-                onSearchQueryChange = {},
+                onSearchQueryChange = { query = it },
                 onClickCover = {},
                 onClickResume = { _, _ -> },
                 onClickFavorite = {},

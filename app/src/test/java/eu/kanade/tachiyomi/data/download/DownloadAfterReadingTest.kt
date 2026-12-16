@@ -33,6 +33,8 @@ import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.history.interactor.GetHistory
+import tachiyomi.domain.history.model.History
 import tachiyomi.domain.manga.interactor.GetAllManga
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
@@ -41,6 +43,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.addSingleton
 import uy.kohesive.injekt.registry.default.DefaultRegistrar
+import java.util.Date
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [30])
@@ -94,6 +97,92 @@ class DownloadAfterReadingTest {
 
             verify(exactly = 1) { provider.findChapterDirs(listOf(finished), any(), source) }
             verify(exactly = 1) { chapterDir.delete() }
+        } finally {
+            Injekt = originalInjector
+        }
+    }
+
+    @Test
+    fun refreshRemovesOnlyTheLatestCompletedVerifiedDownloadWhenEnabled() = runBlocking {
+        val originalInjector = Injekt
+        val manga = Manga.create().copy(id = 10, source = 12)
+        val older = Chapter.create().copy(id = 11, mangaId = manga.id, name = "Older", url = "/old", read = true)
+        val latest = older.copy(id = 12, name = "Latest", url = "/latest")
+        val source = mockk<Source> { every { id } returns manga.source }
+        val prefs = FakePreferenceStore()
+        val settings = DownloadPreferences(prefs).also { it.removeBookmarkedChapters.set(false) }
+        var bookmark = true
+        var verified = true
+        var queued = false
+        val archive = mockk<UniFile> {
+            every { name } returns "Latest.cbz"
+            every { uri } returns android.net.Uri.parse("content://downloads/title/Latest.cbz")
+            every { lastModified() } returns 42L
+            every { length() } returns 512L
+            every { isFile } returns true
+            every { delete() } returns true
+        }
+        val folder = mockk<UniFile> {
+            every { findFile("Latest.cbz") } returns archive
+            every { listFiles() } returns arrayOf(archive)
+            every { uri } returns android.net.Uri.parse("content://downloads/title")
+        }
+        val provider = mockk<DownloadProvider> {
+            every { isDownloadsDirAccessible() } returns true
+            coEvery { awaitSourceFolderRegistration() } returns DownloadProvider.SourceFolderRegistration(emptyMap())
+            every { chapterStatusLookup() } returns mockk { every { ownsCleanupFolder(folder, manga) } returns true }
+            every { findMangaDirs(manga, source) } returns sequenceOf(folder)
+            every { getValidChapterDirNames(any(), any(), any()) } answers { listOf(firstArg<String>() + ".cbz") }
+            coEvery { matchesCleanupChapter(archive, folder, source, latest) } answers { verified }
+        }
+        try {
+            Injekt = InjektScope(DefaultRegistrar()).apply {
+                addSingleton<Json>(Json)
+                addSingleton(mockk<GetManga> { coEvery { await(manga.id) } returns manga })
+                addSingleton(mockk<GetChaptersByMangaId> { coEvery { await(manga.id) } returns listOf(latest, older) })
+                addSingleton(mockk<GetChapter> { coEvery { await(latest.id) } answers { latest.copy(bookmark = bookmark) } })
+                addSingleton(
+                    mockk<GetHistory> {
+                        coEvery { await(manga.id) } returns listOf(History(1, older.id, Date(1), 1), History(2, latest.id, Date(2), 1))
+                    },
+                )
+            }
+            val cache = mockk<DownloadCache>(relaxed = true) { every { getDownloadCount(manga) } returns 2 }
+            val manager = DownloadManager(
+                context = ApplicationProvider.getApplicationContext<Application>(),
+                provider = provider,
+                cache = cache,
+                getCategories = mockk { coEvery { await(manga.id) } returns emptyList() },
+                sourceManager = mockk { every { get(manga.source) } returns source },
+                downloadPreferences = settings,
+                sourcePreferences = SourcePreferences(prefs),
+                downloader = mockk {
+                    every { queueState } returns MutableStateFlow<List<Download>>(emptyList()).asStateFlow()
+                    coEvery { cleanUnqueuedManga<Unit>(manga.id, any()) } coAnswers {
+                        if (queued) null else secondArg<suspend () -> Unit>()()
+                    }
+                },
+            )
+            settings.removeAfterReadSlots.set(-1)
+            manager.deleteLastReadDownloadAfterRefresh(manga, source)
+            settings.removeAfterReadSlots.set(1)
+            manager.deleteLastReadDownloadAfterRefresh(manga, source)
+            coVerify(exactly = 0) { provider.awaitSourceFolderRegistration() }
+
+            settings.removeAfterReadSlots.set(0)
+            manager.deleteLastReadDownloadAfterRefresh(manga, source)
+            bookmark = false
+            verified = false
+            manager.deleteLastReadDownloadAfterRefresh(manga, source)
+            verified = true
+            queued = true
+            manager.deleteLastReadDownloadAfterRefresh(manga, source)
+            verify(exactly = 0) { archive.delete() }
+
+            queued = false
+            manager.deleteLastReadDownloadAfterRefresh(manga, source)
+            verify(exactly = 1) { archive.delete() }
+            verify(exactly = 1) { cache.invalidateCache() }
         } finally {
             Injekt = originalInjector
         }

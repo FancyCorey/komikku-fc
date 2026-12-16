@@ -3,6 +3,7 @@ package eu.kanade.presentation.components
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -41,7 +42,6 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.presentation.core.components.material.Scaffold
-import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
@@ -120,38 +120,42 @@ fun TabbedScreen(
                 end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
             ),
         ) {
-            val tabItems: @Composable () -> Unit = {
-                tabs.forEachIndexed { index, tab ->
-                    Tab(
-                        selected = selectedPage == index,
-                        onClick = { scope.launch { state.animateScrollToPage(index) } },
-                        // KMK -->
-                        modifier = if (onLongPressTabs != null) {
-                            Modifier.longPressInsteadOfClick(onLongPressTabsLabel, onLongPressTabs)
-                        } else {
-                            Modifier
-                        },
-                        // KMK <--
-                        text = { TabText(text = stringResource(tab.titleRes), badgeCount = tab.badgeNumber) },
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurface,
+            BoxWithConstraints {
+                val labels = tabs.map { stringResource(it.titleRes) }
+                val scrollable = tabs.size > FIXED_TAB_ROW_MAX || tabLabelsNeedScroll(maxWidth, labels, tabs.map { it.badgeNumber })
+                val tabItems: @Composable () -> Unit = {
+                    tabs.forEachIndexed { index, tab ->
+                        Tab(
+                            selected = selectedPage == index,
+                            onClick = { scope.launch { state.animateScrollToPage(index) } },
+                            // KMK -->
+                            modifier = if (onLongPressTabs != null) {
+                                Modifier.longPressInsteadOfClick(onLongPressTabsLabel, onLongPressTabs)
+                            } else {
+                                Modifier
+                            },
+                            // KMK <--
+                            content = {
+                                AdaptiveTabLabel(labels[index], scrollable, this@BoxWithConstraints.maxWidth, tab.badgeNumber)
+                            },
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+                if (scrollable) {
+                    PrimaryScrollableTabRow(
+                        selectedTabIndex = selectedPage,
+                        modifier = Modifier.zIndex(1f),
+                        edgePadding = 0.dp,
+                        tabs = tabItems,
+                    )
+                } else {
+                    PrimaryTabRow(
+                        selectedTabIndex = selectedPage,
+                        modifier = Modifier.zIndex(1f),
+                        tabs = tabItems,
                     )
                 }
-            }
-            // KMK v0.8.25: with more than four tabs (Browse adds For You) a fixed row cut labels to "Sourc…" and "Exten…" on a
-            // phone, so the row scrolls instead and every label is whole.
-            if (tabs.size > FIXED_TAB_ROW_MAX) {
-                PrimaryScrollableTabRow(
-                    selectedTabIndex = selectedPage,
-                    modifier = Modifier.zIndex(1f),
-                    edgePadding = 0.dp,
-                    tabs = tabItems,
-                )
-            } else {
-                PrimaryTabRow(
-                    selectedTabIndex = selectedPage,
-                    modifier = Modifier.zIndex(1f),
-                    tabs = tabItems,
-                )
             }
 
             HorizontalPager(

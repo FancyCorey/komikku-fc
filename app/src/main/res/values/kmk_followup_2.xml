@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_groups_options">Filter and sort groups</string>
+    <string name="kmk_groups_categories">Categories</string>
+    <string name="kmk_groups_filter">Filter</string>
+    <string name="kmk_groups_sort">Sort</string>
+    <string name="kmk_groups_manage_categories">Manage categories</string>
+    <string name="kmk_groups_title_asc">Title (A–Z)</string>
+    <string name="kmk_groups_title_desc">Title (Z–A)</string>
+    <string name="kmk_groups_relevance">Search relevance</string>
+    <string name="kmk_groups_done">Done</string>
+    <string name="kmk_groups_delete_category">Delete category</string>
+    <string name="kmk_groups_new_category">New category</string>
+    <string name="kmk_groups_rename_category">Rename category</string>
+    <string name="kmk_groups_assign_categories">Set categories</string>
+    <string name="kmk_groups_delete_message">Delete “%1$s”? Its groups stay in your library.</string>
+    <string name="kmk_groups_category_name">Category name</string>
+    <string name="kmk_groups_save">Save</string>
+    <string name="kmk_groups_search">Search titles and aliases</string>
+</resources>

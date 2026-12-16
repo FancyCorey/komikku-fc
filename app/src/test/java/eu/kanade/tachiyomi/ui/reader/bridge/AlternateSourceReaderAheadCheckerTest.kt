@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.bridge
 
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderAheadPolicy.Offer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -94,14 +95,17 @@ class AlternateSourceReaderAheadCheckerTest {
 
         assertEquals(setOf("4:/m/4"), report.latestByKey.keys)
         assertTrue(report.offer is Offer.One)
+        assertEquals(AlternateSourceReaderAheadChecker.Coverage.PARTIAL, report.coverage)
     }
 
     @Test
     fun `only the first six versions are asked`() = runTest {
         val calls = AtomicInteger()
         val seven = (2L..8L).map { candidate(it) }
-        checker(seven, seven.associate { it.manga.source to chapters(35f) }, calls).check(request, 34f)
+        val report = checker(seven, seven.associate { it.manga.source to chapters(34f) }, calls).check(request, 34f)
         assertEquals(6, calls.get())
+        assertEquals(Offer.None, report.offer)
+        assertEquals(AlternateSourceReaderAheadChecker.Coverage.PARTIAL, report.coverage)
     }
 
     @Test
@@ -121,11 +125,58 @@ class AlternateSourceReaderAheadCheckerTest {
     }
 
     @Test
+    fun `all comparable linked versions at or behind the finished chapter give complete coverage`() = runTest {
+        val report = checker(
+            listOf(candidate(2), candidate(3)),
+            mapOf(2L to chapters(34f), 3L to chapters(33f)),
+        ).check(request, 34f)
+
+        assertEquals(Offer.None, report.offer)
+        assertEquals(AlternateSourceReaderAheadChecker.Coverage.COMPLETE, report.coverage)
+    }
+
+    @Test
+    fun `unnumbered chapters prevent complete coverage`() = runTest {
+        val report = checker(listOf(candidate(2)), mapOf(2L to chapters(34f, -1f))).check(request, 34f)
+
+        assertEquals(Offer.None, report.offer)
+        assertEquals(AlternateSourceReaderAheadChecker.Coverage.PARTIAL, report.coverage)
+    }
+
+    @Test
+    fun `discovery failure gives partial coverage without checking chapters`() = runTest {
+        val checker = AlternateSourceReaderAheadChecker(
+            discover = { error("Discovery failed") },
+            chapters = { throw AssertionError("Discovery failed before chapter lookup") },
+        )
+
+        val report = checker.check(request, 34f)
+
+        assertEquals(Offer.None, report.offer)
+        assertEquals(AlternateSourceReaderAheadChecker.Coverage.PARTIAL, report.coverage)
+        assertTrue(report.latestByKey.isEmpty())
+    }
+
+    @Test
+    fun `discovery cancellation propagates`() = runTest {
+        val cancellation = CancellationException("Discovery cancelled")
+        val checker = AlternateSourceReaderAheadChecker(
+            discover = { throw cancellation },
+            chapters = { throw AssertionError("Discovery was cancelled before chapter lookup") },
+        )
+
+        val result = runCatching { checker.check(request, 34f) }
+
+        assertEquals(cancellation, result.exceptionOrNull())
+    }
+
+    @Test
     fun `nothing linked gives no offer and asks nobody`() = runTest {
         val calls = AtomicInteger()
         val report = checker(emptyList(), emptyMap(), calls).check(request, 34f)
         assertEquals(0, calls.get())
-        assertEquals(AlternateSourceReaderAheadChecker.Report.Empty.offer, report.offer)
+        assertEquals(Offer.None, report.offer)
+        assertEquals(AlternateSourceReaderAheadChecker.Coverage.UNKNOWN, report.coverage)
     }
 
     @Test

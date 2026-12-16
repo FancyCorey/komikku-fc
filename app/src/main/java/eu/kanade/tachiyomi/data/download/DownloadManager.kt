@@ -37,6 +37,7 @@ import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.manga.interactor.GetAllManga
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
@@ -263,9 +264,13 @@ class DownloadManager(
 
     suspend fun awaitQueueRestore() = downloader.queueRestoreJob.join()
 
-    internal fun startOutsideLibraryCleanup() {
+    internal fun startOutsideLibraryCleanup() = startChapterCleanup(readOnly = false)
+
+    internal fun startReadChapterCleanup() = startChapterCleanup(readOnly = true)
+
+    private fun startChapterCleanup(readOnly: Boolean) {
         val app = context.applicationContext
-        val started = startCleanup(::clearDownloadsOutsideLibrary) { result ->
+        val started = startCleanup({ if (readOnly) clearKnownDownloads(readOnly = true) else clearDownloadsOutsideLibrary() }) { result ->
             val message = result.fold(
                 onSuccess = { counts ->
                     app.getString(
@@ -285,15 +290,17 @@ class DownloadManager(
         ).show()
     }
 
-    internal suspend fun clearDownloadsOutsideLibrary(): CleanupCounts {
+    internal suspend fun clearDownloadsOutsideLibrary(): CleanupCounts = clearKnownDownloads(readOnly = false)
+
+    private suspend fun clearKnownDownloads(readOnly: Boolean, refreshedManga: Manga? = null): CleanupCounts {
         checkNotNull(provider.awaitSourceFolderRegistration())
         val ownership = checkNotNull(provider.chapterStatusLookup())
         val getManga = Injekt.get<GetManga>()
         val getChapters = Injekt.get<GetChaptersByMangaId>()
         val queued = queueState.value.mapTo(hashSetOf()) { it.manga.id }
         val counts = CleanupCounts()
-        for (manga in Injekt.get<GetAllManga>().await()) {
-            if (manga.favorite || manga.id in queued) continue
+        for (manga in if (refreshedManga == null) Injekt.get<GetAllManga>().await() else listOf(refreshedManga)) {
+            if ((!readOnly && manga.favorite) || manga.id in queued) continue
             val before = counts.downloads
             try {
                 val source = sourceManager.get(manga.source)?.takeUnless { it.isLocal() } ?: continue
@@ -301,7 +308,15 @@ class DownloadManager(
                 if (folders.isEmpty()) continue
                 val chapters = getChapters.await(manga.id).filter { it.mangaId == manga.id }
                 if (chapters.isEmpty()) continue
-                val eligible = getChaptersToDelete(chapters, manga).mapTo(hashSetOf()) { it.id }
+                val candidates = when {
+                    refreshedManga != null -> {
+                        val history = Injekt.get<GetHistory>().await(manga.id)
+                        listOfNotNull(latestCompletedDownloadCandidate(chapters, history))
+                    }
+                    readOnly -> chapters.filter { it.read }
+                    else -> chapters
+                }
+                val eligible = getChaptersToDelete(candidates, manga).mapTo(hashSetOf()) { it.id }
                 val names = unambiguousDownloadNames(chapters, eligible, provider)
                 if (names.isEmpty()) continue
                 downloader.cleanUnqueuedManga(manga.id) {
@@ -309,17 +324,19 @@ class DownloadManager(
                         // Check membership after the final potentially slow provider lookup or directory scan.
                         counts.deleteKnownDownloads(folder, names.keys, outsideLibrary = {
                             val current = getManga.await(manga.id) ?: return@deleteKnownDownloads false
-                            !current.favorite && current.source == manga.source && current.url == manga.url &&
+                            (readOnly || !current.favorite) && current.source == manga.source && current.url == manga.url &&
                                 current.ogTitle == manga.ogTitle
                         }) { name, file ->
                             val candidate = names.getValue(name)
                             if (!provider.matchesCleanupChapter(file, folder, source, candidate)) {
+                                if (readOnly && refreshedManga == null) counts.incomplete = true
                                 return@deleteKnownDownloads false
                             }
                             // Metadata reads may be slow. Refresh only this row and its protection policy afterwards.
                             val live = getChapter.await(candidate.id) ?: return@deleteKnownDownloads false
                             if (live.mangaId != manga.id || live.url != candidate.url ||
                                 live.name != candidate.name || live.scanlator != candidate.scanlator ||
+                                (readOnly && !live.read) ||
                                 getChaptersToDelete(listOf(live), manga).isEmpty()
                             ) {
                                 return@deleteKnownDownloads false
@@ -330,7 +347,7 @@ class DownloadManager(
                                 counts.incomplete = true
                                 return@deleteKnownDownloads false
                             }
-                            true
+                            refreshedManga == null || downloadPreferences.removeAfterReadSlots.get() == 0
                         }
                     }
                 }
@@ -344,6 +361,20 @@ class DownloadManager(
         }
         if (counts.downloads > 0 || counts.incomplete) cache.invalidateCache()
         return counts
+    }
+
+    /** Catch up on the latest completed chapter when its title is refreshed. */
+    internal suspend fun deleteLastReadDownloadAfterRefresh(manga: Manga, source: Source) {
+        if (downloadPreferences.removeAfterReadSlots.get() != 0 || source.isLocal()) return
+        try {
+            if (sourceManager.get(manga.source) === source && provider.isDownloadsDirAccessible() && getDownloadCount(manga) > 0) {
+                clearKnownDownloads(readOnly = true, refreshedManga = manga)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            logcat(LogPriority.WARN) { "Could not remove the last read download after refresh" }
+        }
     }
 
     fun cancelQueuedDownloads(downloads: List<Download>) {

@@ -3,9 +3,13 @@ package exh.recs.bestversion
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -17,12 +21,17 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -48,8 +57,100 @@ class BestVersionComparisonHeaderComposeTest {
     fun compactActionsWrapAndRemainTouchableInBothDirections() = checkHeader(split = false)
 
     @Test
+    fun shortLandscapeUsesCompactLayoutEvenWhenTwoVersionsFitAcross() {
+        assertEquals(BestVersionComparisonLayout.Compact, bestVersionComparisonLayout(776.dp, 336.dp, canSplit = true))
+        assertEquals(BestVersionComparisonLayout.Split, bestVersionComparisonLayout(776.dp, 560.dp, canSplit = true))
+    }
+
+    @Test
     @Config(qualifiers = "en-rUS-w1024dp-h1280dp-mdpi", fontScale = 2f)
     fun wideActionsMirrorAndRemainTouchableInBothDirections() = checkHeader(split = true)
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h640dp-mdpi", fontScale = 2f)
+    fun phoneKeepsVersionControlsAndReaderActionsWithinReach() {
+        val direction = mutableStateOf(LayoutDirection.Ltr)
+        val source = mutableStateOf("First source")
+        val calls = mutableListOf<String>()
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction.value) {
+                MaterialTheme {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                        val otherSource = if (source.value == "First source") "Second source" else "First source"
+                        BestVersionCompactComparisonHeader(
+                            source = source.value,
+                            chapter = "Chapter 42",
+                            switchSource = otherSource,
+                            onDismiss = { calls += "back" },
+                            onSwitchVersion = { source.value = otherSource },
+                            onChooseVersion = { calls += "versions" },
+                        )
+                        BestVersionCompactComparisonActions(
+                            onFullPreview = { calls += "preview" },
+                            onRead = { calls += "read" },
+                            onMigrate = { calls += "migrate" },
+                        )
+                    }
+                }
+            }
+        }
+        for (layout in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            compose.runOnIdle {
+                direction.value = layout
+                source.value = "First source"
+                calls.clear()
+            }
+            val back = compose.onNodeWithContentDescription("Back to versions")
+            val switch = compose.onNodeWithContentDescription("Switch to Second source")
+            val versions = compose.onNodeWithContentDescription("Versions")
+            val preview = compose.onNodeWithText("Full preview")
+            val read = compose.onNodeWithText("Read")
+            val more = compose.onNodeWithContentDescription("More")
+            val minimumTouchSize = with(compose.density) { 48.dp.toPx() }
+            for ((name, control) in listOf("Back" to back, "Switch" to switch, "Versions" to versions, "Full preview" to preview, "Read" to read, "More" to more)) {
+                control.assertIsDisplayed().assertHasClickAction()
+                val bounds = control.fetchSemanticsNode().touchBoundsInRoot
+                assertTrue("$name touch width was ${bounds.width}", bounds.width >= minimumTouchSize)
+                assertTrue("$name touch height was ${bounds.height}", bounds.height >= minimumTouchSize)
+            }
+            assertEquals(back.getUnclippedBoundsInRoot().top, switch.getUnclippedBoundsInRoot().top)
+            assertEquals(back.getUnclippedBoundsInRoot().top, versions.getUnclippedBoundsInRoot().top)
+            switch.performClick()
+            compose.onNodeWithText("Second source").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Switch to First source").performClick()
+            compose.onNodeWithText("First source").assertIsDisplayed()
+            back.performClick()
+            versions.performClick()
+            preview.performClick()
+            read.performClick()
+            more.performClick()
+            compose.onNodeWithText("Copy or migrate").performClick()
+            compose.runOnIdle { assertEquals(listOf("back", "versions", "preview", "read", "migrate"), calls) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h640dp-mdpi")
+    fun phoneCanScrollToTheBottomOfAWidthFittedPage() {
+        compose.setContent {
+            Box(Modifier.fillMaxWidth().height(240.dp).testTag(BEST_VERSION_FIXTURE)) {
+                BestVersionCompactPage {
+                    Column(Modifier.fillMaxWidth().testTag("artwork")) {
+                        Spacer(Modifier.height(420.dp))
+                        Text("Bottom of the page")
+                    }
+                }
+            }
+        }
+        val viewport = compose.onNodeWithTag(BEST_VERSION_FIXTURE)
+        val artwork = compose.onNodeWithTag("artwork").getUnclippedBoundsInRoot()
+        val bounds = viewport.getUnclippedBoundsInRoot()
+        assertEquals(bounds.right - bounds.left, artwork.right - artwork.left)
+        val bottom = compose.onNodeWithText("Bottom of the page")
+        bottom.assertIsNotDisplayed()
+        repeat(2) { viewport.performTouchInput { swipeUp() } }
+        bottom.assertIsDisplayed()
+    }
 
     private fun checkHeader(split: Boolean) {
         val direction = mutableStateOf(LayoutDirection.Ltr)

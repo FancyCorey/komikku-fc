@@ -1243,8 +1243,8 @@ private fun ComparePreviewContent(
                                     sourceFailedPageCount = previewState.failedPageIndexes.size,
                                 )
                             }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            FlowRow(
+                                itemVerticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                             ) {
                                 // This count describes sampled page references, not successful image decodes.
@@ -1257,7 +1257,6 @@ private fun ComparePreviewContent(
                                     text = pluralStringResource(KMR.plurals.best_version_pages_loaded, count = total, loaded, total),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
                                 )
                                 // KMK v0.8.16: open a full-screen, read-only comparison view for
                                 // this candidate instead of only single-thumbnail zoom.
@@ -1415,15 +1414,14 @@ private fun ComparePreviewContent(
                                     sourceFailedPageCount = previewState.failedPageIndexes.size,
                                 )
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
+                                FlowRow(
+                                    itemVerticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                                 ) {
                                     Text(
                                         text = stringResource(KMR.strings.best_version_preview_page_failed),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.weight(1f),
                                     )
                                     TextButton(onClick = { onRetryCandidate(key) }) {
                                         Text(androidStringResource(R.string.kmk_best_version_retry_failed_previews))
@@ -1458,15 +1456,14 @@ private fun ComparePreviewContent(
                             // candidate's preview load, not the whole comparison workflow, and
                             // preserves every other candidate's already-loaded state and any
                             // selected-best choice.
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            FlowRow(
+                                itemVerticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                             ) {
                                 Text(
                                     text = bestVersionErrorText(previewState.reason),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = { onRetryCandidate(key) }) {
                                     Text(androidStringResource(R.string.kmk_best_version_retry_failed_previews))

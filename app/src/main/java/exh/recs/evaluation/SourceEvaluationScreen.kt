@@ -109,7 +109,6 @@ import kotlin.math.roundToInt
 
 // KMK -->
 // KMK --> v0.6.20: threshold for reassessment recommendation
-private const val REASSESSMENT_THRESHOLD = 100
 
 // KMK v0.8.25: the two pages of the Source evaluation screen
 // KMK <--
@@ -268,7 +267,6 @@ class SourceEvaluationScreen(
                         add("candidate_diagnostics")
                     }
                     if (!state.tasteConfidence.isSufficientForPersonalizedEvaluation) add("taste_confidence_warning")
-                    if (state.profileChangedSinceLastEval && state.evaluations.isNotEmpty()) add("profile_changed_prompt")
                     add("start_button")
                     add("start_button_reason")
                     if (state.runAllCandidateCount > 0) add("run_all")
@@ -520,18 +518,6 @@ class SourceEvaluationScreen(
                         }
                         // KMK <--
 
-                        // KMK --> v0.7.31: C3 — profile changed since last eval run
-                        if (state.profileChangedSinceLastEval && state.evaluations.isNotEmpty()) {
-                            item(key = "profile_changed_prompt") {
-                                InfoCard(
-                                    message = stringResource(KMR.strings.source_evaluation_profile_changed_since_last_run),
-                                    isError = false,
-                                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
-                                )
-                            }
-                        }
-                        // KMK <--
-
                         item(key = "start_button") {
                             Row(
                                 modifier = Modifier
@@ -680,11 +666,10 @@ class SourceEvaluationScreen(
                         // KMK v0.8.1-fix4: show/hide source-quality-disliked rows toggle + hidden count
                         if (state.hiddenSourceQualityCount > 0 || state.showSourceQualityDisliked) {
                             item(key = "show_quality_disliked_row") {
-                                Row(
+                                FlowRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.extraSmall),
-                                    verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                                 ) {
                                     FilterChip(
@@ -843,7 +828,7 @@ class SourceEvaluationScreen(
                             TasteSuggestionVisibilityPolicy.canShowFewer(pastEvaluationsVisibleCount)
                         ) {
                             item(key = "eval_reveal") {
-                                Row(
+                                FlowRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = MaterialTheme.padding.medium),
@@ -3157,7 +3142,7 @@ fun sourceEvaluationLeftoverKeys(state: SourceEvaluationScreenModel.State): List
     if (state.leftoverPkgName != null) listOf("leftover_ext_warning") else emptyList()
 
 /**
- * KMK v0.9.2: what the Refresh suggestions row says, first that applies. The 100-rating reminder only changes the
+ * KMK v0.9.2: what the Refresh suggestions row says, first that applies. The rating-change reminder only changes the
  * wording; the row can be opened whenever any of the three rechecks has work.
  */
 internal enum class RefreshSuggestionsRowState { RUNNING, LOADING, NOTHING, STALE_REMINDER, AVAILABLE }
@@ -3167,7 +3152,9 @@ internal fun refreshSuggestionsRowState(state: SourceEvaluationScreenModel.State
     state.isLoadingCandidates -> RefreshSuggestionsRowState.LOADING
     state.savedResultsCandidates.isEmpty() && state.updatedEvaluatedExtensionCount == 0 && state.staleCandidates.isEmpty() ->
         if (state.isLoadingExtensionCatalogue) RefreshSuggestionsRowState.LOADING else RefreshSuggestionsRowState.NOTHING
-    state.currentRatedCount - state.reassessmentBaselineCount >= REASSESSMENT_THRESHOLD && state.savedResultsCandidates.isNotEmpty() ->
+    state.savedResultsCandidates.isNotEmpty() &&
+        state.reassessmentBaselineCount >= 0 &&
+        SuggestionFreshnessPolicy.needsReevaluation(state.currentRatedCount, state.reassessmentBaselineCount) ->
         RefreshSuggestionsRowState.STALE_REMINDER
     else -> RefreshSuggestionsRowState.AVAILABLE
 }

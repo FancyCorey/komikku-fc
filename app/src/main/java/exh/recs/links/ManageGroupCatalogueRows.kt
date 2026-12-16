@@ -130,11 +130,14 @@ internal fun rememberCatalogueWindow(
     directory: CatalogueDirectory,
     term: String = "",
     exclude: String? = null,
+    order: TrackedGroupOrder? = null,
 ): CatalogueWindow {
     val scope = rememberCoroutineScope()
-    val initial = directory.takeIf { it.initialListing && term.isEmpty() && exclude == null }
-    val window = remember(directory, term, exclude) {
-        CatalogueWindow(initial, scope) { after -> model.window(directory, term, after, exclude = exclude) }
+    val initial = directory.takeIf { it.initialListing && term.isEmpty() && exclude == null && order == null }
+    val window = remember(directory, term, exclude, order) {
+        CatalogueWindow(initial, scope) { after ->
+            if (order == null) model.window(directory, term, after, exclude = exclude) else model.orderedWindow(directory, order, after)
+        }
     }
     DisposableEffect(window) {
         if (initial == null) window.next()

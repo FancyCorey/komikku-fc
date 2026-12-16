@@ -30,8 +30,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
@@ -208,6 +210,62 @@ class GroupingJourneysComposeTest {
         compose.onNodeWithText("Apply").assertIsNotEnabled()
         compose.onNodeWithText("Review groups with this name").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(1, reviews) }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h420dp-mdpi", fontScale = 2f)
+    fun shortPhonePickerKeepsSearchAndApplyReachable() {
+        val group = GroupChoice("a", "Hero", listOf("Hero"), 1, null, null, false)
+        var applied: GroupChoice? = null
+        compose.setContent {
+            GroupPickerDialog(
+                mangaTitle = "A Longer Manga Title That Wraps",
+                sourceLabel = "Other source",
+                matches = GroupMatches(listOf(group), emptyList(), listOf(group), group.groupId),
+                onAddToGroup = { applied = it },
+                onTrackOnItsOwn = { error("Unexpected tracking write") },
+                onFindOtherVersions = {},
+                onDismiss = {},
+                chooseForBatch = true,
+            )
+        }
+
+        val search = compose.onNodeWithText("Search your groups")
+        search.assertIsDisplayed().performClick().performTextInput("Hero")
+        compose.onNodeWithText("Apply").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(group, applied) }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h760dp-mdpi", fontScale = 2f)
+    fun roomyPhoneKeepsGroupSearchPinnedWhileScrollingResults() = checkGroupSearchPinning(pinned = true)
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h420dp-mdpi", fontScale = 2f)
+    fun shortPhoneLetsGroupSearchScrollAwayToMakeRoomForResults() = checkGroupSearchPinning(pinned = false)
+
+    private fun checkGroupSearchPinning(pinned: Boolean) {
+        val groups = (1..20).map { index ->
+            val label = "Group choice $index"
+            GroupChoice("group-$index", label, listOf(label), 1, null, null, false)
+        }
+        compose.setContent {
+            GroupPickerDialog(
+                mangaTitle = "Fixture manga",
+                sourceLabel = null,
+                matches = GroupMatches(groups, emptyList(), groups, null),
+                onAddToGroup = {},
+                onTrackOnItsOwn = {},
+                onFindOtherVersions = null,
+                onDismiss = {},
+                chooseForBatch = true,
+            )
+        }
+
+        compose.onNode(hasScrollAction()).performScrollToKey("e-group-20")
+        compose.onNodeWithText("Group choice 20").assertIsDisplayed()
+        val search = compose.onNodeWithText("Search your groups")
+        if (pinned) search.assertIsDisplayed() else search.assertIsNotDisplayed()
     }
 
     @Test
@@ -647,7 +705,7 @@ class GroupingJourneysComposeTest {
         waitFor(progress)
         compose.onNodeWithText(progress).assertIsDisplayed()
         compose.onNodeWithText(title).assertIsDisplayed()
-        compose.onNodeWithText("You can leave this screen. Merging continues while Komikku is running.").assertIsDisplayed()
+        compose.onNodeWithText("Merging continues while Komikku is running.").assertIsDisplayed()
     }
 
     private fun capturePhone(name: String) {

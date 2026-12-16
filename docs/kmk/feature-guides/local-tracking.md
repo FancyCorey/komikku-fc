@@ -165,6 +165,13 @@ If tracking setup stops after a manga joins a group, the membership is already s
 
 ### Manage groups you already have
 
+In **Library > Tracked manga groups**, tap **Filter and sort groups** to manage categories or sort by title. Press and hold a group to assign it to a category. These categories organize your groups on this device separately from your library categories.
+
+<p align="center"><img src="../visual-guide/v0.9.5/group-options.png" width="280" alt="Open Categories to organize groups, or switch to Filter or Sort"></p>
+<p align="center"><em>v0.9.5 development build · Open Categories to organize groups, or switch to Filter or Sort.</em></p>
+
+Try part of a title or its initials if you don’t remember the full name. Choose **Search relevance** to put closer matches first.
+
 To start a group, open **New group** and pick editions. Use **Search sources** to pick manga outside your library. With one pick, **Find other versions** looks for more editions of that manga. Open **Review group** to see the editions and what happens to their tracking before you save.
 
 Existing tracking keeps its status and progress. Turn on **Start local tracking for untracked editions** on the review page if you want to start tracking the eligible editions. You can also use **Start tracking** later from the saved group.
@@ -338,7 +345,7 @@ Turn this off to choose when to link. Your existing tracker entries stay in plac
 <p align="center"><img src="../visual-guide/v0.9.3/aggregator-tracker-tags-phone.png" width="280" alt="MyAnimeList has a check mark. AniList is outlined."></p>
 <p align="center"><em>v0.9.3 · Sample edition at double text size. It’s linked to MyAnimeList only.</em></p>
 
-Each row in **Track locally** shows a tag for each signed-in tracker that supports batch linking. A tag with a check mark means the title is linked there. An outlined tag means it isn't linked yet. The **External trackers** card counts how many titles are linked on each tracker.
+Each row in **Track locally** shows a tag for each signed-in tracker that supports batch linking. A tag with a check mark means the title is linked there. An outlined tag means it isn't linked yet. Tap a tracker tag to check its match, search for a different entry or sync a linked title. The **External trackers** card counts how many titles are linked on each tracker.
 
 Tap **Link on all trackers** to link the included titles on the accounts shown. Skipped titles stay out of the batch. The app first tries a verified group link. Otherwise it searches up to four names for one matching tracker entry. If the search for the manga's title finds exactly one entry with that name, unrelated results don't stop the link. For short titles such as *Kiss*, two different searches must agree.
 

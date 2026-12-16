@@ -27,6 +27,7 @@ import exh.recs.SuggestedExtensions
 import exh.recs.discovery.GetNonInstalledSourceSuggestions
 import exh.recs.discovery.NonInstalledSourceSuggestion
 import exh.recs.discovery.NonInstalledSourceSuggestionStore
+import exh.recs.evaluation.SuggestionFreshnessPolicy
 import exh.recs.sourceprefs.RecommendationSourcePreference
 import exh.recs.sourceprefs.SourceReactions
 import exh.util.NonUndoableEventType
@@ -54,6 +55,7 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.util.lang.withUIContext
+import tachiyomi.domain.taste.interactor.GetMangaTaste
 import tachiyomi.domain.taste.model.SourceEvaluationVerdict
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -160,6 +162,23 @@ class ExtensionsScreenModel(
     }
 
     init {
+        runCatching { Injekt.get<GetMangaTaste>() }.getOrNull()?.let { getMangaTaste ->
+            combine(
+                getMangaTaste.subscribeAll().map { it.size }.distinctUntilChanged(),
+                SuggestionFreshnessPolicy.observeBaseline(preferences),
+            ) { ratedNow, baseline ->
+                baseline?.let {
+                    SuggestionFreshness(
+                        threshold = SuggestionFreshnessPolicy.threshold(it),
+                        needsReevaluation = SuggestionFreshnessPolicy.needsReevaluation(ratedNow, it),
+                    )
+                }
+            }
+                .catch { emit(null) }
+                .onEach { freshness -> mutableState.update { it.copy(suggestionFreshness = freshness) } }
+                .launchIn(screenModelScope)
+        }
+
         val context = Injekt.get<Application>()
         val extensionMapper: (Map<String, InstallStep>) -> ((Extension) -> ExtensionUiModel.Item) = { map ->
             {
@@ -206,7 +225,7 @@ class ExtensionsScreenModel(
                             .map { pick ->
                                 extensionMapper(downloads)(pick.row).copy(suggestedVerdict = pick.verdict, suggestion = pick.suggestion)
                             }
-                        if (suggested.isNotEmpty()) {
+                        if (_available.isNotEmpty()) {
                             put(ExtensionUiModel.Header.Resource(KMR.strings.rec_hub_suggested_sources), suggested)
                         }
                     }
@@ -554,6 +573,9 @@ class ExtensionsScreenModel(
     // KMK <--
 
     @Immutable
+    data class SuggestionFreshness(val threshold: Int, val needsReevaluation: Boolean)
+
+    @Immutable
     data class State(
         val isLoading: Boolean = true,
         val isRefreshing: Boolean = false,
@@ -569,6 +591,7 @@ class ExtensionsScreenModel(
         /** The reader's Love, Like and Dislike, for the Suggested for you rows. */
         val sourceReactions: RecommendationSourcePreferenceUndoState = RecommendationSourcePreferenceUndoState(emptySet(), emptySet()),
         val dismissedSuggestions: Set<String> = emptySet(),
+        val suggestionFreshness: SuggestionFreshness? = null,
         // KMK <--
     ) {
         val isEmpty = items.isEmpty()

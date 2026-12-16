@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.taste.interactor.GetMangaTaste
 import tachiyomi.domain.taste.model.SourceEvaluationVerdict
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
@@ -265,9 +266,19 @@ class SourceEvaluationJob(
             fixtureRunnerProvider = { mode -> SourceEvaluationDebugFixtureRunner(mode) },
         )
         val completedKeys = mutableSetOf<String>()
+        var ratedAtStart: Int? = null
         return runSourceEvaluationWork(
             collectUntilTerminal = { onState ->
                 setForegroundSafely()
+                if (runner !is SourceEvaluationDebugFixtureRunner) {
+                    try {
+                        ratedAtStart = Injekt.get<GetMangaTaste>().awaitAll().size
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logcat(LogPriority.WARN) { "KMK SourceEvaluationJob: could not read rating baseline" }
+                    }
+                }
                 collectSourceEvaluationBatches(
                     candidates = candidates,
                     options = options,
@@ -285,7 +296,15 @@ class SourceEvaluationJob(
                 if (queueState?.isTerminal == true) {
                     SourceEvaluationJobState.finish(pendingRun.generation, completedKeys + runner.completedCandidateKeys)
                 }
-                SourceEvaluationJobState.publish(pendingRun.generation, queueState)
+                SourceEvaluationJobState.publish(pendingRun.generation, queueState) {
+                    SuggestionFreshnessPolicy.completedBaseline(queueState?.status, ratedAtStart)?.let { count ->
+                        try {
+                            Injekt.get<SourcePreferences>().sourceEvaluationSuggestionRatingBaseline().set(count)
+                        } catch (e: Exception) {
+                            logcat(LogPriority.WARN) { "KMK SourceEvaluationJob: could not save rating baseline" }
+                        }
+                    }
+                }
             },
             cancelRunner = {
                 runner.cancel()

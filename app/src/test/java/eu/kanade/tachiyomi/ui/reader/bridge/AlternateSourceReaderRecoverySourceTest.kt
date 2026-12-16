@@ -15,8 +15,8 @@ class AlternateSourceReaderRecoverySourceTest {
             .substringBefore("is AlternateSourceReaderPresentation.ConfirmPair")
 
         assertTrue(chapter.contains("retryAction = onRetry"))
-        assertTrue(dialog.contains("content is AlternateSourceReaderLoadState.Failed ||"))
-        assertTrue(dialog.contains("MR.strings.action_retry"))
+        assertTrue(dialog.contains("is AlternateSourceReaderLoadState.Failed -> item"))
+        assertTrue(dialog.contains("RetryButton(retryAction)"))
     }
 
     @Test
@@ -26,8 +26,8 @@ class AlternateSourceReaderRecoverySourceTest {
             .substringBefore("is AlternateSourceReaderPresentation.ChoosingChapter")
 
         assertTrue(sourceChooser.contains("retryAction = onRetry"))
-        assertTrue(dialog.contains("content is AlternateSourceReaderLoadState.Failed ||"))
-        assertTrue(dialog.contains("MR.strings.action_retry"))
+        assertTrue(dialog.contains("is AlternateSourceReaderLoadState.Failed -> item"))
+        assertTrue(dialog.contains("RetryButton(retryAction)"))
     }
 
     @Test

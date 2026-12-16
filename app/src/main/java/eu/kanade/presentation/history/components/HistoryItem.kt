@@ -1,11 +1,14 @@
 package eu.kanade.presentation.history.components
 
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.outlined.Delete
@@ -30,7 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.manga.components.DotSeparatorText
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MangaCoverHide
 import eu.kanade.presentation.manga.components.RatioSwitchToPanorama
@@ -47,6 +49,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.selectedBackground
 
 private val HistoryItemHeight = 96.dp
+private val HistoryCoverHeight = 80.dp
 
 @Composable
 fun HistoryItem(
@@ -83,7 +86,7 @@ fun HistoryItem(
                 },
             )
             // KMK <--
-            .height(HistoryItemHeight)
+            .heightIn(min = HistoryItemHeight)
             .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -94,7 +97,7 @@ fun HistoryItem(
         val onBgColor = mangaCover.dominantCoverColors?.second
         if (DebugToggles.HIDE_COVER_IMAGE_ONLY_SHOW_COLOR.enabled) {
             MangaCoverHide.Book(
-                modifier = Modifier.fillMaxHeight(),
+                modifier = Modifier.height(HistoryCoverHeight),
                 bgColor = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { selected },
                 tint = onBgColor,
                 size = MangaCover.Size.Medium,
@@ -102,7 +105,7 @@ fun HistoryItem(
         } else {
             if (usePanoramaCover && coverIsWide) {
                 MangaCover.Panorama(
-                    modifier = Modifier.fillMaxHeight()
+                    modifier = Modifier.widthIn(max = 90.dp).height(HistoryCoverHeight)
                         // KMK -->
                         .combinedClickable(
                             onClick = onClickCover,
@@ -126,7 +129,7 @@ fun HistoryItem(
             } else {
                 // KMK <--
                 MangaCover.Book(
-                    modifier = Modifier.fillMaxHeight()
+                    modifier = Modifier.height(HistoryCoverHeight)
                         // KMK -->
                         .combinedClickable(
                             onClick = onClickCover,
@@ -166,8 +169,9 @@ fun HistoryItem(
             )
             val readAt = remember { history.readAt?.toTimestampString() ?: "" }
             // KMK -->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 4.dp),
             ) {
                 if (hasUnread) {
@@ -198,13 +202,10 @@ fun HistoryItem(
                 )
                 // KMK -->
                 if (readProgress != null) {
-                    DotSeparatorText()
                     Text(
                         text = readProgress,
-                        maxLines = 1,
                         color = LocalContentColor.current.copy(alpha = textAlpha),
                         style = MaterialTheme.typography.bodySmall,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 // KMK <--

@@ -44,7 +44,9 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.toDomainChapter
+import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderAheadChecker.Coverage
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -58,6 +60,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 @Composable
 fun ChapterTransition(
@@ -72,6 +75,7 @@ fun ChapterTransition(
     // KMK v0.8.25: a linked version has a chapter after this one
     nextFromLinkedVersion: NextFromLinkedVersion? = null,
     onNextFromLinkedVersion: (() -> Unit)? = null,
+    linkedVersionCoverage: Coverage = Coverage.UNKNOWN,
 ) {
     val currChapter = transition.from.chapter.toDomainChapter()
     val goingToChapter = transition.to?.chapter?.toDomainChapter()
@@ -99,7 +103,11 @@ fun ChapterTransition(
                     bottomLabel = stringResource(MR.strings.transition_next),
                     bottomChapter = goingToChapter,
                     bottomChapterDownloaded = goingToChapterDownloaded,
-                    fallbackLabel = stringResource(MR.strings.transition_no_next),
+                    fallbackLabel = when (linkedVersionCoverage.takeIf { offerAtEnd && goingToChapter == null }) {
+                        Coverage.COMPLETE -> androidStringResource(R.string.kmk_reader_end_latest_checked)
+                        Coverage.PARTIAL -> androidStringResource(R.string.kmk_reader_end_check_incomplete)
+                        else -> stringResource(MR.strings.transition_no_next)
+                    },
                     chapterGap = calculateChapterGap(goingToChapter, currChapter),
                     onChapterGapAction = onAlternateSourceGap,
                     offerAtGaps = offerAtGaps,

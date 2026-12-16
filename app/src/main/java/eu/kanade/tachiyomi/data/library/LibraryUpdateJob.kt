@@ -576,6 +576,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         )
             .getOrThrow()
 
+        downloadManager.deleteLastReadDownloadAfterRefresh(update.manga, source)
         return if (update.manga.favorite) update.newChapters else emptyList()
     }
 

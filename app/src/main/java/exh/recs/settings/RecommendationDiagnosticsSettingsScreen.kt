@@ -70,6 +70,7 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import androidx.compose.ui.res.pluralStringResource as androidPluralStringResource
 import androidx.compose.ui.res.stringResource as androidStringResource
 import tachiyomi.core.common.i18n.stringResource as contextStringResource
 
@@ -237,14 +238,14 @@ class RecommendationDiagnosticsSettingsScreen(
                     if (section.includes("result_budget")) {
                         item(key = "result_budget") {
                             BoundedIntPreferenceRow(
-                                title = stringResource(KMR.strings.rec_result_budget_title),
+                                title = androidStringResource(R.string.kmk_followup_5_for_you_results),
                                 summary = stringResource(KMR.strings.rec_result_budget_summary),
-                                valueTitle = stringResource(KMR.strings.rec_result_budget_title),
+                                valueTitle = androidStringResource(R.string.kmk_followup_5_for_you_results),
                                 current = ForYouResultBudgetPolicy.validate(state.resultBudget),
                                 enabled = true,
                                 min = ForYouResultBudgetPolicy.MIN,
                                 max = ForYouResultBudgetPolicy.MAX,
-                                valueLabel = { it.toString() },
+                                valueLabel = { androidPluralStringResource(R.plurals.kmk_followup_5_manga_per_source, it, it) },
                                 onValueChange = screenModel::setResultBudget,
                             )
                         }
@@ -272,7 +273,7 @@ class RecommendationDiagnosticsSettingsScreen(
                                 enabled = true,
                                 min = SameMangaMatchSettings.MIN_RESULT_CAP,
                                 max = SameMangaMatchSettings.MAX_RESULT_CAP,
-                                valueLabel = { it.toString() },
+                                valueLabel = { androidPluralStringResource(R.plurals.kmk_followup_5_matches_per_source, it, it) },
                                 onValueChange = screenModel::setSameMangaResultsPerSource,
                             )
                         }
@@ -437,7 +438,7 @@ class RecommendationDiagnosticsSettingsScreen(
                                 enabled = true,
                                 min = SameMangaMatchSettings.MIN_SAMPLE_SIZE,
                                 max = SameMangaMatchSettings.MAX_SAMPLE_SIZE,
-                                valueLabel = { it.toString() },
+                                valueLabel = { androidPluralStringResource(R.plurals.kmk_followup_5_pages, it, it) },
                                 onValueChange = screenModel::setBestVersionPreviewSampleSize,
                             )
                         }
@@ -462,7 +463,7 @@ class RecommendationDiagnosticsSettingsScreen(
                                 enabled = true,
                                 min = GroupPreviewBudgetPolicy.MIN,
                                 max = GroupPreviewBudgetPolicy.MAX,
-                                valueLabel = { it.toString() },
+                                valueLabel = { androidPluralStringResource(R.plurals.kmk_followup_5_manga_per_source, it, it) },
                                 onValueChange = screenModel::setGroupPreviewBudget,
                             )
                         }
@@ -507,7 +508,7 @@ class RecommendationDiagnosticsSettingsScreen(
                             item(key = RecommendationDiagnosticsAnchorOrder.resetActionKey(action)) {
                                 TextPreferenceWidget(
                                     title = stringResource(action.titleRes()),
-                                    subtitle = stringResource(action.summaryRes()),
+                                    subtitle = action.summary(),
                                     onPreferenceClick = { pendingResetAction = action },
                                 )
                             }
@@ -548,7 +549,7 @@ class RecommendationDiagnosticsSettingsScreen(
                                 enabled = true,
                                 min = RecommendationEnrichmentCapPolicy.MIN,
                                 max = RecommendationEnrichmentCapPolicy.MAX,
-                                valueLabel = { it.toString() },
+                                valueLabel = { androidPluralStringResource(R.plurals.kmk_followup_5_pages_per_source, it, it) },
                                 onValueChange = screenModel::setEnrichmentCap,
                             )
                         }
@@ -580,7 +581,7 @@ class RecommendationDiagnosticsSettingsScreen(
                                 enabled = true,
                                 min = exh.recs.memory.RecommendationDiscoveryCandidateBudgetPolicy.MIN,
                                 max = exh.recs.memory.RecommendationDiscoveryCandidateBudgetPolicy.MAX,
-                                valueLabel = { it.toString() },
+                                valueLabel = { androidPluralStringResource(R.plurals.kmk_followup_5_manga, it, it) },
                                 onValueChange = screenModel::setDiscoveryCandidateBudget,
                             )
                         }
@@ -710,7 +711,7 @@ class RecommendationDiagnosticsSettingsScreen(
             AlertDialog(
                 onDismissRequest = { pendingResetAction = null },
                 title = { Text(stringResource(action.titleRes())) },
-                text = { Text(stringResource(action.summaryRes()) + "\n\n" + stringResource(KMR.strings.reset_confirm_undo)) },
+                text = { Text(action.summary() + "\n\n" + stringResource(KMR.strings.reset_confirm_undo)) },
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -937,10 +938,11 @@ private fun ResetAndClearActions.Action.titleRes(): StringResource = when (this)
     ResetAndClearActions.Action.RESET_RATINGS_BASELINE -> KMR.strings.reset_ratings_baseline_title
 }
 
-private fun ResetAndClearActions.Action.summaryRes(): StringResource = when (this) {
-    ResetAndClearActions.Action.FORGET_DISLIKED_SOURCES -> KMR.strings.reset_forget_disliked_summary
-    ResetAndClearActions.Action.SHOW_HIDDEN_SUGGESTIONS -> KMR.strings.reset_show_hidden_suggestions_summary
-    ResetAndClearActions.Action.CLEAR_NOT_INTERESTED -> KMR.strings.reset_clear_not_interested_summary
-    ResetAndClearActions.Action.RESET_RATINGS_BASELINE -> KMR.strings.reset_ratings_baseline_summary
+@Composable
+private fun ResetAndClearActions.Action.summary(): String = when (this) {
+    ResetAndClearActions.Action.FORGET_DISLIKED_SOURCES -> stringResource(KMR.strings.reset_forget_disliked_summary)
+    ResetAndClearActions.Action.SHOW_HIDDEN_SUGGESTIONS -> stringResource(KMR.strings.reset_show_hidden_suggestions_summary)
+    ResetAndClearActions.Action.CLEAR_NOT_INTERESTED -> stringResource(KMR.strings.reset_clear_not_interested_summary)
+    ResetAndClearActions.Action.RESET_RATINGS_BASELINE -> androidStringResource(R.string.kmk_suggestion_reset_summary)
 }
 // KMK <--

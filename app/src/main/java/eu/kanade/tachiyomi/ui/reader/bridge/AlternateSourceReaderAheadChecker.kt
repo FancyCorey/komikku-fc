@@ -33,11 +33,14 @@ class AlternateSourceReaderAheadChecker internal constructor(
         val latestByKey: Map<String, Float>,
         val aheadByKey: Map<String, AlternateSourceReaderAheadPolicy.Ahead>,
         val candidatesByKey: Map<String, AlternateSourceReaderMangaCandidate>,
+        val coverage: Coverage = Coverage.UNKNOWN,
     ) {
         companion object {
             val Empty = Report(AlternateSourceReaderAheadPolicy.Offer.None, emptyMap(), emptyMap(), emptyMap())
         }
     }
+
+    enum class Coverage { UNKNOWN, PARTIAL, COMPLETE }
 
     private data class CacheKey(val mangaId: Long, val finishedChapterId: Long, val finishedChapterNumber: Float)
 
@@ -53,23 +56,27 @@ class AlternateSourceReaderAheadChecker internal constructor(
             cache[cacheKey]?.takeIf { now() - it.first < AlternateSourceReaderAheadPolicy.CACHE_MILLIS }?.let { return it.second }
         }
 
-        val candidates = try {
-            discover(request).candidates
-                .filter { candidate ->
-                    !candidate.requiresPairConfirmation &&
-                        (
-                            candidate.origin == AlternateSourceReaderCandidateOrigin.CONFIRMED_PAIR ||
-                                candidate.origin == AlternateSourceReaderCandidateOrigin.CURRENT_BRIDGE
-                            )
-                }
-                .distinctBy { keyOf(it) }
-                .take(AlternateSourceReaderAheadPolicy.MAX_VERSIONS)
+        val discovery = try {
+            discover(request)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            return Report.Empty
+            return Report.Empty.copy(coverage = Coverage.PARTIAL)
         }
-        if (candidates.isEmpty()) return Report.Empty.also { remember(cacheKey, it) }
+        val eligible = discovery.candidates
+            .filter { candidate ->
+                !candidate.requiresPairConfirmation &&
+                    (
+                        candidate.origin == AlternateSourceReaderCandidateOrigin.CONFIRMED_PAIR ||
+                            candidate.origin == AlternateSourceReaderCandidateOrigin.CURRENT_BRIDGE
+                        )
+            }
+            .distinctBy { keyOf(it) }
+        val discoveryIncomplete = discovery.failedSourceCount > 0 || discovery.unresolvedConfirmedCount > 0
+        if (eligible.isEmpty()) {
+            return if (discoveryIncomplete) Report.Empty.copy(coverage = Coverage.PARTIAL) else Report.Empty
+        }
+        val candidates = eligible.take(AlternateSourceReaderAheadPolicy.MAX_VERSIONS)
 
         val gate = Semaphore(AlternateSourceReaderAheadPolicy.MAX_CONCURRENT)
         val answered = coroutineScope {
@@ -96,11 +103,16 @@ class AlternateSourceReaderAheadChecker internal constructor(
 
         val versions = answered.map { it.second }
         val ahead = AlternateSourceReaderAheadPolicy.ahead(finishedChapterNumber, versions)
+        val complete = !discoveryIncomplete &&
+            versions.size == eligible.size &&
+            AlternateSourceReaderAheadPolicy.hasComparableChapters(listOf(finishedChapterNumber)) &&
+            versions.all { AlternateSourceReaderAheadPolicy.hasComparableChapters(it.chapterNumbers) }
         val report = Report(
             offer = AlternateSourceReaderAheadPolicy.offer(ahead),
             latestByKey = AlternateSourceReaderAheadPolicy.latestByVersion(versions),
             aheadByKey = ahead.associateBy { it.key },
             candidatesByKey = answered.associate { (candidate, version) -> version.key to candidate },
+            coverage = if (complete) Coverage.COMPLETE else Coverage.PARTIAL,
         )
         remember(cacheKey, report)
         return report

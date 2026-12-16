@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_followup_5_for_you_results">For You results per source</string>
+    <plurals name="kmk_followup_5_manga_per_source">
+        <item quantity="one">%d manga per source</item>
+        <item quantity="other">%d manga per source</item>
+    </plurals>
+    <plurals name="kmk_followup_5_matches_per_source">
+        <item quantity="one">%d match per source</item>
+        <item quantity="other">%d matches per source</item>
+    </plurals>
+    <plurals name="kmk_followup_5_pages">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
+    <plurals name="kmk_followup_5_pages_per_source">
+        <item quantity="one">%d page per source per refresh</item>
+        <item quantity="other">%d pages per source per refresh</item>
+    </plurals>
+    <plurals name="kmk_followup_5_manga">
+        <item quantity="one">%d manga</item>
+        <item quantity="other">%d manga</item>
+    </plurals>
+    <plurals name="kmk_followup_5_chapters">
+        <item quantity="one">%d chapter</item>
+        <item quantity="other">%d chapters</item>
+    </plurals>
+</resources>

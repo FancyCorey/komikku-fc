@@ -1,6 +1,7 @@
 package exh.recs.settings
 
 import eu.kanade.domain.source.service.SourcePreferences
+import exh.recs.evaluation.SuggestionFreshnessPolicy
 import tachiyomi.domain.taste.interactor.ClearMangaTaste
 import tachiyomi.domain.taste.interactor.GetMangaTaste
 import tachiyomi.domain.taste.model.MangaRating
@@ -32,7 +33,7 @@ class ResetAndClearActions(
         /** Titles marked Not interested can appear in For You again. Ratings are untouched. */
         CLEAR_NOT_INTERESTED,
 
-        /** Source evaluation stops recommending a re-check until ratings change by the threshold again. */
+        /** Clears the reminder baseline until the next completed source evaluation. */
         RESET_RATINGS_BASELINE,
     }
 
@@ -41,8 +42,7 @@ class ResetAndClearActions(
             Action.FORGET_DISLIKED_SOURCES -> sourcePreferences.dislikedRecommendationSourceKeys().set("")
             Action.SHOW_HIDDEN_SUGGESTIONS -> sourcePreferences.dismissedNonInstalledRecommendationSources().set("")
             Action.RESET_RATINGS_BASELINE -> {
-                sourcePreferences.sourceEvaluationLastReassessmentRatingCount().set(0)
-                sourcePreferences.sourceEvaluationLastReassessmentAt().set(0L)
+                sourcePreferences.sourceEvaluationSuggestionRatingBaseline().set(SuggestionFreshnessPolicy.RESET_BASELINE)
             }
             Action.CLEAR_NOT_INTERESTED -> {
                 val notInterested = getMangaTaste.awaitAll().filter { it.rating == MangaRating.NOT_INTERESTED.value }

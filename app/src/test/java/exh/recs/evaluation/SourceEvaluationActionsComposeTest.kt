@@ -203,7 +203,7 @@ class SourceEvaluationActionsComposeTest {
     fun refreshStaysAvailableBelowTheReminderThreshold() {
         var opens = 0
         showRefreshRow(
-            readyState.copy(savedResultsCandidates = listOf(candidate()), currentRatedCount = 99, reassessmentBaselineCount = 0),
+            readyState.copy(savedResultsCandidates = listOf(candidate()), currentRatedCount = 59, reassessmentBaselineCount = 50),
         ) { opens++ }
         compose.onNodeWithText("Your suggestions may be out of date.").assertDoesNotExist()
         compose.onNode(hasText("Refresh suggestions") and hasText("Check extensions again so your suggestions stay current."))
@@ -213,12 +213,12 @@ class SourceEvaluationActionsComposeTest {
     }
 
     @Test
-    fun theReminderAppearsAtOneHundredNewRatingsWithoutACount() {
+    fun theReminderAppearsAtTheProportionalThresholdWithoutACount() {
         showRefreshRow(
-            readyState.copy(savedResultsCandidates = listOf(candidate()), currentRatedCount = 150, reassessmentBaselineCount = 50),
+            readyState.copy(savedResultsCandidates = listOf(candidate()), currentRatedCount = 60, reassessmentBaselineCount = 50),
         )
         compose.onNode(hasText("Refresh suggestions") and hasText("Your suggestions may be out of date.")).assertIsEnabled()
-        compose.onNodeWithText("100", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("10", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -285,7 +285,7 @@ class SourceEvaluationActionsComposeTest {
             state = state.copy(queueState = SourceEvaluationQueueState(status = SourceEvaluationQueueState.Status.Running))
         }
         compose.onNodeWithText("Request uninstall").assertDoesNotExist()
-        compose.onNodeWithText("You can request the uninstall when the current check ends.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Wait for the check to finish before uninstalling.", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -330,7 +330,7 @@ class SourceEvaluationActionsComposeTest {
             }
         }
         compose.onNodeWithText("How checks install extensions").assertIsDisplayed()
-        compose.onNodeWithText("You can change the installer when the current check ends.").assertIsDisplayed()
+        compose.onNodeWithText("Wait for the check to finish before changing the installer.").assertIsDisplayed()
         assertEquals(listOf("installer_header", "installer_busy"), sourceEvaluationInstallerKeys(running))
     }
 

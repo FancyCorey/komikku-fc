@@ -341,6 +341,11 @@ class LinkGroupManagementScreenModel(
     internal suspend fun window(directory: CatalogueDirectory, term: String = "", after: CatalogueName? = null, only: String? = null, exclude: String? = null) =
         reader.window(directory.inputs, term, after, only, exclude)
 
+    internal suspend fun searchEntries(directory: CatalogueDirectory) = reader.searchEntries(directory.inputs)
+
+    internal suspend fun orderedWindow(directory: CatalogueDirectory, order: TrackedGroupOrder, after: CatalogueName?) =
+        reader.window(directory.inputs, after = after, ordered = order)
+
     internal suspend fun standalone() = reader.standalone()
     internal suspend fun groupedIds(ids: List<Long>) = reader.groupedIds(ids)
 

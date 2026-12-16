@@ -90,10 +90,21 @@ WHERE trim(${key("l.title")}, ?3) = ?11 OR trim(${key(DISPLAY_TITLE)}, ?3) = ?11
     val focused by lazy { window(possiblePeers) }
     val scoped by lazy { window("SELECT value AS group_id FROM json_each(?11)") }
 
-    private fun window(groupIds: String) = prefix + headSql(groupIds) + """
+    val ordered by lazy { window(ALL_IDS, ordered = true) }
+
+    private fun window(groupIds: String, ordered: Boolean = false) = prefix + headSql(groupIds) + """
 , keyed AS MATERIALIZED (
     SELECT labels.*, trim(${key("label")}, ?3) AS collision, ${key("sort_title")} AS sort_key FROM labels
 ), visible AS MATERIALIZED (
+    ${if (ordered) {
+        """
+    SELECT r.*, CAST(requested.key AS INTEGER) AS request_rank FROM json_each(?11) requested
+    JOIN keyed r ON r.group_id = requested.value
+    WHERE CAST(requested.key AS INTEGER) > COALESCE(CAST(?8 AS INTEGER), -1)
+    ORDER BY request_rank LIMIT ?9
+    """
+    } else {
+        """
     SELECT r.* FROM keyed r
     WHERE (?4 != 1 OR r.group_id = ?5) AND (?4 != 2 OR r.group_id != ?5)
     AND (?7 IS NULL OR r.sort_key > ?8 OR (r.sort_key = ?8 AND r.group_id > ?7))
@@ -103,6 +114,8 @@ WHERE trim(${key("l.title")}, ?3) = ?11 OR trim(${key(DISPLAY_TITLE)}, ?3) = ?11
         WHERE l.group_id = r.group_id AND instr(${key(DISPLAY_TITLE)}, ?6) > 0
     ))
     ORDER BY sort_key, group_id LIMIT ?9
+    """
+    }}
 ), peers AS MATERIALIZED (
     SELECT v.group_id AS owner, p.group_id AS peer, p.source, p.source_key
     FROM visible v JOIN keyed p ON p.collision IS v.collision AND p.group_id != v.group_id
@@ -179,7 +192,7 @@ LEFT JOIN mangas cover ON cover._id = COALESCE(
      JOIN mangas other INDEXED BY mangas_url_index ON other.url = l2.url AND other.source = l2.source
      WHERE l2.group_id = s.group_id AND ${savedArtwork("l2.source", "other.thumbnail_url")} ORDER BY l2.rowid LIMIT 1),
     CASE WHEN trim(COALESCE(main.thumbnail_url, ''), ?3) = '' THEN s.mid END)
-ORDER BY s.sort_key, s.group_id
+ORDER BY ${if (ordered) "s.request_rank" else "s.sort_key, s.group_id"}
 """
 }
 
@@ -303,6 +316,42 @@ private fun SqlDriver.scopedPeerIds(titles: String, only: String, label: String)
         bindLong(4, GROUP_PAGE_SIZE.toLong() + 1)
     }.value
 
+internal class TrackedGroupOrder(ids: List<String>) {
+    val positions = ids.withIndex().associate { (index, id) -> id to index }
+    val json = buildJsonArray { ids.forEach { add(JsonPrimitive(it)) } }.toString()
+}
+
+internal fun SqlDriver.readTrackedGroupSearchEntries(inputs: CatalogueInputs): List<TrackedGroupSearchEntry> =
+    executeQuery(
+        null,
+        "WITH " + headSql(ALL_IDS) + """
+        SELECT h.group_id, COALESCE(h.label, h.sort_title), l.title, m.title, $DISPLAY_TITLE, l.url
+        FROM labels h JOIN manga_cross_source_link l ON l.group_id = h.group_id
+        LEFT JOIN mangas m ON m._id = (
+            SELECT MIN(v._id) FROM mangas v INDEXED BY mangas_url_index WHERE v.url = l.url AND v.source = l.source
+        )
+        ORDER BY h.group_id
+        """,
+        { cursor ->
+            val entries = linkedMapOf<String, Pair<String, MutableSet<String>>>()
+            while (cursor.next().value) {
+                val id = requireNotNull(cursor.getString(0))
+                val title = requireNotNull(cursor.getString(1))
+                val aliases = entries.getOrPut(id) { title to linkedSetOf() }.second
+                val url = cursor.getString(5)?.trim()
+                for (column in 2..4) {
+                    cursor.getString(column)?.trim()?.takeIf { it.isNotEmpty() && it != url }?.let(aliases::add)
+                }
+            }
+            QueryResult.Value(entries.map { (id, data) -> TrackedGroupSearchEntry(id, data.first, data.second.toList()) })
+        },
+        3,
+    ) {
+        bindString(0, inputs.titles)
+        bindString(1, inputs.sources)
+        bindString(2, trimCharacters)
+    }.value
+
 internal fun SqlDriver.readCatalogueWindow(
     inputs: CatalogueInputs,
     term: String,
@@ -311,6 +360,7 @@ internal fun SqlDriver.readCatalogueWindow(
     exclude: String?,
     customInfo: GetCustomMangaInfo,
     customCoverPath: (Long) -> String?,
+    ordered: TrackedGroupOrder? = null,
 ): CatalogueDirectory {
     val limit = if (only != null) 1 else GROUP_PAGE_SIZE + 1
     val focus = if (only == null) {
@@ -334,6 +384,7 @@ internal fun SqlDriver.readCatalogueWindow(
     val corrected = corrections != "{}"
     val sql = if (corrected) correctedCatalogueSql else plainCatalogueSql
     val statement = when {
+        ordered != null -> sql.ordered
         ids != null -> sql.scoped
         label != null -> sql.focused
         else -> sql.page
@@ -395,9 +446,9 @@ internal fun SqlDriver.readCatalogueWindow(
                     )
                 }
             }
-            QueryResult.Value(CatalogueDirectory(inputs, rows.take(GROUP_PAGE_SIZE), rows.size > GROUP_PAGE_SIZE, only == null && exclude == null && term.isEmpty() && after == null))
+            QueryResult.Value(CatalogueDirectory(inputs, rows.take(GROUP_PAGE_SIZE), rows.size > GROUP_PAGE_SIZE, ordered == null && only == null && exclude == null && term.isEmpty() && after == null))
         },
-        if (label != null) {
+        if (label != null || ordered != null) {
             11
         } else if (corrected) {
             10
@@ -419,11 +470,15 @@ internal fun SqlDriver.readCatalogueWindow(
         bindString(4, only ?: exclude.orEmpty())
         bindString(5, term.sqliteCatalogueKey())
         bindString(6, after?.groupId)
-        bindString(7, after?.sortKey)
+        bindString(7, if (ordered == null) after?.sortKey else after?.let { ordered.positions[it.groupId]?.toString() })
         bindLong(8, limit.toLong())
         // Plain focused SQL still reaches ?11, so ?10 needs a binding action.
-        if (corrected || label != null) bindString(9, corrections.takeIf { corrected })
-        if (label != null) bindString(10, ids ?: label.sqliteCatalogueKey())
+        if (corrected || label != null || ordered != null) bindString(9, corrections.takeIf { corrected })
+        if (ordered != null) {
+            bindString(10, ordered.json)
+        } else if (label != null) {
+            bindString(10, ids ?: label.sqliteCatalogueKey())
+        }
     }.value
 }
 

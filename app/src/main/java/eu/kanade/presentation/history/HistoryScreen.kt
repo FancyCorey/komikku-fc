@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.History
@@ -25,8 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.AppBarTitle
@@ -38,6 +41,7 @@ import eu.kanade.presentation.util.animateItemFastScroll
 import eu.kanade.tachiyomi.ui.history.HistoryScreenModel
 import eu.kanade.tachiyomi.ui.history.HistoryScreenModel.HistorySelectionOptions
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -71,19 +75,21 @@ fun HistoryScreen(
     hasActiveFilters: Boolean,
     usePanoramaCover: Boolean,
     downloadShortcut: (@Composable (Modifier) -> Unit)? = null,
+    onOpenDownloads: () -> Unit = {},
     // KMK <--
 ) {
     // KMK -->
     BackHandler(enabled = state.selectionMode, onBack = toggleSelectionMode)
     // KMK <--
 
-    val showDownloadShortcut = downloadShortcut != null && !state.selectionMode
-    var downloadShortcutHeight by remember(showDownloadShortcut) { mutableIntStateOf(0) }
-
+    val showProgress = downloadShortcut != null && !state.selectionMode && state.searchQuery == null
+    var cardHeight by remember(showProgress) { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val compact = with(density) { LocalWindowInfo.current.containerSize.width.toDp() < 360.dp || fontScale > 1.3f }
     Scaffold(
         floatingActionButton = {
-            if (showDownloadShortcut && downloadShortcut != null) {
-                downloadShortcut(Modifier.onSizeChanged { downloadShortcutHeight = it.height })
+            if (showProgress) {
+                downloadShortcut.invoke(Modifier.onSizeChanged { cardHeight = it.height })
             }
         },
         floatingActionButtonPosition = FabPosition.Center,
@@ -99,33 +105,52 @@ fun HistoryScreen(
                 )
                 // KMK <--
                 else -> SearchToolbar(
-                    titleContent = { AppBarTitle(stringResource(MR.strings.history)) },
+                    titleContent = {
+                        val title = stringResource(MR.strings.history)
+                        if (compact) {
+                            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        } else {
+                            AppBarTitle(title)
+                        }
+                    },
                     searchQuery = state.searchQuery,
                     onChangeSearchQuery = onSearchQueryChange,
                     actions = {
-                        AppBarActions(
-                            persistentListOf(
-                                // KMK -->
-                                AppBar.Action(
-                                    title = stringResource(MR.strings.action_filter),
-                                    icon = Icons.Outlined.FilterList,
-                                    iconTint = if (hasActiveFilters) MaterialTheme.colorScheme.active else LocalContentColor.current,
-                                    onClick = onFilterClicked,
-                                ),
-                                // KMK <--
-                                AppBar.Action(
-                                    title = stringResource(MR.strings.pref_clear_history),
-                                    // KMK -->
-                                    icon = Icons.Outlined.Checklist,
-                                    onClick = toggleSelectionMode,
-                                    // KMK <--
-                                ),
-                                AppBar.Action(
-                                    title = stringResource(KMR.strings.eval_undo_history_title),
-                                    icon = Icons.Outlined.History,
-                                    onClick = onOpenActionHistory,
-                                ),
+                        val historyActions = persistentListOf(
+                            AppBar.Action(
+                                title = androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.kmk_downloads_shortcut),
+                                icon = Icons.Outlined.FileDownload,
+                                onClick = onOpenDownloads,
                             ),
+                            // KMK -->
+                            AppBar.Action(
+                                title = stringResource(MR.strings.action_filter),
+                                icon = Icons.Outlined.FilterList,
+                                iconTint = if (hasActiveFilters) MaterialTheme.colorScheme.active else LocalContentColor.current,
+                                onClick = onFilterClicked,
+                            ),
+                            // KMK <--
+                            AppBar.Action(
+                                title = stringResource(MR.strings.pref_clear_history),
+                                // KMK -->
+                                icon = Icons.Outlined.Checklist,
+                                onClick = toggleSelectionMode,
+                                // KMK <--
+                            ),
+                            AppBar.Action(
+                                title = stringResource(KMR.strings.eval_undo_history_title),
+                                icon = Icons.Outlined.History,
+                                onClick = onOpenActionHistory,
+                            ),
+                        )
+                        AppBarActions(
+                            historyActions.map { action ->
+                                if (state.searchQuery != null || (compact && (action.icon == Icons.Outlined.Checklist || action.icon == Icons.Outlined.FilterList))) {
+                                    AppBar.OverflowAction(action.title, action.onClick)
+                                } else {
+                                    action
+                                }
+                            }.toImmutableList(),
                         )
                     },
                     scrollBehavior = scrollBehavior,
@@ -134,13 +159,6 @@ fun HistoryScreen(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { contentPadding ->
-        val scrollPadding = if (downloadShortcutHeight > 0) {
-            contentPadding + PaddingValues(
-                bottom = with(LocalDensity.current) { downloadShortcutHeight.toDp() } + MaterialTheme.padding.medium,
-            )
-        } else {
-            contentPadding
-        }
         state.list.let {
             // KMK -->
             if (state.isLoading) {
@@ -165,7 +183,11 @@ fun HistoryScreen(
                     state = state,
                     history = uiModels,
                     // KMK <--
-                    contentPadding = scrollPadding,
+                    contentPadding = if (cardHeight > 0) {
+                        contentPadding + PaddingValues(bottom = with(density) { cardHeight.toDp() } + MaterialTheme.padding.medium)
+                    } else {
+                        contentPadding
+                    },
                     onClickCover = { history -> onClickCover(history.mangaId) },
                     onClickResume = { history -> onClickResume(history.mangaId, history.chapterId) },
                     onClickDelete = { item -> onDialogChange(HistoryScreenModel.Dialog.Delete(item)) },

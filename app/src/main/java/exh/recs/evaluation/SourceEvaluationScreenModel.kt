@@ -27,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -188,7 +189,7 @@ class SourceEvaluationScreenModel(
         // KMK <--
         // KMK --> v0.6.20: reassessment baseline state
         val currentRatedCount: Int = 0,
-        val reassessmentBaselineCount: Int = 0,
+        val reassessmentBaselineCount: Int = -1,
         // KMK <--
         // KMK v0.8.14: Phase E visual-fog reduction -- "skip evaluated"/"include explicit"/candidate
         // diagnostics and the installer-mode selector/Shizuku toggle are secondary setup detail, not
@@ -250,7 +251,6 @@ class SourceEvaluationScreenModel(
         val leftoverPkgName: String? = null,
         // KMK <--
         // KMK --> v0.7.31: C3 — true when profile changed notably since last eval run
-        val profileChangedSinceLastEval: Boolean = false,
         // KMK <--
         // KMK --> v0.8.1-fix3: separate first-class stale/outdated reassessment queue, independent
         // of the unassessed queue's candidates/cursor/canContinue. See
@@ -416,9 +416,8 @@ class SourceEvaluationScreenModel(
         evaluationJobGateway.queueState
             .onEach { jobQueueState ->
                 mutableState.update { it.copy(queueState = jobQueueState ?: SourceEvaluationQueueState()) }
-                // KMK --> v0.6.20: update reassessment baseline when evaluation completes
+                // Refresh the displayed fits when evaluation completes.
                 if (jobQueueState?.status == SourceEvaluationQueueState.Status.Completed) {
-                    updateReassessmentBaseline()
                     loadRecommendationFits()
                 }
                 if (jobQueueState?.isTerminal == true) {
@@ -506,29 +505,17 @@ class SourceEvaluationScreenModel(
             .launchIn(screenModelScope)
         // KMK <--
 
-        // KMK --> v0.6.20: load reassessment state
-        screenModelScope.launch {
-            try {
-                val allTastes = getMangaTaste.awaitAll()
-                val baseline = sourcePreferences.sourceEvaluationLastReassessmentRatingCount().get()
-                // KMK --> v0.7.31: C3 — detect profile change since last eval run
-                val lastRunCount = sourcePreferences.sourceEvaluationLastRunRatingCount().get()
-                val profileChanged = lastRunCount >= 0 && kotlin.math.abs(allTastes.size - lastRunCount) >= 5
-                // KMK <--
+        combine(
+            getMangaTaste.subscribeAll().map { it.size },
+            SuggestionFreshnessPolicy.observeBaseline(sourcePreferences),
+        ) { count, baseline -> count to baseline }
+            .catch { logcat(LogPriority.WARN) { "KMK SourceEvaluation: failed to observe suggestion freshness" } }
+            .onEach { (count, baseline) ->
                 mutableState.update {
-                    it.copy(
-                        currentRatedCount = allTastes.size,
-                        reassessmentBaselineCount = baseline,
-                        profileChangedSinceLastEval = profileChanged,
-                    )
+                    it.copy(currentRatedCount = count, reassessmentBaselineCount = baseline ?: -1)
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.WARN) { "KMK SourceEvaluation: failed to load reassessment state" }
             }
-        }
-        // KMK <--
+            .launchIn(screenModelScope)
 
         // KMK --> v0.6.12: load candidates from broad available extension pool
         getSourceEvaluationCandidates.subscribe()
@@ -970,12 +957,6 @@ class SourceEvaluationScreenModel(
                 mutableState.update { it.copy(screenError = ScreenErrorKey.NoEligibleSources) }
             }
             return false
-        }
-        // KMK <--
-        // KMK --> v0.7.31: C3 — persist rated count so we can detect profile changes after this run
-        if (SourceEvaluationDebugFixture.shouldPersistRunBaseline(debugFixtureMode())) {
-            sourcePreferences.sourceEvaluationLastRunRatingCount().set(s.currentRatedCount)
-            mutableState.update { it.copy(profileChangedSinceLastEval = false) }
         }
         // KMK <--
         // KMK --> v0.6.19: launch as WorkManager foreground job so evaluation continues after leaving screen
@@ -1619,27 +1600,6 @@ class SourceEvaluationScreenModel(
     // KMK <--
 
     // KMK --> v0.6.20: reassessment + management controls
-
-    private fun updateReassessmentBaseline() {
-        screenModelScope.launch {
-            try {
-                val allTastes = getMangaTaste.awaitAll()
-                val now = clock()
-                sourcePreferences.sourceEvaluationLastReassessmentRatingCount().set(allTastes.size)
-                sourcePreferences.sourceEvaluationLastReassessmentAt().set(now)
-                mutableState.update {
-                    it.copy(
-                        currentRatedCount = allTastes.size,
-                        reassessmentBaselineCount = allTastes.size,
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.WARN) { "KMK SourceEvaluation: failed to update reassessment baseline" }
-            }
-        }
-    }
 
     // KMK v0.8.14 -->
     fun toggleSetupOptions() {

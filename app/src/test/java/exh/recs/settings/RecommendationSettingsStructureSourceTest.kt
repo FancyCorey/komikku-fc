@@ -101,6 +101,25 @@ class RecommendationSettingsStructureSourceTest {
     }
 
     @Test
+    fun `numeric settings expose units and only editable rows have an edit action`() {
+        val path = "src/main/java/exh/recs/settings"
+        val diagnostics = readSource("$path/RecommendationDiagnosticsSettingsScreen.kt")
+        val search = readSource("$path/RecommendationSettingsSearchScreen.kt")
+        val taste = readSource("$path/RecommendationTasteTagsSettingsScreen.kt")
+        val editor = readSource("$path/RecommendationSettingsSharedComponents.kt")
+            .substringAfter("internal fun BoundedIntPreferenceRow(")
+            .substringBefore("// KMK <--")
+
+        assertTrue(diagnostics.contains("R.string.kmk_followup_5_for_you_results"))
+        assertTrue(search.contains("R.string.kmk_followup_5_for_you_results"))
+        assertTrue(!diagnostics.contains("valueLabel = { it.toString() }"))
+        assertTrue(taste.contains("R.plurals.kmk_followup_5_chapters"))
+        assertTrue(editor.contains("onPreferenceClick = if (enabled)"))
+        assertTrue(editor.contains("if (showDialog && enabled)"))
+        assertTrue(editor.contains("Icons.Default.Edit"))
+    }
+
+    @Test
     fun `evaluation accounting stays in For You Sources and out of the For You feed`() {
         val feed = readSource("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt")
         val sources = readSource("src/main/java/exh/recs/settings/RecommendationSettingsSharedComponents.kt")

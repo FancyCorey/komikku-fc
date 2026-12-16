@@ -4,7 +4,10 @@ Download chapters to read without a connection. Use the queue to manage pending 
 
 ## Open the download queue from History
 
-When chapters are queued, **History** and **Updates** show a card with the manga cover and download status. Tap the card or swipe it up to open the queue. You can also press and hold **History** or **Updates** in the navigation bar or side rail. Close the sheet to return to the same page.
+Tap the download icon at the top of **History** to open the queue. While a chapter downloads, tap its progress card or swipe it up. You can also press and hold **History** or **Updates** in the navigation bar or side rail.
+
+<p align="center"><img src="../visual-guide/v0.9.5/queue.png" width="280" alt="Open the queue from the download icon in History"></p>
+<p align="center"><em>v0.9.5 development build · Open the queue from the download icon in History.</em></p>
 
 Queued chapters show the manga cover when it’s available. You can also open the queue from a download notification or **More > Download queue**.
 
@@ -134,9 +137,12 @@ Clearing either cache asks for confirmation. Your downloaded chapters stay on th
 <p align="center"><img src="../visual-guide/v0.9.3/storage-cleanup.png" width="300" alt="Data and storage settings with separate options for downloads, chapter pages and previews"></p>
 <p align="center"><em>v0.9.3 · Choose the files you want to remove in Storage cleanup.</em></p>
 
-**Delete downloads outside library** starts immediately. You can also find it in the download queue’s **More** menu. You can leave the screen. A message tells you how many downloads were deleted and how many titles they came from.
+In **History**, tap the download icon, then **Clean up**. Choose **Read chapters** or **Manga outside your library** and tap **Delete**.
 
-Cleanup skips manga in your library or download queue. It also keeps files it can’t identify and folders your storage provider can’t remove safely. It keeps reading progress and tracking. To read a deleted chapter offline again, download it again.
+<p align="center"><img src="../visual-guide/v0.9.5/cleanup.png" width="280" alt="Choose read chapters or manga outside your library"></p>
+<p align="center"><em>v0.9.5 development build · Choose read chapters or manga outside your library.</em></p>
+
+In **Storage cleanup**, **Delete downloads outside library** starts immediately. Cleanup runs in the background and reports how many downloads it removed. It skips queued manga and files it cannot identify.
 
 For more cleanup options, open **Settings > Advanced > Clean up downloaded chapters**.
 

@@ -58,6 +58,7 @@ import eu.kanade.presentation.manga.components.DotSeparatorNoSpaceText
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
 import eu.kanade.presentation.util.animateItemFastScroll
 import eu.kanade.presentation.util.rememberRequestPackageInstallsPermissionState
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.extension.model.storeCaption
@@ -67,6 +68,8 @@ import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
 import exh.recs.discovery.NonInstalledSourceSuggestion
 import exh.recs.discovery.buildDismissalKey
+import exh.recs.evaluation.SourceEvaluationScreen
+import exh.recs.settings.FindNewSourcesScreen
 import exh.recs.sourceprefs.RecommendationSourcePreference
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
 import exh.recs.sourceprefs.SourceNotInterestedMenuItem
@@ -97,6 +100,7 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.header
 import tachiyomi.presentation.core.util.plus
 import tachiyomi.presentation.core.util.secondaryItemAlpha
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 @Composable
 fun ExtensionScreen(
@@ -318,7 +322,7 @@ private fun ExtensionContent(
                                     }
                                 }
                                 // KMK -->
-                                KMR.strings.rec_hub_suggested_sources -> {
+                                KMR.strings.rec_hub_suggested_sources -> if (items.isNotEmpty()) {
                                     {
                                         TextButton(
                                             onClick = {
@@ -328,6 +332,8 @@ private fun ExtensionContent(
                                             Text(stringResource(KMR.strings.extensions_suggested_see_all))
                                         }
                                     }
+                                } else {
+                                    {}
                                 }
                                 KMR.strings.extensions_page_more -> {
                                     {
@@ -374,6 +380,42 @@ private fun ExtensionContent(
             }
 
             // KMK -->
+            if (
+                header == ExtensionUiModel.Header.Resource(KMR.strings.rec_hub_suggested_sources) &&
+                state.searchQuery.isNullOrBlank() && !state.nsfwOnly && !state.isExtensionSelectionMode
+            ) {
+                item(key = "extensions-suggestion-evaluation") {
+                    val freshness = state.suggestionFreshness
+                    val reevaluate = items.isNotEmpty() || freshness != null
+                    Column(Modifier.padding(horizontal = MaterialTheme.padding.medium)) {
+                        if (freshness != null) {
+                            Text(
+                                text = androidStringResource(R.string.kmk_suggestion_rating_threshold, freshness.threshold),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            if (freshness.needsReevaluation) {
+                                Text(
+                                    text = stringResource(KMR.strings.source_evaluation_refresh_suggestions_stale),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = {
+                                if (reevaluate) {
+                                    navigator?.push(FindNewSourcesScreen(anchor = "refresh_suggestions"))
+                                } else {
+                                    navigator?.push(SourceEvaluationScreen(anchor = "two_checks"))
+                                }
+                            },
+                        ) {
+                            val action = if (reevaluate) R.string.kmk_suggestion_reevaluate else R.string.kmk_suggestion_evaluate
+                            Text(androidStringResource(action))
+                        }
+                    }
+                }
+            }
+
             // Selection controls row — appears below the installed header when in selection mode.
             if (
                 state.isExtensionSelectionMode &&

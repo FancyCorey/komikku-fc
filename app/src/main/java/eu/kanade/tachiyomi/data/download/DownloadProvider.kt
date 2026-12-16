@@ -630,6 +630,8 @@ class DownloadProvider(
         } else {
             ownership.snapshot()?.titleNames(source.id, mangaId, name, mangaUrl, probeUnassigned).orEmpty()
         }
+        // Avoid a storage-provider query for every catalogue entry with no owned download folder.
+        if (names.isEmpty()) return emptySequence()
         return sourceFolders(source).flatMap { parent ->
             names.asSequence().mapNotNull { parent.findFile(it) }.filter { it.isDirectory }
         }

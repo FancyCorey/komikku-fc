@@ -14,6 +14,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,8 +22,10 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.history.model.History
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
+import java.util.Date
 
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class, sdk = [30])
@@ -38,6 +41,20 @@ class OutsideLibraryCleanupTest {
         CleanupCounts { file, attrs ->
             attrs.fileKey() ?: if (attrs.isDirectory) attrs.creationTime() else file.readBytes().toList()
         }
+    }
+
+    @Test
+    fun refreshFindsTheLatestUniqueCompletedChapterInReadingHistory() {
+        val previous = Chapter.create().copy(id = 11, read = true)
+        val latest = previous.copy(id = 12)
+        val unfinished = previous.copy(id = 13, read = false)
+        val chapters = listOf(previous, latest, unfinished)
+        val oldest = History(1, previous.id, Date(1), 1)
+        val recent = History(2, latest.id, Date(2), 1)
+        val stillReading = History(3, unfinished.id, Date(3), 1)
+        assertEquals(latest, latestCompletedDownloadCandidate(chapters, listOf(recent, oldest, stillReading)))
+        assertNull(latestCompletedDownloadCandidate(chapters, listOf(oldest.copy(readAt = Date(0)))))
+        assertNull(latestCompletedDownloadCandidate(chapters, listOf(recent, oldest.copy(readAt = recent.readAt))))
     }
 
     @Test

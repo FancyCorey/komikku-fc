@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -512,8 +511,8 @@ private fun CategoriesFilter(
         Text(
             text = stringResource(MR.strings.categories),
             style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.weight(1f))
         TextButton(onClick = { showCategoriesDialog = true }) {
             Text(stringResource(MR.strings.action_edit))
         }

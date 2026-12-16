@@ -10,10 +10,11 @@ class TabbedScreenScrollableRowSourceTest {
     private val source = File("src/main/java/eu/kanade/presentation/components/TabbedScreen.kt").readText().replace("\r\n", "\n")
 
     @Test
-    fun `more than four tabs scroll and four or fewer keep the fixed row`() {
-        assertTrue(source.contains("if (tabs.size > FIXED_TAB_ROW_MAX) {\n                PrimaryScrollableTabRow("))
+    fun `crowded labels can switch smaller tab sets to scrolling`() {
+        assertTrue(source.contains("tabs.size > FIXED_TAB_ROW_MAX || tabLabelsNeedScroll(maxWidth, labels, tabs.map { it.badgeNumber })"))
         assertTrue(source.contains("private const val FIXED_TAB_ROW_MAX = 4"))
-        assertTrue(source.contains("PrimaryTabRow("), "screens with few tabs look as before")
+        assertTrue(source.contains("PrimaryScrollableTabRow("))
+        assertTrue(source.contains("PrimaryTabRow("), "tabs that fit can keep equal widths")
     }
 }
 // KMK <--

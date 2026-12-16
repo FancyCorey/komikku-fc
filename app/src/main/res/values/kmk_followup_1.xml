@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_reader_end_latest_checked">No later chapter on the linked versions checked</string>
+    <string name="kmk_reader_end_check_incomplete">No next chapter here. The linked version check was incomplete.</string>
+</resources>

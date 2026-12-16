@@ -1,5 +1,6 @@
 package exh.util
 
+import exh.recs.links.TrackedGroupCategoryStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
@@ -92,6 +93,9 @@ class GroupUndoService(
             val restored = withContext(NonCancellable) {
                 val committed = inTransaction(restore)
                 if (committed) {
+                    if (entry.actionType == GroupJournalActionType.MERGE) {
+                        TrackedGroupCategoryStore.fromApplication()?.update { it.undoMerge(entry.id) }
+                    }
                     if (recovery == null) {
                         GroupUndoJournal.removeById(entry.id)
                     } else {

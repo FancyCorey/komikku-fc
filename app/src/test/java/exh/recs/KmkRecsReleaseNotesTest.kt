@@ -159,9 +159,9 @@ class KmkRecsReleaseNotesTest {
     fun `the candidate highlights cover the user-visible changes`() {
         val highlights = KmkRecsReleaseNotes.HIGHLIGHTS
         assertEquals(3, highlights.size)
-        assertTrue(highlights.any { "source order" in it })
-        assertTrue(highlights.any { "confirmed tracker entries" in it })
-        assertTrue(highlights.any { "Scheduled source checks" in it })
+        assertTrue(highlights.any { "categories" in it })
+        assertTrue(highlights.any { "Downloads from History" in it })
+        assertTrue(highlights.any { "later chapters" in it })
     }
 
     @Test
@@ -177,7 +177,7 @@ class KmkRecsReleaseNotesTest {
 
     @Test
     fun `the display version uses the approved forward-facing product name`() {
-        assertEquals("Komikku FC v0.9.4", KmkRecsReleaseNotes.DISPLAY_VERSION_NAME)
+        assertEquals("Komikku FC v0.9.5", KmkRecsReleaseNotes.DISPLAY_VERSION_NAME)
         assertTrue(KmkRecsReleaseNotes.VERSION_NAME.startsWith("KMK-Recs "))
     }
 
@@ -340,10 +340,10 @@ class KmkRecsReleaseNotesTest {
     fun `headings are in strictly descending chronological order as written (newest-first)`() {
         // The renderer relies on source order for "newest first" -- verify the file wasn't
         // accidentally reordered. The candidate precedes the published release.
-        val all = headings().drop(8)
+        val all = headings().drop(9)
         assertEquals(
-            listOf("v0.9.4", "v0.9.3-fix2", "v0.9.3-fix1", "v0.9.3", "v0.9.2", "v0.9.1-fix1", "v0.9.1", "v0.9.0"),
-            headings().take(8),
+            listOf("v0.9.5", "v0.9.4", "v0.9.3-fix2", "v0.9.3-fix1", "v0.9.3", "v0.9.2", "v0.9.1-fix1", "v0.9.1", "v0.9.0"),
+            headings().take(9),
         )
         assertEquals("v0.8.25", all[0])
         assertEquals("v0.8.24", all[1])
@@ -439,13 +439,13 @@ class KmkRecsReleaseNotesTest {
 
     // KMK v0.8.23.1 -->
     @Test
-    fun `v094 advances both version codes from v093 fix2`() {
+    fun `v095 advances both version codes from v094`() {
         val androidCode = File("../app/build.gradle.kts").readLines()
             .single { it.startsWith("private val defaultAndroidVersionCode = ") }
             .substringAfter(" = ").trim().toInt()
-        assertEquals(108, androidCode)
-        assertEquals(799, KmkRecsReleaseNotes.VERSION_CODE)
-        assertEquals("KMK-Recs v0.9.4", KmkRecsReleaseNotes.VERSION_NAME)
+        assertEquals(109, androidCode)
+        assertEquals(800, KmkRecsReleaseNotes.VERSION_CODE)
+        assertEquals("KMK-Recs v0.9.5", KmkRecsReleaseNotes.VERSION_NAME)
         assertFalse("v0.9.2-fix1" in headings())
     }
 
@@ -742,6 +742,21 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
+    fun `v095 changelogs cover the same changes and guide links`() {
+        val body = File("../docs/kmk/releases/v0.9.5.md").readText()
+        val history = publicReleaseNotes.substringAfter("## What changed in v0.9.5").substringBefore("\n## ")
+        val app = sectionBodies().first { it.first == "v0.9.5" }.second
+        val bullets = body.lines().filter { it.startsWith("- ") }
+        assertTrue(bullets.isNotEmpty())
+        assertEquals(bullets, history.lines().filter { it.startsWith("- ") })
+        for (bullet in bullets) {
+            val url = bullet.substringAfter("](").substringBefore(")")
+            val description = bullet.substringAfter(").** ")
+            assertTrue(url in app && description in app, "Missing v0.9.5 changelog entry: $bullet")
+        }
+    }
+
+    @Test
     fun `v094 changelogs cover the same changes and guide links`() {
         val body = File("../docs/kmk/releases/v0.9.4.md").readText()
         val history = publicReleaseNotes.substringAfter("## What changed in v0.9.4").substringBefore("\n## ")
@@ -781,8 +796,8 @@ class KmkRecsReleaseNotesTest {
         assertTrue(status.contains("releases/v0.9.3.md"))
         assertTrue(status.contains("releases/tag/v0.9.2)"))
         assertFalse(status.contains("releases/tag/v0.9.3)"))
-        assertTrue("[Komikku FC v0.9.3-fix2](releases/v0.9.3-fix2.md) is the latest stable release." in status)
-        assertTrue("The previous stable release was [Komikku FC v0.9.3-fix1](releases/v0.9.3-fix1.md)." in status)
+        assertTrue("[Komikku FC v0.9.4](releases/v0.9.4.md) is the latest stable release." in status)
+        assertTrue("The previous stable release was [Komikku FC v0.9.3-fix2](releases/v0.9.3-fix2.md)." in status)
         val patch = File("../docs/kmk/releases/v0.9.3-fix1.md").readText()
         assertEquals("# Komikku FC v0.9.3-fix1", patch.lineSequence().first())
         assertTrue("Komikku-KMK-v0.9.3-fix1.apk" in patch)

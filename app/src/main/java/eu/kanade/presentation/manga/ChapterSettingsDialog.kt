@@ -239,6 +239,7 @@ private fun SetAsDefaultDialog(
         title = { Text(text = stringResource(MR.strings.chapter_settings)) },
         text = {
             Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(text = stringResource(MR.strings.confirm_set_chapter_settings))

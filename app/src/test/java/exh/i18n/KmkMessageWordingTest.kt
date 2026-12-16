@@ -13,8 +13,8 @@ class KmkMessageWordingTest {
 
     @Test
     fun `reviewed messages use plain consistent wording`() {
-        val strings = values("strings.xml", "string").mapValues { it.value.single() }
-        val plurals = values("plurals.xml", "item", parentName = true)
+        val strings = values("../i18n-kmk/src/commonMain/moko-resources/base/strings.xml", "string").mapValues { it.value.single() }
+        val plurals = values("../i18n-kmk/src/commonMain/moko-resources/base/plurals.xml", "item", parentName = true)
         val reviewed = reviewedStrings.map { it to strings.getValue(it) } +
             reviewedPlurals.flatMap { name -> plurals.getValue(name).map { name to it } }
         val banned = listOf("could not", "failed to", "unable to", " -- ", "please ")
@@ -29,7 +29,10 @@ class KmkMessageWordingTest {
         assertEquals("Couldn’t save the change. Try again.", strings["link_group_management_operation_failed"])
         assertEquals("Lower repeated picks", strings["rec_exposure_window"])
         assertEquals("Reset the recheck reminder", strings["reset_ratings_baseline_title"])
-        assertTrue(strings.getValue("reset_ratings_baseline_summary").contains("suggest a recheck again"))
+        assertEquals(
+            "Clear the reminder until a source check completes again.",
+            values("src/main/res/values/kmk_followup_4.xml", "string").getValue("kmk_suggestion_reset_summary").single(),
+        )
         assertEquals("Skip sources that find nothing", strings["rec_auto_recheck_apply"])
         assertTrue(strings.getValue("rec_hub_skipped_row_summary").contains("Skip sources that find nothing"))
     }
@@ -49,7 +52,7 @@ class KmkMessageWordingTest {
     private fun values(file: String, tag: String, parentName: Boolean = false): Map<String, List<String>> {
         val factory = DocumentBuilderFactory.newInstance()
             .apply { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-        val document = factory.newDocumentBuilder().parse(File("../i18n-kmk/src/commonMain/moko-resources/base", file))
+        val document = factory.newDocumentBuilder().parse(File(file))
         val nodes = document.getElementsByTagName(tag)
         return (0 until nodes.length).map { nodes.item(it) as Element }
             .groupBy(

@@ -489,6 +489,47 @@ class TrackLocallyBatchActionsComposeTest {
     }
 
     @Test
+    fun directTrackerTagsOpenTheSelectedServiceAndDisableWhileBusy() {
+        val services = listOf(tracker(1, "MyAnimeList"), tracker(2, "AniList"))
+        val busy = mutableStateOf(false)
+        val opened = mutableListOf<Long?>()
+        val run = TrackerAutoLinker.Run(
+            total = 2,
+            done = 2,
+            finished = true,
+            failed = 1,
+            ids = setOf(7L),
+            revisions = mapOf(1L to 1L, 2L to 1L),
+            failures = setOf(TrackerAutoLinker.Key(7, 2)),
+        )
+        compose.setContent {
+            MaterialTheme {
+                BatchRow(
+                    row = TrackLocallyRow(Manga.create().copy(id = 7L, ogTitle = "Edition"), "Source", matching = false),
+                    running = busy.value,
+                    sourceLabel = "Source",
+                    onChooseGroup = {},
+                    onInclude = {},
+                    onFindOtherVersions = {},
+                    onSkip = {},
+                    trackers = services,
+                    onExternalTracking = { opened.add(it) },
+                    linkRun = run,
+                    hideCovers = true,
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Edition. MyAnimeList: not linked").performClick()
+        val failed = compose.onNodeWithContentDescription("Edition. AniList: link failed")
+        failed.performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(1L, 2L), opened)
+            busy.value = true
+        }
+        failed.assertIsNotEnabled()
+    }
+
+    @Test
     fun largeTextRowNamesEachAffectedServiceWithoutFlaggingOtherTitles() {
         val services = listOf(tracker(1, "MyAnimeList"), tracker(2, "AniList"))
         val run = TrackerAutoLinker.Run(

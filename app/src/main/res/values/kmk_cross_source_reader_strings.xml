@@ -6,11 +6,11 @@
     <string name="kmk_best_version_confirm_migrate">Confirm migration</string>
     <string name="kmk_best_version_copy_complete">Copy complete</string>
     <string name="kmk_best_version_copying">Copying version&#8230;</string>
-    <string name="kmk_best_version_can_leave">You can leave. Reopen Best Version from the original manga to check the result.</string>
-    <string name="kmk_best_version_link_saved">The link between versions was saved.</string>
+    <string name="kmk_best_version_can_leave">Reopen Best Version from the original manga to check the result.</string>
+    <string name="kmk_best_version_link_saved">Versions linked.</string>
     <string name="kmk_best_version_partial">Some changes may already have been applied. Check both versions before trying again.</string>
-    <string name="kmk_best_version_interrupted">The operation was interrupted.</string>
-    <string name="kmk_best_version_current_included">Current version, included in comparison</string>
+    <string name="kmk_best_version_interrupted">Operation interrupted.</string>
+    <string name="kmk_best_version_current_included">Current version</string>
     <string name="kmk_best_version_retry_failed_previews">Retry failed previews</string>
     <string name="kmk_best_version_impact_chapters">reading progress</string>
     <string name="kmk_best_version_impact_categories">categories</string>
