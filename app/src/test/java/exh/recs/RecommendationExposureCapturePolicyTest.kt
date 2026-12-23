@@ -140,5 +140,13 @@ class RecommendationExposureCapturePolicyTest {
             ),
         )
     }
+
+    @Test
+    fun `settled means loaded, non-empty and every source finished, whatever was recorded before`() {
+        assertTrue(RecommendationExposureCapturePolicy.isSettled(isLoading = false, hasItems = true, total = 2, progress = 2))
+        assertFalse(RecommendationExposureCapturePolicy.isSettled(isLoading = true, hasItems = true, total = 2, progress = 2))
+        assertFalse(RecommendationExposureCapturePolicy.isSettled(isLoading = false, hasItems = false, total = 2, progress = 2))
+        assertFalse(RecommendationExposureCapturePolicy.isSettled(isLoading = false, hasItems = true, total = 0, progress = 0))
+        assertFalse(RecommendationExposureCapturePolicy.isSettled(isLoading = false, hasItems = true, total = 2, progress = 1))
+    }
 }
-// KMK <--

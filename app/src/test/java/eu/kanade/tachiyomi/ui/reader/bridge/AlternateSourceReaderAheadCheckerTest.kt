@@ -83,6 +83,25 @@ class AlternateSourceReaderAheadCheckerTest {
     }
 
     @Test
+    fun `manual results show later chapters without promoting a search hit to a confirmed source`() = runTest {
+        val hit = candidate(2, AlternateSourceReaderCandidateOrigin.LIVE_SEARCH, needsConfirmation = true)
+        val checker = checker(listOf(hit), mapOf(2L to chapters(34f, 35f)))
+        val visible = checker.checkVisible(34f, listOf(hit), discoveryIncomplete = false)
+        assertEquals(35f, visible.aheadByKey.getValue("2:/m/2").nextChapter)
+        assertEquals(Offer.None, checker.check(request, 34f).offer)
+    }
+
+    @Test
+    fun `manual results distinguish no later chapter from incomplete coverage`() = runTest {
+        val checker = checker(emptyList(), mapOf(2L to chapters(34f)))
+        val visible = checker.checkVisible(34f, listOf(candidate(2)), discoveryIncomplete = false)
+        assertEquals(Offer.None, visible.offer)
+        assertEquals(AlternateSourceReaderAheadChecker.Coverage.COMPLETE, visible.coverage)
+        val partial = checker.checkVisible(34f, listOf(candidate(2), candidate(3)), discoveryIncomplete = false)
+        assertEquals(AlternateSourceReaderAheadChecker.Coverage.PARTIAL, partial.coverage)
+    }
+
+    @Test
     fun `a version that fails or times out is left out and invents nothing`() = runTest {
         val report = checker(
             listOf(candidate(2), candidate(3), candidate(4)),

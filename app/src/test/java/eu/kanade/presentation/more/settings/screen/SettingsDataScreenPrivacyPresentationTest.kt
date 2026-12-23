@@ -8,6 +8,16 @@ import java.io.File
 class SettingsDataScreenPrivacyPresentationTest {
 
     @Test
+    fun `storage help announces its actual destination`() {
+        val source = File("src/main/java/eu/kanade/presentation/more/settings/screen/SettingsDataScreen.kt").readText()
+        val help = source.substringAfter("fun RowScope.AppBarAction()").substringBefore("override fun getPreferences")
+        assertTrue(source.contains("/docs/faq/storage"))
+        assertTrue(help.contains("openUri(HELP_URL)"))
+        assertTrue(help.contains("MR.strings.onboarding_storage_help_action"))
+        assertFalse(help.contains("MR.strings.tracking_guide"))
+    }
+
+    @Test
     fun `storage location presentation never exposes a path or URI`() {
         val source = File("src/main/java/eu/kanade/presentation/more/settings/screen/SettingsDataScreen.kt").readText()
         val storageText = source.substringAfter("fun storageLocationText(").substringBefore("private fun getStorageLocationPref")

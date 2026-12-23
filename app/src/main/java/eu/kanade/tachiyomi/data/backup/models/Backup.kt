@@ -45,6 +45,7 @@ data class Backup(
     // KMK v0.8.21-fix2: AUG-14 slice 3 -- saved For You focus modes (proto 632)
     @ProtoNumber(632) var backupSavedFocusModes: List<BackupSavedFocusMode> = emptyList(),
     @ProtoNumber(633) var backupLocalTrackingExclusions: List<BackupLocalTrackingExclusion> = emptyList(),
+    @ProtoNumber(634) var backupGroupCategories: List<BackupGroupCategory> = emptyList(),
     // KMK <--
     // KMK <--
     // KMK <--

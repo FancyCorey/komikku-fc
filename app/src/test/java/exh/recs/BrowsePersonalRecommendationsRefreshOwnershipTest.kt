@@ -55,7 +55,9 @@ class BrowsePersonalRecommendationsRefreshOwnershipTest {
     fun `cancelled refresh cannot persist partial run summaries`() {
         val source = source()
         val cancellationGuard = source.indexOf("if (!isActive) return@launch")
-        val persistenceStart = source.indexOf("// Persist strategy map and source run statuses")
+        val persistenceStart = source.indexOf("finishSourceRun(refreshGeneration, attempts) {")
+        val strategyWrite = source.indexOf("sourcePreferences.recommendationSourceStrategies().set(", persistenceStart)
+        assertTrue(strategyWrite > persistenceStart)
 
         assertTrue(cancellationGuard >= 0)
         assertTrue(persistenceStart > cancellationGuard)

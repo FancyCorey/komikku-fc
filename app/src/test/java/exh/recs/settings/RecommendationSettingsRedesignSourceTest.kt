@@ -125,7 +125,11 @@ class RecommendationSettingsRedesignSourceTest {
         listOf("installer_header", "refresh_suggestions", "diagnostics_header").forEach { key ->
             assertFalse(list.contains("item(key = \"$key\")"), "$key moved off the evaluation page")
         }
-        val keys = content.substringAfter("val itemKeysInOrder").substringBefore("ScrollToAnchorEffect(")
+        val keys = content.substringAfter("val itemKeysInOrder").substringBefore("val focus = notificationFocus")
+        assertTrue(keys.contains("add(\"refresh_suggestions\")"))
+        val refresh = list.substringAfter("if (openRefresh) {").substringBefore("item(key = \"two_checks\")")
+        assertTrue(refresh.contains("sourceEvaluationRefreshRow(state)"))
+        assertTrue(refresh.contains("return@LazyColumn"), "rechecking must never show the new-source controls")
         assertTrue(keys.contains("add(\"eval_sort\")"), "anchor keys still mirror the page")
         assertFalse(keys.contains("installer_header"))
     }

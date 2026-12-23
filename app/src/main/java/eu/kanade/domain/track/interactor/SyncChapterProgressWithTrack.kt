@@ -2,6 +2,7 @@ package eu.kanade.domain.track.interactor
 
 import android.app.Application
 import eu.kanade.domain.track.model.toDbTrack
+import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.domain.track.service.DelayedTrackingUpdateJob
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.domain.track.store.DelayedTrackingStore
@@ -15,6 +16,7 @@ import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.toChapterUpdate
 import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.model.hasSameRemoteEntry
 import tachiyomi.domain.tracker.model.TrackerChapterProgressMappingPolicy
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -25,8 +27,8 @@ class SyncChapterProgressWithTrack(
     private val insertTrack: InsertTrack,
     private val getChaptersByMangaId: GetChaptersByMangaId,
     private val trackPreferences: TrackPreferences,
-    private val enqueueUploadRetry: (Long, Double) -> Unit = { trackId, chapterNumber ->
-        Injekt.get<DelayedTrackingStore>().add(trackId, chapterNumber)
+    private val enqueueUploadRetry: (Track, Double) -> Unit = { track, chapterNumber ->
+        Injekt.get<DelayedTrackingStore>().add(track, chapterNumber)
         DelayedTrackingUpdateJob.setupTask(Injekt.get<Application>())
     },
 ) {
@@ -59,6 +61,11 @@ class SyncChapterProgressWithTrack(
         // KMK <--
     ): Int? {
         // KMK <--
+        val revision = tracker.signInRevision
+        fun sameAccount() = tracker.isLoggedIn && tracker.signInRevision == revision
+        val expected = if (remoteTrack.id > 0) remoteTrack else insertTrack.findSavedBinding(remoteTrack) ?: return null
+        if (!sameAccount() || expected.mangaId != mangaId || !insertTrack.isCurrent(expected)) return null
+
         // Current chapters in database, sort by source's order because database's order is a mess
         val dbChapters = getChaptersByMangaId.await(mangaId)
             // KMK -->
@@ -82,7 +89,7 @@ class SyncChapterProgressWithTrack(
         val sourceTarget = if (applyRemoteToLocal) {
             TrackerChapterProgressMappingPolicy.resolve(
                 chapters = dbChapters,
-                trackerProgress = remoteTrack.lastChapterRead,
+                trackerProgress = expected.lastChapterRead,
                 allowReadingOrderFallback = trackPreferences.matchTrackerProgressByReadingOrder().get(),
             )
         } else {
@@ -103,38 +110,48 @@ class SyncChapterProgressWithTrack(
         // only take into account continuous reading
         val localLastRead = sortedChapters.takeWhile { it.read }.lastOrNull()?.chapterNumber ?: 0F
         // Tracker will update to latest read chapter
-        val lastRead = max(remoteTrack.lastChapterRead, localLastRead.toDouble())
-        val updatedTrack = remoteTrack.copy(lastChapterRead = lastRead)
+        val lastRead = max(expected.lastChapterRead, localLastRead.toDouble())
+        var persisted = expected
+        if (lastRead > expected.lastChapterRead) {
+            try {
+                persisted = expected.withProgressUploadLock {
+                    val current = if (insertTrack.isCurrent(expected)) expected else insertTrack.findSavedBinding(expected)
+                    if (current == null || !sameAccount()) return@withProgressUploadLock null
+                    if (current.lastChapterRead >= lastRead) return@withProgressUploadLock current
 
-        // Update Tracker to localLastRead if needed. Only a failure before remote success
-        // is a delayed tracking failure; local persistence must not create a false upload retry.
-        if (lastRead > remoteTrack.lastChapterRead) {
-            try {
-                tracker.update(updatedTrack.toDbTrack())
+                    val refreshed = checkNotNull(tracker.refresh(current.toDbTrack()).toDomainTrack(idRequired = false))
+                    if (!current.hasSameRemoteEntry(refreshed) || current.mangaId != refreshed.mangaId ||
+                        !insertTrack.isCurrent(current) || !sameAccount()
+                    ) {
+                        return@withProgressUploadLock null
+                    }
+                    val response = if (refreshed.lastChapterRead < lastRead) {
+                        val request = refreshed.copy(id = current.id, lastChapterRead = lastRead).toDbTrack()
+                        checkNotNull(tracker.update(request).toDomainTrack(idRequired = false))
+                    } else {
+                        refreshed
+                    }
+                    if (!sameAccount() || !insertTrack.updateIfUnchanged(current, response)) return@withProgressUploadLock null
+                    val saved = response.copy(
+                        id = current.id,
+                        remoteUrl = current.remoteUrl,
+                        libraryId = current.libraryId?.takeIf { it > 0 } ?: response.libraryId,
+                    )
+                    MirrorTrackToLinkedVersions(insertTrack = { insertTrack }).await(saved)
+                    saved
+                } ?: return null
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (queueFailedUpload) {
-                    enqueueUploadRetry(remoteTrack.id, lastRead)
-                }
+                if (queueFailedUpload && sameAccount()) enqueueUploadRetry(expected, lastRead)
                 logcat(LogPriority.WARN, e)
                 return null
             }
-            try {
-                insertTrack.await(updatedTrack)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.WARN, e)
-                return null
-            }
-            // KMK --> v0.8.24: the tracker entry is universal across versions of a manga
-            MirrorTrackToLinkedVersions(insertTrack = { insertTrack }).await(updatedTrack)
-            // KMK <--
         }
         try {
+            if (!insertTrack.isCurrent(persisted) || !sameAccount()) return null
             // Always update local chapters following Tracker even past chapters
-            if (chapterUpdates.isNotEmpty() && !tracker.hasNotStartedReading(remoteTrack.status)) {
+            if (chapterUpdates.isNotEmpty() && !tracker.hasNotStartedReading(expected.status)) {
                 updateChapter.awaitAll(chapterUpdates)
                 return lastRead.toInt()
             }

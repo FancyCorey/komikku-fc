@@ -98,6 +98,7 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
         } finally {
             context.cancelNotification(Notifications.ID_RESTORE_PROGRESS)
             // KMK -->
+            if (isSync && !isStopped) releaseSyncInput(context, uri)
             backupRestoreStatus.stop()
             // KMK <--
         }
@@ -129,16 +130,39 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
             options: RestoreOptions,
             sync: Boolean = false,
         ): Operation {
+            val request = restoreRequest(uri, options, sync)
+            return context.workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.KEEP, request)
+        }
+
+        // KMK: KEEP can succeed without accepting this particular request.
+        internal suspend fun enqueueSync(context: Context, uri: Uri, options: RestoreOptions) {
+            val request = restoreRequest(uri, options, true)
+            val manager = context.workManager
+            manager.enqueueUniqueWork(TAG, ExistingWorkPolicy.KEEP, request).result.await()
+            if (manager.getWorkInfoById(request.id).await() == null) {
+                releaseSyncInput(context, uri)
+                error("Another restore is pending")
+            }
+        }
+
+        private fun releaseSyncInput(context: Context, uri: Uri) {
+            if (uri.scheme != "file") return
+            val file = java.io.File(uri.path ?: return)
+            if (file.parentFile == context.cacheDir && file.name.startsWith("kmk_sync_") && file.name.endsWith(".proto.gz")) {
+                file.delete()
+            }
+        }
+
+        private fun restoreRequest(uri: Uri, options: RestoreOptions, sync: Boolean): androidx.work.OneTimeWorkRequest {
             val inputData = workDataOf(
                 LOCATION_URI_KEY to uri.toString(),
                 SYNC_KEY to sync,
                 OPTIONS_KEY to options.asBooleanArray(),
             )
-            val request = OneTimeWorkRequestBuilder<BackupRestoreJob>()
+            return OneTimeWorkRequestBuilder<BackupRestoreJob>()
                 .addTag(TAG)
                 .setInputData(inputData)
                 .build()
-            return context.workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.KEEP, request)
         }
 
         fun stop(context: Context) {

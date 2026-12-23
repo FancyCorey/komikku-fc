@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.reader.ReaderScheduleDialog
+import eu.kanade.tachiyomi.ui.reader.ReaderEffectiveResourcePolicy
 import eu.kanade.tachiyomi.ui.reader.schedule.ReaderSchedulePersistence
 import eu.kanade.tachiyomi.ui.reader.schedule.ReaderScheduleStore
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderBottomButton
@@ -586,12 +587,18 @@ object SettingsReaderScreen : SearchableSettings {
     // SY -->
     @Composable
     private fun getPageDownloadingGroup(readerPreferences: ReaderPreferences): Preference.PreferenceGroup {
+        // KMK: show the effective limit even for a restored zero, without rewriting the saved value.
+        val saved by readerPreferences.readerThreads.collectAsState()
+        val preload by readerPreferences.preloadSize.collectAsState()
+        val limits = ReaderEffectiveResourcePolicy.MIN_WORKER_COUNT..ReaderEffectiveResourcePolicy.MAX_WORKER_COUNT
         return Preference.PreferenceGroup(
             title = stringResource(SYMR.strings.page_downloading),
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.ListPreference(
                     preference = readerPreferences.preloadSize,
                     entries = persistentMapOf(
+                        // KMK: disable speculative requests without disabling the current page.
+                        0 to stringResource(MR.strings.off),
                         4 to stringResource(SYMR.strings.reader_preload_amount_4_pages),
                         6 to stringResource(SYMR.strings.reader_preload_amount_6_pages),
                         8 to stringResource(SYMR.strings.reader_preload_amount_8_pages),
@@ -608,7 +615,10 @@ object SettingsReaderScreen : SearchableSettings {
                     preference = readerPreferences.readerThreads,
                     title = stringResource(SYMR.strings.download_threads),
                     subtitle = stringResource(SYMR.strings.download_threads_summary),
-                    entries = List(5) { it }.associateWith { it.toString() }.toImmutableMap(),
+                    entries = limits.associate { limit ->
+                        val key = if (limit == saved.coerceIn(limits)) saved else limit
+                        key to limit.toString()
+                    }.toImmutableMap(),
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = readerPreferences.cacheSize,
@@ -635,8 +645,13 @@ object SettingsReaderScreen : SearchableSettings {
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.aggressivePageLoading,
+                    enabled = preload != 0,
                     title = stringResource(SYMR.strings.aggressively_load_pages),
-                    subtitle = stringResource(SYMR.strings.aggressively_load_pages_summary),
+                    subtitle = if (preload == 0) {
+                        "${stringResource(SYMR.strings.reader_preload_amount)} · ${stringResource(MR.strings.off)}"
+                    } else {
+                        stringResource(SYMR.strings.aggressively_load_pages_summary)
+                    },
                 ),
             ),
         )

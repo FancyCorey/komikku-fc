@@ -106,6 +106,10 @@ class OcrRepositoryDeletionIntegrationTest {
 
         val repository = OcrIndexRepository(handler)
         val runGeneration = repository.beginIndexing()
+        assertEquals(false, repository.deleteChapterWhenIdle(10))
+        assertEquals(false, repository.deleteMangaWhenIdle(1))
+        repository.finishIndexing(runGeneration)
+        assertEquals(true, repository.deleteChapterWhenIdle(10))
         repository.deleteAll()
         ChapterRepositoryImpl(handler).removeChaptersWithIds(listOf(10))
         val writeAccepted = repository.upsertPage(

@@ -107,7 +107,8 @@ private fun BaseTachiyomiTheme(
     )
 }
 
-private fun getThemeColorScheme(
+// KMK: Preview swatches use the same palette without building another theme hierarchy.
+internal fun getThemeColorScheme(
     context: Context,
     appTheme: AppTheme,
     isDark: Boolean,

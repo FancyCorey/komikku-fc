@@ -23,7 +23,8 @@ internal class MonetColorScheme(context: Context) : BaseColorScheme() {
             ?.primaryColor
             ?.toArgb()
         if (seed != null) {
-            MonetCompatColorScheme(Color(seed))
+            // KMK: Reuse only the last wallpaper palette.
+            MonetCompatColorScheme.forSeed(Color(seed))
         } else {
             TachiyomiColorScheme
         }
@@ -44,11 +45,20 @@ private class MonetSystemColorScheme(context: Context) : BaseColorScheme() {
     override val darkScheme = dynamicDarkColorScheme(context)
 }
 
-internal class MonetCompatColorScheme(seed: Color) : BaseColorScheme() {
+internal class MonetCompatColorScheme private constructor(private val seed: Color) : BaseColorScheme() {
     override val lightScheme = generateColorSchemeFromSeed(seed = seed, dark = false)
     override val darkScheme = generateColorSchemeFromSeed(seed = seed, dark = true)
 
     companion object {
+        // Wallpaper colors can change between screens. Retain only the last palette, never a Context.
+        private var lastPalette: MonetCompatColorScheme? = null
+
+        @Synchronized
+        fun forSeed(seed: Color): MonetCompatColorScheme {
+            return lastPalette?.takeIf { it.seed == seed }
+                ?: MonetCompatColorScheme(seed).also { lastPalette = it }
+        }
+
         fun generateColorSchemeFromSeed(seed: Color, dark: Boolean): ColorScheme {
             return DynamicScheme(
                 seedColor = seed,

@@ -1,5 +1,6 @@
 package exh.recs
 
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -42,13 +43,30 @@ class RecommendationLoadingTerminalOwnershipSourceTest {
     }
 
     @Test
-    fun `visible exposure is guarded by generation and settled result policy`() {
+    fun `visible exposure follows settled on-screen cards and grouping keeps the whole settled feed`() {
         val model = source("src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt")
         val tab = source("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt")
-        assertTrue(model.contains("lastExposureRecordedGeneration"))
-        assertTrue(model.contains("RecommendationExposureCapturePolicy.shouldRecord"))
-        assertTrue(tab.contains("LaunchedEffect(state.resultGeneration, allDone, rowsReady)"))
-        assertTrue(tab.contains("onVisibleResultsRendered(topPicks + sourceCards)"))
+        assertTrue(model.contains("RecommendationExposureCapturePolicy.isSettled"))
+        assertTrue(model.contains("recorded.add(it)"))
+        // A failed write releases its cards, and no path records the whole feed unfiltered.
+        assertTrue(model.contains("recorded.removeAll(newlyShown.keys)"))
+        assertFalse(model.contains("fun recordVisibleExposure() ="))
+        assertTrue(tab.contains("modifier = Modifier.trackForYouFeedInWindow(visibleRows)"))
+        // Exposure comes from the on-screen tracker, never from the list of every loaded card.
+        val report = tab.substringAfter("ReportSettledVisibleCards(")
+        assertTrue(report.length < tab.length)
+        assertTrue(report.substringBefore(")").contains("active = allDone && rowsReady"))
+        assertTrue(tab.contains("onVisible = onVisibleResultsRendered"))
+        assertFalse(tab.contains("onVisibleResultsRendered(settledCards)"))
+        assertTrue(tab.contains("TrackForYouRow(visibleRows, \"top_picks\", rowState, combinedShown.result)"))
+        assertTrue(tab.contains("TrackForYouRow(visibleRows, source.id, rowState, shown.result)"))
+        // Grouping still gathers the settled feed off the UI thread and waits for a quiet feed.
+        val settled = tab.substringAfter("LaunchedEffect(state.resultGeneration, IdentityKey(display), useFocusedResults, allDone, rowsReady)")
+        assertTrue(settled.length < tab.length)
+        val group = settled.indexOf("onGroupWhenIdle(settledCards)")
+        assertTrue(settled.indexOf("if (!allDone || !rowsReady) return@LaunchedEffect") in 0 until group)
+        assertTrue(settled.indexOf("withContext(kotlinx.coroutines.Dispatchers.Default)") in 0 until group)
+        assertTrue(settled.indexOf("awaitFeedIdle(") in 0 until group)
     }
 
     private fun source(path: String): String = File(path).also {

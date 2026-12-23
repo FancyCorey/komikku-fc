@@ -80,6 +80,26 @@ class ManageGroupLabelsTest {
         assertTrue(unique.key !in numbers)
     }
 
+    @Test
+    fun `same-site duplicates are told apart by the differing address part`() {
+        val numeric = ManagedEdition(CrossSourceRecordKey(3, "84264"), "Blinker", "Site")
+        val slug = ManagedEdition(CrossSourceRecordKey(3, "/manga/magic-academy-blinker/"), "blinker", "site")
+        val unique = ManagedEdition(CrossSourceRecordKey(3, "/manga/other/"), "Other", "Site")
+
+        val addresses = managedEditionAddresses(listOf(numeric, slug, unique))
+        assertEquals(mapOf(numeric.key to "84264", slug.key to "magic-academy-blinker"), addresses)
+        assertEquals("a".repeat(27) + "…", "/title/${"a".repeat(40)}?page=2".addressHint())
+    }
+
+    @Test
+    fun `duplicates whose addresses end the same keep entry numbers`() {
+        val first = ManagedEdition(CrossSourceRecordKey(3, "/a/series/"), "Blinker", "Site")
+        val second = ManagedEdition(CrossSourceRecordKey(3, "/b/Series"), "Blinker", "Site")
+
+        assertTrue(managedEditionAddresses(listOf(first, second)).isEmpty())
+        assertEquals(mapOf(first.key to 1, second.key to 2), managedEditionNumbers(listOf(first, second)))
+    }
+
     private fun group(id: String, vararg titles: String, source: Long = 1L): LinkGroup {
         val members = titles.mapIndexed { index, title ->
             LinkGroupMember(CrossSourceMangaLink(source, "/private-$id-$index", id, title, 1L, 1L), null, "Source")

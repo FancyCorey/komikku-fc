@@ -628,6 +628,10 @@ private fun MangaScreenSmallImpl(
     val chapters = chapterPresentation.processedChapters
     val listItem = chapterPresentation.chapterListItems
     val isAnySelected = state.isAnySelected
+    // KMK: share the selection across toolbar, actions and rows instead of rescanning per row.
+    val selectedChapters = remember(chapters, isAnySelected) {
+        if (isAnySelected) chapters.filter { it.selected } else emptyList()
+    }
     val latestChapterCount = rememberUpdatedState(listItem.size)
     val latestChapterIndexLookup = rememberUpdatedState(currentIndexOfChapter)
     val jumpController = rememberLastReadChapterJumpController()
@@ -695,9 +699,6 @@ private fun MangaScreenSmallImpl(
 
     Scaffold(
         topBar = {
-            val selectedChapterCount: Int = remember(chapters) {
-                chapters.count { it.selected }
-            }
             val isFirstItemVisible by remember {
                 derivedStateOf { chapterListState.firstVisibleItemIndex == 0 }
             }
@@ -734,16 +735,19 @@ private fun MangaScreenSmallImpl(
                 onClearManga = onClearManga,
                 onOpenMangaFolder = onOpenMangaFolder,
                 onClickRelatedMangas = onRelatedMangasScreenClick.takeIf {
-                    !expandRelatedMangas &&
-                        showRelatedMangasInOverflow &&
-                        state.manga.source != MERGED_SOURCE_ID
+                    showSourceSuggestionsInOverflow(
+                        enabled = relatedMangasEnabled,
+                        autoExpand = expandRelatedMangas,
+                        inOverflow = showRelatedMangasInOverflow,
+                        hasSource = state.source !is StubSource && state.manga.source != MERGED_SOURCE_ID,
+                    )
                 },
                 // KMK <--
                 onClickRecommend = onRecommendClicked.takeIf { state.showRecommendationsInOverflow },
                 onClickMergedSettings = onMergedSettingsClicked.takeIf { state.manga.source == MERGED_SOURCE_ID },
                 onClickMerge = onMergeClicked.takeIf { state.showMergeInOverflow },
                 // SY <--
-                actionModeCounter = selectedChapterCount,
+                actionModeCounter = selectedChapters.size,
                 onCancelActionMode = { onAllChapterSelected(false) },
                 onSelectAll = { onAllChapterSelected(true) },
                 onInvertSelection = { onInvertSelection() },
@@ -756,9 +760,6 @@ private fun MangaScreenSmallImpl(
             )
         },
         bottomBar = {
-            val selectedChapters = remember(chapters) {
-                chapters.filter { it.selected }
-            }
             SharedMangaBottomActionMenu(
                 selected = selectedChapters,
                 onMultiBookmarkClicked = onMultiBookmarkClicked,
@@ -777,7 +778,7 @@ private fun MangaScreenSmallImpl(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
-            val isFABVisible = remember(chapters) {
+            val isFABVisible = remember(chapters, isAnySelected) {
                 chapters.fastAny { !it.chapter.read } && !isAnySelected
             }
             SmallExtendedFloatingActionButton(
@@ -990,8 +991,7 @@ private fun MangaScreenSmallImpl(
                                 contentType = MangaScreenItem.RELATED_MANGAS,
                             ) {
                                 OutlinedButtonWithArrow(
-                                    text = stringResource(KMR.strings.pref_source_related_mangas)
-                                        .uppercase(),
+                                    text = stringResource(KMR.strings.pref_source_related_mangas), // KMK: respect the localized label.
                                     onClick = onRelatedMangasScreenClick,
                                 )
                             }
@@ -1046,7 +1046,7 @@ private fun MangaScreenSmallImpl(
                         mergedData = state.mergedData,
                         chapters = listItem,
                         evaluationModeEnabled = evaluationModeEnabled,
-                        isAnyChapterSelected = chapters.fastAny { it.selected },
+                        isAnyChapterSelected = selectedChapters.isNotEmpty(),
                         chapterSwipeStartAction = chapterSwipeStartAction,
                         chapterSwipeEndAction = chapterSwipeEndAction,
                         // SY -->
@@ -1158,6 +1158,10 @@ private fun MangaScreenLargeImpl(
     val chapters = chapterPresentation.processedChapters
     val listItem = chapterPresentation.chapterListItems
     val isAnySelected = state.isAnySelected
+    // KMK: share the selection across toolbar, actions and rows instead of rescanning per row.
+    val selectedChapters = remember(chapters, isAnySelected) {
+        if (isAnySelected) chapters.filter { it.selected } else emptyList()
+    }
     val latestChapterCount = rememberUpdatedState(listItem.size)
     val latestChapterIndexLookup = rememberUpdatedState(currentIndexOfChapter)
 
@@ -1229,9 +1233,6 @@ private fun MangaScreenLargeImpl(
 
     Scaffold(
         topBar = {
-            val selectedChapterCount = remember(chapters) {
-                chapters.count { it.selected }
-            }
             MangaToolbar(
                 modifier = Modifier.onSizeChanged { topBarHeight = it.height },
                 title = state.manga.title,
@@ -1256,16 +1257,19 @@ private fun MangaScreenLargeImpl(
                 onClearManga = onClearManga,
                 onOpenMangaFolder = onOpenMangaFolder,
                 onClickRelatedMangas = onRelatedMangasScreenClick.takeIf {
-                    !expandRelatedMangas &&
-                        showRelatedMangasInOverflow &&
-                        state.manga.source != MERGED_SOURCE_ID
+                    showSourceSuggestionsInOverflow(
+                        enabled = relatedMangasEnabled,
+                        autoExpand = expandRelatedMangas,
+                        inOverflow = showRelatedMangasInOverflow,
+                        hasSource = state.source !is StubSource && state.manga.source != MERGED_SOURCE_ID,
+                    )
                 },
                 // KMK <--
                 onClickRecommend = onRecommendClicked.takeIf { state.showRecommendationsInOverflow },
                 onClickMergedSettings = onMergedSettingsClicked.takeIf { state.manga.source == MERGED_SOURCE_ID },
                 onClickMerge = onMergeClicked.takeIf { state.showMergeInOverflow },
                 // SY <--
-                actionModeCounter = selectedChapterCount,
+                actionModeCounter = selectedChapters.size,
                 onSelectAll = { onAllChapterSelected(true) },
                 onInvertSelection = { onInvertSelection() },
                 onSelectChaptersByRead = onSelectChaptersByRead,
@@ -1281,9 +1285,6 @@ private fun MangaScreenLargeImpl(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.BottomEnd,
             ) {
-                val selectedChapters = remember(chapters) {
-                    chapters.filter { it.selected }
-                }
                 SharedMangaBottomActionMenu(
                     selected = selectedChapters,
                     onMultiBookmarkClicked = onMultiBookmarkClicked,
@@ -1303,7 +1304,7 @@ private fun MangaScreenLargeImpl(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
-            val isFABVisible = remember(chapters) {
+            val isFABVisible = remember(chapters, isAnySelected) {
                 chapters.fastAny { !it.chapter.read } && !isAnySelected
             }
             SmallExtendedFloatingActionButton(
@@ -1499,8 +1500,7 @@ private fun MangaScreenLargeImpl(
                                         ) {
                                             Column {
                                                 RelatedMangaTitle(
-                                                    title = stringResource(KMR.strings.pref_source_related_mangas)
-                                                        .uppercase(),
+                                                    title = stringResource(KMR.strings.pref_source_related_mangas), // KMK: respect the localized label.
                                                     subtitle = null,
                                                     onClick = onRelatedMangasScreenClick,
                                                     onLongClick = null,
@@ -1551,7 +1551,7 @@ private fun MangaScreenLargeImpl(
                                 mergedData = state.mergedData,
                                 chapters = listItem,
                                 evaluationModeEnabled = evaluationModeEnabled,
-                                isAnyChapterSelected = chapters.fastAny { it.selected },
+                                isAnyChapterSelected = selectedChapters.isNotEmpty(),
                                 chapterSwipeStartAction = chapterSwipeStartAction,
                                 chapterSwipeEndAction = chapterSwipeEndAction,
                                 // SY -->
@@ -1781,3 +1781,10 @@ fun metadataDescription(source: Source): MetadataDescriptionComposable? {
     }
 }
 // SY <--
+
+internal fun showSourceSuggestionsInOverflow(
+    enabled: Boolean,
+    autoExpand: Boolean,
+    inOverflow: Boolean,
+    hasSource: Boolean,
+): Boolean = enabled && !autoExpand && inOverflow && hasSource

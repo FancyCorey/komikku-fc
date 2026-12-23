@@ -14,7 +14,8 @@ class SyncManagerPrivacyLoggingTest {
         assertFalse(source.contains("Adding to favorites: \${remoteManga.title}"))
         assertFalse(source.contains("Already up-to-date favorite: \${remoteManga.title}"))
         assertFalse(source.contains("Adding to non-favorites: \${remoteManga.title}"))
-        assertTrue(source.contains("Sync backup cache prepared"))
+        assertTrue(source.contains("Failed to write sync data to cache"))
+        assertFalse(source.lineSequence().any { "logcat" in it && ("backupUri" in it || "cacheFile" in it) })
     }
 
     @Test

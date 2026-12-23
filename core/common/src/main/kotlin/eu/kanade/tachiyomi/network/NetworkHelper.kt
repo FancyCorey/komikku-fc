@@ -104,19 +104,19 @@ import kotlin.random.Random
         )
         .build()
 
+    fun downloadFileWithResume(url: String, outputFile: File, progressListener: ProgressListener) {
+        downloadFileWithResume(url, outputFile, progressListener) { false }
+    }
+
     /**
-     * Allow to download a big file with retry & resume capability because
-     * normally it would get a Timeout exception.
-     *
-     * Stops with a [CancellationException] once [isCancelled] returns true: it is checked before writing each read
-     * and before each retry, so a replaced or cancelled download stops writing to [outputFile], which another
-     * download may already be using.
+     * Downloads a file with retry and resume support. Checks [isCancelled] before writing each read
+     * and before each retry so a cancelled attempt stops writing to [outputFile].
      */
     fun downloadFileWithResume(
         url: String,
         outputFile: File,
         progressListener: ProgressListener,
-        isCancelled: () -> Boolean = { false },
+        isCancelled: () -> Boolean,
     ) {
         downloadFileWithResume(clientWithTimeOut(callTimeout = 120), url, outputFile, progressListener, isCancelled)
     }
@@ -147,56 +147,78 @@ import kotlin.random.Random
             isCancelled: () -> Boolean,
             backoff: (attempt: Int) -> Long = { calculateExponentialBackoff(it) },
         ) {
-            var downloadedBytes: Long
+            var resumeAllowed = true
+            var validator: String? = null
 
-            var attempt = 0
-
-            while (attempt < MAX_RETRY) {
+            repeat(MAX_RETRY) { attempt ->
                 if (isCancelled()) throw CancellationException("Download cancelled")
                 try {
-                    // Check how much has already been downloaded
-                    downloadedBytes = outputFile.length()
-                    // Set up request with Range header to resume from the last byte
-                    val request = GET(
-                        url = url,
-                        headers = Headers.Builder()
-                            .add("Range", "bytes=$downloadedBytes-")
-                            .build(),
-                    )
+                    val offset = if (resumeAllowed) outputFile.length() else 0L
+                    val headers = Headers.Builder().add("Accept-Encoding", "identity")
+                    if (offset > 0L) {
+                        headers.add("Range", "bytes=$offset-")
+                        validator?.let { headers.add("If-Range", it) }
+                    }
 
-                    var failed = false
+                    val request = GET(url = url, headers = headers.build())
                     val call = client.newCachelessCallWithProgress(request, progressListener)
                     call.execute().use { response ->
-                        // Cancelled while waiting for the response: the file may belong to a newer download now
                         if (isCancelled()) throw CancellationException("Download cancelled")
-                        if (response.code == 200 || response.code == 206) {
-                            // Only a 206 continues from the bytes already saved. A server that ignores Range answers
-                            // 200 with the whole file, which replaces them.
-                            val startPosition = if (response.code == 206) downloadedBytes else 0L
-                            saveResponseToFile(response, outputFile, startPosition) {
-                                isCancelled().also { cancelled -> if (cancelled) call.cancel() }
+                        val bodyLength = response.body.contentLength()
+                        val etag = response.header("ETag")
+                        val strongEtag = etag?.takeIf { it.length >= 2 && it.first() == '"' && it.last() == '"' }
+                        val expectedBytes = when (response.code) {
+                            200 -> {
+                                validator = strongEtag
+                                resumeAllowed = true
+                                bodyLength
                             }
-                            return
-                        } else {
-                            attempt++
-                            logcat(LogPriority.ERROR) { "Unexpected response code: ${response.code}. Retrying..." }
-                            if (response.code == 416) {
-                                // 416: Range Not Satisfiable
-                                outputFile.delete()
+                            206 -> {
+                                val rangeLength = completeRangeLength(response.header("Content-Range"), offset)
+                                if (
+                                    rangeLength == null ||
+                                    (bodyLength >= 0L && bodyLength != rangeLength) ||
+                                    (validator != null && etag != null && etag != validator)
+                                ) {
+                                    resumeAllowed = false
+                                    throw IOException("Invalid partial download response")
+                                }
+                                if (validator == null) {
+                                    validator = strongEtag
+                                }
+                                rangeLength
                             }
-                            failed = true
+                            else -> {
+                                if (response.code == 416) resumeAllowed = false
+                                throw IOException("Unexpected response code: ${response.code}")
+                            }
                         }
+
+                        val startPosition = if (response.code == 206) offset else 0L
+                        saveResponseToFile(response, outputFile, startPosition, expectedBytes) {
+                            isCancelled().also { cancelled -> if (cancelled) call.cancel() }
+                        }
+                        return
                     }
-                    if (failed) sleepUnlessCancelled(backoff(attempt - 1), isCancelled)
                 } catch (e: IOException) {
                     if (isCancelled()) throw CancellationException("Download cancelled")
-                    logcat(LogPriority.ERROR) { "Download interrupted: ${e.message}. Retrying..." }
-                    // Wait or handle as needed before retrying
-                    attempt++
-                    sleepUnlessCancelled(backoff(attempt - 1), isCancelled)
+                    logcat(LogPriority.ERROR) { "Download interrupted: ${e.message}" }
+                    if (attempt < MAX_RETRY - 1) sleepUnlessCancelled(backoff(attempt), isCancelled)
                 }
             }
             throw IOException("Max retry attempts reached.")
+        }
+
+        private val contentRangePattern = Regex("""bytes (\d+)-(\d+)/(\d+)""", RegexOption.IGNORE_CASE)
+
+        private fun completeRangeLength(header: String?, offset: Long): Long? {
+            if (offset <= 0L || header == null) return null
+            val match = contentRangePattern.matchEntire(header) ?: return null
+            val start = match.groupValues[1].toLongOrNull() ?: return null
+            val end = match.groupValues[2].toLongOrNull() ?: return null
+            val total = match.groupValues[3].toLongOrNull() ?: return null
+            if (start != offset || end < start || end != total - 1L) return null
+            return total - offset
         }
 
         // Helper function to save data incrementally
@@ -204,6 +226,7 @@ import kotlin.random.Random
             response: Response,
             outputFile: File,
             startPosition: Long,
+            expectedBytes: Long,
             isCancelled: () -> Boolean,
         ) {
             val body = response.body
@@ -214,10 +237,18 @@ import kotlin.random.Random
                 file.seek(startPosition)
                 body.byteStream().use { input ->
                     val buffer = ByteArray(8 * 1024)
+                    var written = 0L
                     var bytesRead: Int
                     while (input.read(buffer).also { bytesRead = it } != -1) {
                         if (isCancelled()) throw CancellationException("Download cancelled")
+                        if (expectedBytes >= 0L && bytesRead > expectedBytes - written) {
+                            throw IOException("Download exceeded its declared length")
+                        }
                         file.write(buffer, 0, bytesRead)
+                        written += bytesRead
+                    }
+                    if (expectedBytes >= 0L && written != expectedBytes) {
+                        throw IOException("Download ended before its declared length")
                     }
                 }
             }

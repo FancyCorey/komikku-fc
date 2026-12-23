@@ -29,11 +29,12 @@ class ReaderPreviewRouteTest {
     @Test
     fun `full preview and the legacy comparison stay separate from reader handback`() {
         val source = File("src/main/java/exh/recs/bestversion/BestVersionCompareScreen.kt").readText()
-        val legacy = source.split("onOpenReader = { manga, chapter ->").drop(1)
+        val legacy = source.split("onOpenReader = openReader@{ manga, chapter ->").drop(1)
         assertEquals(1, legacy.size)
         val handback = legacy.single().substringBefore("} else {")
         assertTrue(handback.contains("if (returnSelection)"))
-        assertTrue(handback.contains("screenModel.selectManualChapter(key, chapter)"))
+        assertTrue(handback.contains("if (state.comparisonChapter(key)?.url != chapter.url) return@openReader"))
+        assertFalse(handback.contains("screenModel.selectManualChapter("))
         assertTrue(handback.contains("screenModel.openFullscreenCandidate(key)"))
         assertFalse(handback.contains("startActivity"))
         assertFalse(handback.contains("updateMangaFromRemote"))

@@ -28,6 +28,6 @@ class LocalTrackerMigrationContractTest {
         assertTrue(progressPolicySource.contains("chapter.isRecognizedNumber && chapter.chapterNumber == chapterNumber"))
         assertTrue(source.contains("inheritedFromSource = current.source"))
         assertTrue(source.contains("confirmation = LocalTrackedWorkSourceConfirmation.USER_CONFIRMED"))
-        assertTrue(source.contains("getTracks.await(current.id)"))
+        assertTrue(source.contains("getTracks.getByMangaId(current.id)"))
     }
 }

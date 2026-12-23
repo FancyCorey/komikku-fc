@@ -18,3 +18,13 @@ data class Track(
     val finishDate: Long,
     val private: Boolean,
 ) : Serializable
+
+/** A missing legacy list ID cannot establish a conflict with a known ID. */
+fun Track.hasSameRemoteEntry(other: Track): Boolean {
+    if (trackerId != other.trackerId || remoteId != other.remoteId) return false
+    // Some source-bound adapters use the edition URL instead of a numeric entry ID.
+    if (remoteId <= 0 && (remoteUrl.isBlank() || remoteUrl != other.remoteUrl)) return false
+    val currentLibraryId = libraryId?.takeIf { it > 0 }
+    val otherLibraryId = other.libraryId?.takeIf { it > 0 }
+    return currentLibraryId == null || otherLibraryId == null || currentLibraryId == otherLibraryId
+}

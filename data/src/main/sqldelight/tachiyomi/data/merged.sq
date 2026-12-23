@@ -29,6 +29,11 @@ SELECT * FROM merged WHERE merge_url = ?;
 deleteByMergeId:
 DELETE FROM merged WHERE merge_id = ?;
 
+-- KMK: Only fetch child keys for the merged library items currently being counted.
+selectLibraryChildren:
+SELECT merge_id, manga_id FROM merged
+WHERE merge_id IN :ids AND manga_id IS NOT NULL;
+
 selectMergedMangasById:
 SELECT mangas.*
 FROM (

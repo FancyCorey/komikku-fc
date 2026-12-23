@@ -12,6 +12,13 @@ class HttpPageLoaderLifecycleSourceTest {
     ).readText()
 
     @Test
+    fun `off skips both speculative paths but keeps visible page requests`() {
+        assertTrue(source.contains("resourceConfig.preloadSize > 0 && readerPreferences.aggressivePageLoading.get()"))
+        assertTrue(source.contains("if (amount == 0) return emptyList()"))
+        assertTrue(source.contains("queue.put(page, ReaderPageRequestPriority.CURRENT)"))
+    }
+
+    @Test
     fun `recycle closes owned work and hands the page snapshot to the cache`() {
         val recycleBody = source
             .substringAfter("override fun recycle()")

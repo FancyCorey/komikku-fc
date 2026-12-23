@@ -26,6 +26,7 @@ class SourceStoreTrackingDownloadLoggingPrivacyTest {
         )
 
         val contents = sources.mapValues { (_, path) -> File(path).readText() }
+        assertFalse(contents.getValue("DelayedTrackingStore.kt").contains("logcat"))
         listOf(
             "baseUrl: ${'$'}source",
             "${'$'}trackId",
@@ -49,7 +50,6 @@ class SourceStoreTrackingDownloadLoggingPrivacyTest {
 
         listOf(
             "Extension repository migration failed",
-            "Tracking item queued",
             "Preference restore failed",
             "Extension store fetch failed",
             "Extension store identity changed",

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -251,12 +252,6 @@ class MainActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         downloadQueueExpanded = savedInstanceState?.getBoolean("downloadQueueExpanded") == true
 
-        val didMigration = if (isLaunch) {
-            Migrator.awaitAndRelease()
-        } else {
-            false
-        }
-
         // Do not let the launcher create a new activity http://stackoverflow.com/questions/16283079.
         // Reader alternate-source search is intentionally launched for a result above the reader;
         // it must be allowed to host GlobalSearchScreen and return the selected manga.
@@ -269,6 +264,28 @@ class MainActivity : BaseActivity() {
             return
         }
 
+        // KMK: Do not block the main looper while migrations finish. Recreation waits on the same job.
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        var awaitingMigration = true
+        splashScreen?.setKeepOnScreenCondition {
+            val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+            awaitingMigration || elapsed <= SPLASH_MIN_DURATION || (!ready && elapsed <= SPLASH_MAX_DURATION)
+        }
+        lifecycleScope.launch {
+            val didMigration = try {
+                Migrator.awaitAndRelease()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                if (!isDestroyed) finish()
+                throw cancelled
+            } finally {
+                awaitingMigration = false
+            }
+            if (isFinishing || isDestroyed) return@launch
+            showMigratedContent(isLaunch, didMigration, splashScreen)
+        }
+    }
+
+    private fun showMigratedContent(isLaunch: Boolean, didMigration: Boolean, splashScreen: SplashScreen?) {
         // SY -->
         @Suppress("KotlinConstantConditions")
         val hasDebugOverlay = (isDebugBuildType || BuildConfig.BUILD_TYPE == "releaseTest")
@@ -422,12 +439,14 @@ class MainActivity : BaseActivity() {
                     contentWindowInsets = scaffoldInsets,
                 ) { contentPadding ->
                     // Consume insets already used by app state banners
-                    Box {
+                    // KMK: keep the navigation scrim anchored even when a destination has no content yet.
+                    Box(Modifier.fillMaxSize()) {
                         // Shows current screen
                         CompositionLocalProvider(LocalOpenDownloadQueue provides { downloadQueueExpanded = true }) {
                             DefaultNavigatorScreenTransition(
                                 navigator = navigator,
                                 modifier = Modifier
+                                    .fillMaxSize()
                                     .padding(contentPadding)
                                     .consumeWindowInsets(contentPadding),
                             )
@@ -585,11 +604,6 @@ class MainActivity : BaseActivity() {
             BackupCleanupRecoveryDialog()
         }
 
-        val startTime = System.currentTimeMillis()
-        splashScreen?.setKeepOnScreenCondition {
-            val elapsed = System.currentTimeMillis() - startTime
-            elapsed <= SPLASH_MIN_DURATION || (!ready && elapsed <= SPLASH_MAX_DURATION)
-        }
         setSplashScreenExitAnimation(splashScreen)
 
         if (isLaunch && libraryPreferences.autoClearChapterCache.get()) {
@@ -832,6 +846,12 @@ class MainActivity : BaseActivity() {
             Constants.SHORTCUT_MANGA -> {
                 val idToOpen = intent.extras?.getLong(Constants.MANGA_EXTRA) ?: return false
                 navigator.popUntilRoot()
+                // KMK: after Use as main in the reader, offer Migrate / Copy for the old library entry
+                val migrateFrom = intent.extras?.getLong(Constants.MIGRATE_FROM_MANGA_EXTRA, -1L)?.takeIf { it > 0 }
+                if (migrateFrom != null) {
+                    navigator.push(MangaScreen(idToOpen, migrateFromMangaId = migrateFrom))
+                    return true
+                }
                 HomeScreen.Tab.Library(idToOpen)
             }
             Constants.SHORTCUT_UPDATES -> HomeScreen.Tab.Updates

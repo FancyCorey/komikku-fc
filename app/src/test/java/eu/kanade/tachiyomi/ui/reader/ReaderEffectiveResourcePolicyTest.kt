@@ -39,10 +39,10 @@ class ReaderEffectiveResourcePolicyTest {
 
     @Test
     fun `preload values stay within the established reader UI range`() {
-        assertEquals(
-            4,
-            ReaderEffectiveResourcePolicy.resolve(2, 0, "75", 0).preloadSize,
-        )
+        val off = ReaderEffectiveResourcePolicy.resolve(2, 0, "75", 0)
+        assertEquals(0, off.preloadSize)
+        assertEquals(off.workerCount, off.queueCapacity)
+        assertEquals(4, ReaderEffectiveResourcePolicy.resolve(2, 1, "75", 0).preloadSize)
         assertEquals(
             4,
             ReaderEffectiveResourcePolicy.resolve(2, -100, "75", 0).preloadSize,
@@ -70,7 +70,7 @@ class ReaderEffectiveResourcePolicyTest {
 
     @Test
     fun `queue capacity is derived from the effective worker and preload limits`() {
-        assertEquals(5, ReaderEffectiveResourcePolicy.resolve(0, 0, "75", 0).queueCapacity)
+        assertEquals(1, ReaderEffectiveResourcePolicy.resolve(0, 0, "75", 0).queueCapacity)
         assertEquals(24, ReaderEffectiveResourcePolicy.resolve(100, 100, "75", 0).queueCapacity)
     }
 

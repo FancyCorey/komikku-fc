@@ -36,7 +36,9 @@ class MirrorTrackToLinkedVersions(
             reader.awaitByRemoteId(updated.trackerId, updated.remoteId)
                 .filter { it.id != updated.id && it.mangaId != updated.mangaId }
                 .forEach { sibling ->
-                    TrackLinkedVersionMirrorPolicy.mirror(sibling, updated, allowLower = authoritative)?.let { writer.await(it) }
+                    TrackLinkedVersionMirrorPolicy.mirror(sibling, updated, allowLower = authoritative)?.let {
+                        writer.updateIfUnchanged(sibling, it)
+                    }
                 }
         } catch (e: CancellationException) {
             throw e

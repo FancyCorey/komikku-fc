@@ -4,7 +4,9 @@ For You suggests manga from your chosen installed sources. It combines matches f
 
 ## Where you find it
 
-Open **Browse**, then select **For You**. Use **Focus** in the toolbar to narrow the feed, the gear to open **For You settings**, and the heart to open your rated lists. To refresh, pull down or choose **Refresh** from the menu. The menu also opens [Check new sources against your taste](source-evaluation.md).
+Open **Browse**, then select **For You**. Use **Focus** in the toolbar to narrow the feed, the gear to open **Recommendation settings**, and the heart to open your rated lists. To refresh, pull down or choose **Refresh** from the menu.
+
+When you come back from settings or a manga page, For You checks what can still be shown. It can reuse recent results for up to ten minutes. If you lose your connection, you can still browse available recommendations. Reconnect and refresh when you want new ones. The menu also opens [Check sources against your taste](source-evaluation.md).
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="Browse with Sources, For You and Extensions tabs"></p>
 <p align="center"><em>v0.9.3 development build · Tap For You from Browse.</em></p>
@@ -45,7 +47,7 @@ The order can change as new results arrive and previously shown manga move lower
 
 ## When For You adds manga to your groups
 
-Turn on **Settings > For You > Groups and ratings > Group the same manga automatically**. When it’s on, For You can add eligible exact-title matches to your [saved manga groups](local-tracking.md#join-a-group-with-add-here). The notice shows the group if all the manga joined the same one, or a count if they joined different groups. Tap **Added to** to open that group. **See all** opens the [Track locally page](local-tracking.md) with every manga that joined. Either one dismisses the notice; later joins show a new one. If one is in the wrong group, tap **Already in** to move it to another group or remove it from the group; that page offers its own **Undo**. On the notice, **Undo** reverses all the joins it covers. The notice closes after 30 seconds. Closing it keeps the changes. If group membership is restored but some shared changes still need to be undone, use **Finish restoring groups** when offered.
+Turn on **Settings > Recommendations > Groups and ratings > Group the same manga automatically**. When it’s on, For You can add eligible exact-title matches to your [saved manga groups](local-tracking.md#join-a-group-with-add-here). The notice shows the group if all the manga joined the same one, or a count if they joined different groups. Tap **Added to** to open that group. **See all** opens the [Track locally page](local-tracking.md) with every manga that joined. Either one dismisses the notice; later joins show a new one. If one is in the wrong group, tap **Already in** to move it to another group or remove it from the group; that page offers its own **Undo**. On the notice, **Undo** reverses all the joins it covers. The notice closes after 30 seconds. Closing it keeps the changes. If group membership is restored but some shared changes still need to be undone, use **Finish restoring groups** when offered.
 
 When For You saves a new version to a group you track, [automatic linking](local-tracking.md#connect-an-external-tracker) can link it to supported trackers you’re signed in to. You don’t need to open **See all**. To choose links yourself, turn off **Settings > Tracking > Link external trackers automatically**.
 
@@ -87,7 +89,7 @@ With **Arrange automatically** on, **For You feed** settings list the sources sh
 
 Pin a source to keep it in the position you see. For You can still move a row with no matches or a loading error lower. Turn automatic ordering off to keep your saved order. **Reset priority** clears pins and brings back automatic ordering on both screens.
 
-Open **More options > Arrange sources**. Drag the handles to reorder sources, or turn a source on or off with its switch. Tap **Done** or press **Back** to refresh For You after a change. If a switch fails to save, try it again. You can also change this list under **Settings > For You > For You feed**.
+Open **More options > Arrange sources**. Drag the handles to reorder sources, or turn a source on or off with its switch. Tap **Done** or press **Back** to refresh For You after a change. If a switch fails to save, try it again. You can also change this list under **Settings > Recommendations > For You feed**.
 
 <p align="center"><img src="../visual-guide/v0.8.25/arrange-sources.png" width="260" alt="Arrange sources panel on the For You page with draggable source rows and a Done button"></p>
 <p align="center"><em>Arrange sources in v0.8.25.</em></p>
@@ -111,7 +113,7 @@ For each source, For You first searches for your taste. If those searches return
 
 A source can return manga that all fail your taste matching, often because the source tags its manga poorly or not at all. With **Show looser matches** on, which is the default, that source's row shows up to four of those manga, labelled as looser matches, instead of an empty row.
 
-Looser matches still respect your blocked tags, dislikes, ratings, known-manga choices, and minimum chapter count; only the requirement to share a tag with your taste is relaxed. They are picked from what the source already returned in this refresh, so no extra request is made. They stay in their own source's row, never enter Top Picks, and are not a judgement of quality. The source's status still counts the refresh as filtered out. Turn them off under **Settings > For You > For You feed**.
+Looser matches still respect your blocked tags, dislikes, ratings, known-manga choices, and minimum chapter count; only the requirement to share a tag with your taste is relaxed. They are picked from what the source already returned in this refresh, so no extra request is made. They stay in their own source's row, never enter Top Picks, and are not a judgement of quality. The source's status still counts the refresh as filtered out. Turn them off under **Settings > Recommendations > For You feed**.
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed.png" width="280" alt="Show looser matches turned on in For You feed settings"></p>
 <p align="center"><em>v0.8.24 · Control looser matches from For You feed.</em></p>
@@ -120,7 +122,7 @@ Looser matches still respect your blocked tags, dislikes, ratings, known-manga c
 
 ### When a source is much slower than the others
 
-A source that takes far longer than the other sources in the same refresh is stopped and shown as an error row with **Try again**. The time limit follows how long your other sources took, and it is always between 30 seconds and 3 minutes. Until the first source finishes, the limit is 3 minutes. On a slow connection every source takes longer, so the limit grows with them instead of cutting sources off at a fixed time.
+If a source takes too long, For You stops that attempt. For You retries temporary failures up to three times, then waits an hour before the next automatic attempt on a feed load. Refreshing or reopening the feed does not reset the wait. A site can require a longer wait. If a source needs a browser check or an extension update, fix that first. The time limit follows how long your other sources took, and it is always between 30 seconds and 3 minutes. Until the first source finishes, the limit is 3 minutes. On a slow connection every source takes longer, so the limit grows with them instead of cutting sources off at a fixed time.
 
 ![Diagram for When a source is much slower than the others](../diagrams/guide-flows/recommendations/when-a-source-is-much-slower-than-the-others.svg)
 
@@ -129,9 +131,14 @@ A source that takes far longer than the other sources in the same refresh is sto
 
 ### When a source fails
 
+For You pauses retries while offline. After three unsuccessful retries, the source waits an hour. If the site asks for more time, **Try again** is unavailable during that wait.
+
 Choose **Try again** on one source or **Retry** on the failure card above the rows to retry the failed sources together. If a search is still running, the retry waits for it to finish. You can open cards in For You and Top Picks while you wait.
 
-After three failed retries on the same extension version, For You hides that source and its error. A successful search before the third failure resets the count. You can still use the source in Browse. Update its extension in **Browse > Extensions**, then refresh For You to try it again.
+<p align="center"><img src="../visual-guide/v0.9.6/for-you-source-retry.png" width="280" alt="For You failure card naming the source that couldn't load, with Retry"></p>
+<p align="center"><em>v0.9.6 development build · The failure card names the source that couldn’t load. Retry tries it again.</em></p>
+
+After three failed retries that you start yourself on the same extension version, For You hides that source and its error. A successful search before the third failure resets the count. You can still use the source in Browse. Update its extension in **Browse > Extensions**, then refresh For You to try it again.
 
 A failed row explains what happened and what you can try.
 
@@ -226,7 +233,7 @@ Searching shows every matching tag unfolded. The same tag from different sources
 
 While a focus is active, tap **Show broader results** to return to your usual recommendations. Tap **Show focus results** to go back to your selected tags.
 
-With at least one tag included or excluded, use **Save as…** beside **Apply** to name and save the selection. It stays available when the tag search finds no matches. Rename, reorder, or delete saved modes under **Settings > For You > Focus modes**.
+With at least one tag included or excluded, use **Save as…** beside **Apply** to name and save the selection. It stays available when the tag search finds no matches. Rename, reorder, or delete saved modes under **Settings > Recommendations > Focus modes**.
 
 ![Diagram for Focus on what you want now](../diagrams/guide-flows/recommendations/focus-on-what-you-want-now.svg)
 
@@ -311,7 +318,12 @@ The name of a title you loved is sent to a source as a search, like any search y
 
 ## Why repeated cards can move lower
 
-Turn on **Settings > For You > For You feed > Lower repeated picks**. Set the window with **Keep it lower for**. Open **Repeat history** to clear a title or the whole history.
+Turn on **Settings > Recommendations > For You feed > Lower repeated picks**. Set the window with **Keep it lower for**. Open **Repeat history** to clear a title or the whole history.
+
+<p align="center"><img src="../visual-guide/v0.9.6/lower-repeated-picks.png" width="280" alt="For You feed settings with Lower repeated picks turned on and Keep it lower for set to 14 days"></p>
+<p align="center"><em>v0.9.6 development build · Lower repeated picks and Keep it lower for in For You feed settings.</em></p>
+
+A manga counts as shown once at least half of its card has stayed on screen. Cards further along a row, or in rows you haven’t scrolled to, don’t count. A manga is counted once per feed load, even if it appears in Top Picks and in its source’s row.
 
 <img src="../diagrams/recommendations/repeat-display.svg" width="460" alt="Only repeatedly shown, untouched manga within the chosen window can move lower. Other manga keep normal ranking, and the effect fades over time.">
 

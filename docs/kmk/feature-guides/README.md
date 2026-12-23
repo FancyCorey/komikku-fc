@@ -11,7 +11,7 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 - [Source evaluation](source-evaluation.md): check sources, understand results, continue interrupted work, and set up automatic checks.
 - [Finding and prioritizing sources](sources.md): choose suggested extensions to install and decide which sources For You searches first.
 
-![Open For You settings, choose a feature, and open its page.](../diagrams/recommendation-settings/navigation.svg)
+![Open Recommendation settings, choose a feature, and open its page.](../diagrams/recommendation-settings/navigation.svg)
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/rec-index.png" width="280" alt="Discovery and recommendations — Choose a recommendation setting"></p>
 <p align="center"><em>v0.9.3 development build · Choose a recommendation setting.</em></p>

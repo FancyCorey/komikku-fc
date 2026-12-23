@@ -5,6 +5,7 @@ import eu.kanade.domain.manga.interactor.UpdateManga
 import exh.recs.TestInjektSupport
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -39,6 +40,9 @@ import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.track.interactor.GetTracks
+import tachiyomi.domain.track.interactor.InsertTrack
+import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import java.time.Instant
 
@@ -255,6 +259,49 @@ class MigrateMangaFinalUpdateTest {
         }
     }
 
+    @Test
+    fun `existing tracker bindings survive migration and an intervening manual link wins`() = runTest {
+        for (alreadyLinked in listOf(true, false)) {
+            withManga("") { repository, current, target ->
+                val original = Track(
+                    id = 1L,
+                    mangaId = current.id,
+                    trackerId = 2L,
+                    remoteId = 3L,
+                    libraryId = 4L,
+                    title = "Original",
+                    lastChapterRead = 5.0,
+                    totalChapters = 10L,
+                    status = 1L,
+                    score = 0.0,
+                    remoteUrl = "https://example.test/3",
+                    startDate = 0L,
+                    finishDate = 0L,
+                    private = false,
+                )
+                val other = original.copy(id = 2L, mangaId = target.id, remoteId = 10L)
+                val tracks = mockk<GetTracks> {
+                    coEvery { getByMangaId(current.id) } returns listOf(original)
+                    coEvery { getByMangaId(target.id) } returns if (alreadyLinked) listOf(other) else emptyList()
+                }
+                val insert = mockk<InsertTrack> {
+                    coEvery { insertIfAbsent(original.copy(id = 0, mangaId = target.id)) } returns false
+                }
+                val local = mockk<LocalTrackerRepository> {
+                    coEvery { getWorkIdBySourceUrl(current.source, current.url) } returns null
+                }
+                val flags = setOf(MigrationFlag.TRACK)
+
+                val result = useCase(repository, target, localTracker = local, tracks = tracks, insert = insert)
+                    .invoke(current, target, replace = false, presetFlags = flags)
+
+                assertEquals(MigrationOutcome.Success(flags, emptySet(), emptySet(), failedFlags = flags), result)
+                coVerify(exactly = if (alreadyLinked) 0 else 1) { insert.insertIfAbsent(any()) }
+                coVerify(exactly = 0) { insert.awaitAll(any()) }
+            }
+        }
+    }
+
     private fun useCase(
         repository: MangaRepository,
         target: Manga,
@@ -265,9 +312,11 @@ class MigrateMangaFinalUpdateTest {
         refreshFails: Boolean = false,
         targetChapters: List<Chapter> = listOf(Chapter.create().copy(id = 1L, mangaId = target.id)),
         downloads: eu.kanade.tachiyomi.data.download.DownloadManager = mockk(),
+        tracks: GetTracks = mockk(),
+        insert: InsertTrack = mockk(),
     ): MigrateMangaUseCase = MigrateMangaUseCase(
         sourcePreferences = mockk(),
-        trackerManager = mockk(),
+        trackerManager = mockk { every { trackers } returns emptyList() },
         sourceManager = object : SourceManager by mockk<SourceManager>() {
             override fun get(sourceKey: Long) = StubSource(sourceKey, "en", "Fixture")
         },
@@ -280,8 +329,8 @@ class MigrateMangaFinalUpdateTest {
         updateChapter = mockk { coEvery { awaitAll(any()) } returns chaptersUpdated },
         getCategories = mockk { coEvery { await(any()) } returns emptyList() },
         setMangaCategories = mockk<SetMangaCategories> { coEvery { await(any(), any()) } returns categoriesUpdated },
-        getTracks = mockk(),
-        insertTrack = mockk(),
+        getTracks = tracks,
+        insertTrack = insert,
         coverCache = mockk(),
         updateMangaFromRemote = mockk<UpdateMangaFromRemote> {
             coEvery { invoke(manga = target, fetchChapters = true, throttleFunc = any()) } returns

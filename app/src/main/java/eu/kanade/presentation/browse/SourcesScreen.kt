@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,7 @@ import eu.kanade.tachiyomi.util.system.LocaleHelper
 import exh.source.EH_SOURCE_ID
 import exh.source.EXH_SOURCE_ID
 import exh.util.EvaluationModeFormatter
+import exh.util.LocalEvaluationMode
 import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.ImmutableList
 import tachiyomi.domain.source.model.Pin
@@ -99,46 +101,49 @@ fun SourcesScreen(
             val density = LocalDensity.current
             var searchBoxHeight by remember { mutableStateOf(SOURCE_SEARCH_BOX_HEIGHT) }
 
-            FastScrollLazyColumn(
-                state = lazyListState,
-                contentPadding = PaddingValues(top = searchBoxHeight),
-                // KMK <--
-            ) {
-                state.items.forEach { model ->
-                    when (model) {
-                        is SourceUiModel.Header -> {
-                            stickyHeader(
-                                key = "$STICKY_HEADER_KEY_PREFIX-header-${model.hashCode()}",
-                                contentType = "header",
-                            ) {
-                                SourceHeader(
-                                    modifier = Modifier
-                                        .animateItemFastScroll()
-                                        .background(MaterialTheme.colorScheme.background)
-                                        .fillMaxWidth(),
-                                    language = model.language,
-                                    // SY -->
-                                    isCategory = model.isCategory,
-                                    // SY <--
-                                )
+            // KMK: subscribe once for the list instead of twice per visible row.
+            CompositionLocalProvider(LocalEvaluationMode provides rememberEvaluationModeEnabled()) {
+                FastScrollLazyColumn(
+                    state = lazyListState,
+                    contentPadding = PaddingValues(top = searchBoxHeight),
+                    // KMK <--
+                ) {
+                    state.items.forEach { model ->
+                        when (model) {
+                            is SourceUiModel.Header -> {
+                                stickyHeader(
+                                    key = "$STICKY_HEADER_KEY_PREFIX-header-${model.hashCode()}",
+                                    contentType = "header",
+                                ) {
+                                    SourceHeader(
+                                        modifier = Modifier
+                                            .animateItemFastScroll()
+                                            .background(MaterialTheme.colorScheme.background)
+                                            .fillMaxWidth(),
+                                        language = model.language,
+                                        // SY -->
+                                        isCategory = model.isCategory,
+                                        // SY <--
+                                    )
+                                }
                             }
-                        }
-                        is SourceUiModel.Item -> {
-                            item(
-                                key = "source-${model.source.key()}",
-                                contentType = "item",
-                            ) {
-                                SourceItem(
-                                    modifier = Modifier.animateItemFastScroll(),
-                                    source = model.source,
-                                    // SY -->
-                                    showLatest = state.showLatest,
-                                    showPin = state.showPin,
-                                    // SY <--
-                                    onClickItem = onClickItem,
-                                    onLongClickItem = onLongClickItem,
-                                    onClickPin = onClickPin,
-                                )
+                            is SourceUiModel.Item -> {
+                                item(
+                                    key = "source-${model.source.key()}",
+                                    contentType = "item",
+                                ) {
+                                    SourceItem(
+                                        modifier = Modifier.animateItemFastScroll(),
+                                        source = model.source,
+                                        // SY -->
+                                        showLatest = state.showLatest,
+                                        showPin = state.showPin,
+                                        // SY <--
+                                        onClickItem = onClickItem,
+                                        onLongClickItem = onLongClickItem,
+                                        onClickPin = onClickPin,
+                                    )
+                                }
                             }
                         }
                     }

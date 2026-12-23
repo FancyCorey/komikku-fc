@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import tachiyomi.data.Database
 import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.model.hasSameRemoteEntry
 import tachiyomi.domain.track.repository.TrackRepository
 
 class TrackRepositoryImpl(
@@ -68,6 +69,7 @@ class TrackRepositoryImpl(
     }
 
     override suspend fun updateIfUnchanged(expected: Track, updated: Track): Boolean {
+        if (expected.mangaId != updated.mangaId || !expected.hasSameRemoteEntry(updated)) return false
         return handler.await(inTransaction = true) {
             val current = manga_syncQueries.getTrackById(expected.id, TrackMapper::mapTrack).executeAsOneOrNull()
             if (current != expected) return@await false
@@ -76,7 +78,7 @@ class TrackRepositoryImpl(
                 mangaId = null,
                 syncId = null,
                 mediaId = null,
-                libraryId = expected.libraryId,
+                libraryId = expected.libraryId?.takeIf { it > 0 } ?: updated.libraryId,
                 title = updated.title,
                 lastChapterRead = updated.lastChapterRead,
                 totalChapter = updated.totalChapters,

@@ -11,6 +11,15 @@ import java.io.File
  */
 class ForYouStartupSourceTest {
 
+    @Test
+    fun viewportOutlivesTemporaryEligibilityAndLoadingBranches() {
+        val content = tab.substringAfter("internal fun PersonalRecommendationsContent(")
+        val beforeLoading = content.substringBefore("derived == null")
+        assertTrue(beforeLoading.contains("val feedListState = androidx.compose.foundation.lazy.rememberLazyListState()"))
+        assertTrue(beforeLoading.contains("var feedScrolledByUser by rememberSaveable"))
+        assertTrue(Regex("""LazyColumn\(\s*state = feedListState,""").containsMatchIn(content))
+    }
+
     private val model = File("src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt").readText()
     private val tab = File("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt").readText()
 

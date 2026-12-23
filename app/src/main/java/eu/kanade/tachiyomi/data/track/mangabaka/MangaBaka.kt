@@ -2,21 +2,28 @@
 package eu.kanade.tachiyomi.data.track.mangabaka
 
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.domain.track.interactor.TrackerBindNotStartedException
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.KeystoreTrackerTokenCipher
+import eu.kanade.tachiyomi.data.track.TrackerTokenCipher
 import eu.kanade.tachiyomi.data.track.checkAutomaticBind
+import eu.kanade.tachiyomi.data.track.lookupBeforeBind
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.startNewEntry
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.injectLazy
 import tachiyomi.domain.track.model.Track as DomainTrack
@@ -25,7 +32,26 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
 
     private val json: Json by injectLazy()
 
-    private val interceptor by lazy { MangaBakaInterceptor(this) }
+    private val interceptor by lazy {
+        val restored = MangaBakaInterceptor(this)
+        // A transferred or damaged token cannot support the saved sign-in marker.
+        if (restored.currentToken() == null && isLoggedIn) {
+            super.logout()
+            trackPreferences.trackToken(this).delete()
+        }
+        restored
+    }
+
+    override val isLoggedInFlow: Flow<Boolean> by lazy {
+        super.isLoggedInFlow.onStart {
+            if (isLoggedIn) withContext(Dispatchers.IO) { interceptor }
+        }
+    }
+
+    private var loginAttempt = 0L
+
+    // KMK: the token is encrypted with a Keystore key instead of being saved as plain text.
+    internal var tokenCipher: TrackerTokenCipher = KeystoreTrackerTokenCipher("kmk_tracker_token_$id")
     private val api by lazy { MangaBakaApi(id, client, interceptor) }
 
     override val supportsReadingDates: Boolean = true
@@ -88,14 +114,7 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         track: Track,
         hasReadChapters: Boolean,
     ): Track {
-        val remoteTrack = try {
-            api.findLibManga(track)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (checkAutomaticBind()) throw TrackerBindNotStartedException(e)
-            throw e
-        }
+        val remoteTrack = lookupBeforeBind { api.findLibManga(track) }
         val automatic = checkAutomaticBind(existingEntry = remoteTrack != null)
         return if (remoteTrack != null) {
             track.copyPersonalFrom(remoteTrack, copyRemotePrivate = automatic)
@@ -137,11 +156,18 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         return track
     }
 
-    override suspend fun login(username: String, password: String) = login(password)
+    override suspend fun login(username: String, password: String) {
+        val verifier = consumeOAuthState(username) ?: return
+        loginWithVerifier(password, verifier)
+    }
 
-    suspend fun login(code: String) {
+    internal suspend fun loginWithVerifier(code: String, verifier: String) {
+        val (attempt, revision) = synchronized(interceptor) {
+            loginAttempt++
+            loginAttempt to signInRevision
+        }
         try {
-            val oauth = api.getAccessToken(code)
+            val oauth = api.getAccessToken(code, verifier)
             // Resolve the incoming account without replacing the active session during lookup.
             val login = MangaBakaApi(id, client, MangaBakaInterceptor(this, oauth))
             val currentUser = login.getCurrentUser()
@@ -154,36 +180,74 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
                 else -> throw Exception("Unknown score step size ${currentUser.ratingSteps}")
             }
             synchronized(interceptor) {
+                if (attempt != loginAttempt || revision != signInRevision) return
+                if (!interceptor.startSession(oauth)) return
                 scorePreference.set(scoreType)
-                saveCredentials(currentUser.displayName(), oauth.accessToken)
-                interceptor.setAuth(oauth)
+                // The sign-in marker stands in for the token, which is kept only in its encrypted form.
+                saveCredentials(currentUser.displayName(), SIGNED_IN_MARKER)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            logout()
+            // The account being resolved never became the active session.
+            return
         }
     }
 
-    fun saveToken(oauth: MangaBakaOAuth?) {
-        trackPreferences.trackToken(this).set(json.encodeToString(oauth))
+    /** False when [oauth] couldn't be stored encrypted. Nothing is stored then, and the caller signs out. */
+    fun saveToken(oauth: MangaBakaOAuth?): Boolean {
+        if (oauth == null) {
+            trackPreferences.trackToken(this).delete()
+            return true
+        }
+        val sealed = TrackerTokenCipher.store(tokenCipher, json.encodeToString(oauth))
+        if (sealed == null) {
+            super.logout()
+            trackPreferences.trackToken(this).delete()
+            return false
+        }
+        trackPreferences.trackToken(this).set(sealed)
+        // Older versions saved the access token as the sign-in marker. Replace it on the next save.
+        val marker = trackPreferences.trackPassword(this)
+        if (marker.get().isNotEmpty() && marker.get() != SIGNED_IN_MARKER) marker.set(SIGNED_IN_MARKER)
+        return true
     }
 
     fun restoreToken(): MangaBakaOAuth? {
         return try {
-            json.decodeFromString(trackPreferences.trackToken(this).get())
+            val stored = trackPreferences.trackToken(this).get().takeIf { it.isNotEmpty() } ?: return null
+            TrackerTokenCipher.restore(tokenCipher, stored)?.let { json.decodeFromString<MangaBakaOAuth>(it) }
         } catch (_: Exception) {
             null
         }
     }
 
-    fun verifyOAuthState(state: String): Boolean = api.verifyOAuthState(state)
-
-    override fun logout() {
+    /** MangaBaka refused the session. Sign out so Settings shows MangaBaka as signed out. */
+    internal fun onSignInExpired() {
         synchronized(interceptor) {
             super.logout()
             trackPreferences.trackToken(this).delete()
-            interceptor.setAuth(null)
+            interceptor.startSession(null)
+        }
+    }
+
+    internal fun consumeOAuthState(state: String?): String? = MangaBakaApi.pendingSignIn.consume(state)
+
+    override fun logout() {
+        // Read under the same lock as a refresh, so this is the latest token. A refresh still in flight sees the new
+        // session and revokes its own result.
+        val refreshToken = synchronized(interceptor) {
+            val token = interceptor.currentToken()?.refreshToken ?: restoreToken()?.refreshToken
+            super.logout()
+            trackPreferences.trackToken(this).delete()
+            interceptor.startSession(null)
+            token
+        }
+        // Revoke the refresh token so it stops working on MangaBaka too. Best effort: sign-out never waits for it.
+        if (!refreshToken.isNullOrEmpty()) {
+            launchIO {
+                runCatching { client.newCall(MangaBakaApi.revokeTokenRequest(refreshToken)).execute().close() }
+            }
         }
     }
 
@@ -212,6 +276,9 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         const val PLAN_TO_READ = 5L
         const val REREADING = 6L
         const val CONSIDERING = 7L
+
+        // KMK: marks the account as signed in. Never a token.
+        internal const val SIGNED_IN_MARKER = "oauth"
 
         const val STEP_1 = "STEP_1"
         const val STEP_5 = "STEP_5"

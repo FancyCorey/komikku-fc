@@ -21,7 +21,8 @@ Check these options before creating the file:
 
 | Option | What it saves |
 | --- | --- |
-| Ratings, tags and manga groups | Your manga ratings, tag preferences and alternate tag names, disabled recommendation sources, linked versions, preferred versions, saved For You focus modes, source-quality choices, and saved alternate-source pairs and chapter matches. |
+| Ratings, tags and manga groups | Your manga ratings, tag preferences and alternate tag names, disabled recommendation sources, linked versions, tracked group categories (0.9.6 file backups), preferred versions, saved For You focus modes, source-quality choices, and saved alternate-source pairs and chapter matches. |
+| Tracking | Include your library and tracking data to keep external tracker links, progress, status and scores. Sign in to Comick and MangaBaka again on a new device. Their sessions stay on the original device, even with sensitive settings enabled. |
 | Local tracking | Local reading status, last-read chapter, score, dates, lists, linked source entries, each version's saved progress and sharing choice, and which versions you removed from local tracking. |
 | App settings | App preferences, including recommendation controls stored as settings. Select this as well as Ratings, tags and manga groups if you want those controls back. |
 | Source settings | Settings belonging to your installed configurable sources. |

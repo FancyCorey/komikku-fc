@@ -35,7 +35,9 @@ class ReaderRouteOwnershipAdoptionSourceTest {
 
     @Test
     fun `page side effects use one captured route and reject stale callbacks`() {
-        assertTrue(source.contains("if (selectedChapter !in route.chapterList || route.isReleased()) return"))
+        val stalePageGuard = "if (selectedChapter !in route.chapterList || route.isReleased() || isChapterNavigationBlockedBySchedule()) return"
+        assertTrue(source.contains(stalePageGuard))
+        assertTrue(source.indexOf(stalePageGuard) < source.indexOf("updateChapterProgress(route, selectedChapter"))
         assertTrue(source.contains("updateChapterProgress(route, selectedChapter"))
         assertTrue(source.contains("downloadNextChapters(route)"))
         assertTrue(source.contains("updateHistory(route)"))

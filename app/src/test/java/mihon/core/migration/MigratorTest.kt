@@ -37,6 +37,28 @@ class MigratorTest {
     }
 
     @Test
+    fun completedMigrationIsRecordedBeforeConsumptionAndAnnouncedOnce() = runBlocking {
+        val barrier = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+        Migrator.initialize(
+            old = 1,
+            new = 3,
+            migrations = listOf(
+                Migration.of(3f) { events.add("second") },
+                Migration.of(2f) {
+                    barrier.await()
+                    events.add("first")
+                },
+            ),
+        ) { events.add("recorded") }
+        assertEquals(emptyList<String>(), events)
+        barrier.complete(Unit)
+        assertEquals(true, Migrator.awaitAndRelease())
+        assertEquals(listOf("first", "second", "recorded"), events)
+        assertFalse(Migrator.awaitAndRelease())
+    }
+
+    @Test
     fun initialVersion() = runBlocking {
         val strategy = migrationStrategyFactory.create(0, 1)
         assertInstanceOf(InitialMigrationStrategy::class.java, strategy)

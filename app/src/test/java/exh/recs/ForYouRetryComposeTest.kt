@@ -19,9 +19,12 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -30,10 +33,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.browse.components.GlobalSearchCardRow
+import eu.kanade.tachiyomi.source.Source
 import exh.recs.links.GroupingFixtureCoverShadow
 import exh.util.FakePreferenceStore
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.collections.immutable.toPersistentMap
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -115,10 +121,15 @@ class ForYouRetryComposeTest {
             assertEquals(emptyList<List<Long>>(), rendered)
             derived = ForYouDerived.build(settled, noFocus)
         }
+        // A card counts once it has stayed on screen for the settle interval.
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(ForYouCardVisibility.SETTLE_MILLIS + 100)
         compose.runOnIdle {
             assertEquals(listOf(listOf(newManga.id)), rendered)
             topPadding = 8.dp
         }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(ForYouCardVisibility.SETTLE_MILLIS + 100)
         compose.runOnIdle { assertEquals(listOf(listOf(newManga.id)), rendered) }
     }
 
@@ -293,6 +304,203 @@ class ForYouRetryComposeTest {
             assertEquals(1, singleRequests.size)
             assertEquals(1, batchRequests.size)
         }
+    }
+
+    @Test
+    fun aRetryThatFailsAgainShowsTheFailureSummaryAboveAnUnscrolledFeed() {
+        installPreferenceBindings()
+        val healthy = StubSource(10L, "en", "Healthy source")
+        val failing = StubSource(20L, "en", "Failing source")
+        val sourceManga = Manga.create().copy(id = 101L, source = healthy.id, url = "/source", ogTitle = "Source manga")
+        val topPick = sourceManga.copy(id = 102L, url = "/top", ogTitle = "Top pick manga")
+        val failure = PersonalRecommendationResult.Error(IllegalStateException("Temporary source failure"))
+        // Enough rows that the feed is taller than the screen, as on a phone.
+        val more = (1..4).map { StubSource(30L + it, "en", "More source $it") }
+        val moreItems = more.associateWith { source ->
+            success(sourceManga.copy(id = 200L + source.id, source = source.id, url = "/more-${source.id}", ogTitle = "More manga ${source.id}"))
+        }
+        val failed = BrowsePersonalRecommendationsScreenModel.State(
+            items = (mapOf<Source, PersonalRecommendationResult>(healthy to success(sourceManga), failing to failure) + moreItems).toPersistentMap(),
+            sourceOrder = (listOf<Source>(healthy, failing) + more).toPersistentList(),
+            combinedResult = success(topPick),
+            isLoading = false,
+            resultGeneration = 7L,
+        )
+        var state by mutableStateOf(failed)
+
+        compose.setContent {
+            MaterialTheme {
+                PersonalRecommendationsContent(
+                    state = state,
+                    getManga = { rememberUpdatedState(it) },
+                    derived = rememberForYouDerived(state, RecommendationFocusPolicy.FocusCriteria.EMPTY).value,
+                    onClickItem = {},
+                    onClickSource = {},
+                    onClickTopPicks = {},
+                    onRetrySource = { _, _ -> },
+                    onRetryFailedSources = { _, _ -> },
+                    onRefresh = {},
+                    contentPadding = PaddingValues(),
+                )
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Top pick manga").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Retry failed sources").assertIsDisplayed()
+
+        // Retry from the summary: the summary leaves while the source is retried.
+        compose.runOnIdle {
+            state = failed.copy(
+                items = failed.items.put(failing, PersonalRecommendationResult.Loading),
+                activeRetrySourceIds = setOf(failing.id),
+                retryDisplayParent = 7L,
+                resultGeneration = 8L,
+                isLoading = true,
+            )
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Retry failed sources").assertDoesNotExist()
+
+        // The retry fails again. The summary returns where the reader can see it.
+        compose.runOnIdle {
+            state = state.copy(items = failed.items, activeRetrySourceIds = emptySet(), isLoading = false)
+        }
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Try again").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithContentDescription("Retry failed sources").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Retry failed sources").assertIsDisplayed()
+    }
+
+    @Test
+    fun aReaderBackAtTheTopSeesTheFailureSummaryReturnAfterARetryFails() {
+        installPreferenceBindings()
+        val healthy = StubSource(10L, "en", "Healthy source")
+        val failing = StubSource(20L, "en", "Failing source")
+        val sourceManga = Manga.create().copy(id = 101L, source = healthy.id, url = "/source", ogTitle = "Source manga")
+        val topPick = sourceManga.copy(id = 102L, url = "/top", ogTitle = "Top pick manga")
+        val failure = PersonalRecommendationResult.Error(IllegalStateException("Temporary source failure"))
+        // Enough rows that the feed is taller than the screen, as on a phone.
+        val more = (1..4).map { StubSource(30L + it, "en", "More source $it") }
+        val moreItems = more.associateWith { source ->
+            success(sourceManga.copy(id = 200L + source.id, source = source.id, url = "/more-${source.id}", ogTitle = "More manga ${source.id}"))
+        }
+        val failed = BrowsePersonalRecommendationsScreenModel.State(
+            items = (mapOf<Source, PersonalRecommendationResult>(healthy to success(sourceManga), failing to failure) + moreItems).toPersistentMap(),
+            sourceOrder = (listOf<Source>(healthy, failing) + more).toPersistentList(),
+            combinedResult = success(topPick),
+            isLoading = false,
+            resultGeneration = 7L,
+        )
+        var state by mutableStateOf(failed)
+
+        compose.setContent {
+            MaterialTheme {
+                PersonalRecommendationsContent(
+                    state = state,
+                    getManga = { rememberUpdatedState(it) },
+                    derived = rememberForYouDerived(state, RecommendationFocusPolicy.FocusCriteria.EMPTY).value,
+                    onClickItem = {},
+                    onClickSource = {},
+                    onClickTopPicks = {},
+                    onRetrySource = { _, _ -> },
+                    onRetryFailedSources = { _, _ -> },
+                    onRefresh = {},
+                    contentPadding = PaddingValues(),
+                )
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Top pick manga").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Retry failed sources").assertIsDisplayed()
+        // The reader scrolls down the feed and back to the very top first.
+        scrollTo("More source 4").assertIsDisplayed()
+        compose.onNode(hasScrollAction() and !hasAnyAncestor(hasScrollAction())).performScrollToIndex(0)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Retry failed sources").assertIsDisplayed()
+
+        // Retry from the summary: the summary leaves while the source is retried.
+        compose.runOnIdle {
+            state = failed.copy(
+                items = failed.items.put(failing, PersonalRecommendationResult.Loading),
+                activeRetrySourceIds = setOf(failing.id),
+                retryDisplayParent = 7L,
+                resultGeneration = 8L,
+                isLoading = true,
+            )
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Retry failed sources").assertDoesNotExist()
+
+        // The retry fails again. The summary returns where the reader can see it.
+        compose.runOnIdle {
+            state = state.copy(items = failed.items, activeRetrySourceIds = emptySet(), isLoading = false)
+        }
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Try again").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithContentDescription("Retry failed sources").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Retry failed sources").assertIsDisplayed()
+    }
+
+    @Test
+    fun aRetryThatFailsAgainLeavesAScrolledFeedWhereTheReaderIs() {
+        installPreferenceBindings()
+        val healthy = StubSource(10L, "en", "Healthy source")
+        val failing = StubSource(20L, "en", "Failing source")
+        val sourceManga = Manga.create().copy(id = 101L, source = healthy.id, url = "/source", ogTitle = "Source manga")
+        val topPick = sourceManga.copy(id = 102L, url = "/top", ogTitle = "Top pick manga")
+        val failure = PersonalRecommendationResult.Error(IllegalStateException("Temporary source failure"))
+        // Enough rows that the feed is taller than the screen, as on a phone.
+        val more = (1..4).map { StubSource(30L + it, "en", "More source $it") }
+        val moreItems = more.associateWith { source ->
+            success(sourceManga.copy(id = 200L + source.id, source = source.id, url = "/more-${source.id}", ogTitle = "More manga ${source.id}"))
+        }
+        val failed = BrowsePersonalRecommendationsScreenModel.State(
+            items = (mapOf<Source, PersonalRecommendationResult>(healthy to success(sourceManga), failing to failure) + moreItems).toPersistentMap(),
+            sourceOrder = (listOf<Source>(healthy, failing) + more).toPersistentList(),
+            combinedResult = success(topPick),
+            isLoading = false,
+            resultGeneration = 7L,
+        )
+        var state by mutableStateOf(failed)
+
+        compose.setContent {
+            MaterialTheme {
+                PersonalRecommendationsContent(
+                    state = state,
+                    getManga = { rememberUpdatedState(it) },
+                    derived = rememberForYouDerived(state, RecommendationFocusPolicy.FocusCriteria.EMPTY).value,
+                    onClickItem = {},
+                    onClickSource = {},
+                    onClickTopPicks = {},
+                    onRetrySource = { _, _ -> },
+                    onRetryFailedSources = { _, _ -> },
+                    onRefresh = {},
+                    contentPadding = PaddingValues(),
+                )
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Top pick manga").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Retry failed sources").assertIsDisplayed()
+
+        // The reader scrolls down and retries the failed row itself.
+        scrollTo("Try again").assertIsDisplayed()
+        compose.runOnIdle {
+            state = failed.copy(
+                items = failed.items.put(failing, PersonalRecommendationResult.Loading),
+                activeRetrySourceIds = setOf(failing.id),
+                retryDisplayParent = 7L,
+                resultGeneration = 8L,
+                isLoading = true,
+            )
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { state = state.copy(items = failed.items, activeRetrySourceIds = emptySet(), isLoading = false) }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Try again").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        // The failed row stays in view; the feed does not jump back to the top.
+        compose.onNodeWithText("Try again").assertIsDisplayed()
     }
 
     @Test

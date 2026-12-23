@@ -52,6 +52,12 @@ class AdditionalAutomaticTrackerBindTest {
             every { trackUsername(any()) } returns user
             every { trackPassword(any()) } returns password
             every { trackToken(any()) } returns token
+            // Automatic binding needs a restorable session before checking the account revision.
+            every { trackToken(ofType<MangaBaka>()) } returns InMemoryPreference(
+                "mangabaka",
+                null,
+                """{"access_token":"fixture","refresh_token":"fixture","expires_at":4102444800}""",
+            )
         }
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()

@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.DividerDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,6 +46,7 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.TachiyomiTheme
+import eu.kanade.presentation.theme.getThemeColorScheme
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
@@ -78,6 +79,7 @@ private fun AppThemesList(
     onItemClick: (AppTheme) -> Unit,
 ) {
     val context = LocalContext.current
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
     val appThemes = remember {
         AppTheme.entries
             .filterNot { it.titleRes == null }
@@ -95,18 +97,17 @@ private fun AppThemesList(
                     .width(114.dp)
                     .padding(top = 8.dp),
             ) {
-                TachiyomiTheme(
-                    appTheme = appTheme,
-                    amoled = amoled,
-                ) {
-                    AppThemePreviewItem(
-                        selected = currentTheme == appTheme,
-                        onClick = {
-                            onItemClick(appTheme)
-                            (context as? Activity)?.let { ActivityCompat.recreate(it) }
-                        },
-                    )
-                }
+                // KMK: The preview only needs the palette. Keep one Material theme for the entire row.
+                AppThemePreviewItem(
+                    colors = remember(appTheme, dark, amoled, context) {
+                        getThemeColorScheme(context, appTheme, dark, amoled)
+                    },
+                    selected = currentTheme == appTheme,
+                    onClick = {
+                        onItemClick(appTheme)
+                        (context as? Activity)?.let { ActivityCompat.recreate(it) }
+                    },
+                )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -127,6 +128,7 @@ private fun AppThemesList(
 
 @Composable
 fun AppThemePreviewItem(
+    colors: ColorScheme,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -137,15 +139,15 @@ fun AppThemePreviewItem(
             .border(
                 width = 4.dp,
                 color = if (selected) {
-                    MaterialTheme.colorScheme.primary
+                    colors.primary
                 } else {
-                    DividerDefaults.color
+                    colors.outlineVariant
                 },
                 shape = RoundedCornerShape(17.dp),
             )
             .padding(4.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(MaterialTheme.colorScheme.background)
+            .background(colors.background)
             .clickable(onClick = onClick),
     ) {
         // App Bar
@@ -162,7 +164,7 @@ fun AppThemePreviewItem(
                     .weight(0.7f)
                     .padding(end = 4.dp)
                     .background(
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = colors.onSurface,
                         shape = MaterialTheme.shapes.small,
                     ),
             )
@@ -175,7 +177,7 @@ fun AppThemePreviewItem(
                     Icon(
                         imageVector = Icons.Filled.CheckCircle,
                         contentDescription = stringResource(MR.strings.selected),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = colors.primary,
                     )
                 }
             }
@@ -186,7 +188,7 @@ fun AppThemePreviewItem(
             modifier = Modifier
                 .padding(start = 8.dp, top = 2.dp)
                 .background(
-                    color = DividerDefaults.color,
+                    color = colors.outlineVariant,
                     shape = MaterialTheme.shapes.small,
                 )
                 .fillMaxWidth(0.5f)
@@ -202,13 +204,13 @@ fun AppThemePreviewItem(
                     modifier = Modifier
                         .fillMaxHeight()
                         .width(12.dp)
-                        .background(MaterialTheme.colorScheme.tertiary),
+                        .background(colors.tertiary),
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
                         .width(12.dp)
-                        .background(MaterialTheme.colorScheme.secondary),
+                        .background(colors.secondary),
                 )
             }
         }
@@ -221,7 +223,7 @@ fun AppThemePreviewItem(
             contentAlignment = Alignment.BottomCenter,
         ) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                color = colors.surfaceContainer,
             ) {
                 Row(
                     modifier = Modifier
@@ -234,7 +236,7 @@ fun AppThemePreviewItem(
                         modifier = Modifier
                             .size(17.dp)
                             .background(
-                                color = MaterialTheme.colorScheme.primary,
+                                color = colors.primary,
                                 shape = CircleShape,
                             ),
                     )
@@ -245,7 +247,7 @@ fun AppThemePreviewItem(
                             .height(17.dp)
                             .weight(1f)
                             .background(
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = colors.onSurface,
                                 shape = MaterialTheme.shapes.small,
                             ),
                     )

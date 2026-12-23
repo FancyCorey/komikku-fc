@@ -89,7 +89,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
-import kotlinx.coroutines.runBlocking
 import mihon.core.common.utils.mutate
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.CheckboxState
@@ -128,7 +127,6 @@ import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.model.applyFilter
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
-import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.GetTracksPerManga
 import tachiyomi.domain.track.model.Track
 import tachiyomi.i18n.MR
@@ -164,7 +162,6 @@ class LibraryScreenModel(
     private val exhPreferences: ExhPreferences = Injekt.get(),
     private val sourcePreferences: SourcePreferences = Injekt.get(),
     private val getMergedMangaById: GetMergedMangaById = Injekt.get(),
-    private val getTracks: GetTracks = Injekt.get(),
     private val getIdsOfFavoriteMangaWithMetadata: GetIdsOfFavoriteMangaWithMetadata = Injekt.get(),
     private val getSearchTags: GetSearchTags = Injekt.get(),
     private val getSearchTitles: GetSearchTitles = Injekt.get(),
@@ -192,12 +189,13 @@ class LibraryScreenModel(
         screenModelScope.launchIO {
             combine(
                 combine(
-                    state.map { it.searchQuery }.distinctUntilChanged().debounce(SEARCH_DEBOUNCE_MILLIS),
+                    // KMK: the first query is the restored one, not typing; publish it without waiting.
+                    state.map { it.searchQuery }.distinctUntilChanged().debounceAfterFirst(SEARCH_DEBOUNCE_MILLIS),
                     getCategories.subscribe(),
                     getFavoritesFlow(),
                     ::Triple,
                 ),
-                combine(getTracksPerManga.subscribe(), getTrackingFiltersFlow(), ::Pair),
+                combine(getTracksPerManga.snapshots(), getTrackingFiltersFlow(), ::Pair),
                 // KMK -->
                 combine(
                     state.map { it.includedCategories }.distinctUntilChanged(),
@@ -206,7 +204,8 @@ class LibraryScreenModel(
                 ),
                 // KMK <--
                 getLibraryItemPreferencesFlow(),
-            ) { (searchQuery, categories, favorites), (tracksMap, trackingFilters), (includedCategories, excludedCategories), itemPreferences ->
+            ) { (searchQuery, categories, favorites), (trackSnapshot, trackingFilters), (includedCategories, excludedCategories), itemPreferences ->
+                val tracksMap = trackSnapshot.followed
                 val filteredFavorites = favorites
                     .applyFilters(
                         tracksMap,
@@ -226,7 +225,7 @@ class LibraryScreenModel(
                             // SY -->
                             // it.filter { m -> m.matches(searchQuery) }
                             // Filter query
-                            filterLibrary(it, searchQuery, trackingFilters)
+                            filterLibrary(it, searchQuery, trackingFilters, trackSnapshot.all)
                             // SY <--
                         }
                     }
@@ -236,6 +235,7 @@ class LibraryScreenModel(
                     categories = categories,
                     favorites = filteredFavorites,
                     tracksMap = tracksMap,
+                    allTracks = trackSnapshot.all,
                     loggedInTrackerIds = trackingFilters.keys,
                 )
             }
@@ -281,6 +281,7 @@ class LibraryScreenModel(
                     .applyGrouping(
                         data.categories,
                         // KMK -->
+                        data.allTracks,
                         if (filterCategory && includedCategories.isNotEmpty()) {
                             LibraryGroup.UNGROUPED
                         } else {
@@ -466,16 +467,23 @@ class LibraryScreenModel(
         val filterLewd = preferences.filterLewd
         // SY <--
 
+        // KMK: Resolve missing merged counts together only when filtering downloads.
+        val mergedDownloads = if (filterDownloaded != TriState.DISABLED) {
+            getMergedMangaById.awaitMany(
+                asSequence().filter { it.downloadCount <= 0L && it.libraryManga.manga.source == MERGED_SOURCE_ID }
+                    .map { it.libraryManga.manga.id }.toSet(),
+            )
+        } else {
+            emptyMap()
+        }
         val filterFnDownloaded: suspend (LibraryItem) -> Boolean = {
             applyFilter(filterDownloaded) {
                 it.libraryManga.manga.isLocal() ||
                     it.downloadCount > 0 ||
                     // KMK -->
                     if (it.libraryManga.manga.source == MERGED_SOURCE_ID) {
-                        // FIXME: Calling await in filter could lead to N+1 performance issues.
-                        //  Should include all the merged references in library query instead.
-                        getMergedMangaById.await(it.libraryManga.manga.id)
-                            .sumOf { manga -> downloadManager.getDownloadCount(manga) } > 0
+                        mergedDownloads[it.libraryManga.manga.id].orEmpty()
+                            .any { manga -> downloadManager.getDownloadCount(manga) > 0 }
                     } else {
                         // KMK <--
                         downloadManager.getDownloadCount(it.libraryManga.manga) > 0
@@ -563,6 +571,7 @@ class LibraryScreenModel(
 
     private fun List<LibraryItem>.applyGrouping(
         categories: List<Category>,
+        allTracks: Map<Long, List<Track>>,
         // KMK -->
         groupType: Int,
         showHiddenCategories: Boolean,
@@ -617,6 +626,7 @@ class LibraryScreenModel(
             else -> {
                 return getGroupedMangaItems(
                     groupType = groupType,
+                    tracks = allTracks,
                 )
             }
         }
@@ -795,6 +805,15 @@ class LibraryScreenModel(
             getLibraryItemPreferencesFlow(),
             downloadCache.changes,
         ) { libraryManga, preferences, _ ->
+            // KMK: Batch merged references once per emission instead of querying per badge.
+            val mergedChildren = if (preferences.downloadBadge) {
+                getMergedMangaById.awaitMany(
+                    libraryManga.asSequence().map { it.manga }.filter { it.source == MERGED_SOURCE_ID }
+                        .map { it.id }.toSet(),
+                )
+            } else {
+                emptyMap()
+            }
             libraryManga.map { manga ->
                 // Display mode based on user preference: take it from global library setting or category
                 // KMK -->
@@ -805,9 +824,7 @@ class LibraryScreenModel(
                     downloadCount = if (preferences.downloadBadge) {
                         // SY -->
                         if (manga.manga.source == MERGED_SOURCE_ID) {
-                            // FIXME: N+1 performance issues.
-                            //  Should include all the merged references in library query instead.
-                            getMergedMangaById.await(manga.manga.id)
+                            mergedChildren[manga.manga.id].orEmpty()
                                 .sumOf { downloadManager.getDownloadCount(it) }.toLong()
                         } else {
                             // SY <--
@@ -1114,13 +1131,12 @@ class LibraryScreenModel(
     /**
      * Update Selected Mangas
      */
-    fun updateSelectedManga(): Boolean {
-        val mangaIds = state.value.selection.toList()
-        return LibraryUpdateJob.startNow(
-            context = preferences.context,
-            mangaIds = mangaIds,
-            target = LibraryUpdateJob.Target.CHAPTERS,
-        )
+    suspend fun updateSelectedManga(): Boolean {
+        val selected = state.value.selection.toSet()
+        if (selected.isEmpty()) return false
+        val started = LibraryUpdateJob.startSelected(preferences.context, selected)
+        if (started && state.value.selection.toSet() == selected) clearSelection()
+        return started
     }
     // KMK <--
 
@@ -1253,7 +1269,12 @@ class LibraryScreenModel(
         mutableState.update { it.copy(dialog = Dialog.RecommendationSearchSheet(mangaList)) }
     }
 
-    private suspend fun filterLibrary(unfiltered: List<LibraryItem>, query: String?, loggedInTrackServices: Map<Long, TriState>): List<LibraryItem> {
+    private suspend fun filterLibrary(
+        unfiltered: List<LibraryItem>,
+        query: String?,
+        loggedInTrackServices: Map<Long, TriState>,
+        allTracks: Map<Long, List<Track>>,
+    ): List<LibraryItem> {
         return if (unfiltered.isNotEmpty() && !query.isNullOrBlank()) {
             // AZ -->
             if (query.trim().lowercase() == "mangadex-dmca") {
@@ -1268,7 +1289,7 @@ class LibraryScreenModel(
             val parsedQuery = searchEngine.parseQuery(query)
             val mangaWithMetaIds = getIdsOfFavoriteMangaWithMetadata.await()
             val tracks = if (loggedInTrackServices.isNotEmpty()) {
-                getTracks.await().groupBy { it.mangaId }
+                allTracks
             } else {
                 emptyMap()
             }
@@ -1579,11 +1600,11 @@ class LibraryScreenModel(
     // SY -->
     private fun List<LibraryItem>.getGroupedMangaItems(
         groupType: Int,
+        tracks: Map<Long, List<Track>>,
     ): Map<Category, List</* LibraryItem */ Long>> {
         val context = preferences.context
         return when (groupType) {
             LibraryGroup.BY_TRACK_STATUS -> {
-                val tracks = runBlocking { getTracks.await() }.groupBy { it.mangaId }
                 // KMK -->
                 val groupCache = mutableMapOf</* Track.status */ Int, MutableList</* LibraryItem */ Long>>()
                 forEach { item ->
@@ -1766,6 +1787,7 @@ class LibraryScreenModel(
         val categories: List<Category> = emptyList(),
         val favorites: List<LibraryItem> = emptyList(),
         val tracksMap: Map</* Manga */ Long, List<Track>> = emptyMap(),
+        val allTracks: Map<Long, List<Track>> = emptyMap(),
         val loggedInTrackerIds: Set<Long> = emptySet(),
     ) {
         val favoritesById by lazy { favorites.associateBy { it.id } }

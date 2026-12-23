@@ -53,7 +53,8 @@ object SettingsBrowseScreen : SearchableSettings {
         val uiPreferences = remember { Injekt.get<UiPreferences>() }
         // SY <--
         // KMK -->
-        val relatedMangasInOverflow by uiPreferences.expandRelatedMangas.collectAsState()
+        val suggestionsEnabled by sourcePreferences.relatedMangas.collectAsState()
+        val autoExpand by uiPreferences.expandRelatedMangas.collectAsState()
         // KMK <--
         return listOf(
             // SY -->
@@ -62,19 +63,23 @@ object SettingsBrowseScreen : SearchableSettings {
                 preferenceItems = persistentListOf(
                     // KMK -->
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = sourcePreferences.hideInLibraryItems,
+                        title = stringResource(KMR.strings.kmk_hide_library_sources),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = sourcePreferences.relatedMangas,
-                        title = stringResource(KMR.strings.pref_source_related_mangas),
+                        title = stringResource(KMR.strings.pref_source_related_mangas_settings),
                         subtitle = stringResource(KMR.strings.pref_source_related_mangas_summary),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = uiPreferences.expandRelatedMangas,
                         title = stringResource(KMR.strings.pref_expand_related_mangas),
                         subtitle = stringResource(KMR.strings.pref_expand_related_mangas_summary),
-                        enabled = sourcePreferences.relatedMangas.get(),
+                        enabled = suggestionsEnabled,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = uiPreferences.relatedMangasInOverflow,
-                        enabled = !relatedMangasInOverflow,
+                        enabled = suggestionsEnabled && !autoExpand,
                         title = stringResource(KMR.strings.put_related_mangas_in_overflow),
                         subtitle = stringResource(KMR.strings.put_related_mangas_in_overflow_summary),
                     ),
@@ -82,7 +87,7 @@ object SettingsBrowseScreen : SearchableSettings {
                         preference = uiPreferences.showHomeOnRelatedMangas,
                         title = stringResource(KMR.strings.pref_show_home_on_related_mangas),
                         subtitle = stringResource(KMR.strings.pref_show_home_on_related_mangas_summary),
-                        enabled = sourcePreferences.relatedMangas.get(),
+                        enabled = suggestionsEnabled,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = sourcePreferences.recommendationCrossExtensionSearch(),
@@ -138,7 +143,7 @@ object SettingsBrowseScreen : SearchableSettings {
                     // KMK -->
                     Preference.PreferenceItem.SwitchPreference(
                         preference = sourcePreferences.hideInLibraryFeedItems,
-                        title = stringResource(MR.strings.pref_hide_in_library_items),
+                        title = stringResource(KMR.strings.kmk_hide_library_feed),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = uiPreferences.hideMigrateTab(),
@@ -153,12 +158,8 @@ object SettingsBrowseScreen : SearchableSettings {
             ),
             // SY <--
             Preference.PreferenceGroup(
-                title = stringResource(MR.strings.label_sources),
+                title = stringResource(MR.strings.label_extensions), // KMK
                 preferenceItems = persistentListOf(
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = sourcePreferences.hideInLibraryItems,
-                        title = stringResource(MR.strings.pref_hide_in_library_items),
-                    ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.extensionStores),
                         subtitle = pluralStringResource(MR.plurals.num_repos, reposCount.toInt(), reposCount),

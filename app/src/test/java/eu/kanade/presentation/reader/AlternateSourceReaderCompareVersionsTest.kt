@@ -40,6 +40,7 @@ class AlternateSourceReaderCompareVersionsTest {
     val composeTestRule = createComposeRule()
 
     private fun setChooser(
+        searched: Boolean = false,
         onCompareVersions: (() -> Unit)? = null,
         onSearchMore: () -> Unit = {},
         onSearchInApp: () -> Unit = {},
@@ -57,10 +58,15 @@ class AlternateSourceReaderCompareVersionsTest {
             MaterialTheme {
                 AlternateSourceReaderDialog(
                     presentation = AlternateSourceReaderPresentation.ChoosingSource(
-                        content = AlternateSourceReaderLoadState.Content(
-                            items = items,
-                            hasPartialFailure = false,
-                        ),
+                        searchedInstalledSources = searched,
+                        content = if (items.isEmpty()) {
+                            AlternateSourceReaderLoadState.Empty
+                        } else {
+                            AlternateSourceReaderLoadState.Content(
+                                items = items,
+                                hasPartialFailure = false,
+                            )
+                        },
                         currentSourceLabel = "Source R",
                         selectedToken = selected.value,
                     ),
@@ -79,6 +85,16 @@ class AlternateSourceReaderCompareVersionsTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun `empty installed search offers another title without dead comparison or repeat search`() {
+        var opened = false
+        setChooser(searched = true, items = emptyList(), onCompareVersions = {}, onSearchInApp = { opened = true })
+        composeTestRule.onNodeWithText("Compare sources").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Search more sources").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Search another title").assertIsDisplayed().performClick()
+        assertTrue(opened)
     }
 
     @Test

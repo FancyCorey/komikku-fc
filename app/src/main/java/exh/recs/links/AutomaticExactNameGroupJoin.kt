@@ -12,6 +12,7 @@ import exh.recs.matching.CrossExtensionMatchMode
 import exh.recs.matching.CrossExtensionMatchScreen
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
 import exh.recs.matching.GroupTrackingMembershipCoordinator
+import exh.recs.settings.RecommendationDiagnosticsSettingsScreen
 import exh.util.GroupUndoResult
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
@@ -25,6 +26,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
+import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -241,6 +243,8 @@ internal fun AutomaticExactNameGroupJoinOnOpen(mangaId: Long, initialized: Boole
     val navigator = LocalNavigator.current
     LaunchedEffect(mangaId, initialized) {
         if (!initialized) return@LaunchedEffect
+        // Let the opening transition settle and skip work for a title the reader immediately leaves.
+        kotlinx.coroutines.delay(350L)
         try {
             val (action, result) = withIOContext {
                 val action = AutomaticExactNameGroupJoin()
@@ -276,7 +280,17 @@ internal fun AutomaticExactNameGroupJoinOnOpen(mangaId: Long, initialized: Boole
                     GroupUndoResult.CONFLICT -> KMR.strings.rated_manga_group_undo_conflict
                     GroupUndoResult.FAILED -> KMR.strings.rated_manga_group_undo_failed
                 }
-                snackbar.showSnackbar(context.stringResource(message))
+                // KMK: after undoing an automatic join, offer the setting that turns automatic grouping off
+                val undone = message == KMR.strings.rated_manga_group_undo_restored ||
+                    message == KMR.strings.automatic_exact_name_group_join_undo_pending
+                val followUp = snackbar.showSnackbar(
+                    message = context.stringResource(message),
+                    actionLabel = context.stringResource(MR.strings.action_settings).takeIf { undone && navigator != null },
+                    withDismissAction = undone,
+                )
+                if (followUp == SnackbarResult.ActionPerformed) {
+                    navigator?.push(RecommendationDiagnosticsSettingsScreen(anchor = "automatic_exact_name_group_join"))
+                }
             }
         } catch (e: CancellationException) {
             throw e

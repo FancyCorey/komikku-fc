@@ -40,4 +40,29 @@ class SyncDataJobResultPolicyTest {
             SyncDataJobResultPolicy.classify(cap, cap),
         )
     }
+
+    @Test
+    fun `pre-sync failures release the library refresh without retries`() {
+        for (authorizationRequired in listOf(false, true)) {
+            for (attempt in listOf(0, SyncDataJob.MAX_RUN_ATTEMPTS)) {
+                assertEquals(
+                    SyncDataJobResultPolicy.Outcome.ContinueLibraryRefresh,
+                    SyncDataJobResultPolicy.classify(
+                        runAttemptCount = attempt,
+                        maxAttempts = SyncDataJob.MAX_RUN_ATTEMPTS,
+                        beforeLibraryRefresh = true,
+                        authorizationRequired = authorizationRequired,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `standalone authorization failure remains terminal`() {
+        assertEquals(
+            SyncDataJobResultPolicy.Outcome.Failure,
+            SyncDataJobResultPolicy.classify(0, SyncDataJob.MAX_RUN_ATTEMPTS, authorizationRequired = true),
+        )
+    }
 }

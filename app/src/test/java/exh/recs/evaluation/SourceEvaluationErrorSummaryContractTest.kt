@@ -122,7 +122,7 @@ class SourceEvaluationErrorSummaryContractTest {
         assertTrue(tab.contains("screenModel.reloadAfterNestedVisit()"))
         val model = File("src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt").readText()
         val reload = model.substringAfter("fun reloadAfterNestedVisit() {").trimStart()
-        assertTrue(reload.startsWith("requestLoad(forceRefresh = false)"))
+        assertTrue(reload.startsWith("requestLoad(forceRefresh = false, afterVisit = true)"))
     }
 
     @Test

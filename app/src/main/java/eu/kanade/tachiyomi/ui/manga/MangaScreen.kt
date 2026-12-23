@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -155,7 +157,11 @@ class MangaScreen(
     val fromSource: Boolean = false,
     private val smartSearchConfig: SourcesScreen.SmartSearchConfig? = null,
     private val inspectExactEdition: Boolean = false,
+    // KMK: the old main source's library entry, offered once in the Migrate / Copy dialog
+    private val migrateFromMangaId: Long? = null,
 ) : Screen(), AssistContentScreen {
+
+    private var migrateOffered = false
 
     private var assistUrl: String? = null
 
@@ -163,13 +169,13 @@ class MangaScreen(
 
     @Composable
     override fun Content() {
-        val sourceMapReady by remember { Injekt.get<SourceManager>().isSourceMapReady }.collectAsStateWithLifecycle()
-        if (!sourceMapReady) {
-            LoadingScreen()
-            return
+        val navigator = LocalNavigator.currentOrThrow
+        // KMK: only delay the spinner, never the screen or its back action.
+        val loadingVisible = rememberMangaLoadingVisibility()
+        val retry: () -> Unit = {
+            navigator.replace(MangaScreen(mangaId, fromSource, smartSearchConfig, inspectExactEdition, migrateFromMangaId))
         }
 
-        val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val lifecycleOwner = LocalLifecycleOwner.current
@@ -187,17 +193,20 @@ class MangaScreen(
         val state by screenModel.state.collectAsStateWithLifecycle()
         val successState = when (val snapshot = state) {
             is MangaScreenModel.State.Loading -> {
-                val title = snapshot.title
-                if (title == null) {
-                    LoadingScreen()
-                } else {
-                    MangaDetailsLoading(title) { navigator.pop() }
-                }
+                MangaDetailsLoading(snapshot.title, snapshot.manga, loadingVisible.value, retry, snapshot.failed) { navigator.pop() }
                 return
             }
             is MangaScreenModel.State.Success -> snapshot
         }
         AutomaticExactNameGroupJoinOnOpen(mangaId, successState.manga.initialized, screenModel.snackbarHostState)
+        // KMK -->
+        if (migrateFromMangaId != null && !migrateOffered) {
+            LaunchedEffect(Unit) {
+                migrateOffered = true
+                screenModel.offerMigrationFrom(migrateFromMangaId)
+            }
+        }
+        // KMK <--
 
         // KMK -->
         val bulkFavoriteScreenModel = rememberScreenModel { BulkFavoriteScreenModel() }
@@ -1041,27 +1050,66 @@ class MangaScreen(
 }
 
 @Composable
-internal fun MangaDetailsLoading(title: String, navigateUp: () -> Unit) {
-    Column {
+internal fun rememberMangaLoadingVisibility(): androidx.compose.runtime.State<Boolean> =
+    androidx.compose.runtime.produceState(false) {
+        kotlinx.coroutines.delay(MANGA_DETAILS_LOADING_DELAY_MS)
+        value = true
+    }
+
+@Composable
+internal fun MangaDetailsLoading(
+    title: String?,
+    manga: Manga? = null,
+    showProgress: Boolean = true,
+    onRetry: (() -> Unit)? = null,
+    failed: Boolean = false,
+    navigateUp: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         AppBar(title = null, navigateUp = navigateUp)
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(80.dp)
-                    .aspectRatio(MangaCover.Book.ratio)
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .background(CoverPlaceholderColor),
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.semantics { heading() },
-            )
+        if (title != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (manga != null) {
+                    MangaCover.Book(
+                        data = manga,
+                        modifier = Modifier.width(100.dp),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .width(100.dp)
+                            .aspectRatio(MangaCover.Book.ratio)
+                            .clip(MaterialTheme.shapes.extraSmall)
+                            .background(CoverPlaceholderColor),
+                    )
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
         }
-        LoadingScreen(Modifier.weight(1f).systemBarsPadding())
+        if (failed) {
+            Text(LocalContext.current.stringResource(KMR.strings.error_load_internal), modifier = Modifier.padding(16.dp))
+        } else if (showProgress) {
+            LoadingScreen(Modifier.weight(1f).systemBarsPadding())
+        }
+        val slow by androidx.compose.runtime.produceState(false) {
+            kotlinx.coroutines.delay(MANGA_RETRY_DELAY_MS)
+            value = true
+        }
+        if ((slow || failed) && onRetry != null) {
+            TextButton(onClick = onRetry, modifier = Modifier.systemBarsPadding()) {
+                Text(LocalContext.current.stringResource(MR.strings.action_retry))
+            }
+        }
     }
 }
+
+internal const val MANGA_RETRY_DELAY_MS = 8_000L
+internal const val MANGA_DETAILS_LOADING_DELAY_MS = 200L

@@ -19,7 +19,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -472,9 +471,10 @@ class RecommendationBundleImportScreen(
                 stringResource(KMR.strings.rec_bundle_import_state_error)
         }
 
-        SuggestionChip(
-            onClick = {},
-            label = { Text(text = label, style = MaterialTheme.typography.labelSmall) },
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

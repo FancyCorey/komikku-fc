@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.backup.create.creators
 
+import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.backup.models.BooleanPreferenceValue
@@ -25,7 +26,9 @@ class PreferenceBackupCreator(
 
     fun createApp(includePrivatePreferences: Boolean): List<BackupPreference> {
         val snapshot = (preferenceStore as? DatabaseBackedPreferenceStore)?.checkBackupReadable() ?: preferenceStore.getAll()
-        return snapshot.filterKeys { it != DatabaseBackedPreferenceStore.PREVIEW_KEY }.toBackupPreferences()
+        // KMK: keep tracker records portable without copying device-bound sessions.
+        return snapshot.filterKeys { it != DatabaseBackedPreferenceStore.PREVIEW_KEY && !TrackPreferences.isDeviceSession(it) }
+            .toBackupPreferences()
             .withPrivatePreferences(includePrivatePreferences, legacySyncCredentialKeys)
     }
 

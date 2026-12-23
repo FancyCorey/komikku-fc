@@ -12,7 +12,9 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.Operation
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkQuery
@@ -48,15 +50,18 @@ import exh.source.mangaDexSourceIds
 import exh.util.WorkerUtil
 import exh.util.nullIfBlank
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.source.interactor.UpdateMangaFromRemote
@@ -170,7 +175,14 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         // status/notification cleanup therefore has to live in an outer finally: without it the
         // library banner stays pinned at "Updating libraryâ€¦ 0%" for the whole process lifetime and
         // the progress notification is never cancelled.
+        val selection = if (inputData.getBoolean(KEY_STORED_SELECTION, false)) {
+            LibraryUpdateSelection(context.noBackupFilesDir, id)
+        } else {
+            null
+        }
         return try {
+            val targetMangaIds = selection?.let { withIOContext { it.read() } }
+                ?: inputData.getLongArray(KEY_MANGA_IDS)?.toSet()
             deleteLibraryUpdateErrors.cleanUnrelevantMangaErrors()
 
             // Keep the shared setForegroundSafely() strict for every other worker, but make the
@@ -198,7 +210,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             val group = inputData.getInt(KEY_GROUP, LibraryGroup.BY_DEFAULT)
             val groupExtra = inputData.getString(KEY_GROUP_EXTRA)
             // SY <--
-            addMangaToQueue(categoryId, group, groupExtra)
+            addMangaToQueue(categoryId, group, groupExtra, targetMangaIds)
 
             // KMK <--
             withIOContext {
@@ -242,7 +254,12 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
      *
      * @param categoryId the ID of the category to update, or -1 if no category specified.
      */
-    private suspend fun addMangaToQueue(categoryId: Long, group: Int, groupExtra: String?) {
+    private suspend fun addMangaToQueue(
+        categoryId: Long,
+        group: Int,
+        groupExtra: String?,
+        targetMangaIds: Set<Long>?,
+    ) {
         val libraryManga = getLibraryManga.await()
         // SY -->
         val groupLibraryUpdateType = libraryPreferences.groupLibraryUpdateType.get()
@@ -250,7 +267,6 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
 
         // KMK -->
         // Check if specific manga IDs are provided for targeted update
-        val targetMangaIds = inputData.getLongArray(KEY_MANGA_IDS)?.toSet()
         if (targetMangaIds != null) {
             // Filter to only the specified manga IDs
             mangaToUpdate = libraryManga
@@ -478,10 +494,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                                         }
                                         clearErrorFromDB(mangaId = manga.id)
                                     } catch (e: Throwable) {
-                                        // KMK v0.8.10-fix9: rethrow cancellation and fatal VM/system
-                                        // errors instead of silently recording every per-manga update
-                                        // failure the same way.
-                                        rethrowIfFatal(e)
+                                        checkLibraryUpdateFailure(e)
                                         val errorMessageKey = when (e) {
                                             is NoChaptersException -> LibraryUpdateErrorMessageKey.NoChapters
                                             // failedUpdates will already have the source,
@@ -815,6 +828,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
          * Key for specific manga IDs to update.
          */
         private const val KEY_MANGA_IDS = "manga_ids"
+        private const val KEY_STORED_SELECTION = "stored_selection"
         // KMK <--
 
         fun setupTask(
@@ -877,9 +891,6 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             group: Int = LibraryGroup.BY_DEFAULT,
             groupExtra: String? = null,
             // SY <--
-            // KMK -->
-            mangaIds: List<Long>? = null,
-            // KMK <--
         ): Boolean {
             val wm = context.workManager
             // Check if the LibraryUpdateJob is already running
@@ -895,47 +906,59 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 KEY_GROUP to group,
                 KEY_GROUP_EXTRA to groupExtra,
                 // SY <--
-                // KMK -->
-                KEY_MANGA_IDS to mangaIds?.toLongArray(),
-                // KMK <--
             )
 
-            val syncPreferences: SyncPreferences = Injekt.get()
+            val syncEnabled = Injekt.get<SyncPreferences>().isSyncEnabled()
+            if (syncEnabled && SyncDataJob.isRunning(context)) return false
 
-            // Always sync the data before library update if syncing is enabled.
-            if (syncPreferences.isSyncEnabled()) {
-                // Check if SyncDataJob is already running
-                if (SyncDataJob.isRunning(context)) {
-                    // SyncDataJob is already running
-                    return false
-                }
+            val request = OneTimeWorkRequestBuilder<LibraryUpdateJob>()
+                .addTag(TAG)
+                .addTag(WORK_NAME_MANUAL)
+                .setInputData(inputData)
+                .build()
+            enqueueManual(context, request, syncEnabled)
+            return true
+        }
 
-                // Define the SyncDataJob
-                val syncDataJob = OneTimeWorkRequestBuilder<SyncDataJob>()
-                    .addTag(SyncDataJob.TAG_MANUAL)
-                    .build()
-
-                // Chain SyncDataJob to run before LibraryUpdateJob
-                val libraryUpdateJob = OneTimeWorkRequestBuilder<LibraryUpdateJob>()
-                    .addTag(TAG)
-                    .addTag(WORK_NAME_MANUAL)
-                    .setInputData(inputData)
-                    .build()
-
-                wm.beginUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, syncDataJob)
-                    .then(libraryUpdateJob)
-                    .enqueue()
-            } else {
-                val request = OneTimeWorkRequestBuilder<LibraryUpdateJob>()
-                    .addTag(TAG)
-                    .addTag(WORK_NAME_MANUAL)
-                    .setInputData(inputData)
-                    .build()
-
-                wm.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
+        internal suspend fun startSelected(context: Context, mangaIds: Set<Long>): Boolean = withIOContext {
+            val syncEnabled = Injekt.get<SyncPreferences>().isSyncEnabled()
+            val workManager = context.workManager
+            if (workManager.isRunning(TAG) || (syncEnabled && SyncDataJob.isRunning(context))) {
+                return@withIOContext false
             }
 
-            return true
+            // Keep the input until WorkManager records a terminal state. A stopped worker can run again.
+            workManager.getWorkInfosForUniqueWork(WORK_NAME_MANUAL).await()
+                .filter { it.state.isFinished }
+                .forEach { LibraryUpdateSelection(context.noBackupFilesDir, it.id).remove() }
+
+            val request = OneTimeWorkRequestBuilder<LibraryUpdateJob>()
+                .addTag(TAG)
+                .addTag(WORK_NAME_MANUAL)
+                .setInputData(workDataOf(KEY_STORED_SELECTION to true))
+                .build()
+            val selection = LibraryUpdateSelection(context.noBackupFilesDir, request.id)
+            currentCoroutineContext().ensureActive()
+            // Finish recording the enqueue decision even if the screen closes.
+            withContext(NonCancellable) {
+                selection.write(mangaIds)
+                enqueueManual(context, request, syncEnabled).result.await()
+                val accepted = workManager.getWorkInfoById(request.id).await() != null
+                if (!accepted) selection.remove()
+                accepted
+            }
+        }
+
+        private fun enqueueManual(context: Context, request: OneTimeWorkRequest, syncEnabled: Boolean): Operation {
+            val workManager = context.workManager
+            return if (syncEnabled) {
+                val sync = SyncDataJob.beforeLibraryRefresh().addTag(TAG).addTag(WORK_NAME_MANUAL).build()
+                workManager.beginUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, sync)
+                    .then(request)
+                    .enqueue()
+            } else {
+                workManager.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
+            }
         }
 
         fun stop(context: Context) {
@@ -971,4 +994,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         }
         // KMK <--
     }
+}
+
+/** A source can throw CancellationException without the library worker having been stopped. */
+internal suspend fun checkLibraryUpdateFailure(error: Throwable) {
+    currentCoroutineContext().ensureActive()
+    if (error !is CancellationException) rethrowIfFatal(error)
 }

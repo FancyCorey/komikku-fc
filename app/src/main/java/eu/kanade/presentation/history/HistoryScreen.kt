@@ -19,12 +19,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -48,12 +44,10 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.ListGroupHeader
 import tachiyomi.presentation.core.components.material.Scaffold
-import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.active
-import tachiyomi.presentation.core.util.plus
 import java.time.LocalDate
 
 @Composable
@@ -83,13 +77,13 @@ fun HistoryScreen(
     // KMK <--
 
     val showProgress = downloadShortcut != null && !state.selectionMode && state.searchQuery == null
-    var cardHeight by remember(showProgress) { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val compact = with(density) { LocalWindowInfo.current.containerSize.width.toDp() < 360.dp || fontScale > 1.3f }
     Scaffold(
         floatingActionButton = {
             if (showProgress) {
-                downloadShortcut.invoke(Modifier.onSizeChanged { cardHeight = it.height })
+                // KMK: Scaffold already reserves space for the active download.
+                downloadShortcut.invoke(Modifier)
             }
         },
         floatingActionButtonPosition = FabPosition.Center,
@@ -183,11 +177,7 @@ fun HistoryScreen(
                     state = state,
                     history = uiModels,
                     // KMK <--
-                    contentPadding = if (cardHeight > 0) {
-                        contentPadding + PaddingValues(bottom = with(density) { cardHeight.toDp() } + MaterialTheme.padding.medium)
-                    } else {
-                        contentPadding
-                    },
+                    contentPadding = contentPadding,
                     onClickCover = { history -> onClickCover(history.mangaId) },
                     onClickResume = { history -> onClickResume(history.mangaId, history.chapterId) },
                     onClickDelete = { item -> onDialogChange(HistoryScreenModel.Dialog.Delete(item)) },

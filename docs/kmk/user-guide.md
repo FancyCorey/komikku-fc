@@ -94,7 +94,7 @@ Opening a bundle never adds manga automatically. Invalid structure and unresolve
 
 ## Recommendation settings
 
-1. From For You, select the settings icon, or open **Settings > For You**.
+1. From For You, select the settings icon, or open **Settings > Recommendations**.
 2. Choose **Your taste**, **For You feed**, **Focus modes**, **Find new sources**, **Automatic checks**, **Speed and data**, **Groups and ratings**, or **Troubleshooting**. Each row shows its current value.
 3. Change a setting with the switches, choices, and dialogs used elsewhere in Komikku.
 4. Return to For You and refresh when asked to reload recommendations.
@@ -165,15 +165,15 @@ For example, progress at chapter 15 can mark available chapters through the matc
 
 ## Checking new sources against your taste (Source evaluation)
 
-Komikku samples manga from extensions you haven’t installed yet. To check For You searches on sources with saved results, use **Settings > For You > Your taste > Source match**.
+Komikku samples manga from extensions you haven’t installed yet. To check For You searches on sources with saved results, use **Settings > Recommendations > Your taste > Source match**.
 
-1. Open **Settings > For You > Find new sources > Check new sources against your taste**, or choose **Check new sources against your taste** from the For You menu.
+1. Open **Settings > Recommendations > Find new sources > Check new sources against your taste**, or choose **Check new sources against your taste** from the For You menu.
 2. For one batch, choose a size under **Sources to check at once** and tap **Check N sources**. For all remaining eligible sources, use **Run all eligible sources** when available. See [Start a check](feature-guides/source-evaluation.md#before-starting-a-check) for filters, installer setup, and cleanup.
 3. Review the results and any cleanup warnings. After a single batch, use **Continue next batch** if more sources are waiting.
 
 ![Check one batch or run all eligible sources. After a single batch, continue if sources remain.](diagrams/source-evaluation/overview.svg)
 
-In **Find new sources**, use **Refresh suggestions** to recheck eligible saved results. To schedule For You search checks on installed sources with eligible saved evaluations, use **Settings > For You > Automatic checks**.
+In **Find new sources**, use **Refresh suggestions** to recheck eligible saved results. To schedule For You search checks on installed sources with eligible saved evaluations, use **Settings > Recommendations > Automatic checks**.
 
 <p align="center"><img src="visual-guide/v0.8.24/source-evaluation.png" width="260" alt="v0.8.24 Source evaluation screen with the older Start evaluation button disabled and an extension-list warning"></p>
 
@@ -191,7 +191,7 @@ See [Sources to try and source priority](feature-guides/sources.md) for suggesti
 
 *From the v0.8.20-fix5 guide · Earlier layout for sorting source suggestions.*
 
-1. Open **Settings > For You > Find new sources** and select **Suggested for you**.
+1. Open **Settings > Recommendations > Find new sources** and select **Suggested for you**.
 2. Review compatible non-installed source suggestions based on your taste and source evaluations.
 3. Choose a suggestion to install its extension using your selected installation method. Follow any prompts and check whether installation succeeded.
 4. Return to evaluation or For You after installation if the new source needs assessment.
@@ -278,7 +278,7 @@ The schedule is off by default. If you open the reader during a restricted time,
 
 ### Completion rating
 
-Enable **Ask for a rating after finishing** under **Settings > For You > Groups and ratings** for an offer when you leave after reaching the end of the latest chapter. Already-rated manga do not trigger it; reading that chapter again can still qualify if the manga remains unrated. Choose a rating or skip the prompt. **Ask about other sources** controls the later offer to rate other versions; dismissing that offer keeps the rating you already saved.
+Enable **Ask for a rating after finishing** under **Settings > Recommendations > Groups and ratings** for an offer when you leave after reaching the end of the latest chapter. Already-rated manga do not trigger it; reading that chapter again can still qualify if the manga remains unrated. Choose a rating or skip the prompt. **Ask about other sources** controls the later offer to rate other versions; dismissing that offer keeps the rating you already saved.
 
 ![Finish the latest chapter in an eligible session and leave the reader. Save or skip the rating, then choose whether to search other versions if asked.](diagrams/how-kmk-works/completion.svg)
 

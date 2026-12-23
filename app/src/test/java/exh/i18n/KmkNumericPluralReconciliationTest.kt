@@ -139,6 +139,8 @@ class KmkNumericPluralReconciliationTest {
             "rec_match_selection_count",
             "rec_numeric_value_range",
             "rec_settings_summary_source_priority",
+            // One chapter uses rec_short_manga_full_weight. Only thresholds above one interpolate a number.
+            "rec_recent_reading_min_chapters_summary",
             "rec_source_failure_keeps_failing",
             "rec_suggestion_install_selected",
             "rec_suggestion_install_visible",

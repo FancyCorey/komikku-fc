@@ -110,11 +110,9 @@ class LocalTrackingInteractionContractTest {
         )
         assertTrue("if (failedFields.isNotEmpty())" in export)
         assertTrue("pendingExternalWrites" in export)
-        assertTrue("dismissLocalReconciliationDialog()" in export.substringAfter("if (failedFields.isNotEmpty())"))
-        assertTrue(
-            export.indexOf("dismissLocalReconciliationDialog()") > export.indexOf("else {"),
-            "successful reconciliation should close only after all writes succeed",
-        )
+        assertTrue("dismissLocalReconciliationDialog()" !in export)
+        assertTrue("it.pendingExternalWrites - tracker.id" in export)
+        assertTrue("onDismissRequest = screenModel::dismissLocalReconciliationDialog" in screenModel)
     }
 
     @Test
@@ -126,9 +124,15 @@ class LocalTrackingInteractionContractTest {
         assertTrue("LocalTrackingReconciliationPolicy.exportChapter(work.lastChapterNumber)" in export)
         assertTrue("LocalTrackingReconciliationPolicy.exportScore(tracker, localScore, track.score)" in comparison)
         assertTrue("LocalTrackingReconciliationPolicy.exportScore(tracker, work.score, external.score)" in export)
-        assertTrue("tracker.setRemoteLastChapterRead(remoteTrack, chapterNumber)" in export)
+        assertTrue("tracker.refreshExisting(external.toDbTrack())" in export)
+        assertTrue("check(returned.libraryId == savedId)" in export)
+        assertTrue("val target = remoteForWrite()" in export)
+        val progress = export.substringAfter("outboundChapter?.takeIf").substringBefore("outboundScore")
+        val advance = progress.indexOf("changes == null || target.last_chapter_read < chapterNumber")
+        assertTrue(advance >= 0 && progress.indexOf("withTrackedWrite(") > advance)
+        assertTrue("tracker.setRemoteLastChapterRead(target, chapterNumber)" in export)
         assertTrue("track.last_chapter_read = chapterNumber.toDouble()" in tracker)
-        assertTrue("tracker.setRemoteScore(remoteTrack, score)" in export)
+        assertTrue("tracker.setRemoteScore(remoteForWrite(), score)" in export)
         assertTrue("track.score = indexToScore(getScoreList().indexOf(scoreString))" in tracker)
     }
 

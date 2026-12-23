@@ -26,4 +26,7 @@
     <string name="kmk_compare_switch_version">Switch to %1$s</string>
     <string name="kmk_compare_read">Read</string>
     <string name="kmk_compare_change_chapter">Change chapter</string>
+    <string name="kmk_compare_pick_version">Choose a version</string>
+    <string name="kmk_compare_edition_number">Version %1$d of %2$d</string>
+    <string name="kmk_compare_selected">Selected</string>
 </resources>

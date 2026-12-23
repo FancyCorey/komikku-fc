@@ -327,6 +327,42 @@ class RecommendationHostRouteFixtureTest {
     }
 
     @Test
+    fun `debug transient fixture keeps one failed row offered for retry until its source answers`() {
+        HostRouteTestEnvironment().use { environment ->
+            RecommendationHostRouteFixture(
+                environment = environment,
+                sources = emptyList(),
+                forYouFixtureMode = ForYouDebugFixtureMode.TOP_PICKS_TRANSIENT_FAILURE,
+            ).use { route ->
+                fun failedRows() = route.state.items.filterValues { it is PersonalRecommendationResult.Error }.keys
+                // Reach a load where Source B fails, whatever the shared cycle position is.
+                route.refreshToIdle()
+                while (failedRows().isEmpty()) route.refreshToIdle()
+                val sourceB = failedRows().single()
+                assertEquals("Fixture Source B", sourceB.name)
+
+                var answered = false
+                repeat(3) { attempt ->
+                    if (answered) return@repeat
+                    route.model.retrySource(sourceB.id, route.state.resultGeneration)
+                    environment.advanceUntilIdle()
+                    val rows = route.state.items.filterKeys { it.id == sourceB.id }
+                    assertEquals(1, rows.size, "retry ${attempt + 1} keeps one Source B row")
+                    // The feed is drawn in source order, so the row must be the same source the result belongs to.
+                    assertTrue(route.state.sourceOrder.any { it === rows.keys.single() }, "retry ${attempt + 1} row is in source order")
+                    answered = rows.values.single() is PersonalRecommendationResult.Success
+                    if (!answered) {
+                        // The row the user sees is the one offered for retry.
+                        assertEquals(setOf(sourceB.id), route.state.items.filterValues { it is PersonalRecommendationResult.Error }.keys.map { it.id }.toSet())
+                    }
+                }
+                assertTrue(answered, "Source B answers within one cycle")
+                assertFalse(route.state.isLoading)
+            }
+        }
+    }
+
+    @Test
     fun `inline retry requests each current error once and excludes success`() {
         HostRouteTestEnvironment().use { environment ->
             var successCalls = 0

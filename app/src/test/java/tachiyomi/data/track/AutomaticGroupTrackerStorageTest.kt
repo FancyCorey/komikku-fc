@@ -61,6 +61,22 @@ class AutomaticGroupTrackerStorageTest {
             assertEquals(setOf(71L, 83L), repo.getTracksByMangaId(2).map { it.remoteId }.toSet())
             assertEquals(first.copy(mangaId = 3), repo.getTracksByMangaId(3).single().copy(id = 0L))
             assertFalse(repo.insertGroupBindingsIfUnchanged(emptyList(), listOf(first) + missing))
+
+            val stale = snapshot.single()
+            val advanced = stale.copy(lastChapterRead = 11.0)
+            assertFalse(repo.updateIfUnchanged(stale, advanced.copy(remoteId = 99L)))
+            assertFalse(repo.updateIfUnchanged(stale, advanced.copy(libraryId = 99L)))
+            assertTrue(repo.updateIfUnchanged(stale, advanced))
+            assertEquals(advanced, repo.getTrackById(stale.id))
+
+            repo.delete(stale.mangaId, stale.trackerId)
+            assertFalse(repo.updateIfUnchanged(advanced, stale))
+            assertTrue(repo.getTracksByMangaId(stale.mangaId).isEmpty())
+
+            val replacement = first.copy(remoteId = 99L)
+            repo.insert(replacement)
+            assertFalse(repo.updateIfUnchanged(advanced, stale))
+            assertEquals(replacement, repo.getTracksByMangaId(stale.mangaId).single().copy(id = 0L))
         } finally {
             driver.close()
         }

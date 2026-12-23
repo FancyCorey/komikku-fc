@@ -21,33 +21,38 @@ object MangaCoverMetadata {
     private val coverCache by injectLazy<CoverCache>()
 
     fun load() {
-        val ratios = preferences.coverRatios.get()
-        MangaCover.coverRatioMap = ConcurrentHashMap(
-            ratios.mapNotNull {
-                val splits = it.split("|")
-                val id = splits.firstOrNull()?.toLongOrNull()
-                val ratio = splits.lastOrNull()?.toFloatOrNull()
-                if (id != null && ratio != null) {
-                    id to ratio
-                } else {
-                    null
-                }
-            }.toMap(),
-        )
-        val colors = preferences.coverColors.get()
-        MangaCover.dominantCoverColorMap = ConcurrentHashMap(
-            colors.mapNotNull {
-                val splits = it.split("|")
-                val id = splits.firstOrNull()?.toLongOrNull()
-                val color = splits.getOrNull(1)?.toIntOrNull()
-                val textColor = splits.getOrNull(2)?.toIntOrNull()
-                if (id != null && color != null) {
-                    id to (color to (textColor ?: 0))
-                } else {
-                    null
-                }
-            }.toMap(),
-        )
+        MangaCover.coverRatioMap = readRatios(preferences.coverRatios.get())
+        MangaCover.dominantCoverColorMap = readColors(preferences.coverColors.get())
+        // KMK -->
+        savedRatios = HashMap(MangaCover.coverRatioMap) // KMK: detached snapshot; toMap() can race a concurrent removal
+        savedColors = HashMap(MangaCover.dominantCoverColorMap) // KMK: detached snapshot
+        // KMK <--
+    }
+
+    // KMK: MainActivity saves on every pause. Skip rebuilding and writing the whole set when nothing changed.
+    private var savedRatios: Map<Long, Float>? = null
+    private var savedColors: Map<Long, Pair<Int, Int>>? = null
+
+    // KMK: Build each startup map once, without a list of pairs and a second map for the whole library.
+    internal fun readRatios(rows: Set<String>): ConcurrentHashMap<Long, Float> {
+        val ratios = ConcurrentHashMap<Long, Float>(rows.size)
+        for (row in rows) {
+            val id = row.substringBefore('|').toLongOrNull() ?: continue
+            val ratio = row.substringAfterLast('|').toFloatOrNull() ?: continue
+            ratios[id] = ratio
+        }
+        return ratios
+    }
+
+    internal fun readColors(rows: Set<String>): ConcurrentHashMap<Long, Pair<Int, Int>> {
+        val colors = ConcurrentHashMap<Long, Pair<Int, Int>>(rows.size)
+        for (row in rows) {
+            val fields = row.split('|', limit = 4)
+            val id = fields.first().toLongOrNull() ?: continue
+            val color = fields.getOrNull(1)?.toIntOrNull() ?: continue
+            colors[id] = color to (fields.getOrNull(2)?.toIntOrNull() ?: 0)
+        }
+        return colors
     }
 
     /**
@@ -151,10 +156,16 @@ object MangaCoverMetadata {
     }
 
     fun savePrefs() {
-        val mapCopy = MangaCover.coverRatioMap.toMap()
-        preferences.coverRatios.set(mapCopy.map { "${it.key}|${it.value}" }.toSet())
-        val mapColorCopy = MangaCover.dominantCoverColorMap.toMap()
-        preferences.coverColors.set(mapColorCopy.map { "${it.key}|${it.value.first}|${it.value.second}" }.toSet())
+        val mapCopy = HashMap(MangaCover.coverRatioMap) // KMK: detached snapshot; toMap() can race a concurrent removal
+        if (mapCopy != savedRatios) {
+            preferences.coverRatios.set(mapCopy.map { "${it.key}|${it.value}" }.toSet())
+            savedRatios = mapCopy
+        }
+        val mapColorCopy = HashMap(MangaCover.dominantCoverColorMap) // KMK: detached snapshot
+        if (mapColorCopy != savedColors) {
+            preferences.coverColors.set(mapColorCopy.map { "${it.key}|${it.value.first}|${it.value.second}" }.toSet())
+            savedColors = mapColorCopy
+        }
     }
 
     private const val SUB_SAMPLE = 4

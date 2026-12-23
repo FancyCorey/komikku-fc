@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.WebtoonLayoutManager
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -108,6 +109,11 @@ class WebtoonViewer(
         recycler.adapter = adapter
         recycler.addOnScrollListener(
             object : RecyclerView.OnScrollListener() {
+                // KMK: a finished chapter kept while the list moved may go now.
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE) activity.viewModel.onViewerSettled()
+                }
+
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     onScrolled()
 
@@ -304,6 +310,21 @@ class WebtoonViewer(
             recycler.isVisible = true
         }
     }
+
+    // KMK -->
+    /**
+     * Every laid-out page counts, including those kept just off screen for smooth scrolling. Each is read from
+     * its holder, so a list change not laid out yet can't map it to another item.
+     */
+    override fun mayShowChapter(chapter: ReaderChapter): Boolean {
+        if (recycler.isGone || recycler.scrollState != RecyclerView.SCROLL_STATE_IDLE) return true
+        if (recycler.hasPendingAdapterUpdates() || recycler.childCount == 0) return true
+        return (0 until recycler.childCount).any { index ->
+            val holder = recycler.getChildViewHolder(recycler.getChildAt(index))
+            (holder as? WebtoonPageHolder)?.boundPage?.chapter === chapter
+        }
+    }
+    // KMK <--
 
     /**
      * Tells this viewer to move to the given [page].

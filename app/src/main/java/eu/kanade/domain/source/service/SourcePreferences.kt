@@ -197,6 +197,11 @@ class SourcePreferences(
     /** Languages to search for For You recommendations. Defaults to EN-only. */
     fun recommendationSourceLanguages() = preferenceStore.getStringSet("recommendation_source_languages", setOf("en"))
 
+    internal fun forYouRetryWindows() = preferenceStore.getStringSet(
+        Preference.appStateKey("for_you_retry_windows"),
+        emptySet(),
+    )
+
     internal fun forYouSourceRetryHistory() = preferenceStore.getStringSet(
         Preference.appStateKey("for_you_source_retry_history"),
         emptySet(),

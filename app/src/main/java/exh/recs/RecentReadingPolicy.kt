@@ -38,7 +38,7 @@ internal object RecentReadingPolicy {
     const val DEFAULT_WINDOW_DAYS = 7
 
     /** The configurable "minimum chapters" floor: a manga is treated as at least this many chapters long. */
-    const val MIN_MIN_CHAPTERS = 1
+    const val MIN_MIN_CHAPTERS = 0
     const val MAX_MIN_CHAPTERS = 50
     const val DEFAULT_MIN_CHAPTERS = 3
 

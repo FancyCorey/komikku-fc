@@ -117,6 +117,16 @@ class ReaderScheduleNavigationSourceTest {
     }
 
     @Test
+    fun `foreground rechecks the schedule and page selection checks before recording progress`() {
+        val model = File("src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt").readText()
+        val foreground = model.substringAfter("fun onReaderForeground()").substringBefore("fun onReaderBackground()")
+        val page = model.substringAfter("fun onPageSelected(").substringBefore("private fun downloadNextChapters")
+        val check = page.indexOf("canPublishChapterForSchedule(")
+        assertTrue(foreground.contains("evaluateSchedule()"))
+        assertTrue(check in 0 until page.indexOf("updateChapterProgress("))
+    }
+
+    @Test
     fun `alternate source global search may run above the reader for a result`() {
         val mainActivity = File("src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt").readText()
 

@@ -932,7 +932,7 @@ class Downloader(
         }
     }
 
-    private inline fun removeFromQueueIf(predicate: (chapterId: Long, mangaId: Long) -> Boolean) {
+    private inline fun removeFromQueueIf(predicate: (chapterId: Long, mangaId: Long) -> Boolean): List<Long> {
         val removed = synchronized(queueLock) {
             pendingPromotion?.cancel()
             val queue = _queueState.value
@@ -952,6 +952,7 @@ class Downloader(
             chapterIds
         }
         discardRemovedWork(removed)
+        return removed
     }
 
     private fun discardRemovedWork(chapterIds: List<Long>) {
@@ -969,9 +970,8 @@ class Downloader(
         removeFromQueueIf { chapterId, _ -> chapterId in chapterIds }
     }
 
-    fun removeFromQueue(manga: Manga) {
+    internal fun removeFromQueue(manga: Manga): List<Long> =
         removeFromQueueIf { _, mangaId -> mangaId == manga.id }
-    }
 
     internal fun startDownloadNow(chapterId: Long) {
         synchronized(queueLock) {

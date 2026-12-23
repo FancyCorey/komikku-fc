@@ -143,6 +143,9 @@ jobs:
           printf 'enabled=%s\n' "${drive_enabled}" >> "${GITHUB_OUTPUT}"
 
       - name: Format, test, and build release
+        env:
+          KMK_MANGABAKA_CLIENT_ID: ${{ vars.KMK_MANGABAKA_CLIENT_ID }}
+          KMK_COMICK_CLIENT_ID: ${{ vars.KMK_COMICK_CLIENT_ID }}
         shell: bash
         run: |
           set -euo pipefail
@@ -157,6 +160,16 @@ jobs:
             bridge_version="${bridge_version%-fc-bridge}"
             bridge_version="${bridge_version#v}"
             gradle_args+=("-Pkmk.releaseVersionName=${bridge_version}")
+          fi
+          # KMK 0.9.6: older tags predate the two-tracker configuration.
+          if [[ -f app/src/main/java/eu/kanade/tachiyomi/data/track/comick/ComickApi.kt ]]; then
+            for key in KMK_MANGABAKA_CLIENT_ID KMK_COMICK_CLIENT_ID; do
+              if [[ ! ${!key:-} =~ ^[A-Za-z0-9_.-]{10,128}$ ]]; then
+                echo "::error::Set the public client ID in repository variable $key before building."
+                exit 1
+              fi
+            done
+            gradle_args+=("-Pkmk.mangabaka.clientId=$KMK_MANGABAKA_CLIENT_ID" "-Pkmk.comick.clientId=$KMK_COMICK_CLIENT_ID")
           fi
           ./gradlew "${gradle_args[@]}"
 

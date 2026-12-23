@@ -44,6 +44,8 @@ internal object SyncBackupPolicy {
             },
             backupSeenMangaKeys = emptyList(),
             backupLocalTrackedWorks = emptyList(),
+            backupLocalTrackingExclusions = emptyList(),
+            backupGroupCategories = emptyList(),
             backupSavedFocusModes = emptyList(),
         )
 
@@ -78,6 +80,8 @@ internal object SyncBackupPolicy {
             backupSourcePreferences = sourcePreferences,
             backupSeenMangaKeys = remote?.backupSeenMangaKeys.orEmpty(),
             backupLocalTrackedWorks = remote?.backupLocalTrackedWorks.orEmpty(),
+            backupLocalTrackingExclusions = remote?.backupLocalTrackingExclusions.orEmpty(),
+            backupGroupCategories = remote?.backupGroupCategories.orEmpty(),
             backupSavedFocusModes = remote?.backupSavedFocusModes.orEmpty(),
         )
     }

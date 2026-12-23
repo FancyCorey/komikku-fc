@@ -1,6 +1,10 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -19,6 +23,8 @@ fun DownloadDropdownMenu(
     offset: DpOffset = /* KMK --> */ DefaultDropdownMenuOffset, /* KMK <-- */
     // KMK v0.9.0
     showFromOneScanlator: Boolean = false,
+    // KMK: Download settings at the bottom of the menu
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -31,6 +37,17 @@ fun DownloadDropdownMenu(
                 onDownloadClicked = onDownloadClicked,
                 showFromOneScanlator = showFromOneScanlator,
             )
+            onOpenSettings?.let { open ->
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(tachiyomi.i18n.kmk.KMR.strings.kmk_download_settings)) },
+                    leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                    onClick = {
+                        onDismissRequest()
+                        open()
+                    },
+                )
+            }
         },
     )
 }

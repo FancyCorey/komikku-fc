@@ -24,16 +24,10 @@ class GetTracks(
     }
     // KMK <--
 
-    suspend fun awaitOne(id: Long): Track? {
-        return try {
-            trackRepository.getTrackById(id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e)
-            null
-        }
-    }
+    /** A failed read must not be mistaken for a deleted binding when acknowledging a retry. */
+    suspend fun getById(id: Long): Track? = trackRepository.getTrackById(id)
+
+    suspend fun getByMangaId(mangaId: Long): List<Track> = trackRepository.getTracksByMangaId(mangaId)
 
     // SY -->
     suspend fun await(): List<Track> {

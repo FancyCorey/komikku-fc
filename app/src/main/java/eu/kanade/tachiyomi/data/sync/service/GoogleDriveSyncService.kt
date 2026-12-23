@@ -57,7 +57,7 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
         return withIOContext {
             val drive = googleDriveService.authorizedDrive()
             try {
-                transfer(syncData, tasteProfile, pullSyncData(drive, syncData.deviceId)) { upload, fileId ->
+                transfer(syncData, tasteProfile, pullSyncData(drive, syncData)) { upload, fileId ->
                     pushSyncData(drive, upload, fileId)
                 }
             } catch (e: CancellationException) {
@@ -70,7 +70,7 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
         }
     }
 
-    private fun pullSyncData(drive: Drive, deviceId: String): SyncRemoteSnapshot? {
+    private fun pullSyncData(drive: Drive, local: SyncData): SyncRemoteSnapshot? {
         val fileList = getAppDataFileList(drive)
         if (fileList.isEmpty()) {
             logcat(LogPriority.INFO) { "No files found in app data" }
@@ -86,8 +86,10 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
                 GZIPInputStream(inputStream).use { gzipInputStream ->
                     val byteArray = gzipInputStream.readBytes()
                     val backup = SyncBackupPolicy.decodeRemote(protoBuf, byteArray)
-                    val lastDevice = remoteFile.appProperties?.get("deviceId")
-                    return SyncRemoteSnapshot(backup, mergeOrdinary = lastDevice != deviceId, revision = gdriveFileId)
+                    // KMK: a successful upload does not imply the queued restore ran on this device.
+                    val sameDevice = remoteFile.appProperties?.get("deviceId") == local.deviceId
+                    val merge = needsDriveMerge(sameDevice, checkNotNull(local.backup), backup)
+                    return SyncRemoteSnapshot(backup, mergeOrdinary = merge, revision = gdriveFileId)
                 }
             }
         } catch (e: CancellationException) {
@@ -147,11 +149,11 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
     }
 
     private fun getAppDataFileList(drive: Drive): List<File> {
-        val mimeFilter = "(mimeType = 'application/x-gzip' or mimeType = 'application/octet-stream')"
+        // KMK: Drive may normalize the MIME type. Only deletion is limited to known archive types.
         val request = drive.files().list()
             .setSpaces("appDataFolder")
-            .setQ("$mimeFilter and name = '$remoteFileName' and trashed = false")
-            .setFields("nextPageToken,incompleteSearch,files(id,name,createdTime,appProperties)")
+            .setQ("name = '$remoteFileName' and trashed = false")
+            .setFields("nextPageToken,incompleteSearch,files(id,mimeType,appProperties)")
         val files = mutableListOf<File>()
         do {
             val page = request.execute()
@@ -168,6 +170,9 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
             try {
                 val drive = googleDriveService.authorizedDrive()
                 val appDataFileList = getAppDataFileList(drive)
+                check(appDataFileList.all { it.mimeType == "application/x-gzip" || it.mimeType == "application/octet-stream" }) {
+                    "Unknown Drive sync file type"
+                }
 
                 if (appDataFileList.isEmpty()) {
                     this@GoogleDriveSyncService
@@ -194,4 +199,12 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
             }
         }
     }
+}
+
+// KMK: an unconsumed favorite is absent from the local snapshot. A genuine local removal
+// has its own row and must continue through ordinary merge and conflict handling.
+internal fun needsDriveMerge(sameDevice: Boolean, local: Backup, remote: Backup): Boolean {
+    if (!sameDevice) return true
+    val localKeys = local.backupManga.mapTo(hashSetOf()) { it.source to it.url }
+    return remote.backupManga.any { it.favorite && (it.source to it.url) !in localKeys }
 }

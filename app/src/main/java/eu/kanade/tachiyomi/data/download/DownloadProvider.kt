@@ -918,6 +918,29 @@ class DownloadProvider(
         return verifiedChapterWeb(file, title) { it == expected } != null
     }
 
+    // KMK -->
+    /**
+     * Whether [file] is surely [chapter]'s download, to remove after reading: named with the chapter's URL hash, or
+     * holding ComicInfo whose own address is the chapter's (the last one saved, after any tracker pages). Every download
+     * this app makes saves that address. A file under a name without the hash may be another chapter's with the same
+     * display name, such as one left by a deleted chapter: with missing, unreadable or other metadata it isn't. The same
+     * chapter on a moved source domain still matches by path.
+     */
+    internal suspend fun provesQueuedChapter(file: UniFile, source: Source, chapter: Chapter): Boolean {
+        if (source !is HttpSource) return false
+        val name = file.name?.let { if (it.endsWith(".cbz", ignoreCase = true)) it.dropLast(4) else it } ?: return false
+        val hashedNames = listOf(true, false).map { ascii ->
+            getChapterDirName(chapter.name, chapter.scanlator, chapter.url, ascii, includeChapterUrlHash = true)
+        }
+        val hashed = hashedNames.any { it.equals(name, ignoreCase = true) }
+        val expected = expectedSharedLegacyUrl(source, SharedLegacyChapter(chapter.name, chapter.scanlator, chapter.url))
+        val web = readSharedDownloadComicInfo(context, file, xml)?.web?.value?.takeIf { it.isNotBlank() }
+        // Named with its hash: its own, unless its metadata names another chapter (a name that only looks hashed).
+        if (hashed) return web == null || expected == null || webNamesChapter(web, expected)
+        return expected != null && webNamesChapter(web, expected)
+    }
+    // KMK <--
+
     private suspend fun verifiedChapterWeb(file: UniFile, title: String, expectedWeb: (String) -> Boolean): String? {
         val metadata = readSharedDownloadComicInfo(context, file, xml) ?: return null
         val web = metadata.web?.value?.trim()?.split(Regex("\\s+"))?.lastOrNull() ?: return null
@@ -962,27 +985,19 @@ class DownloadProvider(
     }
 
     // SY -->
-    /**
-     * Returns a list of all files in manga directory
-     *
-     * @param chapters the chapters to query.
-     * @param manga the manga of the chapter.
-     * @param source the source of the chapter.
-     */
-    fun findUnmatchedChapterDirs(
+    internal fun findKnownTemporaryChapterDirs(
         chapters: List<Chapter>,
         manga: Manga,
         source: Source,
     ): List<UniFile> {
+        if (source.isLocal()) return emptyList()
         val mangaDir = findMangaDir(manga, source) ?: return emptyList()
-        return mangaDir.listFiles().orEmpty().asList().filter {
-            chapters.find { chp ->
-                getValidChapterDirNames(chp.name, chp.scanlator, chp.url).any { dir ->
-                    mangaDir.findFile(dir) != null
-                }
-            } == null ||
-                it.name?.endsWith(Downloader.TMP_DIR_SUFFIX) == true
-        }
+        val chapterNames = chapters.asSequence()
+            .filter { it.mangaId == manga.id }
+            .map { getChapterDirName(it.name, it.scanlator, it.url) }
+            .toSet()
+        if (chapterNames.isEmpty()) return emptyList()
+        return mangaDir.listFiles().orEmpty().filter { isKnownTemporaryDownload(it.name, chapterNames) }
     }
     // SY <--
 
@@ -1130,3 +1145,18 @@ internal fun UniFile.chapterIndexName(name: String): String? = when {
     name.endsWith(".cbz") && isFile -> name.removeSuffix(".cbz")
     else -> null
 }
+
+// KMK -->
+/** Whether ComicInfo's [web] addresses end with [expected], allowing for a moved domain. */
+internal fun webNamesChapter(web: String?, expected: String): Boolean {
+    val saved = web?.trim()?.split(Regex("\\s+"))?.lastOrNull()?.takeIf { it.isNotEmpty() } ?: return false
+    val place = { url: String ->
+        url.toHttpUrlOrNull()?.let {
+            it.encodedPath + it.encodedQuery?.let { query -> "?$query" }.orEmpty() +
+                it.encodedFragment?.let { fragment -> "#$fragment" }.orEmpty()
+        }
+    }
+    val expectedPlace = place(expected)
+    return saved == expected || (expectedPlace != null && place(saved) == expectedPlace)
+}
+// KMK <--

@@ -87,6 +87,10 @@ sealed interface AlternateSourceReaderPresentation {
         // KMK v0.8.25: the short list from the last chapter's Next row: only versions that can continue, no search or compare
         val continuation: Boolean = false,
         val comparisonChapterNumber: Double? = null,
+        // KMK: Distinguish a partial search from the end of all known editions.
+        val searchedInstalledSources: Boolean = false,
+        val checkingLater: Boolean = false,
+        val laterCoverage: AlternateSourceReaderAheadChecker.Coverage? = null,
     ) : AlternateSourceReaderPresentation
     data class ChoosingChapter(
         val sourceToken: AlternateSourceReaderOpaqueToken,
@@ -152,6 +156,16 @@ object AlternateSourceReaderPresentationPolicy {
             scanlator?.trim()?.takeIf { it.isNotEmpty() },
         ).joinToString(" • ").takeIf { it.isNotEmpty() },
     )
+
+    internal fun mainSourceSession(
+        state: AlternateSourceReaderMachineState,
+        mangaId: Long?,
+        preview: Boolean,
+    ): AlternateSourceReaderSession? = state.session?.takeIf {
+        !preview && state.phase == AlternateSourceReaderPhase.ALTERNATE &&
+            it.currentRoute.role == AlternateSourceReaderRouteRole.ALTERNATE &&
+            it.currentRoute.mangaId == mangaId && it.currentRoute.record != it.primaryResumeRoute.record
+    }
 
     fun contextActions(state: AlternateSourceReaderMachineState): AlternateSourceReaderContextActions =
         when (state.phase) {

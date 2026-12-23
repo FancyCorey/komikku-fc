@@ -3,7 +3,9 @@ package eu.kanade.tachiyomi.ui.manga
 import android.content.Context
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.source.Source
 import exh.util.FakePreferenceStore
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.collections.immutable.persistentSetOf
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -102,6 +104,24 @@ class MangaChapterListPerformanceTest {
         assertSame(first, oldQueue[1L])
         assertSame(second, oldQueue[2L])
         assertEquals(setOf(1L), indexMangaChapterDownloads(listOf(duplicate)).keys)
+    }
+
+    @Test
+    fun `long merged lists resolve each visible label once and respect later preference changes`() {
+        val first = mockk<Source> { every { id } returns 1L }
+        val duplicate = mockk<Source> { every { id } returns 1L }
+        val unused = mockk<Source> { every { id } returns 2L }
+        val sources = listOf(first, duplicate, unused)
+        var reads = 0
+        val labels = indexChapterSourceNames(sources) {
+            assertSame(first, it)
+            reads++
+            "Original"
+        }
+        repeat(1_000) { assertEquals("Original", labels[1L]?.value) }
+        assertEquals(1, reads)
+        assertEquals(null, labels[3L])
+        assertEquals("Source A", indexChapterSourceNames(sources) { "Source A" }[1L]?.value)
     }
 
     private fun state(): MangaScreenModel.State.Success = MangaScreenModel.State.Success(

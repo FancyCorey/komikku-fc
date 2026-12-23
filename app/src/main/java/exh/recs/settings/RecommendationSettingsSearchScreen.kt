@@ -28,6 +28,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.UpIcon
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
@@ -56,7 +58,10 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import androidx.compose.ui.res.stringResource as androidStringResource
+import tachiyomi.presentation.core.util.collectAsState as collectPreferenceAsState
 
 // KMK v0.8.9 -->
 /**
@@ -272,6 +277,8 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
     val evaluation = stringResource(KMR.strings.rec_hub_find_sources)
     val discovery = stringResource(KMR.strings.rec_hub_find_sources)
     val diagnostics = stringResource(KMR.strings.rec_settings_search_category_more)
+    val uiPreferences = remember { Injekt.get<UiPreferences>() }
+    val hidden by uiPreferences.hideForYouTab().collectPreferenceAsState()
     val linkedVersions = stringResource(RecommendationDiagnosticsSection.LINKED_VERSIONS.titleRes)
 
     return listOf(
@@ -329,7 +336,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
         ),
         RecommendationSettingsSearchIndex.Entry(
             key = "evaluation",
-            title = evaluation,
+            title = stringResource(KMR.strings.rec_hub_check_sources),
             // KMK v0.8.16-fix1: dedicated short user-goal summary, matching the index row -- see
             // rec_settings_index_evaluation_summary's doc comment. Synonyms below (installer,
             // background, network, shizuku, ...) are unchanged, so those searches still resolve here.
@@ -352,7 +359,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
         ),
         RecommendationSettingsSearchIndex.Entry(
             key = "discovery",
-            title = discovery,
+            title = stringResource(KMR.strings.rec_hub_suggested_sources),
             // KMK v0.8.14-fix1: was rec_sources_to_try_header ("Sources To Try"), which just repeated
             // the title in different casing -- see the shared index-row summary rule above.
             summary = stringResource(KMR.strings.rec_settings_index_discovery_summary),
@@ -370,12 +377,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             // KMK v0.8.14: the former "For You" result-budget synonyms and the former "Matching and
             // versions" same-manga/Best-Version/group-preview synonyms moved in here -- this screen
             // now owns those controls.
-            // KMK v0.8.14-fix1: "languages"/"language filter" moved in from the sources entry above --
-            // language selection is now Management and diagnostics' control.
             synonyms = listOf(
-                "languages",
-                "language filter",
-                "recommendation languages",
                 "cache",
                 "reset discovery",
                 "diagnostics",
@@ -445,9 +447,11 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
         RecommendationSettingsSearchIndex.Entry(
             key = "for_you_show_tab",
             title = stringResource(KMR.strings.rec_show_for_you_tab),
-            summary = stringResource(KMR.strings.rec_show_for_you_tab_on),
+            summary = stringResource(
+                if (hidden) KMR.strings.rec_show_for_you_tab_off else KMR.strings.rec_show_for_you_tab_on,
+            ),
             category = forYouSources,
-            synonyms = listOf("hide for you", "for you tab", "show for you"),
+            synonyms = listOf("hide for you", "for you tab", "show for you", "turn off for you", "disable for you"),
             destination = RecommendationSourcePrioritySettingsScreen(anchor = "show_for_you_tab"),
             anchor = "show_for_you_tab",
         ),
@@ -464,8 +468,8 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             key = "find_sources_automatic_check",
             title = stringResource(KMR.strings.rec_auto_recheck),
             summary = stringResource(KMR.strings.rec_auto_recheck_summary),
-            category = evaluation,
-            synonyms = listOf("check automatically", "automatic check", "automatic checks", "schedule", "re-check sources", "how often", "use results on for you"),
+            category = stringResource(KMR.strings.rec_hub_automatic_checks),
+            synonyms = listOf("turn off automatic checks", "check automatically", "automatic check", "automatic checks", "schedule", "re-check sources", "how often", "use results on for you"),
             destination = AutomaticChecksScreen(anchor = "auto_recheck_enabled"),
             anchor = "auto_recheck_enabled",
         ),
@@ -568,7 +572,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             key = "same_manga_results_per_source",
             title = stringResource(KMR.strings.same_manga_match_results_per_source_title),
             summary = stringResource(KMR.strings.same_manga_match_results_per_source_summary),
-            category = diagnostics,
+            category = linkedVersions,
             synonyms = listOf("same manga matching", "find other versions", "results per source"),
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "same_manga_results_per_source"),
             anchor = "same_manga_results_per_source",
@@ -577,7 +581,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             key = "same_manga_preselect",
             title = stringResource(KMR.strings.same_manga_match_preselect_title),
             summary = stringResource(KMR.strings.same_manga_match_preselect_summary),
-            category = diagnostics,
+            category = linkedVersions,
             synonyms = listOf("preselect results", "selection defaults"),
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "same_manga_preselect"),
             anchor = "same_manga_preselect",
@@ -586,7 +590,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             key = "chapter_completion_rating_prompt",
             title = stringResource(KMR.strings.chapter_completion_rating_prompt_title),
             summary = stringResource(KMR.strings.chapter_completion_rating_prompt_summary),
-            category = diagnostics,
+            category = linkedVersions,
             synonyms = listOf("reader rating prompt", "finished chapter rating", "completion prompt"),
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "chapter_completion_rating_prompt"),
             anchor = "chapter_completion_rating_prompt",
@@ -595,7 +599,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             key = "rated_manga_action_placement",
             title = stringResource(KMR.strings.rated_manga_action_placement_title),
             summary = stringResource(KMR.strings.rated_manga_action_placement_summary),
-            category = diagnostics,
+            category = linkedVersions,
             synonyms = listOf("rating action placement", "top right rating actions", "per card rating actions"),
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "rated_manga_action_placement"),
             anchor = "rated_manga_action_placement",
@@ -604,7 +608,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             key = "confirmed_tracked_version_rating_propagation",
             title = stringResource(KMR.strings.confirmed_tracked_version_rating_propagation_title),
             summary = stringResource(KMR.strings.confirmed_tracked_version_rating_propagation_summary),
-            category = diagnostics,
+            category = linkedVersions,
             synonyms = listOf("rating versions", "tracked versions", "propagate ratings"),
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "confirmed_tracked_version_rating_propagation"),
             anchor = "confirmed_tracked_version_rating_propagation",
@@ -613,7 +617,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             key = "chapter_completion_rating_other_versions_prompt",
             title = stringResource(KMR.strings.chapter_completion_rating_other_versions_prompt_title),
             summary = stringResource(KMR.strings.chapter_completion_rating_other_versions_prompt_summary),
-            category = diagnostics,
+            category = linkedVersions,
             synonyms = listOf("rate other versions", "rating follow-up", "completion rating versions"),
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "chapter_completion_rating_other_versions_prompt"),
             anchor = "chapter_completion_rating_other_versions_prompt",
@@ -622,7 +626,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             key = "confirmed_tracked_version_local_tracking_propagation",
             title = stringResource(KMR.strings.confirmed_tracked_version_local_tracking_propagation_title),
             summary = stringResource(KMR.strings.confirmed_tracked_version_local_tracking_propagation_summary),
-            category = diagnostics,
+            category = linkedVersions,
             synonyms = listOf("local tracking versions", "track versions", "propagate tracking"),
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "confirmed_tracked_version_local_tracking_propagation"),
             anchor = "confirmed_tracked_version_local_tracking_propagation",
@@ -631,7 +635,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             key = "automatic_local_tracking_status_inference",
             title = stringResource(KMR.strings.automatic_local_tracking_status_inference_title),
             summary = stringResource(KMR.strings.automatic_local_tracking_status_inference_summary),
-            category = diagnostics,
+            category = linkedVersions,
             synonyms = listOf("automatic tracking status", "reading status", "completed status"),
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "automatic_local_tracking_status_inference"),
             anchor = "automatic_local_tracking_status_inference",
@@ -640,7 +644,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             key = "automatic_rated_group_primary",
             title = stringResource(KMR.strings.automatic_rated_group_primary_title),
             summary = stringResource(KMR.strings.automatic_rated_group_primary_summary),
-            category = diagnostics,
+            category = linkedVersions,
             synonyms = listOf("primary version", "favorite source", "most read", "first rated"),
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "automatic_rated_group_primary"),
             anchor = "automatic_rated_group_primary",
@@ -659,7 +663,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             key = "best_version_sample_size",
             title = stringResource(KMR.strings.best_version_preview_pages_title),
             summary = stringResource(KMR.strings.best_version_preview_pages_summary),
-            category = diagnostics,
+            category = linkedVersions,
             synonyms = listOf("best version", "preview pages", "sample size"),
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "best_version_sample_size"),
             anchor = "best_version_sample_size",
@@ -668,7 +672,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             key = "best_version_avoid_first_pages",
             title = stringResource(KMR.strings.best_version_avoid_first_pages_title),
             summary = stringResource(KMR.strings.best_version_avoid_first_pages_summary),
-            category = diagnostics,
+            category = linkedVersions,
             synonyms = listOf("best version", "avoid first pages"),
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "best_version_avoid_first_pages"),
             anchor = "best_version_avoid_first_pages",
@@ -806,7 +810,7 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             key = "best_version_history",
             title = stringResource(KMR.strings.quality_signal_history_open_button),
             summary = stringResource(KMR.strings.rec_settings_management_header),
-            category = diagnostics,
+            category = linkedVersions,
             synonyms = listOf("best version history", "quality signal history"),
             destination = RecommendationDiagnosticsSettingsScreen(anchor = "quality_signal_history_entry"),
             anchor = "quality_signal_history_entry",

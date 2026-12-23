@@ -24,12 +24,21 @@ class RecentReadingPolicyTest {
         RecentReadingPolicy.strength(a, window, minChapters, now)
 
     @Test
+    fun `turning off the short title penalty keeps reading activity and handles missing totals`() {
+        assertEquals(1.0, strength(activity(1, 1), minChapters = 0))
+        assertEquals(1.0, strength(activity(1, 0), minChapters = 0))
+        assertEquals(0.0, strength(activity(0, 0), minChapters = 0))
+        assertEquals(0.5, strength(activity(1, 2), minChapters = 0))
+    }
+
+    @Test
     fun `settings fall back to their defaults outside the allowed ranges`() {
         assertEquals(7, RecentReadingPolicy.resolveWindowDays(0))
         assertEquals(7, RecentReadingPolicy.resolveWindowDays(31))
         assertEquals(1, RecentReadingPolicy.resolveWindowDays(1))
         assertEquals(30, RecentReadingPolicy.resolveWindowDays(30))
-        assertEquals(3, RecentReadingPolicy.resolveMinChapters(0))
+        assertEquals(3, RecentReadingPolicy.resolveMinChapters(-1))
+        assertEquals(0, RecentReadingPolicy.resolveMinChapters(0))
         assertEquals(3, RecentReadingPolicy.resolveMinChapters(51))
         assertEquals(1, RecentReadingPolicy.resolveMinChapters(1))
         assertEquals(50, RecentReadingPolicy.resolveMinChapters(50))

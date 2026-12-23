@@ -67,6 +67,7 @@ class ForYouNestedReturnTest {
     private val memory = mockk<GetRecommendationCandidateMemory>(relaxed = true)
     private val cache = mutableMapOf<String, RecommendationCacheEntry>()
     private var profile = TasteProfile.EMPTY.copy(learnedTagWeights = mapOf("action" to 1.0))
+    private var now = 1000L
     private var online = false
     private var constrained = false
     private var searches = 0
@@ -153,7 +154,7 @@ class ForYouNestedReturnTest {
                 context = mockk(relaxed = true),
                 isOnline = { online },
                 isNetworkConstrained = { constrained },
-                clock = { 1000L },
+                clock = { now },
                 searchDispatcher = Dispatchers.Main,
                 isLowRamDevice = false,
                 autoLoad = false,
@@ -214,6 +215,32 @@ class ForYouNestedReturnTest {
             isLoading = false,
         )
         return flow
+    }
+
+    @Test
+    fun `empty offline feed restores eligible disk rows without searching and rejects expired entries`() = runTest {
+        online = true
+        constrained = true
+        model.refresh()
+        advanceUntilIdle()
+        val before = searches
+        assertTrue(cache.isNotEmpty() && before > 0)
+        online = false
+        constrained = false
+        val flow = seed()
+        flow.value = State()
+        model.refresh()
+        advanceUntilIdle()
+        assertTrue(flow.value.isOffline)
+        assertTrue((flow.value.items[source] as Success).result.isNotEmpty())
+        assertEquals(before, searches)
+
+        now += 25L * 60 * 60 * 1000
+        flow.value = State()
+        model.refresh()
+        advanceUntilIdle()
+        assertTrue(flow.value.isOffline && flow.value.items.isEmpty())
+        assertEquals(before, searches)
     }
 
     @Test
@@ -450,6 +477,72 @@ class ForYouNestedReturnTest {
         model.reloadAfterNestedVisit()
         advanceUntilIdle()
         assertTrue(extraPages > 0)
+    }
+
+    @Test
+    fun `recent returns keep the feed without a cache or new search but manual refresh still searches`() = runTest {
+        online = true
+        constrained = true
+        preferences.recommendationHideKnownManga().set(false)
+        preferences.recommendationMinChapterCount().set(0)
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val first = searches
+        assertTrue(first > 0)
+        cache.clear()
+        now += 60_000
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        assertEquals(first, searches)
+        assertFalse(model.state.value.isLoading)
+        now += 540_000
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        assertTrue(searches > first)
+        val afterExpiry = searches
+        model.userRefresh()
+        advanceUntilIdle()
+        assertTrue(searches > afterExpiry)
+    }
+
+    @Test
+    fun `disconnect during refresh restores eligible rows while a source is still loading`() = runTest {
+        seed()
+        online = true
+        val started = CompletableDeferred<Unit>()
+        coEvery { source.getSearchManga(any(), any(), any()) } coAnswers {
+            started.complete(Unit)
+            kotlinx.coroutines.awaitCancellation()
+        }
+        model.refresh()
+        started.await()
+        online = false
+        model.onConnectionLost()
+        advanceUntilIdle()
+        val state = model.state.value
+        assertTrue(state.isOffline)
+        assertTrue((state.items[source] as Success).result.isNotEmpty())
+        assertTrue(state.refreshRows.isEmpty())
+    }
+
+    @Test
+    fun `disconnect drops source failures and cancels retries without another network search`() = runTest {
+        val flow = seed()
+        val error = exh.recs.PersonalRecommendationResult.Error(java.io.IOException("offline"))
+        flow.value = flow.value.copy(
+            items = persistentMapOf(source to error),
+            isLoading = true,
+            queuedRetrySourceIds = setOf(source.id),
+        )
+        model.onConnectionLost()
+        advanceUntilIdle()
+        val state = flow.value
+        assertTrue(state.isOffline)
+        assertFalse(state.isLoading)
+        assertTrue(state.queuedRetrySourceIds.isEmpty())
+        assertTrue(state.items.isEmpty())
+        assertTrue(state.sourceOrder.isEmpty())
+        assertEquals(0, searches)
     }
 
     @Test

@@ -117,6 +117,7 @@ class RecommendationSettingsStructureSourceTest {
         assertTrue(editor.contains("onPreferenceClick = if (enabled)"))
         assertTrue(editor.contains("if (showDialog && enabled)"))
         assertTrue(editor.contains("Icons.Default.Edit"))
+        assertTrue(editor.contains("!enabled -> stringResource(MR.strings.off)"))
     }
 
     @Test

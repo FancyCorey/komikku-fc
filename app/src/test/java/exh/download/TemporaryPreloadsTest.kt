@@ -21,6 +21,18 @@ class TemporaryPreloadsTest {
     }
 
     @Test
+    fun `a forgotten chapter is no longer a preload`() {
+        val prefs = DownloadPreferences(FakePreferenceStore())
+        TemporaryPreloads.add(prefs, listOf(1L, 2L, 3L))
+
+        TemporaryPreloads.forget(prefs, listOf(1L, 3L, 4L))
+
+        assertFalse(TemporaryPreloads.take(prefs, 1L))
+        assertFalse(TemporaryPreloads.take(prefs, 3L))
+        assertTrue(TemporaryPreloads.take(prefs, 2L))
+    }
+
+    @Test
     fun `the list keeps only the newest entries`() {
         val ids = (1L..TemporaryPreloads.MAX_REMEMBERED + 10L).toList()
 

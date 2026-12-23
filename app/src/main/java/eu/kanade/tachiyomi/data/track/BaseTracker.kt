@@ -16,10 +16,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import logcat.LogPriority
 import okhttp3.OkHttpClient
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.track.interactor.InsertTrack
+import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
@@ -119,10 +121,7 @@ abstract class BaseTracker(
             track.status = getCompletionStatus()
             track.finished_reading_date = System.currentTimeMillis()
         }
-        updateRemote(track)
-        // KMK -->
-        return track
-        // KMK <--
+        return updateRemote(track)
     }
 
     override suspend fun setRemoteScore(track: Track, scoreString: String) {
@@ -155,24 +154,33 @@ abstract class BaseTracker(
     }
     // SY <--
 
-    private suspend fun updateRemote(track: Track): Unit = withIOContext {
+    private suspend fun updateRemote(track: Track): Track = withIOContext {
+        val request = checkNotNull(track.toDomainTrack(idRequired = false))
         val batch = kotlin.coroutines.coroutineContext[eu.kanade.domain.track.interactor.BatchProgressScope]
         if (batch != null) {
-            batch.send(checkNotNull(track.toDomainTrack(idRequired = false))) {
-                update(track)
-                checkNotNull(track.toDomainTrack(idRequired = false))
+            var result = track
+            batch.send(request) {
+                result = update(track)
+                checkNotNull(result.toDomainTrack(idRequired = false))
             }
-            return@withIOContext
+            return@withIOContext result
         }
         try {
-            update(track)
-            track.toDomainTrack(idRequired = false)?.let {
-                insertTrack.await(it)
-                // KMK --> v0.8.24: the tracker entry is universal across versions of a manga
+            val revision = signInRevision
+            fun bindingChanged() = Injekt.get<Application>().stringResource(KMR.strings.tracker_binding_changed)
+            val expected = checkNotNull(insertTrack.findSavedBinding(request)) { bindingChanged() }
+            check(isLoggedIn && signInRevision == revision)
+            track.id = expected.id
+            val result = update(track)
+            val updated = checkNotNull(result.toDomainTrack(idRequired = false)).copy(id = expected.id)
+            check(isLoggedIn && signInRevision == revision && insertTrack.updateIfUnchanged(expected, updated)) {
+                bindingChanged()
+            }
+            updated.let {
                 eu.kanade.domain.track.interactor.MirrorTrackToLinkedVersions(insertTrack = { insertTrack })
                     .await(it, authoritative = true)
-                // KMK <--
             }
+            result
         } catch (e: CancellationException) {
             throw e
             // KMK -->

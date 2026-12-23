@@ -38,6 +38,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -53,6 +54,7 @@ import okhttp3.Response
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -70,6 +72,7 @@ import tachiyomi.domain.taste.interactor.GetMangaTaste
 import tachiyomi.domain.taste.interactor.GetRecommendationCache
 import tachiyomi.domain.taste.interactor.GetRecommendationCandidateMemory
 import tachiyomi.domain.taste.interactor.GetRecommendationDiscoveryProgress
+import tachiyomi.domain.taste.interactor.GetRecommendationExposure
 import tachiyomi.domain.taste.interactor.GetTagAliases
 import tachiyomi.domain.taste.interactor.GetTasteProfile
 import tachiyomi.domain.taste.interactor.PruneRecommendationCandidateMemory
@@ -113,6 +116,24 @@ import kotlin.reflect.jvm.isAccessible
 @OptIn(InternalVoyagerApi::class)
 class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
 
+    private suspend fun BrowsePersonalRecommendationsScreenModel.probeSecondPage(
+        source: Source,
+        profile: TasteProfile = TasteProfile.EMPTY,
+        hideKnown: Boolean = false,
+    ) {
+        val first = mockk<tachiyomi.domain.taste.model.RecommendationDiscoveryProgress> {
+            every { page } returns 1
+            every { status } returns tachiyomi.domain.taste.model.RecommendationDiscoveryProgress.STATUS_SUCCESS
+        }
+        discoverAdditionalPageObserved(
+            source, listOf(first), "query", listOf("action"), "profile", null,
+            GenreFilterMapper.SearchParams(FilterList(), "action"), emptyMap(),
+            RatedMangaVisibility.SHOW_ALL_RATED, emptySet(), profile, emptyMap(),
+            minChapterCount = 0, hideKnownManga = hideKnown, candidateBudget = 20,
+            refreshGeneration = 0, observationQuery = "",
+        )
+    }
+
     private val modelHolders = mutableListOf<String>()
 
     @BeforeEach
@@ -144,10 +165,13 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         sourceManager: SourceManager = mockk(relaxed = true),
         networkToLocalManga: NetworkToLocalManga = mockk(relaxed = true),
         isOnline: () -> Boolean = { true },
+        hasConnection: () -> Boolean = isOnline,
         clock: () -> Long = { 1_000L },
         searchDispatcher: CoroutineDispatcher = Dispatchers.Main,
         getManga: GetManga = mockk(relaxed = true),
         getCache: GetRecommendationCache = mockk(relaxed = true),
+        putCache: UpsertRecommendationCache = mockk(relaxed = true),
+        getExposure: GetRecommendationExposure = mockk(relaxed = true),
         getKnownManga: GetKnownRecommendationMangaIds = mockk(relaxed = true),
         getChapterCounts: GetChapterCountsByMangaIds = mockk(relaxed = true),
         getMemory: GetRecommendationCandidateMemory = mockk(relaxed = true),
@@ -162,6 +186,8 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         debugBuild: Boolean = eu.kanade.tachiyomi.BuildConfig.DEBUG,
         autoLoad: Boolean = false,
         holder: String = "for-you-direct-${UUID.randomUUID()}",
+        // These tests count requests for manual Retry; automatic retries have their own tests.
+        automaticRetryLimit: Int = 0,
     ): Harness {
         // Match rememberScreenModel: construction itself starts preference collectors on the Voyager scope.
         modelHolders += holder
@@ -169,11 +195,13 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             BrowsePersonalRecommendationsScreenModel(
                 context = mockk<Context>(relaxed = true),
                 isOnline = isOnline,
+                hasConnection = hasConnection,
                 clock = clock,
                 searchDispatcher = searchDispatcher,
                 isLowRamDevice = false,
                 autoLoad = autoLoad,
                 naturalObservationSink = naturalObservationSink,
+                automaticRetryLimit = automaticRetryLimit,
                 isDebugBuild = debugBuild,
                 getTasteProfile = getTasteProfile,
                 getRecentReadingTagWeights = getRecentReadingTagWeights,
@@ -188,7 +216,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                 getMangaTaste = getMangaTaste,
                 sourcePreferences = preferences,
                 getRecommendationCache = getCache,
-                upsertRecommendationCache = mockk<UpsertRecommendationCache>(relaxed = true),
+                upsertRecommendationCache = putCache,
                 clearRecommendationCache = mockk<ClearRecommendationCache>(relaxed = true),
                 getKnownMangaIds = getKnownManga,
                 getChapterCounts = getChapterCounts,
@@ -202,7 +230,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                 getTracks = GetTracks(trackRepository),
                 localTrackerRepository = mockk<LocalTrackerRepository>(relaxed = true),
                 confirmedMangaGroupTargets = mockk<ConfirmedMangaGroupTargets>(relaxed = true),
-                getRecommendationExposure = mockk(relaxed = true),
+                getRecommendationExposure = getExposure,
                 recordRecommendationExposure = recordExposure,
                 pruneRecommendationExposure = mockk<PruneRecommendationExposure>(relaxed = true),
                 exactNameJoin = exactNameJoin,
@@ -290,6 +318,27 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         runCurrent()
         assertEquals(listOf(1L to FOR_YOU_AUTO_GROUP_LIMIT, 3L to (FOR_YOU_AUTO_GROUP_LIMIT - 1)), calls)
         assertEquals(listOf("entry-1", "entry-3"), model.autoGrouped.value.map { it.entryId })
+    }
+
+    @Test
+    fun transientGroupingFailureCanRecoverOnLaterPresentationWithoutLooping() = runTest {
+        val action = mockk<AutomaticExactNameGroupJoin>()
+        var calls = 0
+        coEvery { action.onCandidatesFound(any(), any(), any()) } coAnswers {
+            if (++calls == 1) error("temporary lookup failure")
+            emptyList()
+        }
+        val model = buildHarness(exactNameJoin = lazyOf(action)).model
+        forceState(model, BrowsePersonalRecommendationsScreenModel.State(resultGeneration = 1L, isLoading = false))
+        val cards = listOf(candidate(1L, 1L, "/first"))
+        model.autoGroupDisplayedCandidates(1L, cards)
+        advanceUntilIdle()
+        assertEquals(1, calls)
+        repeat(2) {
+            model.autoGroupDisplayedCandidates(1L, cards)
+            advanceUntilIdle()
+        }
+        assertEquals(2, calls)
     }
 
     @Test
@@ -403,14 +452,17 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             createdAt = 0L, expiresAt = 2_000L,
         )
         val model = buildHarness(getManga = GetManga(repository), getCache = cache).model
-        val function = BrowsePersonalRecommendationsScreenModel::class.declaredFunctions
-            .single { it.name == "loadFromCache" }.apply { isAccessible = true }
 
-        @Suppress("UNCHECKED_CAST")
-        val result = function.callSuspend(
-            model, 7L, "query", "profile", emptyMap<Any, Any>(),
-            RatedMangaVisibility.SHOW_ALL_RATED, false, emptySet<Any>(), 0,
-        ) as List<PersonalRecommendation>
+        val result = model.loadFromCacheObserved(
+            7L,
+            "query",
+            "profile",
+            emptyMap(),
+            RatedMangaVisibility.SHOW_ALL_RATED,
+            false,
+            emptySet(),
+            0,
+        )!!
 
         assertEquals(listOf(2L, 1L, 2L), result.map { it.manga.id })
         assertEquals(listOf(9.0, 7.0, 0.0), result.map { it.score })
@@ -456,14 +508,17 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             getKnownManga = known,
             getChapterCounts = counts,
         ).model
-        val function = BrowsePersonalRecommendationsScreenModel::class.declaredFunctions
-            .single { it.name == "loadFromCache" }.apply { isAccessible = true }
 
-        @Suppress("UNCHECKED_CAST")
-        val result = function.callSuspend(
-            model, 7L, "query", "profile", tastes, RatedMangaVisibility.HIDE_DISLIKED_ONLY,
-            true, setOf(SeenMangaKey(7L, "/manga/3")), 20,
-        ) as List<PersonalRecommendation>
+        val result = model.loadFromCacheObserved(
+            7L,
+            "query",
+            "profile",
+            tastes,
+            RatedMangaVisibility.HIDE_DISLIKED_ONLY,
+            true,
+            setOf(SeenMangaKey(7L, "/manga/3")),
+            20,
+        )!!
 
         assertEquals(listOf(6L, 7L, 7L), result.map { it.manga.id })
         assertEquals(listOf(6.0, 7.0, 9.0), result.map { it.score })
@@ -493,11 +548,15 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             getKnownManga = known,
             getChapterCounts = counts,
         ).model
-        val function = BrowsePersonalRecommendationsScreenModel::class.declaredFunctions
-            .single { it.name == "loadFromCache" }.apply { isAccessible = true }
-        suspend fun load(fingerprint: String) = function.callSuspend(
-            model, 7L, "query", fingerprint, emptyMap<MangaTasteKey, MangaTaste>(),
-            RatedMangaVisibility.SHOW_ALL_RATED, false, emptySet<SeenMangaKey>(), 0,
+        suspend fun load(fingerprint: String) = model.loadFromCacheObserved(
+            7L,
+            "query",
+            fingerprint,
+            emptyMap<MangaTasteKey, MangaTaste>(),
+            RatedMangaVisibility.SHOW_ALL_RATED,
+            false,
+            emptySet<SeenMangaKey>(),
+            0,
         )
 
         assertEquals(listOf(PersonalRecommendation(manga, 5.0, emptyList())), load("profile"))
@@ -527,16 +586,16 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             getKnownManga = known,
             getChapterCounts = counts,
         ).model
-        val function = BrowsePersonalRecommendationsScreenModel::class.declaredFunctions
-            .single { it.name == "loadFromCache" }.apply { isAccessible = true }
-        suspend fun load() = try {
-            function.callSuspend(
-                model, 7L, "query", "profile", emptyMap<MangaTasteKey, MangaTaste>(),
-                RatedMangaVisibility.SHOW_ALL_RATED, true, emptySet<SeenMangaKey>(), 20,
-            )
-        } catch (error: InvocationTargetException) {
-            throw (error.cause ?: error)
-        }
+        suspend fun load() = model.loadFromCacheObserved(
+            7L,
+            "query",
+            "profile",
+            emptyMap<MangaTasteKey, MangaTaste>(),
+            RatedMangaVisibility.SHOW_ALL_RATED,
+            true,
+            emptySet<SeenMangaKey>(),
+            20,
+        )
 
         coEvery { known.await(any()) } throws IllegalStateException("Known lookup unavailable")
         assertThrows(IllegalStateException::class.java) { runBlocking { load() } }
@@ -588,18 +647,22 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                 )
             }
         val model = buildHarness(getManga = getManga, getCache = cache).model
-        val function = BrowsePersonalRecommendationsScreenModel::class.declaredFunctions
-            .single { it.name == "loadFromCache" }.apply { isAccessible = true }
         val expected = mapOf(
             RatedMangaVisibility.SHOW_ALL_RATED to listOf(1L, 2L, 3L, 4L),
             RatedMangaVisibility.HIDE_DISLIKED_ONLY to listOf(1L, 2L, 4L),
             RatedMangaVisibility.HIDE_ALL_RATED to listOf(4L),
         )
         for ((visibility, ids) in expected) {
-            @Suppress("UNCHECKED_CAST")
-            val result = function.callSuspend(
-                model, 7L, "query", "profile", tastes, visibility, false, emptySet<SeenMangaKey>(), 0,
-            ) as List<PersonalRecommendation>
+            val result = model.loadFromCacheObserved(
+                7L,
+                "query",
+                "profile",
+                tastes,
+                visibility,
+                false,
+                emptySet<SeenMangaKey>(),
+                0,
+            )!!
             assertEquals(ids, result.map { it.manga.id }, visibility.name)
             assertEquals(ids.map { it.toDouble() }, result.map { it.score }, visibility.name)
         }
@@ -706,23 +769,8 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                     override fun searchMangaParse(response: Response): MangasPage =
                         response.use { MangasPage(emptyList(), false) }
                 }
-                val function = BrowsePersonalRecommendationsScreenModel::class.declaredFunctions
-                    .single { it.name == "discoverAdditionalPage" }.apply { isAccessible = true }
-                val pageOne = mockk<tachiyomi.domain.taste.model.RecommendationDiscoveryProgress> {
-                    every { page } returns 1
-                    every { status } returns tachiyomi.domain.taste.model.RecommendationDiscoveryProgress.STATUS_SUCCESS
-                }
                 val job = model.screenModelScope.launch(Dispatchers.IO) {
-                    try {
-                        function.callSuspend(
-                            model, source, listOf(pageOne), "query", listOf("action"), "profile", null,
-                            GenreFilterMapper.SearchParams(FilterList(), "action"), emptyMap<MangaTasteKey, MangaTaste>(),
-                            RatedMangaVisibility.SHOW_ALL_RATED, emptySet<SeenMangaKey>(), TasteProfile.EMPTY,
-                            emptyMap<String, String>(), 0, false, 20,
-                        )
-                    } catch (error: InvocationTargetException) {
-                        throw (error.cause ?: error)
-                    }
+                    model.probeSecondPage(source)
                 }
                 try {
                     server.accept().use { peer ->
@@ -895,29 +943,9 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         coEvery { source.getSearchManga(any(), any(), any()) } throws CancellationException("Source cancelled")
         val progress = mockk<UpsertRecommendationDiscoveryProgress>(relaxed = true)
         val model = buildHarness(upsertDiscovery = progress).model
-        val function = BrowsePersonalRecommendationsScreenModel::class.declaredFunctions
-            .single { it.name == "discoverAdditionalPage" }.apply { isAccessible = true }
 
         assertThrows(CancellationException::class.java) {
-            runBlocking {
-                try {
-                    function.callSuspend(
-                        model, source,
-                        listOf(
-                            mockk<tachiyomi.domain.taste.model.RecommendationDiscoveryProgress> {
-                                every { page } returns 1
-                                every { status } returns tachiyomi.domain.taste.model.RecommendationDiscoveryProgress.STATUS_SUCCESS
-                            },
-                        ),
-                        "query", listOf("action"), "profile", null,
-                        GenreFilterMapper.SearchParams(FilterList(), "action"), emptyMap<MangaTasteKey, MangaTaste>(),
-                        RatedMangaVisibility.SHOW_ALL_RATED, emptySet<SeenMangaKey>(), TasteProfile.EMPTY,
-                        emptyMap<String, String>(), 0, false, 20,
-                    )
-                } catch (error: InvocationTargetException) {
-                    throw (error.cause ?: error)
-                }
-            }
+            runBlocking { model.probeSecondPage(source) }
         }
         coVerify(exactly = 1) { source.getSearchManga(any(), "action", any()) }
         coVerify(exactly = 0) { progress.await(any()) }
@@ -948,37 +976,11 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             networkToLocalManga = localize,
             upsertDiscovery = progress,
         ).model
-        val function = BrowsePersonalRecommendationsScreenModel::class.declaredFunctions
-            .single { it.name == "discoverAdditionalPage" }.apply { isAccessible = true }
 
         try {
             withContext(Job()) {
-                function.callSuspend(
-                    model,
-                    source,
-                    listOf(
-                        mockk<tachiyomi.domain.taste.model.RecommendationDiscoveryProgress> {
-                            every { page } returns 1
-                            every { status } returns tachiyomi.domain.taste.model.RecommendationDiscoveryProgress.STATUS_SUCCESS
-                        },
-                    ),
-                    "query",
-                    listOf("action"),
-                    "profile",
-                    null,
-                    GenreFilterMapper.SearchParams(FilterList(), "action"),
-                    emptyMap<MangaTasteKey, MangaTaste>(),
-                    RatedMangaVisibility.SHOW_ALL_RATED,
-                    emptySet<SeenMangaKey>(),
-                    TasteProfile.EMPTY.copy(learnedTagWeights = mapOf("action" to 1.0)),
-                    emptyMap<String, String>(),
-                    0,
-                    true,
-                    20,
-                )
+                model.probeSecondPage(source, TasteProfile.EMPTY.copy(learnedTagWeights = mapOf("action" to 1.0)), hideKnown = true)
             }
-        } catch (error: InvocationTargetException) {
-            if (error.cause !is CancellationException) throw error
         } catch (_: CancellationException) {
             // Expected: the simulated refresh is cancelled immediately before the progress commit.
         }
@@ -1004,6 +1006,50 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
 
         assertFalse(harness.model.state.value.isLoading)
         assertTrue(harness.model.state.value.isOffline)
+    }
+
+    @Test
+    fun `user refresh can reach a source without internet validation while automatic refresh cannot`() = runTest {
+        var connected = true
+        val failedSourceId = 81_701L
+        val fixture = queueFixture(count = 2, firstSourceId = 81_700L, beforeFirstPage = { id ->
+            if (id == failedSourceId) throw java.net.SocketTimeoutException("Unavailable source")
+        })
+        val reachable = fixture.sources.first()
+        val memory = mockk<GetRecommendationCandidateMemory>(relaxed = true)
+        try {
+            refreshQueue(
+                fixture,
+                isOnline = { false },
+                hasConnection = { connected },
+                memory = memory,
+                automaticRetryLimit = 3,
+            ) { model ->
+                assertTrue(model.state.value.isOffline)
+                assertTrue(fixture.pagesRequested.isEmpty())
+
+                model.userRefresh()
+                runCurrent()
+                assertTrue(fixture.started.containsKey(reachable.id))
+                val generation = model.state.value.resultGeneration
+                model.onConnectionLost()
+                assertEquals(generation, model.state.value.resultGeneration)
+                advanceUntilIdle()
+
+                assertFalse(model.state.value.isOffline)
+                assertTrue(model.state.value.items[reachable] is PersonalRecommendationResult.Success)
+                verifySourceAttempts(memory, failedSourceId, 1)
+
+                connected = false
+                val requests = fixture.pagesRequested.toList()
+                model.userRefresh()
+                advanceUntilIdle()
+                assertTrue(model.state.value.isOffline)
+                assertEquals(requests, fixture.pagesRequested.toList())
+            }
+        } finally {
+            SourceRuntimeFailureRegistry.clear(failedSourceId)
+        }
     }
 
     @Test
@@ -1479,6 +1525,13 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         installedSourceIdentities: Map<Long, SourceAutoRecheckPolicy.InstalledSourceIdentity> =
             fixture.sources.associate { it.id to SourceAutoRecheckPolicy.InstalledSourceIdentity("pkg", "sig", 1L) },
         duringRefresh: suspend (BrowsePersonalRecommendationsScreenModel) -> Unit = {},
+        automaticRetryLimit: Int = 0,
+        now: () -> Long = { 1_000L },
+        useCache: Boolean = false,
+        isOnline: () -> Boolean = { true },
+        hasConnection: () -> Boolean = isOnline,
+        editLocalManga: (Manga) -> Manga = { it },
+        getExposure: GetRecommendationExposure = mockk(relaxed = true),
         afterRefresh: suspend (BrowsePersonalRecommendationsScreenModel) -> Unit = {},
     ): BrowsePersonalRecommendationsScreenModel.State {
         val profile = mockk<GetTasteProfile>()
@@ -1492,8 +1545,23 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         every { manager.get(any()) } answers { fixture.sources.firstOrNull { it.id == firstArg<Long>() } }
         val localize = mockk<NetworkToLocalManga>()
         var nextId = 1_000L
+        val localRecords = mutableMapOf<Long, Manga>()
         coEvery { localize.invoke(any<List<Manga>>(), any()) } answers {
-            firstArg<List<Manga>>().map { manga -> manga.copy(id = nextId++) }
+            firstArg<List<Manga>>().map { manga ->
+                manga.copy(id = nextId++).also { localRecords[it.id] = it }.let(editLocalManga)
+            }
+        }
+        val getManga = mockk<GetManga>(relaxed = true)
+        coEvery { getManga.await(any<List<Long>>()) } answers {
+            firstArg<List<Long>>().mapNotNull(localRecords::get).map(editLocalManga)
+        }
+        val cacheEntries = mutableMapOf<String, RecommendationCacheEntry>()
+        val getCache = mockk<GetRecommendationCache>()
+        val putCache = mockk<UpsertRecommendationCache>()
+        coEvery { getCache.await(any()) } answers { if (useCache) cacheEntries[firstArg<String>()] else null }
+        coEvery { putCache.await(any()) } answers {
+            val entry = firstArg<RecommendationCacheEntry>()
+            cacheEntries[entry.cacheKey] = entry
         }
         dataSaving?.let { preferences.recommendationDataSaving().set(it) }
         looserMatches?.let { preferences.recommendationLooserMatches().set(it) }
@@ -1530,6 +1598,14 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             installedSourceIdentities = installedSourceIdentities,
             getMemory = memory,
             getDisabledSources = disabled,
+            getManga = getManga,
+            getCache = getCache,
+            putCache = putCache,
+            getExposure = getExposure,
+            isOnline = isOnline,
+            hasConnection = hasConnection,
+            clock = now,
+            automaticRetryLimit = automaticRetryLimit,
         )
         harness.model.refresh()
         duringRefresh(harness.model)
@@ -1733,6 +1809,192 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             verifySourceAttempts(memory, failingId, 5)
         } finally {
             SourceRuntimeFailureRegistry.clear(failingId)
+        }
+    }
+
+    @Test
+    fun `nested return keeps verified cards and drops a new favorite from every shelf`() = runTest {
+        val fixture = queueFixture(count = 1, firstSourceId = 81_400L)
+        val source = fixture.sources.single()
+        val prefs = SourcePreferences(FakePreferenceStore())
+        prefs.recommendationHideKnownManga().set(false)
+        prefs.recommendationMinChapterCount().set(0)
+        var favoriteUrl: String? = null
+        refreshQueue(fixture, preferences = prefs, useCache = true, editLocalManga = { manga ->
+            if (manga.url == favoriteUrl) manga.copy(favorite = true) else manga
+        }) { model ->
+            val before = model.state.value
+            val row = before.items.getValue(source) as PersonalRecommendationResult.Success
+            val requests = fixture.pagesRequested.toList()
+
+            model.reloadAfterNestedVisit()
+            advanceUntilIdle()
+            assertSame(row, model.state.value.items[source])
+            assertEquals(requests, fixture.pagesRequested.toList())
+
+            favoriteUrl = row.result.first().manga.url
+            model.reloadAfterNestedVisit()
+            advanceUntilIdle()
+            val after = model.state.value
+            val surfaces = after.items.values + listOfNotNull(after.combinedResult, after.combinedDetailResult)
+            assertTrue(
+                surfaces.filterIsInstance<PersonalRecommendationResult.Success>().all { shelf ->
+                    shelf.result.none { it.manga.url == favoriteUrl }
+                },
+            )
+        }
+    }
+
+    @Test
+    fun `warm cache skips exposure lookup when repeat history is off`() = runTest {
+        val fixture = queueFixture(count = 1, firstSourceId = 81_500L)
+        val prefs = SourcePreferences(FakePreferenceStore())
+        prefs.recommendationHideKnownManga().set(false)
+        prefs.recommendationMinChapterCount().set(0)
+        val exposure = mockk<GetRecommendationExposure>()
+        coEvery { exposure.awaitBySourceUrls(any()) } answers {
+            firstArg<List<Pair<Long, String>>>().map { (sourceId, url) ->
+                tachiyomi.domain.taste.model.RecommendationExposure(
+                    sourceId,
+                    url,
+                    mangaId = null,
+                    firstExposedAt = 100L,
+                    lastExposedAt = 900L,
+                    exposureCount = 8,
+                )
+            }
+        }
+        refreshQueue(fixture, preferences = prefs, useCache = true, getExposure = exposure) { model ->
+            val source = fixture.sources.single()
+            val before = model.state.value.items.getValue(source)
+            val requests = fixture.pagesRequested.toList()
+            coVerify(atLeast = 1) { exposure.awaitBySourceUrls(any()) }
+            io.mockk.clearMocks(exposure, answers = false)
+            prefs.recommendationExposureWindowEnabled().set(false)
+            model.reloadAfterNestedVisit()
+            advanceUntilIdle()
+
+            assertTrue(model.state.value.items[source] is PersonalRecommendationResult.Success)
+            assertTrue(before !== model.state.value.items[source])
+            assertEquals(requests, fixture.pagesRequested.toList())
+            coVerify(exactly = 0) { exposure.awaitBySourceUrls(any()) }
+        }
+    }
+
+    @Test
+    fun `server wait expires in the open model and manual retry reaches the source`() = runTest {
+        val sourceId = 81_600L
+        var now = 1_000L
+        var busy = true
+        val response = okhttp3.Response.Builder()
+            .request(okhttp3.Request.Builder().url("https://example.org").build())
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .message("Busy")
+            .code(429)
+            .header("Retry-After", "30")
+            .build()
+        val fixture = queueFixture(count = 1, firstSourceId = sourceId, beforeFirstPage = {
+            if (busy) throw eu.kanade.tachiyomi.network.HttpException(response)
+        })
+        val source = fixture.sources.single()
+        val memory = mockk<GetRecommendationCandidateMemory>(relaxed = true)
+        try {
+            refreshQueue(fixture, memory = memory, automaticRetryLimit = 3, now = { now }) { model ->
+                val previous = model.state.value
+                assertEquals(setOf(sourceId), previous.waitingForServer(now))
+                model.retrySource(sourceId, previous.resultGeneration)
+                advanceUntilIdle()
+                verifySourceAttempts(memory, sourceId, 1)
+
+                now += 30_000
+                busy = false
+                assertTrue(model.state.value.waitingForServer(now).isEmpty())
+                model.retrySource(sourceId, previous.resultGeneration)
+                advanceUntilIdle()
+                verifySourceAttempts(memory, sourceId, 2)
+                assertTrue(model.state.value.items[source] is PersonalRecommendationResult.Success)
+            }
+        } finally {
+            SourceRuntimeFailureRegistry.clear(sourceId)
+        }
+    }
+
+    // KMK: each temporary failure window has a bounded retry budget.
+    @Test
+    fun `a source that fails twice fills in by itself without a tap`() = runTest {
+        val sourceId = 81_201L
+        var failures = 0
+        val fixture = queueFixture(count = 2, firstSourceId = 81_200L, beforeFirstPage = { id ->
+            if (id == sourceId && failures < 2) {
+                failures++
+                throw java.net.SocketTimeoutException("Busy source")
+            }
+        })
+        val source = fixture.sources.first { it.id == sourceId }
+        val memory = mockk<GetRecommendationCandidateMemory>(relaxed = true)
+        try {
+            val prefs = SourcePreferences(FakePreferenceStore())
+            prefs.recommendationHideKnownManga().set(false)
+            prefs.recommendationMinChapterCount().set(0)
+            val state = refreshQueue(fixture, preferences = prefs, memory = memory, automaticRetryLimit = 3) { model ->
+                assertTrue(model.state.value.items[source] is PersonalRecommendationResult.Success)
+                val statuses = RecommendationSourceRunStatusStore.parse(prefs.recommendationLastSourceRunStatuses().get())
+                assertEquals(fixture.sources.map { it.id }.toSet(), statuses.keys)
+                val fit = SourceFitStatsStore.parse(prefs.recommendationSourceFitStats().get())
+                assertEquals(1, fit.getValue(sourceId).runCount)
+                assertEquals(0, fit.getValue(sourceId).errorCount)
+                assertEquals(1, fit.getValue(81_200L).runCount)
+                model.reloadAfterNestedVisit()
+                advanceUntilIdle()
+            }
+            assertTrue(state.items[source] is PersonalRecommendationResult.Success)
+            assertFalse(state.isLoading)
+            assertEquals(emptySet<Long>(), state.queuedRetrySourceIds)
+            verifySourceAttempts(memory, sourceId, 3)
+        } finally {
+            SourceRuntimeFailureRegistry.clear(sourceId)
+        }
+    }
+
+    @Test
+    fun `temporary failures pause for an hour across reloads and reopening`() = runTest {
+        val sourceId = 81_301L
+        val prefs = SourcePreferences(FakePreferenceStore())
+        var now = 1_000L
+        val fixture = queueFixture(count = 1, firstSourceId = sourceId, beforeFirstPage = {
+            throw java.net.SocketTimeoutException("Unavailable source")
+        })
+        val source = fixture.sources.single()
+        val memory = mockk<GetRecommendationCandidateMemory>(relaxed = true)
+        try {
+            refreshQueue(fixture, preferences = prefs, memory = memory, automaticRetryLimit = 3, now = { now }) { model ->
+                val failed = model.state.value
+                // Shown as failed with Retry, and not hidden: automatic retries never count toward hiding a source.
+                assertTrue(failed.items[source] is PersonalRecommendationResult.Error)
+                assertFalse(failed.isLoading)
+                assertEquals(emptySet<Long>(), failed.queuedRetrySourceIds)
+                val error = (failed.items[source] as PersonalRecommendationResult.Error).throwable
+                assertTrue(ForYouSourceFailurePolicy.original(error) is java.net.SocketTimeoutException)
+                verifySourceAttempts(memory, sourceId, 4)
+                val fit = SourceFitStatsStore.parse(prefs.recommendationSourceFitStats().get()).getValue(sourceId)
+                assertEquals(1, fit.runCount)
+                assertEquals(1, fit.errorCount)
+
+                model.userRefresh()
+                advanceUntilIdle()
+                assertTrue(model.state.value.items[source] is PersonalRecommendationResult.Error)
+                model.reloadAfterNestedVisit()
+                advanceUntilIdle()
+                verifySourceAttempts(memory, sourceId, 4)
+            }
+            now += ForYouRetryWindow.HOUR - 1
+            refreshQueue(fixture, preferences = prefs, memory = memory, automaticRetryLimit = 3, now = { now })
+            verifySourceAttempts(memory, sourceId, 4)
+            now++
+            refreshQueue(fixture, preferences = prefs, memory = memory, automaticRetryLimit = 3, now = { now })
+            verifySourceAttempts(memory, sourceId, 8)
+        } finally {
+            SourceRuntimeFailureRegistry.clear(sourceId)
         }
     }
 
@@ -2374,6 +2636,129 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
     }
 
     @Test
+    fun `a short scroll restarts the entire quiet interval before grouping`() = runTest {
+        val scrolling = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val idle = launch { awaitFeedIdle(scrolling) }
+        advanceTimeBy(200L)
+        scrolling.value = true
+        advanceTimeBy(50L)
+        scrolling.value = false
+        advanceTimeBy(349L)
+        runCurrent()
+        assertFalse(idle.isCompleted)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertTrue(idle.isCompleted)
+    }
+
+    @Test
+    fun `automatic retries count recovered cards without recounting retained cards`() = runTest {
+        val source = mockk<Source>(relaxed = true)
+        every { source.id } returns 11L
+        val retained = candidate(11L, 1L, "/same")
+        val recovered = candidate(22L, 2L, "/same")
+        val harness = buildHarness()
+        val initial = BrowsePersonalRecommendationsScreenModel.State(
+            items = persistentMapOf(source to PersonalRecommendationResult.Success(listOf(retained))),
+            isLoading = false,
+            resultGeneration = 9L,
+        )
+        fun show(state: BrowsePersonalRecommendationsScreenModel.State, vararg cards: PersonalRecommendation) {
+            forceState(harness.model, state)
+            harness.model.recordVisibleExposure(state, cards.toList())
+        }
+        show(initial, retained)
+        advanceUntilIdle()
+        show(initial.copy(resultGeneration = 10L, automaticRetryParent = 9L), retained)
+        advanceUntilIdle()
+        show(initial.copy(resultGeneration = 11L, automaticRetryParent = 9L), retained, recovered)
+        advanceUntilIdle()
+        coVerify(exactly = 2) { harness.recordExposure.await(any(), any(), any()) }
+        coVerify(exactly = 1) { harness.recordExposure.await(listOf(22L to "/same"), any(), any()) }
+    }
+
+    @Test
+    fun `cards reported as they come on screen are each written once per load`() = runTest {
+        val source = mockk<Source>(relaxed = true)
+        every { source.id } returns 11L
+        val first = candidate(11L, 1L, "/first")
+        val second = candidate(11L, 2L, "/second")
+        val third = candidate(11L, 3L, "/third")
+        val written = mutableListOf<List<Pair<Long, String>>>()
+        val recordExposure = mockk<RecordRecommendationExposure>()
+        coEvery { recordExposure.await(capture(written), any(), any()) } just runs
+        val harness = buildHarness(recordExposure = recordExposure)
+        val state = BrowsePersonalRecommendationsScreenModel.State(
+            items = persistentMapOf(source to PersonalRecommendationResult.Success(listOf(first, second, third))),
+            isLoading = false,
+            resultGeneration = 4L,
+        )
+        forceState(harness.model, state)
+
+        // The first screenful, the same screen again after a scroll back, then a card further along.
+        harness.model.recordVisibleExposure(state, listOf(first, second))
+        advanceUntilIdle()
+        harness.model.recordVisibleExposure(state, listOf(second, first))
+        advanceUntilIdle()
+        harness.model.recordVisibleExposure(state, listOf(second, third, third))
+        advanceUntilIdle()
+        // An empty report never writes.
+        harness.model.recordVisibleExposure(state, emptyList())
+        advanceUntilIdle()
+
+        assertEquals(listOf(listOf(11L to "/first", 11L to "/second"), listOf(11L to "/third")), written)
+
+        // A new load counts its shown cards again, once.
+        val next = state.copy(resultGeneration = 5L)
+        forceState(harness.model, next)
+        harness.model.recordVisibleExposure(next, listOf(first))
+        harness.model.recordVisibleExposure(next, listOf(first))
+        advanceUntilIdle()
+        assertEquals(listOf(11L to "/first"), written.last())
+        assertEquals(3, written.size)
+    }
+
+    /** Report every card of the current state, as if the whole feed were on screen. */
+    private fun BrowsePersonalRecommendationsScreenModel.reportAllCards() {
+        val current = state.value
+        recordVisibleExposure(
+            current,
+            current.dedupedItems().values.filterIsInstance<PersonalRecommendationResult.Success>().flatMap { it.result },
+        )
+    }
+
+    @Test
+    fun `a failed exposure write lets the same cards be recorded when they are shown again`() = runTest {
+        val source = mockk<Source>(relaxed = true)
+        every { source.id } returns 11L
+        val first = candidate(11L, 1L, "/first")
+        val written = mutableListOf<List<Pair<Long, String>>>()
+        var fail = true
+        val recordExposure = mockk<RecordRecommendationExposure>()
+        coEvery { recordExposure.await(capture(written), any(), any()) } answers {
+            if (fail) error("database busy")
+        }
+        val harness = buildHarness(recordExposure = recordExposure)
+        val state = BrowsePersonalRecommendationsScreenModel.State(
+            items = persistentMapOf(source to PersonalRecommendationResult.Success(listOf(first))),
+            isLoading = false,
+            resultGeneration = 4L,
+        )
+        forceState(harness.model, state)
+
+        harness.model.recordVisibleExposure(state, listOf(first))
+        advanceUntilIdle()
+        fail = false
+        harness.model.recordVisibleExposure(state, listOf(first))
+        advanceUntilIdle()
+        // Once written, the card is not written again in this load.
+        harness.model.recordVisibleExposure(state, listOf(first))
+        advanceUntilIdle()
+
+        assertEquals(listOf(listOf(11L to "/first"), listOf(11L to "/first")), written)
+    }
+
+    @Test
     fun `visible exposure records one settled generation and preserves source identity`() = runTest {
         val sourceA = mockk<Source>(relaxed = true)
         val sourceB = mockk<Source>(relaxed = true)
@@ -2395,15 +2780,15 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             ),
         )
 
-        harness.model.recordVisibleExposure()
-        harness.model.recordVisibleExposure()
+        harness.model.reportAllCards()
+        harness.model.reportAllCards()
         advanceUntilIdle()
 
         forceState(
             harness.model,
             harness.model.state.value.copy(resultGeneration = 10L),
         )
-        harness.model.recordVisibleExposure()
+        harness.model.reportAllCards()
         advanceUntilIdle()
 
         coVerify(exactly = 2) { recordExposure.await(any(), any(), any()) }
@@ -2449,12 +2834,12 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
         val success = PersonalRecommendationResult.Success(listOf(candidate(11L, 1L, "/visible")))
 
         forceState(harness.model, BrowsePersonalRecommendationsScreenModel.State())
-        harness.model.recordVisibleExposure()
+        harness.model.reportAllCards()
         forceState(
             harness.model,
             BrowsePersonalRecommendationsScreenModel.State(isLoading = false, resultGeneration = 1L),
         )
-        harness.model.recordVisibleExposure()
+        harness.model.reportAllCards()
         forceState(
             harness.model,
             BrowsePersonalRecommendationsScreenModel.State(
@@ -2463,7 +2848,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                 resultGeneration = 2L,
             ),
         )
-        harness.model.recordVisibleExposure()
+        harness.model.reportAllCards()
         advanceUntilIdle()
 
         coVerify(exactly = 0) { recordExposure.await(any(), any(), any()) }
@@ -2716,17 +3101,15 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             naturalObservationSink = { events.add(it) },
         ).model
         naturalObserver(current).generationStart(1)
-        val read = BrowsePersonalRecommendationsScreenModel::class.declaredFunctions
-            .single { it.name == "loadFromCacheObserved" }.apply { isAccessible = true }
-        read.callSuspend(
-            current, 3998L, "query", "profile", emptyMap<MangaTasteKey, MangaTaste>(),
+        current.loadFromCacheObserved(
+            3998L, "query", "profile", emptyMap<MangaTasteKey, MangaTaste>(),
             RatedMangaVisibility.SHOW_ALL_RATED, false, emptySet<SeenMangaKey>(), 0, 1L,
         )
         assertTrue(events.single { it.contains("cache_hit") }.contains("\"candidates\":1"))
         assertFalse(events.joinToString().contains("actual query"))
         coEvery { cache.await(any()) } returns entry.copy(createdAt = entry.createdAt + 1)
-        read.callSuspend(
-            current, 3998L, "query", "profile", emptyMap<MangaTasteKey, MangaTaste>(),
+        current.loadFromCacheObserved(
+            3998L, "query", "profile", emptyMap<MangaTasteKey, MangaTaste>(),
             RatedMangaVisibility.SHOW_ALL_RATED, false, emptySet<SeenMangaKey>(), 0, 1L,
         )
         assertEquals(1, events.count { it.contains("cache_hit") })

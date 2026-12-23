@@ -1,0 +1,28 @@
+package eu.kanade.tachiyomi.ui.reader
+
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.io.File
+
+// KMK: after process death the saved chapter may belong to an edition opened inside the reader.
+class ReaderRouteRestoreSourceTest {
+
+    private val viewModel = File("src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt").readText()
+
+    @Test
+    fun `every committed route saves its own manga`() {
+        val commit = viewModel.substringAfter("commitReaderRoute(candidate, generation)").substringBefore("},")
+        assertTrue(commit.contains("savedState[KEY_ROUTE_MANGA_ID] = candidate.manga.id"))
+    }
+
+    @Test
+    fun `restore reopens the saved edition exactly and falls back to the intent`() {
+        val init = viewModel.substringAfter("    suspend fun init(").substringBefore("    suspend fun openFromIntent(")
+        assertTrue(init.contains("savedState.get<Long>(KEY_ROUTE_MANGA_ID)?.takeIf { chapterId >= 0 && it != mangaId }"))
+        assertTrue(init.contains("restoredMangaId ?: mangaId"))
+        assertTrue(init.contains("requireExactChapter = restoredMangaId != null"))
+        assertTrue(init.contains("ocrTarget = ocrTarget?.takeIf { restoredMangaId == null && it.chapterId == requestedChapterId }"))
+        assertTrue(init.contains("(restoredMangaId != null || requestedChapterId != initialChapterId)"))
+        assertTrue(init.contains("replacement = replaceReaderRoute(mangaId, initialChapterId, page, preview = preview, ocrTarget = ocrTarget)"))
+    }
+}

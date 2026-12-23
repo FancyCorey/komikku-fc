@@ -11,6 +11,17 @@ import org.junit.jupiter.api.Test
 class ReaderTimerCoordinatorTest {
 
     @Test
+    fun `schedule grace can be consumed before the first tick or while background paused`() = runTest {
+        val coordinator = ReaderTimerCoordinator(this, ReaderTimerClock { 0L })
+        coordinator.startChapterGrace()
+        assertEquals(ReaderTimerPhase.CHAPTER_GRACE, coordinator.state.value.phase)
+        coordinator.onReaderBackground()
+        coordinator.finishChapterGrace()
+        coordinator.onReaderForeground()
+        assertEquals(ReaderTimerPhase.EXPIRED, coordinator.state.value.phase)
+    }
+
+    @Test
     fun `start begins Running immediately and synchronously`() = runTest {
         val coordinator = ReaderTimerCoordinator(scope = this, clock = ReaderTimerClock { 0L })
         coordinator.start(5_000L, ReaderTimerWarningPolicy.NONE, ReaderTimerGracePolicy())

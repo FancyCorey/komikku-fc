@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.AutomaticTrackerBind
 import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
+import eu.kanade.tachiyomi.data.track.PendingTrackerSignIn
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaItem
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaItemResult
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaListResult
@@ -22,8 +23,8 @@ import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.PUT
 import eu.kanade.tachiyomi.network.awaitSuccess
+import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import eu.kanade.tachiyomi.network.parseAs
-import eu.kanade.tachiyomi.util.PkceUtil
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -38,11 +39,10 @@ import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import uy.kohesive.injekt.injectLazy
 import java.math.RoundingMode
-import java.security.SecureRandom
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Base64
 import java.util.Locale
+import kotlin.time.Duration.Companion.minutes
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class MangaBakaApi(
@@ -58,9 +58,16 @@ class MangaBakaApi(
             .header("User-Agent", "Komikku v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
             .build()
             .let(it::proceed)
-    }.build()
+    }
+        // KMK: MangaBaka allows 180 requests a minute, and 30 a minute for search
+        .rateLimit(permits = DEFAULT_REQUESTS_PER_MINUTE, period = 1.minutes)
+        .build()
 
     private val authClient = client.newBuilder().addInterceptor(interceptor).build()
+
+    private val searchClient = client.newBuilder()
+        .rateLimit(permits = SEARCH_REQUESTS_PER_MINUTE, period = 1.minutes)
+        .build()
 
     suspend fun addLibManga(track: Track): Track {
         return withContext(Dispatchers.IO) {
@@ -186,7 +193,7 @@ class MangaBakaApi(
                 .appendQueryParameter("type_not", "novel")
                 .build()
             with(json) {
-                client.newCall(GET(url.toString()))
+                searchClient.newCall(GET(url.toString()))
                     .awaitSuccess()
                     .parseAs<MangaBakaSearchResult>()
                     .also { currentCoroutineContext()[AutomaticTrackerSearch]?.hasMoreResults = it.pagination?.count != it.data.size }
@@ -248,7 +255,7 @@ class MangaBakaApi(
         }
     }
 
-    suspend fun getAccessToken(code: String): MangaBakaOAuth {
+    suspend fun getAccessToken(code: String, codeVerifier: String): MangaBakaOAuth {
         return withContext(Dispatchers.IO) {
             val formBody = FormBody.Builder()
                 .add("client_id", CLIENT_ID)
@@ -266,8 +273,6 @@ class MangaBakaApi(
             }
         }
     }
-
-    fun verifyOAuthState(state: String): Boolean = state == oauthStateParam
 
     private fun parseIsoDateAsLocalStartOfDay(isoDate: String?): Long? {
         // The v1 API returns full ISO 8601 strings with a midnight-UTC-truncated time component, regardless of the
@@ -288,6 +293,9 @@ class MangaBakaApi(
         val isConfigured: Boolean
             get() = CLIENT_ID.isNotBlank()
 
+        // From mangabaka.org/developers/concepts/rate-limits-and-caching
+        internal const val DEFAULT_REQUESTS_PER_MINUTE = 180
+        internal const val SEARCH_REQUESTS_PER_MINUTE = 30
         private const val BASE_URL = "https://mangabaka.org"
         private const val API_BASE_URL = "https://api.mangabaka.org"
         private const val LIBRARY_API_URL = "$API_BASE_URL/v1/my/library"
@@ -298,18 +306,20 @@ class MangaBakaApi(
 
         private const val APP_JSON = "application/json"
 
-        private var codeVerifier: String = ""
-        private var oauthStateParam: String = ""
+        internal val pendingSignIn = PendingTrackerSignIn()
 
-        fun authUrl(): Uri = "$OAUTH_URL/authorize".toUri().buildUpon() //
-            .appendQueryParameter("client_id", CLIENT_ID)
-            .appendQueryParameter("code_challenge", getPkceS256ChallengeCode())
-            .appendQueryParameter("code_challenge_method", "S256")
-            .appendQueryParameter("response_type", "code")
-            .appendQueryParameter("scope", SCOPES)
-            .appendQueryParameter("redirect_uri", REDIRECT_URI)
-            .appendQueryParameter("state", getOAuthStateParam())
-            .build()
+        fun authUrl(): Uri {
+            val request = pendingSignIn.begin()
+            return "$OAUTH_URL/authorize".toUri().buildUpon()
+                .appendQueryParameter("client_id", CLIENT_ID)
+                .appendQueryParameter("code_challenge", request.challenge)
+                .appendQueryParameter("code_challenge_method", "S256")
+                .appendQueryParameter("response_type", "code")
+                .appendQueryParameter("scope", SCOPES)
+                .appendQueryParameter("redirect_uri", REDIRECT_URI)
+                .appendQueryParameter("state", request.state)
+                .build()
+        }
 
         fun refreshTokenRequest(token: String) = POST(
             "$OAUTH_URL/token",
@@ -321,26 +331,15 @@ class MangaBakaApi(
                 .build(),
         )
 
-        private fun getOAuthStateParam(): String {
-            val bytes = ByteArray(16)
-            SecureRandom().nextBytes(bytes)
-            oauthStateParam = Base64.getUrlEncoder()
-                .withoutPadding()
-                .encodeToString(bytes)
-
-            return oauthStateParam
-        }
-
-        private fun getPkceS256ChallengeCode(): String {
-            // MangaBaka requires an actually conformant PKCE process, unlike MAL
-            // 1. create verifier
-            // 2. create challenge from verifier (S256 hash -> base64 URL encode)
-            // 3. send challenge to /authorize
-            // 4. send verifier for access tokens to /token
-            val codes = PkceUtil.generateS256Codes()
-            codeVerifier = codes.codeVerifier
-            return codes.codeChallenge
-        }
+        // KMK: sign-out revokes the refresh token, as MangaBaka's OAuth guide asks.
+        fun revokeTokenRequest(refreshToken: String) = POST(
+            "$OAUTH_URL/revoke",
+            body = FormBody.Builder()
+                .add("client_id", CLIENT_ID)
+                .add("token", refreshToken)
+                .add("token_type_hint", "refresh_token")
+                .build(),
+        )
     }
 }
 // KMK <--

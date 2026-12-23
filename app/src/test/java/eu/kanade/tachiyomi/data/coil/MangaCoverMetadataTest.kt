@@ -10,6 +10,22 @@ import tachiyomi.domain.manga.model.MangaCover
 class MangaCoverMetadataTest {
 
     @Test
+    fun largeLibraryRetainsEveryCover() {
+        val rows = (1..10000).mapTo(mutableSetOf()) { "$it|0.75" }
+        val ratios = MangaCoverMetadata.readRatios(rows)
+        ratios.size shouldBe 10000
+        ratios[10000L] shouldBe 0.75f
+    }
+
+    @Test
+    fun startupPreservesLegacyCoverMetadataAndSkipsInvalidRecords() {
+        MangaCoverMetadata.readRatios(setOf("bad", "3|oops", "2|0.5", "2|legacy|0.75")).toMap() shouldBe
+            mapOf(2L to 0.75f)
+        MangaCoverMetadata.readColors(setOf("bad", "3|oops", "4|-123", "5|7|bad", "6|-1|2|more")).toMap() shouldBe
+            mapOf(4L to (-123 to 0), 5L to (7 to 0), 6L to (-1 to 2))
+    }
+
+    @Test
     fun `non-favorite manga needs vibrant color once, if wanted or forced`() {
         val noColor = cover(favorite = false)
         needsColorUpdate(noColor, onlyDominantColor = false) shouldBe true

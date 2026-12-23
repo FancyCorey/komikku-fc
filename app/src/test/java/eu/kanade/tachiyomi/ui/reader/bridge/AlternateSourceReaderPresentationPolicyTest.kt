@@ -8,6 +8,19 @@ import org.junit.jupiter.api.Test
 class AlternateSourceReaderPresentationPolicyTest {
 
     @Test
+    fun `main choice requires the active alternate outside preview`() {
+        val session = readerSession()
+        val state = AlternateSourceReaderMachineState(phase = AlternateSourceReaderPhase.ALTERNATE, session = session)
+        val id = session.currentRoute.mangaId
+        val policy = AlternateSourceReaderPresentationPolicy
+        assertEquals(session, policy.mainSourceSession(state, id, false))
+        assertEquals(null, policy.mainSourceSession(state, id, true))
+        assertEquals(null, policy.mainSourceSession(state, id + 1, false))
+        assertEquals(null, policy.mainSourceSession(state.copy(phase = AlternateSourceReaderPhase.RETURNING), id, false))
+        assertEquals(null, policy.mainSourceSession(state.copy(session = null), id, false))
+    }
+
+    @Test
     fun `alternate exposes contextual actions while resolving exposes none`() {
         val alternate = AlternateSourceReaderPresentationPolicy.contextActions(
             AlternateSourceReaderMachineState(

@@ -155,6 +155,12 @@ class BackupCreator(
                 backupDisabledRecommendationSources = backupDisabledRecommendationSources(options),
                 // KMK --> v0.7.0: Phase 4
                 backupCrossSourceMangaLinks = groupTracking.links,
+                backupGroupCategories = if (options.tasteProfile) {
+                    val store = exh.recs.links.TrackedGroupCategoryStore(exh.recs.links.TrackedGroupCategoryStore.preferences(context))
+                    exh.recs.links.TrackedGroupCategoryBackup.capture(store.read(), groupTracking.links)
+                } else {
+                    emptyList()
+                },
                 // KMK <--
                 backupMangaSourceQualitySignals = backupMangaSourceQualitySignals(options),
                 // KMK --> v0.7.28: seen manga keys

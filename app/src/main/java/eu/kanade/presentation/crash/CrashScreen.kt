@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.InfoScreen
@@ -35,7 +36,8 @@ fun CrashScreen(
     InfoScreen(
         icon = Icons.Outlined.BugReport,
         headingText = stringResource(MR.strings.crash_screen_title),
-        subtitleText = stringResource(MR.strings.crash_screen_description, stringResource(MR.strings.app_name)),
+        // KMK: FC has no support channel, so the crash screen asks for the log with the report instead.
+        subtitleText = stringResource(KMR.strings.kmk_crash_screen_description, stringResource(MR.strings.app_name)),
         acceptText = stringResource(MR.strings.pref_dump_crash_logs),
         onAcceptClick = requestCrashLogShare,
         rejectText = stringResource(MR.strings.crash_screen_restart_application),

@@ -46,6 +46,27 @@ internal fun managedEditionNumbers(editions: List<ManagedEdition>): Map<CrossSou
     }
     .toMap()
 
+// KMK: Same-site duplicates usually come from a site changing its addresses, so name the differing address part.
+internal fun String.addressHint(): String {
+    val path = substringBefore('?').substringBefore('#').trim().trimEnd('/')
+    val tail = path.substringAfterLast('/').ifBlank { path }
+    return if (tail.length > ADDRESS_HINT_LENGTH) tail.take(ADDRESS_HINT_LENGTH - 1) + "…" else tail
+}
+
+internal fun managedEditionAddresses(editions: List<ManagedEdition>): Map<CrossSourceRecordKey, String> = editions
+    .distinctBy { it.key }
+    .groupBy { it.title?.collisionKey() to it.sourceName?.collisionKey() }
+    .values
+    .filter { it.size > 1 }
+    .flatMap { duplicates ->
+        val hints = duplicates.map { it.key to it.key.url.addressHint() }
+        val distinct = hints.map { it.second.catalogueCaseFold() }.toSet()
+        if (hints.any { it.second.isBlank() } || distinct.size < hints.size) emptyList() else hints
+    }
+    .toMap()
+
+private const val ADDRESS_HINT_LENGTH = 28
+
 @Composable
 internal fun managedEditionLabels(
     editions: List<ManagedEdition>,
@@ -56,16 +77,24 @@ internal fun managedEditionLabels(
         if (masked) editions.map { it.copy(sourceName = EvaluationModeFormatter.sourceLabel(it.key.source)) } else editions
     }
     val numbers = remember(displayed) { managedEditionNumbers(displayed) }
+    // Masked evaluation mode hides source identity, which an address would reveal.
+    val addresses = remember(displayed, masked) { if (masked) emptyMap() else managedEditionAddresses(displayed) }
     return displayed.distinctBy { it.key }.associate { edition ->
-        edition.key to managedEditionLabel(edition, numbers[edition.key], repeatedTitle)
+        edition.key to managedEditionLabel(edition, numbers[edition.key], repeatedTitle, addresses[edition.key])
     }
 }
 
 @Composable
-internal fun managedEditionLabel(edition: ManagedEdition, number: Int?, repeatedTitle: String?): String {
+internal fun managedEditionLabel(
+    edition: ManagedEdition,
+    number: Int?,
+    repeatedTitle: String?,
+    address: String? = null,
+): String {
     val title = edition.title ?: stringResource(R.string.manage_group_unnamed_version)
     val source = edition.sourceName
-    val ordinal = number?.let { stringResource(R.string.manage_group_version_number, it) }
+    val ordinal = address?.let { stringResource(R.string.manage_group_version_address, it) }
+        ?: number?.let { stringResource(R.string.manage_group_version_number, it) }
     val detail = if (source != null && ordinal != null) {
         stringResource(R.string.manage_group_label_detail, source, ordinal)
     } else {

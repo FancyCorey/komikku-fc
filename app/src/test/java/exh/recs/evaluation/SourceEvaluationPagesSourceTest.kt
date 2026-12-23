@@ -13,10 +13,27 @@ import java.io.File
  */
 class SourceEvaluationPagesSourceTest {
 
+    @Test
+    fun `Extensions keeps discovery and opens the refresh choices directly`() {
+        val extensions = File("src/main/java/eu/kanade/presentation/browse/ExtensionsScreen.kt").readText()
+        assertEquals("Suggested sources for you", value("rec_hub_suggested_sources"))
+        assertTrue(extensions.contains("RecommendationNonInstalledDiscoverySettingsScreen(fromExtensions = true)"))
+        assertTrue(extensions.contains("SourceEvaluationScreen(anchor = \"two_checks\")"))
+        assertTrue(extensions.contains("SourceEvaluationScreen(anchor = \"two_checks\", openRefresh = true)"))
+        assertTrue(screen.contains("mutableStateOf(openRefresh)"))
+        assertTrue(screen.contains("refreshSuggestionsRowState(state)"))
+        assertTrue(screen.contains("pendingRefresh = false"))
+        assertTrue(screen.contains("val resolvedAnchor = if (fromNotification || openRefresh)"))
+        assertTrue(screen.contains("queueState.isTerminal -> \"summary\""))
+        assertTrue(screen.contains("showUpdateResults && state.queueState.isIdle && refreshState != RefreshSuggestionsRowState.NOTHING"))
+        assertTrue(screen.contains("SourceEvaluationUpdateResultsDialog("))
+    }
+
     private val screen = File("src/main/java/exh/recs/evaluation/SourceEvaluationScreen.kt").readText()
     private val strings = File("../i18n-kmk/src/commonMain/moko-resources/base/strings.xml").readText()
     private val troubleshooting = File("src/main/java/exh/recs/settings/RecommendationDiagnosticsSettingsScreen.kt").readText()
     private val taste = File("src/main/java/exh/recs/settings/RecommendationTasteTagsSettingsScreen.kt").readText()
+    private fun value(name: String) = strings.substringAfter("name=\"$name\">").substringBefore("</string>")
     private val find = File("src/main/java/exh/recs/settings/FindNewSourcesScreen.kt").readText()
 
     @Test
@@ -148,7 +165,6 @@ class SourceEvaluationPagesSourceTest {
 
     @Test
     fun `Refresh suggestions copy names extensions, says where results go, and keeps leftover names private`() {
-        fun value(name: String) = strings.substringAfter("name=\"$name\">").substringBefore("</string>")
         assertEquals("Refresh suggestions", value("source_evaluation_update_results_button"))
         assertEquals("Recheck with my current ratings", value("source_evaluation_reassess_current_tastes"))
         assertEquals("Check newer extension versions", value("source_evaluation_reassess_updated_button"))
@@ -177,7 +193,7 @@ class SourceEvaluationPagesSourceTest {
 
     @Test
     fun `wording no longer sends people to a screen that does not hold the thing`() {
-        assertTrue(strings.contains("name=\"rec_hub_check_sources\">Check new sources against your taste<"))
+        assertTrue(strings.contains("name=\"rec_hub_check_sources\">Check sources against your taste<"))
         listOf("Open Source evaluation to retry", "check Source evaluation for a more detailed error", "Run Source evaluation to collect it")
             .forEach { assertFalse(strings.contains(it), it) }
         val empty = strings.substringAfter("name=\"source_match_empty\">").substringBefore("</string>")
@@ -201,7 +217,7 @@ class SourceEvaluationPagesSourceTest {
         assertTrue(consent.contains("temporarily installs extensions"))
         assertTrue(consent.contains("confirm installs and removals"))
         assertTrue(consent.contains("Uninstall any leftovers in Browse → Extensions"))
-        assertTrue(strings.contains("""name="rec_auto_recheck">Check sources automatically<"""))
+        assertTrue(strings.contains("""name="rec_auto_recheck">Recheck installed sources automatically<"""))
         val summary = strings.substringAfter("name=\"rec_auto_recheck_summary\">").substringBefore("</string>")
         assertEquals("See if For You can still find manga on your installed sources.", summary)
     }

@@ -51,19 +51,23 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.spyk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -216,7 +220,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
 
             assertTrue(current.viewModel.openFromIntent(MANGA_ID, FIRST_CHAPTER_ID, null, preview = true).getOrThrow())
             val previewPage = selectMiddlePage()
-            verify(exactly = 0) { current.downloadManager.downloadChapters(any(), any(), any()) }
+            verify(exactly = 0) { current.downloadManager.downloadChapters(any(), any(), any(), any(), any()) }
             verify(exactly = 0) { current.downloadManager.getQueuedDownloadOrNull(any()) }
             coVerify(exactly = 0) { current.getNextChapters.await(mangaId = any(), fromChapterId = any()) }
 
@@ -228,9 +232,9 @@ class ReaderViewModelAlternateSourceGenerationTest {
             selectMiddlePage()
             coVerify(exactly = 1) { current.getNextChapters.await(mangaId = MANGA_ID, fromChapterId = next.id) }
             verify(exactly = 1) {
-                current.downloadManager.downloadChapters(current.originManga, listOf(later), autoStart = true)
+                current.downloadManager.downloadChapters(current.originManga, listOf(later), autoStart = true, preload = any(), ahead = true)
             }
-            verify(exactly = 1) { current.downloadManager.downloadChapters(any(), any(), any()) }
+            verify(exactly = 1) { current.downloadManager.downloadChapters(any(), any(), any(), any(), any()) }
         } finally {
             closeRetainedFixture(fixture)
         }
@@ -328,7 +332,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             pending.finish()
 
             assertEquals(listOf(SECOND_CHAPTER_ID), pending.queued)
-            coVerify(exactly = 0) { current.downloadManager.deletePendingChapters() }
+            coVerify(exactly = 0) { current.downloadManager.deletePendingChapters(null, any()) }
             verify(exactly = 2) { current.tempFileManager.deleteTempFiles() }
         } finally {
             closeRetainedFixture(fixture)
@@ -358,13 +362,13 @@ class ReaderViewModelAlternateSourceGenerationTest {
             pending.finish()
 
             assertEquals(listOf(SECOND_CHAPTER_ID), pending.queued)
-            coVerify(exactly = 0) { current.downloadManager.deletePendingChapters() }
+            coVerify(exactly = 0) { current.downloadManager.deletePendingChapters(null, any()) }
 
             coEvery { current.getChaptersByMangaId.await(MANGA_ID, any()) } returns current.originChapters
             assertTrue(current.viewModel.openFromIntent(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
             pending.finish()
             assertTrue(pending.queued.isEmpty())
-            coVerify(exactly = 1) { current.downloadManager.deletePendingChapters() }
+            coVerify(exactly = 1) { current.downloadManager.deletePendingChapters(null, any()) }
             verify(exactly = 4) { current.tempFileManager.deleteTempFiles() }
         } finally {
             closeRetainedFixture(fixture)
@@ -392,12 +396,13 @@ class ReaderViewModelAlternateSourceGenerationTest {
             DownloadPreferences(current.preferenceStore).removeAfterReadSlots.set(0)
             val pending = PendingDeletionFixture(current)
             val queued = CopyOnWriteArrayList<Long>()
-            coEvery { current.downloadManager.enqueueChaptersToDelete(any(), current.originManga) } coAnswers {
-                queued.addAll(firstArg<List<Chapter>>().map { it.id })
+            coEvery { current.downloadManager.enqueueChaptersToDelete(any(), current.originManga, any(), any()) } coAnswers {
+                firstArg<List<Chapter>>().also { chapters -> queued.addAll(chapters.map { it.id }) }
             }
-            coEvery { current.downloadManager.deletePendingChapters() } coAnswers {
+            coEvery { current.downloadManager.deletePendingChapters(null, any()) } coAnswers {
                 queued.toList().forEach { check(deletion.trySend(it).isSuccess) }
                 queued.clear()
+                emptySet()
             }
             assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
             val chapter = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
@@ -408,10 +413,958 @@ class ReaderViewModelAlternateSourceGenerationTest {
             assertTrue(deletion.tryReceive().isFailure)
             releaseProgress.complete(Unit)
             assertEquals(FIRST_CHAPTER_ID, awaitReal(5_000) { deletion.receive() })
-            coVerify(exactly = 1) { current.downloadManager.enqueueChaptersToDelete(any(), current.originManga) }
+            coVerify(exactly = 1) { current.downloadManager.enqueueChaptersToDelete(any(), current.originManga, any(), any()) }
         } finally {
             releaseProgress.complete(Unit)
             closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aDelayedEarlierPageCannotReplaceTheLaterPageOfTheSameChapter() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val gate = FirstProgressSaveGate()
+        val saved = CopyOnWriteArrayList<tachiyomi.domain.chapter.model.ChapterUpdate>()
+        val update = mockk<UpdateChapter>(relaxed = true)
+        coEvery { update.await(any()) } coAnswers {
+            saved += firstArg<tachiyomi.domain.chapter.model.ChapterUpdate>()
+            true
+        }
+        val savedState = SavedStateHandle()
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(savedState = savedState, updateChapter = update, pageCount = 3, syncPreferences = gate::preferences)
+            val current = requireNotNull(fixture)
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val pages = requireNotNull(requireNotNull(current.viewModel.state.value.viewerChapters).currChapter.pages)
+            val existingJobs = scopeJobs(current)
+
+            // Page 1's save is held back; the reader turns to page 2, which saves first.
+            current.viewModel.onPageSelected(pages[0], "1/3", false)
+            awaitReal(5_000) { gate.held.await() }
+            current.viewModel.onPageSelected(pages[1], "2/3", false)
+            awaitReal(5_000) { while (saved.none { it.lastPageRead == 1L }) delay(10) }
+            gate.release.complete(Unit)
+            awaitNewWorkCompletion(current, existingJobs)
+
+            assertEquals(2, current.viewModel.state.value.currentPage)
+            assertEquals(1, savedState.get<Int>("page_index"))
+            assertEquals(1L, saved.last { it.id == FIRST_CHAPTER_ID }.lastPageRead)
+            assertTrue("the late save of page 1 was written: $saved", saved.none { it.lastPageRead == 0L })
+        } finally {
+            gate.release.complete(Unit)
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aDelayedLastPageStillMarksTheChapterReadButKeepsTheLaterPage() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val gate = FirstProgressSaveGate()
+        val saved = CopyOnWriteArrayList<tachiyomi.domain.chapter.model.ChapterUpdate>()
+        val update = mockk<UpdateChapter>(relaxed = true)
+        coEvery { update.await(any()) } coAnswers {
+            saved += firstArg<tachiyomi.domain.chapter.model.ChapterUpdate>()
+            true
+        }
+        val savedState = SavedStateHandle()
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(savedState = savedState, updateChapter = update, pageCount = 3, syncPreferences = gate::preferences)
+            val current = requireNotNull(fixture)
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val pages = requireNotNull(requireNotNull(current.viewModel.state.value.viewerChapters).currChapter.pages)
+            val existingJobs = scopeJobs(current)
+
+            // The last page is reached, its save is held back, and the reader turns back to page 2.
+            current.viewModel.onPageSelected(pages[2], "3/3", false)
+            awaitReal(5_000) { gate.held.await() }
+            current.viewModel.onPageSelected(pages[1], "2/3", false)
+            awaitReal(5_000) { while (saved.none { it.lastPageRead == 1L }) delay(10) }
+            gate.release.complete(Unit)
+            awaitNewWorkCompletion(current, existingJobs)
+
+            val chapterSaves = saved.filter { it.id == FIRST_CHAPTER_ID }
+            assertTrue("completion was lost: $saved", chapterSaves.any { it.read == true })
+            assertEquals(1L, chapterSaves.last().lastPageRead)
+            assertEquals(2, current.viewModel.state.value.currentPage)
+            assertEquals(1, savedState.get<Int>("page_index"))
+        } finally {
+            gate.release.complete(Unit)
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aFailedPageAfterADelayedValidPageKeepsTheValidSave() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val gate = FirstProgressSaveGate()
+        val saved = CopyOnWriteArrayList<tachiyomi.domain.chapter.model.ChapterUpdate>()
+        val update = mockk<UpdateChapter>(relaxed = true)
+        coEvery { update.await(any()) } coAnswers {
+            saved += firstArg<tachiyomi.domain.chapter.model.ChapterUpdate>()
+            true
+        }
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(updateChapter = update, pageCount = 3, syncPreferences = gate::preferences)
+            val current = requireNotNull(fixture)
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val pages = requireNotNull(requireNotNull(current.viewModel.state.value.viewerChapters).currChapter.pages)
+            val existingJobs = scopeJobs(current)
+
+            // Page 2's save is held back; the reader turns to page 3, which failed to load and saves nothing.
+            current.viewModel.onPageSelected(pages[1], "2/3", false)
+            awaitReal(5_000) { gate.held.await() }
+            pages[2].status = Page.State.Error(IllegalStateException("synthetic page failure"))
+            current.viewModel.onPageSelected(pages[2], "3/3", false)
+            gate.release.complete(Unit)
+            awaitNewWorkCompletion(current, existingJobs)
+
+            assertEquals(1L, saved.last { it.id == FIRST_CHAPTER_ID }.lastPageRead)
+            assertTrue("a failed page was saved as read: $saved", saved.none { it.read == true })
+        } finally {
+            gate.release.complete(Unit)
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aDelayedLastPageSavedAfterBackKeepsThePageTheReaderTurnedBackTo() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val gate = FirstProgressSaveGate(holds = setOf(1, 2))
+        val saved = CopyOnWriteArrayList<tachiyomi.domain.chapter.model.ChapterUpdate>()
+        val update = mockk<UpdateChapter>(relaxed = true)
+        coEvery { update.await(any()) } coAnswers {
+            saved += firstArg<tachiyomi.domain.chapter.model.ChapterUpdate>()
+            true
+        }
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(updateChapter = update, pageCount = 3, syncPreferences = gate::preferences)
+            val current = requireNotNull(fixture)
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val pages = requireNotNull(requireNotNull(current.viewModel.state.value.viewerChapters).currChapter.pages)
+
+            // Both saves are held: the last page, then page 2. The reader presses Back and the screen closes
+            // before either save runs.
+            current.viewModel.onPageSelected(pages[2], "3/3", false)
+            current.viewModel.onPageSelected(pages[1], "2/3", false)
+            awaitReal(5_000) { gate.held.await() }
+            current.viewModel.onActivityFinish()
+            store.clear()
+            gate.release.complete(Unit)
+            awaitReal(5_000) { while (saved.none { it.id == FIRST_CHAPTER_ID && it.read == true }) delay(10) }
+
+            val chapterSaves = saved.filter { it.id == FIRST_CHAPTER_ID }
+            assertEquals("completion saved once: $saved", 1, chapterSaves.count { it.read == true })
+            assertEquals(1L, chapterSaves.last().lastPageRead)
+        } finally {
+            gate.release.complete(Unit)
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun theLatestPageStillSavesWhenBackClosesTheReaderDuringACompletionWrite() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val gate = FirstProgressSaveGate(holds = setOf(2))
+        val completionWriting = CompletableDeferred<Unit>()
+        val finishCompletion = CompletableDeferred<Unit>()
+        val saved = CopyOnWriteArrayList<tachiyomi.domain.chapter.model.ChapterUpdate>()
+        val update = mockk<UpdateChapter>(relaxed = true)
+        coEvery { update.await(any()) } coAnswers {
+            val change = firstArg<tachiyomi.domain.chapter.model.ChapterUpdate>()
+            if (change.read == true) {
+                completionWriting.complete(Unit)
+                finishCompletion.await()
+            }
+            saved += change
+            true
+        }
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(updateChapter = update, pageCount = 3, syncPreferences = gate::preferences)
+            val current = requireNotNull(fixture)
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val pages = requireNotNull(requireNotNull(current.viewModel.state.value.viewerChapters).currChapter.pages)
+
+            // The last page's save is writing when the reader turns back to page 2 (held) and presses Back.
+            current.viewModel.onPageSelected(pages[2], "3/3", false)
+            awaitReal(5_000) { completionWriting.await() }
+            current.viewModel.onPageSelected(pages[1], "2/3", false)
+            awaitReal(5_000) { gate.held.await() }
+            current.viewModel.onActivityFinish()
+            store.clear()
+            finishCompletion.complete(Unit)
+            gate.release.complete(Unit)
+            awaitReal(5_000) { while (saved.none { it.id == FIRST_CHAPTER_ID && it.lastPageRead == 1L }) delay(10) }
+
+            val chapterSaves = saved.filter { it.id == FIRST_CHAPTER_ID }
+            assertTrue("completion lost: $saved", chapterSaves.any { it.read == true })
+            assertEquals(1L, chapterSaves.last().lastPageRead)
+        } finally {
+            finishCompletion.complete(Unit)
+            gate.release.complete(Unit)
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aPageSaveNeverMarksTheChapterUnread() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val saved = CopyOnWriteArrayList<tachiyomi.domain.chapter.model.ChapterUpdate>()
+        val update = mockk<UpdateChapter>(relaxed = true)
+        coEvery { update.await(any()) } coAnswers {
+            saved += firstArg<tachiyomi.domain.chapter.model.ChapterUpdate>()
+            true
+        }
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(updateChapter = update, pageCount = 3)
+            val current = requireNotNull(fixture)
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val pages = requireNotNull(requireNotNull(current.viewModel.state.value.viewerChapters).currChapter.pages)
+            val existingJobs = scopeJobs(current)
+
+            // Another route may have saved this chapter as read meanwhile; a page save leaves the read flag alone.
+            current.viewModel.onPageSelected(pages[1], "2/3", false)
+            awaitNewWorkCompletion(current, existingJobs)
+
+            val save = saved.last { it.id == FIRST_CHAPTER_ID }
+            assertEquals(1L, save.lastPageRead)
+            assertEquals(null, save.read)
+        } finally {
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aPreloadThatPassedItsCheckBeforeTheToolbarLoadCannotTakeOverTheNextChapter() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val toolbarFetching = CompletableDeferred<Unit>()
+        val releaseToolbar = CompletableDeferred<Unit>()
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER)
+            val current = requireNotNull(fixture)
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            // The toolbar's fetch is held; any second fetch (a preload's) fails.
+            val fetches = nextChapterPages(current) { call ->
+                if (call == 1) {
+                    toolbarFetching.complete(Unit)
+                    releaseToolbar.await()
+                    threePages()
+                } else {
+                    throw java.io.IOException("synthetic preload failure")
+                }
+            }
+            val next = requireNotNull(current.viewModel.state.value.viewerChapters?.nextChapter)
+            val preloadChecked = CompletableDeferred<Unit>()
+            val resumePreload = CompletableDeferred<Unit>()
+            current.viewModel.afterPreloadStateCheckForTest = {
+                preloadChecked.complete(Unit)
+                resumePreload.await()
+            }
+
+            // The preload sees the next chapter waiting and pauses; then the reader taps Next.
+            val preload = worker.async { current.viewModel.preload(next) }
+            awaitReal(5_000) { preloadChecked.await() }
+            val toolbar = worker.async { current.viewModel.loadNextChapter() }
+            awaitReal(5_000) { toolbarFetching.await() }
+            resumePreload.complete(Unit)
+            awaitReal(5_000) { preload.await() }
+            releaseToolbar.complete(Unit)
+
+            assertTrue(awaitReal(5_000) { toolbar.await() })
+            val shown = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            assertEquals(SECOND_CHAPTER_ID, shown.chapter.id)
+            assertTrue("published ${shown.state}", shown.state is ReaderChapter.State.Loaded)
+            assertEquals(1, fetches.get())
+        } finally {
+            releaseToolbar.complete(Unit)
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aFailedToolbarLoadKeepsTheOpenChapterEvenWhenAPreloadRacedIt() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val toolbarFetching = CompletableDeferred<Unit>()
+        val releaseToolbar = CompletableDeferred<Unit>()
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER)
+            val current = requireNotNull(fixture)
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val pageBefore = current.viewModel.state.value.currentPage
+            val fetches = nextChapterPages(current) { call ->
+                if (call == 1) {
+                    toolbarFetching.complete(Unit)
+                    releaseToolbar.await()
+                }
+                throw java.io.IOException("synthetic fetch failure $call")
+            }
+            val next = requireNotNull(current.viewModel.state.value.viewerChapters?.nextChapter)
+            val preloadChecked = CompletableDeferred<Unit>()
+            val resumePreload = CompletableDeferred<Unit>()
+            current.viewModel.afterPreloadStateCheckForTest = {
+                preloadChecked.complete(Unit)
+                resumePreload.await()
+            }
+
+            val preload = worker.async { current.viewModel.preload(next) }
+            awaitReal(5_000) { preloadChecked.await() }
+            val toolbar = worker.async { current.viewModel.loadNextChapter() }
+            awaitReal(5_000) { toolbarFetching.await() }
+            resumePreload.complete(Unit)
+            awaitReal(5_000) { preload.await() }
+            releaseToolbar.complete(Unit)
+
+            assertFalse(awaitReal(5_000) { toolbar.await() })
+            assertEquals(FIRST_CHAPTER_ID, current.viewModel.state.value.viewerChapters?.currChapter?.chapter?.id)
+            assertEquals(pageBefore, current.viewModel.state.value.currentPage)
+            assertFalse(current.viewModel.state.value.isLoadingAdjacentChapter)
+            assertEquals(1, fetches.get())
+        } finally {
+            releaseToolbar.complete(Unit)
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun backDuringTheToolbarLoadKeepsTheOpenChapterWhenAPreloadRacedIt() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val toolbarFetching = CompletableDeferred<Unit>()
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER)
+            val current = requireNotNull(fixture)
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val pageBefore = current.viewModel.state.value.currentPage
+            val fetches = nextChapterPages(current) { call ->
+                if (call == 1) {
+                    toolbarFetching.complete(Unit)
+                    awaitCancellation()
+                }
+                threePages()
+            }
+            val next = requireNotNull(current.viewModel.state.value.viewerChapters?.nextChapter)
+            val preloadChecked = CompletableDeferred<Unit>()
+            val resumePreload = CompletableDeferred<Unit>()
+            current.viewModel.afterPreloadStateCheckForTest = {
+                preloadChecked.complete(Unit)
+                resumePreload.await()
+            }
+
+            val preload = worker.async { current.viewModel.preload(next) }
+            awaitReal(5_000) { preloadChecked.await() }
+            val toolbar = worker.async { current.viewModel.loadNextChapter() }
+            awaitReal(5_000) { toolbarFetching.await() }
+            resumePreload.complete(Unit)
+            awaitReal(5_000) { preload.await() }
+            current.viewModel.cancelAdjacentLoad()
+
+            assertFalse(awaitReal(5_000) { toolbar.await() })
+            assertEquals(FIRST_CHAPTER_ID, current.viewModel.state.value.viewerChapters?.currChapter?.chapter?.id)
+            assertEquals(pageBefore, current.viewModel.state.value.currentPage)
+            assertSame(ReaderChapter.State.Wait, next.state)
+            assertEquals(null, next.pageLoader)
+            assertEquals(1, fetches.get())
+        } finally {
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun theToolbarLoadTakesOverFromAPreloadAlreadyFetchingTheNextChapter() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val preloadFetching = CompletableDeferred<Unit>()
+        val releasePreload = CompletableDeferred<Unit>()
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER)
+            val current = requireNotNull(fixture)
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val fetches = nextChapterPages(current) { call ->
+                if (call == 1) {
+                    preloadFetching.complete(Unit)
+                    releasePreload.await()
+                }
+                threePages()
+            }
+            val next = requireNotNull(current.viewModel.state.value.viewerChapters?.nextChapter)
+
+            // The preload is fetching when the reader taps Next.
+            val preload = worker.async { current.viewModel.preload(next) }
+            awaitReal(5_000) { preloadFetching.await() }
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            val shown = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            val toolbarLoader = shown.pageLoader
+            releasePreload.complete(Unit)
+            awaitReal(5_000) { preload.await() }
+
+            assertEquals(SECOND_CHAPTER_ID, shown.chapter.id)
+            assertTrue(shown.state is ReaderChapter.State.Loaded)
+            assertSame("the late preload replaced the shown chapter's loader", toolbarLoader, shown.pageLoader)
+            assertEquals(2, fetches.get())
+        } finally {
+            releasePreload.complete(Unit)
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aFailedToolbarLoadAfterAPreloadStartedKeepsTheOpenChapter() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val preloadFetching = CompletableDeferred<Unit>()
+        val releasePreload = CompletableDeferred<Unit>()
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER)
+            val current = requireNotNull(fixture)
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val pageBefore = current.viewModel.state.value.currentPage
+            nextChapterPages(current) { call ->
+                if (call == 1) {
+                    preloadFetching.complete(Unit)
+                    releasePreload.await()
+                    threePages()
+                } else {
+                    throw java.io.IOException("synthetic toolbar failure")
+                }
+            }
+            val next = requireNotNull(current.viewModel.state.value.viewerChapters?.nextChapter)
+
+            val preload = worker.async { current.viewModel.preload(next) }
+            awaitReal(5_000) { preloadFetching.await() }
+            assertFalse(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            releasePreload.complete(Unit)
+            awaitReal(5_000) { preload.await() }
+
+            assertEquals(FIRST_CHAPTER_ID, current.viewModel.state.value.viewerChapters?.currChapter?.chapter?.id)
+            assertEquals(pageBefore, current.viewModel.state.value.currentPage)
+            // The stale preload's pages don't replace the newer load's outcome.
+            assertTrue("next chapter ${next.state}", next.state is ReaderChapter.State.Error)
+        } finally {
+            releasePreload.complete(Unit)
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun theLastReadChapterLeavesAsSoonAsTheReaderMovesOnWhileTheReaderStaysOpen() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        var screen: Job? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER, pageCount = 3, updateChapter = savesProgress())
+            val current = requireNotNull(fixture)
+            DownloadPreferences(current.preferenceStore).removeAfterReadSlots.set(0)
+            val removals = removalRecorder(current)
+            var onScreen: ReaderChapter? = null
+            screen = readerScreen(current) { onScreen }
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val first = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = first
+
+            readToTheEnd(current, first)
+            // Still the open chapter: nothing is removed.
+            assertTrue(removals.tryReceive().isFailure)
+
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            onScreen = current.viewModel.state.value.viewerChapters?.currChapter
+            assertEquals(setOf(FIRST_CHAPTER_ID), awaitReal(5_000) { removals.receive() })
+            val shown = requireNotNull(current.viewModel.state.value.viewerChapters)
+            assertEquals(SECOND_CHAPTER_ID, shown.currChapter.chapter.id)
+            assertTrue(shown.currChapter.state is ReaderChapter.State.Loaded)
+            // Chapter 1's pages left the viewer before its download went, so going back opens it again.
+            assertSame(first, shown.prevChapter)
+            assertSame(ReaderChapter.State.Wait, first.state)
+            assertEquals(null, first.pageLoader)
+            assertTrue(first.chapter.read)
+        } finally {
+            screen?.cancel()
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aFinishedChapterStillOnScreenKeepsItsDownloadUntilTheReaderMovesOffIt() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        var screen: Job? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER, pageCount = 3, updateChapter = savesProgress())
+            val current = requireNotNull(fixture)
+            DownloadPreferences(current.preferenceStore).removeAfterReadSlots.set(0)
+            val removals = removalRecorder(current)
+            val asked = Channel<Boolean>(Channel.UNLIMITED)
+            var onScreen: ReaderChapter? = null
+            screen = readerScreen(current, asked) { onScreen }
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val first = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = first
+            readToTheEnd(current, first)
+
+            // Chapter 2 is open, but chapter 1's last page is still on screen (a webtoon strip mid-scroll).
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            assertFalse(awaitReal(5_000) { asked.receive() })
+            assertTrue(removals.tryReceive().isFailure)
+            assertTrue(first.state is ReaderChapter.State.Loaded)
+
+            // Reading on moves chapter 1 off screen; the next page turn removes it.
+            val second = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = second
+            current.viewModel.onPageSelected(requireNotNull(second.pages)[1], "2/3", false)
+            assertEquals(setOf(FIRST_CHAPTER_ID), awaitReal(5_000) { removals.receive() })
+            assertSame(ReaderChapter.State.Wait, first.state)
+        } finally {
+            screen?.cancel()
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun backAfterFinishingTheNextChapterRemovesItWithTheQueuedDownloads() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        var screen: Job? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER, pageCount = 3, updateChapter = savesProgress())
+            val current = requireNotNull(fixture)
+            DownloadPreferences(current.preferenceStore).removeAfterReadSlots.set(0)
+            val removals = removalRecorder(current)
+            val pending = PendingDeletionFixture(current)
+            var onScreen: ReaderChapter? = null
+            screen = readerScreen(current) { onScreen }
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val first = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = first
+            readToTheEnd(current, first)
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            val second = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = second
+            assertEquals(setOf(FIRST_CHAPTER_ID), awaitReal(5_000) { removals.receive() })
+
+            readToTheEnd(current, second)
+            // The open chapter is never removed while it's open; Back removes it with the rest of the queue.
+            assertTrue(removals.tryReceive().isFailure)
+            pending.finish()
+            coVerify(exactly = 1) { current.downloadManager.deletePendingChapters(null, any()) }
+            coVerify(exactly = 1) { current.downloadManager.enqueueChaptersToDelete(match { it.single().id == SECOND_CHAPTER_ID }, any(), any(), any()) }
+        } finally {
+            screen?.cancel()
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun withRemovalOffNothingIsRemovedWhileReading() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        assertNothingRemovedWhileReading(slots = -1)
+    }
+
+    @Test
+    fun secondToLastWaitsForBackAsBefore() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        assertNothingRemovedWhileReading(slots = 1)
+    }
+
+    @Test
+    fun incognitoReadingRemovesNothing() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        assertNothingRemovedWhileReading(slots = 0, incognito = true)
+    }
+
+    @Test
+    fun aChapterLeftPartwayKeepsItsDownload() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        assertNothingRemovedWhileReading(slots = 0, finishFirst = false)
+    }
+
+    /** Reads chapter 1 (to the end, or partway), moves to chapter 2 and finishes it; nothing may be removed. */
+    private suspend fun assertNothingRemovedWhileReading(slots: Int, incognito: Boolean = false, finishFirst: Boolean = true) {
+        var fixture: Fixture? = null
+        var screen: Job? = null
+        try {
+            fixture = fixture(
+                chapterSorting = Manga.CHAPTER_SORTING_NUMBER,
+                pageCount = 3,
+                updateChapter = savesProgress(),
+                incognito = incognito,
+            )
+            val current = requireNotNull(fixture)
+            DownloadPreferences(current.preferenceStore).removeAfterReadSlots.set(slots)
+            val removals = removalRecorder(current)
+            var onScreen: ReaderChapter? = null
+            screen = readerScreen(current) { onScreen }
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val first = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = first
+            if (finishFirst) readToTheEnd(current, first) else readPages(current, first, 2)
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            val second = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = second
+            readToTheEnd(current, second)
+            awaitReal(5_000) { delay(1_500) }
+            assertTrue("removed ${removals.tryReceive().getOrNull()}", removals.tryReceive().isFailure)
+            assertTrue(first.state is ReaderChapter.State.Loaded)
+        } finally {
+            screen?.cancel()
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun reopeningAFinishedChapterKeepsItsDownloadWhileReadingAndLeavesItQueuedForBack() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        var screen: Job? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER, pageCount = 3, updateChapter = savesProgress())
+            val current = requireNotNull(fixture)
+            DownloadPreferences(current.preferenceStore).removeAfterReadSlots.set(0)
+            val removals = removalRecorder(current)
+            val asked = Channel<Boolean>(Channel.UNLIMITED)
+            var onScreen: ReaderChapter? = null
+            screen = readerScreen(current, asked) { onScreen }
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val first = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = first
+            readToTheEnd(current, first)
+            // Kept while on screen, then the reader goes back into it.
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            assertFalse(awaitReal(5_000) { asked.receive() })
+            assertTrue(awaitReal(5_000) { current.viewModel.loadPreviousChapter() })
+            assertSame(first, current.viewModel.state.value.viewerChapters?.currChapter)
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            onScreen = current.viewModel.state.value.viewerChapters?.currChapter
+            current.viewModel.onPageSelected(requireNotNull(onScreen!!.pages)[1], "2/3", false)
+            awaitReal(5_000) { delay(1_500) }
+            assertTrue("reopened chapter removed while reading", removals.tryReceive().isFailure)
+            assertTrue(first.state is ReaderChapter.State.Loaded)
+            coVerify(exactly = 1) { current.downloadManager.enqueueChaptersToDelete(match { it.single().id == FIRST_CHAPTER_ID }, any(), any(), any()) }
+        } finally {
+            screen?.cancel()
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aDelayedFinishOfAChapterOpenedAgainDoesNotMakeItRemovable() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        var screen: Job? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER, pageCount = 3, updateChapter = savesProgress())
+            val current = requireNotNull(fixture)
+            DownloadPreferences(current.preferenceStore).removeAfterReadSlots.set(0)
+            val removals = removalRecorder(current)
+            // The first finish is queued late, after the chapter was opened again.
+            val queueing = CompletableDeferred<Unit>()
+            val releaseQueue = CompletableDeferred<Unit>()
+            coEvery { current.downloadManager.enqueueChaptersToDelete(any(), any(), any(), any()) } coAnswers {
+                queueing.complete(Unit)
+                releaseQueue.await()
+                firstArg()
+            }
+            var onScreen: ReaderChapter? = null
+            screen = readerScreen(current) { onScreen }
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val first = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = first
+            readPages(current, first, requireNotNull(first.pages).size - 1)
+            val pages = requireNotNull(first.pages)
+            current.viewModel.onPageSelected(pages.last(), "${pages.size}/${pages.size}", false)
+            awaitReal(5_000) { queueing.await() }
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            assertTrue(awaitReal(5_000) { current.viewModel.loadPreviousChapter() })
+            assertSame(first, current.viewModel.state.value.viewerChapters?.currChapter)
+            releaseQueue.complete(Unit)
+            awaitReal(5_000) { delay(300) }
+            // Left again without finishing it a second time.
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            onScreen = current.viewModel.state.value.viewerChapters?.currChapter
+            current.viewModel.onPageSelected(requireNotNull(onScreen!!.pages)[0], "1/3", false)
+            awaitReal(5_000) { delay(1_500) }
+            assertTrue("reopened chapter removed by its earlier finish", removals.tryReceive().isFailure)
+            assertTrue(first.state is ReaderChapter.State.Loaded)
+        } finally {
+            screen?.cancel()
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aRemovalThatCouldNotFinishIsTriedAgainOnALaterPageTurn() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        var screen: Job? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER, pageCount = 3, updateChapter = savesProgress())
+            val current = requireNotNull(fixture)
+            DownloadPreferences(current.preferenceStore).removeAfterReadSlots.set(0)
+            current.viewModel.unsettledDownloadRetryIntervalMs = 0
+            // Storage unavailable for the first attempt.
+            var available = false
+            val removals = removalRecorder(current) { available }
+            var onScreen: ReaderChapter? = null
+            screen = readerScreen(current) { onScreen }
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val first = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = first
+            readToTheEnd(current, first)
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            val second = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = second
+            assertEquals(setOf(FIRST_CHAPTER_ID), awaitReal(5_000) { removals.receive() })
+            available = true
+            current.viewModel.onPageSelected(requireNotNull(second.pages)[1], "2/3", false)
+            assertEquals(setOf(FIRST_CHAPTER_ID), awaitReal(5_000) { removals.receive() })
+            // Settled now: further page turns don't try again.
+            current.viewModel.onPageSelected(requireNotNull(second.pages)[2], "3/3", false)
+            awaitReal(5_000) { delay(500) }
+            assertTrue(removals.tryReceive().isFailure)
+        } finally {
+            screen?.cancel()
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aFinishedChapterThatIsNotQueuedKeepsItsPagesInTheViewer() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        var screen: Job? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER, pageCount = 3, updateChapter = savesProgress())
+            val current = requireNotNull(fixture)
+            DownloadPreferences(current.preferenceStore).removeAfterReadSlots.set(0)
+            val removals = removalRecorder(current)
+            // Bookmarked, or in an excluded category: the download manager queues nothing.
+            coEvery { current.downloadManager.enqueueChaptersToDelete(any(), any(), any(), any()) } returns emptyList()
+            val asked = Channel<Boolean>(Channel.UNLIMITED)
+            var onScreen: ReaderChapter? = null
+            screen = readerScreen(current, asked) { onScreen }
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val first = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = first
+            readToTheEnd(current, first)
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            onScreen = current.viewModel.state.value.viewerChapters?.currChapter
+            awaitReal(5_000) { delay(1_500) }
+            assertTrue(asked.tryReceive().isFailure)
+            assertTrue(removals.tryReceive().isFailure)
+            assertTrue(first.state is ReaderChapter.State.Loaded)
+        } finally {
+            screen?.cancel()
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aChapterBookmarkedAfterItWasFinishedKeepsItsPagesAndDownload() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        var screen: Job? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER, pageCount = 3, updateChapter = savesProgress())
+            val current = requireNotNull(fixture)
+            DownloadPreferences(current.preferenceStore).removeAfterReadSlots.set(0)
+            val removals = removalRecorder(current)
+            var onScreen: ReaderChapter? = null
+            screen = readerScreen(current) { onScreen }
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val first = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = first
+            readToTheEnd(current, first)
+            first.chapter.bookmark = true
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            onScreen = current.viewModel.state.value.viewerChapters?.currChapter
+            awaitReal(5_000) { delay(1_500) }
+            assertTrue(removals.tryReceive().isFailure)
+            assertTrue(first.state is ReaderChapter.State.Loaded)
+        } finally {
+            screen?.cancel()
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun turningRemovalOffWhileAPassWaitsRemovesNothing() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        var screen: Job? = null
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER, pageCount = 3, updateChapter = savesProgress())
+            val current = requireNotNull(fixture)
+            val slots = DownloadPreferences(current.preferenceStore).removeAfterReadSlots
+            slots.set(0)
+            val removals = removalRecorder(current)
+            var onScreen: ReaderChapter? = null
+            // The setting changes while the viewer answers.
+            screen = readerScreen(current) {
+                slots.set(-1)
+                onScreen
+            }
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val first = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = first
+            readToTheEnd(current, first)
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            onScreen = current.viewModel.state.value.viewerChapters?.currChapter
+            awaitReal(5_000) { delay(1_500) }
+            assertTrue(removals.tryReceive().isFailure)
+        } finally {
+            screen?.cancel()
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aRemovalRequestTheReaderStoppedWaitingForDoesNothing() {
+        val chapter = ReaderChapter(Chapter.create().copy(id = 7L, mangaId = MANGA_ID, url = "/chapter/7"))
+        var asked = 0
+        val event = ReaderViewModel.Event.RemoveFinishedChapters(listOf(chapter), { asked++ > -1 }, CompletableDeferred())
+        assertTrue(event.abandon())
+        assertFalse(event.run(mayShow = { false }, redraw = {}))
+        assertEquals(0, asked)
+        val answered = ReaderViewModel.Event.RemoveFinishedChapters(listOf(chapter), { true }, CompletableDeferred())
+        assertTrue(answered.run(mayShow = { false }, redraw = {}))
+        assertFalse("taken by the viewer already", answered.abandon())
+        assertEquals(setOf(chapter), answered.done.getCompleted())
+        // A viewer that fails to redraw may still hold the pages: nothing is reported removable.
+        val failed = ReaderViewModel.Event.RemoveFinishedChapters(listOf(chapter), { true }, CompletableDeferred())
+        assertTrue(runCatching { failed.run(mayShow = { false }, redraw = { error("redraw failed") }) }.isFailure)
+        assertEquals(emptySet<ReaderChapter>(), failed.done.getCompleted())
+    }
+
+    @Test
+    fun goingBackToAChapterWhileItsDownloadIsRemovedOpensItOnceTheRemovalEnds() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        var screen: Job? = null
+        val releaseRemoval = CompletableDeferred<Unit>()
+        try {
+            fixture = fixture(chapterSorting = Manga.CHAPTER_SORTING_NUMBER, pageCount = 3, updateChapter = savesProgress())
+            val current = requireNotNull(fixture)
+            DownloadPreferences(current.preferenceStore).removeAfterReadSlots.set(0)
+            val removing = CompletableDeferred<Unit>()
+            coEvery { current.downloadManager.enqueueChaptersToDelete(any(), any(), any(), any()) } answers { firstArg() }
+            coEvery { current.downloadManager.deletePendingChapters(any(), any()) } coAnswers {
+                firstArg<Set<Long>?>()?.also {
+                    removing.complete(Unit)
+                    releaseRemoval.await()
+                }.orEmpty()
+            }
+            val chapterOneFetches = AtomicInteger()
+            coEvery { current.originSource.getPageList(any()) } coAnswers {
+                val url = firstArg<SChapter>().url
+                if (url == "/chapter/1") chapterOneFetches.incrementAndGet()
+                List(3) { Page(it, url = "page://$url/$it") }
+            }
+            var onScreen: ReaderChapter? = null
+            screen = readerScreen(current) { onScreen }
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val first = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
+            onScreen = first
+            readToTheEnd(current, first)
+            assertTrue(awaitReal(5_000) { current.viewModel.loadNextChapter() })
+            onScreen = current.viewModel.state.value.viewerChapters?.currChapter
+            awaitReal(5_000) { removing.await() }
+
+            val fetchesBefore = chapterOneFetches.get()
+            val back = worker.async { current.viewModel.loadPreviousChapter() }
+            awaitReal(5_000) { delay(300) }
+            assertFalse("opened while its download was being removed", back.isCompleted)
+            assertEquals(fetchesBefore, chapterOneFetches.get())
+            releaseRemoval.complete(Unit)
+            assertTrue(awaitReal(5_000) { back.await() })
+            assertEquals(FIRST_CHAPTER_ID, current.viewModel.state.value.viewerChapters?.currChapter?.chapter?.id)
+            assertEquals(fetchesBefore + 1, chapterOneFetches.get())
+        } finally {
+            releaseRemoval.complete(Unit)
+            screen?.cancel()
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    private fun savesProgress(): UpdateChapter = mockk(relaxed = true) { coEvery { await(any()) } returns true }
+
+    /**
+     * Queues every finished chapter (no exclusions) and records the ids of each removal while reading, which
+     * settles them; Back's full drain (no ids) isn't recorded.
+     */
+    private fun removalRecorder(current: Fixture, settles: () -> Boolean = { true }): Channel<Set<Long>> {
+        val removals = Channel<Set<Long>>(Channel.UNLIMITED)
+        coEvery { current.downloadManager.enqueueChaptersToDelete(any(), any(), any(), any()) } answers { firstArg() }
+        coEvery { current.downloadManager.deletePendingChapters(any(), any()) } coAnswers {
+            val only = firstArg<Set<Long>?>() ?: return@coAnswers emptySet()
+            check(removals.trySend(only).isSuccess)
+            if (settles()) only else emptySet()
+        }
+        return removals
+    }
+
+    /**
+     * Stands in for the reader screen: agrees to drop a chapter's pages only when [onScreen] isn't that chapter,
+     * as the viewers do. Each answer goes to [asked].
+     */
+    private fun readerScreen(current: Fixture, asked: Channel<Boolean>? = null, onScreen: () -> ReaderChapter?): Job =
+        worker.launch {
+            current.viewModel.eventFlow.collect { event ->
+                if (event is ReaderViewModel.Event.RemoveFinishedChapters) {
+                    val removed = withContext(Dispatchers.Main) { event.run(mayShow = { chapter -> onScreen() === chapter }, redraw = {}) }
+                    asked?.trySend(removed)
+                }
+            }
+        }
+
+    private suspend fun readToTheEnd(current: Fixture, chapter: ReaderChapter) =
+        readPages(current, chapter, requireNotNull(chapter.pages).size)
+
+    private suspend fun readPages(current: Fixture, chapter: ReaderChapter, count: Int) {
+        val pages = requireNotNull(chapter.pages)
+        repeat(count) { index ->
+            val existing = scopeJobs(current)
+            current.viewModel.onPageSelected(pages[index], "${index + 1}/${pages.size}", false)
+            awaitNewWorkCompletion(current, existing)
+        }
+    }
+
+    private val worker = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+
+    private fun threePages() = List(3) { Page(it, url = "page://next/$it") }
+
+    /** Answers the next chapter's page-list fetches with [answer] (numbered from 1); other chapters get one page. */
+    private fun nextChapterPages(current: Fixture, answer: suspend (call: Int) -> List<Page>): AtomicInteger {
+        val calls = AtomicInteger()
+        coEvery { current.originSource.getPageList(any()) } coAnswers {
+            if (firstArg<SChapter>().url == "/chapter/2") {
+                answer(calls.incrementAndGet())
+            } else {
+                listOf(Page(index = 0, url = "page://one"))
+            }
+        }
+        return calls
+    }
+
+    /** Holds the page saves numbered in [holds] at their start (their first preference read) until released. */
+    private class FirstProgressSaveGate(private val holds: Set<Int> = setOf(1)) {
+        val held = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        private val calls = AtomicInteger()
+
+        fun preferences(store: FakePreferenceStore): SyncPreferences = spyk(SyncPreferences(store)).also { prefs ->
+            every { prefs.getSyncTriggerOptions() } answers {
+                val call = calls.incrementAndGet()
+                if (call in holds) {
+                    if (call == holds.max()) held.complete(Unit)
+                    runBlocking { withTimeout(5_000) { release.await() } }
+                }
+                callOriginal()
+            }
         }
     }
 
@@ -420,7 +1373,10 @@ class ReaderViewModelAlternateSourceGenerationTest {
         private val tempCleaned = Channel<Unit>(Channel.UNLIMITED)
 
         init {
-            coEvery { fixture.downloadManager.deletePendingChapters() } coAnswers { queued.clear() }
+            coEvery { fixture.downloadManager.deletePendingChapters(null, any()) } coAnswers {
+                queued.clear()
+                emptySet()
+            }
             every { fixture.tempFileManager.deleteTempFiles() } answers { check(tempCleaned.trySend(Unit).isSuccess) }
         }
 
@@ -1671,6 +2627,8 @@ class ReaderViewModelAlternateSourceGenerationTest {
         chapterSorting: Long = Manga.CHAPTER_SORTING_SOURCE,
         savedState: SavedStateHandle = SavedStateHandle(),
         updateChapter: UpdateChapter = mockk(relaxed = true),
+        pageCount: Int = 1,
+        syncPreferences: (FakePreferenceStore) -> SyncPreferences = ::SyncPreferences,
     ): Fixture {
         val application = ApplicationProvider.getApplicationContext<Application>()
         val preferenceStore = FakePreferenceStore()
@@ -1733,7 +2691,8 @@ class ReaderViewModelAlternateSourceGenerationTest {
                 searchReturned.countDown()
             }
         }
-        coEvery { originSource.getPageList(any()) } returns listOf(Page(index = 0, url = "page://one"))
+        coEvery { originSource.getPageList(any()) } returns
+            if (pageCount == 1) listOf(Page(index = 0, url = "page://one")) else List(pageCount) { Page(it, url = "page://$it") }
         val getManga = mockk<GetManga>(relaxed = true)
         coEvery { getManga.await(MANGA_ID) } returns manga
         val getChapter = mockk<GetChapter>(relaxed = true)
@@ -1782,7 +2741,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             setMangaViewerFlags = mockk<SetMangaViewerFlags>(relaxed = true),
             getIncognitoState = incognitoState,
             libraryPreferences = LibraryPreferences(preferenceStore),
-            syncPreferences = SyncPreferences(preferenceStore),
+            syncPreferences = syncPreferences(preferenceStore),
             uiPreferences = UiPreferences(preferenceStore),
             getFlatMetadataById = mockk<GetFlatMetadataById>(relaxed = true),
             getMergedMangaById = mockk<GetMergedMangaById>(relaxed = true),

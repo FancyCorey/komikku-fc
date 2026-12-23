@@ -46,10 +46,9 @@ class ReaderLoggingPrivacyTest {
             assertFalse(source.contains(fragment), "Raw chapter URL diagnostic remains: $fragment")
         }
 
+        assertFalse(source.lineSequence().any { "logcat" in it && ".url" in it })
         listOf(
-            "Blocked natural chapter transition by reading schedule",
             "Loading reader chapter",
-            "Blocked adjacent chapter load by reading schedule",
             "Loading adjacent reader chapter",
             "Preloading reader chapter",
             "Setting reader chapter as active",

@@ -11,7 +11,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.res.stringResource
 import eu.kanade.tachiyomi.R
 import exh.util.EvaluationModeFormatter
@@ -20,6 +22,8 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -72,6 +76,40 @@ internal fun <T> catalogueRead(key: Any?, subject: Any?, read: suspend () -> T):
     }
     return result
 }
+
+// KMK v0.9.6 -->
+/**
+ * Reads [subject] again for every new [version], without starting over. A read already running finishes, the
+ * newest version that arrived meanwhile is read next, and the last value stays shown until then. A null [version]
+ * (the list is being read again) keeps the current value.
+ *
+ * The open group's sources used to be read with [catalogueRead] keyed on the list snapshot. Each new snapshot (an
+ * installed source, a primary failover, an edit, coming back to the screen) cancelled the read and showed Loading,
+ * and snapshots arriving faster than one read left the group loading.
+ */
+@Composable
+internal fun <T> catalogueRefreshingRead(version: Any?, subject: Any?, read: suspend () -> T): CatalogueRead<T> {
+    var attempt by remember(subject) { mutableStateOf(0) }
+    var result by remember(subject) { mutableStateOf<CatalogueRead<T>>(CatalogueRead.Loading) }
+    val currentVersion by rememberUpdatedState(version)
+    val currentRead by rememberUpdatedState(read)
+    LaunchedEffect(subject, attempt) {
+        snapshotFlow { currentVersion }.filterNotNull().conflate().collect {
+            result = try {
+                CatalogueRead.Loaded(currentRead())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                CatalogueRead.Failed {
+                    result = CatalogueRead.Loading
+                    attempt++
+                }
+            }
+        }
+    }
+    return result
+}
+// KMK <--
 
 @Composable
 internal fun CatalogueReadNotice(result: CatalogueRead<*>) {

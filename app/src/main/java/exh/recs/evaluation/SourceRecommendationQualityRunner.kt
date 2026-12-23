@@ -270,7 +270,10 @@ class SourceRecommendationQualityRunner(
         probe: SourceRecommendationFitProbe,
         tasteProfile: TasteProfile,
     ) {
-        if (SourceRuntimeFailureRegistry.isTemporarilyUnavailable(source.id)) return
+        if (SourceRuntimeFailureRegistry.isTemporarilyUnavailable(source.id)) {
+            _state.update { it.copy(deferredCount = it.deferredCount + 1) }
+            return
+        }
         val outcome = probe.probe(source, tasteProfile)
         upsertSourceRecommendationFit.await(buildFitFromOutcome(evaluation, extension, source, outcome))
         if (outcome.queryCount > 0) recordedProbeCount++

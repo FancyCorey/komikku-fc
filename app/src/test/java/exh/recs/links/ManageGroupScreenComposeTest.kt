@@ -629,8 +629,8 @@ class ManageGroupScreenComposeTest {
 
         val title = primary.title
         val masked = EvaluationModeFormatter.sourceLabel(primary.source)
-        val primaryCue = "$masked · Source 1"
-        val secondEdition = "$title · $masked · Source 2"
+        val primaryCue = "$masked · Entry 1"
+        val secondEdition = "$title · $masked · Entry 2"
         val from = "$title · Includes ${edition.title}"
         val destination = "$title · Includes ${otherGroup.title}"
         // The full catalogue sorts the UUID first, then neutral-a, neutral-b, and other.
@@ -644,11 +644,11 @@ class ManageGroupScreenComposeTest {
 
         mount(focusedGroupId = groupId)
         compose.onNodeWithText("Open focused group").performClick()
-        waitFor(hasText("$masked · Source 2", substring = true) and hasClickAction())
+        waitFor(hasText("$masked · Entry 2", substring = true) and hasClickAction())
         compose.onNodeWithText(from).assertIsDisplayed()
         compose.onNode(hasText(primaryCue, substring = true) and hasClickAction()).assertIsDisplayed()
         compose.onNodeWithText("Shared source", substring = true).assertDoesNotExist()
-        openEditionActions(hasText("$masked · Source 2", substring = true) and hasClickAction())
+        openEditionActions(hasText("$masked · Entry 2", substring = true) and hasClickAction())
         compose.onNodeWithText("Move to another group").performClick()
         compose.onNodeWithText("Choose a group for $secondEdition.").assertIsDisplayed()
         val maskedPrimary = hasText("$masked (main)", substring = true)

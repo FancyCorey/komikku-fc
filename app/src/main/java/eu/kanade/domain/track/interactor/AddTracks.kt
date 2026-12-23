@@ -188,15 +188,14 @@ class AddTracks(
                     try {
                         service.match(manga)?.let { track ->
                             track.manga_id = manga.id
-                            (service as Tracker).bind(track)
-                            insertTrack.await(track.toDomainTrack(idRequired = false)!!)
-                            syncLocalTrackingFromExternal?.sync(track.toDomainTrack(idRequired = false)!!, service)
+                            val revision = (service as Tracker).signInRevision
+                            val bound = checkNotNull(service.bind(track).toDomainTrack(idRequired = false))
+                            if (!service.isLoggedIn || service.signInRevision != revision || !insertTrack.insertIfAbsent(bound)) {
+                                return@let
+                            }
+                            syncLocalTrackingFromExternal?.sync(bound, service)
 
-                            syncChapterProgressWithTrack.await(
-                                manga.id,
-                                track.toDomainTrack(idRequired = false)!!,
-                                service,
-                            )
+                            syncChapterProgressWithTrack.await(manga.id, bound, service)
                                 // KMK -->
                                 ?.let {
                                     val context = Injekt.get<Application>()

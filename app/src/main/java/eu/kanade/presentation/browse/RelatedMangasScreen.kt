@@ -136,7 +136,10 @@ fun RelatedMangaTitle(
             .padding(top = MaterialTheme.padding.small)
             .fillMaxWidth()
             .let {
-                if (onLongClick == null) {
+                // KMK: Leave navigation to the individual results in embedded lists.
+                if (!showArrow) {
+                    it
+                } else if (onLongClick == null) {
                     it.clickable(onClick = onClick)
                 } else {
                     it.combinedClickable(onClick = onClick, onLongClick = onLongClick)

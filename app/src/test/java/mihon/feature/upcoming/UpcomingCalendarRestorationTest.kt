@@ -34,7 +34,7 @@ class UpcomingCalendarRestorationTest {
         val month = YearMonth.now().plusMonths(1).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
         restoration.setContent { MaterialTheme { Navigator(CalendarPage) } }
         compose.onNodeWithContentDescription("Next Month").performClick()
-        compose.onNodeWithContentDescription("Smart update").performClick()
+        compose.onNodeWithContentDescription("To be updated").performClick()
         compose.onNodeWithText(month).assertIsDisplayed()
         compose.onNodeWithText("To be updated").assertIsDisplayed()
         restoration.emulateSavedInstanceStateRestore()

@@ -10,7 +10,7 @@ Jump to [timer and schedule basics](#what-changes-and-what-stays-familiar), [rea
 
 - **Timer:** open the timer action inside the reader.
 - **Schedule:** open it from the timer dialog or **Settings > Reader > Reading schedule**. Turn it on to apply your chosen times.
-- **Completion rating:** configure **Settings > For You > Groups and ratings**. An eligible rating offer appears after you leave the reader.
+- **Completion rating:** configure **Settings > Recommendations > Groups and ratings**. An eligible rating offer appears after you leave the reader.
 - **Jump to last read:** look in the manga toolbar when a valid reading position exists in the displayed chapter list.
 
 ![Diagram for Where you find it](../diagrams/guide-flows/reading/where-you-find-it.svg)
@@ -214,10 +214,10 @@ Under **Settings > Reader > Page downloading**, choose how much the reader loads
 
 | Setting | What it changes |
 | --- | --- |
-| Page Preload amount | Loads nearby pages ahead of your reading position. Larger amounts use more data and temporary storage; they do not guarantee that every page will be ready. |
-| Download threads | Chooses how many page downloads can run together. More simultaneous requests can encounter a source's limits. The reader always uses at least one downloader; choosing 0 does not turn downloading off. |
+| Pages to load ahead | Loads nearby pages ahead of your reading position. Larger amounts use more data and temporary storage; they do not guarantee that every page will be ready. |
+| Pages loading at once | Load 1 to 4 pages at a time. If a source limits requests, lower this number. A saved value of 0 from an older version displays as 1. |
 | Reader cache size | Sets the space available for temporary reader images. This is not a chapter-download backup; cached pages can be removed and need loading again. |
-| Aggressively load pages | Queues the entire chapter for loading instead of only loading around your current page. It can use data for pages you never reach. |
+| Load the whole chapter in advance | Queues the entire chapter for loading instead of only loading around your current page. It can use data for pages you never reach. |
 
 These choices cannot repair missing pages or an unavailable source. Use ordinary chapter downloads when you want to keep chapters for offline reading.
 
@@ -232,9 +232,9 @@ The additional reader-options section under **Settings > Reader** contains these
 
 | Setting | What it changes |
 | --- | --- |
-| Skip queue on retry | Prioritizes retrying the current failed page. It does not retry every failed page immediately or guarantee success. |
+| Retry failed pages first | Prioritizes retrying the current failed page. It does not retry every failed page immediately or guarantee success. |
 | Preserve reading position on read entries | Keeps the saved page position when reopening a chapter already marked read, instead of treating it as a fresh reread. An explicitly requested page still takes priority. |
-| Auto Webtoon Mode | Chooses a suitable default mode for manga detected as long-strip format. A reading mode you set for that manga takes priority. |
+| Detect long strips automatically | Chooses a suitable default mode for manga detected as long-strip format. A reading mode you set for that manga takes priority. |
 | Reader Bottom Buttons | Chooses which supported buttons appear along the reader's bottom controls. Hiding a button does not disable its feature. |
 | Page layout | Chooses single pages, paired pages, or automatic layout. Splitting double-page images is a different setting and can prevent paired-page display. |
 | Invert double pages | Swaps the paired-page ordering where supported. This option is unavailable with single-page layout and does not apply while double-page splitting is enabled. |
@@ -264,7 +264,7 @@ A preset holds the cropping, page layout, scaling, zoom, background, tap zones a
 
 ## Completion and rating behavior
 
-Under **Settings > For You > Groups and ratings**, **Ask for a rating after finishing** controls the completion offer. **Ask about other sources** controls the later offer to rate other versions after saving a rating. Neither setting chooses a rating for you.
+Under **Settings > Recommendations > Groups and ratings**, **Ask for a rating after finishing** controls the completion offer. **Ask about other sources** controls the later offer to rate other versions after saving a rating. Neither setting chooses a rating for you.
 
 ![Diagram for Completion and rating behavior](../diagrams/guide-flows/reading/completion-and-rating-behavior.svg)
 
@@ -301,7 +301,7 @@ Open **Settings > Reader > Alternate sources**. Both switches are on by default,
 
 | Setting | What you see at the end of a chapter |
 | --- | --- |
-| Offer when chapters are missing | **Continue from another source** when the app detects a gap in the chapter numbers. |
+| Offer when chapters are missing | **Find another source** when the app detects a gap in the chapter numbers. |
 | Offer when this source has no next chapter | A **Next** row when a linked version can continue the story, or an offer to look for another source. |
 
 ![Diagram for Choose when it is offered](../diagrams/guide-flows/reading/choose-when-it-is-offered.svg)
@@ -309,14 +309,15 @@ Open **Settings > Reader > Alternate sources**. Both switches are on by default,
 <p align="center"><img src="../visual-guide/v0.8.24/reader-alternate-sources.png" width="260" alt="Settings, Reader, Alternate sources section"></p>
 <p align="center"><em>Alternate sources in the v0.8.24 Reader settings layout.</em></p>
 
-The first time you tap **Continue from another source**, **Read from another source?** explains how to pick the source and chapter. Choose **Continue** to go on, or **Not now** to stay where you are. While reading on the other source, tap **Back to original source** in the top bar to return.
+The first time you tap **Find another source**, **Read from another source?** explains how to pick the source and chapter. Choose **Continue** to go on, or **Not now** to stay where you are. While reading on the other source, tap **Back to original source** in the top bar to return.
 
 ### Switch to another source
 
-1. Open the reader's alternate-source chooser and select an available manga. If the app asks whether it is the same manga, check the title and confirm only when it is correct. Confirming groups the versions together and can merge their existing groups. The chooser first shows the source you are currently reading from. Use **Search more sources** to look in more of your sources, or **Search another title** if the manga is listed under a different name. Pressing Back in that search returns you to the reader.
+1. Tap **Find another source**. At the last chapter, the reader searches installed sources if there are no known versions. Versions with later chapters appear first. If none are found, the reader tells you whether it could check every version shown. When you see **Search more sources**, tap it to search beyond the versions listed. Try **Search another title** for a different name. Select a version and check the title before confirming. Confirmation can group versions or combine existing groups.
 2. In **Choose the matching chapter**, review the suggested chapter. The first chapter with the same number is selected when available. Otherwise, the closest available number is suggested; if two are equally close, the lower number wins. For example, if you are on chapter 5 and the other source has only 4 and 6, it suggests 4.
 3. Check the chapter name and translation-group label when supplied by the source. Several translations may have the same chapter number. You can select a different entry, then choose **Read this chapter**, or **Stay on this source** to cancel.
-4. If the selected chapter fails to open, tap **Retry**. While you read from the other source, **Back to original source** in the top bar returns to that source. If a chapter can’t be matched, choose it from the list. While that source pair is active, use **Choose another source** in the reader to choose a chapter from the other source. After returning to the primary source, the same action lets you switch back to the alternate source; returning is not the end of the pair.
+4. If the chapter won’t open, tap **Retry**. **Back to original source** takes you back to the version you started from.
+5. To add the version you’re reading to your library, tap the heart in the reader toolbar. To make it the main one for your group, tap the pin (**Use as main**). The app adds it to your library. If it isn’t in the group yet, confirm **Treat these as the same manga?** first. When you leave the reader, the new main version opens. If the earlier version is in your library, choose **Migrate** or **Copy**.
 
 Tap **Compare sources** in the chooser to [compare the current chapter](versions.md#preview-pages). When **Next** offers a list of sources, the same button compares the next chapter. Tap **Read** on your preferred version to return to the reader, or go back without choosing. This comparison has no library transfer options.
 

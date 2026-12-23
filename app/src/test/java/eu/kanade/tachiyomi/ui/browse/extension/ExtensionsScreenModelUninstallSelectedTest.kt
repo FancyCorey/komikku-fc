@@ -12,20 +12,24 @@ import exh.util.FakePreferenceStore
 import exh.util.NonUndoableEventJournal
 import exh.util.NonUndoableEventType
 import exh.util.PackageOperationJournal
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import uy.kohesive.injekt.Injekt
@@ -150,6 +154,36 @@ class ExtensionsScreenModelUninstallSelectedTest {
         is Extension.Installed -> extension.pkgName + "_${extension.signatureHash}"
         is Extension.Untrusted -> extension.pkgName + "_${extension.signatureHash}"
         else -> error("unsupported")
+    }
+
+    @Test
+    fun `catalogue refresh coalesces duplicate requests and can retry after failure`() = runTest {
+        val manager = mockk<ExtensionManager>(relaxed = true)
+        every { manager.installedExtensionsFlow } returns MutableStateFlow(emptyList())
+        val pending = CompletableDeferred<Unit>()
+        coEvery { manager.findAvailableExtensions(false) } coAnswers { pending.await() }
+
+        val model = buildModel(
+            items = emptyMap(),
+            selectedKeys = emptySet(),
+            extensionManager = manager,
+            dispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+        model.findAvailableExtensions()
+        model.findAvailableExtensions()
+        runCurrent()
+        assertTrue(model.state.value.isRefreshing)
+        coVerify(exactly = 1) { manager.findAvailableExtensions(false) }
+
+        pending.completeExceptionally(IllegalStateException("refresh failed"))
+        runCurrent()
+        assertFalse(model.state.value.isRefreshing)
+
+        coEvery { manager.findAvailableExtensions(false) } returns Unit
+        model.findAvailableExtensions()
+        runCurrent()
+        assertFalse(model.state.value.isRefreshing)
+        coVerify(exactly = 2) { manager.findAvailableExtensions(false) }
     }
 
     @Test

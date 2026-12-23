@@ -2,6 +2,8 @@ package exh.ui.smartsearch
 
 import android.util.Log
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry
+import eu.kanade.tachiyomi.source.SourceRuntimeOperation
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.ui.browse.source.SourcesScreen
 import io.kotest.matchers.shouldBe
@@ -10,7 +12,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
-import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -20,7 +21,6 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.seconds
 
@@ -28,6 +28,7 @@ class SmartSearchScreenModelTest {
 
     @BeforeEach
     fun setUp() {
+        SourceRuntimeFailureRegistry.clear(SOURCE_ID)
         // screenModelScope runs on the main dispatcher
         Dispatchers.setMain(UnconfinedTestDispatcher())
         // XLog isn't set up in unit tests, so logging the source's Error falls back to android.util.Log
@@ -38,14 +39,13 @@ class SmartSearchScreenModelTest {
 
     @AfterEach
     fun tearDown() {
+        SourceRuntimeFailureRegistry.clear(SOURCE_ID)
         unmockkStatic(Log::class)
         Dispatchers.resetMain()
     }
 
-    // Komikku FC's smart search records the failure through SourceRuntime instead of this log line. Codex to adapt.
-    @Disabled("Fork smart search logs through SourceRuntime; see comment")
     @Test
-    fun `a search that throws an Error shows as failed and is logged`() = runBlocking<Unit> {
+    fun `a search that throws an Error shows as failed and is recorded by the source runtime`() = runBlocking<Unit> {
         val source = mockk<Source> {
             every { id } returns SOURCE_ID
             every { name } returns "Source"
@@ -64,7 +64,7 @@ class SmartSearchScreenModelTest {
 
         withTimeout(10.seconds) { model.state.first { it != null } } shouldBe
             SmartSearchScreenModel.SearchResults.Error
-        verify { Log.println(Log.ERROR, any(), match { it.startsWith("Smart search failed in ") }) }
+        SourceRuntimeFailureRegistry.get(SOURCE_ID)?.operation shouldBe SourceRuntimeOperation.Search
     }
 
     private companion object {

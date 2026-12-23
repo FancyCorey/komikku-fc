@@ -161,7 +161,8 @@ internal class HttpPageLoader(
             // Don't trust sources and use our own indexing
             ReaderPage(index, page.url, page.imageUrl)
         }
-        if (readerPreferences.aggressivePageLoading.get()) {
+        // KMK: Both background paths respect Off. Visible pages still use CURRENT.
+        if (resourceConfig.preloadSize > 0 && readerPreferences.aggressivePageLoading.get()) {
             rp.forEach {
                 if (it.status == Page.State.Queue) {
                     queue.offer(it, ReaderPageRequestPriority.PRELOAD)
@@ -395,6 +396,7 @@ internal class HttpPageLoader(
      * @return queue requests that were added and therefore belong to the current subscriber
      */
     private fun preloadNextPages(currentPage: ReaderPage, amount: Int): List<ReaderPageQueueRequest> {
+        if (amount == 0) return emptyList()
         val pageIndex = currentPage.index
         val pages = currentPage.chapter.pages ?: return emptyList()
         if (pageIndex == pages.lastIndex) return emptyList()

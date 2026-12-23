@@ -51,8 +51,22 @@ class RefreshTracks(
                 .map { (track, service) ->
                     async {
                         return@async try {
-                            val updatedTrack = service!!.refresh(track.toDbTrack()).toDomainTrack()!!
-                            insertTrack.await(updatedTrack)
+                            checkNotNull(service)
+                            val revision = service.signInRevision
+                            if (!service.isLoggedIn || !insertTrack.isCurrent(track) || service.signInRevision != revision) {
+                                return@async null
+                            }
+                            val response = checkNotNull(service.refresh(track.toDbTrack()).toDomainTrack(idRequired = false))
+                            val updatedTrack = response.copy(
+                                id = track.id,
+                                remoteUrl = track.remoteUrl,
+                                libraryId = response.libraryId?.takeIf { it > 0 } ?: track.libraryId,
+                            )
+                            if (!service.isLoggedIn || service.signInRevision != revision ||
+                                !insertTrack.updateIfUnchanged(track, updatedTrack)
+                            ) {
+                                return@async null
+                            }
                             // KMK --> v0.8.24: the tracker entry is universal across versions of a manga
                             MirrorTrackToLinkedVersions({ getTracks }, { insertTrack }).await(updatedTrack, authoritative = true)
                             // KMK <--

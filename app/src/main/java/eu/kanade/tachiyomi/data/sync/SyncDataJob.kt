@@ -23,6 +23,8 @@ import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -54,40 +56,56 @@ class SyncDataJob(private val context: Context, workerParams: WorkerParameters) 
         syncStatus.start()
         // KMK <--
 
-        setForegroundSafely()
-
         return try {
+            setForegroundSafely()
             SyncManager(context).syncData()
             Result.success()
         } catch (e: GoogleDriveAuthorizationRequired) {
+            currentCoroutineContext().ensureActive()
             val message = when {
                 e.servicesAvailable -> R.string.kmk_google_drive_reconnect
                 else -> R.string.kmk_google_drive_sign_in_unavailable
             }
             notifier.showSyncError(context.getString(message))
-            Result.failure()
+            resultAfterFailure(authorizationRequired = true)
         } catch (e: CancellationException) {
             // KMK: previously caught here and converted into Result.success() -- see
             // LibraryUpdateJob.doWork() for the identical fix and its full rationale. Rethrowing
             // lets CoroutineWorker report the run as actually cancelled instead of succeeded.
             throw e
-        } catch (e: Exception) {
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
             notifier.showSyncError(context.getString(R.string.sync_error))
-            when (SyncDataJobResultPolicy.classify(runAttemptCount, MAX_RUN_ATTEMPTS)) {
-                SyncDataJobResultPolicy.Outcome.Retry -> {
-                    logcat(LogPriority.ERROR) { "Sync failed; retrying with WorkManager backoff" }
-                    Result.retry()
-                }
-
-                SyncDataJobResultPolicy.Outcome.Failure -> {
-                    logcat(LogPriority.ERROR) { "Sync failed after retry limit" }
-                    Result.failure()
-                }
-            }
+            resultAfterFailure()
         } finally {
             // KMK -->
             syncStatus.stop()
             // KMK <--
+        }
+    }
+
+    private fun resultAfterFailure(authorizationRequired: Boolean = false): Result {
+        return when (
+            SyncDataJobResultPolicy.classify(
+                runAttemptCount,
+                MAX_RUN_ATTEMPTS,
+                beforeLibraryRefresh = TAG_BEFORE_LIBRARY_REFRESH in tags,
+                authorizationRequired = authorizationRequired,
+            )
+        ) {
+            // Complete the prerequisite after reporting the sync error so chapter refresh can proceed.
+            SyncDataJobResultPolicy.Outcome.ContinueLibraryRefresh -> {
+                logcat(LogPriority.WARN) { "Pre-sync failed; continuing with library refresh" }
+                Result.success()
+            }
+            SyncDataJobResultPolicy.Outcome.Retry -> {
+                logcat(LogPriority.ERROR) { "Sync failed; retrying with WorkManager backoff" }
+                Result.retry()
+            }
+            SyncDataJobResultPolicy.Outcome.Failure -> {
+                if (!authorizationRequired) logcat(LogPriority.ERROR) { "Sync failed after retry limit" }
+                Result.failure()
+            }
         }
     }
 
@@ -110,6 +128,12 @@ class SyncDataJob(private val context: Context, workerParams: WorkerParameters) 
         private const val TAG_JOB = "SyncDataJob"
         private const val TAG_AUTO = "$TAG_JOB:auto"
         const val TAG_MANUAL = "$TAG_JOB:manual"
+        internal const val TAG_BEFORE_LIBRARY_REFRESH = "$TAG_JOB:beforeLibraryRefresh"
+
+        internal fun beforeLibraryRefresh() = OneTimeWorkRequestBuilder<SyncDataJob>()
+            .addTag(TAG_JOB)
+            .addTag(TAG_MANUAL)
+            .addTag(TAG_BEFORE_LIBRARY_REFRESH)
 
         fun isRunning(context: Context): Boolean {
             return context.workManager.isRunning(TAG_JOB)

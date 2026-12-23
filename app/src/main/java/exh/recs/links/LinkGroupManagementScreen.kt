@@ -85,6 +85,7 @@ import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.util.system.activeNetworkState
 import exh.debug.DebugToggles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -189,7 +190,8 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         val groupFocus = remember { FocusRequester() }
         val snapshot = state as? LinkGroupManagementScreenModel.State.Success
         val catalogue = snapshot?.catalogue
-        val selectedRead = selectedId?.let { id -> snapshot?.let { catalogueRead(it, id) { model.detail(id) } } }
+        // KMK v0.9.6: a new list snapshot reads the open group again without dropping it back to Loading
+        val selectedRead = selectedId?.let { id -> catalogueRefreshingRead(snapshot, id) { model.detail(id) } }
         val selected = (selectedRead as? CatalogueRead.Loaded)?.value
         val term = settledQuery
         // This window and its filter survive the single-pane switch to group details.
@@ -1059,6 +1061,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         onRemove: () -> Unit,
     ) {
         val scope = rememberCoroutineScope()
+        val context = androidx.compose.ui.platform.LocalContext.current
         var opening by remember { mutableStateOf(false) }
         var openError by remember { mutableStateOf<Int?>(null) }
         val mangaId = member.manga?.id?.takeIf { it >= 0 }
@@ -1110,7 +1113,12 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                 onOpen(id)
                             } else {
                                 openError = if (recovery.sourceAvailable(member.link.source)) {
-                                    R.string.manage_group_open_failed
+                                    // KMK: Online, the failure may be the site or a stale address, so mention both.
+                                    if (context.activeNetworkState().isValidated) {
+                                        R.string.manage_group_address_failed
+                                    } else {
+                                        R.string.manage_group_open_failed
+                                    }
                                 } else {
                                     R.string.manage_group_source_missing
                                 }

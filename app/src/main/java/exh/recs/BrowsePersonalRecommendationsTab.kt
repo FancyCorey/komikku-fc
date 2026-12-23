@@ -75,6 +75,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -111,6 +112,7 @@ import eu.kanade.presentation.components.KmkEmptyStateArtwork
 import eu.kanade.presentation.components.KmkEmptyStateIllustration
 import eu.kanade.presentation.components.SafArtifactCleanupDialog
 import eu.kanade.presentation.components.TabContent
+import eu.kanade.presentation.manga.components.LocalOfflineCovers
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.R
@@ -118,6 +120,8 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.util.system.activeNetworkState
+import eu.kanade.tachiyomi.util.system.networkStateFlow
 import eu.kanade.tachiyomi.util.system.toast
 import exh.recs.bestversion.BestVersionCompareScreen
 import exh.recs.loved.LovedMangaScreen
@@ -132,6 +136,9 @@ import exh.recs.settings.toScreen
 import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
@@ -168,7 +175,13 @@ fun Screen.personalRecommendationsTab(): TabContent {
             sourceOrderQuality = sourceArranger.quality,
             // KMK v0.8.25: the load does its own work off the main thread; see the constructor
             loadDispatcher = kotlinx.coroutines.Dispatchers.Default,
+            hasConnection = { context.activeNetworkState().isConnected },
         )
+    }
+    LaunchedEffect(screenModel, context) {
+        context.networkStateFlow().collect { network ->
+            if (!network.isConnected) screenModel.onConnectionLost()
+        }
     }
     val rawState by screenModel.state.collectAsState()
     val (exclusionRead, retryExclusions) = rememberForYouCandidateExclusions()
@@ -251,7 +264,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // buildFocusKnownGroups -- not limited to what happens to be visible right now). Deterministic
     // ordering: alphabetical by canonical (normalizeTag()'d) key, via toSortedSet().
     // KMK v0.9.0: Focus tags, deduplicated rows and focused Top Picks are built off the main thread (ForYouDerived)
-    val derived = androidx.compose.runtime.key(state.resultGeneration, state.checkingEligibility, exclusions == null) {
+    val derived = androidx.compose.runtime.key(state.displayGeneration, state.checkingEligibility, exclusions == null) {
         rememberForYouDerived(state, focusCriteria, exclusions).value
     }
     LaunchedEffect(IdentityKey(state), derived, showBroaderResults) {
@@ -878,6 +891,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
                             getManga = { manga -> screenModel.getManga(manga, state.resultGeneration) },
                             onVisibleResultsRendered = { cards ->
                                 screenModel.recordVisibleExposure(state, cards)
+                            },
+                            onGroupWhenIdle = { cards ->
                                 screenModel.autoGroupDisplayedCandidates(state.resultGeneration, cards)
                             },
                             onClickItem = { manga -> navigator.push(MangaScreen(manga.id, true)) },
@@ -1136,6 +1151,7 @@ internal fun PersonalRecommendationsContent(
     getManga: @Composable (Manga) -> State<Manga>,
     // Reports the visible cards once the load and display derivation agree. The model deduplicates by generation.
     onVisibleResultsRendered: (List<PersonalRecommendation>) -> Unit = {},
+    onGroupWhenIdle: (List<PersonalRecommendation>) -> Unit = {},
     onClickItem: (Manga) -> Unit,
     onClickSource: (Source) -> Unit,
     onClickTopPicks: () -> Unit,
@@ -1169,7 +1185,12 @@ internal fun PersonalRecommendationsContent(
     // KMK v0.9.0
     onWhyThisSelected: () -> Unit = {},
     contentPadding: androidx.compose.foundation.layout.PaddingValues,
-) {
+) = CompositionLocalProvider(LocalOfflineCovers provides state.isOffline) {
+    // Keep the viewport through eligibility checks without keeping unverified rows visible.
+    val feedListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // KMK: card rows register here so only cards actually on screen count as shown.
+    val visibleRows = remember { ForYouVisibleRows() }
+    var feedScrolledByUser by rememberSaveable { mutableStateOf(false) }
     val selectionMode = ForYouSelectionPolicy.isSelectionMode(selectedManga)
     val selectionList = selectedManga.values.toList()
     // KMK --> v0.8.19: evaluation mode source-name obfuscation
@@ -1244,7 +1265,7 @@ internal fun PersonalRecommendationsContent(
                 }
             }
         }
-        derived == null || derived.state.resultGeneration != state.resultGeneration -> {
+        derived == null || derived.state.displayGeneration != state.displayGeneration -> {
             ForYouLoading(modifier.fillMaxSize().padding(contentPadding))
         }
         else -> {
@@ -1257,19 +1278,36 @@ internal fun PersonalRecommendationsContent(
             val originalDedupedMap = display.originalDeduped
             val effectiveMap = if (useFocusedResults) display.focusedDeduped else originalDedupedMap
             val visibleOrderedSources = display.visibleSourceOrder(useFocusedResults)
-            val allDone = !state.isLoading && !state.loadFailed && !state.isOffline && state.total > 0 && state.progress == state.total
+            val allDone = !state.isLoading && !state.loadFailed && !state.isOffline &&
+                state.queuedRetrySourceIds.isEmpty() && state.activeRetrySourceIds.isEmpty() &&
+                state.total > 0 && state.progress == state.total
             // Rows are derived asynchronously. A settled load can briefly render the preceding snapshot.
             val rowsReady = display.state === state && display.focus == focusCriteria
             val combinedOriginal = display.state.combinedResult
             val combinedEffective = if (useFocusedResults) display.focusedTopPicks else combinedOriginal
-            LaunchedEffect(state.resultGeneration, allDone, rowsReady) {
-                if (allDone && rowsReady) {
+            // KMK: Count a card as shown only once it has settled on screen. Loaded but unseen cards do not count.
+            ReportSettledVisibleCards(
+                active = allDone && rowsReady,
+                restartKeys = arrayOf(state.resultGeneration, IdentityKey(display), useFocusedResults),
+                feed = feedListState,
+                rows = visibleRows,
+                onVisible = onVisibleResultsRendered,
+            )
+            // KMK: Automatic grouping checks the whole settled feed, as the guide describes, gathered once off the UI thread.
+            LaunchedEffect(state.resultGeneration, IdentityKey(display), useFocusedResults, allDone, rowsReady) {
+                if (!allDone || !rowsReady) return@LaunchedEffect
+                val settledCards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val topPicks = (combinedEffective as? PersonalRecommendationResult.Success)?.result.orEmpty()
-                    val sourceCards = visibleOrderedSources.flatMap { source ->
-                        (effectiveMap[source] as? PersonalRecommendationResult.Success)?.result.orEmpty()
+                    buildList {
+                        addAll(topPicks)
+                        visibleOrderedSources.forEach { source ->
+                            addAll((effectiveMap[source] as? PersonalRecommendationResult.Success)?.result.orEmpty())
+                        }
                     }
-                    onVisibleResultsRendered(topPicks + sourceCards)
                 }
+                // Leave the first frames free and wait for a quiet interval before starting group writes.
+                awaitFeedIdle(snapshotFlow { feedListState.isScrollInProgress })
+                onGroupWhenIdle(settledCards)
             }
             val hasCombinedOriginal = combinedOriginal is PersonalRecommendationResult.Success && !combinedOriginal.isEmpty
             val hasSourceResults = visibleOrderedSources.any { source ->
@@ -1312,7 +1350,17 @@ internal fun PersonalRecommendationsContent(
                 }
             }
             val canRetrySources = !state.loadFailed && !state.isOffline
-            val retryableSourceIds = failedSourceIds - state.queuedRetrySourceIds - state.activeRetrySourceIds
+            val deadlines = state.serverWaitDeadlines
+            var serverWaitIds by remember(deadlines) { mutableStateOf(state.waitingForServer(System.currentTimeMillis())) }
+            LaunchedEffect(deadlines) {
+                while (true) {
+                    val now = System.currentTimeMillis()
+                    serverWaitIds = state.waitingForServer(now)
+                    val nextDeadline = serverWaitIds.minOfOrNull { deadlines.getValue(it) } ?: break
+                    kotlinx.coroutines.delay(nextDeadline - now)
+                }
+            }
+            val retryableSourceIds = failedSourceIds - state.queuedRetrySourceIds - state.activeRetrySourceIds - serverWaitIds
             val displayedGeneration = state.resultGeneration
             // Classify before applying Focus so filtered lanes retain their own recovery actions.
             val settledPresentation = forYouSettledPresentation(
@@ -1396,24 +1444,42 @@ internal fun PersonalRecommendationsContent(
                         // KMK <--
                         // KMK v0.9.0: Top Picks and the failed-sources card arrive after the first source rows and are added above
                         // them. A list nobody has scrolled yet moves up to show them instead of keeping the first source row on top.
-                        val feedListState = androidx.compose.foundation.lazy.rememberLazyListState()
-                        var feedScrolledByUser by remember(state.resultGeneration) { mutableStateOf(false) }
+                        // KMK 0.9.6: this includes retries. A retry that fails again brings the failed-sources card back above the
+                        // first row, where it would otherwise stay out of sight.
                         val feedAutoScroll = remember { booleanArrayOf(false) }
                         LaunchedEffect(feedListState) {
-                            snapshotFlow { feedListState.isScrollInProgress }.collect { if (it && !feedAutoScroll[0]) feedScrolledByUser = true }
-                        }
-                        val topNotices = listOf(hasCombinedOriginal, canRetrySources && failedSourceIds.isNotEmpty(), state.loadFailed || state.isOffline)
-                        LaunchedEffect(topNotices) {
-                            if (!feedScrolledByUser && feedListState.firstVisibleItemIndex in 1..3) {
-                                feedAutoScroll[0] = true
-                                try {
-                                    feedListState.scrollToItem(0)
-                                } finally {
-                                    feedAutoScroll[0] = false
+                            snapshotFlow {
+                                val atTop = feedListState.firstVisibleItemIndex == 0 && feedListState.firstVisibleItemScrollOffset == 0
+                                feedListState.isScrollInProgress to atTop
+                            }.collect { (scrolling, atTop) ->
+                                when {
+                                    scrolling && !feedAutoScroll[0] -> feedScrolledByUser = true
+                                    // KMK 0.9.6: a reader who scrolls back to the very top sees notices added above again.
+                                    !scrolling && atTop -> feedScrolledByUser = false
                                 }
                             }
                         }
-                        LazyColumn(state = feedListState, contentPadding = contentPadding) {
+                        val topNotices = listOf(hasCombinedOriginal, canRetrySources && failedSourceIds.isNotEmpty(), state.loadFailed || state.isOffline)
+                        LaunchedEffect(topNotices) {
+                            // Check after the list has placed the new notice, and once more a frame later.
+                            repeat(2) {
+                                androidx.compose.runtime.withFrameNanos { }
+                                if (!feedScrolledByUser && feedListState.firstVisibleItemIndex in 1..3) {
+                                    feedAutoScroll[0] = true
+                                    try {
+                                        feedListState.scrollToItem(0)
+                                    } finally {
+                                        feedAutoScroll[0] = false
+                                    }
+                                    return@LaunchedEffect
+                                }
+                            }
+                        }
+                        LazyColumn(
+                            state = feedListState,
+                            contentPadding = contentPadding,
+                            modifier = Modifier.trackForYouFeedInWindow(visibleRows),
+                        ) {
                             if (state.loadFailed || state.isOffline) {
                                 item(key = "refresh_failure") {
                                     ForYouLoadFailure(onRefresh, isOffline = state.isOffline)
@@ -1518,6 +1584,10 @@ internal fun PersonalRecommendationsContent(
                                         if (combinedShown != null && combinedShown.isEmpty && useFocusedResults) {
                                             FocusSectionEmptyState(onShowBroaderResults = onShowBroaderResults)
                                         } else if (combinedShown != null) {
+                                            // KMK -->
+                                            val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
+                                            TrackForYouRow(visibleRows, "top_picks", rowState, combinedShown.result)
+                                            // KMK <--
                                             GlobalSearchCardRow(
                                                 titles = combinedShown.result.map { it.manga },
                                                 getManga = getManga,
@@ -1530,6 +1600,8 @@ internal fun PersonalRecommendationsContent(
                                                     onLongClickManga(manga)
                                                 },
                                                 selection = selectionList,
+                                                // KMK
+                                                state = rowState,
                                             )
                                         }
                                     }
@@ -1591,6 +1663,10 @@ internal fun PersonalRecommendationsContent(
                                                 if (shown != null && shown.isEmpty && useFocusedResults) {
                                                     FocusSectionEmptyState(onShowBroaderResults = onShowBroaderResults)
                                                 } else if (shown != null) {
+                                                    // KMK -->
+                                                    val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
+                                                    TrackForYouRow(visibleRows, source.id, rowState, shown.result)
+                                                    // KMK <--
                                                     GlobalSearchCardRow(
                                                         titles = shown.result.map { it.manga },
                                                         getManga = getManga,
@@ -1603,6 +1679,8 @@ internal fun PersonalRecommendationsContent(
                                                             onLongClickManga(manga)
                                                         },
                                                         selection = selectionList,
+                                                        // KMK
+                                                        state = rowState,
                                                     )
                                                 }
                                             }
@@ -1915,6 +1993,11 @@ internal fun WhyThisDialog(card: PersonalRecommendation, onDismiss: () -> Unit) 
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_ok)) } },
     )
+}
+
+@OptIn(kotlinx.coroutines.FlowPreview::class)
+internal suspend fun awaitFeedIdle(scrolling: Flow<Boolean>) {
+    scrolling.debounce(350L).first { !it }
 }
 
 /** One receipt for the current automatic joins, with group review and Undo. */

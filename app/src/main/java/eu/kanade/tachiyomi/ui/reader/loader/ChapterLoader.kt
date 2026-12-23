@@ -11,6 +11,8 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import mihon.core.archive.archiveReader
 import mihon.core.archive.epubReader
@@ -49,70 +51,146 @@ class ChapterLoader(
     /**
      * Assigns the chapter's page loader and loads the its pages. Returns immediately if the chapter
      * is already loaded.
+     *
+     * KMK: a [background] load (a preload) never takes a chapter from a load already in progress, so it
+     * can't supersede the reader's own navigation. Callers check the chapter is Loaded before using it.
      */
-    suspend fun loadChapter(chapter: ReaderChapter /* SY --> */, page: Int? = null/* SY <-- */) {
+    suspend fun loadChapter(
+        chapter: ReaderChapter /* SY --> */,
+        page: Int? = null, /* SY <-- */
+        // KMK -->
+        background: Boolean = false,
+        // KMK <--
+    ) {
         if (chapterIsReady(chapter)) {
             return
         }
 
-        chapter.state = ReaderChapter.State.Loading
-        withContext(loadDispatcher) {
-            logcat { "Loading pages for ${chapter.chapter.name}" }
-            var loader: PageLoader? = null
-            try {
-                val createdLoader = ocrPageLoader?.invoke(chapter)
-                    ?: pageLoaderFactory?.invoke(chapter)
-                    ?: getPageLoader(chapter)
-                loader = createdLoader
-                chapter.pageLoader = createdLoader
-
-                val pages = createdLoader.getPages()
-                    .onEach { it.chapter = chapter }
-
-                if (pages.isEmpty()) {
-                    throw emptyPageExceptionFactory?.invoke()
-                        ?: Exception(context.stringResource(MR.strings.page_list_empty_error))
+        // KMK -->
+        // A preload and a toolbar load can fetch the same chapter at once, on different threads. The
+        // latest load to start owns the chapter: only it may attach its loader, publish pages or record
+        // an error. An older load recycles its own loader and leaves the chapter alone.
+        val attempt = Any()
+        while (true) {
+            val removal = synchronized(chapter) {
+                // Checked again under the lock: a load may have finished since the check above.
+                if (chapterIsReady(chapter)) return
+                // Checked under the lock, so a preload that saw the chapter waiting can't claim it once the
+                // reader's own load has started.
+                if (background && chapter.state == ReaderChapter.State.Loading) return
+                // The chapter's download is being removed: open it once that's done, from the source then.
+                chapter.downloadRemoval?.takeUnless { it.isCompleted } ?: run {
+                    chapter.loadAttempt = attempt
+                    chapter.state = ReaderChapter.State.Loading
+                    null
                 }
+            } ?: break
+            removal.await()
+        }
+        // KMK <--
+        try {
+            withContext(loadDispatcher) {
+                logcat { "Loading pages for ${chapter.chapter.name}" }
+                var loader: PageLoader? = null
+                try {
+                    val createdLoader = ocrPageLoader?.invoke(chapter)
+                        ?: pageLoaderFactory?.invoke(chapter)
+                        ?: getPageLoader(chapter)
+                    loader = createdLoader
+                    // KMK -->
+                    // A loader can take a while to create without checking for cancellation. If Back cancelled
+                    // the load meanwhile, the catch below recycles the loader and leaves the chapter waiting.
+                    ensureActive()
+                    if (!adopt(chapter, attempt, createdLoader)) {
+                        chapter.recycleOnce(createdLoader)
+                        return@withContext
+                    }
+                    // KMK <--
 
-                // If the chapter is partially read, set the starting page to the last the user read
-                // otherwise use the requested page.
-                if (!chapter.chapter.read /* --> EH */ ||
-                    readerPrefs
-                        .preserveReadingPosition
-                        .get() ||
-                    page != null // <-- EH
-                ) {
-                    chapter.requestedPage = /* SY --> */ page ?: /* SY <-- */ chapter.chapter.last_page_read
-                }
+                    val pages = createdLoader.getPages()
+                        .onEach { it.chapter = chapter }
+                    // KMK: a loader that ignored cancellation may still return; neither its pages nor an empty
+                    // list counts once Back cancelled the load.
+                    ensureActive()
 
-                chapter.state = ReaderChapter.State.Loaded(pages)
-            } catch (e: CancellationException) {
-                // KMK: cancellation must not be recorded as a load error, even transiently --
-                // just propagate it.
-                if (recycleFailedPageLoader(chapter, loader)) {
-                    chapter.state = ReaderChapter.State.Wait
+                    if (pages.isEmpty()) {
+                        throw emptyPageExceptionFactory?.invoke()
+                            ?: eu.kanade.tachiyomi.ui.reader.ReaderInitialChapterLoadFailurePolicy.EmptyChapterPages(
+                                context.stringResource(MR.strings.page_list_empty_error),
+                            )
+                    }
+
+                    // If the chapter is partially read, set the starting page to the last the user read
+                    // otherwise use the requested page.
+                    val requestedPage = if (!chapter.chapter.read /* --> EH */ ||
+                        readerPrefs
+                            .preserveReadingPosition
+                            .get() ||
+                        page != null // <-- EH
+                    ) {
+                        /* SY --> */ page ?: /* SY <-- */ chapter.chapter.last_page_read
+                    } else {
+                        null
+                    }
+
+                    // KMK -->
+                    val published = synchronized(chapter) {
+                        // Pages from a loader that ignored cancellation are not published; the catch below
+                        // leaves the chapter waiting.
+                        ensureActive()
+                        // Releasing the chapter clears its attempt, so a released chapter is never published.
+                        if (chapter.loadAttempt !== attempt || chapter.pageLoader !== createdLoader) return@synchronized false
+                        chapter.loadAttempt = null
+                        requestedPage?.let { chapter.requestedPage = it }
+                        chapter.state = ReaderChapter.State.Loaded(pages)
+                        true
+                    }
+                    if (!published) chapter.recycleOnce(createdLoader)
+                    // KMK <--
+                } catch (e: CancellationException) {
+                    // KMK: cancellation must not be recorded as a load error, even transiently --
+                    // just propagate it.
+                    settleFailedLoad(chapter, attempt, loader, ReaderChapter.State.Wait)
+                    throw e
+                } catch (e: Throwable) {
+                    // KMK: a loader that ignored cancellation may fail afterwards; a cancelled load only waits.
+                    val failure = if (isActive) ReaderChapter.State.Error(e) else ReaderChapter.State.Wait
+                    settleFailedLoad(chapter, attempt, loader, failure)
+                    throw e
                 }
-                throw e
-            } catch (e: Throwable) {
-                if (recycleFailedPageLoader(chapter, loader)) {
-                    chapter.state = ReaderChapter.State.Error(e)
-                }
-                throw e
             }
+        } catch (e: CancellationException) {
+            // KMK: cancelled before the block started on the load dispatcher, so no inner catch ran.
+            // A no-op when the inner catch already settled this attempt.
+            settleFailedLoad(chapter, attempt, null, ReaderChapter.State.Wait)
+            throw e
         }
     }
 
-    private fun recycleFailedPageLoader(chapter: ReaderChapter, failedLoader: PageLoader?): Boolean {
-        if (failedLoader == null) {
-            return chapter.pageLoader == null && chapter.state is ReaderChapter.State.Loading
-        }
-        val ownsChapter = chapter.pageLoader === failedLoader
-        failedLoader.recycle()
-        if (ownsChapter) {
-            chapter.pageLoader = null
-        }
-        return ownsChapter
+    // KMK -->
+    private fun adopt(chapter: ReaderChapter, attempt: Any, loader: PageLoader): Boolean = synchronized(chapter) {
+        if (chapter.loadAttempt !== attempt) return@synchronized false
+        chapter.pageLoader = loader
+        true
     }
+
+    /** Recycle a failed load's own loader; only the latest load changes the chapter's state. */
+    private fun settleFailedLoad(
+        chapter: ReaderChapter,
+        attempt: Any,
+        failedLoader: PageLoader?,
+        state: ReaderChapter.State,
+    ) {
+        failedLoader?.let(chapter::recycleOnce)
+        synchronized(chapter) {
+            if (chapter.loadAttempt !== attempt) return
+            chapter.loadAttempt = null
+            // An older load still fetching recycles its own loader when it finishes.
+            chapter.pageLoader = null
+            chapter.state = state
+        }
+    }
+    // KMK <--
 
     /**
      * Checks [chapter] to be loaded based on present pages and loader in addition to state.
@@ -196,7 +274,10 @@ class ChapterLoader(
                 }
             }
             source is HttpSource -> HttpPageLoader(chapter, source)
-            source is StubSource -> error(context.stringResource(MR.strings.source_not_installed, source.toString()))
+            // KMK: distinguish an unavailable extension from a network failure without logging its name.
+            source is StubSource -> throw eu.kanade.tachiyomi.ui.reader.ReaderInitialChapterLoadFailurePolicy.SourceMissing(
+                context.stringResource(tachiyomi.i18n.kmk.KMR.strings.linked_version_list_missing),
+            )
             else -> error(context.stringResource(MR.strings.loader_not_implemented_error))
         }
     }

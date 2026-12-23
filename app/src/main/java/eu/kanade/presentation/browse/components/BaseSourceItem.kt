@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,8 +34,10 @@ fun BaseSourceItem(
     action: @Composable RowScope.(Source) -> Unit = {},
     content: @Composable RowScope.(Source, String?, /* KMK --> */ String /* KMK <-- */) -> Unit = defaultContent,
 ) {
-    val sourceLangString = LocaleHelper.getSourceDisplayName(source.lang, LocalContext.current).takeIf {
-        showLanguageInContent
+    // KMK: resolve the language name once per row, not on every recomposition.
+    val context = LocalContext.current
+    val sourceLangString = remember(source.lang, showLanguageInContent) {
+        LocaleHelper.getSourceDisplayName(source.lang, context).takeIf { showLanguageInContent }
     }
     BaseBrowseItem(
         modifier = modifier,
@@ -57,6 +60,7 @@ private val defaultContent: @Composable RowScope.(
     String,
     // KMK <--
 ) -> Unit = { source, sourceLangString, /* KMK --> */ lang /* KMK <-- */ ->
+    val owner = source.installedExtension // KMK: share the lookup for label and content warning.
     Column(
         modifier = Modifier
             .padding(horizontal = MaterialTheme.padding.medium)
@@ -69,7 +73,7 @@ private val defaultContent: @Composable RowScope.(
             } else {
                 source.name +
                     (
-                        source.installedExtension?.let { extension ->
+                        owner?.let { extension ->
                             " (${extension.name})".takeIf { extension.name != source.name }
                         } ?: ""
                         )
@@ -94,7 +98,7 @@ private val defaultContent: @Composable RowScope.(
             }
 
             // KMK -->
-            if (source.installedExtension?.isNsfw == true) {
+            if (owner?.isNsfw == true) {
                 Text(
                     text = stringResource(MR.strings.ext_nsfw_short).uppercase(),
                     color = MaterialTheme.colorScheme.error,

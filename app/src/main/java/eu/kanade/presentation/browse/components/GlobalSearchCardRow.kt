@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +44,8 @@ fun GlobalSearchCardRow(
     selection: List<Manga>,
     isSelected: ((Manga) -> Boolean)? = null,
     showLibraryState: Boolean = true,
+    // For You reads which cards are on screen from this state.
+    state: LazyListState = rememberLazyListState(),
     // KMK <--
 ) {
     if (titles.isEmpty()) {
@@ -52,6 +56,9 @@ fun GlobalSearchCardRow(
     // The row shares one observer instead of subscribing for each visible cover.
     val panoramaCover = remember { Injekt.get<UiPreferences>() }.usePanoramaCoverFlow.collectAsState().value
     LazyRow(
+        // KMK -->
+        state = state,
+        // KMK <--
         contentPadding = PaddingValues(MaterialTheme.padding.small),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
     ) {

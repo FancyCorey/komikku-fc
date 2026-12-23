@@ -2,18 +2,18 @@ package exh.recs
 
 // KMK -->
 object KmkRecsReleaseNotes {
-    const val VERSION_CODE = 800
-    const val VERSION_NAME = "KMK-Recs v0.9.5"
-    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.5"
+    const val VERSION_CODE = 801
+    const val VERSION_NAME = "KMK-Recs v0.9.6"
+    const val DISPLAY_VERSION_NAME = "Komikku FC v0.9.6"
 
     /**
      * KMK v0.8.25: the short list shown first on What's new, one line each. The full notes below still say everything. Keep it to
      * the changes most people will notice, in plain words, and update it with each version.
      */
     val HIGHLIGHTS = listOf(
-        "Organize tracked manga into categories.",
-        "Open Downloads from History even when the queue is empty.",
-        "Find sources with later chapters in the reader.",
+        "Open the matching settings from the gear on the screen you’re on.",
+        "Make the source you’re reading the main one with the pin.",
+        "Send local tracking edits to your trackers.",
     )
 
     /** Projects the retained historical notes into the current public product name. */
@@ -31,6 +31,42 @@ object KmkRecsReleaseNotes {
     // ...") that is now expressed by its category heading instead. See the v0.8.10-fix9
     // implementation report for the exact conversion approach and verification.
     val MARKDOWN = """
+        ## KMK-Recs v0.9.6
+
+        Open settings from the screen you’re on, make another source the main one from the reader and send local tracking edits to your trackers.
+
+        #### What's Changed
+
+        ##### New
+
+        - **Settings where you need them:** A gear on the rating prompt, the source chooser, the end-of-chapter panel and the Track locally group picker opens the matching setting. The download menu on a manga page has Download settings. Back returns you to the same place. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md)
+        - **Use as main:** Tap the pin in the reader to make the source you’re reading the main one. It joins your library. If the earlier version is in your library, choose Migrate or Copy when you leave the reader. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md)
+        - **Same manga:** If the source you’re reading isn’t in the group yet, the app asks whether they’re the same manga before it changes the main source. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md)
+        - **Tracking edits:** Linked trackers receive supported edits to progress, status, scores and dates by default. Clearing a field only clears it on this device. Turn off automatic sharing in Settings > Tracking. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md)
+        - **Comick:** If Comick appears in Settings > Tracking, sign in there to track your reading. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md)
+
+        ##### Improve
+
+        - **Automatic retry:** For You retries temporary failures up to three times, then waits an hour before trying that source again. Reopening the feed keeps that wait. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md)
+        - **Add to library:** While you read another source, tap the heart in the top bar to add it to your library. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md)
+        - **Settings wording:** Many settings have plainer names and descriptions. For You settings are now called Recommendation settings. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendation-settings.md)
+        - **MangaBaka:** If you use MangaBaka, Komikku FC encrypts your sign-in details on this device. Signing out clears them here and asks MangaBaka to end the session. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md)
+
+        ##### Fix
+
+        - **Group details:** An open group keeps showing its sources while the list updates. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md)
+        - **Reader buttons:** Tapping Find another source or the next linked chapter at the end of a chapter no longer also turns the page or opens the menu. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md)
+        - **Local source:** Browsing the Local source no longer closes the app. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/sources.md)
+        - **Opening a manga:** A manga page no longer shows its title on a black screen while it loads. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md)
+        - **Crash reports:** The crash screen asks you to share the crash log file with your report. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md)
+        - **Group entries:** Manage group names entries from the same site by their web address, or as Entry 1 and Entry 2, instead of Source 1 and Source 2. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md)
+        - **Loading the next chapter:** Press Back while the next chapter loads to stay on the page you’re reading. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md)
+        - **Retry:** After you reconnect, Retry loads a chapter whose pages failed to load while you were offline. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md)
+        - **Undo Dislike:** If a tracker can’t be reached when you undo Dislike, the earlier status is kept and restored later. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md)
+        - **Lower repeated picks:** For You counts a manga as shown only after its card has been on screen, not when a row loads it, so cards you never scroll to don’t move lower. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#why-repeated-cards-can-move-lower)
+
+        [All changes since v0.9.5](https://github.com/FancyCorey/komikku-fc/compare/v0.9.5...v0.9.6)
+
         ## KMK-Recs v0.9.5
 
         Organize your tracked manga, find later chapters on other sources and manage downloads from History.

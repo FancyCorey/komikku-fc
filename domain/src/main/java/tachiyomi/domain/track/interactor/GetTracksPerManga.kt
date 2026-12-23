@@ -10,14 +10,16 @@ class GetTracksPerManga(
     private val isTrackUnfollowed: IsTrackUnfollowed,
 ) {
 
-    fun subscribe(): Flow<Map<Long, List<Track>>> {
-        return trackRepository.getTracksAsFlow().map { tracks ->
-            tracks.groupBy { it.mangaId }
-                // SY -->
-                .mapValues { entry ->
-                    entry.value.filterNot { isTrackUnfollowed.await(it) }
-                }
-            // SY <--
+    // KMK: Search and status groups include unfollowed records, while filters use followed records.
+    data class Snapshot(val all: Map<Long, List<Track>>, val followed: Map<Long, List<Track>>)
+
+    fun subscribe(): Flow<Map<Long, List<Track>>> = snapshots().map { it.followed }
+
+    fun snapshots(): Flow<Snapshot> = trackRepository.getTracksAsFlow().map { tracks ->
+        val all = tracks.groupBy { it.mangaId }
+        val followed = all.mapValues { (_, entries) ->
+            entries.filterNot { isTrackUnfollowed.await(it) }
         }
+        Snapshot(all, followed)
     }
 }

@@ -104,8 +104,10 @@ class ChapterCache(
 
         // Convert JSON string to list of objects. Throws an exception if snapshot is null
         return diskCache.get(key).use {
-            json.decodeFromString(it.getString(0))
+            json.decodeFromString<List<Page>>(it.getString(0))
         }
+            // KMK: an empty list is a failed fetch, not a chapter. Treat it as a miss so Retry asks the source again.
+            .ifEmpty { throw IOException("Empty cached page list") }
     }
 
     /**
@@ -115,6 +117,8 @@ class ChapterCache(
      * @param pages list of pages.
      */
     fun putPageListToCache(chapter: Chapter, pages: List<Page>) {
+        // KMK: never store an empty page list; it would replay the failure on every later open.
+        if (pages.isEmpty()) return
         // Convert list of pages to json string.
         val cachedValue = json.encodeToString(pages)
 

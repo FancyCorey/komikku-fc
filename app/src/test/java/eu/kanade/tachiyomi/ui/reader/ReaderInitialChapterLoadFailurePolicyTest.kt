@@ -7,6 +7,20 @@ import java.util.NoSuchElementException
 
 class ReaderInitialChapterLoadFailurePolicyTest {
     @Test
+    fun wrappedFailuresStayDistinctFromOfflineAndPrivatePayloads() {
+        val policy = ReaderInitialChapterLoadFailurePolicy
+        val missing = ReaderInitialChapterLoadFailurePolicy.SourceMissing("private")
+        assertEquals("SOURCE_MISSING", policy.category(Exception(missing), offline = true).name)
+        assertEquals("RESPONSE", policy.category(Exception(kotlinx.serialization.SerializationException("private"))).name)
+        assertEquals("LIMIT", policy.category(eu.kanade.tachiyomi.network.HttpException(429)).name)
+        assertEquals("OFFLINE", policy.category(java.net.UnknownHostException(), offline = true).name)
+        assertEquals("TIMEOUT", policy.category(java.net.SocketTimeoutException()).name)
+        assertEquals("FILE", policy.category(java.io.FileNotFoundException(), offline = true).name)
+        assertEquals("SERVER", policy.category(eu.kanade.tachiyomi.network.HttpException(503)).name)
+        assertEquals("EMPTY", policy.category(ReaderInitialChapterLoadFailurePolicy.EmptyChapterPages("private")).name)
+    }
+
+    @Test
     fun `missing chapter is classified without reading its message`() {
         assertEquals(
             ReaderInitialChapterLoadFailurePolicy.Category.MISSING_CHAPTER,

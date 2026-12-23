@@ -168,6 +168,7 @@ class SourceEvaluationScreen(
     // from a Recommendation Settings search result -- same contract as
     // exh.recs.settings.RecommendationForYouSettingsScreen.anchor.
     anchor: String? = null,
+    private val openRefresh: Boolean = false,
 ) : SourceCheckScreen(anchor) {
 
     @Composable
@@ -213,6 +214,8 @@ class SourceEvaluationScreen(
 
         // KMK --> v0.6.15: sort evaluated results in memory (sanitization already done in ScreenModel)
         // KMK --> v0.7.6: sort from filteredEvaluations (display filter applied by screen model)
+        val unsafeKeys = remember(state.unsafeSources) { state.unsafeSources.mapTo(hashSetOf()) { it.extensionKey } }
+        val blockedNames = remember(state.blockedPackages) { state.blockedPackages.mapTo(hashSetOf()) { it.pkgName } }
         val sortedEvaluations = remember(state.filteredEvaluations, state.recommendationFitsByEvalKey, state.resultSortMode, now) {
             SourceEvaluationResultList.sort(state.filteredEvaluations, state.recommendationFitsByEvalKey, state.resultSortMode, now)
         }
@@ -254,8 +257,12 @@ class SourceEvaluationScreen(
                 if (state.screenError != null) add("screen_error")
                 if (state.leftoverPkgName != null) add("leftover_ext_warning")
                 if (state.repoUnavailableWarning) add("repo_unavailable")
-                if (!queueState.isIdle || state.canContinue) add("progress")
+                if (!queueState.isIdle || (!openRefresh && state.canContinue)) add("progress")
                 if (queueState.isTerminal) add("summary")
+                if (openRefresh) {
+                    add("refresh_suggestions")
+                    return@buildList
+                }
                 add("two_checks")
                 if (queueState.isIdle) {
                     add("run_header")
@@ -291,10 +298,38 @@ class SourceEvaluationScreen(
         }
         val focus = notificationFocus
         val fromNotification = anchor == SOURCE_CHECK_STATUS_ANCHOR || focus != 0
-        val resolvedAnchor = if (fromNotification) {
+        var pendingRefresh by rememberSaveable { mutableStateOf(openRefresh) }
+        var showUpdateResults by rememberSaveable { mutableStateOf(false) }
+        val refreshState = refreshSuggestionsRowState(state)
+        LaunchedEffect(refreshState, focus) {
+            if (refreshState == RefreshSuggestionsRowState.RUNNING || refreshState == RefreshSuggestionsRowState.NOTHING) {
+                showUpdateResults = false
+            }
+            // Consume the Extensions shortcut once. A notification focuses the current run instead.
+            if (pendingRefresh && (fromNotification || refreshState != RefreshSuggestionsRowState.LOADING)) {
+                pendingRefresh = false
+                showUpdateResults = !fromNotification &&
+                    (refreshState == RefreshSuggestionsRowState.AVAILABLE || refreshState == RefreshSuggestionsRowState.STALE_REMINDER)
+            }
+        }
+        if (showUpdateResults && state.queueState.isIdle && refreshState != RefreshSuggestionsRowState.NOTHING) {
+            SourceEvaluationUpdateResultsDialog(
+                state,
+                screenModel,
+                onDismiss = { showUpdateResults = false },
+                onClose = {
+                    showUpdateResults = false
+                    if (openRefresh && !queueState.isTerminal) navigator.pop()
+                },
+                onSetUpInstaller = { navigator.push(exh.recs.settings.FindNewSourcesScreen(anchor = "installer_header")) },
+            )
+        }
+
+        val resolvedAnchor = if (fromNotification || openRefresh) {
             when {
                 queueState.isTerminal -> "summary"
-                !queueState.isIdle || state.canContinue -> "progress"
+                !queueState.isIdle || (!openRefresh && state.canContinue) -> "progress"
+                openRefresh -> "refresh_suggestions"
                 else -> "two_checks"
             }
         } else {
@@ -321,7 +356,9 @@ class SourceEvaluationScreen(
                 // KMK: the For You shortcut returns to root and asks HomeScreen to select the tab.
                 AppBar(
                     // KMK v0.8.25: a top bar has room for about twenty characters on a phone
-                    title = stringResource(KMR.strings.rec_hub_check_sources_short),
+                    title = stringResource(
+                        if (openRefresh) KMR.strings.source_evaluation_update_results_title else KMR.strings.rec_hub_check_sources_short,
+                    ),
                     navigateUp = navigateUp,
                     actions = {
                         RecommendationSettingsDetailActions(
@@ -381,7 +418,7 @@ class SourceEvaluationScreen(
                     // KMK <--
 
                     // Status / Progress section
-                    if (!queueState.isIdle || state.canContinue) {
+                    if (!queueState.isIdle || (!openRefresh && state.canContinue)) {
                         item(key = "progress") {
                             if (!queueState.isIdle) {
                                 EvaluationProgressCard(
@@ -422,6 +459,10 @@ class SourceEvaluationScreen(
                     }
 
                     // KMK v0.8.25 -->
+                    if (openRefresh) {
+                        sourceEvaluationRefreshRow(state) { showUpdateResults = true }
+                        return@LazyColumn
+                    }
                     item(key = "two_checks") {
                         Column(
                             modifier = Modifier
@@ -774,8 +815,7 @@ class SourceEvaluationScreen(
                             // KMK v0.8.15-fix1: per-row Install eligibility -- see
                             // SourceEvaluationRowActionPolicy and SourceEvaluationScreenModel
                             // .installEvaluatedSource().
-                            val isBlocked = evaluation.extensionKey in state.unsafeSources.map { "${it.signatureHash}|${it.extensionPkgName}" } ||
-                                state.blockedPackages.any { it.pkgName == evaluation.extensionPkgName }
+                            val isBlocked = evaluation.extensionKey in unsafeKeys || evaluation.extensionPkgName in blockedNames
                             val installEligibility = SourceEvaluationRowActionPolicy.installEligibility(
                                 isInstalled = evaluation.extensionKey in state.installedExtensionKeys,
                                 isBlocked = isBlocked,
@@ -1365,53 +1405,6 @@ private fun InfoCard(
 
 // KMK --> v0.6.16: quarantine card and row composables
 @Composable
-private fun UnsafeSourcesCard(
-    unsafeCount: Int,
-    unsafeHiddenCount: Int,
-    onView: () -> Unit,
-    onClear: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(MaterialTheme.padding.medium),
-            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary,
-                )
-                Text(
-                    text = stringResource(KMR.strings.source_evaluation_unsafe_sources_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            if (unsafeHiddenCount > 0) {
-                Text(
-                    text = pluralStringResource(KMR.plurals.source_evaluation_unsafe_sources_count, count = unsafeHiddenCount, unsafeHiddenCount),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
-                TextButton(onClick = onView) {
-                    Text(stringResource(KMR.strings.source_evaluation_unsafe_sources_view))
-                }
-                TextButton(onClick = onClear) {
-                    Text(stringResource(KMR.strings.source_evaluation_unsafe_sources_clear))
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun UnsafeSourceRow(
     unsafe: SourceEvaluationUnsafeSource,
     evaluationModeEnabled: Boolean,
@@ -1612,50 +1605,6 @@ private fun SafetyDiagnosticsRow(
 // KMK <--
 
 // KMK --> v0.6.18: blocked extension packages card and row composables
-@Composable
-private fun BlockedPackagesCard(
-    blockedCount: Int,
-    onView: () -> Unit,
-    onClear: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(MaterialTheme.padding.medium),
-            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Error,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                )
-                Text(
-                    text = stringResource(KMR.strings.source_evaluation_blocked_packages_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Text(
-                text = pluralStringResource(KMR.plurals.source_evaluation_blocked_packages_count, count = blockedCount, blockedCount),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall)) {
-                TextButton(onClick = onView) {
-                    Text(stringResource(KMR.strings.source_evaluation_blocked_packages_view))
-                }
-                TextButton(onClick = onClear) {
-                    Text(stringResource(KMR.strings.source_evaluation_blocked_packages_clear))
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun BlockedPackageRow(
     pkg: UnsafeExtensionPackage,
@@ -2992,6 +2941,16 @@ fun androidx.compose.foundation.lazy.LazyListScope.sourceMatchItems(
                 // are refused (not silently temp-installed via Shizuku/Current) when
                 // Private is unavailable; make that visible instead of only showing
                 // per-source errors.
+                if (state.recQualityDeferredCount > 0) {
+                    Text(
+                        text = pluralStringResource(
+                            KMR.plurals.source_evaluation_temporarily_unavailable,
+                            count = state.recQualityDeferredCount,
+                            state.recQualityDeferredCount,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 if (state.recQualityNonInstalledSkippedCount > 0) {
                     Text(
                         text = pluralStringResource(KMR.plurals.source_evaluation_rec_quality_private_required_message, count = state.recQualityNonInstalledSkippedCount, state.recQualityNonInstalledSkippedCount),
@@ -3473,6 +3432,7 @@ fun SourceEvaluationUpdateResultsDialog(
     screenModel: SourceEvaluationScreenModel,
     onDismiss: () -> Unit,
     onSetUpInstaller: () -> Unit,
+    onClose: () -> Unit = onDismiss,
 ) {
     val installerReady = state.installerPolicy?.canStart == true
     val canStart = installerReady && state.queueState.isIdle && !state.isLoadingCandidates
@@ -3496,7 +3456,7 @@ fun SourceEvaluationUpdateResultsDialog(
     }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = onClose,
         title = { Text(stringResource(KMR.strings.source_evaluation_update_results_title)) },
         text = {
             Column(
@@ -3589,7 +3549,7 @@ fun SourceEvaluationUpdateResultsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_close)) }
+            TextButton(onClick = onClose) { Text(stringResource(MR.strings.action_close)) }
         },
     )
 }

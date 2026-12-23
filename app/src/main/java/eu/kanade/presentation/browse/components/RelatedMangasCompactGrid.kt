@@ -59,6 +59,8 @@ fun RelatedMangasCompactGrid(
                             RelatedMangaTitle(
                                 title = stringResource(MR.strings.loading),
                                 subtitle = null,
+                                // KMK: The grid already handles title taps.
+                                showArrow = false,
                                 onClick = {},
                                 onLongClick = null,
                                 modifier = Modifier

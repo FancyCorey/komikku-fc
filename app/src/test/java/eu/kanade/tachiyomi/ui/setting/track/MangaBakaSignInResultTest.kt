@@ -12,26 +12,28 @@ class MangaBakaSignInResultTest {
     @Test
     fun `cancelling account selection preserves the existing account`() = runTest {
         val tracker = mockk<MangaBaka>(relaxed = true)
-        every { tracker.verifyOAuthState("current") } returns true
+        every { tracker.consumeOAuthState(any()) } returns null
+        every { tracker.consumeOAuthState("current") } returns "verifier"
 
         completeMangaBakaSignIn(tracker, null, "current")
         completeMangaBakaSignIn(tracker, "", "current")
 
         verify(exactly = 0) { tracker.logout() }
-        coVerify(exactly = 0) { tracker.login(any()) }
+        coVerify(exactly = 0) { tracker.loginWithVerifier(any(), any()) }
     }
 
     @Test
     fun `only the current browser sign-in can deliver a code`() = runTest {
         val tracker = mockk<MangaBaka>(relaxed = true)
-        every { tracker.verifyOAuthState("current") } returns true
+        every { tracker.consumeOAuthState(any()) } returns null
+        every { tracker.consumeOAuthState("current") } returns "verifier"
 
         completeMangaBakaSignIn(tracker, "old", "stale")
         completeMangaBakaSignIn(tracker, "old", "")
         completeMangaBakaSignIn(tracker, "new", "current")
 
-        coVerify(exactly = 0) { tracker.login("old") }
-        coVerify(exactly = 1) { tracker.login("new") }
+        coVerify(exactly = 0) { tracker.loginWithVerifier("old", any()) }
+        coVerify(exactly = 1) { tracker.loginWithVerifier("new", "verifier") }
         verify(exactly = 0) { tracker.logout() }
     }
 }

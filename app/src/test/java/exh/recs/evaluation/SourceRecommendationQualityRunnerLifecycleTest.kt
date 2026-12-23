@@ -6,7 +6,10 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.SourceRuntimeFailure
+import eu.kanade.tachiyomi.source.SourceRuntimeFailureKind
 import eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry
+import eu.kanade.tachiyomi.source.SourceRuntimeOperation
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.SManga
@@ -111,6 +114,41 @@ class SourceRecommendationQualityRunnerLifecycleTest {
             coVerify(atLeast = 1) { source.getSearchManga(any(), any(), any()) }
             coVerify(exactly = 0) { manager.withTemporaryPrivateExtension<Unit>(any(), any()) }
         } finally {
+            runner.cancel()
+        }
+    }
+
+    @Test
+    fun `temporarily held sources keep previous results and are excluded from checked count`() = runBlocking {
+        coEvery { taste.await() } returns TasteProfile.EMPTY
+        val source = mockk<Source> {
+            every { id } returns 913L
+            every { name } returns "Test Reader"
+            every { lang } returns "en"
+        }
+        every { evaluation.sourceId } returns 913L
+        every { evaluation.lang } returns "en"
+        installed.value = listOf(
+            mockk<Extension.Installed> {
+                every { pkgName } returns "test.reader"
+                every { signatureHash } returns "test-signature"
+                every { sources } returns listOf(source)
+            },
+        )
+        SourceRuntimeFailureRegistry.record(
+            SourceRuntimeFailure(913L, "Test Reader", "en", SourceRuntimeOperation.Search, SourceRuntimeFailureKind.Network, Exception()),
+        )
+        try {
+            runner.start(listOf(evaluation), SourceEvaluationInstallerPolicy.InstallerMode.CURRENT, installedOnly = true)
+            awaitStatus(SourceRecommendationQualityQueueState.Status.Completed)
+            val result = runner.state.value
+            assertEquals(1, result.deferredCount)
+            assertEquals(0, result.checkedCount)
+            assertEquals(1, result.copy(completedCount = 3, nonInstalledSkippedCount = 1).checkedCount)
+            coVerify(exactly = 0) { repository.upsert(any()) }
+            coVerify(exactly = 0) { source.getSearchManga(any(), any(), any()) }
+        } finally {
+            SourceRuntimeFailureRegistry.clear(913L)
             runner.cancel()
         }
     }

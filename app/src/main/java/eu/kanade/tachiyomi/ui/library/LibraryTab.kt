@@ -84,6 +84,7 @@ import exh.recs.loved.RatedMangaScreen
 import exh.source.MERGED_SOURCE_ID
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -347,15 +348,13 @@ data object LibraryTab : Tab {
                         }
                     },
                     onSelectionUpdateClicked = {
-                        val started = screenModel.updateSelectedManga()
                         scope.launch {
-                            val msgRes = if (started) {
-                                KMR.strings.updating
-                            } else {
-                                MR.strings.update_already_running
-                            }
-                            if (started) {
-                                screenModel.clearSelection()
+                            val msgRes = try {
+                                if (screenModel.updateSelectedManga()) KMR.strings.updating else MR.strings.update_already_running
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                MR.strings.unknown_error
                             }
                             snackbarHostState.showSnackbar(context.stringResource(msgRes))
                         }

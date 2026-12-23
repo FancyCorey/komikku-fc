@@ -9,13 +9,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -25,11 +25,14 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImagePainter
 import coil3.compose.SubcomposeAsyncImage
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_BIG
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_MEDIUM
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_NORMAL
@@ -38,6 +41,9 @@ import eu.kanade.tachiyomi.R
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.manga.model.MangaCover as DomainMangaCover
+
+// KMK: scope cache-only reads to surfaces explicitly displaying offline data.
+internal val LocalOfflineCovers = staticCompositionLocalOf { false }
 
 enum class MangaCover(val ratio: Float) {
     Square(1f / 1f),
@@ -94,31 +100,19 @@ enum class MangaCover(val ratio: Float) {
                 },
             )
 
+        val model = if (LocalOfflineCovers.current && (data is DomainMangaCover || data is Manga)) {
+            val context = LocalContext.current
+            remember(context, data) {
+                ImageRequest.Builder(context).data(data).networkCachePolicy(CachePolicy.DISABLED).build()
+            }
+        } else {
+            data
+        }
         SubcomposeAsyncImage(
-            model = data,
+            model = model,
             // KMK -->
-            loading = {
-                Box(
-                    modifier = modifierColored,
-                ) {
-                    CircularProgressIndicator(
-                        color = tint?.let { Color(it) } ?: CoverPlaceholderOnBgColor,
-                        modifier = Modifier
-                            .size(
-                                when (size) {
-                                    Size.Big -> COVER_TEMPLATE_SIZE_BIG
-                                    Size.Medium -> COVER_TEMPLATE_SIZE_MEDIUM
-                                    else -> COVER_TEMPLATE_SIZE_NORMAL
-                                },
-                            )
-                            .align(Alignment.Center),
-                        strokeWidth = when (size) {
-                            Size.Normal -> 3.dp
-                            else -> 2.dp
-                        },
-                    )
-                }
-            },
+            // KMK: keep the themed frame still. Coil fades in uncached artwork using the app motion scale.
+            loading = {},
             error = {
                 Box(
                     modifier = modifierColored,
@@ -226,5 +220,7 @@ enum class MangaCoverHide(private val ratio: Float) {
 
 internal const val RatioSwitchToPanorama = 0.75f
 
-internal val CoverPlaceholderColor = Color(0x1F888888)
-internal val CoverPlaceholderOnBgColor = Color(0x8F888888)
+internal val CoverPlaceholderColor: Color
+    @Composable get() = MaterialTheme.colorScheme.surfaceContainerHighest
+internal val CoverPlaceholderOnBgColor: Color
+    @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant

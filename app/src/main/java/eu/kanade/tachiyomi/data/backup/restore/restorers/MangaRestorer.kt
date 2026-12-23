@@ -28,12 +28,23 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.model.hasSameRemoteEntry
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.time.ZonedDateTime
 import java.util.Date
 import kotlin.math.max
 import kotlin.math.min
+
+/** Restore may advance a known entry but never replaces the user's binding. */
+internal fun mergeRestoredTrack(saved: Track, incoming: Track): Track =
+    if (saved.hasSameRemoteEntry(incoming) && incoming.lastChapterRead.isFinite() &&
+        incoming.lastChapterRead > saved.lastChapterRead
+    ) {
+        saved.copy(lastChapterRead = incoming.lastChapterRead)
+    } else {
+        saved
+    }
 
 class MangaRestorer(
     private var isSync: Boolean = false,
@@ -143,16 +154,18 @@ class MangaRestorer(
     }
 
     private suspend fun restoreExistingManga(manga: Manga, dbManga: Manga): Manga {
-        return if (manga.version > dbManga.version) {
-            updateManga(dbManga.copyFrom(manga).copy(id = dbManga.id))
-        } else {
-            updateManga(manga.copyFrom(dbManga).copy(id = dbManga.id))
-        }
+        // KMK: sync already chose the library event independently of the metadata version.
+        val merged = if (manga.version > dbManga.version) dbManga.copyFrom(manga) else manga.copyFrom(dbManga)
+        val date = if (isSync && manga.favorite && manga.dateAdded > 0) manga.dateAdded else merged.dateAdded
+        return updateManga(merged.copy(id = dbManga.id, dateAdded = date))
     }
 
     private fun Manga.copyFrom(newer: Manga): Manga {
         return this.copy(
             favorite = this.favorite || newer.favorite,
+            // KMK --> upstream 5322fabde
+            dateAdded = restoredDateAdded(this, newer),
+            // KMK <--
             // SY -->
             ogTitle = newer.ogTitle,
             ogAuthor = newer.ogAuthor,
@@ -489,55 +502,16 @@ class MangaRestorer(
     }
 
     private suspend fun restoreTracking(manga: Manga, backupTracks: List<BackupTracking>) {
-        val dbTrackByTrackerId = getTracks.await(manga.id).associateBy { it.trackerId }
-
-        val (existingTracks, newTracks) = backupTracks
-            .mapNotNull {
-                val track = it.getTrackImpl()
-                val dbTrack = dbTrackByTrackerId[track.trackerId]
-                    ?: // New track
-                    return@mapNotNull track.copy(
-                        id = 0, // Let DB assign new ID
-                        mangaId = manga.id,
-                    )
-
-                if (track.forComparison() == dbTrack.forComparison()) {
-                    // Same state; skip
-                    return@mapNotNull null
-                }
-
-                // Update to an existing track
-                dbTrack.copy(
-                    remoteId = track.remoteId,
-                    libraryId = track.libraryId,
-                    lastChapterRead = max(dbTrack.lastChapterRead, track.lastChapterRead),
-                )
-            }
-            .partition { it.id > 0 }
-
-        if (newTracks.isNotEmpty()) {
-            insertTrack.awaitAll(newTracks)
-        }
-        if (existingTracks.isNotEmpty()) {
-            handler.await(true) {
-                existingTracks.forEach { track ->
-                    manga_syncQueries.update(
-                        track.mangaId,
-                        track.trackerId,
-                        track.remoteId,
-                        track.libraryId,
-                        track.title,
-                        track.lastChapterRead,
-                        track.totalChapters,
-                        track.status,
-                        track.score,
-                        track.remoteUrl,
-                        track.startDate,
-                        track.finishDate,
-                        track.private,
-                        track.id,
-                    )
-                }
+        if (backupTracks.isEmpty()) return
+        val existing = getTracks.getByMangaId(manga.id).associateBy { it.trackerId }
+        for (backup in backupTracks) {
+            val incoming = backup.getTrackImpl().copy(id = 0, mangaId = manga.id)
+            val saved = existing[incoming.trackerId]
+            if (saved == null) {
+                insertTrack.insertIfAbsent(incoming)
+            } else {
+                val merged = mergeRestoredTrack(saved, incoming)
+                if (merged != saved) insertTrack.updateIfUnchanged(saved, merged)
             }
         }
     }
@@ -640,8 +614,6 @@ class MangaRestorer(
     }
     // SY <--
 
-    private fun Track.forComparison() = this.copy(id = 0L, mangaId = 0L)
-
     /**
      * Restores the excluded scanlators for the manga.
      *
@@ -665,3 +637,14 @@ class MangaRestorer(
         }
     }
 }
+
+// KMK -->
+/**
+ * The date added of an entry that a restore merges from [base] and [newer]. It stays in the library when either
+ * side has it there, and only a side that has it there has a date added (0 otherwise), so take it from that side:
+ * the base when it's in the library there, else the other side.
+ */
+internal fun restoredDateAdded(base: Manga, newer: Manga): Long {
+    return if (!base.favorite && newer.favorite) newer.dateAdded else base.dateAdded
+}
+// KMK <--

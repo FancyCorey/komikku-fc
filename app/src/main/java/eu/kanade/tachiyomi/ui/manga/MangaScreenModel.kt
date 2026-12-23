@@ -100,6 +100,8 @@ import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
@@ -119,6 +121,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import logcat.LogPriority
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.manga.model.toDomainManga
@@ -273,6 +276,8 @@ class MangaScreenModel(
     private val inspectExactEdition: Boolean = false,
 ) : StateScreenModel<MangaScreenModel.State>(State.Loading()) {
 
+    private val relatedMangaFetchGate = RelatedMangaFetchGate()
+
     private val successState: State.Success?
         get() = state.value as? State.Success
 
@@ -346,13 +351,16 @@ class MangaScreenModel(
         }
     }
 
-    init {
+    private fun observeDetails(isMerged: Boolean) {
         screenModelScope.launchIO {
             val details = getMangaAndChapters.subscribe(mangaId, applyFilter = true).distinctUntilChanged()
                 // SY -->
                 .combine(
-                    getMergedChaptersByMangaId.subscribe(mangaId, true, applyFilter = true)
-                        .distinctUntilChanged(),
+                    if (isMerged) {
+                        getMergedChaptersByMangaId.subscribe(mangaId, true, applyFilter = true).distinctUntilChanged()
+                    } else {
+                        flowOf(emptyList<Chapter>())
+                    },
                 ) { (manga, chapters), mergedChapters ->
                     if (manga.source == MERGED_SOURCE_ID) {
                         manga to mergedChapters
@@ -393,22 +401,26 @@ class MangaScreenModel(
                     CombineState(pair, flatMetadata)
                 }
                 .combine(
-                    combine(
-                        getMergedMangaById.subscribe(mangaId)
-                            .distinctUntilChanged(),
-                        getMergedReferencesById.subscribe(mangaId)
-                            .distinctUntilChanged(),
-                    ) { manga, references ->
-                        if (manga.isNotEmpty()) {
-                            MergedMangaData(
-                                references,
-                                manga.associateBy { it.id },
-                                references.map { it.mangaSourceId }.distinct()
-                                    .map { sourceManager.getOrStub(it) },
-                            )
-                        } else {
-                            null
+                    if (isMerged) {
+                        combine(
+                            getMergedMangaById.subscribe(mangaId)
+                                .distinctUntilChanged(),
+                            getMergedReferencesById.subscribe(mangaId)
+                                .distinctUntilChanged(),
+                        ) { manga, references ->
+                            if (manga.isNotEmpty()) {
+                                MergedMangaData(
+                                    references,
+                                    manga.associateBy { it.id },
+                                    references.map { it.mangaSourceId }.distinct()
+                                        .map { sourceManager.getOrStub(it) },
+                                )
+                            } else {
+                                null
+                            }
                         }
+                    } else {
+                        flowOf<MergedMangaData?>(null)
                     },
                 ) { state, mergedData ->
                     state.copy(mergedData = mergedData)
@@ -446,7 +458,9 @@ class MangaScreenModel(
                     }
             }
         }
+    }
 
+    init {
         screenModelScope.launchIO {
             getExcludedScanlators.subscribe(mangaId)
                 .flowWithLifecycle(lifecycle)
@@ -504,17 +518,31 @@ class MangaScreenModel(
         observeDownloads()
 
         screenModelScope.launchIO {
-            val manga = getMangaAndChapters.awaitManga(mangaId)
-            mutableState.value = State.Loading(manga.title)
+            val manga = try {
+                getMangaAndChapters.awaitManga(mangaId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutableState.value = State.Loading(failed = true)
+                return@launchIO
+            }
+            mutableState.value = State.Loading(manga.title, manga)
+            // KMK: Bound the wait for extensions. Cached details and Back work without a source.
+            val readyAtLoad = awaitMangaSources(sourceManager.isSourceMapReady)
+            observeDetails(manga.source == MERGED_SOURCE_ID)
 
             // SY -->
-            val mergedData = getMergedReferencesById.await(mangaId).takeIf { it.isNotEmpty() }?.let { references ->
-                MergedMangaData(
-                    references,
-                    getMergedMangaById.await(mangaId).associateBy { it.id },
-                    references.map { it.mangaSourceId }.distinct()
-                        .map { sourceManager.getOrStub(it) },
-                )
+            val mergedData = if (manga.source == MERGED_SOURCE_ID) {
+                getMergedReferencesById.await(mangaId).takeIf { it.isNotEmpty() }?.let { references ->
+                    MergedMangaData(
+                        references,
+                        getMergedMangaById.await(mangaId).associateBy { it.id },
+                        references.map { it.mangaSourceId }.distinct()
+                            .map { sourceManager.getOrStub(it) },
+                    )
+                }
+            } else {
+                null
             }
             val chapters = if (manga.source == MERGED_SOURCE_ID) {
                 getMergedChaptersByMangaId.await(mangaId, applyFilter = true)
@@ -560,7 +588,7 @@ class MangaScreenModel(
                     }.toImmutableSet(),
                     // SY <--
                     excludedScanlators = getExcludedScanlators.await(mangaId).toImmutableSet(),
-                    isRefreshingData = needRefreshInfo || needRefreshChapter,
+                    isRefreshingData = readyAtLoad && (needRefreshInfo || needRefreshChapter),
                     dialog = null,
                     hideMissingChapters = libraryPreferences.hideMissingChapters.get(),
                     // SY -->
@@ -602,6 +630,12 @@ class MangaScreenModel(
 
             // Start observe tracking since it only needs mangaId
             observeTrackers()
+
+            if (!readyAtLoad) {
+                sourceManager.isSourceMapReady.first { it }
+                val registered = sourceManager.getOrStub(manga.source)
+                updateSuccessState { it.copy(source = registered, meta = raiseMetadata(meta, registered)) }
+            }
 
             // Fetch info-chapters when needed
             if (screenModelScope.isActive) {
@@ -703,7 +737,8 @@ class MangaScreenModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            logcat(LogPriority.WARN, e) { "Local tracking group consolidation failed" }
+            // KMK: the exception type only; its message can carry titles or addresses.
+            logcat(LogPriority.WARN) { "Local tracking group consolidation failed (${e.javaClass.simpleName})" }
         }
         // KMK <--
         // Local replay also runs on load and when external tracker syncing is disabled.
@@ -713,7 +748,8 @@ class MangaScreenModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            logcat(LogPriority.WARN, e) { "Local tracking progress reconciliation failed" }
+            // KMK: the exception type only; its message can carry titles or addresses.
+            logcat(LogPriority.WARN) { "Local tracking progress reconciliation failed (${e.javaClass.simpleName})" }
         }
     }
     // KMK <--
@@ -1222,16 +1258,28 @@ class MangaScreenModel(
         }
     }
 
+    // KMK: Progress usually repeats for the same chapter. Validate the hint after reorders.
+    private var lastDownloadIndex = -1
+
     private fun updateDownloadState(download: Download) {
         updateSuccessState { successState ->
-            val modifiedIndex = successState.chapters.indexOfFirst { it.id == download.chapter.id }
-            if (modifiedIndex < 0) return@updateSuccessState successState
-
-            val newChapters = successState.chapters.toMutableList().apply {
-                val item = removeAt(modifiedIndex)
-                    .copy(downloadState = download.status, downloadProgress = download.progress)
-                add(modifiedIndex, item)
+            val id = download.chapter.id
+            val hint = lastDownloadIndex
+            val modifiedIndex = if (successState.chapters.getOrNull(hint)?.id == id) {
+                hint
+            } else {
+                successState.chapters.indexOfFirst { it.id == id }
             }
+            if (modifiedIndex < 0) return@updateSuccessState successState
+            lastDownloadIndex = modifiedIndex
+
+            // KMK: Duplicate progress events should not copy or shift an entire chapter list.
+            val row = successState.chapters[modifiedIndex]
+            val status = download.status
+            val progress = download.progress
+            if (row.downloadState == status && row.downloadProgress == progress) return@updateSuccessState successState
+            val newChapters = successState.chapters.toMutableList()
+            newChapters[modifiedIndex] = row.copy(downloadState = status, downloadProgress = progress)
             successState.copy(chapters = newChapters)
         }
     }
@@ -1252,14 +1300,13 @@ class MangaScreenModel(
             queuedDownloads.keys,
         )
         val mergedSources = mergedData?.sources?.takeIf { it.size > 2 }.orEmpty()
-        val mergedSourcesById = buildMap { mergedSources.forEach { putIfAbsent(it.id, it) } }
+        val sourceNames = indexChapterSourceNames(mergedSources) { it.getNameForMangaInfo() }
         return map { chapter ->
             val activeDownload = queuedDownloads[chapter.id]
 
             // SY -->
             @Suppress("NAME_SHADOWING")
             val manga = mergedData?.manga?.get(chapter.mangaId) ?: manga
-            val source = mergedSourcesById[manga.source]
             // SY <--
             val downloadState = when {
                 activeDownload != null -> activeDownload.status
@@ -1273,7 +1320,7 @@ class MangaScreenModel(
                 downloadProgress = activeDownload?.progress ?: 0,
                 selected = chapter.id in selectedChapterIds,
                 // SY -->
-                sourceName = source?.getNameForMangaInfo(),
+                sourceName = sourceNames[manga.source]?.value,
                 showScanlator = !isExhManga,
                 // SY <--
             )
@@ -1316,39 +1363,42 @@ class MangaScreenModel(
         val expandRelatedMangas = uiPreferences.expandRelatedMangas.get()
         if ((!onDemand && !expandRelatedMangas) || manga?.source == MERGED_SOURCE_ID) return
 
-        // start fetching related mangas
-        setRelatedMangasFetchedStatus(false)
+        if (!relatedMangaFetchGate.tryEnter()) return
 
         fun exceptionHandler(e: Throwable) {
-            logcat(LogPriority.ERROR) { "Manga exception handler received a failure" }
-            val message = with(context) { e.formattedMessage }
-
-            screenModelScope.launch {
-                snackbarHostState.showSnackbar(message = message)
+            if (e is CancellationException) return
+            val kind = exh.recs.RecommendationErrorClassifier.classify(e)
+            logcat(LogPriority.ERROR) { "Related manga unavailable ($kind)" }
+            if (onDemand) {
+                screenModelScope.launch {
+                    snackbarHostState.showSnackbar(context.stringResource(exh.recs.recommendationErrorMessageRes(kind)))
+                }
             }
         }
-        val state = successState ?: return
-        val relatedMangasEnabled = sourcePreferences.relatedMangas.get()
 
         try {
-            if (state.source !is StubSource && relatedMangasEnabled) {
-                state.source.getRelatedMangaList(state.manga.toSManga(), { e -> exceptionHandler(e) }) { pair, _ ->
-                    /* Push found related mangas into collection */
-                    val relatedManga = RelatedManga.Success.fromPair(pair) { mangaList ->
-                        mangaList
-                            .map { it.toDomainManga(state.source.id) }
-                            .distinctBy { it.url }
-                            .let { networkToLocalManga(manga = it, updateInfo = false) }
-                    }
+            val state = successState ?: return
+            if (state.source is StubSource || !sourcePreferences.relatedMangas.get()) return
+            setRelatedMangasFetchedStatus(false)
+            currentCoroutineContext().ensureActive()
+            state.source.getRelatedMangaList(state.manga.toSManga(), { e -> exceptionHandler(e) }) { pair, _ ->
+                currentCoroutineContext().ensureActive()
+                /* Push found related mangas into collection */
+                val relatedManga = RelatedManga.Success.fromPair(pair) { mangaList ->
+                    mangaList
+                        .map { it.toDomainManga(state.source.id) }
+                        .distinctBy { it.url }
+                        .let { networkToLocalManga(manga = it, updateInfo = false) }
+                }
 
-                    updateSuccessState { successState ->
-                        val relatedMangaCollection =
-                            successState.relatedMangaCollection
-                                ?.toMutableStateList()
-                                ?.apply { add(relatedManga) }
-                                ?: listOf(relatedManga)
-                        successState.copy(relatedMangaCollection = relatedMangaCollection)
-                    }
+                currentCoroutineContext().ensureActive()
+                updateSuccessState { successState ->
+                    val relatedMangaCollection =
+                        successState.relatedMangaCollection
+                            ?.toMutableStateList()
+                            ?.apply { add(relatedManga) }
+                            ?: listOf(relatedManga)
+                    successState.copy(relatedMangaCollection = relatedMangaCollection)
                 }
             }
         } catch (e: CancellationException) {
@@ -1356,10 +1406,14 @@ class MangaScreenModel(
         } catch (e: Exception) {
             exceptionHandler(e)
         } finally {
-            if (onFinish != null) {
-                onFinish()
-            } else {
-                setRelatedMangasFetchedStatus(true)
+            try {
+                if (onFinish != null) {
+                    onFinish()
+                } else {
+                    setRelatedMangasFetchedStatus(true)
+                }
+            } finally {
+                relatedMangaFetchGate.exit()
             }
         }
     }
@@ -2461,6 +2515,23 @@ class MangaScreenModel(
         updateSuccessState { it.copy(dialog = Dialog.FullCover) }
     }
 
+    // KMK: after Use as main, offer the old library entry only while it's still in the library
+    fun offerMigrationFrom(oldMangaId: Long) {
+        if (oldMangaId == mangaId) return
+        screenModelScope.launchIO {
+            while (true) {
+                val available = state.filterIsInstance<State.Success>().first { it.dialog == null }
+                val old = getManga.await(oldMangaId)?.takeIf { it.favorite } ?: return@launchIO
+                val offered = withUIContext {
+                    val current = successState ?: return@withUIContext false
+                    if (current.dialog != null || current.manga.id != available.manga.id) return@withUIContext false
+                    mutableState.compareAndSet(current, current.copy(dialog = Dialog.Migrate(target = current.manga, current = old)))
+                }
+                if (offered) return@launchIO
+            }
+        }
+    }
+
     fun showMigrateDialog(duplicate: Manga) {
         val manga = successState?.manga ?: return
         updateSuccessState { it.copy(dialog = Dialog.Migrate(target = manga, current = duplicate)) }
@@ -2522,7 +2593,12 @@ class MangaScreenModel(
 
     sealed interface State {
         @Immutable
-        data class Loading(val title: String? = null) : State
+        data class Loading(
+            val title: String? = null,
+            // KMK: the saved row already has the cover, so the placeholder can show it.
+            val manga: Manga? = null,
+            val failed: Boolean = false,
+        ) : State
 
         @Immutable
         data class Success(
@@ -2720,6 +2796,16 @@ internal class ChapterPresentation(
     }
 }
 
+// KMK: labels depend on language and evaluation preferences. Reuse them only within this chapter snapshot.
+internal fun indexChapterSourceNames(sources: List<Source>, label: (Source) -> String): Map<Long, Lazy<String>> {
+    if (sources.isEmpty()) return emptyMap()
+    return buildMap {
+        for (source in sources) {
+            getOrPut(source.id) { lazy(LazyThreadSafetyMode.NONE) { label(source) } }
+        }
+    }
+}
+
 internal fun indexMangaChapterDownloads(queue: List<Download>): Map<Long, Download> = buildMap {
     queue.forEach { download -> putIfAbsent(download.chapter.id, download) }
 }
@@ -2766,6 +2852,19 @@ sealed interface PagePreviewState {
 // SY <--
 
 // KMK -->
+internal suspend fun awaitMangaSources(ready: kotlinx.coroutines.flow.StateFlow<Boolean>): Boolean =
+    ready.value || kotlinx.coroutines.withTimeoutOrNull(2_000L) { ready.first { it } } == true
+
+internal class RelatedMangaFetchGate {
+    private val mutex = Mutex()
+
+    fun tryEnter(): Boolean = mutex.tryLock()
+
+    fun exit() {
+        mutex.unlock()
+    }
+}
+
 sealed interface RelatedManga {
     data object Loading : RelatedManga
 

@@ -187,6 +187,12 @@
             android:configChanges="uiMode|orientation|screenSize"
             android:exported="false" />
 
+        <!-- KMK: one settings page opened from the reader; Back returns to the reader. -->
+        <activity
+            android:name=".ui.setting.InContextSettingsActivity"
+            android:configChanges="uiMode|orientation|screenSize"
+            android:exported="false" />
+
         <activity
             android:name=".extension.util.ExtensionInstallActivity"
             android:exported="false"
@@ -210,6 +216,17 @@
                 <data android:host="mangabaka-auth" />
                 <data android:host="myanimelist-auth" />
                 <data android:host="shikimori-auth" />
+            </intent-filter>
+
+            <!-- KMK v0.9.6: Comick requires a reverse-domain scheme; each build answers only its own sign-in -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="${applicationId}" />
+                <data android:sspPrefix="/comick-auth" />
             </intent-filter>
         </activity>
         <activity

@@ -30,10 +30,10 @@ Open **Library > Tracked manga groups** and check the group's versions. If you w
 
 ## For You shows few or no manga
 
-1. Open **Settings > For You > For You feed** and check enabled sources.
+1. Open **Settings > Recommendations > For You feed** and check enabled sources.
 2. In **Your taste**, check recommendation languages, tag filters, and minimum chapter count.
 3. Read each source row's message, then refresh For You after changing a setting.
-4. If results are still missing, use **Check source** when offered, or open **Settings > For You > Troubleshooting** to see the loading problem and its options.
+4. If results are still missing, use **Check source** when offered, or open **Settings > Recommendations > Troubleshooting** to see the loading problem and its options.
 
 ![Diagram for For You shows few or no manga](../diagrams/guide-flows/troubleshooting/for-you-shows-few-or-no-manga.svg)
 
@@ -44,9 +44,9 @@ A strong source-fit rating does not guarantee many visible recommendations. Fit 
 
 An empty list does not prove the source has no manga. If its searches return no manga without an error, For You tries its Popular page, still using your filters. If manga return but none share a tag with your taste, **Show looser matches** under **For You feed** can show a few eligible ones instead of an empty row.
 
-**Settings > For You > Troubleshooting** lists sources that failed to load, and any sources the automatic check is skipping on For You. See [Recommendations](recommendations.md), [Recommendation settings](recommendation-settings.md), and [Sources](sources.md) for the controls that affect this list.
+**Settings > Recommendations > Troubleshooting** lists sources that failed to load, and any sources the automatic check is skipping on For You. See [Recommendations](recommendations.md), [Recommendation settings](recommendation-settings.md), and [Sources](sources.md) for the controls that affect this list.
 
-In **Suggested for you**, clear a search that finds nothing before changing your settings. Also check dismissed suggestions, dislikes, content filters, languages, and repository availability.
+In **Suggested sources for you**, clear a search that finds nothing before changing your settings. Also check dismissed suggestions, dislikes, content filters, languages, and repository availability.
 
 ## A For You source keeps failing
 
@@ -57,7 +57,7 @@ Tap **Try again** on one row or **Retry** on the failure card for all failed sou
 
 <img src="../diagrams/recommendations/failed-source.svg" width="460" alt="Read the failed row's hint and use Check source when offered. Keep a source that works for reading, manage a broken extension, or disable the source only in For You.">
 
-A source that takes too long ends as an error row with **Try again**. The limit adapts to other sources in that refresh, between 30 seconds and 3 minutes. It can still time out on a slow connection; it is not an unlimited wait.
+For You can retry a slow source up to three times per refresh while online. If it still fails, select **Try again**. The time limit for each attempt adapts to other sources in that refresh, between 30 seconds and 3 minutes. It can still time out on a slow connection; it is not an unlimited wait.
 
 **Don't use in For You** affects recommendations only; it does not uninstall the extension. Turn the source back on under **For You feed**.
 
@@ -74,7 +74,12 @@ An ordinary image or page-list failure does not automatically suppress every lat
 
 In **Find best version**, tap **Retry** if a chapter list fails. If the comparison opens but the chapter does not load, tap **Retry loading chapter**. Choose **Back to versions** to check a different chapter or source.
 
-If the reader also fails, try opening the chapter from **Browse > Sources**. If the chapter is unavailable there, compare a different chapter or version.
+In **0.9.6 Dev**, if a chapter won’t open, check the message in the reader. If you’re offline, reconnect and tap **Retry**. **Back** returns to the screen you came from.
+
+To check another edition, tap **Try another source**. [Find Best Version](versions.md) opens at the chapter you tried to read. This shortcut is available for ordinary chapter requests when the manga is available. Previews and text search results stay tied to the edition you chose.
+
+<p align="center"><img src="../visual-guide/v0.9.6/reader-offline.png" width="280" alt="Offline reader with Retry, Try another source and Back buttons"></p>
+<p align="center"><em>v0.9.6 development build · An offline chapter on a phone.</em></p>
 
 If alternate-source switching cannot find the matching chapter, check the chapter list and its scanlator or release-group labels. Choose the appropriate chapter instead of assuming different sources number every chapter identically. See [Reading](reading.md) and [Compare versions](versions.md).
 

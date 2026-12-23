@@ -69,6 +69,8 @@ internal fun GroupPickerDialog(
     // KMK v0.9.0: a manga already in a group moves to the chosen group, or leaves its group, straight away
     moving: Boolean = false,
     manga: Manga? = null,
+    // KMK: gear to the settings for what a group shares
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     var query by remember { mutableStateOf("") }
     var selected by remember(matches) { mutableStateOf(matches.preselected) }
@@ -86,7 +88,18 @@ internal fun GroupPickerDialog(
     if (!visible) return
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (moving) androidStringResource(R.string.manage_group_move_picker) else stringResource(KMR.strings.track_locally)) },
+        title = {
+            val title = if (moving) androidStringResource(R.string.manage_group_move_picker) else stringResource(KMR.strings.track_locally)
+            if (onOpenSettings != null && !moving) {
+                eu.kanade.presentation.components.TitleWithSettings(
+                    title = title,
+                    settingsDescription = stringResource(KMR.strings.kmk_local_tracking_settings),
+                    onSettingsClick = onOpenSettings,
+                )
+            } else {
+                Text(title)
+            }
+        },
         text = {
             BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                 // Leave room for the search field and multiple results after dialog chrome and IME insets.

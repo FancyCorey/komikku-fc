@@ -117,6 +117,9 @@ internal fun BestVersionReaderComparison(
     onMigrate: ((BestVersionTrialTarget) -> Unit)?,
     originKey: MangaIdentityKey?,
 ) {
+    fun versionLabel(target: BestVersionTrialTarget): String =
+        listOfNotNull(sourceLabel(target.manga.source), target.chapter.scanlator?.takeIf(String::isNotBlank)).joinToString(" · ")
+
     var partnerKey by rememberSaveable(primary.selector) { mutableStateOf<String?>(null) }
     var showingPartner by rememberSaveable(primary.selector) { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
@@ -140,7 +143,7 @@ internal fun BestVersionReaderComparison(
                         BestVersionCompactComparisonHeader(
                             source = sourceLabel(selected.manga.source),
                             chapter = selected.chapterLabel,
-                            switchSource = partner?.let { sourceLabel((if (showingPartner) primary else it).manga.source) },
+                            switchSource = partner?.let { versionLabel(if (showingPartner) primary else it) },
                             onDismiss = onDismiss,
                             onSwitchVersion = { showingPartner = !showingPartner },
                             onChooseVersion = if (alternatives.size > 1) {
@@ -169,12 +172,12 @@ internal fun BestVersionReaderComparison(
                                 FilterChip(
                                     selected = !showingPartner,
                                     onClick = { showingPartner = false },
-                                    label = { Text(sourceLabel(primary.manga.source)) },
+                                    label = { Text(versionLabel(primary)) },
                                 )
                                 FilterChip(
                                     selected = showingPartner,
                                     onClick = { showingPartner = true },
-                                    label = { Text(sourceLabel(partner.manga.source)) },
+                                    label = { Text(versionLabel(partner)) },
                                 )
                             }
                         }
@@ -224,7 +227,7 @@ internal fun BestVersionReaderComparison(
                                 BestVersionEditionCover(item.manga)
                                 Column(Modifier.weight(1f)) {
                                     Text(sourceLabel(item.manga.source))
-                                    Text(item.chapter.name, style = MaterialTheme.typography.bodySmall)
+                                    Text(item.chapterLabel, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }

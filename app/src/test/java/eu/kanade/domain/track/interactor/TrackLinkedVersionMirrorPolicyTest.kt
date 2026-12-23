@@ -8,7 +8,7 @@ import tachiyomi.domain.track.model.Track
 class TrackLinkedVersionMirrorPolicyTest {
 
     private fun track(id: Long, mangaId: Long, remoteId: Long = 20L, chapter: Double = 4.0, status: Long = 1L) = Track(
-        id = id, mangaId = mangaId, trackerId = 10L, remoteId = remoteId, libraryId = 7L + id, title = "T$id",
+        id = id, mangaId = mangaId, trackerId = 10L, remoteId = remoteId, libraryId = 7L, title = "T$id",
         lastChapterRead = chapter, totalChapters = 0L, status = status, score = 0.0, remoteUrl = "u$id",
         startDate = 0L, finishDate = 0L, private = false,
     )
@@ -47,6 +47,7 @@ class TrackLinkedVersionMirrorPolicyTest {
 
     @Test
     fun `never lowers progress, never crosses remote entries, and skips no-op writes`() {
+        assertNull(TrackLinkedVersionMirrorPolicy.mirror(track(2, 2), track(1, 1, chapter = 9.0).copy(libraryId = 8L)))
         assertNull(TrackLinkedVersionMirrorPolicy.mirror(track(2, 2, chapter = 10.0), track(1, 1, chapter = 9.0)))
         assertNull(TrackLinkedVersionMirrorPolicy.mirror(track(2, 2, remoteId = 21L), track(1, 1, chapter = 9.0)))
         assertNull(TrackLinkedVersionMirrorPolicy.mirror(track(2, 2, remoteId = 0L), track(1, 1, remoteId = 0L, chapter = 9.0)))

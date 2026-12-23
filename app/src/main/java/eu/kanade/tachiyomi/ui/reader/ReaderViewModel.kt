@@ -95,6 +95,7 @@ import eu.kanade.tachiyomi.ui.reader.timer.ReaderTimerSessionStore
 import eu.kanade.tachiyomi.ui.reader.timer.ReaderTimerStateCodec
 import eu.kanade.tachiyomi.ui.reader.timer.ReaderTimerWarningPolicy
 import eu.kanade.tachiyomi.ui.reader.timer.SystemReaderTimerClock
+import eu.kanade.tachiyomi.ui.reader.timer.shouldCheckpointAfter
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.R2LPagerViewer
@@ -123,12 +124,15 @@ import exh.util.EvaluationModeFormatter
 import exh.util.defaultReaderType
 import exh.util.mangaType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -147,13 +151,13 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.storage.UniFileTempFileManager
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
-import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
@@ -196,6 +200,9 @@ import java.util.UUID
  * Presenter used by the activity to perform background operations.
  */
 private const val KEY_SCHEDULE_ENTITLEMENT = "reader_schedule_entitlement"
+
+// KMK: The saved chapter can belong to an edition opened inside the reader, not the intent's manga.
+private const val KEY_ROUTE_MANGA_ID = "reader_route_manga_id"
 
 class ReaderViewModel @JvmOverloads constructor(
     private val savedState: SavedStateHandle,
@@ -368,6 +375,10 @@ class ReaderViewModel @JvmOverloads constructor(
         }
 
     private var timerSessionKey: String? = null
+    private var lastTimerCheckpoint: ReaderTimerSession? = null
+    private val hasSavedTimerState = savedState.contains(ReaderTimerStateCodec.KEY_PHASE)
+    private var readerInForeground = false
+    private var scheduleEvaluationJob: Job? = null
 
     // KMK v0.8.4 -->
     /**
@@ -405,7 +416,12 @@ class ReaderViewModel @JvmOverloads constructor(
             savedState[ReaderTimerStateCodec.KEY_EXTRA_USED] = encoded.extraUsed
             savedState[ReaderTimerStateCodec.KEY_PAUSED_FROM] = encoded.pausedFrom
             savedState[ReaderTimerStateCodec.KEY_PAUSE_REASON] = encoded.pauseReason
-            timerSessionKey?.let { ReaderTimerSessionStore.put(it, session) }
+            timerSessionKey?.let { key ->
+                if (session.shouldCheckpointAfter(lastTimerCheckpoint)) {
+                    ReaderTimerSessionStore.put(key, session)
+                    lastTimerCheckpoint = session
+                }
+            }
         },
     )
     val timerState: StateFlow<ReaderTimerSession> = timerCoordinator.state
@@ -426,18 +442,33 @@ class ReaderViewModel @JvmOverloads constructor(
 
     private fun setTimerSessionKey(mangaId: Long, chapterId: Long) {
         val key = "$mangaId:$chapterId"
-        if (timerSessionKey == key) return
+        val previousKey = timerSessionKey
+        if (previousKey == key) return
         timerSessionKey = key
-        ReaderTimerSessionStore.get(key)?.let {
-            timerCoordinator.restore(it)
-            // The activity may have resumed before asynchronous reader initialization completed.
-            // Replaying foreground here preserves the documented auto-resume behavior.
-            timerCoordinator.onReaderForeground()
+        lastTimerCheckpoint = null
+        val session = timerState.value
+        if (previousKey == null && !hasSavedTimerState && session.phase == ReaderTimerPhase.IDLE) {
+            ReaderTimerSessionStore.get(key)?.let(timerCoordinator::restore)
+        } else if (session.phase != ReaderTimerPhase.IDLE) {
+            ReaderTimerSessionStore.put(key, session, replacingKey = previousKey)
+            lastTimerCheckpoint = session
         }
+        // Asynchronous initialization can finish after the reader has already paused.
+        if (readerInForeground) timerCoordinator.onReaderForeground()
     }
 
     /** Called from ReaderActivity.onResume. Idempotent. */
     fun onReaderForeground() {
+        readerInForeground = true
+        if (scheduleEvaluationJob?.isActive != true) {
+            scheduleEvaluationJob = viewModelScope.launch {
+                while (true) {
+                    // Schedule windows are minute-granular. Recalculate against local time at each boundary.
+                    delay(60_000L - Math.floorMod(System.currentTimeMillis(), 60_000L))
+                    evaluateSchedule()
+                }
+            }
+        }
         timerCoordinator.onReaderForeground()
         scheduleGraceCoordinator.onReaderForeground() // KMK v0.8.5
         state.value.viewerChapters
@@ -447,6 +478,9 @@ class ReaderViewModel @JvmOverloads constructor(
 
     /** Called from ReaderActivity.onPause/onStop. Idempotent. */
     fun onReaderBackground() {
+        readerInForeground = false
+        scheduleEvaluationJob?.cancel()
+        scheduleEvaluationJob = null
         timerCoordinator.onReaderBackground()
         scheduleGraceCoordinator.onReaderBackground() // KMK v0.8.5
         state.value.viewerChapters
@@ -460,9 +494,7 @@ class ReaderViewModel @JvmOverloads constructor(
      * Optional reading schedule enforcement. Deliberately a *second, independent* instance of the
      * same [ReaderTimerCoordinator]/[ReaderTimerReducer] used by the manual timer above — not a
      * schedule branch added to the reducer itself. When the schedule becomes RESTRICTED, this
-     * coordinator is started with a zero-length duration and `finishCurrentChapter = true`; its
-     * very first tick immediately (sub-second) drives it into CHAPTER_GRACE using the reducer's
-     * already-tested, unmodified grace logic — the current chapter is never interrupted, and the
+     * coordinator starts directly in chapter grace using the timer reducer. The
      * session ends non-destructively at the next chapter boundary. Kept fully separate from the
      * manual timer's session/state so a schedule restriction can never stomp a user-started timer,
      * and vice versa. The coordinator is restored from the same primitive SavedStateHandle contract
@@ -558,11 +590,7 @@ class ReaderViewModel @JvmOverloads constructor(
             nextEntitlement == ReaderScheduleEntitlement.CurrentChapterGrace &&
             scheduleGraceCoordinator.state.value.phase == ReaderTimerPhase.IDLE
         ) {
-            scheduleGraceCoordinator.start(
-                0L,
-                ReaderTimerWarningPolicy.NONE,
-                ReaderTimerGracePolicy(finishCurrentChapter = true, allowExtraChapter = false),
-            )
+            scheduleGraceCoordinator.startChapterGrace()
         } else if (nextEntitlement == ReaderScheduleEntitlement.OpenedWhileAllowed && scheduleGraceCoordinator.state.value.phase != ReaderTimerPhase.IDLE) {
             // Schedule reverted to ALLOWED/DISABLED before grace ever started for this session (only
             // reachable from OpenedWhileAllowed -> OpenedWhileAllowed, i.e. never actually entered
@@ -571,7 +599,7 @@ class ReaderViewModel @JvmOverloads constructor(
         }
 
         mutableIsReadingBlockedBySchedule.value = nextEntitlement.blocksReading
-        if (nextEntitlement.blocksReading) {
+        if (nextEntitlement.blocksReading && !previousEntitlement.blocksReading) {
             dismissAlternateSourcePresentation()
         }
     }
@@ -586,6 +614,19 @@ class ReaderViewModel @JvmOverloads constructor(
      * always resolved before this is ever consulted — never defaults to "not blocked" by omission.
      */
     private fun isChapterNavigationBlockedBySchedule(): Boolean = scheduleEntitlement.blocksReading
+
+    // Call on main before publishing a different chapter. The attempted transition consumes grace,
+    // so the loading chapter cannot become readable even if it was already preloaded.
+    private fun canPublishChapterForSchedule(currentChapterId: Long?, nextChapterId: Long?): Boolean {
+        evaluateSchedule()
+        if (scheduleEntitlement == ReaderScheduleEntitlement.CurrentChapterGrace &&
+            currentChapterId != null && nextChapterId != currentChapterId
+        ) {
+            scheduleGraceCoordinator.finishChapterGrace()
+            evaluateSchedule()
+        }
+        return !isChapterNavigationBlockedBySchedule()
+    }
     // KMK <--
 
     // KMK v0.8.8 -->
@@ -964,11 +1005,41 @@ class ReaderViewModel @JvmOverloads constructor(
     }
     private val downloadAheadAmount = downloadPreferences.autoDownloadWhileReading.get()
 
+    // KMK: groupId is null while the two sources aren't grouped yet; Use as main then asks "Treat these as the same manga?"
+    internal data class MainSourceChoice(val groupId: String?, val session: AlternateSourceReaderSession)
+
+    internal data class SameMangaPrompt(
+        val choice: MainSourceChoice,
+        val originTitle: String,
+        val originSource: String,
+        val targetTitle: String,
+        val targetSource: String,
+    )
+
+    private val mutableSameMangaPrompt = MutableStateFlow<SameMangaPrompt?>(null)
+    internal val sameMangaPrompt = mutableSameMangaPrompt.asStateFlow()
+
+    private val groupPrimaries by lazy { Injekt.get<tachiyomi.domain.taste.interactor.GetCrossSourceGroupPrimary>() }
+    private val mutableMainSourceGroup = MutableStateFlow<MainSourceChoice?>(null)
+    internal val mainSourceGroup = mutableMainSourceGroup.asStateFlow()
+    private var mainSourceLookup: Job? = null
+    internal var finishAfterMainSave = false
+    internal var savingMainSource = false
+        private set
+    private var chosenMainId: Long? = null
+
+    internal fun takeMainForExit(): Long? {
+        val chosen = chosenMainId ?: return null
+        chosenMainId = null
+        return chosen.takeIf { mainSourceSession()?.currentRoute?.mangaId == it }
+    }
+
     init {
         alternateSourceReaderState
             .onEach { machineState ->
                 mutableAlternateSourceContextActions.value =
                     AlternateSourceReaderPresentationPolicy.contextActions(machineState)
+                refreshMainSourceAction()
                 val retainFailedEntryChoice = machineState.phase == AlternateSourceReaderPhase.DEGRADED &&
                     machineState.failureReason == AlternateSourceReaderFailureReason.ROUTE_UNAVAILABLE &&
                     retainedAlternateSourceSelection != null
@@ -1007,8 +1078,6 @@ class ReaderViewModel @JvmOverloads constructor(
                 val isNatural = pendingChapterChangeIsNatural
                 pendingChapterChangeIsNatural = true // reset to the safe default for the next change
                 timerCoordinator.onChapterChanged(chapterId.toString(), isNatural)
-                // KMK v0.8.5: the schedule's independent grace coordinator gets the same signal.
-                scheduleGraceCoordinator.onChapterChanged(chapterId.toString(), isNatural)
             }
             .launchIn(viewModelScope)
 
@@ -1053,6 +1122,48 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     private val downloadCleanupLock = Mutex()
+
+    // KMK -->
+    private val finishedDownloadRemoval = Mutex()
+
+    @Volatile
+    private var finishedDownloadRemovalRequested = false
+
+    /** A finished chapter was kept because its pages may be on screen; page turns retry until it's gone. */
+    @Volatile
+    private var finishedDownloadKeptOnScreen = false
+
+    private val finishedDownloadRetryScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val finishedDownloadRetryWanted = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Entries a pass couldn't settle, with when; retried at most every [unsettledDownloadRetryIntervalMs]. */
+    private val unsettledFinishedDownloads = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
+    private fun unsettledRetryDue(id: Long, now: Long): Boolean =
+        unsettledFinishedDownloads[id]?.let { now - it >= unsettledDownloadRetryIntervalMs } ?: true
+
+    @androidx.annotation.VisibleForTesting
+    internal var unsettledDownloadRetryIntervalMs = 10_000L
+
+    /** Route replacements under way; a removal pass deletes nothing meanwhile, since they may open the same files. */
+    private val routesBeingBuilt = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** The removal pass now deleting downloads, if any; a route being built waits for it. */
+    @Volatile
+    private var downloadRemovalInProgress: CompletableDeferred<Unit>? = null
+    // KMK <--
+
+    // KMK -->
+    /**
+     * Page saves run off Main and can finish out of order. Each page that will be saved gets a number on Main,
+     * and the latest one per chapter id is kept with its page. Only the latest may move the saved page; a
+     * delayed completion saves the latest page instead of its own. Saves are serialized by [progressSaveLock].
+     */
+    private data class PageSelection(val serial: Long, val pageIndex: Int)
+    private val pageSelectionSerial = java.util.concurrent.atomic.AtomicLong()
+    private val latestPageSelection = java.util.concurrent.ConcurrentHashMap<Long, PageSelection>()
+    private val progressSaveLock = Mutex()
+    // KMK <--
 
     @Volatile
     private var downloadCleanupRequested = false
@@ -1101,16 +1212,26 @@ class ReaderViewModel @JvmOverloads constructor(
         if (!needsInit()) return Result.success(true)
         val requestedChapterId = chapterId.takeUnless { it == -1L } ?: initialChapterId
         val restoredPage = chapterPageIndex.takeIf { chapterId >= 0 }
-        return when (
-            val replacement = replaceReaderRoute(
-                mangaId,
-                requestedChapterId,
-                page,
-                restoredPage,
-                preview = preview,
-                ocrTarget = ocrTarget,
-            )
+        // KMK -->
+        val restoredMangaId = savedState.get<Long>(KEY_ROUTE_MANGA_ID)?.takeIf { chapterId >= 0 && it != mangaId }
+        var replacement = replaceReaderRoute(
+            restoredMangaId ?: mangaId,
+            requestedChapterId,
+            page,
+            restoredPage,
+            preview = preview,
+            // The OCR target names one page; after moving on, restore the saved chapter without it.
+            ocrTarget = ocrTarget?.takeIf { restoredMangaId == null && it.chapterId == requestedChapterId },
+            requireExactChapter = restoredMangaId != null,
+        )
+        if (replacement is ReaderRouteReplacementResult.Failed &&
+            (restoredMangaId != null || requestedChapterId != initialChapterId)
         ) {
+            // The restored edition or chapter cannot reopen; reopen what the intent asked for.
+            replacement = replaceReaderRoute(mangaId, initialChapterId, page, preview = preview, ocrTarget = ocrTarget)
+        }
+        // KMK <--
+        return when (replacement) {
             is ReaderRouteReplacementResult.Applied -> {
                 restoreAlternateSourceReaderSession()
                 Result.success(true)
@@ -1175,6 +1296,29 @@ class ReaderViewModel @JvmOverloads constructor(
         requireExactChapter: Boolean = false,
         canCommit: () -> Boolean = { true },
     ): ReaderRouteReplacementResult {
+        // KMK: counted until the new route is committed or discarded; see removeFinishedDownloadsOnce.
+        routesBeingBuilt.incrementAndGet()
+        try {
+            return replaceReaderRouteNow(
+                mangaId, requestedChapterId, page, restoredPage, preview, ocrTarget, checkAlternatePage,
+                requireExactChapter, canCommit,
+            )
+        } finally {
+            routesBeingBuilt.decrementAndGet()
+        }
+    }
+
+    private suspend fun replaceReaderRouteNow(
+        mangaId: Long,
+        requestedChapterId: Long,
+        page: Int?,
+        restoredPage: Int?,
+        preview: Boolean,
+        ocrTarget: OcrReaderTarget?,
+        checkAlternatePage: Boolean,
+        requireExactChapter: Boolean,
+        canCommit: () -> Boolean,
+    ): ReaderRouteReplacementResult {
         var presetValues: Map<String, String> = emptyMap()
         return routeOwner.replace(
             build = { generation ->
@@ -1207,10 +1351,17 @@ class ReaderViewModel @JvmOverloads constructor(
             },
             commit = { candidate, generation ->
                 if (!canCommit()) throw CancellationException("Reader selection no longer current")
+                val previous = activeRoute
+                if (previous != null &&
+                    !canPublishChapterForSchedule(previous.viewerChapters?.currChapter?.chapter?.id, candidate.selectedChapterId)
+                ) {
+                    throw CancellationException("Reading schedule blocks the new reader route")
+                }
                 // Only the winning generation may change global settings, before the viewer observes the new route.
                 readerPresetsHolder.value?.applyValues(presetValues)
                 commitReaderRoute(candidate, generation)
                 savedState[ReaderActivity.EXTRA_PREVIEW] = preview
+                savedState[KEY_ROUTE_MANGA_ID] = candidate.manga.id // KMK
             },
         )
     }
@@ -1248,6 +1399,31 @@ class ReaderViewModel @JvmOverloads constructor(
         page: Int?,
         generation: Long,
         restoredPage: Int? = null,
+        preview: Boolean,
+        ocrTarget: OcrReaderTarget?,
+        requireExactChapter: Boolean,
+    ): ReaderRouteState {
+        // KMK: its chapters are new objects a removal pass can't see, so it waits for one deleting now. A pass
+        // that starts deleting later sees this build counted (replaceReaderRoute) and skips.
+        downloadRemovalInProgress?.await()
+        return buildReaderRouteNow(
+            mangaId,
+            requestedChapterId,
+            page,
+            generation,
+            restoredPage,
+            preview,
+            ocrTarget,
+            requireExactChapter,
+        )
+    }
+
+    private suspend fun buildReaderRouteNow(
+        mangaId: Long,
+        requestedChapterId: Long,
+        page: Int?,
+        generation: Long,
+        restoredPage: Int?,
         preview: Boolean,
         ocrTarget: OcrReaderTarget?,
         requireExactChapter: Boolean,
@@ -1294,7 +1470,7 @@ class ReaderViewModel @JvmOverloads constructor(
             unfiltered = if (ocrTarget == null) unfilteredChapters else emptyList(),
             requestedId = requestedChapterId,
             requireExact = requireExactChapter || ocrTarget != null,
-        ) ?: if (ocrTarget != null) throw OcrPageUnavailableException() else error("Requested chapter unavailable for reader")
+        ) ?: if (ocrTarget != null) throw OcrPageUnavailableException() else throw NoSuchElementException("Requested chapter unavailable for reader")
         val chapters = if (selectedChapter in availableChapters) availableChapters else availableChapters + selectedChapter
         if (selectedChapter.id != requestedChapterId) {
             logcat(LogPriority.WARN) { "Reader launch chapter was unavailable; using the first ordered chapter" }
@@ -1312,11 +1488,14 @@ class ReaderViewModel @JvmOverloads constructor(
             )
         }
 
-        val chaptersForReader = if (readerPreferences.skipRead.get() || readerPreferences.skipFiltered.get()) {
+        // KMK: Read the two preferences once per route, rather than twice per chapter.
+        val skipRead = readerPreferences.skipRead.get()
+        val skipFiltered = readerPreferences.skipFiltered.get()
+        val chaptersForReader = if (skipRead || skipFiltered) {
             val filteredChapters = chapters.filterNot {
                 when {
-                    readerPreferences.skipRead.get() && it.read -> true
-                    readerPreferences.skipFiltered.get() -> {
+                    skipRead && it.read -> true
+                    skipFiltered -> {
                         (manga.unreadFilterRaw == Manga.CHAPTER_SHOW_READ && !it.read) ||
                             (manga.unreadFilterRaw == Manga.CHAPTER_SHOW_UNREAD && it.read) ||
                             (
@@ -1355,7 +1534,7 @@ class ReaderViewModel @JvmOverloads constructor(
             ?: if (ocrTarget?.chapterId == selectedChapter.id) {
                 throw OcrPageUnavailableException()
             } else {
-                error("Selected chapter unavailable after reader filtering")
+                throw NoSuchElementException("Selected chapter unavailable after reader filtering")
             }
         val archiveDegradations = mutableListOf<ArchiveReaderDegradation>()
         val route = ReaderRouteState(
@@ -1428,6 +1607,7 @@ class ReaderViewModel @JvmOverloads constructor(
             candidate.pendingDownload = candidate.viewerChapters?.currChapter?.let(::cancelQueuedDownloads)
         }
         activeRoute = candidate
+        refreshMainSourceAction()
         chapterId = candidate.selectedChapterId
         // Publish the prepared chapter and its page together. The chapter observer also reads this index.
         candidate.viewerChapters?.currChapter?.let { chapterPageIndex = it.requestedPage }
@@ -1455,6 +1635,9 @@ class ReaderViewModel @JvmOverloads constructor(
         page: Int? = null,
     ): ViewerChapters {
         route.loader.loadChapter(chapter, page)
+        // KMK: a load can end without loading the chapter when a newer load took it over. That's not a
+        // success, so the open chapter and page stay.
+        if (chapter.state !is ReaderChapter.State.Loaded) throw ChapterNotLoadedException()
         val chapterPosition = route.chapterList.indexOf(chapter)
         check(chapterPosition >= 0) { "Chapter does not belong to reader route" }
         return ViewerChapters(
@@ -1465,6 +1648,9 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     private class ReaderMangaUnavailableException : Exception()
+
+    // KMK
+    private class ChapterNotLoadedException : Exception("chapter load was taken over by a newer load")
 
     fun openAlternateSourceChooser(
         precedingChapterId: Long,
@@ -1495,7 +1681,13 @@ class ReaderViewModel @JvmOverloads constructor(
             mutableAlternateSourcePresentation.value = AlternateSourceReaderPresentation.ChoosingSource(
                 AlternateSourceReaderLoadState.Loading,
             )
-            val discovery = alternateSourceReaderCandidateGateway.discover(request, includeLiveSearch, explicitRetry)
+            val discovery = alternateSourceReaderCandidateGateway.discover(
+                request,
+                includeLiveSearch,
+                explicitRetry,
+                // Only a reader request may search. Background end checks and stale Next rows stay local.
+                searchIfEmpty = followingChapterId == null && !continueAfterFinished && readNextFromKey == null,
+            )
             currentCoroutineContext().ensureActive()
             val rows = discovery.candidates.map { candidate ->
                 val token = newAlternateSourceToken()
@@ -1523,9 +1715,9 @@ class ReaderViewModel @JvmOverloads constructor(
             val content = when {
                 rows.isNotEmpty() -> AlternateSourceReaderLoadState.Content(
                     items = rows,
-                    hasPartialFailure = discovery.failedSourceCount > 0,
+                    hasPartialFailure = discovery.incomplete,
                 )
-                discovery.failedSourceCount > 0 -> AlternateSourceReaderLoadState.Failed(
+                discovery.incomplete -> AlternateSourceReaderLoadState.Failed(
                     AlternateSourceReaderRecoveryReason.FAILED,
                 )
                 else -> AlternateSourceReaderLoadState.Empty
@@ -1552,6 +1744,7 @@ class ReaderViewModel @JvmOverloads constructor(
             mutableAlternateSourcePresentation.value = AlternateSourceReaderPresentation.ChoosingSource(
                 content = content,
                 selectedToken = selectedAlternateSourceToken,
+                searchedInstalledSources = discovery.searchedInstalledSources,
                 currentSourceLabel = originManga?.let { origin ->
                     if (sourcePreferencesForRatingPrompt.evaluationMode().get()) {
                         EvaluationModeFormatter.sourceLabel(origin.source)
@@ -1582,8 +1775,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 .getOrNull(route.chapterList.indexOf(current) + 1)
                 ?.chapter
                 ?.id,
-            // Keep the initial chooser focused on known alternatives. The explicit
-            // "Search installed sources" action owns the additional live lookup.
+            // At the end, search if there are no known alternatives. Mid-series search remains explicit.
             includeLiveSearch = false,
         )
     }
@@ -1970,6 +2162,148 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     /** Explicitly keeps the currently read alternate source in the user's library. */
+    private fun mainSourceSession() = AlternateSourceReaderPresentationPolicy.mainSourceSession(
+        alternateSourceReaderState.value,
+        activeRoute?.manga?.id,
+        activeRoute?.preview != false,
+    )
+
+    private suspend fun confirmedMainGroup(session: AlternateSourceReaderSession): String? {
+        val origin = session.primaryResumeRoute.record
+        val target = session.currentRoute.record
+        val group = getCrossSourceMangaLinks.awaitBySourceUrl(origin.source, origin.url)?.groupId ?: return null
+        if (getCrossSourceMangaLinks.awaitBySourceUrl(target.source, target.url)?.groupId != group) return null
+        if (!crossSourceIdentityAuthorizationResolver.isConfirmed(origin.source, origin.url, target.source, target.url)) return null
+        return group
+    }
+
+    private fun refreshMainSourceAction() {
+        mainSourceLookup?.cancel()
+        mutableMainSourceGroup.value = null
+        if (savingMainSource) return
+        val session = mainSourceSession() ?: return
+        mainSourceLookup = viewModelScope.launch {
+            try {
+                val group = confirmedMainGroup(session)
+                if (group == null) {
+                    currentCoroutineContext().ensureActive()
+                    if (mainSourceSession() == session) mutableMainSourceGroup.value = MainSourceChoice(null, session)
+                    return@launch
+                }
+                val stored = groupPrimaries.awaitByGroupId(group)
+                val target = session.currentRoute.record
+                if (stored?.source == target.source && stored.url == target.url) return@launch
+                currentCoroutineContext().ensureActive()
+                if (mainSourceSession() == session) mutableMainSourceGroup.value = MainSourceChoice(group, session)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Reading remains available when membership cannot be verified.
+            }
+        }
+    }
+
+    // KMK: Use as main from the top bar. A source that isn't grouped yet asks first.
+    internal fun requestUseAsMain(choice: MainSourceChoice) {
+        if (choice.groupId != null) {
+            useAlternateAsMain(choice)
+            return
+        }
+        if (savingMainSource || mutableMainSourceGroup.value != choice || mainSourceSession() != choice.session) return
+        viewModelScope.launch {
+            val session = choice.session
+            val origin = getManga.await(session.primaryResumeRoute.mangaId) ?: return@launch
+            val target = getManga.await(session.currentRoute.mangaId) ?: return@launch
+            fun label(source: Long) = if (sourcePreferencesForRatingPrompt.evaluationMode().get()) {
+                EvaluationModeFormatter.sourceLabel(source)
+            } else {
+                sourceManager.getOrStub(source).name
+            }
+            if (mainSourceSession() != session) return@launch
+            mutableSameMangaPrompt.value = SameMangaPrompt(choice, origin.title, label(origin.source), target.title, label(target.source))
+        }
+    }
+
+    internal fun dismissSameMangaPrompt() {
+        mutableSameMangaPrompt.value = null
+    }
+
+    /** Groups the two sources as one manga, then makes this one the main source. */
+    internal fun confirmSameMangaAndUseAsMain() {
+        val prompt = mutableSameMangaPrompt.value ?: return
+        mutableSameMangaPrompt.value = null
+        val session = prompt.choice.session
+        if (savingMainSource || mainSourceSession() != session) return
+        runMainSourceSave(session) {
+            val result = alternateSourceReaderCoordinator.confirmPair(session.bridgeKey) { originId, targetId ->
+                withUIContext {
+                    mainSourceSession() == session && originId == session.primaryResumeRoute.mangaId &&
+                        targetId == session.currentRoute.mangaId
+                }
+            }
+            if (result == AlternateSourceReaderCommandResult.PairConfirmed) confirmedMainGroup(session) else null
+        }
+    }
+
+    private fun useAlternateAsMain(choice: MainSourceChoice) {
+        val (group, session) = choice
+        if (group == null) return
+        if (savingMainSource || mutableMainSourceGroup.value != choice || mainSourceSession() != session) return
+        runMainSourceSave(session) { group }
+    }
+
+    private fun runMainSourceSave(session: AlternateSourceReaderSession, resolveGroup: suspend () -> String?) {
+        savingMainSource = true
+        mutableMainSourceGroup.value = null
+        val target = session.currentRoute.record
+        viewModelScope.launch {
+            val result = try {
+                saveReaderMainSource(
+                    savePrimary = {
+                        val group = resolveGroup()
+                        group != null && mainSourceSession() == session &&
+                            exh.recs.links.saveGroupMainSource(
+                                group,
+                                target.source,
+                                target.url,
+                                getCrossSourceMangaLinks,
+                                groupPrimaries,
+                                Injekt.get(),
+                                sourcePreferencesForRatingPrompt,
+                            ) { confirmedMainGroup(session) == group && mainSourceSession() == session }.succeeded
+                    },
+                    updateLibrary = {
+                        updateLibraryForNewMain(session).also { libraryReady ->
+                            if (libraryReady) chosenMainId = session.currentRoute.mangaId
+                        }
+                    },
+                )
+            } finally {
+                savingMainSource = false
+                refreshMainSourceAction()
+            }
+            eventChannel.send(Event.MainSourceSaved(result))
+        }
+    }
+
+    // When the old entry is in the library, leaving the reader offers Migrate / Copy.
+    private var migrateFromForExit: Long? = null
+
+    internal fun takeMigrateFromForExit(): Long? = migrateFromForExit.also { migrateFromForExit = null }
+
+    private suspend fun updateLibraryForNewMain(session: AlternateSourceReaderSession): Boolean {
+        migrateFromForExit = null
+        val target = getManga.await(session.currentRoute.mangaId) ?: return false
+        val origin = getManga.await(session.primaryResumeRoute.mangaId)
+        if (origin?.favorite == true && origin.id != target.id) {
+            migrateFromForExit = origin.id
+            return true
+        }
+        return target.favorite || updateManga.awaitUpdateFavorite(target.id, true)
+    }
+
+    private val pendingLibraryAdds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
     fun addCurrentMangaToLibrary() {
         val currentManga = manga ?: return
         val alternateState = alternateSourceReaderState.value
@@ -1984,9 +2318,42 @@ class ReaderViewModel @JvmOverloads constructor(
         ) {
             return
         }
-        if (currentManga.favorite) return
+        val id = currentManga.id
+        if (currentManga.favorite || !pendingLibraryAdds.add(id)) return
         viewModelScope.launchNonCancellable {
-            updateManga.awaitUpdateFavorite(currentManga.id, true)
+            val saved = try {
+                val added = updateManga.awaitUpdateFavorite(id, true)
+                if (added) {
+                    // Use the stored row, including its date added. A different route may already be open.
+                    val stored = try {
+                        getManga.await(id)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null // The write succeeded even if the updated row could not be read.
+                    }
+                    if (stored?.favorite == true) {
+                        mutableState.update { state ->
+                            val current = state.manga
+                            if (current?.id == id) {
+                                state.copy(manga = current.copy(favorite = stored.favorite, dateAdded = stored.dateAdded))
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                }
+                added
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            } finally {
+                pendingLibraryAdds.remove(id)
+            }
+            viewModelScope.launch {
+                if (manga?.id == id) eventChannel.send(Event.LibraryAddResult(saved))
+            }
         }
     }
 
@@ -2358,7 +2725,12 @@ class ReaderViewModel @JvmOverloads constructor(
 
     private suspend fun showLatestChapterOnRows(request: AlternateSourceReaderCandidateRequest, generation: Long) {
         val number = getChapter.await(request.precedingPrimaryChapterId)?.chapterNumber?.toFloat() ?: return
-        val report = aheadChecker.check(request, number)
+        if (generation != alternateSourceCandidateGeneration) return
+        val chooser = alternateSourcePresentation.value as? AlternateSourceReaderPresentation.ChoosingSource ?: return
+        val visible = chooser.content as? AlternateSourceReaderLoadState.Content ?: return
+        val candidates = visible.items.mapNotNull { alternateSourceMangaTokens[it.token]?.candidate }
+        mutableAlternateSourcePresentation.value = chooser.copy(checkingLater = true)
+        val report = aheadChecker.checkVisible(number, candidates, visible.hasPartialFailure)
         if (generation != alternateSourceCandidateGeneration) return
         val current = alternateSourcePresentation.value as? AlternateSourceReaderPresentation.ChoosingSource ?: return
         val content = current.content as? AlternateSourceReaderLoadState.Content ?: return
@@ -2372,7 +2744,11 @@ class ReaderViewModel @JvmOverloads constructor(
             labelled,
             report.aheadByKey.keys.toList(),
         ) { keyByToken[it.token].orEmpty() }
-        mutableAlternateSourcePresentation.value = current.copy(content = content.copy(items = ordered))
+        mutableAlternateSourcePresentation.value = current.copy(
+            content = content.copy(items = ordered),
+            checkingLater = false,
+            laterCoverage = report.coverage,
+        )
     }
     // KMK <--
 
@@ -2569,14 +2945,40 @@ class ReaderViewModel @JvmOverloads constructor(
         // SY -->
         page: Int? = null,
         // SY <--
+        // KMK: the last page selection before this visit; a finish after it counts (see ReaderRouteState).
+        shownAfter: Long? = null,
+    ): Boolean {
+        // KMK: a finished chapter being opened again keeps its download; once it's shown, until Back.
+        val id = chapter.chapter.id
+        // Under the chapter's lock, as the viewer's release checks it: one or the other goes first.
+        id?.let { synchronized(chapter) { route.beginOpening(it) } }
+        try {
+            return publishChapter(route, chapter, page, shownAfter)
+        } finally {
+            id?.let(route::endOpening)
+        }
+    }
+
+    private suspend fun publishChapter(
+        route: ReaderRouteState,
+        chapter: ReaderChapter,
+        page: Int?,
+        shownAfter: Long?,
     ): Boolean {
         val newChapters = prepareViewerChapters(route, chapter, page)
         var transferred = false
         try {
             return withUIContext {
                 if (activeRoute !== route || route.isReleased()) return@withUIContext false
+                // KMK: a chapter released since it loaded isn't shown.
+                if (newChapters.currChapter.state !is ReaderChapter.State.Loaded) return@withUIContext false
                 val previousChapters = route.viewerChapters
+                if (!canPublishChapterForSchedule(previousChapters?.currChapter?.chapter?.id, chapter.chapter.id)) {
+                    return@withUIContext false
+                }
                 route.viewerChapters = newChapters
+                // KMK: shown again, a finished chapter keeps its download (until Back) unless it's finished again.
+                newChapters.currChapter.chapter.id?.let { route.chapterShown(it, shownAfter ?: pageSelectionSerial.get()) }
                 if (!route.preview) route.pendingDownload = cancelQueuedDownloads(newChapters.currChapter)
                 mutableState.update {
                     it.copy(
@@ -2587,7 +2989,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 transferred = true
                 previousChapters?.unref()
                 true
-            }
+            }.also { published -> if (published) scheduleFinishedDownloadRemoval(route) }
         } finally {
             if (!transferred) newChapters.unref()
         }
@@ -2597,21 +2999,10 @@ class ReaderViewModel @JvmOverloads constructor(
      * Called when the user changed to the given [chapter] when changing pages from the viewer.
      * It's used only to set this chapter as active.
      */
-    private fun loadNewChapter(route: ReaderRouteState, chapter: ReaderChapter) {
+    private fun loadNewChapter(route: ReaderRouteState, chapter: ReaderChapter, shownAfter: Long? = null) {
         if (chapter !in route.chapterList || route.isReleased()) return
 
-        // KMK v0.8.7-fix1: this is the *natural* forward-paging transition (the viewer auto-advancing
-        // past the last page into the next chapter) — it calls loadChapter directly, bypassing
-        // loadAdjacent's gate, so it needs its own check. This is exactly the "no extra chapter"
-        // case the plan calls out: the schedule-grace coordinator is started with
-        // allowExtraChapter = false, so once the current chapter (the one grace was granted for)
-        // finishes, natural forward progression into a *new* chapter must be blocked exactly like a
-        // manual selection would be — blocksReading only becomes true once grace is actually
-        // consumed, so this does not interrupt the in-progress chapter grace was granted for.
-        if (isChapterNavigationBlockedBySchedule()) {
-            logcat { "Blocked natural chapter transition by reading schedule" }
-            return
-        }
+        if (!canPublishChapterForSchedule(route.viewerChapters?.currChapter?.chapter?.id, chapter.chapter.id)) return
 
         viewModelScope.launchIO {
             logcat { "Loading reader chapter" }
@@ -2620,7 +3011,7 @@ class ReaderViewModel @JvmOverloads constructor(
             restartReadTimer()
 
             try {
-                loadChapter(route, chapter)
+                loadChapter(route, chapter, shownAfter = shownAfter)
             } catch (e: Throwable) {
                 if (e is CancellationException) {
                     throw e
@@ -2648,27 +3039,64 @@ class ReaderViewModel @JvmOverloads constructor(
         loadAdjacent(route, chapter)
     }
 
-    private suspend fun loadAdjacent(route: ReaderRouteState, chapter: ReaderChapter) {
-        if (activeRoute !== route || route.isReleased()) return
+    // KMK -->
+    // Back on the adjacent-chapter loading dialog cancels only that load; the open chapter stays.
+    @Volatile
+    private var adjacentLoadJob: Job? = null
 
-        // KMK v0.8.7-fix1: real enforcement gate, checked directly here rather than only relying on
-        // the visual overlay — this is the single call site both natural forward/backward viewer
-        // navigation (loadNewChapter) and manual chapter-dialog selection (loadNewChapterFromDialog)
-        // funnel through, so gating it here covers both without duplicating the check. A blocked
-        // session (opened while restricted, or its chapter-grace allowance already consumed) can
-        // never load a *different* chapter — this does not affect an in-progress CurrentChapterGrace
-        // session finishing the chapter it is already on, since blocksReading is false during grace.
-        if (isChapterNavigationBlockedBySchedule()) {
-            logcat { "Blocked adjacent chapter load by reading schedule" }
-            return
+    // One adjacent load at a time; Back releases it at once, even if the source ignores cancellation.
+    private val adjacentRequest = java.util.concurrent.atomic.AtomicReference<Any?>(null)
+
+    fun cancelAdjacentLoad() {
+        adjacentRequest.set(null)
+        adjacentLoadJob?.cancel()
+        adjacentLoadJob = null
+        mutableState.update { it.copy(isLoadingAdjacentChapter = false) }
+    }
+    // KMK <--
+
+    /** KMK: Returns true only when the requested chapter was published to the viewer. */
+    private suspend fun loadAdjacent(route: ReaderRouteState, chapter: ReaderChapter): Boolean {
+        if (activeRoute !== route || route.isReleased()) return false
+        // KMK: Ownership, job registration and the dialog change only on Main, the same thread as Back.
+        return withUIContext {
+            val request = Any()
+            if (!adjacentRequest.compareAndSet(null, request)) return@withUIContext false
+            try {
+                loadAdjacentOwned(route, chapter, request)
+            } finally {
+                if (adjacentRequest.compareAndSet(request, null)) {
+                    mutableState.update { it.copy(isLoadingAdjacentChapter = false) }
+                }
+            }
         }
+    }
+
+    private suspend fun loadAdjacentOwned(route: ReaderRouteState, chapter: ReaderChapter, request: Any): Boolean {
+        // KMK <--
+        val allowed = withUIContext {
+            activeRoute === route &&
+                canPublishChapterForSchedule(route.viewerChapters?.currChapter?.chapter?.id, chapter.chapter.id)
+        }
+        if (!allowed) return false
 
         logcat { "Loading adjacent reader chapter" }
 
+        // KMK -->
+        if (adjacentRequest.get() !== request) return false
         mutableState.update { it.copy(isLoadingAdjacentChapter = true) }
+        var published = false
+        var load: Job? = null
+        // KMK <--
         try {
-            withIOContext {
-                loadChapter(route, chapter)
+            // KMK: A child job so the dialog can cancel it; failures still rethrow here.
+            coroutineScope {
+                val job = launch(Dispatchers.IO) {
+                    published = loadChapter(route, chapter)
+                }
+                load = job
+                adjacentLoadJob = job
+                job.join()
             }
         } catch (e: Throwable) {
             if (e is CancellationException) {
@@ -2676,14 +3104,20 @@ class ReaderViewModel @JvmOverloads constructor(
             }
             logcat(LogPriority.ERROR, e)
         } finally {
-            mutableState.update { it.copy(isLoadingAdjacentChapter = false) }
+            // KMK: The caller clears the loading flag only while this request still owns it.
+            if (adjacentLoadJob === load) adjacentLoadJob = null
         }
+        return published
     }
 
     /**
      * Called when the viewers decide it's a good time to preload a [chapter] and improve the UX so
      * that the user doesn't have to wait too long to continue reading.
      */
+    // KMK: null outside tests.
+    @androidx.annotation.VisibleForTesting
+    internal var afterPreloadStateCheckForTest: (suspend () -> Unit)? = null
+
     suspend fun preload(chapter: ReaderChapter) {
         val route = activeRoute ?: return
         if (chapter !in route.chapterList || route.isReleased()) return
@@ -2710,30 +3144,48 @@ class ReaderViewModel @JvmOverloads constructor(
                 skipCache = true,
             )
             if (isDownloaded) {
-                chapter.state = ReaderChapter.State.Wait
+                // KMK: only a failed load is reset, under the chapter's lock, so a load that has just
+                // published is never undone.
+                synchronized(chapter) {
+                    if (chapter.state is ReaderChapter.State.Error) chapter.state = ReaderChapter.State.Wait
+                }
             }
         }
 
         if (chapter.state != ReaderChapter.State.Wait && chapter.state !is ReaderChapter.State.Error) {
             return
         }
+        // KMK: test seam between the check above and the load's own check under the chapter lock.
+        afterPreloadStateCheckForTest?.invoke()
+        // KMK: a finished chapter's download is kept while it loads; the viewer decides once it's loaded.
+        val id = chapter.chapter.id
+        id?.let { synchronized(chapter) { route.beginOpening(it) } }
+        try {
+            preloadChapter(route, chapter)
+        } finally {
+            id?.let(route::endOpening)
+        }
+    }
 
+    private suspend fun preloadChapter(route: ReaderRouteState, chapter: ReaderChapter) {
         try {
             logcat { "Preloading reader chapter" }
-            route.loader.loadChapter(chapter)
+            // KMK: a background load never takes the chapter from the reader's own load.
+            route.loader.loadChapter(chapter, background = true)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e
             }
             return
         }
+        // KMK: nothing was preloaded when another load owns the chapter.
+        if (chapter.state !is ReaderChapter.State.Loaded) return
         withUIContext {
             if (activeRoute === route && !route.isReleased()) {
                 eventChannel.trySend(Event.ReloadViewerChapters)
             } else {
-                chapter.pageLoader?.recycle()
-                chapter.pageLoader = null
-                chapter.state = ReaderChapter.State.Wait
+                // KMK: under the chapter's lock, like any other release.
+                chapter.release()
             }
         }
     }
@@ -2757,7 +3209,14 @@ class ReaderViewModel @JvmOverloads constructor(
 
         val route = activeRoute ?: return
         val selectedChapter = page.chapter
-        if (selectedChapter !in route.chapterList || route.isReleased()) return
+        if (selectedChapter !in route.chapterList || route.isReleased() || isChapterNavigationBlockedBySchedule()) return
+        val previousChapter = route.viewerChapters?.currChapter
+        if (previousChapter != selectedChapter &&
+            !canPublishChapterForSchedule(previousChapter?.chapter?.id, selectedChapter.chapter.id)
+        ) {
+            return
+        }
+
         alternateSourceReaderState.value.session?.let { session ->
             exactBridgeRoute(
                 route = route,
@@ -2780,18 +3239,33 @@ class ReaderViewModel @JvmOverloads constructor(
 
         val pages = selectedChapter.pages ?: return
 
-        val chapterCompleted = page.status !is Page.State.Error &&
+        // KMK: the page's status is read once; loaders update it off Main.
+        val pageLoaded = page.status !is Page.State.Error
+        val chapterCompleted = pageLoaded &&
             (pages.lastIndex == page.index || (hasExtraPage && pages.lastIndex - 1 == page.index))
+        // KMK -->
+        // The page shown is recorded here, on Main and in order, so a delayed save of an earlier page can't
+        // replace it.
+        val selection = pageSelectionSerial.incrementAndGet()
+        // A page that failed to load, or one read in incognito, saves nothing, so it never replaces an earlier
+        // page's save.
+        val pageSaves = pageLoaded && !route.incognitoMode
+        if (pageSaves) selectedChapter.chapter.id?.let { latestPageSelection[it] = PageSelection(selection, page.index) }
+        mutableState.update { it.copy(currentPage = page.index + 1) }
+        selectedChapter.requestedPage = page.index
+        chapterPageIndex = page.index
+        // KMK <--
         // Capture completion while the pages are still loaded, even if Back is pressed immediately.
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             withContext(NonCancellable + Dispatchers.IO) {
-                updateChapterProgress(route, selectedChapter, page, hasExtraPage, chapterCompleted)
+                updateChapterProgress(route, selectedChapter, page, hasExtraPage, chapterCompleted, selection, pageSaves)
             }
         }
 
         if (selectedChapter != getCurrentChapter()) {
             logcat { "Setting reader chapter as active" }
-            loadNewChapter(route, selectedChapter)
+            // KMK: swiped into it, so this selection is part of the new visit.
+            loadNewChapter(route, selectedChapter, shownAfter = selection - 1)
         }
 
         val inDownloadRange = page.number.toDouble() / pages.size > 0.25
@@ -2800,6 +3274,12 @@ class ReaderViewModel @JvmOverloads constructor(
         }
 
         eventChannel.trySend(Event.PageChanged)
+        // KMK: a finished chapter kept because its pages were still on screen is retried as reading goes on.
+        val now = System.currentTimeMillis()
+        val retryDue = unsettledFinishedDownloads.keys.any { it in route.finishedDownloads && unsettledRetryDue(it, now) }
+        if (finishedDownloadKeptOnScreen || retryDue) {
+            scheduleFinishedDownloadRemoval(route)
+        }
     }
 
     private fun downloadNextChapters(route: ReaderRouteState) {
@@ -2844,27 +3324,15 @@ class ReaderViewModel @JvmOverloads constructor(
             }.take(downloadAheadAmount)
 
             // KMK -->
-            if (preloadOnline) {
-                // Only chapters this preload adds are temporary; ones already saved or queued keep their status.
-                val added = chaptersToDownload.filter { chapter ->
-                    val chapterManga = mangas[chapter.mangaId] ?: return@filter false
-                    downloadManager.getQueuedDownloadOrNull(chapter.id) == null &&
-                        !downloadManager.isChapterDownloaded(
-                            chapter.name,
-                            chapter.scanlator,
-                            chapter.url,
-                            chapterManga.ogTitle,
-                            chapterManga.source,
-                            chapterManga.id,
-                        )
-                }
-                exh.download.TemporaryPreloads.add(downloadPreferences, added.map { it.id })
-            }
+            // Only chapters a preload adds are temporary; ones already saved or queued keep their status. The download
+            // manager marks them as it queues them.
             chaptersToDownload.groupBy { it.mangaId }.forEach { (mangaId, chapters) ->
                 val chapterManga = mangas[mangaId] ?: return@forEach
                 downloadManager.downloadChapters(
                     chapterManga,
                     chapters,
+                    preload = preloadOnline,
+                    ahead = true,
                 )
             }
             // KMK <--
@@ -2889,7 +3357,12 @@ class ReaderViewModel @JvmOverloads constructor(
      *
      * @param currentChapter current chapter, which is going to be marked as read.
      */
-    private suspend fun deleteChapterIfNeeded(route: ReaderRouteState, currentChapter: ReaderChapter) {
+    private suspend fun deleteChapterIfNeeded(
+        route: ReaderRouteState,
+        currentChapter: ReaderChapter,
+        // KMK: the page selection that finished it
+        selection: Long? = null,
+    ) {
         val removeAfterReadSlots = downloadPreferences.removeAfterReadSlots.get()
         if (removeAfterReadSlots == -1) return
 
@@ -2897,13 +3370,13 @@ class ReaderViewModel @JvmOverloads constructor(
         route.pendingDownload = null
 
         if (removeAfterReadSlots == 0) {
-            enqueueDeleteReadChapters(route, currentChapter)
+            enqueueDeleteReadChapters(route, currentChapter, removeOnceBehind = true, finishedAt = selection, slots = 0)
             return
         }
 
         val currentChapterPosition = route.chapterList.indexOf(currentChapter)
         route.chapterList.getOrNull(currentChapterPosition - removeAfterReadSlots)?.let { chapter ->
-            enqueueDeleteReadChapters(route, chapter)
+            enqueueDeleteReadChapters(route, chapter, slots = removeAfterReadSlots)
         }
     }
 
@@ -2920,7 +3393,7 @@ class ReaderViewModel @JvmOverloads constructor(
     private suspend fun deleteDupChapterIfNeeded(route: ReaderRouteState, chapterToDelete: ReaderChapter) {
         val removeAfterReadSlots = downloadPreferences.removeAfterReadSlots.get()
         if (removeAfterReadSlots != 0) return
-        enqueueDeleteReadChapters(route, chapterToDelete)
+        enqueueDeleteReadChapters(route, chapterToDelete, removeOnceBehind = true, slots = 0)
     }
     // KMK <--
 
@@ -2936,22 +3409,22 @@ class ReaderViewModel @JvmOverloads constructor(
         hasExtraPage: Boolean,
         // SY <--
         chapterCompleted: Boolean,
+        // KMK -->
+        selection: Long,
+        pageSaves: Boolean,
+        // KMK <--
     ) {
         val pageIndex = page.index
         val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
         val isSyncEnabled = syncPreferences.isSyncEnabled()
 
         val isCurrentRoute = activeRoute === route && !route.isReleased()
-        if (!isCurrentRoute && !(chapterCompleted && closingReadRoute === route)) return
-        if (isCurrentRoute) {
-            mutableState.update { it.copy(currentPage = pageIndex + 1) }
-            readerChapter.requestedPage = pageIndex
-            chapterPageIndex = pageIndex
-        }
+        // KMK: a reader closed with Back still saves its pages; a delayed earlier page is dropped below.
+        if (!isCurrentRoute && closingReadRoute !== route) return
+        // KMK: the shown page was recorded in onPageSelected.
 
-        if (!route.incognitoMode && page.status !is Page.State.Error) {
-            readerChapter.chapter.last_page_read = pageIndex
-
+        // KMK: whether the page saves was decided when it was selected.
+        if (!route.incognitoMode && pageSaves) {
             val completionEntries = if (chapterCompleted) {
                 exh.util.ChapterUndoRecorder.buildReadEntries(
                     sourcePreferencesForRatingPrompt,
@@ -2978,19 +3451,34 @@ class ReaderViewModel @JvmOverloads constructor(
                 maybeShowChapterCompletionRatingPrompt(route, readerChapter, pageIndex, hasExtraPage, page.status is Page.State.Error)
             }
 
-            val updated = updateChapter.await(
-                ChapterUpdate(
-                    id = readerChapter.chapter.id!!,
-                    read = readerChapter.chapter.read,
-                    lastPageRead = readerChapter.chapter.last_page_read.toLong(),
-                ),
-            )
+            // KMK -->
+            // Only the latest page selected in this chapter moves its saved page. A delayed save of an earlier
+            // page is dropped, except that a completed chapter is still saved as read, with the latest page,
+            // which may not have been saved itself if the reader closed first.
+            val updated = progressSaveLock.withLock {
+                val chapterId = readerChapter.chapter.id!!
+                val latest = latestPageSelection[chapterId]
+                val isLatest = latest == null || latest.serial == selection
+                if (!isLatest && !chapterCompleted) return@withLock false
+                readerChapter.chapter.last_page_read = if (isLatest) pageIndex else latest!!.pageIndex
+                updateChapter.await(
+                    ChapterUpdate(
+                        id = chapterId,
+                        // A page save only ever marks a chapter read. Another route's copy of this chapter
+                        // may have been saved as read meanwhile, so unread is never written here.
+                        read = true.takeIf { readerChapter.chapter.read },
+                        lastPageRead = readerChapter.chapter.last_page_read.toLong(),
+                    ),
+                )
+            }
+            // KMK <--
             if (updated) {
                 completionEntries.forEach(exh.util.ChapterUndoJournal::record)
                 if (chapterCompleted && !route.preview) {
-                    deleteChapterIfNeeded(route, readerChapter)
-                    if (exh.download.TemporaryPreloads.take(downloadPreferences, readerChapter.chapter.id!!)) {
-                        enqueueDeleteReadChapters(route, readerChapter)
+                    deleteChapterIfNeeded(route, readerChapter, selection)
+                    // Taken as a preload by the download manager as it's queued, if still one then.
+                    if (exh.download.TemporaryPreloads.isMarked(downloadPreferences, readerChapter.chapter.id!!)) {
+                        enqueueDeleteReadChapters(route, readerChapter, temporary = true)
                     }
                 }
             }
@@ -3101,21 +3589,21 @@ class ReaderViewModel @JvmOverloads constructor(
     /**
      * Called from the activity to load and set the next chapter as active.
      */
-    suspend fun loadNextChapter() {
-        val route = activeRoute ?: return
-        val nextChapter = route.viewerChapters?.nextChapter ?: return
-        loadAdjacent(route, nextChapter)
+    suspend fun loadNextChapter(): Boolean {
+        val route = activeRoute ?: return false
+        val nextChapter = route.viewerChapters?.nextChapter ?: return false
+        return loadAdjacent(route, nextChapter)
     }
 
     /**
      * Called from the activity to load and set the previous chapter as active.
      */
-    suspend fun loadPreviousChapter() {
-        val route = activeRoute ?: return
-        val prevChapter = route.viewerChapters?.prevChapter ?: return
+    suspend fun loadPreviousChapter(): Boolean {
+        val route = activeRoute ?: return false
+        val prevChapter = route.viewerChapters?.prevChapter ?: return false
         // KMK v0.8.4: going backward must never consume the reading timer's one-extra-chapter allowance.
         pendingChapterChangeIsNatural = false
-        loadAdjacent(route, prevChapter)
+        return loadAdjacent(route, prevChapter)
     }
 
     /**
@@ -3684,8 +4172,19 @@ class ReaderViewModel @JvmOverloads constructor(
     /**
      * Enqueues this [chapter] to be deleted when [onActivityFinish] is called. The download
      * manager handles persisting it across process deaths.
+     *
+     * @param removeOnceBehind KMK: "Last read chapter" also removes it as soon as the reader has moved past it.
+     * @param temporary KMK: a preload, removed after reading whatever the setting says.
+     * @param slots KMK: the "remove after read" setting that chose it, kept with it in the queue.
      */
-    private suspend fun enqueueDeleteReadChapters(route: ReaderRouteState, chapter: ReaderChapter) {
+    private suspend fun enqueueDeleteReadChapters(
+        route: ReaderRouteState,
+        chapter: ReaderChapter,
+        removeOnceBehind: Boolean = false,
+        finishedAt: Long? = null,
+        temporary: Boolean = false,
+        slots: Int? = null,
+    ) {
         if (!chapter.chapter.read) return
         val mergedManga = route.mergedManga
         // SY -->
@@ -3697,11 +4196,195 @@ class ReaderViewModel @JvmOverloads constructor(
         // SY <--
 
         val completed = chapter.chapter.toDomainChapter() ?: return
-        downloadCleanupLock.withLock {
-            downloadManager.enqueueChaptersToDelete(listOf(completed), manga)
-            if (downloadCleanupRequested) downloadManager.deletePendingChapters()
+        val queued = downloadCleanupLock.withLock {
+            downloadManager.enqueueChaptersToDelete(listOf(completed), manga, temporary, slots).also {
+                if (downloadCleanupRequested) downloadManager.deletePendingChapters()
+            }
+        }
+        // Only what was actually queued: a bookmarked or excluded chapter keeps its pages in the viewer too.
+        // Not a finish from before the chapter was shown again (a delayed save).
+        if (removeOnceBehind && !route.preview && queued.isNotEmpty()) {
+            val recorded = queued.count { route.recordFinished(it.id, finishedAt.takeIf { _ -> it.id == completed.id }) }
+            if (recorded > 0) removeFinishedDownloads(allowRetry = true)
         }
     }
+
+    // KMK -->
+    /** The viewer stopped moving: a finished chapter kept while it moved may go now. */
+    fun onViewerSettled() {
+        val route = activeRoute ?: return
+        if (finishedDownloadKeptOnScreen) scheduleFinishedDownloadRemoval(route)
+    }
+
+    private fun scheduleFinishedDownloadRemoval(route: ReaderRouteState) {
+        if (route.preview || route.finishedDownloads.isEmpty()) return
+        viewModelScope.launchIO { removeFinishedDownloads(allowRetry = true) }
+    }
+
+    /**
+     * Removes the downloads of finished chapters the reader has moved past, one pass at a time. A pass asked
+     * for while one runs is run after it.
+     */
+    private suspend fun removeFinishedDownloads(allowRetry: Boolean) {
+        // Kept for whichever caller runs the pass.
+        if (allowRetry) finishedDownloadRetryWanted.set(true)
+        finishedDownloadRemovalRequested = true
+        while (finishedDownloadRemovalRequested) {
+            if (!finishedDownloadRemoval.tryLock()) return
+            try {
+                finishedDownloadRemovalRequested = false
+                finishedDownloadKeptOnScreen = removeFinishedDownloadsOnce()
+            } finally {
+                finishedDownloadRemoval.unlock()
+            }
+        }
+        // Once, shortly after, for a viewer that was still settling; later page turns retry too.
+        if (finishedDownloadKeptOnScreen &&
+            finishedDownloadRetryWanted.getAndSet(false) &&
+            finishedDownloadRetryScheduled.compareAndSet(false, true)
+        ) {
+            viewModelScope.launchIO {
+                delay(1_000)
+                finishedDownloadRetryScheduled.set(false)
+                removeFinishedDownloads(allowRetry = false)
+            }
+        }
+    }
+
+    /**
+     * One pass. A chapter is behind the reader when it comes before the open chapter, or isn't in the reading
+     * list at all (a duplicate removed with it). The viewer is asked about each one in the list, on Main where
+     * chapters are published: one it may be showing, or a load holds or is opening, is kept for a later pass.
+     * The others are released (the previous chapter's pages leave the viewer) and claimed, and a load of a
+     * claimed chapter waits for its removal (see ChapterLoader). An entry that couldn't be settled (storage
+     * unavailable, say) is retried at most every [unsettledDownloadRetryIntervalMs], on a page turn or chapter
+     * change, and stays queued for Back.
+     *
+     * @return whether a chapter was kept because the viewer may be showing it, or a load held it.
+     */
+    private suspend fun removeFinishedDownloadsOnce(): Boolean {
+        if (downloadPreferences.removeAfterReadSlots.get() != 0) return false
+        val route = activeRoute ?: return false
+        if (route.preview || route.finishedDownloads.isEmpty()) return false
+        val removal = CompletableDeferred<Unit>()
+        val ready = hashSetOf<Long>()
+        var asked: List<ReaderChapter> = emptyList()
+        var keptOnScreen = false
+        try {
+            val candidates = withUIContext {
+                val viewer = route.viewerChapters
+                if (activeRoute !== route || route.isReleased() || viewer == null) return@withUIContext null
+                val currentIndex = route.chapterList.indexOf(viewer.currChapter)
+                val now = System.currentTimeMillis()
+                // An entry no longer recorded (opened again, or another edition's) isn't retried.
+                unsettledFinishedDownloads.keys.retainAll(route.finishedDownloads)
+                route.finishedDownloads.filter { unsettledRetryDue(it, now) }.mapNotNull { id ->
+                    val index = route.chapterList.indexOfFirst { it.chapter.id == id }
+                    if (index == -1) {
+                        ready += id
+                        null
+                    } else {
+                        route.chapterList[index].takeIf { index < currentIndex }
+                    }
+                }
+            } ?: return false
+            if (candidates.isNotEmpty()) {
+                asked = candidates
+                val claimed = releaseFromViewer(route, candidates, removal)
+                claimed.mapNotNullTo(ready) { it.chapter.id }
+                keptOnScreen = candidates.any { it !in claimed && it.chapter.id?.let(route.finishedDownloads::contains) == true }
+            }
+            if (ready.isNotEmpty()) {
+                // Not cut short by leaving the reader: Back's own drain waits for it.
+                val settled = withContext(NonCancellable) {
+                    try {
+                        downloadCleanupLock.withLock {
+                            // Marked before routes are checked, and a route build counts itself before it looks:
+                            // a build either waits for this deletion or makes it skip.
+                            downloadRemovalInProgress = removal
+                            try {
+                                // Checked again here, and before each chapter: the setting or the edition may change.
+                                val current = {
+                                    downloadPreferences.removeAfterReadSlots.get() == 0 &&
+                                        activeRoute === route && !route.isReleased()
+                                }
+                                when {
+                                    !current() -> null
+                                    // Tried again later: the new route may end up not replacing this one.
+                                    routesBeingBuilt.get() != 0 -> emptySet()
+                                    else -> downloadManager.deletePendingChapters(only = ready) {
+                                        current() && routesBeingBuilt.get() == 0
+                                    }
+                                }
+                            } finally {
+                                downloadRemovalInProgress = null
+                            }
+                        }
+                    } catch (e: Exception) {
+                        logcat(LogPriority.WARN, e) { "Could not remove a finished chapter's download" }
+                        emptySet()
+                    }
+                }
+                if (settled != null) {
+                    route.finishedDownloads.removeAll(settled)
+                    val now = System.currentTimeMillis()
+                    ready.forEach { id ->
+                        if (id in settled) unsettledFinishedDownloads.remove(id) else unsettledFinishedDownloads[id] = now
+                    }
+                }
+            }
+        } finally {
+            // Completed first: the viewer then can't release a chapter for this pass any more.
+            removal.complete(Unit)
+            // Every chapter asked about: one the viewer released may not have been reported back (cancelled).
+            asked.forEach { it.endDownloadRemoval(removal) }
+        }
+        return keptOnScreen
+    }
+
+    /**
+     * Asks the viewer to drop the pages of [chapters]. Each it can't be showing, that's still behind the open
+     * chapter, still recorded, not opening and unprotected, is released and claimed for [removal]. Returns those.
+     */
+    private suspend fun releaseFromViewer(
+        route: ReaderRouteState,
+        chapters: List<ReaderChapter>,
+        removal: CompletableDeferred<Unit>,
+    ): Set<ReaderChapter> {
+        val keepBookmarked = !downloadPreferences.removeBookmarkedChapters.get()
+        val done = CompletableDeferred<Set<ReaderChapter>>()
+        val event = Event.RemoveFinishedChapters(
+            chapters = chapters,
+            remove = remove@{ chapter ->
+                val viewer = route.viewerChapters
+                val id = chapter.chapter.id ?: return@remove false
+                if (activeRoute !== route || route.isReleased() || viewer == null) return@remove false
+                // Still behind the open chapter: the reader may have jumped back past it meanwhile.
+                if (route.chapterList.indexOf(chapter) >= route.chapterList.indexOf(viewer.currChapter)) {
+                    return@remove false
+                }
+                if (id !in route.finishedDownloads) return@remove false
+                // Bookmarked since it was finished.
+                if (keepBookmarked && chapter.chapter.bookmark) {
+                    route.finishedDownloads.remove(id)
+                    return@remove false
+                }
+                // A load registered first keeps it; one registering after waits for the removal (ChapterLoader).
+                synchronized(chapter) { !route.isOpening(id) && chapter.releaseForDownloadRemoval(removal) }
+            },
+            done = done,
+        )
+        return try {
+            withTimeoutOrNull(5_000) {
+                eventChannel.send(event)
+                done.await()
+            } ?: if (event.abandon()) emptySet() else done.await()
+        } catch (e: CancellationException) {
+            event.abandon()
+            throw e
+        }
+    }
+    // KMK <--
 
     @Immutable
     data class State(
@@ -3789,6 +4472,40 @@ class ReaderViewModel @JvmOverloads constructor(
 
     sealed interface Event {
         data object ReloadViewerChapters : Event
+
+        /**
+         * KMK: drops the pages of each of [chapters] the viewer can't be showing, on Main. Answered once: a request
+         * the reader stopped waiting for does nothing.
+         */
+        class RemoveFinishedChapters internal constructor(
+            val chapters: List<ReaderChapter>,
+            private val remove: (ReaderChapter) -> Boolean,
+            internal val done: CompletableDeferred<Set<ReaderChapter>>,
+        ) : Event {
+            private val stage = java.util.concurrent.atomic.AtomicInteger(0)
+
+            /**
+             * Drops what [mayShow] rules out, then calls [redraw] if anything was dropped, before the reader goes on to
+             * delete files. Returns whether anything was dropped.
+             */
+            fun run(mayShow: (ReaderChapter) -> Boolean, redraw: () -> Unit): Boolean {
+                if (!stage.compareAndSet(0, 1)) return false
+                val removed = hashSetOf<ReaderChapter>()
+                try {
+                    chapters.filterTo(removed) { !mayShow(it) && remove(it) }
+                    if (removed.isNotEmpty()) redraw()
+                } catch (e: Throwable) {
+                    // The viewer may still hold their pages: nothing is deleted.
+                    done.complete(emptySet())
+                    throw e
+                }
+                done.complete(removed)
+                return removed.isNotEmpty()
+            }
+
+            /** Called by the reader when it stops waiting; false if the viewer already took the request. */
+            internal fun abandon(): Boolean = stage.compareAndSet(0, 2)
+        }
         data object PageChanged : Event
         data class SetOrientation(val orientation: Int) : Event
         data class SetCoverResult(val result: SetAsCoverResult) : Event
@@ -3808,6 +4525,8 @@ class ReaderViewModel @JvmOverloads constructor(
         // KMK Confirmed Blocker Remediation follow-up Phase 2: sent when
         // markNotInterestedFromChapterCompletionPrompt's preference write fails (non-fatal,
         // non-cancellation) -- the prompt stays open rather than closing as if the action succeeded.
+        data class MainSourceSaved(val result: ReaderMainSourceSaveResult) : Event
+        data class LibraryAddResult(val saved: Boolean) : Event
         data object ChapterCompletionActionFailed : Event
 
         data class ArchiveReaderDegraded(val reason: ArchiveReaderDegradation) : Event

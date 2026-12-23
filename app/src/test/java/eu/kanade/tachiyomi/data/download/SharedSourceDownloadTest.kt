@@ -232,6 +232,46 @@ class SharedSourceDownloadTest {
     }
 
     @Test
+    fun `a removal after reading needs the chapter's URL hash or its own ComicInfo address`() = runTest {
+        val manga = row(11, alpha, "/replaced", "Replaced title")
+        // A replacement of a deleted chapter with the same display name and another address.
+        val replacement = chapter(manga, 1)
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        val provider = fixture.provider
+        val title = downloads.resolve(provider.getSourceDirName(alpha)).resolve(manga.ogTitle).apply { mkdirs() }
+        suspend fun proves(file: File) =
+            provider.provesQueuedChapter(requireNotNull(UniFile.fromFile(file)), alpha, replacement)
+        fun comicInfo(folder: File, web: String) = folder.resolve("ComicInfo.xml")
+            .writeText("<ComicInfo><Series>${manga.ogTitle}</Series><Web>$web</Web></ComicInfo>")
+
+        // The deleted chapter's file under the name without the hash.
+        val orphan = title.resolve(replacement.name).apply { mkdirs() }
+        orphan.resolve("001.png").writeText("old page")
+        assertFalse(proves(orphan))
+        orphan.resolve("ComicInfo.xml").writeText("<ComicInfo><Web>")
+        assertFalse(proves(orphan))
+        comicInfo(orphan, sourceUrl(replacement) + "-deleted")
+        assertFalse(proves(orphan))
+        assertFalse(proves(writeCbz(title.resolve("archived-orphan"), replacement, "old page", null, null)))
+
+        // The replacement's own download under that name, as with the URL hash turned off.
+        comicInfo(orphan, sourceUrl(replacement))
+        assertTrue(proves(orphan))
+        assertTrue(proves(writeCbz(title.resolve("archived"), replacement, "page", sourceUrl(replacement), manga.ogTitle)))
+        // Named with its URL hash: its own, even without metadata.
+        val hashed = title.resolve(
+            provider.getChapterDirName(replacement.name, replacement.scanlator, replacement.url, includeChapterUrlHash = true),
+        ).apply { mkdirs() }
+        hashed.resolve("001.png").writeText("page")
+        assertTrue(proves(hashed))
+        comicInfo(hashed, sourceUrl(replacement))
+        assertTrue(proves(hashed))
+        // A name that only looks hashed: another chapter's display name that happens to end the same way.
+        comicInfo(hashed, sourceUrl(replacement) + "-other")
+        assertFalse(proves(hashed))
+    }
+
+    @Test
     fun `cleanup skips provider lookups for unclaimed manga`() = runTest {
         val manga = row(10, alpha, "/never-downloaded", "Never downloaded")
         val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
@@ -712,7 +752,9 @@ class SharedSourceDownloadTest {
         assertEquals(listOf(aNew), reopened.provider.findChapterDirs(listOf(aNew, foreignChapter, wrongA), a, alpha).second.map { it.first })
 
         val before = misplaced.readBytes()
-        reopened.manager.deleteManga(a, alpha, removeQueued = false).join()
+        assertNull(queue.cleanUnqueuedManga(a.id) { error("Queued titles must stay protected") })
+        assertEquals(listOf(wrongA.id), queue.removeFromQueue(a))
+        reopened.manager(queue).deleteManga(a, alpha, removeQueued = false).join()
         assertNull(reopened.open(a, alpha, aNew))
         assertEquals("beta new", reopened.open(b, beta, bNew))
         assertEquals("alpha legacy", reopened.open(a, alpha, aLegacy))
@@ -887,13 +929,14 @@ class SharedSourceDownloadTest {
         val legacy = writeCbz(downloads.resolve(sourceFolder).resolve(titleFolder), aCh, "ambiguous", sourceUrl(aCh), a.ogTitle)
         fixture.register()
         val bytes = legacy.readBytes()
+        val manager = fixture.manager(fixture.downloader())
         for ((manga, chapter) in listOf(a to aCh, b to bCh)) {
             assertEquals(0, fixture.cache.getDownloadCount(manga))
             assertFalse(fixture.cache.isChapterDownloaded(chapter.name, null, chapter.url, manga.ogTitle, manga.source, manga.id, false))
             assertNull(fixture.provider.findChapterDir(chapter.name, null, chapter.url, manga.ogTitle, alpha, manga.id))
             assertNull(fixture.provider.findMangaDir(manga, alpha))
             assertTrue(fixture.provider.findChapterDirs(listOf(chapter), manga, alpha).second.isEmpty())
-            fixture.manager.deleteManga(manga, alpha, removeQueued = false).join()
+            manager.deleteManga(manga, alpha, removeQueued = false).join()
             assertTrue(bytes.contentEquals(legacy.readBytes()))
             assertTrue(fixture.provider.getMangaDir(manga, alpha).isFailure)
         }
@@ -1076,6 +1119,28 @@ class SharedSourceDownloadTest {
         }
     }
 
+    @Test
+    fun `cache invalidation follows deleted folder URIs and retains other titles`() = runTest {
+        val first = row(10, alpha, "/first", "First title")
+        val second = row(11, alpha, "/second", "Second title")
+        val fixture = Fixture(listOf(alpha), listOf(first, second), cacheScope = backgroundScope)
+        val sourceDir = downloads.resolve(fixture.provider.getSourceDirName(alpha))
+        writeCbz(sourceDir.resolve(first.ogTitle), chapter(first, 1), "first page", null, null)
+        writeCbz(sourceDir.resolve(second.ogTitle), chapter(second, 1), "second page", null, null)
+        fixture.registerFolders(listOf(alpha))
+        fixture.cache.invalidateCache()
+        runCurrent()
+        assertEquals(1, fixture.cache.getDownloadCount(first))
+        assertEquals(1, fixture.cache.getDownloadCount(second))
+
+        val folder = requireNotNull(fixture.provider.findMangaDir(first, alpha))
+        val removedUri = folder.uri
+        assertTrue(folder.delete())
+        fixture.cache.removeMangaFolders(alpha.id, setOf(removedUri))
+        assertEquals(0, fixture.cache.getDownloadCount(first))
+        assertEquals(1, fixture.cache.getDownloadCount(second))
+    }
+
     private inner class Fixture(
         sources: List<Source>,
         private val rows: List<Manga>,
@@ -1137,7 +1202,7 @@ class SharedSourceDownloadTest {
             storage,
             cacheScope,
         )
-        val manager = DownloadManager(
+        fun manager(queue: Downloader) = DownloadManager(
             context,
             provider,
             mockk(relaxed = true),
@@ -1145,7 +1210,7 @@ class SharedSourceDownloadTest {
             sourceManager,
             downloadPrefs,
             SourcePreferences(prefs),
-            mockk(),
+            queue,
         )
         val readManager = DownloadManager(
             context,

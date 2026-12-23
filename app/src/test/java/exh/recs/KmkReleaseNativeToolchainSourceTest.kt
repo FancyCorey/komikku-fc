@@ -37,6 +37,17 @@ class KmkReleaseNativeToolchainSourceTest {
     }
 
     @Test
+    fun `release assembly takes both public tracker IDs from repository variables`() {
+        val workflow = File("../.github/workflows/build_release.yml").readText()
+        val assembly = workflow.substringAfter("Format, test, and build release").substringBefore("Verify signing secrets")
+        for (service in listOf("mangabaka", "comick")) {
+            val key = "KMK_${service.uppercase()}_CLIENT_ID"
+            assertTrue(assembly.contains("$key: ${'$'}{{ vars.$key }}"))
+            assertTrue(assembly.contains("-Pkmk.$service.clientId=${'$'}$key"))
+        }
+    }
+
+    @Test
     fun `release workflow requires upgrade continuity before creating a draft`() {
         val workflow = File("../.github/workflows/build_release.yml").readText()
         val identityStart = workflow.indexOf("id: identity")

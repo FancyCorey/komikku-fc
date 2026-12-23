@@ -72,7 +72,18 @@ class AlternateSourceReaderAheadChecker internal constructor(
                         )
             }
             .distinctBy { keyOf(it) }
-        val discoveryIncomplete = discovery.failedSourceCount > 0 || discovery.unresolvedConfirmedCount > 0
+        // KMK: Do not claim complete coverage when discovery failed.
+        return checkVisible(finishedChapterNumber, eligible, discovery.incomplete).also {
+            if (eligible.isNotEmpty()) remember(cacheKey, it)
+        }
+    }
+
+    // Manual search can include unconfirmed editions. Never cache them as eligible for automatic continuation.
+    internal suspend fun checkVisible(
+        finishedChapterNumber: Float,
+        eligible: List<AlternateSourceReaderMangaCandidate>,
+        discoveryIncomplete: Boolean,
+    ): Report {
         if (eligible.isEmpty()) {
             return if (discoveryIncomplete) Report.Empty.copy(coverage = Coverage.PARTIAL) else Report.Empty
         }
@@ -114,7 +125,6 @@ class AlternateSourceReaderAheadChecker internal constructor(
             candidatesByKey = answered.associate { (candidate, version) -> version.key to candidate },
             coverage = if (complete) Coverage.COMPLETE else Coverage.PARTIAL,
         )
-        remember(cacheKey, report)
         return report
     }
 

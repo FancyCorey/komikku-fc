@@ -19,9 +19,12 @@ import exh.util.FakePreferenceStore
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -151,6 +154,313 @@ class ReaderHostRouteFixtureTest {
     }
 
     @Test
+    fun `a preload that finishes after a newer load was cancelled leaves the chapter waiting`() {
+        HostRouteTestEnvironment().use { environment ->
+            val chapter = chapter(106L)
+            val preloadPages = CompletableDeferred<List<ReaderPage>>()
+            val preloadLoader = ScriptedPageLoader { preloadPages.await() }
+            val adjacentLoader = ScriptedPageLoader { awaitCancellation() }
+            val loaders = ArrayDeque(listOf(preloadLoader, adjacentLoader))
+            val route = chapterLoader(environment, factory = { loaders.removeFirst() })
+
+            // The viewer preloads the next chapter; the toolbar then opens the same chapter.
+            environment.scope.launch { runCatching { route.loadChapter(chapter) } }
+            environment.runCurrent()
+            val adjacentJob = environment.scope.launch { runCatching { route.loadChapter(chapter) } }
+            environment.runCurrent()
+            assertSame(adjacentLoader, chapter.pageLoader)
+
+            // Back cancels the toolbar load, then the preload's pages arrive.
+            adjacentJob.cancel()
+            environment.advanceUntilIdle()
+            preloadPages.complete(listOf(page(0, "preload")))
+            environment.advanceUntilIdle()
+
+            // Pages are never shown without the loader that fetches their images.
+            assertFalse(chapter.state is ReaderChapter.State.Loaded && chapter.pageLoader == null)
+            assertSame(ReaderChapter.State.Wait, chapter.state)
+            assertNull(chapter.pageLoader)
+            assertEquals(1, preloadLoader.recycleCount)
+            assertEquals(1, adjacentLoader.recycleCount)
+        }
+    }
+
+    @Test
+    fun `an older preload finishing last never replaces the pages of the load that owns the chapter`() {
+        HostRouteTestEnvironment().use { environment ->
+            val chapter = chapter(107L)
+            val preloadPages = CompletableDeferred<List<ReaderPage>>()
+            val preloadLoader = ScriptedPageLoader { preloadPages.await() }
+            val currentLoader = ScriptedPageLoader { listOf(page(0, "current"), page(1, "current")) }
+            val loaders = ArrayDeque(listOf(preloadLoader, currentLoader))
+            val route = chapterLoader(environment, factory = { loaders.removeFirst() })
+
+            environment.scope.launch { runCatching { route.loadChapter(chapter) } }
+            environment.runCurrent()
+            environment.execute { route.loadChapter(chapter) }
+            val shown = assertInstanceOf(ReaderChapter.State.Loaded::class.java, chapter.state).pages
+
+            preloadPages.complete(listOf(page(0, "stale")))
+            environment.advanceUntilIdle()
+
+            assertSame(currentLoader, chapter.pageLoader)
+            assertSame(shown, assertInstanceOf(ReaderChapter.State.Loaded::class.java, chapter.state).pages)
+            assertEquals(1, preloadLoader.recycleCount)
+            assertEquals(0, currentLoader.recycleCount)
+        }
+    }
+
+    @Test
+    fun `an older load finishing while a newer one is still creating its loader does not publish`() {
+        HostRouteTestEnvironment().use { environment ->
+            val chapter = chapter(108L)
+            val preloadPages = CompletableDeferred<List<ReaderPage>>()
+            val preloadLoader = ScriptedPageLoader { preloadPages.await() }
+            val currentLoader = ScriptedPageLoader { listOf(page(0, "current")) }
+            val loaders = ArrayDeque(listOf(preloadLoader, currentLoader))
+            // Loads run on their own dispatcher, as on IO, so the newer load is claimed before its loader exists.
+            val io = StandardTestDispatcher(environment.scheduler)
+            val route = chapterLoader(environment, io) { loaders.removeFirst() }
+
+            environment.scope.launch { runCatching { route.loadChapter(chapter) } }
+            environment.runCurrent()
+            assertSame(preloadLoader, chapter.pageLoader)
+
+            environment.scope.launch { runCatching { route.loadChapter(chapter) } }
+            preloadPages.complete(listOf(page(0, "stale")))
+            environment.advanceUntilIdle()
+
+            assertSame(currentLoader, chapter.pageLoader)
+            val pages = assertInstanceOf(ReaderChapter.State.Loaded::class.java, chapter.state).pages
+            assertEquals("/synthetic/page/0", pages.single().url)
+            assertEquals(1, preloadLoader.recycleCount)
+            assertEquals(0, currentLoader.recycleCount)
+        }
+    }
+
+    @Test
+    fun `releasing a chapter while its pages load keeps it released and recycles the loader`() {
+        HostRouteTestEnvironment().use { environment ->
+            val chapter = chapter(111L)
+            val pages = CompletableDeferred<List<ReaderPage>>()
+            val loader = ScriptedPageLoader { pages.await() }
+            val route = chapterLoader(environment) { loader }
+
+            chapter.ref()
+            environment.scope.launch { runCatching { route.loadChapter(chapter) } }
+            environment.runCurrent()
+            assertSame(loader, chapter.pageLoader)
+
+            // The viewer moves on and releases the chapter before its pages arrive.
+            chapter.unref()
+            pages.complete(listOf(page(0, "late")))
+            environment.advanceUntilIdle()
+
+            assertSame(ReaderChapter.State.Wait, chapter.state)
+            assertNull(chapter.pageLoader)
+            assertEquals(1, loader.recycleCount)
+        }
+    }
+
+    @Test
+    fun `a load cancelled before it starts on the load dispatcher leaves the chapter waiting`() {
+        HostRouteTestEnvironment().use { environment ->
+            val chapter = chapter(110L)
+            var created = 0
+            val io = StandardTestDispatcher(environment.scheduler)
+            val route = chapterLoader(environment, io) {
+                created++
+                ScriptedPageLoader { listOf(page(0, "fresh")) }
+            }
+
+            // Back cancels the load after it marked the chapter Loading, before its work starts on IO.
+            val load = environment.scope.launch(start = CoroutineStart.UNDISPATCHED) { route.loadChapter(chapter) }
+            assertSame(ReaderChapter.State.Loading, chapter.state)
+            load.cancel()
+            environment.advanceUntilIdle()
+
+            assertEquals(0, created)
+            assertSame(ReaderChapter.State.Wait, chapter.state)
+            assertNull(chapter.pageLoader)
+
+            // A later preload is not blocked by a chapter left Loading.
+            environment.scope.launch { route.loadChapter(chapter) }
+            environment.advanceUntilIdle()
+            assertInstanceOf(ReaderChapter.State.Loaded::class.java, chapter.state)
+        }
+    }
+
+    @Test
+    fun `pages that return after their load was cancelled are never published`() {
+        HostRouteTestEnvironment().use { environment ->
+            val chapter = chapter(112L)
+            lateinit var load: Job
+            // A loader that ignores cancellation: Back cancels the load while it works, and it still returns pages.
+            val loader = ScriptedPageLoader {
+                load.cancel()
+                listOf(page(0, "late"))
+            }
+            val route = chapterLoader(environment) { loader }
+
+            load = environment.scope.launch { route.loadChapter(chapter) }
+            environment.advanceUntilIdle()
+
+            assertTrue(load.isCancelled)
+            assertSame(ReaderChapter.State.Wait, chapter.state)
+            assertNull(chapter.pageLoader)
+            assertEquals(1, loader.recycleCount)
+        }
+    }
+
+    @Test
+    fun `an empty page list returned after cancellation leaves the chapter waiting, not failed`() {
+        HostRouteTestEnvironment().use { environment ->
+            val chapter = chapter(114L)
+            lateinit var load: Job
+            val loader = ScriptedPageLoader {
+                load.cancel()
+                emptyList()
+            }
+            val route = chapterLoader(environment) { loader }
+
+            load = environment.scope.launch { route.loadChapter(chapter) }
+            environment.advanceUntilIdle()
+
+            assertSame(ReaderChapter.State.Wait, chapter.state)
+            assertNull(chapter.pageLoader)
+            assertEquals(1, loader.recycleCount)
+        }
+    }
+
+    @Test
+    fun `a loader that fails after its load was cancelled leaves the chapter waiting, not failed`() {
+        HostRouteTestEnvironment().use { environment ->
+            val chapter = chapter(115L)
+            lateinit var load: Job
+            val loader = ScriptedPageLoader {
+                load.cancel()
+                throw java.io.IOException("synthetic-late-failure")
+            }
+            val route = chapterLoader(environment) { loader }
+
+            load = environment.scope.launch { route.loadChapter(chapter) }
+            environment.advanceUntilIdle()
+
+            assertSame(ReaderChapter.State.Wait, chapter.state)
+            assertNull(chapter.pageLoader)
+            assertEquals(1, loader.recycleCount)
+        }
+    }
+
+    @Test
+    fun `a loader created after its load was cancelled is recycled without asking for pages`() {
+        HostRouteTestEnvironment().use { environment ->
+            val chapter = chapter(113L)
+            lateinit var load: Job
+            var pageRequests = 0
+            val loader = ScriptedPageLoader {
+                pageRequests++
+                listOf(page(0, "late"))
+            }
+            val route = chapterLoader(environment) {
+                load.cancel()
+                loader
+            }
+
+            load = environment.scope.launch { route.loadChapter(chapter) }
+            environment.advanceUntilIdle()
+
+            assertEquals(0, pageRequests)
+            assertSame(ReaderChapter.State.Wait, chapter.state)
+            assertNull(chapter.pageLoader)
+            assertEquals(1, loader.recycleCount)
+        }
+    }
+
+    @Test
+    fun `a load of a chapter whose download is being removed starts once the removal ends`() {
+        HostRouteTestEnvironment().use { environment ->
+            val chapter = chapter(115L)
+            val removal = CompletableDeferred<Unit>()
+            assertTrue(chapter.releaseForDownloadRemoval(removal))
+            var created = 0
+            val route = chapterLoader(environment) {
+                created++
+                ScriptedPageLoader { listOf(page(0, "after removal")) }
+            }
+
+            environment.scope.launch { route.loadChapter(chapter) }
+            environment.advanceUntilIdle()
+            assertEquals(0, created)
+            assertSame(ReaderChapter.State.Wait, chapter.state)
+
+            chapter.endDownloadRemoval(removal)
+            removal.complete(Unit)
+            environment.advanceUntilIdle()
+            assertEquals(1, created)
+            assertTrue(chapter.state is ReaderChapter.State.Loaded)
+        }
+    }
+
+    @Test
+    fun `a chapter a load holds can't be released for download removal, and an ended claim never blocks a load`() {
+        HostRouteTestEnvironment().use { environment ->
+            val chapter = chapter(116L)
+            val pages = CompletableDeferred<List<ReaderPage>>()
+            val route = chapterLoader(environment) { ScriptedPageLoader { pages.await() } }
+            environment.scope.launch { route.loadChapter(chapter) }
+            environment.runCurrent()
+            assertSame(ReaderChapter.State.Loading, chapter.state)
+            assertFalse(chapter.releaseForDownloadRemoval(CompletableDeferred()))
+            pages.complete(listOf(page(0, "kept")))
+            environment.advanceUntilIdle()
+            assertTrue(chapter.state is ReaderChapter.State.Loaded)
+
+            // A late viewer answer after its pass ended changes nothing.
+            assertFalse(chapter.releaseForDownloadRemoval(CompletableDeferred<Unit>().apply { complete(Unit) }))
+            assertTrue(chapter.state is ReaderChapter.State.Loaded)
+
+            // A claim whose pass ended without clearing it doesn't hold up the next load.
+            val other = chapter(117L)
+            val ended = CompletableDeferred<Unit>()
+            assertTrue(other.releaseForDownloadRemoval(ended))
+            ended.complete(Unit)
+            val otherRoute = chapterLoader(environment) { ScriptedPageLoader { listOf(page(0, "other")) } }
+            environment.scope.launch { otherRoute.loadChapter(other) }
+            environment.advanceUntilIdle()
+            assertTrue(other.state is ReaderChapter.State.Loaded)
+        }
+    }
+
+    @Test
+    fun `an older load that fails after a newer one started never shows its error`() {
+        HostRouteTestEnvironment().use { environment ->
+            val chapter = chapter(109L)
+            val preloadPages = CompletableDeferred<List<ReaderPage>>()
+            val preloadLoader = ScriptedPageLoader { preloadPages.await() }
+            val currentLoader = ScriptedPageLoader { listOf(page(0, "current")) }
+            var stateWhenNewerLoaderCreated: ReaderChapter.State? = null
+            val loaders = ArrayDeque(listOf(preloadLoader, currentLoader))
+            val io = StandardTestDispatcher(environment.scheduler)
+            val route = chapterLoader(environment, io) {
+                if (loaders.size == 1) stateWhenNewerLoaderCreated = chapter.state
+                loaders.removeFirst()
+            }
+
+            environment.scope.launch { runCatching { route.loadChapter(chapter) } }
+            environment.runCurrent()
+            environment.scope.launch { runCatching { route.loadChapter(chapter) } }
+            preloadPages.completeExceptionally(SyntheticReaderFailure("stale-preload-failure"))
+            environment.advanceUntilIdle()
+
+            assertSame(ReaderChapter.State.Loading, stateWhenNewerLoaderCreated)
+            assertSame(currentLoader, chapter.pageLoader)
+            assertInstanceOf(ReaderChapter.State.Loaded::class.java, chapter.state)
+            assertEquals(1, preloadLoader.recycleCount)
+        }
+    }
+
+    @Test
     fun `empty page list is a typed terminal error and leaves no loader attached`() {
         HostRouteTestEnvironment().use { environment ->
             val chapter = chapter(105L)
@@ -267,6 +577,7 @@ class ReaderHostRouteFixtureTest {
 
     private fun chapterLoader(
         environment: HostRouteTestEnvironment,
+        loadDispatcher: CoroutineDispatcher = environment.dispatcher,
         factory: (ReaderChapter) -> PageLoader,
     ) = ChapterLoader(
         context = mockk(relaxed = true),
@@ -278,7 +589,7 @@ class ReaderHostRouteFixtureTest {
         readerPrefs = ReaderPreferences(FakePreferenceStore()),
         mergedReferences = emptyList(),
         mergedManga = null,
-        loadDispatcher = environment.dispatcher,
+        loadDispatcher = loadDispatcher,
         pageLoaderFactory = factory,
         emptyPageExceptionFactory = { EmptySyntheticPageList() },
     )

@@ -23,7 +23,7 @@ class MirrorTrackToLinkedVersionsTest {
         val getTracks = mockk<GetTracks>()
         val insertTrack = mockk<InsertTrack>()
         coEvery { getTracks.awaitByRemoteId(10L, 20L) } returns siblings
-        coEvery { insertTrack.await(any()) } returns Unit
+        coEvery { insertTrack.updateIfUnchanged(any(), any()) } returns true
         return MirrorTrackToLinkedVersions({ getTracks }, { insertTrack }) to insertTrack
     }
 
@@ -32,7 +32,7 @@ class MirrorTrackToLinkedVersionsTest {
         val updated = track(1, 1, chapter = 5.0)
         val (mirror, insert) = harness(listOf(updated, track(2, 2, chapter = 9.0)))
         mirror.await(updated, authoritative = true)
-        coVerify(exactly = 1) { insert.await(match { it.id == 2L && it.lastChapterRead == 5.0 }) }
+        coVerify(exactly = 1) { insert.updateIfUnchanged(any(), match { it.id == 2L && it.lastChapterRead == 5.0 }) }
     }
 
     // KMK v0.8.24: privacy change on one version -> the other version's stored copy -> an edit made from that version
@@ -45,7 +45,10 @@ class MirrorTrackToLinkedVersionsTest {
             val getTracks = mockk<GetTracks>()
             val insertTrack = mockk<InsertTrack>()
             coEvery { getTracks.awaitByRemoteId(10L, 20L) } returns listOf(versionA, versionB)
-            coEvery { insertTrack.await(any()) } answers { stored += firstArg<Track>() }
+            coEvery { insertTrack.updateIfUnchanged(any(), any()) } answers {
+                stored += secondArg<Track>()
+                true
+            }
 
             // setRemotePrivate on A -> updateRemote -> authoritative mirror
             MirrorTrackToLinkedVersions({ getTracks }, { insertTrack }).await(versionA, authoritative = true)
@@ -62,19 +65,19 @@ class MirrorTrackToLinkedVersionsTest {
         val updated = track(1, 1, chapter = 5.0)
         val (mirror, insert) = harness(listOf(track(2, 2, chapter = 9.0)))
         mirror.await(updated)
-        coVerify(exactly = 0) { insert.await(any()) }
+        coVerify(exactly = 0) { insert.updateIfUnchanged(any(), any()) }
     }
 
     @Test
     fun `an unbound entry or a lookup failure writes nothing and does not throw`() = runTest {
         val (mirror, insert) = harness(emptyList())
         mirror.await(track(1, 1, chapter = 5.0, remoteId = 0L), authoritative = true)
-        coVerify(exactly = 0) { insert.await(any()) }
+        coVerify(exactly = 0) { insert.updateIfUnchanged(any(), any()) }
 
         val failing = mockk<GetTracks>()
         coEvery { failing.awaitByRemoteId(any(), any()) } throws IllegalStateException("db")
         MirrorTrackToLinkedVersions({ failing }, { insert }).await(track(1, 1, chapter = 5.0), authoritative = true)
-        coVerify(exactly = 0) { insert.await(any()) }
+        coVerify(exactly = 0) { insert.updateIfUnchanged(any(), any()) }
     }
 
     @Test

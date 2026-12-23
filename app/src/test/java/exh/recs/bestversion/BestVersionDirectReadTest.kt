@@ -31,6 +31,21 @@ class BestVersionDirectReadTest {
         assertFalse(canReadComparedChapter(exact, listOf(episode, alternate), "Title"))
     }
 
+    @Test
+    fun `picker starts at chapter 42 and preserves the chosen team when reopened`() {
+        val chapters = (120 downTo 1).map { chapter("/$it", it.toFloat()) }
+        val second = chapter("/alt", -1f).apply {
+            name = "Episode 42"
+            scanlator = "Flame"
+        }
+        val all = chapters + second
+        val choices = chapterChoices(all, "Title")
+        assertTrue(chapterChoiceIndex(choices, null, 42.0) == 78)
+        assertTrue(choices[chapterChoiceIndex(choices, second.url, 42.0)].first === second)
+        assertTrue(sameChapterEditions(all, "Title", second).single().url == "/42")
+        assertTrue(sameChapterEditions(all, "Title", chapters[78]).single() === second)
+    }
+
     private fun chapter(address: String, number: Float) = SChapter.create().apply {
         url = address
         name = "Chapter $number"

@@ -71,7 +71,7 @@ internal suspend fun runSourceRecommendationQualityWork(
 
         val finalState = getState()
         if (finalState?.status == SourceRecommendationQualityQueueState.Status.Completed) {
-            notifier.showComplete(finalState.completedCount)
+            notifier.showComplete(finalState.checkedCount)
         } else {
             notifier.dismissProgress()
         }
@@ -100,7 +100,7 @@ internal suspend fun runSourceRecommendationQualityWork(
 internal fun shouldRecordAutomaticCheck(ratedCount: Int, state: SourceRecommendationQualityQueueState): Boolean =
     ratedCount >= 0 &&
         state.status == SourceRecommendationQualityQueueState.Status.Completed &&
-        state.completedCount > state.nonInstalledSkippedCount
+        state.checkedCount > 0
 
 /**
  * Background WorkManager job for For You search compatibility checks.

@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,6 +34,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.clickableNoIndication
@@ -78,6 +82,7 @@ class MetadataViewScreen(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
                                     .clickableNoIndication(
                                         onLongClick = {
                                             context.copyToClipboard(
@@ -85,24 +90,29 @@ class MetadataViewScreen(
                                                 text,
                                             )
                                         },
-                                        onClick = {},
+                                        onClick = { context.copyToClipboard(title, text) },
                                     )
                                     .padding(vertical = 8.dp),
                             ) {
                                 Text(
                                     title,
                                     modifier = Modifier
-                                        .width(140.dp)
+                                        .weight(0.38f)
                                         .padding(start = 16.dp),
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                                 Text(
                                     text,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 8.dp, end = 8.dp),
+                                        .weight(0.62f)
+                                        .padding(horizontal = 8.dp),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = LocalContentColor.current.copy(alpha = 0.7F),
+                                )
+                                Icon(
+                                    Icons.Outlined.ContentCopy,
+                                    contentDescription = stringResource(MR.strings.action_copy_to_clipboard),
+                                    modifier = Modifier.padding(horizontal = 12.dp),
                                 )
                             }
                         }

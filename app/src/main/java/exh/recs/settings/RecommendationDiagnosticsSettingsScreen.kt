@@ -549,7 +549,13 @@ class RecommendationDiagnosticsSettingsScreen(
                                 enabled = true,
                                 min = RecommendationEnrichmentCapPolicy.MIN,
                                 max = RecommendationEnrichmentCapPolicy.MAX,
-                                valueLabel = { androidPluralStringResource(R.plurals.kmk_followup_5_pages_per_source, it, it) },
+                                valueLabel = {
+                                    if (it == 0) {
+                                        stringResource(MR.strings.off)
+                                    } else {
+                                        androidPluralStringResource(R.plurals.kmk_followup_5_pages_per_source, it, it)
+                                    }
+                                },
                                 onValueChange = screenModel::setEnrichmentCap,
                             )
                         }

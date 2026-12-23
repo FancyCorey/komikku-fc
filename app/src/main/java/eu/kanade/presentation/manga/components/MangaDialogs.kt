@@ -625,7 +625,8 @@ fun SetIntervalDialog(
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text(stringResource(MR.strings.pref_library_update_smart_update)) },
+        // KMK: Clarify what the update interval controls.
+        title = { Text(stringResource(KMR.strings.kmk_update_frequency_title)) },
         text = {
             Column {
                 if (nextUpdateDays != null && nextUpdateDays >= 0 && interval >= 0) {

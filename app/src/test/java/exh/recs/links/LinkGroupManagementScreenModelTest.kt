@@ -448,6 +448,23 @@ class LinkGroupManagementScreenModelTest {
     }
 
     @Test
+    fun `a stale reader choice cannot change the main source or record an undo`() = runTest {
+        val links = mockk<GetCrossSourceMangaLinks>()
+        val primaries = mockk<GetCrossSourceGroupPrimary>()
+        val setter = mockk<tachiyomi.domain.taste.interactor.SetCrossSourceGroupPrimary>(relaxed = true)
+        val preferences = SourcePreferences(exh.util.FakePreferenceStore())
+        coEvery { links.awaitBySourceUrl(2L, "b") } returns link("g", 2L, "b")
+        coEvery { primaries.awaitByGroupId("g") } returns null
+        val stale = saveGroupMainSource("g", 2L, "b", links, primaries, setter, preferences) { false }
+        assertFalse(stale.succeeded)
+        coEvery { links.awaitBySourceUrl(2L, "b") } returns link("other", 2L, "b")
+        val moved = saveGroupMainSource("g", 2L, "b", links, primaries, setter, preferences) { true }
+        assertFalse(moved.succeeded)
+        coVerify(exactly = 0) { setter.await(any(), any(), any()) }
+        assertTrue(GroupUndoJournal.snapshot().isEmpty())
+    }
+
+    @Test
     fun `the primary version is listed first and Set as primary saves it with an undo`() = runTest {
         val a = link("g", 1L, "a")
         val b = link("g", 2L, "b")

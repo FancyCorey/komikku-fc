@@ -91,8 +91,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownAnnotatorConfig
 import com.mikepenz.markdown.utils.getUnescapedTextInNode
@@ -157,10 +155,7 @@ fun MangaInfoBox(
             MaterialTheme.colorScheme.background,
         )
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(manga)
-                .crossfade(true)
-                .build(),
+            model = manga,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             // KMK -->
@@ -664,10 +659,7 @@ private fun MangaAndSourceTitlesLarge(
         if (usePanoramaCover && coverRatio.floatValue <= RatioSwitchToPanorama) {
             MangaCover.Panorama(
                 modifier = Modifier.fillMaxWidth(0.65f),
-                data = ImageRequest.Builder(LocalContext.current)
-                    .data(manga)
-                    .crossfade(true)
-                    .build(),
+                data = manga,
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,
                 // KMK -->
@@ -682,10 +674,7 @@ private fun MangaAndSourceTitlesLarge(
             // KMK <--
             MangaCover.Book(
                 modifier = Modifier.fillMaxWidth(0.65f),
-                data = ImageRequest.Builder(LocalContext.current)
-                    .data(manga)
-                    .crossfade(true)
-                    .build(),
+                data = manga,
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,
                 // KMK -->
@@ -753,10 +742,7 @@ private fun MangaAndSourceTitlesSmall(
                     // KMK -->
                     .align(if (topAlignCover) Alignment.Top else Alignment.CenterVertically),
                 // KMK <--
-                data = ImageRequest.Builder(LocalContext.current)
-                    .data(manga)
-                    .crossfade(true)
-                    .build(),
+                data = manga,
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,
                 // KMK -->
@@ -775,10 +761,7 @@ private fun MangaAndSourceTitlesSmall(
                     // KMK -->
                     .align(if (topAlignCover) Alignment.Top else Alignment.CenterVertically),
                 // KMK <--
-                data = ImageRequest.Builder(LocalContext.current)
-                    .data(manga)
-                    .crossfade(true)
-                    .build(),
+                data = manga,
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,
                 // KMK -->
@@ -1107,6 +1090,8 @@ private fun MangaSummary(
                     SelectionContainer {
                         MarkdownRender(
                             content = description,
+                            // KMK: Defer description rendering so the manga can open first.
+                            immediate = false,
                             modifier = Modifier.secondaryItemAlpha(),
                             annotator = descriptionAnnotator(
                                 loadImages = loadImages,

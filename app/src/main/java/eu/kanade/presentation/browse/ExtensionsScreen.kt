@@ -69,7 +69,6 @@ import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
 import exh.recs.discovery.NonInstalledSourceSuggestion
 import exh.recs.discovery.buildDismissalKey
 import exh.recs.evaluation.SourceEvaluationScreen
-import exh.recs.settings.FindNewSourcesScreen
 import exh.recs.sourceprefs.RecommendationSourcePreference
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
 import exh.recs.sourceprefs.SourceNotInterestedMenuItem
@@ -322,7 +321,8 @@ private fun ExtensionContent(
                                     }
                                 }
                                 // KMK -->
-                                KMR.strings.rec_hub_suggested_sources -> if (items.isNotEmpty()) {
+                                // KMK: Keep source suggestions visible alongside refresh actions.
+                                KMR.strings.rec_hub_suggested_sources -> if (state.hasSuggestions) {
                                     {
                                         TextButton(
                                             onClick = {
@@ -375,43 +375,6 @@ private fun ExtensionContent(
                             text = header.text,
                             modifier = Modifier.animateItemFastScroll(),
                         )
-                    }
-                }
-            }
-
-            // KMK -->
-            if (
-                header == ExtensionUiModel.Header.Resource(KMR.strings.rec_hub_suggested_sources) &&
-                state.searchQuery.isNullOrBlank() && !state.nsfwOnly && !state.isExtensionSelectionMode
-            ) {
-                item(key = "extensions-suggestion-evaluation") {
-                    val freshness = state.suggestionFreshness
-                    val reevaluate = items.isNotEmpty() || freshness != null
-                    Column(Modifier.padding(horizontal = MaterialTheme.padding.medium)) {
-                        if (freshness != null) {
-                            Text(
-                                text = androidStringResource(R.string.kmk_suggestion_rating_threshold, freshness.threshold),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            if (freshness.needsReevaluation) {
-                                Text(
-                                    text = stringResource(KMR.strings.source_evaluation_refresh_suggestions_stale),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-                        TextButton(
-                            onClick = {
-                                if (reevaluate) {
-                                    navigator?.push(FindNewSourcesScreen(anchor = "refresh_suggestions"))
-                                } else {
-                                    navigator?.push(SourceEvaluationScreen(anchor = "two_checks"))
-                                }
-                            },
-                        ) {
-                            val action = if (reevaluate) R.string.kmk_suggestion_reevaluate else R.string.kmk_suggestion_evaluate
-                            Text(androidStringResource(action))
-                        }
                     }
                 }
             }
@@ -547,6 +510,40 @@ private fun ExtensionContent(
                     },
                     // KMK <--
                 )
+            }
+            if (
+                header == ExtensionUiModel.Header.Resource(KMR.strings.rec_hub_suggested_sources) &&
+                state.searchQuery.isNullOrBlank() && !state.nsfwOnly && !state.isExtensionSelectionMode
+            ) {
+                item(key = "extensions-suggestion-evaluation") {
+                    val freshness = state.suggestionFreshness
+                    Column(Modifier.padding(horizontal = MaterialTheme.padding.medium)) {
+                        if (freshness != null) {
+                            Text(
+                                text = if (freshness.needsReevaluation) {
+                                    stringResource(KMR.strings.source_evaluation_refresh_suggestions_stale)
+                                } else {
+                                    androidStringResource(R.string.kmk_suggestion_rating_threshold, freshness.threshold)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                            TextButton(onClick = { navigator?.push(SourceEvaluationScreen(anchor = "two_checks")) }) {
+                                Text(androidStringResource(R.string.kmk_suggestion_evaluate))
+                            }
+                            if (items.isNotEmpty() || freshness != null) {
+                                TextButton(
+                                    onClick = {
+                                        navigator?.push(SourceEvaluationScreen(anchor = "two_checks", openRefresh = true))
+                                    },
+                                ) {
+                                    Text(androidStringResource(R.string.kmk_suggestion_reevaluate))
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

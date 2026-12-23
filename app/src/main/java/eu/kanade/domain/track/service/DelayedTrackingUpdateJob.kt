@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import eu.kanade.domain.track.interactor.TrackChapter
 import eu.kanade.domain.track.store.DelayedTrackingStore
 import eu.kanade.tachiyomi.util.system.workManager
+import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
@@ -45,22 +46,23 @@ class DelayedTrackingUpdateJob(private val context: Context, workerParams: Worke
         delayedTrackingStore: DelayedTrackingStore,
     ) {
         delayedTrackingStore.getItems().forEach { item ->
-            val track = getTracks.awaitOne(item.trackId)
+            val track = try {
+                getTracks.getById(item.trackId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@forEach
+            }
             when {
-                track == null -> delayedTrackingStore.remove(item.trackId)
+                track == null || !item.matches(track) -> delayedTrackingStore.remove(item)
                 track.lastChapterRead >= item.lastChapterRead.toDouble() -> {
-                    delayedTrackingStore.removeIfAtMost(item.trackId, track.lastChapterRead)
+                    delayedTrackingStore.removeIfAtMost(track, track.lastChapterRead)
                 }
                 else -> {
                     logcat(LogPriority.DEBUG) {
                         "Updating delayed track item: ${track.mangaId}, last chapter read: ${item.lastChapterRead}"
                     }
-                    trackChapter.await(
-                        context,
-                        track.mangaId,
-                        item.lastChapterRead.toDouble(),
-                        setupJobOnFailure = false,
-                    )
+                    trackChapter.retry(context, track, item)
                 }
             }
         }

@@ -5,48 +5,60 @@ import android.content.SharedPreferences
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-/**
- * Keeps paused reader-timer sessions available when a ReaderActivity is finished and the same
- * manga/chapter is opened again during the current app process. SavedStateHandle covers recreation
- * of one activity, but it is intentionally not retained after a normal activity finish.
- */
+/** Checkpoints reader timers across normal closes and process death. */
 object ReaderTimerSessionStore {
 
     private const val MAX_SESSIONS = 16
     private const val PREFS_NAME = "reader_timer_sessions"
+    private const val SESSION_PREFIX = "session_"
+    private const val SESSION_ORDER = "session_order"
     private const val FIELD_SEPARATOR = "|"
-    private val sessions = LinkedHashMap<String, ReaderTimerSession>(MAX_SESSIONS, 0.75f, true)
     private val preferences: SharedPreferences by lazy {
         Injekt.get<Application>().getSharedPreferences(PREFS_NAME, 0)
     }
 
     @Synchronized
-    fun get(key: String): ReaderTimerSession? {
-        sessions[key]?.let { return it }
-        val encoded = preferences.getString(key.toPreferenceKey(), null) ?: return null
-        return decode(encoded)?.also { sessions[key] = it }
-    }
+    fun get(key: String): ReaderTimerSession? =
+        preferences.getString(SESSION_PREFIX + key, null)?.let(::decode)
 
     @Synchronized
-    fun put(key: String, session: ReaderTimerSession) {
+    fun put(key: String, session: ReaderTimerSession, replacingKey: String? = null) {
         if (session.phase == ReaderTimerPhase.IDLE) {
             remove(key)
+            replacingKey?.let(::remove)
             return
         }
-        sessions[key] = session
-        preferences.edit().putString(key.toPreferenceKey(), encode(session)).apply()
-        while (sessions.size > MAX_SESSIONS) {
-            remove(sessions.entries.first().key)
+
+        val preferenceKey = SESSION_PREFIX + key
+        val order = preferences.getString(SESSION_ORDER, null)?.split(',').orEmpty()
+        // Older versions persisted entries but did not record their order.
+        val legacy = if (order.isEmpty()) {
+            preferences.all.keys.filter { it.startsWith(SESSION_PREFIX) && it != SESSION_ORDER }.sorted()
+        } else {
+            emptyList()
         }
+        val previous = replacingKey?.let { SESSION_PREFIX + it }
+        val (retained, evicted) = retainTimerCheckpoints(
+            (legacy + order).filterNot { it == previous },
+            preferenceKey,
+            MAX_SESSIONS,
+        )
+        val editor = preferences.edit().putString(preferenceKey, encode(session))
+        previous?.let { editor.remove(it) }
+        evicted.forEach { editor.remove(it) }
+        editor.putString(SESSION_ORDER, retained.joinToString(",")).apply()
     }
 
     @Synchronized
     fun remove(key: String) {
-        sessions.remove(key)
-        preferences.edit().remove(key.toPreferenceKey()).apply()
+        val preferenceKey = SESSION_PREFIX + key
+        if (!preferences.contains(preferenceKey)) return
+        val editor = preferences.edit().remove(preferenceKey)
+        preferences.getString(SESSION_ORDER, null)?.let { order ->
+            editor.putString(SESSION_ORDER, order.split(',').filterNot { it == preferenceKey }.joinToString(","))
+        }
+        editor.apply()
     }
-
-    private fun String.toPreferenceKey(): String = "session_$this"
 
     private fun encode(session: ReaderTimerSession): String {
         val encoded = ReaderTimerStateCodec.encode(session)
@@ -80,4 +92,15 @@ object ReaderTimerSessionStore {
             pauseReason = fields[9].ifEmpty { null },
         ).takeUnless { it.phase == ReaderTimerPhase.IDLE && fields[0] != ReaderTimerPhase.IDLE.name }
     }
+}
+
+internal fun retainTimerCheckpoints(order: List<String>, key: String, limit: Int): Pair<List<String>, List<String>> {
+    val updated = (order.filter { it.isNotEmpty() && it != key }.distinct() + key)
+    return updated.takeLast(limit) to updated.dropLast(limit)
+}
+
+internal fun ReaderTimerSession.shouldCheckpointAfter(previous: ReaderTimerSession?): Boolean {
+    if (previous == null) return true
+    val comparable = previous.copy(elapsedActiveMs = elapsedActiveMs, lastResumeMonotonicMs = lastResumeMonotonicMs)
+    return this != comparable || elapsedActiveMs - previous.elapsedActiveMs !in 0L until 5_000L
 }

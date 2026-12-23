@@ -4,6 +4,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,6 +26,7 @@ fun ReaderTopBar(
     onOpenInWebView: (() -> Unit)?,
     onOpenInBrowser: (() -> Unit)?,
     onShare: (() -> Unit)?,
+    onUseAsMain: (() -> Unit)?,
     onReturnToPrimarySource: (() -> Unit)?,
     onCorrectAlternateSourceMapping: (() -> Unit)?,
     onSkipAlternateSourceChapter: (() -> Unit)?,
@@ -81,6 +84,16 @@ fun ReaderTopBar(
                                 ),
                             )
                         }
+                        onUseAsMain?.let {
+                            add(
+                                AppBar.Action(
+                                    title = stringResource(KMR.strings.linked_version_list_set_primary),
+                                    // KMK: a pin, so it isn’t read as “favorite”
+                                    icon = Icons.Outlined.PushPin,
+                                    onClick = it,
+                                ),
+                            )
+                        }
                         onReturnToPrimarySource?.let {
                             add(
                                 AppBar.Action(
@@ -106,10 +119,12 @@ fun ReaderTopBar(
                                 ),
                             )
                         }
+                        // KMK: an icon, shown only while this source isn't in the library
                         onAddAlternateSourceToLibrary?.let {
                             add(
-                                AppBar.OverflowAction(
+                                AppBar.Action(
                                     title = stringResource(MR.strings.add_to_library),
+                                    icon = Icons.Outlined.FavoriteBorder,
                                     onClick = it,
                                 ),
                             )

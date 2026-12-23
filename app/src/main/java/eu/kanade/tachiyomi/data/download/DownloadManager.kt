@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.rethrowIfFatal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,7 @@ import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class DownloadEnqueueResult(
@@ -90,6 +92,8 @@ class DownloadManager(
     // Gates DOWNLOAD_DELETED recording below
     private val sourcePreferences: SourcePreferences = Injekt.get(),
     private val downloader: Downloader = Downloader(context, provider, cache),
+    // KMK: lets a removal after reading see a chapter a refresh adds while it runs.
+    private val chapterWrites: ChapterWrites = ChapterWrites.Database,
 ) {
 
     val isRunning: Boolean
@@ -167,8 +171,18 @@ class DownloadManager(
      * @param chapters the list of chapters to enqueue.
      * @param autoStart whether to start the downloader after enqueing the chapters.
      */
-    fun downloadChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean = true) {
-        enqueueChapters(manga, chapters, autoStart)
+    fun downloadChapters(
+        manga: Manga,
+        chapters: List<Chapter>,
+        autoStart: Boolean = true,
+        // KMK -->
+        /** Asked for by preloading while reading online, not by hand. */
+        preload: Boolean = false,
+        /** Asked for by reading ahead, not by hand: a preload it asks for again stays one. */
+        ahead: Boolean = false,
+        // KMK <--
+    ) {
+        enqueueChapters(manga, chapters, autoStart, preload = preload, ahead = ahead)
     }
 
     internal fun enqueueChapters(
@@ -176,7 +190,41 @@ class DownloadManager(
         chapters: List<Chapter>,
         autoStart: Boolean = true,
         onSettled: ((List<Long>) -> Unit)? = null,
-    ): DownloadEnqueueResult = downloader.queueChapters(manga, chapters, autoStart, onSettled)
+        // KMK -->
+        preload: Boolean = false,
+        ahead: Boolean = false,
+        // KMK <--
+    ): DownloadEnqueueResult {
+        // KMK: downloading a chapter again cancels a removal still queued for it, such as one kept to retry, unless the
+        // download is turned away because the title is being cleaned up. Under the pending queue's lock, which a removal
+        // holds while it checks that and takes the chapter off the download queue or deletes its folder.
+        return synchronized(pendingDeleter) {
+            // Preloading marks only the chapters it adds: not those already saved or queued, such as by hand. Under the
+            // lock, so a download by hand can't come between this check and the mark.
+            val preloaded = if (!preload) {
+                emptyList()
+            } else {
+                chapters.filter { chapter ->
+                    getQueuedDownloadOrNull(chapter.id) == null &&
+                        !isChapterDownloaded(chapter.name, chapter.scanlator, chapter.url, manga.ogTitle, manga.source, manga.id)
+                }.map { it.id }
+            }
+            downloader.queueChapters(manga, chapters, autoStart, onSettled).also { result ->
+                if (result.cleaningUp == 0) {
+                    if (preload) {
+                        // Marked once accepted. A preload asks again for chapters already read and queued for
+                        // removal: that isn't a reason to keep them.
+                        exh.download.TemporaryPreloads.add(downloadPreferences, preloaded)
+                    } else if (!ahead) {
+                        // Asked for by hand: that cancels a queued removal, and a chapter an earlier, cancelled preload
+                        // marked keeps this download. Reading ahead does neither.
+                        pendingDeleter.removeChapters(chapters, manga)
+                        exh.download.TemporaryPreloads.forget(downloadPreferences, chapters.map { it.id })
+                    }
+                }
+            }
+        }
+    }
 
     /**
      * Tells the downloader to enqueue the given list of downloads at the start of the queue.
@@ -306,7 +354,12 @@ class DownloadManager(
                 val source = sourceManager.get(manga.source)?.takeUnless { it.isLocal() } ?: continue
                 val folders = provider.findMangaDirs(manga, source).distinctBy { it.uri }.toList()
                 if (folders.isEmpty()) continue
-                val chapters = getChapters.await(manga.id).filter { it.mangaId == manga.id }
+                val rows = getChapters.awaitOrNull(manga.id)
+                if (rows == null) {
+                    counts.incomplete = true
+                    continue
+                }
+                val chapters = rows.filter { it.mangaId == manga.id }
                 if (chapters.isEmpty()) continue
                 val candidates = when {
                     refreshedManga != null -> {
@@ -378,7 +431,16 @@ class DownloadManager(
     }
 
     fun cancelQueuedDownloads(downloads: List<Download>) {
-        removeFromDownloadQueue(downloads.map { it.chapter })
+        // KMK: a cancelled preload is no longer one: a later download of the chapter by hand is kept. Together, under the
+        // pending queue's lock, so a new preload of the chapter marked meanwhile keeps its mark.
+        synchronized(pendingDeleter) {
+            val queued = downloads.mapNotNull { getQueuedDownloadOrNull(it.chapter.id) }
+            removeFromDownloadQueue(downloads.map { it.chapter })
+            // Only downloads that were still waiting or running when they were taken off: one that finished, before or
+            // meanwhile, stays a preload.
+            val cancelled = queued.filter { it.status != Download.State.DOWNLOADED }
+            exh.download.TemporaryPreloads.forget(downloadPreferences, cancelled.map { it.chapter.id })
+        }
     }
 
     /**
@@ -418,34 +480,37 @@ class DownloadManager(
             val deletedChapters = deleteChapterDirectories(chapterDirs)
             cache.removeChapters(deletedChapters, manga)
 
-            // Only recorded after the delete
-            // above has genuinely completed, and only with the exact chapter ids that were deleted --
-            // see NonUndoableEventType.DOWNLOAD_DELETED and DownloadReceipt's own doc for why
-            // deleteManga (below) never records this.
-            if (deletedChapters.isNotEmpty() && sourcePreferences.evaluationMode().get()) {
-                val id = exh.util.NonUndoableEvent.newId()
-                exh.util.NonUndoableEventJournal.record(
-                    exh.util.NonUndoableEvent(
-                        id = id,
-                        timestamp = System.currentTimeMillis(),
-                        eventType = exh.util.NonUndoableEventType.DOWNLOAD_DELETED,
-                    ),
-                )
-                exh.util.DownloadReceiptJournal.record(
-                    exh.util.DownloadReceipt(
-                        id = id,
-                        timestamp = System.currentTimeMillis(),
-                        mangaId = manga.id,
-                        sourceId = manga.source,
-                        chapterIds = deletedChapters.map { it.id },
-                    ),
-                )
-            }
+            recordDeletedDownloads(manga, deletedChapters)
 
             // Delete manga directory if empty
             if (mangaDir?.listFiles()?.isEmpty() == true) {
                 mangaDir.delete()
             }
+        }
+    }
+
+    private fun recordDeletedDownloads(manga: Manga, deletedChapters: List<Chapter>) {
+        // Only recorded after a delete has genuinely completed, and only with the exact chapter ids that were deleted --
+        // see NonUndoableEventType.DOWNLOAD_DELETED and DownloadReceipt's own doc for why
+        // deleteManga (below) never records this.
+        if (deletedChapters.isNotEmpty() && sourcePreferences.evaluationMode().get()) {
+            val id = exh.util.NonUndoableEvent.newId()
+            exh.util.NonUndoableEventJournal.record(
+                exh.util.NonUndoableEvent(
+                    id = id,
+                    timestamp = System.currentTimeMillis(),
+                    eventType = exh.util.NonUndoableEventType.DOWNLOAD_DELETED,
+                ),
+            )
+            exh.util.DownloadReceiptJournal.record(
+                exh.util.DownloadReceipt(
+                    id = id,
+                    timestamp = System.currentTimeMillis(),
+                    mangaId = manga.id,
+                    sourceId = manga.source,
+                    chapterIds = deletedChapters.map { it.id },
+                ),
+            )
         }
     }
 
@@ -461,21 +526,35 @@ class DownloadManager(
      */
     fun deleteManga(manga: Manga, source: Source, removeQueued: Boolean = true): Job {
         return launchIO {
-            if (removeQueued) {
-                downloader.removeFromQueue(manga)
+            val complete = try {
+                check(manga.source == source.id)
+                awaitQueueRestore()
+                check(downloader.isQueueReadyForCleanup())
+                if (!source.isLocal()) {
+                    checkNotNull(provider.awaitSourceFolderRegistration())
+                    check(provider.isDownloadsDirAccessible())
+                }
+                val removed = if (removeQueued) downloader.removeFromQueue(manga) else emptyList()
+                downloader.cleanUnqueuedManga(manga.id) {
+                    // Queue removal can precede the active job closing its publication stream.
+                    removed.forEach { chapterId -> DownloadWorkDirs.withChapter(chapterId) {} }
+                    val folders = provider.findMangaDirs(manga, source).distinctBy { it.uri }.toList()
+                    val deleted = folders.mapNotNullTo(hashSetOf()) { folder ->
+                        val uri = folder.uri
+                        uri.takeIf { folder.tryDeleteDownload() }
+                    }
+                    cache.removeMangaFolders(source.id, deleted)
+                    deleted.size == folders.size
+                } == true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
             }
-            provider.findMangaDirs(manga, source).toList().forEach { it.delete() }
-            cache.removeManga(manga)
-
-            // KMK -->
-            if (source.isLocal()) return@launchIO
-            // KMK <--
-
-            // Delete source directory if empty
-            val sourceDir = provider.findSourceDir(source)
-            if (sourceDir?.listFiles()?.isEmpty() == true) {
-                sourceDir.delete()
-                cache.removeSource(source)
+            if (!complete) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, R.string.kmk_download_cleanup_failed, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -519,33 +598,32 @@ class DownloadManager(
         removeRead: Boolean,
         removeNonFavorite: Boolean,
     ): Int {
-        val deleteTitle = removeNonFavorite && !manga.favorite &&
-            Injekt.get<GetManga>().await(manga.id)?.favorite == false
         return downloader.cleanUnqueuedManga(manga.id) {
-            if (deleteTitle) {
+            if (removeNonFavorite && !manga.favorite && Injekt.get<GetManga>().await(manga.id)?.favorite == false) {
                 val mangaFolder = provider.findMangaDir(manga, source) ?: return@cleanUnqueuedManga 0
+                val uri = mangaFolder.uri
                 val folderCount = 1 + mangaFolder.listFiles().orEmpty().size
-                check(mangaFolder.delete()) { "The download folder could not be removed" }
-                cache.removeManga(manga)
+                check(mangaFolder.tryDeleteDownload()) { "The download folder could not be removed" }
+                cache.removeMangaFolders(source.id, setOf(uri))
                 return@cleanUnqueuedManga folderCount
             }
 
-            val unmatched = provider.findUnmatchedChapterDirs(allChapters, manga, source)
-            val deletedUnmatched = unmatched.filter { it.delete() }
-            cache.removeFolders(deletedUnmatched.mapNotNull { it.name }, manga)
-            check(unmatched.size == deletedUnmatched.size) { "Some outdated downloads could not be removed" }
+            val temporary = provider.findKnownTemporaryChapterDirs(allChapters, manga, source)
+            val deletedTemporary = temporary.count { it.tryDeleteDownload() }
+            check(temporary.size == deletedTemporary) { "Some temporary downloads could not be removed" }
 
-            val read = if (removeRead) allChapters.filter { it.read } else emptyList()
+            val read = if (removeRead) getChaptersToDelete(allChapters.filter { it.read }, manga) else emptyList()
             val readDirs = if (read.isEmpty()) emptyList() else provider.findChapterDirs(read, manga, source).second
             val deletedRead = deleteChapterDirectories(readDirs)
             cache.removeChapters(deletedRead, manga)
             check(readDirs.size == deletedRead.size) { "Some read downloads could not be removed" }
 
             val mangaFolder = provider.findMangaDir(manga, source)
-            if (mangaFolder?.listFiles()?.isEmpty() == true && mangaFolder.delete()) {
-                cache.removeManga(manga)
+            if (mangaFolder?.listFiles()?.isEmpty() == true) {
+                val uri = mangaFolder.uri
+                if (mangaFolder.tryDeleteDownload()) cache.removeMangaFolders(source.id, setOf(uri))
             }
-            deletedUnmatched.size + deletedRead.size
+            deletedTemporary + deletedRead.size
         } ?: 0
     }
     // SY <--
@@ -555,34 +633,259 @@ class DownloadManager(
      *
      * @param chapters the list of chapters to delete.
      * @param manga the manga of the chapters.
+     * @param temporary KMK: chapters saved by preloading, removed after reading whatever the setting says.
+     * @param slots KMK: the "remove after read" setting that chose them; the current one when not given.
+     * @return KMK: the chapters queued, after exclusions and bookmark protection.
      */
-    suspend fun enqueueChaptersToDelete(chapters: List<Chapter>, manga: Manga) {
-        pendingDeleter.addChapters(getChaptersToDelete(chapters, manga), manga)
+    suspend fun enqueueChaptersToDelete(
+        chapters: List<Chapter>,
+        manga: Manga,
+        temporary: Boolean = false,
+        slots: Int? = null,
+    ): List<Chapter> {
+        val setting = slots ?: downloadPreferences.removeAfterReadSlots.get()
+        val protected = getChaptersToDelete(chapters, manga)
+        return synchronized(pendingDeleter) {
+            // KMK: a preload is taken as one only if still marked, together with queuing it: a download by hand
+            // meanwhile, which clears the mark and the queue, comes wholly before or after.
+            val marked = if (temporary) chapters.filter { exh.download.TemporaryPreloads.isMarked(downloadPreferences, it.id) } else emptyList()
+            val queued = if (!temporary) protected else protected.filter { chapter -> marked.any { it.id == chapter.id } }
+            // KMK: with the setting it was queued under, checked again when the queue is worked through.
+            pendingDeleter.addChapters(queued, manga, temporary, setting)
+            // The mark stays until its folder goes: kept for now (such as bookmarked by then), it's still a preload.
+            queued
+        }
     }
 
     /**
      * Triggers the execution of the deletion of pending chapters.
+     *
+     * @param only KMK: when given, only the pending chapters with these ids; the rest stay queued.
+     * @return KMK: the ids of [only] no longer queued afterwards: removed, protected, or never queued.
      */
-    suspend fun deletePendingChapters() = pendingDeletionLock.withLock {
-        if (!provider.isDownloadsDirAccessible()) return@withLock
-        for ((manga, chapters) in pendingDeleter.getPendingChapters()) {
-            val source = sourceManager.get(manga.source) ?: continue
-            if (!source.isLocal()) {
-                // Use the live chapter to recheck ownership, read status and bookmark protection.
-                val readChapters = chapters.mapNotNull { queued ->
-                    getChapter.await(queued.id)?.takeIf { current ->
-                        current.mangaId == manga.id && current.url == queued.url && current.read
+    suspend fun deletePendingChapters(
+        only: Set<Long>? = null,
+        // KMK: asked before each chapter; once false, the rest stay queued.
+        proceed: () -> Boolean = { true },
+    ): Set<Long> = pendingDeletionLock.withLock {
+        if (!provider.isDownloadsDirAccessible()) return@withLock emptySet()
+        val claims = QueuedFolderClaims(::folderClaims)
+        chapterWrites.watch(claims::changed).use {
+            var stopped = false
+            for ((manga, pending) in pendingDeleter.getPendingChapters()) {
+                val chapters = if (only == null) pending else pending.filter { it.id in only }
+                if (chapters.isEmpty()) continue
+                val source = sourceManager.get(manga.source) ?: continue
+                // KMK: one chapter at a time, each checked just before its folder goes; one left stays queued.
+                if (source.isLocal()) {
+                    pendingDeleter.removeChapters(chapters, manga)
+                    continue
+                }
+                for (queued in chapters) {
+                    val outcome = if (stopped || !proceed()) {
+                        QueuedOutcome(QueuedDeletion.Stopped)
+                    } else {
+                        deleteQueuedChapter(queued, manga, source, claims, proceed)
+                    }
+                    if (outcome.result == QueuedDeletion.Stopped) stopped = true
+                    // Only the entry as it was judged: queued again meanwhile (as a preload), it stays.
+                    if (outcome.result == QueuedDeletion.Settled && outcome.judged != null) {
+                        pendingDeleter.removeChapter(queued, manga, outcome.judged)
                     }
                 }
-                if (readChapters.isNotEmpty()) {
-                    val deletion = deleteChapters(readChapters, manga, source)
-                    deletion.join()
-                    if (deletion.isCancelled) continue
-                }
             }
-            pendingDeleter.removeChapters(chapters, manga)
+        }
+        if (only == null) return@withLock emptySet()
+        val stillQueued = pendingDeleter.getPendingChapters().values.flatten().mapTo(hashSetOf()) { it.id }
+        only - stillQueued
+    }
+
+    // KMK -->
+    private class QueuedOutcome(val result: QueuedDeletion, val judged: DownloadPendingDeleter.QueueReason? = null)
+
+    private enum class QueuedDeletion {
+        /** Removed, or no longer to be removed: leaves the queue. */
+        Settled,
+
+        /** Couldn't be done now (a folder that wasn't deleted, an unreadable title): stays queued for a later try. */
+        Kept,
+
+        /** Told to stop: this one and the rest stay queued. */
+        Stopped,
+    }
+
+    /**
+     * Removes one queued chapter's folder, checking just before it goes that it's still wanted: the setting, the live
+     * chapter (read, not bookmarked, not excluded), the folder's own metadata and the folder names the title's
+     * chapters answer to now.
+     */
+    private suspend fun deleteQueuedChapter(
+        queued: Chapter,
+        manga: Manga,
+        source: Source,
+        claims: QueuedFolderClaims,
+        proceed: () -> Boolean,
+    ): QueuedOutcome {
+        val step = QueuedStep(queued, manga)
+        val result = try {
+            deleteQueuedChapterNow(step, source, claims, proceed)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A provider or database error proves nothing: tried again later.
+            rethrowIfFatal(e)
+            logcat(LogPriority.WARN) { "Queued download removal failed: ${e::class.simpleName}" }
+            QueuedDeletion.Kept
+        }
+        return QueuedOutcome(result, step.judged)
+    }
+
+    /** One queued chapter's removal, and how its queue entry looked when last judged. */
+    private inner class QueuedStep(val queued: Chapter, val manga: Manga) {
+        var judged: DownloadPendingDeleter.QueueReason? = null
+
+        /**
+         * Still queued (a new download cancels it) and wanted under the setting as it is now. A preload's removal only
+         * while it's still a preload; one queued by an earlier version, which took the mark as it queued it, as before.
+         */
+        fun stillWanted(): Boolean {
+            val reason = pendingDeleter.getQueueReason(queued, manga)
+            judged = reason
+            val setting = downloadPreferences.removeAfterReadSlots.get()
+            return reason != null && when {
+                !reason.temporary || reason.token == 0L || exh.download.TemporaryPreloads.isMarked(downloadPreferences, queued.id) ->
+                    stillQueuedBy(reason, setting)
+                // No longer a preload: only the usual removal it was also queued for, if any.
+                else -> reason.slots != null && stillQueuedBy(DownloadPendingDeleter.QueueReason(false, reason.slots), setting)
+            }
         }
     }
+
+    private suspend fun deleteQueuedChapterNow(
+        step: QueuedStep,
+        source: Source,
+        claims: QueuedFolderClaims,
+        proceed: () -> Boolean,
+    ): QueuedDeletion {
+        val queued = step.queued
+        val manga = step.manga
+        if (!step.stillWanted()) return QueuedDeletion.Settled
+        val looked = claims.revision()
+        val lookedProtection = protectionSettings()
+        val live = deletableChapter(queued, manga) ?: return QueuedDeletion.Settled
+        // A new download meanwhile must not be taken off the download queue: checked and done under the pending queue's
+        // lock, which a new download's cancellation of the removal waits for.
+        synchronized(pendingDeleter) {
+            if (!step.stillWanted()) return QueuedDeletion.Settled
+            // The reader may have come back to it.
+            if (!proceed()) return QueuedDeletion.Stopped
+            // Bookmarked, another chapter written, or a protection setting changed since it was looked at: its download
+            // is left, and it's tried again.
+            if (claims.revision() != looked || protectionSettings() != lookedProtection) return QueuedDeletion.Kept
+            val inFlight = getQueuedDownloadOrNull(live.id)
+            removeFromDownloadQueue(listOf(live))
+            // A preload cancelled before it finished is no longer one.
+            if (inFlight != null && inFlight.status != Download.State.DOWNLOADED) {
+                exh.download.TemporaryPreloads.forget(downloadPreferences, listOf(live.id))
+            }
+        }
+        val dirs = provider.findChapterDirs(listOf(live), manga, source).second
+        val folder = dirs.firstOrNull { (chapter) -> chapter.id == live.id }?.second
+            // Gone, unless the storage itself went away meanwhile: then it's tried again. Gone, it's no longer a saved
+            // preload, unless a download of it was queued again meanwhile.
+            ?: return if (provider.isDownloadsDirAccessible()) {
+                synchronized(pendingDeleter) {
+                    if (getQueuedDownloadOrNull(live.id) == null &&
+                        !isChapterDownloaded(live.name, live.scanlator, live.url, manga.ogTitle, manga.source, manga.id)
+                    ) {
+                        exh.download.TemporaryPreloads.forget(downloadPreferences, listOf(live.id))
+                    }
+                }
+                QueuedDeletion.Settled
+            } else {
+                QueuedDeletion.Kept
+            }
+        // A folder whose name can't be read can't be checked against other chapters.
+        val claimKey = claimKey(folder.name) ?: return QueuedDeletion.Kept
+        // Only a folder surely this chapter's: an older one under the same display name may be another chapter's, such
+        // as one left by a deleted chapter. Kept, and no longer queued.
+        if (!provider.provesQueuedChapter(folder, source, live)) return QueuedDeletion.Settled
+        // The last checks, after every slow lookup and right before the folder goes. A chapter write or a change to
+        // the protection settings while they run, such as a refresh or a bookmark, runs them again.
+        repeat(QUEUED_REMOVAL_FINAL_CHECKS) {
+            val revision = claims.revision()
+            val protection = protectionSettings()
+            // Another chapter answering to this folder, such as one a refresh just added under an older name
+            // without the URL hash, may hold its pages here.
+            val titleClaims = claims.current(manga) ?: return QueuedDeletion.Kept
+            val claimants = titleClaims[claimKey].orEmpty()
+            if (claimants.any { it != live.id }) return QueuedDeletion.Settled
+            // A bookmark, exclusion or rename meanwhile keeps it.
+            deletableChapter(queued, manga)?.takeIf { it.name == live.name && it.scanlator == live.scanlator }
+                ?: return QueuedDeletion.Settled
+            if (claims.revision() != revision || protectionSettings() != protection) return@repeat
+            // Under the pending queue's lock: a new download of it, which cancels the removal, waits until the folder is
+            // gone instead of finding it still there and skipping the download.
+            val deleted = synchronized(pendingDeleter) {
+                // The setting changed, or a new download of it cancelled the removal.
+                if (!step.stillWanted()) return QueuedDeletion.Settled
+                // The reader may have come back to it.
+                if (!proceed()) return QueuedDeletion.Stopped
+                // Bookmarked, or another chapter or setting changed, since it was looked at: look again.
+                if (claims.revision() != revision || protectionSettings() != protection) return@repeat
+                // Its ComicInfo last: part-deleted, it's still proved this chapter's on the next try.
+                folder.tryDeleteDownloadProofLast().also { gone ->
+                    // No longer a saved preload. Under the lock: a preload of it queued again marks it after this.
+                    if (gone) exh.download.TemporaryPreloads.forget(downloadPreferences, listOf(live.id))
+                }
+            }
+            // Possibly part-deleted when it fails: opened again, it's read from the source. The title folder itself
+            // is left: an empty listing can also be a failed one, and its removal would be recursive.
+            cache.removeChapters(listOf(live), manga)
+            if (!deleted) return QueuedDeletion.Kept
+            try {
+                recordDeletedDownloads(manga, listOf(live))
+            } catch (e: Exception) {
+                // Removed: what follows doesn't make it a failure to try again.
+                rethrowIfFatal(e)
+            }
+            return QueuedDeletion.Settled
+        }
+        // Chapters kept changing: tried again later.
+        return QueuedDeletion.Kept
+    }
+
+    private fun protectionSettings() = Triple(
+        downloadPreferences.removeExcludeCategories.get(),
+        downloadPreferences.removeBookmarkedChapters.get(),
+        downloadPreferences.removeAfterReadSlots.get(),
+    )
+
+    /** The live chapter, if it's still this title's, read, and neither bookmarked nor excluded from removal. */
+    private suspend fun deletableChapter(queued: Chapter, manga: Manga): Chapter? {
+        val live = getChapter.await(queued.id)
+            ?.takeIf { current -> current.mangaId == manga.id && current.url == queued.url && current.read }
+            ?: return null
+        return getChaptersToDelete(listOf(live), manga).firstOrNull()
+    }
+    // KMK <--
+
+    // KMK -->
+    /**
+     * The folder names each chapter of the title answers to. A folder another chapter also answers to, such as
+     * an older name without the URL hash, may hold that chapter's pages, so it isn't removed after reading.
+     */
+    private suspend fun folderClaims(manga: Manga): Map<String, Set<Long>>? {
+        val all = Injekt.get<GetChaptersByMangaId>().awaitOrNull(manga.id) ?: return null
+        val claims = HashMap<String, MutableSet<Long>>()
+        for (chapter in all) {
+            if (chapter.mangaId != manga.id) continue
+            provider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url)
+                .forEach { name -> claims.getOrPut(name.lowercase(Locale.ROOT)) { hashSetOf() }.add(chapter.id) }
+        }
+        return claims
+    }
+    // KMK <--
 
     internal suspend fun retainMangaDownloadFolder(manga: Manga, newTitle: String): Boolean =
         provider.retainMangaFolder(manga, sourceManager.getOrStub(manga.source), newTitle)
@@ -631,12 +934,12 @@ class DownloadManager(
             chapters
         } else {
             // KMK <--
-            // Retrieve the categories that are set to exclude from being deleted on read
-            val categoriesToExclude = downloadPreferences.removeExcludeCategories.get().map(String::toLong).toSet()
-
             val categoriesForManga = getCategories.await(manga.id)
                 .map { it.id }
                 .ifEmpty { listOf(0) }
+            // Retrieve the categories that are set to exclude from being deleted on read
+            // KMK: read after the categories, so it's the current one.
+            val categoriesToExclude = downloadPreferences.removeExcludeCategories.get().map(String::toLong).toSet()
             if (categoriesForManga.intersect(categoriesToExclude).isNotEmpty()) {
                 chapters.filterNot { it.read }
             } else {
@@ -685,3 +988,22 @@ class DownloadManager(
             )
         }
 }
+
+// KMK -->
+/**
+ * Whether a queued chapter is still to be removed under the current "remove after read" [setting]: a preload always
+ * is; otherwise not once the setting is off, nor when it now keeps more chapters than when it was queued (reading on
+ * queues it again when it's that far behind). An entry from before this was recorded counts as "Last read chapter",
+ * the setting that keeps the fewest.
+ */
+private const val QUEUED_REMOVAL_FINAL_CHECKS = 3
+
+/** Storage may match folder names regardless of case, so claims do too. */
+private fun claimKey(name: String?): String? = name?.lowercase(Locale.ROOT)
+
+internal fun stillQueuedBy(reason: DownloadPendingDeleter.QueueReason, setting: Int): Boolean = when {
+    reason.temporary -> true
+    setting < 0 -> false
+    else -> setting <= (reason.slots ?: 0)
+}
+// KMK <--

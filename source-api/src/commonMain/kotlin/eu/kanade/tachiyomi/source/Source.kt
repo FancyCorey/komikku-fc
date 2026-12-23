@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import logcat.LogPriority
 import rx.Observable
 import tachiyomi.core.common.util.QuerySanitizer.sanitize
@@ -161,7 +163,8 @@ interface Source {
         runCatching { fetchRelatedMangaList(manga) }
             .onSuccess { if (it.isNotEmpty()) pushResults(Pair("", it), false) }
             .onFailure { e ->
-                logcat(LogPriority.ERROR, e) { "## getRelatedMangaListByExtension: $e" }
+                if (e is kotlinx.coroutines.CancellationException || e is VirtualMachineError || e is ThreadDeath) throw e
+                logcat(LogPriority.WARN) { "Related titles unavailable from extension" }
             }
     }
 
@@ -222,14 +225,17 @@ interface Source {
 
         coroutineScope {
             val filterList = getFilterList()
-            words.map { keyword ->
+            // KMK: Leave room for actual chapter requests on the same host.
+            val slots = Semaphore(2)
+            words.forEach { keyword ->
                 launch {
                     runCatching {
-                        getSearchManga(1, keyword.sanitize(), filterList).mangas
+                        slots.withPermit { getSearchManga(1, keyword.sanitize(), filterList).mangas }
                     }
                         .onSuccess { if (it.isNotEmpty()) pushResults(Pair(keyword, it), false) }
                         .onFailure { e ->
-                            logcat(LogPriority.ERROR, e) { "## getRelatedMangaListBySearch: $e" }
+                            if (e is kotlinx.coroutines.CancellationException || e is VirtualMachineError || e is ThreadDeath) throw e
+                            logcat(LogPriority.WARN) { "Related title search unavailable" }
                         }
                 }
             }

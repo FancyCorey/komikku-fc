@@ -318,38 +318,37 @@ class OcrSearchScreenModel(
         }
     }
 
+    private suspend fun canClearResultRows(): Boolean =
+        !OcrJobState.isRunning.value && persistedWorkInfoProvider(context)?.state?.isFinished != false
+
     // KMK --> v0.7.46 Phase 3: per-manga/per-chapter OCR deletion, reachable from the result row menu
-    fun deleteOcrForManga(mangaId: Long) {
-        launchOperation {
-            try {
-                repository.deleteByManga(mangaId)
-                currentCoroutineContext().ensureActive()
-                mutableState.update { it.copy(results = it.results.filterNot { r -> r.mangaId == mangaId }) }
-                retrySearch()
-                refreshStats()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                currentCoroutineContext().ensureActive()
-                mutableState.update { it.copy(errorKey = OcrErrorClassifier.classify(e), errorAction = ErrorAction.DISMISS) }
-            }
+    fun deleteOcrForManga(mangaId: Long): Job = launchOperation {
+        try {
+            if (!canClearResultRows() || !repository.deleteMangaWhenIdle(mangaId)) return@launchOperation
+            currentCoroutineContext().ensureActive()
+            mutableState.update { it.copy(results = it.results.filterNot { r -> r.mangaId == mangaId }) }
+            retrySearch()
+            refreshStats()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            mutableState.update { it.copy(errorKey = OcrErrorClassifier.classify(e), errorAction = ErrorAction.DISMISS) }
         }
     }
 
-    fun deleteOcrForChapter(chapterId: Long) {
-        launchOperation {
-            try {
-                repository.deleteByChapter(chapterId)
-                currentCoroutineContext().ensureActive()
-                mutableState.update { it.copy(results = it.results.filterNot { r -> r.chapterId == chapterId }) }
-                retrySearch()
-                refreshStats()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                currentCoroutineContext().ensureActive()
-                mutableState.update { it.copy(errorKey = OcrErrorClassifier.classify(e), errorAction = ErrorAction.DISMISS) }
-            }
+    fun deleteOcrForChapter(chapterId: Long): Job = launchOperation {
+        try {
+            if (!canClearResultRows() || !repository.deleteChapterWhenIdle(chapterId)) return@launchOperation
+            currentCoroutineContext().ensureActive()
+            mutableState.update { it.copy(results = it.results.filterNot { r -> r.chapterId == chapterId }) }
+            retrySearch()
+            refreshStats()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            mutableState.update { it.copy(errorKey = OcrErrorClassifier.classify(e), errorAction = ErrorAction.DISMISS) }
         }
     }
 

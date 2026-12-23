@@ -111,7 +111,7 @@ If the manga was untracked, joining starts local tracking. With **Track a group 
 
 If the group changed before you tapped, choose again from the updated list. If the group was saved but local tracking didn’t finish, tap **Retry setup**. If only sharing stopped, tap **Retry**. Both buttons resume the work on this screen.
 
-**Group the same manga automatically** is on by default in **Settings > For You > Groups and ratings**. An eligible manga you open or see in For You can join a single existing group with the same title, ignoring case and extra spaces. The app skips ambiguous matches, groups that already contain that source, separate local trackers that would need to be merged, and matches you marked **Not the same manga** or **Keep apart**. Use **Undo grouping** on the manga page or **Undo** on the [For You notice](recommendations.md#when-for-you-adds-manga-to-your-groups). Undo also prevents that match from being added again automatically.
+**Group the same manga automatically** is on by default in **Settings > Recommendations > Groups and ratings**. An eligible manga you open or see in For You can join a single existing group with the same title, ignoring case and extra spaces. The app skips ambiguous matches, groups that already contain that source, separate local trackers that would need to be merged, and matches you marked **Not the same manga** or **Keep apart**. Use **Undo grouping** on the manga page or **Undo** on the [For You notice](recommendations.md#when-for-you-adds-manga-to-your-groups). Undo also prevents that match from being added again automatically.
 
 If **Already in your groups** doesn’t appear, you can also open **Library > Tracked manga groups**, select the group and choose **Add a source**. This works for manga in your library even when no sources are enabled for search. Use **Move** if the manga is already in another group.
 
@@ -183,7 +183,7 @@ Open **Library → Tracked manga groups** and search for a title. Saved groups c
 <p align="center"><img src="../visual-guide/v0.9.0/tracked-manga-groups.png" width="360" alt="Tracked manga groups with Search groups, status filters, a Tidy up card with Review, and a New group button"></p>
 <p align="center"><em>v0.9.0 development build · Search and filter your groups. When Tidy up appears, tap Review to check possible matches.</em></p>
 
-- The group page shows its cover and title, a rating and progress summary, and **Open manga**. Each source row shows the title and source, and **Main** marks the Main source. When two copies on one source share a name, the second reads **Source 2**.
+- The group page shows its cover and title, a rating and progress summary, and **Open manga**. Each source row shows the title and source, and **Main** marks the Main source. When two copies on one source share a name, each row adds the end of its web address, such as **Address example-title-2**, or **Entry 1** and **Entry 2** when the addresses can’t tell them apart. If one copy won’t open, the site may be down or that address may no longer work; try again later or open the other copy.
 - Tap a source's cover or title to open its manga page. Go back to compare another source. Use the three dots beside a source to choose **Use as main**, **Move** or **Remove**. If only the link is saved, tapping the row opens that manga through its installed source. The Main source supplies the group’s title and cover. A version from a missing source can still show a custom cover or a copy the app already saved. See [Missing-source covers](troubleshooting.md#a-cover-is-missing-after-removing-an-extension).
 - When the Main source has no cover, or its picture fails to load, the group shows the next source's cover.
 - If the Main source is no longer installed, another available version becomes Main if there is one. The original version stays in the group. When its source returns, it becomes Main again unless you chose a different Main in the meantime.
@@ -244,7 +244,7 @@ This changes progress sharing for that source, not your rating, whether the mang
 
 ### Review same-manga matches
 
-Open **Settings > For You > Groups and ratings > Review same-manga matches**. Compare each edition by its cover, title, and source. Use the arrows to move between pages or jump to the first or last page. The page count updates after a refresh.
+Open **Settings > Recommendations > Groups and ratings > Review same-manga matches**. Compare each edition by its cover, title, and source. Use the arrows to move between pages or jump to the first or last page. The page count updates after a refresh.
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/main-source-and-review.png" width="280" alt="Review same-manga matches — Open Review same-manga matches under Groups and ratings"></p>
 <p align="center"><em>v0.9.3 development build · Open Review same-manga matches under Groups and ratings.</em></p>
@@ -257,7 +257,7 @@ Open **Settings > Tracking**, or select the settings icon beside the local track
 
 | Setting | What it changes |
 | --- | --- |
-| Open track menu on adding to library | Opens the tracker menu after adding a manga when you have a connected tracker account. Opening the menu does not by itself select an external match. |
+| Open tracking when adding manga to the library | Opens the tracker menu after adding a manga when you have a connected tracker account. Opening the menu does not by itself select an external match. |
 | Update progress after reading | Sends chapters you read to connected tracking services. This is off by default and separate from local progress sharing. |
 | Update progress when marked as read | Chooses Always, Ask, or Never for sending newer progress when you manually mark chapters read. With Ask, accept the update message to send it; dismissing the message leaves that update unsent. |
 | Start tracking when you rate a manga | Creates local tracking when you rate a manga, so you do not need to start it separately. |
@@ -265,7 +265,7 @@ Open **Settings > Tracking**, or select the settings icon beside the local track
 | Update local tracking from trackers | Uses a higher chapter reported by a connected tracker to bring local progress forward. |
 | Mark chapters read from trackers | Uses connected trackers' newer progress to mark chapters read, and enables automatic tracker checks when you open a manga. Manual refresh can still upload with this off. |
 | Match progress when chapter numbers differ | Uses reading order when importing tracker progress from a source whose numbering starts later. Turn it off to compare chapter numbers only. |
-| Select entries using source metadata | When adding an external tracker, tries the tracker link supplied by the manga source before opening title search. If that match cannot be registered, title search still opens. This does not confirm links between local manga versions. |
+| Use source links to match tracker titles | When adding an external tracker, tries the tracker link supplied by the manga source before opening title search. If that match cannot be registered, title search still opens. This does not confirm links between local manga versions. |
 
 **Match progress when chapter numbers differ** applies to importing external-tracker progress. It first tries chapter numbers. Reading order is a fallback for whole-number progress when the source's main chapters start above 1 and are consecutive through that position. It does not automatically convert every numbering difference between linked local versions.
 
@@ -321,6 +321,10 @@ In v0.9.3-fix2 on phones, scroll to the top of the tracker list. Keep pulling do
 
 ### Connect an external tracker
 
+Under **Settings > Tracking**, **Send local tracking edits to trackers** is on by default. When you edit an existing local entry, linked trackers receive new chapter progress and supported changes to status, score and dates. Clearing a local field does not erase it on a tracker. Turn the switch off to send edits manually.
+
+**Sync with your trackers** stays open after **Send to tracker** so you can send to another account. Manual sends can also clear fields. Check the values first.
+
 **Settings > Tracking > Link external trackers automatically** is on by default. When you start local tracking or For You adds a version to a tracked group, the app looks for a match on your signed-in trackers. You don’t need to open **See all**. If the match is clear, it can add the manga to your tracker list and sync progress. Ambiguous matches stay manual.
 
 **From v0.9.3-fix1** · When a version automatically joins a tracked group in For You or when you open a manga, the app waits 12 seconds before checking trackers. Tap **Undo** during that time to cancel the join. To share links, turn on **Link external trackers automatically** in Tracking and **Track a group together** in Groups and ratings.
@@ -356,6 +360,8 @@ To change one title, open its row menu and tap **External tracking**. A single s
 If you also choose to remove a title from the online tracker, a failed request leaves its remote status uncertain. Check your list on that service before trying again.
 
 In **Settings > Tracking**, select a service to sign in. Some services open their sign-in page in your browser; others show a login dialog. When the source-provided tracker link is unavailable or cannot be registered, choose the matching manga in title search when adding ordinary external tracking. Signing in does not turn on **Update progress after reading**.
+
+**From v0.9.6** · If Comick appears in **Settings > Tracking**, select it to sign in. When Comick asks, allow Komikku to change your library and to stay connected. If either is off, sign-in stops and says which one to allow. Comick keeps no reading dates or private entries, and scores go from 1 to 10.
 
 The enhanced-services section lists integrations tied to compatible manga sources. Missing-source information means the matching source is not installed, not that your local tracker needs an account. Local tracking continues without signing in to any of these services.
 

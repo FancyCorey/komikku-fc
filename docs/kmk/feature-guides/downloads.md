@@ -111,7 +111,7 @@ On a manga's chapter list, turning on the **Downloaded** filter also checks its 
 
 ## Removing chapters after reading
 
-**Settings > Downloads > After reading automatically delete** chooses which chapter is removed when you finish one. **Last read chapter** removes the chapter you just finished when you leave the reader. **Second to last read chapter** removes the chapter before it. **Excluded categories** keeps downloads in the categories you choose. Turn off **Allow deleting bookmarked chapters** to keep bookmarks downloaded. **After manually marked as read** is a separate switch. It removes a downloaded chapter when you mark it read yourself, for example from the chapter list.
+**Settings > Downloads > Delete downloads after reading** chooses which chapter is removed when you finish one. **Last read chapter** removes the chapter you just finished when you leave the reader. **Second to last read chapter** removes the chapter before it. **Excluded categories** keeps downloads in the categories you choose. Turn off **Allow deleting bookmarked chapters** to keep bookmarks downloaded. **Delete downloads when you mark chapters as read** is a separate switch. It removes a downloaded chapter when you mark it read yourself, for example from the chapter list.
 
 To delete older downloads for one manga, hold a chapter, tap the **Select read** icon at the top, then tap **Delete**. Use the **Select unread** icon to select unread chapters for download. Both actions follow the chapter filters.
 

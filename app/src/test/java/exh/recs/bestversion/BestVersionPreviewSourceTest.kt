@@ -30,7 +30,9 @@ class BestVersionPreviewSourceTest {
         assertTrue(viewModel.contains("preview || getIncognitoState.await(manga.source)"))
         // the incognito path is what stops history, progress and tracker updates
         assertTrue(viewModel.contains("if (route.incognitoMode) return@let"))
-        assertTrue(viewModel.contains("if (!route.incognitoMode && page.status !is Page.State.Error)"))
+        assertTrue(viewModel.contains("if (!route.incognitoMode && pageSaves)"))
+        // an incognito page never counts as the latest page to save
+        assertTrue(viewModel.contains("val pageSaves = pageLoaded && !route.incognitoMode"))
     }
 
     @Test

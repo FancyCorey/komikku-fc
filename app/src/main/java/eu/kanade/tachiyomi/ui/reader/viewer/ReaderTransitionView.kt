@@ -99,6 +99,11 @@ class ReaderTransitionView @JvmOverloads constructor(
         layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
     }
 
+    // KMK -->
+    /** Told when a button on this page is pressed and released; see [eu.kanade.presentation.reader.LocalReaderButtonPress]. */
+    var onButtonPress: ((pressed: Boolean) -> Unit)? = null
+    // KMK <--
+
     fun bind(
         transition: ChapterTransition,
         downloadManager: DownloadManager,
@@ -153,6 +158,9 @@ class ReaderTransitionView @JvmOverloads constructor(
                 CompositionLocalProvider(
                     LocalTextStyle provides MaterialTheme.typography.bodySmall,
                     LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+                    // KMK -->
+                    eu.kanade.presentation.reader.LocalReaderButtonPress provides onButtonPress,
+                    // KMK <--
                 ) {
                     // KMK v0.8.24: Settings > Reader > Alternate sources decides where the offer appears
                     val readerPreferences = Injekt.get<eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences>()

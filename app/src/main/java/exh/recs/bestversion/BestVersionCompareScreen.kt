@@ -277,16 +277,25 @@ class BestVersionCompareScreen(
             }
         }
 
-        val trialTargets = remember(state.compareCandidates, state.candidateChapters, state.candidateChapterLists) {
-            state.compareCandidates.mapNotNull { manga ->
+        val trialTargets = remember(state.compareCandidates, state.candidateChapters, state.candidateChapterLists, state.originChapters) {
+            val otherEditions = mutableListOf<BestVersionTrialTarget>()
+            val selected = state.compareCandidates.mapNotNull { manga ->
                 val key = MangaIdentityKey(manga.source, manga.url)
                 val available = state.candidateChapters[key] as? CandidateChapterState.Available ?: return@mapNotNull null
-                if (canReadComparedChapter(available, state.candidateChapterLists[key].orEmpty(), manga.title)) {
-                    BestVersionTrialTarget(manga, available.chapter)
+                val chapters = if (key == state.originKey && state.originChapters.isNotEmpty()) {
+                    state.originChapters.map { it.toSChapter() }
                 } else {
-                    null
+                    state.candidateChapterLists[key].orEmpty()
                 }
+                if (!canReadComparedChapter(available, chapters, manga.title)) return@mapNotNull null
+                if (available.matchDisclosure == ChapterMatchDisclosure.Manual) {
+                    sameChapterEditions(chapters, manga.title, available.chapter).forEach {
+                        otherEditions.add(BestVersionTrialTarget(manga, it))
+                    }
+                }
+                BestVersionTrialTarget(manga, available.chapter)
             }
+            selected + otherEditions
         }
         trialTargets.firstOrNull { it.manga.id == trialMangaId }?.let { primary ->
             BestVersionReaderComparison(
@@ -465,9 +474,7 @@ class BestVersionCompareScreen(
                         ComparePreviewContent(
                             state = state,
                             sourceName = screenModel::sourceName,
-                            originReaderChapter = state.originChapters
-                                .firstOrNull { it.chapterNumber == state.selectedChapterNumber }
-                                ?.toSChapter(),
+                            originReaderChapter = state.comparisonChapter(state.originKey),
                             onSelectBest = screenModel::selectBestVersion,
                             onReadFromHere = if (returnSelection) {
                                 { manga -> finishWithSelection(context, manga.id) }
@@ -491,10 +498,10 @@ class BestVersionCompareScreen(
                                 fullscreenCandidateUrl = key.url
                                 screenModel.openFullscreenCandidate(key)
                             },
-                            onOpenReader = { manga, chapter ->
+                            onOpenReader = openReader@{ manga, chapter ->
                                 if (returnSelection) {
                                     val key = MangaIdentityKey(manga.source, manga.url)
-                                    screenModel.selectManualChapter(key, chapter)
+                                    if (state.comparisonChapter(key)?.url != chapter.url) return@openReader
                                     fullscreenCandidateSource = key.source
                                     fullscreenCandidateUrl = key.url
                                     screenModel.openFullscreenCandidate(key)
@@ -503,8 +510,7 @@ class BestVersionCompareScreen(
                                         val localChapter = getChapterByUrlAndMangaId.await(chapter.url, manga.id)
                                             ?: updateMangaFromRemote(manga = manga, fetchChapters = true)
                                                 .getOrNull()
-                                                ?.newChapters
-                                                ?.find { it.url == chapter.url }
+                                                ?.let { getChapterByUrlAndMangaId.await(chapter.url, manga.id) }
                                         if (localChapter != null) {
                                             context.startActivity(ReaderActivity.newIntent(context, manga.id, localChapter.id, preview = true))
                                         } else {
@@ -873,6 +879,29 @@ internal fun BestVersionEditionCover(manga: Manga?) {
     ) { manga?.asMangaCover() }
 }
 
+internal fun sameChapterEditions(chapters: List<SChapter>, title: String, selected: SChapter): List<SChapter> {
+    val number = BestVersionChapterMatcher.normalizeChapter(selected, title).chapter_number
+    if (!number.isFinite() || number < 0f) return emptyList()
+    return chapters.distinctBy { it.url }.filter {
+        it.url != selected.url && kotlin.math.abs(BestVersionChapterMatcher.normalizeChapter(it, title).chapter_number - number) <= 0.01f
+    }
+}
+
+internal fun chapterChoices(chapters: List<SChapter>, title: String): List<Pair<SChapter, Float>> =
+    chapters.distinctBy { it.url }
+        .map { it to BestVersionChapterMatcher.normalizeChapter(it, title).chapter_number }
+        .sortedByDescending { it.second }
+
+internal fun chapterChoiceIndex(
+    choices: List<Pair<SChapter, Float>>,
+    selectedUrl: String?,
+    target: Double?,
+): Int {
+    val selected = choices.indexOfFirst { it.first.url == selectedUrl }
+    if (selected >= 0 || target == null) return selected.coerceAtLeast(0)
+    return choices.indices.minByOrNull { kotlin.math.abs(choices[it].second - target) } ?: 0
+}
+
 internal fun canReadComparedChapter(
     available: CandidateChapterState.Available,
     chapters: List<SChapter>,
@@ -947,7 +976,7 @@ internal fun SelectChapterContent(
             val key = MangaIdentityKey(manga.source, manga.url)
             val isOrigin = key == state.originKey
             val chapterState = state.candidateChapters[key]
-            val candidateChapters = state.candidateChapterLists[key].orEmpty()
+            val candidateChapters = if (isOrigin) comparisonChapters else state.candidateChapterLists[key].orEmpty()
             Card(
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.extraSmall),
@@ -976,6 +1005,8 @@ internal fun SelectChapterContent(
                     }
                     when (chapterState) {
                         is CandidateChapterState.Available -> {
+                            val canRead = canReadComparedChapter(chapterState, candidateChapters, manga.title)
+                            val multiple = !canRead && chapterState.matchDisclosure == ChapterMatchDisclosure.Exact
                             val label = when (val disclosure = chapterState.matchDisclosure) {
                                 ChapterMatchDisclosure.Exact -> chapterState.chapter.name
                                 is ChapterMatchDisclosure.Nearest -> stringResource(
@@ -989,7 +1020,11 @@ internal fun SelectChapterContent(
                                 )
                             }
                             Text(
-                                listOfNotNull(label, languageLabel(manga.source), chapterState.chapter.scanlator)
+                                listOfNotNull(
+                                    if (multiple) compareTitle else label,
+                                    languageLabel(manga.source),
+                                    chapterState.chapter.scanlator.takeUnless { multiple },
+                                )
                                     .filter(String::isNotBlank).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -998,7 +1033,6 @@ internal fun SelectChapterContent(
                                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                                 verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                             ) {
-                                val canRead = canReadComparedChapter(chapterState, candidateChapters, manga.title)
                                 if (canRead) {
                                     TextButton(onClick = { onPreview(manga) }) {
                                         Text(androidStringResource(R.string.kmk_compare_chapter))
@@ -1007,11 +1041,15 @@ internal fun SelectChapterContent(
                                         Text(androidStringResource(R.string.kmk_compare_read_named, chapterState.chapter.name))
                                     }
                                 }
-                                if (!isOrigin && candidateChapters.isNotEmpty()) {
+                                if ((!isOrigin || multiple) && candidateChapters.isNotEmpty()) {
                                     TextButton(onClick = { manualPickerKey = key }) {
                                         Text(
                                             androidStringResource(
-                                                if (canRead) R.string.kmk_compare_change_chapter else R.string.kmk_compare_choose_chapter,
+                                                when {
+                                                    multiple -> R.string.kmk_compare_pick_version
+                                                    canRead -> R.string.kmk_compare_change_chapter
+                                                    else -> R.string.kmk_compare_choose_chapter
+                                                },
                                             ),
                                         )
                                     }
@@ -1068,7 +1106,10 @@ internal fun SelectChapterContent(
         val manga = state.compareCandidates.firstOrNull { MangaIdentityKey(it.source, it.url) == key }
         val chapters = if (key == state.originKey) comparisonChapters else state.candidateChapterLists[key].orEmpty()
         if (manga != null && chapters.isNotEmpty()) {
+            val current = state.candidateChapters[key] as? CandidateChapterState.Available
             ManualChapterPickerDialog(
+                selectedUrl = current?.takeIf { canReadComparedChapter(it, chapters, manga.title) }?.chapter?.url,
+                target = state.selectedChapterNumber,
                 mangaTitle = manga.title,
                 chapters = chapters,
                 onSelect = { chapter ->
@@ -1093,6 +1134,8 @@ private fun formatChapterNumber(number: Double): String {
 // a different chapter from that same candidate instead.
 @Composable
 private fun ManualChapterPickerDialog(
+    selectedUrl: String?,
+    target: Double?,
     mangaTitle: String,
     chapters: List<eu.kanade.tachiyomi.source.model.SChapter>,
     onSelect: (eu.kanade.tachiyomi.source.model.SChapter) -> Unit,
@@ -1113,19 +1156,45 @@ private fun ManualChapterPickerDialog(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
-                    items(
-                        chapters.sortedByDescending { it.chapter_number },
-                        key = { it.url },
-                    ) { chapter ->
-                        Text(
-                            text = chapter.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier
-                                .fillMaxWidth()
+                val choices = remember(chapters, mangaTitle) { chapterChoices(chapters, mangaTitle) }
+                val counts = remember(choices) { choices.groupingBy { it.second }.eachCount() }
+                val positions = remember(choices) {
+                    val seen = mutableMapOf<Float, Int>()
+                    IntArray(choices.size) { index ->
+                        val number = choices[index].second
+                        val position = (seen[number] ?: 0) + 1
+                        seen[number] = position
+                        position
+                    }
+                }
+                val start = remember(choices, selectedUrl, target) { chapterChoiceIndex(choices, selectedUrl, target) }
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = start)
+                LazyColumn(modifier = Modifier.weight(1f, fill = false), state = listState) {
+                    itemsIndexed(choices, key = { _, choice -> choice.first.url }) { index, (chapter, number) ->
+                        val total = counts.getValue(number)
+                        val version = if (total > 1) {
+                            val position = positions[index]
+                            androidStringResource(R.string.kmk_compare_edition_number, position, total)
+                        } else {
+                            null
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
                                 .clickable { onSelect(chapter) }
+                                .heightIn(min = 48.dp)
                                 .padding(vertical = MaterialTheme.padding.small),
-                        )
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(chapter.name, style = MaterialTheme.typography.bodyMedium)
+                            val detail = listOfNotNull(
+                                chapter.scanlator,
+                                version,
+                                if (chapter.url == selectedUrl) androidStringResource(R.string.kmk_compare_selected) else null,
+                            ).filter(String::isNotBlank).joinToString(" · ")
+                            if (detail.isNotEmpty()) {
+                                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                     }
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {

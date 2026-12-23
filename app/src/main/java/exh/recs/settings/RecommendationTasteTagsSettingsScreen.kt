@@ -177,15 +177,27 @@ class RecommendationTasteTagsSettingsScreen(
                         )
                     }
                     item(key = "recent_reading_min_chapters") {
+                        val minimum = exh.recs.RecentReadingPolicy.resolveMinChapters(state.recentReadingMinChapters)
+                        val offLabel = stringResource(KMR.strings.rec_min_chapter_count_off)
+                        val describe: @Composable (Int) -> String = { threshold ->
+                            if (threshold <= 1) {
+                                stringResource(KMR.strings.rec_short_manga_full_weight)
+                            } else {
+                                stringResource(KMR.strings.rec_recent_reading_min_chapters_summary, threshold)
+                            }
+                        }
                         BoundedIntPreferenceRow(
                             title = stringResource(KMR.strings.rec_recent_reading_min_chapters),
-                            summary = stringResource(KMR.strings.rec_recent_reading_min_chapters_summary),
+                            summary = describe(minimum),
+                            summaryForValue = describe,
                             valueTitle = stringResource(KMR.strings.rec_recent_reading_min_chapters),
-                            current = exh.recs.RecentReadingPolicy.resolveMinChapters(state.recentReadingMinChapters),
+                            current = minimum,
                             enabled = state.recentReadingEnabled,
                             min = exh.recs.RecentReadingPolicy.MIN_MIN_CHAPTERS,
                             max = exh.recs.RecentReadingPolicy.MAX_MIN_CHAPTERS,
-                            valueLabel = { androidPluralStringResource(R.plurals.kmk_followup_5_chapters, it, it) },
+                            valueLabel = {
+                                if (it == 0) offLabel else androidPluralStringResource(R.plurals.kmk_followup_5_chapters, it, it)
+                            },
                             onValueChange = screenModel::setRecentReadingMinChapters,
                         )
                     }

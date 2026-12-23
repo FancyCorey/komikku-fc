@@ -1,6 +1,7 @@
 package exh.recs
 
 import eu.kanade.tachiyomi.network.HttpException
+import eu.kanade.tachiyomi.source.RecoverableSourceRuntimeException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -34,7 +35,12 @@ object ForYouSourceFailurePolicy {
         val suggestsOpenSite: Boolean get() = cause == Cause.SITE_CHECK
     }
 
+    fun original(error: Throwable): Throwable =
+        (error as? RecoverableSourceRuntimeException)?.sourceRuntimeFailure ?: error
+
     fun cause(error: Throwable): Cause = when {
+        error is RecoverableSourceRuntimeException -> cause(original(error))
+        error is ForYouRetryWindow.Paused -> error.reason
         // CloudflareInterceptor throws a private CloudflareBypassException; match it by name
         error.javaClass.simpleName == "CloudflareBypassException" -> Cause.SITE_CHECK
         error is HttpException && (error.code == 403 || error.code == 503) -> Cause.SITE_CHECK

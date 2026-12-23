@@ -45,7 +45,7 @@ object SettingsDownloadScreen : SearchableSettings {
         return listOf(
             Preference.PreferenceItem.SwitchPreference(
                 preference = downloadPreferences.downloadOnlyOverWifi,
-                title = stringResource(MR.strings.connected_to_wifi),
+                title = stringResource(KMR.strings.kmk_download_wifi),
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = downloadPreferences.saveChaptersAsCBZ,

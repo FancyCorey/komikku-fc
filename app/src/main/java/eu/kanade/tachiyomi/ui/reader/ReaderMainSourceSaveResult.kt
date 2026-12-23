@@ -1,0 +1,28 @@
+package eu.kanade.tachiyomi.ui.reader
+
+import kotlinx.coroutines.CancellationException
+
+enum class ReaderMainSourceSaveResult {
+    SAVED,
+    SAVED_LIBRARY_ADD_FAILED,
+    FAILED,
+}
+
+internal suspend fun saveReaderMainSource(
+    savePrimary: suspend () -> Boolean,
+    updateLibrary: suspend () -> Boolean,
+): ReaderMainSourceSaveResult {
+    var primarySaved = false
+    return try {
+        primarySaved = savePrimary()
+        when {
+            !primarySaved -> ReaderMainSourceSaveResult.FAILED
+            updateLibrary() -> ReaderMainSourceSaveResult.SAVED
+            else -> ReaderMainSourceSaveResult.SAVED_LIBRARY_ADD_FAILED
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        if (primarySaved) ReaderMainSourceSaveResult.SAVED_LIBRARY_ADD_FAILED else ReaderMainSourceSaveResult.FAILED
+    }
+}

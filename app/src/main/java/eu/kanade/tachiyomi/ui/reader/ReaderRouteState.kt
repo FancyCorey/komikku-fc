@@ -37,6 +37,51 @@ internal class ReaderRouteState(
     @Volatile
     var pendingDownload: Download? = null
 
+    // KMK: chapters finished here whose downloads "Last read chapter" removes once the reader has moved past them.
+    val finishedDownloads: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    // KMK: loads opening each chapter (until published); their downloads aren't removed meanwhile.
+    private val openingChapters = java.util.concurrent.ConcurrentHashMap<Long, Int>()
+
+    fun beginOpening(chapterId: Long) {
+        openingChapters.merge(chapterId, 1, Int::plus)
+    }
+
+    fun endOpening(chapterId: Long) {
+        openingChapters.computeIfPresent(chapterId) { _, count -> (count - 1).takeIf { it > 0 } }
+    }
+
+    fun isOpening(chapterId: Long): Boolean = openingChapters.containsKey(chapterId)
+
+    // KMK: the page-selection serial when each chapter was last shown; a finish from before it isn't recorded.
+    private val shownAt = HashMap<Long, Long>()
+
+    // The page selection that finished each recorded chapter, when known.
+    private val finishedAtSelection = HashMap<Long, Long>()
+
+    /**
+     * A chapter shown again after [selection] keeps its download while reading (until Back), unless it's finished
+     * again: a record from a finish after [selection] (the visit being shown) stays.
+     */
+    fun chapterShown(chapterId: Long, selection: Long) = synchronized(shownAt) {
+        shownAt[chapterId] = selection
+        val finishedAt = finishedAtSelection[chapterId]
+        if (finishedAt == null || finishedAt <= selection) {
+            finishedDownloads.remove(chapterId)
+            finishedAtSelection.remove(chapterId)
+        }
+    }
+
+    /** Records a finished chapter whose download goes once the reader moves past it, unless [finishedAt] is stale. */
+    fun recordFinished(chapterId: Long, finishedAt: Long?): Boolean = synchronized(shownAt) {
+        val shown = shownAt[chapterId]
+        if (finishedAt != null && shown != null && finishedAt <= shown) return false
+        finishedDownloads.add(chapterId)
+        // The latest finish counts: a delayed earlier one doesn't replace it.
+        if (finishedAt != null) finishedAtSelection.merge(chapterId, finishedAt, ::maxOf)
+        true
+    }
+
     fun isReleased(): Boolean = released
 
     fun release() {
@@ -52,11 +97,8 @@ internal class ReaderRouteState(
         }
 
         viewer?.unref()
-        chapterList.forEach { chapter ->
-            chapter.pageLoader?.recycle()
-            chapter.pageLoader = null
-            chapter.state = ReaderChapter.State.Wait
-        }
+        // KMK: under each chapter's lock, so a load still running cannot publish into a released route.
+        chapterList.forEach(ReaderChapter::release)
         download?.let(restoreQueuedDownload)
     }
 }

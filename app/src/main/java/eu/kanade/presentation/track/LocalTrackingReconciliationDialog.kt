@@ -35,6 +35,8 @@ fun LocalTrackingReconciliationDialog(
     work: LocalTrackedWork,
     entries: List<TrackItem>,
     dateFormat: DateTimeFormatter,
+    // KMK: Block duplicate tracker writes while sending.
+    inProgress: Boolean = false,
     pendingExternalWrites: Map<Long, Set<TrackWriteField>> = emptyMap(),
     onImport: (TrackItem) -> Unit,
     onExport: (TrackItem) -> Unit,
@@ -128,12 +130,14 @@ fun LocalTrackingReconciliationDialog(
                     val sendToTrackerLabel = stringResource(KMR.strings.wording_tracking_send_account, item.tracker.name)
                     Row {
                         TextButton(
+                            enabled = !inProgress,
                             onClick = { onImport(item) },
                             modifier = Modifier.semantics { onClick(label = useTrackerLabel, action = null) },
                         ) {
                             Text(stringResource(KMR.strings.local_tracking_import))
                         }
                         TextButton(
+                            enabled = !inProgress,
                             onClick = { onExport(item) },
                             modifier = Modifier.semantics { onClick(label = sendToTrackerLabel, action = null) },
                         ) {

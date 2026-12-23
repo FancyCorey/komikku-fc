@@ -161,7 +161,7 @@ private fun UpcomingToolbar(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.NewReleases,
-                        contentDescription = stringResource(MR.strings.pref_library_update_smart_update),
+                        contentDescription = stringResource(KMR.strings.label_to_be_updated),
                         tint = if (isShowingUpdatingMangas) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                     )
                 }

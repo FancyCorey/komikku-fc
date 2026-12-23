@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.getSystemService
 import androidx.core.graphics.Insets
 import androidx.core.net.toUri
@@ -91,7 +92,6 @@ import eu.kanade.presentation.reader.appbars.NavBarType
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
 import eu.kanade.presentation.theme.TachiyomiTheme
-import eu.kanade.presentation.util.readerErrorMessage
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
@@ -125,12 +125,12 @@ import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.VerticalPagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
+import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.isNightMode
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
-import exh.ocr.OcrPageUnavailableException
 import exh.ocr.OcrReaderTarget
 import exh.util.defaultReaderType
 import exh.util.mangaType
@@ -138,7 +138,8 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -149,14 +150,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
-import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.UrlUtils
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.MangaCover
@@ -298,20 +301,14 @@ open class ReaderActivity : BaseActivity() {
             }
 
             val ocrTarget = OcrReaderTarget.fromIntent(intent, route.chapterId)
-            launchReaderIntent(ocrTarget) {
-                val initResult = viewModel.init(
+            launchReaderIntent(route, preview, ocrTarget) {
+                viewModel.init(
                     route.mangaId,
                     route.chapterId,
                     route.page,
                     ocrTarget = ocrTarget,
                     preview = preview,
                 )
-                if (!initResult.getOrDefault(false)) {
-                    val exception = initResult.exceptionOrNull() ?: IllegalStateException("Unknown err")
-                    withUIContext {
-                        setInitialChapterError(exception)
-                    }
-                }
             }
         }
 
@@ -354,6 +351,14 @@ open class ReaderActivity : BaseActivity() {
                     ReaderViewModel.Event.ReloadViewerChapters -> {
                         viewModel.state.value.viewerChapters?.let(::setChapters)
                     }
+                    // KMK: drops a finished chapter's pages only when none of them can be on screen.
+                    is ReaderViewModel.Event.RemoveFinishedChapters -> {
+                        val viewer = viewModel.state.value.viewer
+                        event.run(
+                            mayShow = { chapter -> viewer?.mayShowChapter(chapter) ?: true },
+                            redraw = { viewModel.state.value.viewerChapters?.let(::setChapters) },
+                        )
+                    }
                     ReaderViewModel.Event.PageChanged -> {
                         displayRefreshHost.flash()
                     }
@@ -376,6 +381,22 @@ open class ReaderActivity : BaseActivity() {
                         onSetAsCoverResult(event.result)
                     }
                     // KMK Confirmed Blocker Remediation follow-up Phase 2 -->
+                    is ReaderViewModel.Event.LibraryAddResult -> {
+                        toast(if (event.saved) MR.strings.manga_added_library else KMR.strings.alternate_source_reader_add_failed)
+                    }
+                    is ReaderViewModel.Event.MainSourceSaved -> {
+                        toast(
+                            when (event.result) {
+                                ReaderMainSourceSaveResult.SAVED -> KMR.strings.alternate_source_reader_main_saved
+                                ReaderMainSourceSaveResult.SAVED_LIBRARY_ADD_FAILED -> KMR.strings.alternate_source_reader_main_saved_library_failed
+                                ReaderMainSourceSaveResult.FAILED -> KMR.strings.alternate_source_reader_main_failed
+                            },
+                        )
+                        if (viewModel.finishAfterMainSave) {
+                            viewModel.finishAfterMainSave = false
+                            finish()
+                        }
+                    }
                     ReaderViewModel.Event.ChapterCompletionActionFailed -> {
                         toast(KMR.strings.chapter_completion_action_failed)
                     }
@@ -453,6 +474,16 @@ open class ReaderActivity : BaseActivity() {
 
                 AppBars(state = state)
 
+                // KMK: Page discovery precedes viewer creation, including on slow connections.
+                if (!isBlockedBySchedule && (opening || failure != null)) {
+                    ReaderOpeningOverlay(
+                        failure = failure,
+                        retry = { retryOpen?.invoke() },
+                        alternate = alternateOpen,
+                        back = { finish() },
+                    )
+                }
+
                 // KMK v0.8.7-fix1: full-screen block when this reader session's schedule
                 // entitlement forbids reading (opened while restricted, or its chapter-grace
                 // allowance has been used up). Placed last in this Box so it draws on top of and
@@ -507,6 +538,7 @@ open class ReaderActivity : BaseActivity() {
                     onConfirmProvisional = viewModel::confirmProvisionalAlternateSourceSelection,
                     onConfirmSkip = viewModel::confirmSkipAlternateSourceChapter,
                     onRetry = viewModel::retryAlternateSourcePresentation,
+                    onOpenSettings = ::openAlternateSourceSettings,
                 )
             }
 
@@ -593,7 +625,9 @@ open class ReaderActivity : BaseActivity() {
             when (state.dialog) {
                 is ReaderViewModel.Dialog.Loading -> {
                     AlertDialog(
-                        onDismissRequest = {},
+                        // KMK: Back cancels the chapter load; a stray outside tap does not.
+                        onDismissRequest = viewModel::cancelAdjacentLoad,
+                        properties = DialogProperties(dismissOnClickOutside = false),
                         confirmButton = {},
                         text = {
                             Row(
@@ -783,7 +817,14 @@ open class ReaderActivity : BaseActivity() {
                     val dialog = state.dialog as ReaderViewModel.Dialog.ChapterCompletionRating
                     AlertDialog(
                         onDismissRequest = onDismissRequest,
-                        title = { Text(stringResource(KMR.strings.chapter_completion_rating_title)) },
+                        title = {
+                            // KMK: the gear opens the rating prompt settings; Back returns to this dialog.
+                            eu.kanade.presentation.components.TitleWithSettings(
+                                title = stringResource(KMR.strings.chapter_completion_rating_title),
+                                settingsDescription = stringResource(KMR.strings.kmk_rating_prompt_settings),
+                                onSettingsClick = ::openRatingPromptSettings,
+                            )
+                        },
                         text = {
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -863,7 +904,13 @@ open class ReaderActivity : BaseActivity() {
                     }
                     AlertDialog(
                         onDismissRequest = onDismissRequest,
-                        title = { Text(stringResource(titleRes)) },
+                        title = {
+                            eu.kanade.presentation.components.TitleWithSettings(
+                                title = stringResource(titleRes),
+                                settingsDescription = stringResource(KMR.strings.kmk_rating_prompt_settings),
+                                onSettingsClick = ::openRatingPromptSettings,
+                            )
+                        },
                         text = { Text(stringResource(messageRes)) },
                         confirmButton = {
                             androidx.compose.material3.TextButton(
@@ -913,28 +960,100 @@ open class ReaderActivity : BaseActivity() {
         NotificationReceiver.dismissNotification(this, route.mangaId.hashCode(), Notifications.ID_NEW_CHAPTERS)
 
         val ocrTarget = OcrReaderTarget.fromIntent(intent, route.chapterId)
-        launchReaderIntent(ocrTarget) {
-            val result = viewModel.openFromIntent(
+        launchReaderIntent(route, intent.getBooleanExtra(EXTRA_PREVIEW, false), ocrTarget) {
+            viewModel.openFromIntent(
                 route.mangaId,
                 route.chapterId,
                 route.page,
                 preview = intent.getBooleanExtra(EXTRA_PREVIEW, false),
                 ocrTarget = ocrTarget,
             )
-            if (!result.getOrDefault(false)) {
-                val exception = result.exceptionOrNull() ?: IllegalStateException("Unknown err")
-                withUIContext {
-                    setInitialChapterError(exception)
-                }
-            }
         }
     }
 
-    private fun launchReaderIntent(ocrTarget: OcrReaderTarget?, open: suspend CoroutineScope.() -> Unit) {
-        if (ocrTarget != null) {
-            lifecycleScope.launchIO(block = open)
-        } else {
-            lifecycleScope.launchNonCancellable(open)
+    // KMK: settings open on top of the reader, so Back returns to the same page and dialog.
+    private fun openRatingPromptSettings() {
+        startActivity(
+            eu.kanade.tachiyomi.ui.setting.InContextSettingsActivity.intent(
+                this,
+                eu.kanade.tachiyomi.ui.setting.InContextSettingsActivity.Target.RATING_PROMPT,
+            ),
+        )
+    }
+
+    private fun openGroupSharingSettings() {
+        startActivity(
+            eu.kanade.tachiyomi.ui.setting.InContextSettingsActivity.intent(
+                this,
+                eu.kanade.tachiyomi.ui.setting.InContextSettingsActivity.Target.GROUP_SHARING,
+            ),
+        )
+    }
+
+    private fun openAlternateSourceSettings() {
+        startActivity(
+            eu.kanade.tachiyomi.ui.setting.InContextSettingsActivity.intent(
+                this,
+                eu.kanade.tachiyomi.ui.setting.InContextSettingsActivity.Target.ALTERNATE_SOURCES,
+            ),
+        )
+    }
+
+    // KMK: Opening is cancellable. Saving history on exit still has its own lifetime.
+    private var openingJob: Job? = null
+    private var opening by mutableStateOf(false)
+    private var failure by mutableStateOf<ReaderInitialChapterLoadFailurePolicy.Category?>(null)
+    private var retryOpen: (() -> Unit)? = null
+    private var alternateOpen: (() -> Unit)? = null
+
+    private fun launchReaderIntent(
+        route: ReaderRouteIntent,
+        preview: Boolean,
+        ocrTarget: OcrReaderTarget?,
+        open: suspend () -> Result<Boolean>,
+    ) {
+        openingJob?.cancel()
+        failure = null
+        opening = true
+        retryOpen = null
+        alternateOpen = null
+        openingJob = lifecycleScope.launch {
+            val result = try {
+                withTimeoutOrNull(45_000L) { withContext(Dispatchers.IO) { open() } }
+                    ?: Result.failure(java.net.SocketTimeoutException())
+            } catch (e: CancellationException) {
+                if (isActive) {
+                    opening = false
+                    if (viewModel.needsInit()) finish()
+                }
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            if (!isActive || isFinishing || isDestroyed) return@launch
+            opening = false
+            if (result.getOrDefault(false)) return@launch
+
+            val error = result.exceptionOrNull() ?: NoSuchElementException()
+            val category = ReaderInitialChapterLoadFailurePolicy.category(error, offline = !activeNetworkState().isConnected)
+            logcat(LogPriority.ERROR) { "Reader initial chapter load failed (${category.name})" }
+            retryOpen = { launchReaderIntent(route, preview, ocrTarget, open) }
+            if (!preview && ocrTarget == null && result.exceptionOrNull() != null) {
+                // No active chapter exists to receive a return-selection result.
+                // Let Best Version open the chosen edition directly from the main task.
+                alternateOpen = {
+                    startActivity(
+                        Intent(this@ReaderActivity, MainActivity::class.java).apply {
+                            action = MainActivity.INTENT_BEST_VERSION
+                            putExtra(Constants.MANGA_EXTRA, route.mangaId)
+                            putExtra(MainActivity.EXTRA_COMPARE_CHAPTER_ID, route.chapterId)
+                            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        },
+                    )
+                    finish()
+                }
+            }
+            failure = category
         }
     }
 
@@ -1026,6 +1145,10 @@ open class ReaderActivity : BaseActivity() {
      * has been resolved. Leaving the reader without a pending prompt is completely unaffected.
      */
     override fun finish() {
+        if (!isFinishing && !isChangingConfigurations && viewModel.savingMainSource) {
+            viewModel.finishAfterMainSave = true
+            return
+        }
         if (!awaitingChapterCompletionPromptResolution) {
             val pendingMangaId = viewModel.takePendingChapterCompletionRatingPromptForExit()
             if (pendingMangaId != null) {
@@ -1034,6 +1157,10 @@ open class ReaderActivity : BaseActivity() {
                 return
             }
         }
+        if (!isFinishing && !isChangingConfigurations) {
+            viewModel.takeMainForExit()?.let { openMangaScreen(it, migrateFrom = viewModel.takeMigrateFromForExit()) }
+        }
+        openingJob?.cancel()
         viewModel.onActivityFinish(previewRequested = intent.getBooleanExtra(EXTRA_PREVIEW, false))
         super.finish()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -1105,7 +1232,43 @@ open class ReaderActivity : BaseActivity() {
         }
 
         val isHttpSource = viewModel.getSource() is HttpSource
+        val mainSourceGroup by viewModel.mainSourceGroup.collectAsStateWithLifecycle()
         val alternateSourceActions by viewModel.alternateSourceContextActions.collectAsStateWithLifecycle()
+        // KMK: Use as main on a source that isn't grouped yet
+        val sameMangaPrompt by viewModel.sameMangaPrompt.collectAsStateWithLifecycle()
+        sameMangaPrompt?.let { prompt ->
+            AlertDialog(
+                onDismissRequest = viewModel::dismissSameMangaPrompt,
+                title = {
+                    eu.kanade.presentation.components.TitleWithSettings(
+                        title = stringResource(KMR.strings.kmk_same_manga_title),
+                        settingsDescription = stringResource(KMR.strings.kmk_group_sharing_settings),
+                        onSettingsClick = ::openGroupSharingSettings,
+                    )
+                },
+                text = {
+                    Text(
+                        stringResource(
+                            KMR.strings.kmk_same_manga_message,
+                            prompt.originTitle,
+                            prompt.originSource,
+                            prompt.targetTitle,
+                            prompt.targetSource,
+                        ),
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = viewModel::confirmSameMangaAndUseAsMain) {
+                        Text(stringResource(KMR.strings.kmk_same_manga_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = viewModel::dismissSameMangaPrompt) {
+                        Text(stringResource(MR.strings.action_cancel))
+                    }
+                },
+            )
+        }
 
         val cropBorderPaged by readerPreferences.cropBorders.collectAsState()
         val cropBorderWebtoon by readerPreferences.cropBordersWebtoon.collectAsState()
@@ -1157,6 +1320,7 @@ open class ReaderActivity : BaseActivity() {
             onOpenInWebView = ::openChapterInWebView.takeIf { isHttpSource },
             onOpenInBrowser = ::openChapterInBrowser.takeIf { isHttpSource },
             onShare = ::shareChapter.takeIf { isHttpSource },
+            onUseAsMain = mainSourceGroup?.let { choice -> { viewModel.requestUseAsMain(choice) } },
             onReturnToPrimarySource = viewModel::requestReturnToPrimarySource.takeIf {
                 alternateSourceActions.returnToPrimary
             },
@@ -1459,15 +1623,19 @@ open class ReaderActivity : BaseActivity() {
     }
 
     private fun openMangaScreen() {
-        viewModel.manga?.id?.let { id ->
-            startActivity(
-                Intent(this, MainActivity::class.java).apply {
-                    action = Constants.SHORTCUT_MANGA
-                    putExtra(Constants.MANGA_EXTRA, id)
-                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                },
-            )
-        }
+        viewModel.manga?.id?.let { openMangaScreen(it) }
+    }
+
+    private fun openMangaScreen(id: Long, migrateFrom: Long? = null) {
+        startActivity(
+            Intent(this, MainActivity::class.java).apply {
+                action = Constants.SHORTCUT_MANGA
+                putExtra(Constants.MANGA_EXTRA, id)
+                // KMK: opens the Migrate / Copy dialog for the old main source's library entry
+                migrateFrom?.let { putExtra(Constants.MIGRATE_FROM_MANGA_EXTRA, it) }
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            },
+        )
     }
 
     private fun openChapterInWebView() {
@@ -1575,21 +1743,6 @@ open class ReaderActivity : BaseActivity() {
     }
 
     /**
-     * Called from the presenter if the initial load couldn't load the pages of the chapter. In
-     * this case the activity is closed and a toast is shown to the user.
-     */
-    private fun setInitialChapterError(error: Throwable) {
-        val category = ReaderInitialChapterLoadFailurePolicy.category(error)
-        logcat(LogPriority.ERROR) { "Reader initial chapter load failed (${category.name})" }
-        finish()
-        if (error is OcrPageUnavailableException) {
-            toast(stringResource(KMR.strings.ocr_error_result_unavailable))
-        } else {
-            toast(with(this) { error.readerErrorMessage })
-        }
-    }
-
-    /**
      * Called from the presenter whenever it's loading the next or previous chapter. It shows or
      * dismisses a non-cancellable dialog to prevent user interaction according to the value of
      * [show]. This is only used when the next/previous buttons on the toolbar are clicked; the
@@ -1620,8 +1773,8 @@ open class ReaderActivity : BaseActivity() {
      */
     private fun loadNextChapter() {
         lifecycleScope.launch {
-            viewModel.loadNextChapter()
-            moveToPageIndex(0)
+            // KMK: Keep the reader's place when the load was cancelled, failed or had nothing to open.
+            if (viewModel.loadNextChapter()) moveToPageIndex(0)
         }
     }
 
@@ -1631,8 +1784,8 @@ open class ReaderActivity : BaseActivity() {
      */
     private fun loadPreviousChapter() {
         lifecycleScope.launch {
-            viewModel.loadPreviousChapter()
-            moveToPageIndex(0)
+            // KMK: Keep the reader's place when the load was cancelled, failed or had nothing to open.
+            if (viewModel.loadPreviousChapter()) moveToPageIndex(0)
         }
     }
 

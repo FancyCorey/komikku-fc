@@ -2,8 +2,10 @@ package exh.ocr
 
 import android.content.Context
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.Injekt
@@ -77,7 +79,11 @@ class OcrIndexService(
         onProgress: OcrProgressCallback,
     ) {
         val runGeneration = repository.beginIndexing()
-        runIndexingInternal(scope, retryMode, maxPages, runGeneration, onProgress)
+        try {
+            runIndexingInternal(scope, retryMode, maxPages, runGeneration, onProgress)
+        } finally {
+            withContext(NonCancellable) { repository.finishIndexing(runGeneration) }
+        }
     }
 
     private suspend fun runIndexingInternal(

@@ -1078,6 +1078,13 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
                         null
                     },
                     onDismiss = { picking = null },
+                    onOpenSettings = {
+                        navigator.push(
+                            exh.recs.settings.RecommendationDiagnosticsSettingsScreen(
+                                anchor = "confirmed_tracked_version_local_tracking_propagation",
+                            ),
+                        )
+                    },
                     visible = !state.busy,
                     chooseForBatch = true,
                     initiallyOnItsOwn = row.target == TrackLocallyTarget.OnItsOwn,

@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.InsertPage
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderItem
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
@@ -90,6 +91,8 @@ abstract class PagerViewer(
                         adapter.nextTransition?.to?.let(activity::requestPreloadChapter)
                     }
                 }
+                // KMK: a finished chapter kept while the pager moved may go now.
+                activity.viewModel.onViewerSettled()
             }
         }
 
@@ -320,6 +323,14 @@ abstract class PagerViewer(
         // Manually call onPageChange to update the UI
         onPageChange(pager.currentItem)
     }
+
+    // KMK -->
+    override fun mayShowChapter(chapter: ReaderChapter): Boolean {
+        if (!isIdle || awaitingIdleViewerChapters != null || pager.isGone) return true
+        val (first, second) = adapter.joinedItems.getOrNull(pager.currentItem) ?: return true
+        return (first as? ReaderPage)?.chapter === chapter || (second as? ReaderPage)?.chapter === chapter
+    }
+    // KMK <--
 
     /**
      * Tells this viewer to move to the given [page].

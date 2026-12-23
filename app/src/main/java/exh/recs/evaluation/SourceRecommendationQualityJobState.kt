@@ -23,10 +23,12 @@ data class SourceRecommendationQualityQueueState(
     // with only a log line). This counts how many targets were skipped for that reason so the UI can
     // show a clear message instead of the user only seeing generic per-source errors.
     val nonInstalledSkippedCount: Int = 0,
+    val deferredCount: Int = 0,
     // KMK <--
 ) {
     enum class Status { Idle, Running, Cancelling, Completed, Cancelled, Failed }
 
+    val checkedCount: Int get() = (completedCount - nonInstalledSkippedCount - deferredCount).coerceAtLeast(0)
     val isIdle: Boolean get() = status == Status.Idle || status == Status.Completed || status == Status.Cancelled || status == Status.Failed
     val isRunning: Boolean get() = status == Status.Running || status == Status.Cancelling
     val isTerminal: Boolean get() = status == Status.Completed || status == Status.Cancelled || status == Status.Failed

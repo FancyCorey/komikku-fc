@@ -11,25 +11,30 @@ class ChapterLoaderFailureLifecycleSourceTest {
     ).readText()
 
     @Test
-    fun `failure cleanup recycles stale loaders without replacing a newer chapter owner`() {
+    fun `only the latest load of a chapter attaches its loader, publishes or records a failure`() {
         val loadMethod = source
             .substringAfter("suspend fun loadChapter")
             .substringBefore("private fun chapterIsReady")
         val cancellationCatch = loadMethod.indexOf("catch (e: CancellationException)")
         val ordinaryCatch = loadMethod.indexOf("catch (e: Throwable)")
-        val firstRecycle = loadMethod.indexOf("recycleFailedPageLoader(chapter, loader)", cancellationCatch)
-        val secondRecycle = loadMethod.indexOf("recycleFailedPageLoader(chapter, loader)", ordinaryCatch)
-        val errorAssignment = loadMethod.indexOf("chapter.state = ReaderChapter.State.Error(e)", ordinaryCatch)
 
         assertTrue(cancellationCatch >= 0)
         assertTrue(ordinaryCatch > cancellationCatch)
-        assertTrue(firstRecycle in (cancellationCatch + 1)..<ordinaryCatch)
-        assertTrue(secondRecycle > ordinaryCatch)
-        assertTrue(errorAssignment > secondRecycle)
-        assertTrue(loadMethod.contains("chapter.state = ReaderChapter.State.Wait"))
-        assertTrue(source.contains("val ownsChapter = chapter.pageLoader === failedLoader"))
-        assertTrue(source.contains("failedLoader.recycle()"))
-        assertTrue(source.contains("if (ownsChapter)"))
-        assertTrue(source.contains("return ownsChapter"))
+        // The owner is claimed before any suspension, with readiness rechecked under the chapter's lock.
+        val claim = loadMethod.indexOf("chapter.loadAttempt = attempt")
+        assertTrue(claim in 0 until loadMethod.indexOf("withContext(loadDispatcher)"))
+        assertTrue(loadMethod.lastIndexOf("if (chapterIsReady(chapter)) return", claim) > loadMethod.lastIndexOf("synchronized(chapter) {", claim))
+        assertTrue(loadMethod.contains("if (!adopt(chapter, attempt, createdLoader))"))
+        assertTrue(loadMethod.contains("if (chapter.loadAttempt !== attempt || chapter.pageLoader !== createdLoader)"))
+        assertTrue(
+            loadMethod.indexOf("settleFailedLoad(chapter, attempt, loader, ReaderChapter.State.Wait)", cancellationCatch) in
+                (cancellationCatch + 1)..<ordinaryCatch,
+        )
+        // An ordinary failure is an error only while the load is still active; a cancelled load waits.
+        assertTrue(loadMethod.indexOf("if (isActive) ReaderChapter.State.Error(e) else ReaderChapter.State.Wait", ordinaryCatch) > ordinaryCatch)
+        assertTrue(loadMethod.indexOf("settleFailedLoad(chapter, attempt, loader, failure)", ordinaryCatch) > ordinaryCatch)
+        assertTrue(source.contains("if (chapter.loadAttempt !== attempt) return"))
+        // A load cancelled before its block starts on the load dispatcher is settled too.
+        assertTrue(loadMethod.contains("settleFailedLoad(chapter, attempt, null, ReaderChapter.State.Wait)"))
     }
 }

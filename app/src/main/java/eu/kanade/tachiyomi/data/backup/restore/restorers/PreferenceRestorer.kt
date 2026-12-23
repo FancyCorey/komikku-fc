@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.backup.restore.restorers
 import android.content.Context
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
@@ -72,6 +73,8 @@ class PreferenceRestorer(
         val prefs = preferenceStore.getAll()
         var failed = 0
         toRestore.forEach { (key, value) ->
+            // KMK: older backups could include a session encrypted on a different device.
+            if (preferenceStore === this.preferenceStore && TrackPreferences.isDeviceSession(key)) return@forEach
             if (key == SyncPreferences.TASTE_PROFILE_SYNC_KEY ||
                 SyncPreferences.isDriveAuthorizationPreference(key)
             ) {

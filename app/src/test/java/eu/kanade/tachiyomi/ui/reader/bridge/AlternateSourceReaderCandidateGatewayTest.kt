@@ -23,6 +23,33 @@ import tachiyomi.domain.taste.model.CrossSourceRecordKey
 class AlternateSourceReaderCandidateGatewayTest {
 
     @Test
+    fun `ungrouped reader searches only on request and still requires confirmation`() = runTest {
+        val reads = FakeCandidateReads().apply {
+            context = context?.copy(following = null)
+            live = listOf(AlternateSourceReaderLiveCandidateRead.Candidate(manga(LIVE_KEY, 44L, "Primary")))
+        }
+        val gateway = AlternateSourceReaderCandidateGateway(reads)
+        val end = request().copy(followingPrimaryChapterId = null)
+        assertTrue(gateway.discover(end, includeLiveSearch = false).candidates.isEmpty())
+        assertEquals(0, reads.liveReadCount)
+        val initial = gateway.discover(end, includeLiveSearch = false, searchIfEmpty = true)
+        assertTrue(initial.searchedInstalledSources)
+        val found = initial.candidates.single()
+        assertEquals(LIVE_KEY, found.manga.recordKey())
+        assertTrue(found.requiresPairConfirmation)
+        assertEquals(1, reads.liveReadCount)
+        reads.confirmed = listOf(CONFIRMED_KEY)
+        val existing = gateway.discover(end, includeLiveSearch = false, searchIfEmpty = true)
+        assertFalse(existing.searchedInstalledSources)
+        assertFalse(existing.incomplete)
+        assertTrue(existing.copy(unresolvedConfirmedCount = 1).incomplete)
+        assertTrue(existing.copy(failedSourceCount = 1).incomplete)
+        val known = existing.candidates.single()
+        assertEquals(CONFIRMED_KEY, known.manga.recordKey())
+        assertEquals(1, reads.liveReadCount)
+    }
+
+    @Test
     fun `live search result collector preserves callbacks arriving concurrently`() = runTest {
         val results = AlternateSourceReaderLiveCandidateResults()
         val writers = 8

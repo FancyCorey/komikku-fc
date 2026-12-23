@@ -232,6 +232,8 @@ internal fun RecommendationSettingsDetailActions(
     onSearch: () -> Unit,
     onHome: (() -> Unit)? = null,
 ) {
+    // KMK: opened on its own from another screen, there is no For You tab to go to.
+    val onHome = onHome.takeUnless { eu.kanade.tachiyomi.ui.setting.LocalInContextSettings.current }
     val actions = if (onHome == null) {
         kotlinx.collections.immutable.persistentListOf(
             AppBar.Action(
@@ -760,6 +762,7 @@ internal fun BoundedIntPreferenceRow(
     min: Int,
     max: Int,
     valueLabel: @Composable (Int) -> String,
+    summaryForValue: (@Composable (Int) -> String)? = null,
     onEnabledChange: ((Boolean) -> Unit)? = null,
     onValueChange: (Int) -> Unit,
 ) {
@@ -775,7 +778,11 @@ internal fun BoundedIntPreferenceRow(
     }
     TextPreferenceWidget(
         title = if (hasSwitch) valueTitle else title,
-        subtitle = if (hasSwitch) valueLabel(current) else "${summary}\n${valueLabel(current)}",
+        subtitle = when {
+            !hasSwitch -> "${summary}\n${valueLabel(current)}"
+            !enabled -> stringResource(MR.strings.off)
+            else -> valueLabel(current)
+        },
         widget = if (enabled) {
             { Icon(Icons.Default.Edit, contentDescription = null) }
         } else {
@@ -789,13 +796,14 @@ internal fun BoundedIntPreferenceRow(
         val typedValue = textValue.toIntOrNull()
         val valid = typedValue != null && typedValue in min..max
         val sliderLabel = valueLabel(sliderValue.roundToInt())
+        val sliderSummary = summaryForValue?.invoke(sliderValue.roundToInt()) ?: summary
         AlertDialog(
             onDismissRequest = { showDialog = false },
             title = { Text(valueTitle) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    if (!hasSwitch && summary.isNotBlank()) {
-                        Text(summary, style = MaterialTheme.typography.bodyMedium)
+                    if (!hasSwitch && sliderSummary.isNotBlank()) {
+                        Text(sliderSummary, style = MaterialTheme.typography.bodyMedium)
                         Spacer(modifier = Modifier.height(12.dp))
                     }
                     Text(sliderLabel, style = MaterialTheme.typography.bodyLarge)

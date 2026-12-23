@@ -287,11 +287,26 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         WidgetManager(Injekt.get(), Injekt.get()).apply { init(scope) }
         val syncPreferences: SyncPreferences = Injekt.get()
         val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
-        if (syncPreferences.isSyncEnabled() && syncTriggerOpt.syncOnAppStart) {
-            SyncDataJob.startNow(this@App)
-        }
 
         initializeMigrator()
+
+        if (syncPreferences.isSyncEnabled() && syncTriggerOpt.syncOnAppStart) {
+            // KMK: the running-job check waits on WorkManager's database. Keep it off main and after migrations.
+            scope.launch(Dispatchers.IO) {
+                Migrator.await()
+                SyncDataJob.startNow(this@App)
+            }
+        }
+
+        // KMK: One ordered warmup, off the UI thread. Consumers can still resolve these singletons on demand.
+        scope.launch(Dispatchers.IO) {
+            Migrator.await()
+            Injekt.get<NetworkHelper>()
+            Injekt.get<tachiyomi.domain.source.service.SourceManager>()
+            Injekt.get<tachiyomi.data.Database>()
+            Injekt.get<eu.kanade.tachiyomi.data.download.DownloadManager>()
+            Injekt.get<tachiyomi.domain.manga.interactor.GetCustomMangaInfo>()
+        }
     }
 
     private fun initializeMigrator() {
@@ -373,7 +388,11 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         val syncPreferences: SyncPreferences = Injekt.get()
         val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
         if (syncPreferences.isSyncEnabled() && syncTriggerOpt.syncOnAppResume) {
-            SyncDataJob.startNow(this@App)
+            // KMK: same WorkManager wait as app start; keep it off main and after migrations.
+            owner.lifecycleScope.launch(Dispatchers.IO) {
+                Migrator.await()
+                SyncDataJob.startNow(this@App)
+            }
         }
 
         // AM (DISCORD) -->

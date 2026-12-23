@@ -3,6 +3,8 @@ package mihon.feature.migration.list
 import android.util.Log
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry
+import eu.kanade.tachiyomi.source.SourceRuntimeOperation
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.SManga
@@ -14,7 +16,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
-import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -29,7 +30,6 @@ import mihon.feature.migration.list.models.MigratingManga
 import mihon.feature.migration.list.models.MigratingManga.SearchResult
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore.InMemoryPreference
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -55,6 +55,7 @@ class MigrationListScreenModelTest {
     private val targetSource = source(TARGET_SOURCE_ID)
 
     private val sourcePreferences = mockk<SourcePreferences> {
+        every { evaluationMode() } returns InMemoryPreference("evaluation", null, false)
         every { enabledLanguages } returns InMemoryPreference("languages", null, setOf("en"))
         every { migrationSources } returns InMemoryPreference("sources", null, listOf(TARGET_SOURCE_ID))
         every { migrationHideUnmatched } returns InMemoryPreference("hide_unmatched", null, false)
@@ -88,6 +89,7 @@ class MigrationListScreenModelTest {
 
     @BeforeEach
     fun setUp() {
+        SourceRuntimeFailureRegistry.clear(TARGET_SOURCE_ID)
         // screenModelScope runs on the main dispatcher
         Dispatchers.setMain(UnconfinedTestDispatcher())
         // Naming a title's source reads the source preferences from Injekt
@@ -101,26 +103,23 @@ class MigrationListScreenModelTest {
 
     @AfterEach
     fun tearDown() {
+        SourceRuntimeFailureRegistry.clear(TARGET_SOURCE_ID)
         unmockkStatic(Log::class)
         Injekt = previousInjekt
         Dispatchers.resetMain()
     }
 
-    // Komikku FC's migration model has a different search engine and dependencies, so this fixture never loads. Codex to adapt.
-    @Disabled("Fork migration model needs its own fixture; see comment")
     @Test
-    fun `a search that throws an Error counts as not found and is logged`() = runBlocking<Unit> {
+    fun `a search that throws an Error counts as not found and is recorded by the source runtime`() = runBlocking<Unit> {
         coEvery { targetSource.getSearchManga(any(), any(), any()) } throws error
 
         val migrating = migratingManga(screenModel())
 
         withTimeout(10.seconds) { migrating.searchResult.first { it != SearchResult.Searching } } shouldBe
             SearchResult.NotFound
-        verify { Log.println(Log.ERROR, any(), match { it.startsWith("Migration search failed in ") }) }
+        SourceRuntimeFailureRegistry.get(TARGET_SOURCE_ID)?.operation shouldBe SourceRuntimeOperation.Search
     }
 
-    // Komikku FC's migration model has a different search engine and dependencies, so this fixture never loads. Codex to adapt.
-    @Disabled("Fork migration model needs its own fixture; see comment")
     @Test
     fun `a match whose chapters and cover fail with an Error is still found`() = runBlocking<Unit> {
         coEvery { targetSource.getSearchManga(any(), any(), any()) } returns MangasPage(
@@ -142,8 +141,6 @@ class MigrationListScreenModelTest {
         coVerify { updateMangaFromRemote(target, true, false, true, any(), any()) }
     }
 
-    // Komikku FC's migration model has a different search engine and dependencies, so this fixture never loads. Codex to adapt.
-    @Disabled("Fork migration model needs its own fixture; see comment")
     @Test
     fun `a title picked by hand whose chapters fail with an Error shows as not found`() = runBlocking<Unit> {
         val model = screenModel(runManually = true)

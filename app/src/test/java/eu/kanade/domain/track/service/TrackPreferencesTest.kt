@@ -12,6 +12,9 @@ class TrackPreferencesTest {
         val preferences = TrackPreferences(FakePreferenceStore())
 
         assertFalse(preferences.autoUpdateTrack.get())
+        assertTrue(preferences.sendLocalEditsToTrackers().get())
+        preferences.sendLocalEditsToTrackers().set(false)
+        assertFalse(preferences.sendLocalEditsToTrackers().get())
         assertTrue(preferences.autoSyncProgressFromTrackers.get())
         assertTrue(preferences.autoSyncLocalTrackingFromTrackers().get())
         assertTrue(preferences.autoCreateLocalTrackingFromRating().get())

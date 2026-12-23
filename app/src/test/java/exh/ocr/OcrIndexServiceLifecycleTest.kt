@@ -2,6 +2,7 @@ package exh.ocr
 
 import android.content.Context
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -20,6 +21,7 @@ class OcrIndexServiceLifecycleTest {
         val pageProvider = mockk<OcrDownloadPageProvider>()
         val repository = mockk<OcrIndexRepository>()
         coEvery { repository.beginIndexing() } returns 7L
+        coEvery { repository.finishIndexing(7L) } returns Unit
         coEvery { pageProvider.enumeratePages(any(), any()) } throws IOException("/private/page.cbz")
         val progress = mutableListOf<OcrIndexProgress>()
         val service = OcrIndexService(
@@ -31,6 +33,7 @@ class OcrIndexServiceLifecycleTest {
 
         service.runIndexing(OcrScope.AllDownloaded, onProgress = progress::add)
 
+        coVerify(exactly = 1) { repository.finishIndexing(7L) }
         assertEquals(1, progress.size)
         assertTrue(progress.single().isFailed)
         assertEquals(OcrErrorKey.Storage.storageKey, progress.single().lastError)
@@ -43,6 +46,7 @@ class OcrIndexServiceLifecycleTest {
         val pageProvider = mockk<OcrDownloadPageProvider>()
         val repository = mockk<OcrIndexRepository>()
         coEvery { repository.beginIndexing() } returns 7L
+        coEvery { repository.finishIndexing(7L) } returns Unit
         coEvery { pageProvider.enumeratePages(any(), any()) } returns OcrPageEnumeration(emptyList(), 2)
         val service = OcrIndexService(mockk(), RecordingRecognizer(), pageProvider, repository)
         val progress = mutableListOf<OcrIndexProgress>()
@@ -66,6 +70,7 @@ class OcrIndexServiceLifecycleTest {
             fail("An unchanged successful page should be reused")
         })
         coEvery { repository.beginIndexing() } returns 7L
+        coEvery { repository.finishIndexing(7L) } returns Unit
         coEvery { repository.getExistingPageState(2, 0, "page", "test", "test") } returns
             OcrPageState("page", OCR_STATUS_SUCCESS, 2, null, 30, 40)
         coEvery { pageProvider.enumeratePages(any(), any()) } returns OcrPageEnumeration(listOf(page), 2)

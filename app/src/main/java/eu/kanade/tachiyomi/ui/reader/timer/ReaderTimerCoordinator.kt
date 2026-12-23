@@ -41,6 +41,24 @@ class ReaderTimerCoordinator(
     fun start(durationMs: Long, warningPolicy: ReaderTimerWarningPolicy, gracePolicy: ReaderTimerGracePolicy) =
         dispatch(ReaderTimerEvent.Start(durationMs, warningPolicy, gracePolicy))
 
+    internal fun startChapterGrace() {
+        start(0L, ReaderTimerWarningPolicy.NONE, ReaderTimerGracePolicy(finishCurrentChapter = true))
+        dispatch(ReaderTimerEvent.Tick(clock.nowMonotonicMs()))
+    }
+
+    internal fun finishChapterGrace() {
+        val session = state.value
+        restore(
+            session.copy(
+                phase = ReaderTimerPhase.EXPIRED,
+                elapsedActiveMs = session.elapsedAt(clock.nowMonotonicMs()),
+                lastResumeMonotonicMs = null,
+                pausedFromPhase = null,
+                pauseReason = null,
+            ),
+        )
+    }
+
     fun pause() = dispatch(ReaderTimerEvent.Pause)
     fun resume() = dispatch(ReaderTimerEvent.Resume)
     fun reset() = dispatch(ReaderTimerEvent.Reset)

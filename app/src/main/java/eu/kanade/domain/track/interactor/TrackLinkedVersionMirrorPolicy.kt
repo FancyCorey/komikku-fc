@@ -1,6 +1,7 @@
 package eu.kanade.domain.track.interactor
 
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.model.hasSameRemoteEntry
 
 // KMK v0.8.24 -->
 /**
@@ -13,7 +14,7 @@ import tachiyomi.domain.track.model.Track
 object TrackLinkedVersionMirrorPolicy {
 
     fun mirror(sibling: Track, updated: Track, allowLower: Boolean = false): Track? {
-        if (sibling.trackerId != updated.trackerId || sibling.remoteId != updated.remoteId || updated.remoteId <= 0L) return null
+        if (updated.remoteId <= 0 || !sibling.hasSameRemoteEntry(updated)) return null
         if (!allowLower && updated.lastChapterRead < sibling.lastChapterRead) return null
         val mirrored = sibling.copy(
             lastChapterRead = updated.lastChapterRead,

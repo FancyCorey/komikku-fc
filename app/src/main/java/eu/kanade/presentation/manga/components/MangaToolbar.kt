@@ -26,12 +26,15 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.AppBarTitle
 import eu.kanade.presentation.components.DownloadDropdownMenu
 import eu.kanade.presentation.manga.DownloadAction
+import eu.kanade.presentation.more.settings.screen.SearchableSettings
+import eu.kanade.presentation.more.settings.screen.SettingsDownloadScreen
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.feed.SourceFeedScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import kotlinx.collections.immutable.persistentListOf
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
@@ -124,6 +127,8 @@ fun MangaToolbar(
             }
 
             var downloadExpanded by remember { mutableStateOf(false) }
+            val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+            val context = androidx.compose.ui.platform.LocalContext.current
             if (onClickDownload != null) {
                 val onDismissRequest = { downloadExpanded = false }
                 DownloadDropdownMenu(
@@ -131,6 +136,13 @@ fun MangaToolbar(
                     onDismissRequest = onDismissRequest,
                     onDownloadClicked = onClickDownload,
                     showFromOneScanlator = showDownloadFromOneScanlator,
+                    // KMK: opens Settings > Downloads at "Download one copy of each chapter"; Back returns here
+                    onOpenSettings = navigator?.let { nav ->
+                        {
+                            SearchableSettings.highlightKey = context.stringResource(KMR.strings.pref_download_one_copy)
+                            nav.push(SettingsDownloadScreen)
+                        }
+                    },
                 )
             }
 

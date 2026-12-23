@@ -27,13 +27,16 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
@@ -141,7 +144,11 @@ fun VerticalFastScroller(
             if (maxRemainingSections < 0.5) return@subcompose
 
             // When thumb dragged
-            LaunchedEffect(thumbOffsetY) {
+            // KMK: only a drag moves the list. Keep the key still while scrolling so the effect is not relaunched each frame.
+            // KMK: NaN between drags so a new drag never reuses the previous gesture's key.
+            val dragScrollKey = remember { MutableData(Float.NaN) }
+            dragScrollKey.value = if (isThumbDragged) thumbOffsetY else Float.NaN
+            LaunchedEffect(dragScrollKey.value) {
                 if (layoutInfo.totalItemsCount == 0 || !isThumbDragged) return@LaunchedEffect
                 val thumbProportion = (thumbOffsetY - thumbTopPadding) / trackHeightPx
                 if (thumbProportion <= 0.001f) {
@@ -171,7 +178,8 @@ fun VerticalFastScroller(
 
             // Thumb alpha
             val alpha = remember { Animatable(0f) }
-            val isThumbVisible = alpha.value > 0f
+            // KMK: recompose when visibility flips, not on every fade frame.
+            val isThumbVisible by remember { derivedStateOf { alpha.value > 0f } }
             LaunchedEffect(scrolled, alpha) {
                 scrolled
                     .sample(100)
@@ -219,7 +227,11 @@ fun VerticalFastScroller(
                     .padding(horizontal = 8.dp)
                     .padding(end = endContentPadding)
                     .width(ThumbThickness)
-                    .alpha(alpha.value)
+                    // KMK: read the fading alpha in the draw layer instead of composition.
+                    .graphicsLayer {
+                        this.alpha = alpha.value
+                        clip = true
+                    }
                     .background(color = thumbColor, shape = ThumbShape),
             )
         }.map { it.measure(scrollerConstraints) }
@@ -327,7 +339,11 @@ fun VerticalGridFastScroller(
             val scrollRange = remember(columns) { computeGridScrollRange(state = state, columnCount = columnCount) }
 
             // When thumb dragged
-            LaunchedEffect(thumbOffsetY) {
+            // KMK: see VerticalFastScroller; the scroll observer below writes thumbOffsetY on every scrolled frame.
+            // KMK: NaN between drags so a new drag never reuses the previous gesture's key.
+            val dragScrollKey = remember { MutableData(Float.NaN) }
+            dragScrollKey.value = if (isThumbDragged) thumbOffsetY else Float.NaN
+            LaunchedEffect(dragScrollKey.value) {
                 if (layoutInfo.totalItemsCount == 0 || !isThumbDragged) return@LaunchedEffect
                 val visibleItems = state.layoutInfo.visibleItemsInfo
                 val startChild = visibleItems.first()
@@ -346,22 +362,29 @@ fun VerticalGridFastScroller(
             }
 
             // When list scrolled
-            LaunchedEffect(state.firstVisibleItemScrollOffset) {
-                if (state.layoutInfo.totalItemsCount == 0 || isThumbDragged) return@LaunchedEffect
-                val scrollOffset = computeGridScrollOffset(state = state, columnCount = columnCount)
-                /*
-                    LazyGridItemInfo doesn't always give the accurate height of the object, so we clamp the proportion
-                    at 1 to ensure that there are no issues due to this -- ideally we would correctly compute the value
-                 */
-                val extraScrollRange = (scrollRange.toFloat() - heightPx).coerceAtLeast(1f)
-                val proportion = (scrollOffset.toFloat() / extraScrollRange).coerceAtMost(1f)
-                thumbOffsetY = trackHeightPx * proportion + thumbTopPadding
-                scrolled.tryEmit(Unit)
+            // KMK: one collector instead of relaunching an effect for every scrolled pixel.
+            val currentHeightPx by rememberUpdatedState(heightPx)
+            val currentTrackHeightPx by rememberUpdatedState(trackHeightPx)
+            LaunchedEffect(state, columnCount, scrollRange, thumbTopPadding) {
+                // KMK: the index too, so a jump between rows that both sit at offset 0 still moves the thumb.
+                snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }.collect {
+                    if (state.layoutInfo.totalItemsCount == 0 || isThumbDragged) return@collect
+                    val scrollOffset = computeGridScrollOffset(state = state, columnCount = columnCount)
+                    /*
+                        LazyGridItemInfo doesn't always give the accurate height of the object, so we clamp the proportion
+                        at 1 to ensure that there are no issues due to this -- ideally we would correctly compute the value
+                     */
+                    val extraScrollRange = (scrollRange.toFloat() - currentHeightPx).coerceAtLeast(1f)
+                    val proportion = (scrollOffset.toFloat() / extraScrollRange).coerceAtMost(1f)
+                    thumbOffsetY = currentTrackHeightPx * proportion + thumbTopPadding
+                    scrolled.tryEmit(Unit)
+                }
             }
 
             // Thumb alpha
             val alpha = remember { Animatable(0f) }
-            val isThumbVisible = alpha.value > 0f
+            // KMK: recompose when visibility flips, not on every fade frame.
+            val isThumbVisible by remember { derivedStateOf { alpha.value > 0f } }
             LaunchedEffect(scrolled, alpha) {
                 scrolled
                     .sample(100)
@@ -408,7 +431,11 @@ fun VerticalGridFastScroller(
                     .height(ThumbLength)
                     .padding(end = endContentPadding)
                     .width(ThumbThickness)
-                    .alpha(alpha.value)
+                    // KMK: read the fading alpha in the draw layer instead of composition.
+                    .graphicsLayer {
+                        this.alpha = alpha.value
+                        clip = true
+                    }
                     .background(color = thumbColor, shape = ThumbShape),
             )
         }.map { it.measure(scrollerConstraints) }

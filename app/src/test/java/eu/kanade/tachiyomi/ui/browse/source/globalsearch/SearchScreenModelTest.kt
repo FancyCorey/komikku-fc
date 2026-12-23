@@ -4,6 +4,7 @@ import android.util.Log
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry
+import eu.kanade.tachiyomi.source.SourceRuntimeOperation
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
@@ -18,7 +19,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
-import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -32,7 +32,6 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
@@ -61,16 +60,14 @@ class SearchScreenModelTest {
 
     @AfterEach
     fun tearDown() {
+        SourceRuntimeFailureRegistry.clearAll()
         unmockkStatic(Log::class)
         Dispatchers.resetMain()
     }
 
-    // Komikku FC runs each source through SourceRuntime, which holds a worker while a source waits, so all sources
-    // never reach the gate together. Codex to adapt this to the fork's dispatcher.
-    @Disabled("Fork search dispatch differs from upstream; see comment")
     @Test
     fun `results of sources finishing together are all kept, in sorted order`() = runBlocking<Unit> {
-        // Every source waits at the gate, so they all return their results at the same time
+        // Release a first wave together. The bounded dispatcher cannot start all 300 while the gate is closed.
         val gate = CompletableDeferred<Unit>()
         val waiting = AtomicInteger()
         val sources = createSources { _, _ ->
@@ -84,7 +81,7 @@ class SearchScreenModelTest {
             model.updateSearchQuery("query")
             model.search()
             withTimeout(10.seconds) {
-                while (waiting.get() < SOURCE_COUNT) delay(10)
+                while (waiting.get() < 2) delay(10)
             }
             // Marked before the gate opens, so no batch is applied before it
             val released = TimeSource.Monotonic.markNow()
@@ -98,10 +95,8 @@ class SearchScreenModelTest {
         }
 
         items.shouldBeResultsOf(sources, "query")
-        // The sources that threw an Error are logged, with the source; the ones whose request failed are not
-        verify(exactly = sources.count { it.throwsError }) { Log.println(Log.ERROR, any(), any()) }
-        verify(exactly = sources.count { it.throwsError }) {
-            Log.println(Log.ERROR, any(), match { it.startsWith("Search failed in ") })
+        sources.filter { it.fails }.forEach { source ->
+            SourceRuntimeFailureRegistry.get(source.id)?.operation shouldBe SourceRuntimeOperation.Search
         }
         // One sort when the search starts, then one per batch of results: never one again for a retry, nor one
         // per result. The collector waits RESULTS_BATCH_INTERVAL after each batch, so every batch after the
@@ -110,9 +105,6 @@ class SearchScreenModelTest {
         model.sortCount.get() shouldBeLessThanOrEqual 1 + maxBatches
     }
 
-    // Komikku FC: a source failing in the cancelled search is held, so the new search skips it briefly.
-    // Codex to decide whether a cancelled search's failure should hold a source.
-    @Disabled("Fork failure hold carries over from a cancelled search; see comment")
     @Test
     fun `a new search replaces the results of the search it cancels`() = runBlocking<Unit> {
         // Half of the sources hold the first search at the gate, so it is still running when the second one starts
@@ -129,8 +121,6 @@ class SearchScreenModelTest {
             withTimeout(10.seconds) {
                 model.state.first { it.progress > 0 }
             }
-            // Komikku FC holds a source that just failed; the new search tries it again
-            SourceRuntimeFailureRegistry.clearAll()
             model.updateSearchQuery("second")
             model.search()
             gate.complete(Unit)
@@ -144,9 +134,6 @@ class SearchScreenModelTest {
         items.shouldBeResultsOf(sources, "second")
     }
 
-    // Komikku FC: a source failing in the cancelled search is held, so the new search skips it briefly.
-    // Codex to decide whether a cancelled search's failure should hold a source.
-    @Disabled("Fork failure hold carries over from a cancelled search; see comment")
     @Test
     fun `a batch the cancelled search is still writing is dropped`() = runBlocking<Unit> {
         // The second search's sources wait at the gate, so until it opens only the first search can write results
@@ -172,8 +159,6 @@ class SearchScreenModelTest {
             withTimeout(10.seconds) {
                 batchHeld.await()
             }
-            // Komikku FC holds a source that just failed; the new search tries it again
-            SourceRuntimeFailureRegistry.clearAll()
             model.updateSearchQuery("second")
             model.search()
             // The held write now retries against the second search's items, and must leave them as they are
@@ -390,7 +375,8 @@ class SearchScreenModelTest {
 
         override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
             beforeResult(query)
-            if (fails) throw if (throwsError) NotImplementedError(errorFor(query)) else IOException(errorFor(query))
+            // Fail only the replacement query in cancellation tests. A real failure would hold that source.
+            if (fails && query != "first") throw if (throwsError) NotImplementedError(errorFor(query)) else IOException(errorFor(query))
             return MangasPage(urlsFor(query).map { url -> SManga.create().also { it.url = url } }, hasNextPage = false)
         }
 

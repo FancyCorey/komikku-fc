@@ -69,6 +69,17 @@ class PagerTransitionHolder(
             seedColor = seedColor,
             // KMK <--
         )
+        // KMK -->
+        // Like ReaderButton: while a button on this page is pressed, the pager doesn't also read the tap as
+        // navigation. It is turned back on after the release has gone past the pager.
+        transitionView.onButtonPress = { pressed ->
+            if (pressed) {
+                viewer.pager.setGestureDetectorEnabled(false)
+            } else {
+                viewer.pager.post { viewer.pager.setGestureDetectorEnabled(true) }
+            }
+        }
+        // KMK <--
         addView(transitionView)
         addView(pagesContainer)
 

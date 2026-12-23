@@ -25,6 +25,22 @@ class MangaMergeRepositoryImpl(
         return handler.awaitList { mergedQueries.selectMergedMangasById(id, MangaMapper::mapManga) }
     }
 
+    override suspend fun getMergedMangaByIds(ids: Set<Long>): Map<Long, List<Manga>> {
+        if (ids.isEmpty()) return emptyMap()
+        return handler.await(inTransaction = true) {
+            val links = ids.chunked(500).flatMap { mergedQueries.selectLibraryChildren(it).executeAsList() }
+            val children = links.mapNotNull { it.manga_id }.distinct().chunked(500)
+                .flatMap { mangasQueries.getMangaByIds(it, MangaMapper::mapManga).executeAsList() }
+                .associateBy { it.id }
+            buildMap<Long, MutableList<Manga>> {
+                for (link in links) {
+                    val child = children[link.manga_id] ?: continue
+                    getOrPut(link.merge_id) { mutableListOf() }.add(child)
+                }
+            }
+        }
+    }
+
     override suspend fun subscribeMergedMangaById(id: Long): Flow<List<Manga>> {
         return handler.subscribeToList { mergedQueries.selectMergedMangasById(id, MangaMapper::mapManga) }
     }

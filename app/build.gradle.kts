@@ -7,7 +7,7 @@ import mihon.gradle.tasks.ReplaceShortcutsPlaceholderTask
 import java.time.Instant
 
 private val defaultAndroidVersionName = "1.14.2"
-private val defaultAndroidVersionCode = 109
+private val defaultAndroidVersionCode = 110
 
 plugins {
     alias(mihonx.plugins.android.application)
@@ -141,6 +141,8 @@ android {
         buildConfigField("boolean", "GOOGLE_DRIVE_SYNC_ENABLED", "${Config.enableGoogleDriveSync}")
         // KMK v0.8.24: OAuth client ID of Komikku's own MangaBaka application; empty hides MangaBaka in Settings
         buildConfigField("String", "MANGABAKA_CLIENT_ID", configuredGoogleDriveValue("kmk.mangabaka.clientId", ""))
+        // KMK v0.9.6: OAuth client ID of Komikku's own Comick application; empty hides Comick in Settings
+        buildConfigField("String", "COMICK_CLIENT_ID", configuredGoogleDriveValue("kmk.comick.clientId", ""))
         buildConfigField("String", "SOURCES_TO_TRY_FIXTURE_SIGNER_SHA256", buildConfigString(""))
         buildConfigField("String", "BEST_VERSION_FIXTURE_PROFILE", buildConfigString(""))
         buildConfigField("String", "ALTERNATE_SOURCE_READER_FIXTURE_PROFILE", buildConfigString(""))

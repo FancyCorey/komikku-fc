@@ -639,21 +639,15 @@ class LinkGroupManagementScreenModel(
      */
     fun setPrimaryVersion(groupId: String, source: Long, url: String, onResult: (LinkGroupMutationResult) -> Unit = {}) {
         mutate(onResult) {
-            exh.recs.matching.GroupTrackingMembershipCoordinator.withMembershipLock {
-                if (getCrossSourceMangaLinks.awaitBySourceUrl(source, url)?.groupId != groupId) {
-                    return@withMembershipLock failed()
-                }
-                val previous = getCrossSourceGroupPrimary.awaitByGroupId(groupId)
-                val entry = exh.util.GroupUndoRecorder.buildSetPrimaryEntry(
-                    sourcePreferences.value,
-                    groupId,
-                    previous,
-                    RatedLinkKey(source, url),
-                )
-                setCrossSourceGroupPrimary.value.await(groupId, source, url)
-                entry?.let(GroupUndoJournal::record)
-                LinkGroupMutationResult(true, entry?.id)
-            }
+            saveGroupMainSource(
+                groupId,
+                source,
+                url,
+                getCrossSourceMangaLinks,
+                getCrossSourceGroupPrimary,
+                setCrossSourceGroupPrimary.value,
+                sourcePreferences.value,
+            )
         }
     }
 
@@ -1176,6 +1170,26 @@ private suspend fun GroupJournalEntry?.joined(
 }
 
 private fun GroupJournalEntry?.saved() = this?.let { LinkGroupMutationResult(true, it.id) } ?: failed()
+
+internal suspend fun saveGroupMainSource(
+    groupId: String,
+    source: Long,
+    url: String,
+    links: GetCrossSourceMangaLinks,
+    primaries: GetCrossSourceGroupPrimary,
+    setter: tachiyomi.domain.taste.interactor.SetCrossSourceGroupPrimary,
+    preferences: eu.kanade.domain.source.service.SourcePreferences,
+    stillEligible: suspend () -> Boolean = { true },
+): LinkGroupMutationResult = exh.recs.matching.GroupTrackingMembershipCoordinator.withMembershipLock {
+    if (links.awaitBySourceUrl(source, url)?.groupId != groupId) return@withMembershipLock failed()
+    val previous = primaries.awaitByGroupId(groupId)
+    if (!stillEligible()) return@withMembershipLock failed()
+    if (previous?.source == source && previous.url == url) return@withMembershipLock LinkGroupMutationResult(true)
+    val entry = exh.util.GroupUndoRecorder.buildSetPrimaryEntry(preferences, groupId, previous, RatedLinkKey(source, url))
+    setter.await(groupId, source, url)
+    entry?.let(GroupUndoJournal::record)
+    LinkGroupMutationResult(true, entry?.id)
+}
 
 private fun failed() = LinkGroupMutationResult(false)
 private fun staleChoice() = LinkGroupMutationResult(false, stale = true)

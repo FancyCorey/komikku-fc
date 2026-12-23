@@ -29,7 +29,6 @@ import eu.kanade.presentation.util.ioCoroutineScope
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.extension.ExtensionManager
-import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.DebugBrowseFixtureSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceRuntime
@@ -56,23 +55,23 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import logcat.LogPriority
@@ -162,6 +161,19 @@ internal fun restoreBrowseSourceVisitFilters(
     return inheritedFiltersJson?.let { restoreBrowseSourceFilters(filters, it, serializer) } ?: false
 }
 
+// KMK -->
+/**
+ * Every loaded source can be browsed, including Local source, which is a plain [Source] rather than a
+ * `CatalogueSource`. Only a [StubSource] (an extension that is still loading or not installed) cannot.
+ */
+internal fun isBrowsableSource(source: Source): Boolean = source !is StubSource
+
+internal suspend fun SourceManager.awaitBrowsableSource(sourceId: Long): Source =
+    get(sourceId)?.takeIf(::isBrowsableSource) ?: sources
+        .mapNotNull { sources -> sources.firstOrNull { it.id == sourceId && isBrowsableSource(it) } }
+        .first()
+// KMK <--
+
 open class BrowseSourceScreenModel(
     /* KMK --> */
     protected /* KMK <-- */ val sourceId: Long,
@@ -212,6 +224,9 @@ open class BrowseSourceScreenModel(
     // available. Keep the visible Browse route in sync with that owner change so the error
     // surface evaluates the same source instance that created the paging request.
     var source by mutableStateOf(sourceManager.getOrStub(sourceId))
+        private set
+    internal var isResolvingSource by mutableStateOf(!isBrowsableSource(source))
+        private set
 
     // KMK v0.8.10-fix4 -->
     /**
@@ -273,40 +288,49 @@ open class BrowseSourceScreenModel(
     init {
         // KMK -->
         screenModelScope.launch {
-            var retry = 10
-            while (source !is CatalogueSource && retry-- > 0) {
-                // Sometime source is late to load, so we need to wait a bit
-                delay(100)
-                source = sourceManager.getOrStub(sourceId)
+            val startup = if (isResolvingSource) {
+                launch {
+                    try {
+                        sourceManager.awaitInitialization()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logcat(LogPriority.WARN, e) { "Browse source discovery failed" }
+                    }
+                    isResolvingSource = false
+                }
+            } else {
+                null
             }
-            val source = source
-            if (source !is CatalogueSource) return@launch
+
+            val source = this@BrowseSourceScreenModel.source.takeIf(::isBrowsableSource)
+                ?: sourceManager.awaitBrowsableSource(sourceId)
+            startup?.cancel()
             // KMK <--
 
-            screenModelScope.launchIO {
-                mutableState.update {
-                    var query: String? = null
-                    var listing = it.listing
-
-                    if (listing is Listing.Search) {
-                        query = listing.query
-                        listing = Listing.Search(query, safeFilterList(source))
-                    }
-
-                    it.copy(
-                        listing = listing,
-                        filters = safeFilterList(source),
-                        toolbarQuery = query,
-                    )
-                }
-            }.join()
+            val (defaultFilters, searchFilters) = withIOContext {
+                val filters = safeFilterList(source)
+                val searchFilters = if (state.value.listing is Listing.Search) safeFilterList(source) else null
+                filters to searchFilters
+            }
+            this@BrowseSourceScreenModel.source = source
+            isResolvingSource = false
+            mutableState.update {
+                val listing = it.listing
+                val search = listing as? Listing.Search
+                it.copy(
+                    listing = search?.copy(filters = searchFilters ?: defaultFilters) ?: listing,
+                    filters = defaultFilters,
+                    toolbarQuery = search?.query,
+                )
+            }
 
             // SY -->
             val savedSearchId = savedSearch
             val jsonFilters = filtersJson
             val filters = state.value.filters
             if (savedSearchId != null) {
-                val savedSearch = runBlocking { getExhSavedSearch.awaitOne(savedSearchId) { filters } }
+                val savedSearch = getExhSavedSearch.awaitOne(savedSearchId) { filters }
                 if (savedSearch != null) {
                     search(
                         query = savedSearch.query,
@@ -449,7 +473,7 @@ open class BrowseSourceScreenModel(
         // KMK -->
         val source = source
         // KMK <--
-        if (source !is CatalogueSource) return
+        if (!isBrowsableSource(source)) return
 
         // KMK -->
         setFilters(
@@ -469,7 +493,7 @@ open class BrowseSourceScreenModel(
     }
 
     fun setFilters(filters: FilterList) {
-        if (source !is CatalogueSource) return
+        if (!isBrowsableSource(source)) return
 
         mutableState.update {
             it.copy(
@@ -493,7 +517,7 @@ open class BrowseSourceScreenModel(
         val source = source
         // KMK <--
 
-        if (source !is CatalogueSource) return
+        if (!isBrowsableSource(source)) return
         // SY -->
         if (filters != null && filters !== state.value.filters) {
             // KMK -->
@@ -523,7 +547,7 @@ open class BrowseSourceScreenModel(
         val source = source
         // KMK <--
 
-        if (source !is CatalogueSource) return
+        if (!isBrowsableSource(source)) return
 
         val defaultFilters = safeFilterList(source)
         var genreExists = false
@@ -820,7 +844,7 @@ open class BrowseSourceScreenModel(
             // KMK -->
             val source = source
             // KMK <--
-            if (source !is CatalogueSource) return@launchIO
+            if (!isBrowsableSource(source)) return@launchIO
 
             // KMK -->
             val search = getExhSavedSearch.awaitOne(loadedSearch.id) { safeFilterList(source) } ?: loadedSearch
@@ -868,7 +892,7 @@ open class BrowseSourceScreenModel(
         // KMK -->
         val source = source
         // KMK <--
-        if (source !is CatalogueSource) return
+        if (!isBrowsableSource(source)) return
         screenModelScope.launchNonCancellable {
             val query = state.value.toolbarQuery?.takeUnless {
                 it.isBlank() || it == GetRemoteManga.QUERY_POPULAR || it == GetRemoteManga.QUERY_LATEST

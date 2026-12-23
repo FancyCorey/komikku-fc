@@ -34,17 +34,19 @@ class DownloadPendingDeleter(
      *
      * @param chapters the chapters to be deleted.
      * @param manga the manga of the chapters.
+     * @param temporary KMK: chapters saved by preloading, deleted after reading whatever the delete settings say.
+     * @param slots KMK: the "remove after read" setting they were queued under.
      */
     @Synchronized
-    fun addChapters(chapters: List<Chapter>, manga: Manga) {
+    fun addChapters(chapters: List<Chapter>, manga: Manga, temporary: Boolean = false, slots: Int? = null) {
         val lastEntry = lastAddedEntry
 
         val newEntry = if (lastEntry != null && lastEntry.manga.id == manga.id) {
             // Append new chapters
-            val newChapters = lastEntry.chapters.addUniqueById(chapters)
+            val newChapters = lastEntry.chapters.addUniqueById(chapters, temporary, slots)
 
-            // If no chapters were added, do nothing
-            if (newChapters.size == lastEntry.chapters.size) return
+            // If nothing changed, do nothing
+            if (newChapters == lastEntry.chapters) return
 
             // Last entry matches the manga, reuse it to avoid decoding json from preferences
             lastEntry.copy(chapters = newChapters)
@@ -55,15 +57,15 @@ class DownloadPendingDeleter(
                 val savedEntry = json.decodeFromString<Entry>(existingEntry)
 
                 // Append new chapters
-                val newChapters = savedEntry.chapters.addUniqueById(chapters)
+                val newChapters = savedEntry.chapters.addUniqueById(chapters, temporary, slots)
 
-                // If no chapters were added, do nothing
-                if (newChapters.size == savedEntry.chapters.size) return
+                // If nothing changed, do nothing
+                if (newChapters == savedEntry.chapters) return
 
                 savedEntry.copy(chapters = newChapters)
             } else {
                 // No entry has been found yet, create a new one
-                Entry(chapters.map { it.toEntry() }, manga.toEntry())
+                Entry(chapters.map { it.toEntry(temporary, slots) }, manga.toEntry())
             }
         }
 
@@ -87,6 +89,60 @@ class DownloadPendingDeleter(
             manga.toModel() to chapters.map { it.toModel() }
         }
     }
+
+    // KMK -->
+    /** How each queued chapter was queued, by chapter id. */
+    @Synchronized
+    fun getQueueReasons(): Map<Long, QueueReason> =
+        decodeAll().flatMap { it.chapters }.associate { it.id to it.reason() }
+
+    /** How [chapter] is queued now, or null once it isn't (removed, or cancelled by a new download). */
+    @Synchronized
+    fun getQueueReason(chapter: Chapter, manga: Manga): QueueReason? {
+        val value = preferences.getString(manga.id.toString(), null) ?: return null
+        val entry = try {
+            json.decodeFromString<Entry>(value)
+        } catch (e: Exception) {
+            return null
+        }
+        if (entry.manga.source != manga.source || entry.manga.url != manga.url) return null
+        return entry.chapters.firstOrNull { it.id == chapter.id && it.url == chapter.url }?.reason()
+    }
+
+    /**
+     * Acknowledges [chapter] only if it's still the queuing judged as [ifQueuedAs]: queued again differently, or
+     * cancelled and queued anew meanwhile, it stays.
+     */
+    @Synchronized
+    fun removeChapter(chapter: Chapter, manga: Manga, ifQueuedAs: QueueReason) {
+        val key = manga.id.toString()
+        val value = preferences.getString(key, null) ?: return
+        val entry = try {
+            json.decodeFromString<Entry>(value)
+        } catch (e: Exception) {
+            return
+        }
+        if (entry.manga.source != manga.source || entry.manga.url != manga.url) return
+        val remaining = entry.chapters.filterNot {
+            it.id == chapter.id && it.url == chapter.url && it.reason().let { now -> now == ifQueuedAs && now.token == ifQueuedAs.token }
+        }
+        if (remaining.size == entry.chapters.size) return
+        val updated = entry.copy(chapters = remaining).takeIf { remaining.isNotEmpty() }
+        preferences.edit {
+            if (updated == null) remove(key) else putString(key, json.encodeToString(updated))
+        }
+        if (lastAddedEntry?.manga?.id == manga.id) lastAddedEntry = updated
+    }
+
+    /** [temporary]: a preload, deleted whatever the settings say; [slots]: the setting it was queued under (unknown for older entries). */
+    data class QueueReason(val temporary: Boolean, val slots: Int?) {
+        /** Tells this queuing from a later one of the same chapter; not part of equality. */
+        var token: Long = 0L
+            internal set
+    }
+
+    private fun ChapterEntry.reason() = QueueReason(temporary, slots).also { it.token = token }
+    // KMK <--
 
     /** Acknowledge only the entries we processed. An enqueue may have added more in the meantime. */
     @Synchronized
@@ -120,11 +176,25 @@ class DownloadPendingDeleter(
     /**
      * Returns a copy of chapter entries ensuring no duplicates by chapter id.
      */
-    private fun List<ChapterEntry>.addUniqueById(chapters: List<Chapter>): List<ChapterEntry> {
+    private fun List<ChapterEntry>.addUniqueById(
+        chapters: List<Chapter>,
+        temporary: Boolean,
+        slots: Int?,
+    ): List<ChapterEntry> {
         val newList = toMutableList()
         for (chapter in chapters) {
-            if (none { it.id == chapter.id }) {
-                newList.add(chapter.toEntry())
+            val index = newList.indexOfFirst { it.id == chapter.id }
+            if (index == -1) {
+                newList.add(chapter.toEntry(temporary, slots))
+            } else {
+                // KMK: queued again: a preload stays one; the latest setting counts for the rest.
+                val existing = newList[index]
+                newList[index] = existing.copy(
+                    temporary = existing.temporary || temporary,
+                    slots = if (temporary) existing.slots else slots ?: existing.slots,
+                    // Now a preload's: queued by this version, which counts it only while it's still a preload.
+                    token = if (temporary && !existing.temporary) nextQueueToken() else existing.token,
+                )
             }
         }
         return newList
@@ -138,7 +208,8 @@ class DownloadPendingDeleter(
     /**
      * Returns a chapter entry from a chapter model.
      */
-    private fun Chapter.toEntry() = ChapterEntry(id, url, name, scanlator)
+    private fun Chapter.toEntry(temporary: Boolean, slots: Int?) =
+        ChapterEntry(id, url, name, scanlator, temporary, slots.takeUnless { temporary }, nextQueueToken())
 
     /**
      * Returns a manga model from a manga entry.
@@ -180,6 +251,11 @@ class DownloadPendingDeleter(
         val url: String,
         val name: String,
         val scanlator: String? = null,
+        // KMK -->
+        val temporary: Boolean = false,
+        val slots: Int? = null,
+        val token: Long = 0L,
+        // KMK <--
     )
 
     /**
@@ -193,3 +269,8 @@ class DownloadPendingDeleter(
         val source: Long,
     )
 }
+
+// KMK -->
+/** Random, so one handed out after a restart can't repeat a stored one; 0 marks entries from older versions. */
+private fun nextQueueToken(): Long = generateSequence { kotlin.random.Random.nextLong() }.first { it != 0L }
+// KMK <--

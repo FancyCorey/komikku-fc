@@ -1,5 +1,6 @@
 # Visual guide to Komikku FC
 
+- [Komikku FC v0.9.6](#komikku-fc-v096)
 - [Komikku FC v0.9.5](#komikku-fc-v095)
 - [Komikku FC v0.9.4](#komikku-fc-v094)
 - [Komikku FC v0.9.3-fix2](#komikku-fc-v093-fix2)
@@ -11,9 +12,22 @@
 - [More feature guides](#more-feature-guides)
 - [Screens from earlier versions](#screens-from-earlier-versions)
 
+## Komikku FC v0.9.6
+
+[Read the v0.9.6 release notes](../releases/v0.9.6.md)
+
+<p align="center"><img src="v0.9.6/reader-offline.png" width="280" alt="Offline reader with Retry, Try another source and Back buttons"></p>
+<p align="center"><em>v0.9.6 development build · After you reconnect, Retry loads the chapter.</em></p>
+
+<p align="center"><img src="v0.9.6/for-you-source-retry.png" width="280" alt="For You failure card naming the source that couldn't load, with Retry"></p>
+<p align="center"><em>v0.9.6 development build · The failure card names the source that couldn’t load. Retry tries it again.</em></p>
+
+<p align="center"><img src="v0.9.6/lower-repeated-picks.png" width="280" alt="For You feed settings with Lower repeated picks turned on and Keep it lower for set to 14 days"></p>
+<p align="center"><em>v0.9.6 development build · Lower repeated picks and Keep it lower for in For You feed settings.</em></p>
+
 ## Komikku FC v0.9.5
 
-[Read the candidate notes](../releases/v0.9.5.md)
+[Read the v0.9.5 release notes](../releases/v0.9.5.md)
 
 <p align="center"><img src="v0.9.5/group-options.png" width="280" alt="Open Categories to organize groups, or switch to Filter or Sort"></p>
 <p align="center"><em>v0.9.5 development build · Open Categories to organize groups, or switch to Filter or Sort.</em></p>

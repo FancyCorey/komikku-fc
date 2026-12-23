@@ -3,8 +3,12 @@ package eu.kanade.tachiyomi.data.backup.create.creators
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
+import eu.kanade.tachiyomi.data.backup.models.BackupTracking
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.backupTrackMapper
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceRestorer
+import eu.kanade.tachiyomi.data.track.comick.asHidToLong
+import eu.kanade.tachiyomi.data.track.comick.toHid
 import exh.util.FakePreferenceStore
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
@@ -17,6 +21,40 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 
 class BackupSensitivePreferencesTest {
+    @Test
+    fun deviceBoundSessionsStayLocalEvenWithSensitivePreferences() = runTest {
+        val store = FakePreferenceStore()
+        val keys = listOf(11, 12).flatMap { id ->
+            listOf("track_token_", "pref_mangasync_username_", "pref_mangasync_password_", "pref_tracker_auth_expired_")
+                .map { Preference.privateKey("$it$id") }
+        }
+        keys.forEach { store.getString(it).set("current") }
+        val creator = PreferenceBackupCreator(mockk(relaxed = true), store)
+        for (include in listOf(false, true)) {
+            assertEquals(emptyList<BackupPreference>(), creator.createApp(include))
+        }
+        val legacy = keys.map { BackupPreference(it, StringPreferenceValue("foreign")) }
+        val restorer = PreferenceRestorer(mockk(relaxed = true), mockk(relaxed = true), store)
+        assertEquals(0, restorer.restorePreferences(legacy, store))
+        keys.forEach { assertEquals("current", store.getString(it).get()) }
+    }
+
+    @Test
+    fun bothTrackerLinksSurviveTheBackupWireFormat() {
+        for ((service, remote) in listOf(11L to 78124L, 12L to "z1234567".asHidToLong())) {
+            val row = backupTrackMapper(1L, 2L, service, remote, 45L, "Series", 42.5, 60L, 1L, 8.0, "url", 0L, 0L, false)
+            val bytes = ProtoBuf.encodeToByteArray(BackupTracking.serializer(), row)
+            val track = ProtoBuf.decodeFromByteArray(BackupTracking.serializer(), bytes).getTrackImpl()
+            assertEquals(service, track.trackerId)
+            assertEquals(remote, track.remoteId)
+            assertEquals(45L, track.libraryId)
+            assertEquals(42.5, track.lastChapterRead)
+            assertEquals(8.0, track.score)
+            assertEquals(1L, track.status)
+            if (service == 12L) assertEquals("z1234567", track.remoteId.toHid())
+        }
+    }
+
     @Test
     fun `manual and sync app preference serialization gate legacy secrets on the sensitivity option`() = runTest {
         val store = FakePreferenceStore()

@@ -35,6 +35,7 @@ import exh.util.PackageOperationKind
 import exh.util.RecommendationSourcePreferenceUndoState
 import exh.util.recordPackageOperationReceipt
 import exh.util.recordUserInitiatedInstall
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
@@ -54,14 +56,16 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import logcat.LogPriority
 import tachiyomi.core.common.util.lang.withUIContext
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.taste.interactor.GetMangaTaste
 import tachiyomi.domain.taste.model.SourceEvaluationVerdict
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import kotlin.time.Duration.Companion.seconds
 import tachiyomi.core.common.i18n.pluralStringResource as contextPluralStringResource
 import tachiyomi.core.common.i18n.stringResource as contextStringResource
 
@@ -210,7 +214,8 @@ class ExtensionsScreenModel(
                 // KMK <--
                 getExtensions.subscribe(),
             ) { predicate, nsfwOnly, (downloads, suggestions), (_updates, _installed, _available, _untrusted) ->
-                buildMap {
+                // KMK: Distinguish an empty suggestion list from a stale one.
+                buildMap<ExtensionUiModel.Header, List<ExtensionUiModel.Item>> {
                     val updates = _updates.filter(predicate).map(extensionMapper(downloads))
                         // KMK -->
                         .filter { !nsfwOnly || it.extension.isNsfw }
@@ -264,19 +269,20 @@ class ExtensionsScreenModel(
                         put(ExtensionUiModel.Header.Resource(KMR.strings.extensions_page_more), emptyList())
                     }
                     // KMK <--
-                }
+                } to suggestions.any(SuggestedExtensions::isEligible)
             }
-                .collectLatest { items ->
+                .collectLatest { (items, hasSuggestions) ->
                     mutableState.update { state ->
                         state.copy(
                             isLoading = false,
+                            hasSuggestions = hasSuggestions,
                             items = items,
                         )
                     }
                 }
         }
 
-        screenModelScope.launch(ioDispatcher) { findAvailableExtensions() }
+        findAvailableExtensions()
 
         // KMK -->
         combine(
@@ -456,15 +462,18 @@ class ExtensionsScreenModel(
     }
 
     fun findAvailableExtensions() {
-        screenModelScope.launch(ioDispatcher) {
-            mutableState.update { it.copy(isRefreshing = true) }
+        screenModelScope.launch {
+            if (mutableState.getAndUpdate { it.copy(isRefreshing = true) }.isRefreshing) return@launch
 
-            extensionManager.findAvailableExtensions()
-
-            // Fake slower refresh so it doesn't seem like it's not doing anything
-            delay(1.seconds)
-
-            mutableState.update { it.copy(isRefreshing = false) }
+            try {
+                withContext(ioDispatcher) { extensionManager.findAvailableExtensions() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "Extension catalogue refresh failed" }
+            } finally {
+                mutableState.update { it.copy(isRefreshing = false) }
+            }
         }
     }
 
@@ -592,6 +601,7 @@ class ExtensionsScreenModel(
         val sourceReactions: RecommendationSourcePreferenceUndoState = RecommendationSourcePreferenceUndoState(emptySet(), emptySet()),
         val dismissedSuggestions: Set<String> = emptySet(),
         val suggestionFreshness: SuggestionFreshness? = null,
+        val hasSuggestions: Boolean = false,
         // KMK <--
     ) {
         val isEmpty = items.isEmpty()

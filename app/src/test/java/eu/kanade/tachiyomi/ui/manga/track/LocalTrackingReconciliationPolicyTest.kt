@@ -61,6 +61,18 @@ class LocalTrackingReconciliationPolicyTest {
         private = false,
     )
 
+    @Test
+    fun `a refreshed tracker link may change progress but cannot change identity`() {
+        val linked = remote.copy(libraryId = 5L)
+        assertEquals(true, linked.matchesTrackerLink(linked.copy(lastChapterRead = 15.0)))
+        assertEquals(false, linked.matchesTrackerLink(remote))
+        assertEquals(false, linked.matchesTrackerLink(linked.copy(libraryId = 6L)))
+        assertEquals(false, linked.matchesTrackerLink(linked.copy(trackerId = 7L)))
+        assertEquals(false, linked.matchesTrackerLink(linked.copy(remoteId = 8L)))
+        assertEquals(false, linked.matchesTrackerLink(linked.copy(mangaId = 9L)))
+        assertEquals(false, linked.matchesTrackerLink(linked.copy(id = 10L)))
+    }
+
     private val local = LocalTrackedWork(
         id = "local",
         title = "Same title",
@@ -77,6 +89,18 @@ class LocalTrackingReconciliationPolicyTest {
         createdAt = 1L,
         updatedAt = 1L,
     )
+
+    @Test
+    fun `automatic export only sends changed nonempty metadata`() {
+        val edited = local.copy(score = null, startDate = 123L, lastChapterNumber = 7.0)
+        assertEquals(setOf(TrackWriteField.START_DATE, TrackWriteField.CHAPTER_PROGRESS), changedLocalMetadata(local, edited))
+        assertEquals(emptySet<TrackWriteField>(), changedLocalMetadata(local, local.copy(lastChapterNumber = 1.0)))
+        assertEquals(emptySet<TrackWriteField>(), changedLocalMetadata(local, local))
+        assertEquals(
+            setOf(TrackWriteField.STATUS, TrackWriteField.SCORE),
+            changedLocalMetadata(local, local.copy(status = LocalTrackedWorkStatus.COMPLETED, score = 80.0)),
+        )
+    }
 
     @Test
     fun `external projection respects tracker capabilities`() {

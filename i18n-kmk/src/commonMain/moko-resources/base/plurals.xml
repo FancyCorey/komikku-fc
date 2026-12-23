@@ -105,17 +105,9 @@
             <item quantity="one">%1$d explicit extension hidden</item>
             <item quantity="other">%1$d explicit extensions hidden</item>
         </plurals>
-    <plurals name="source_evaluation_unsafe_sources_count">
-            <item quantity="one">%1$d quarantined extension hidden</item>
-            <item quantity="other">%1$d quarantined extensions hidden</item>
-        </plurals>
     <plurals name="source_evaluation_candidates_unsafe_hidden">
             <item quantity="one">%1$d quarantined extension hidden</item>
             <item quantity="other">%1$d quarantined extensions hidden</item>
-        </plurals>
-    <plurals name="source_evaluation_blocked_packages_count">
-            <item quantity="one">%1$d extension blocked from loading</item>
-            <item quantity="other">%1$d extensions blocked from loading</item>
         </plurals>
     <plurals name="source_evaluation_candidates_unassessed_remaining">
             <item quantity="one">%1$d extension not yet checked</item>
@@ -494,8 +486,8 @@
             <item quantity="other">Track %1$d manga</item>
         </plurals>
     <plurals name="track_locally_leave_message">
-            <item quantity="one">Your tracking choice for this title has not been applied.</item>
-            <item quantity="other">Your tracking choices for these %1$d titles have not been applied.</item>
+            <item quantity="one">One title still needs tracking.</item>
+            <item quantity="other">%1$d titles still need tracking.</item>
         </plurals>
     <plurals name="link_group_management_source_count">
             <item quantity="one">%1$d source</item>
@@ -684,5 +676,9 @@
     <plurals name="history_clear_selected_title">
         <item quantity="one">Clear %1$d history entry?</item>
         <item quantity="other">Clear %1$d history entries?</item>
+    </plurals>
+    <plurals name="source_evaluation_temporarily_unavailable">
+        <item quantity="one">Skipped %1$d temporarily unavailable source.</item>
+        <item quantity="other">Skipped %1$d temporarily unavailable sources.</item>
     </plurals>
 </resources>

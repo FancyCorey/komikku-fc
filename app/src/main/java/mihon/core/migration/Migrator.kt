@@ -5,11 +5,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.runBlocking
 
 object Migrator {
 
-    private var result: Deferred<Boolean>? = null
+    private val result = java.util.concurrent.atomic.AtomicReference<Deferred<Boolean>?>()
     val scope = CoroutineScope(Dispatchers.IO + Job())
 
     fun initialize(
@@ -23,19 +22,22 @@ object Migrator {
         val migrationJobFactory = MigrationJobFactory(migrationContext, scope)
         val migrationStrategyFactory = MigrationStrategyFactory(migrationJobFactory, onMigrationComplete)
         val strategy = migrationStrategyFactory.create(old, new)
-        result = strategy(migrations)
+        result.set(strategy(migrations))
     }
 
     suspend fun await(): Boolean {
-        val result = result ?: CompletableDeferred(false)
+        val result = result.get() ?: CompletableDeferred(false)
         return result.await()
     }
 
     fun release() {
-        result = null
+        result.set(null)
     }
 
-    fun awaitAndRelease(): Boolean = runBlocking {
-        await().also { release() }
+    // KMK: Only the activity that consumes the completed migration should announce it.
+    suspend fun awaitAndRelease(): Boolean {
+        val pending = result.get() ?: return false
+        val migrated = pending.await()
+        return result.compareAndSet(pending, null) && migrated
     }
 }

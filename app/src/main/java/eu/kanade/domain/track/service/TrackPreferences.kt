@@ -2,6 +2,7 @@ package eu.kanade.domain.track.service
 
 import eu.kanade.domain.track.model.AutoTrackState
 import eu.kanade.tachiyomi.data.track.Tracker
+import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka
 import tachiyomi.core.common.preference.Preference
@@ -74,6 +75,9 @@ class TrackPreferences(
     // KMK -->
     val autoSyncProgressFromTrackers: Preference<Boolean> = preferenceStore.getBoolean("pref_auto_sync_progress_from_trackers_key", true)
 
+    // KMK: Allow readers to turn off sending local edits.
+    fun sendLocalEditsToTrackers() = preferenceStore.getBoolean("send_local_edits_to_trackers", true)
+
     fun autoSyncLocalTrackingFromTrackers() = preferenceStore.getBoolean(
         "pref_auto_sync_local_tracking_from_trackers_key",
         true,
@@ -102,4 +106,13 @@ class TrackPreferences(
         true,
     )
     // KMK <--
+    // KMK: these sessions use Android Keystore. A restored session cannot be opened on another device.
+    companion object {
+        private val deviceSessionKeys = setOf(TrackerManager.MANGABAKA, TrackerManager.COMICK).flatMap { id ->
+            listOf("pref_mangasync_username_", "pref_mangasync_password_", "pref_tracker_auth_expired_", "track_token_")
+                .map { Preference.privateKey("$it$id") }
+        }.toSet()
+
+        fun isDeviceSession(key: String): Boolean = key in deviceSessionKeys
+    }
 }

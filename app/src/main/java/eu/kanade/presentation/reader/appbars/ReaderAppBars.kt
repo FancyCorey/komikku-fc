@@ -63,6 +63,8 @@ fun ReaderAppBars(
     onOpenInWebView: (() -> Unit)?,
     onOpenInBrowser: (() -> Unit)?,
     onShare: (() -> Unit)?,
+    // KMK: Forward the alternate edition action to the reader toolbar.
+    onUseAsMain: (() -> Unit)?,
     onReturnToPrimarySource: (() -> Unit)?,
     onCorrectAlternateSourceMapping: (() -> Unit)?,
     onSkipAlternateSourceChapter: (() -> Unit)?,
@@ -147,6 +149,7 @@ fun ReaderAppBars(
                     onOpenInBrowser = null, // onOpenInBrowser,
                     onShare = null, // onShare,
                     // SY <--
+                    onUseAsMain = onUseAsMain,
                     onReturnToPrimarySource = onReturnToPrimarySource,
                     onCorrectAlternateSourceMapping = onCorrectAlternateSourceMapping,
                     onSkipAlternateSourceChapter = onSkipAlternateSourceChapter,
@@ -298,6 +301,7 @@ fun ReaderAppBars(
                     dualPageSplitEnabled = dualPageSplitEnabled,
                     doublePages = doublePages,
                     onClickChapterList = onClickChapterList,
+                    returningToOriginal = onReturnToPrimarySource != null,
                     onClickAlternateSource = onClickAlternateSource,
                     onClickWebView = onOpenInWebView,
                     onClickBrowser = onOpenInBrowser,

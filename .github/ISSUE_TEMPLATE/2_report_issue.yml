@@ -42,7 +42,7 @@ body:
     attributes:
       label: Crash logs
       description: |
-        If the app crashes, go to **More → Settings → Advanced**, select **Dump crash logs**, and attach the resulting file when possible.
+        If the app crashes, go to **More → Settings → Advanced**, select **Share crash logs**, and attach the resulting file when possible.
 
         Read the file before uploading it. Remove account details, source URLs, local paths, manga or chapter names, and anything else you do not want to publish.
       placeholder: Upload the checked crash-log file, or paste only the relevant privacy-safe section.

@@ -64,6 +64,9 @@ class GoogleDriveSyncLoggingPrivacyTest {
         assertTrue(source.contains("val appDataFileList = getAppDataFileList(drive)"))
         assertTrue(source.contains(".setSpaces(\"appDataFolder\")"))
         assertTrue(source.contains("name = '\$remoteFileName' and trashed = false"))
-        assertTrue(source.contains("(mimeType = 'application/x-gzip' or mimeType = 'application/octet-stream')"))
+        assertTrue(source.contains(".setQ(\"name = '\$remoteFileName' and trashed = false\")"))
+        assertTrue(source.contains("it.mimeType == \"application/x-gzip\" || it.mimeType == \"application/octet-stream\""))
+        assertTrue(source.contains("needsDriveMerge(sameDevice, checkNotNull(local.backup), backup)"))
+        assertTrue(source.contains("fileList.singleOrNull()"))
     }
 }

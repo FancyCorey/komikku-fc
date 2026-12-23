@@ -78,6 +78,9 @@ class WebtoonPageHolder(
      */
     private var page: ReaderPage? = null
 
+    // KMK
+    internal val boundPage: ReaderPage? get() = page
+
     private val scope = MainScope()
 
     /**

@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.model.hasSameRemoteEntry
 import tachiyomi.domain.track.repository.TrackRepository
 
 class InsertTrack(
@@ -20,6 +21,20 @@ class InsertTrack(
     }
 
     suspend fun insertIfAbsent(track: Track): Boolean = trackRepository.insertIfAbsent(track)
+
+    suspend fun findSavedBinding(track: Track): Track? {
+        val saved = if (track.id > 0) {
+            trackRepository.getTrackById(track.id)
+        } else {
+            trackRepository.getTracksByMangaId(track.mangaId).singleOrNull { it.trackerId == track.trackerId }
+        }
+        return saved?.takeIf { it.mangaId == track.mangaId && it.hasSameRemoteEntry(track) }
+    }
+
+    suspend fun isCurrent(track: Track): Boolean = trackRepository.getTrackById(track.id) == track
+
+    suspend fun updateIfUnchanged(expected: Track, updated: Track): Boolean =
+        trackRepository.updateIfUnchanged(expected, updated)
 
     suspend fun await(track: Track) {
         try {

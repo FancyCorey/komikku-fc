@@ -42,7 +42,8 @@ class GoogleDriveLoginActivity : BaseActivity() {
     private val consent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         val data = result.data
         if (result.resultCode != Activity.RESULT_OK || data == null) {
-            finish()
+            // KMK: Google also closes this step itself when it refuses the app, so say it didn't sign in.
+            showFailure()
         } else {
             try {
                 finishAuthorization(driveService.authorizationResult(data))

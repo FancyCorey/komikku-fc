@@ -24,11 +24,10 @@ object RecommendationExposureCapturePolicy {
         progress: Int,
         generation: Long,
         lastRecordedGeneration: Long,
-    ): Boolean {
-        if (isLoading || !hasItems) return false
-        if (total <= 0 || progress < total) return false
-        if (generation == lastRecordedGeneration) return false
-        return true
-    }
+    ): Boolean = isSettled(isLoading, hasItems, total, progress) && generation != lastRecordedGeneration
+
+    /** A loaded, non-empty load whose sources have all finished. Cards may be recorded as they come on screen. */
+    fun isSettled(isLoading: Boolean, hasItems: Boolean, total: Int, progress: Int): Boolean =
+        !isLoading && hasItems && total > 0 && progress >= total
 }
 // KMK <--

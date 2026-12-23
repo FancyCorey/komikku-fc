@@ -5,6 +5,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.kanade.tachiyomi.source.Source
@@ -56,7 +57,7 @@ class ForYouBulkGroupingFlashComposeTest {
             val update = input.value
             val state = update.state
             val exclusions = update.exclusions
-            val display = key(state.resultGeneration, state.checkingEligibility) {
+            val display = key(state.displayGeneration, state.checkingEligibility) {
                 rememberForYouDerived(state, RecommendationFocusPolicy.FocusCriteria.EMPTY, exclusions).value
             }
             SideEffect {
@@ -72,8 +73,13 @@ class ForYouBulkGroupingFlashComposeTest {
             }
         }
 
+        // waitUntil only advances the test coroutine clock. Under Robolectric's paused main looper the app's
+        // GlobalSnapshotManager never runs, and the Recomposer flushes global writes only inside a frame it already
+        // has scheduled. Flush them here, as the app's main thread would, so each write reaches composition
+        // regardless of when the previous derivation finished.
         fun awaitFrame(step: Int, settled: Boolean? = null) {
             compose.waitUntil(timeoutMillis = 5_000) {
+                Snapshot.sendApplyNotifications()
                 frames.any { it.step == step && (settled == null || it.settled == settled) }
             }
         }
@@ -89,7 +95,13 @@ class ForYouBulkGroupingFlashComposeTest {
             try {
                 for ((index, candidate) in wave.withIndex()) {
                     exclusions = exclusions + candidate.key()
-                    val update = Update(++step, feed.copy(focusKnownGroups = gate).forYouDisplayState(exclusions), exclusions)
+                    step++
+                    val retry = feed.copy(
+                        resultGeneration = step.toLong() + 1,
+                        retryDisplayParent = feed.resultGeneration,
+                        focusKnownGroups = gate,
+                    )
+                    val update = Update(step, retry.forYouDisplayState(exclusions), exclusions)
                     exclusionsByStep[step] = exclusions
                     compose.runOnUiThread { input.value = update }
                     awaitFrame(step)

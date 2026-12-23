@@ -175,11 +175,14 @@ class BestVersionManualChapterSelectionTest {
                         matchDisclosure = ChapterMatchDisclosure.Nearest(originChapterNumber = 145.0, candidateChapterNumber = 12.0),
                     ),
                 ),
+                candidatePreviews = mapOf(key to CandidatePreviewState.Loading).toPersistentMap(),
                 candidateChapterLists = mapOf(key to listOf(nearestMatch, manuallyPicked)).toPersistentMap(),
             ),
         )
 
         model.selectManualChapter(key, manuallyPicked)
+        assertEquals(null, model.state.value.candidatePreviews[key])
+        assertEquals(1, model.state.value.candidatePreviewGenerations[key])
 
         val result = model.state.value.candidateChapters[key]
         assertEquals(true, result is CandidateChapterState.Available)
@@ -187,6 +190,32 @@ class BestVersionManualChapterSelectionTest {
         assertEquals(manuallyPicked, result.chapter)
         assertEquals(ChapterMatchDisclosure.Manual, result.matchDisclosure)
         assertEquals(2, result.totalChapters)
+    }
+
+    @Test
+    fun `selected chapter identity survives equal numbers and reselection preserves its preview`() {
+        val origin = manga(1L, "/origin")
+        val key = MangaIdentityKey(origin.source, origin.url)
+        val first = chapter(12f, url = "/first")
+        val chosen = chapter(12f, url = "/chosen")
+        val model = buildModel()
+        model.forceState(
+            BestVersionCompareScreenModel.State(
+                originManga = origin,
+                selectedChapterNumber = 12.0,
+                candidateChapterLists = persistentMapOf(key to listOf(first, chosen)),
+                candidateChapters = persistentMapOf(key to CandidateChapterState.Available(chosen, 2)),
+                candidatePreviews = persistentMapOf(key to CandidatePreviewState.Loading),
+                candidatePreviewGenerations = persistentMapOf(key to 3),
+            ),
+        )
+        assertEquals("/chosen", model.state.value.comparisonChapter(model.state.value.originKey)?.url)
+
+        model.selectManualChapter(key, chosen)
+
+        assertEquals("/chosen", model.state.value.comparisonChapter(key)?.url)
+        assertEquals(CandidatePreviewState.Loading, model.state.value.candidatePreviews[key])
+        assertEquals(3, model.state.value.candidatePreviewGenerations[key])
     }
 
     @Test

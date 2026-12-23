@@ -23,6 +23,12 @@ enum class ForYouDebugFixtureMode(val prefValue: String, val usesInstalledCorpus
     OFF("off"),
     TOP_PICKS("top_picks"),
     TOP_PICKS_PARTIAL_FAILURE("top_picks_partial_failure"),
+
+    // KMK 0.9.6: the same five titles on both sources, for grouped cards and exact-title group joins.
+    TOP_PICKS_SHARED_TITLES("top_picks_shared_titles"),
+
+    // KMK 0.9.6: Source B fails twice, then answers, in every cycle of three loads (automatic retry).
+    TOP_PICKS_TRANSIENT_FAILURE("top_picks_transient_failure"),
     INSTALLED_CORPUS("installed_corpus", usesInstalledCorpus = true),
     INSTALLED_CORPUS_SLOW_SOURCE("installed_corpus_slow_source", usesInstalledCorpus = true),
     ;
@@ -42,6 +48,9 @@ object ForYouDebugFixture {
     private const val INSTALLED_BETA_SOURCE_ID = 910_000_000_000_000_002L
 
     private val requestCounts = ConcurrentHashMap<Long, AtomicInteger>()
+
+    // Loads in TOP_PICKS_TRANSIENT_FAILURE mode, across automatic retries. Source B answers only on every third.
+    private val transientLoads = AtomicInteger()
 
     fun resolveMode(fixtureBuildEnabled: Boolean, preferenceValue: String): ForYouDebugFixtureMode =
         if (fixtureBuildEnabled) ForYouDebugFixtureMode.fromPrefValue(preferenceValue) else ForYouDebugFixtureMode.OFF
@@ -68,6 +77,12 @@ object ForYouDebugFixture {
     fun sources(mode: ForYouDebugFixtureMode, realSources: List<Source>): List<Source> {
         sourceIds(mode).forEach(SourceRuntimeFailureRegistry::clear)
         requestCounts.clear()
+        // Decided once per load, so a source created for one load never answers with another load's outcome.
+        val sourceBAnswers = mode == ForYouDebugFixtureMode.TOP_PICKS_TRANSIENT_FAILURE && run {
+            val load = transientLoads.incrementAndGet()
+            logcat(LogPriority.INFO, tag = "ForYouFixture") { "transient_load number=$load source_b_answers=${load % 3 == 0}" }
+            load % 3 == 0
+        }
         return when (mode) {
             ForYouDebugFixtureMode.OFF -> realSources
             ForYouDebugFixtureMode.INSTALLED_CORPUS,
@@ -86,7 +101,7 @@ object ForYouDebugFixture {
                             source
                         }
                     }
-            else -> fixtureSources(mode)
+            else -> fixtureSources(mode, sourceBAnswers)
         }
     }
 
@@ -96,7 +111,8 @@ object ForYouDebugFixture {
         return fixtureSources(mode).firstOrNull { it.id == sourceKey }
     }
 
-    private fun fixtureSources(mode: ForYouDebugFixtureMode): List<FixtureSource> = when (mode) {
+    /** [sourceBAnswers]: whether the transient mode's Source B answers this load. Browse always gets an answer. */
+    private fun fixtureSources(mode: ForYouDebugFixtureMode, sourceBAnswers: Boolean = true): List<FixtureSource> = when (mode) {
         ForYouDebugFixtureMode.OFF -> emptyList()
         ForYouDebugFixtureMode.TOP_PICKS -> listOf(
             FixtureSource(SOURCE_A_ID, "Fixture Source A", page("alpha")),
@@ -111,6 +127,20 @@ object ForYouDebugFixture {
                 throw IllegalStateException("fixture-source-unavailable")
             },
         )
+        ForYouDebugFixtureMode.TOP_PICKS_SHARED_TITLES -> listOf(
+            FixtureSource(SOURCE_A_ID, "Fixture Source A", page("alpha", shared = true)),
+            FixtureSource(SOURCE_B_ID, "Fixture Source B", page("beta", shared = true)),
+        )
+        ForYouDebugFixtureMode.TOP_PICKS_TRANSIENT_FAILURE -> {
+            val beta = page("beta")
+            listOf(
+                FixtureSource(SOURCE_A_ID, "Fixture Source A", page("alpha")),
+                FixtureSource(SOURCE_B_ID, "Fixture Source B") { query, filters ->
+                    if (!sourceBAnswers) throw java.io.IOException("fixture-source-temporarily-unavailable")
+                    beta(query, filters)
+                },
+            )
+        }
         ForYouDebugFixtureMode.INSTALLED_CORPUS,
         ForYouDebugFixtureMode.INSTALLED_CORPUS_SLOW_SOURCE,
         -> emptyList()
@@ -130,12 +160,15 @@ object ForYouDebugFixture {
         ForYouDebugFixtureMode.OFF -> emptySet()
         ForYouDebugFixtureMode.TOP_PICKS -> setOf(SOURCE_A_ID, SOURCE_B_ID)
         ForYouDebugFixtureMode.TOP_PICKS_PARTIAL_FAILURE -> setOf(SOURCE_A_ID, SOURCE_B_ID, SOURCE_C_ID)
+        ForYouDebugFixtureMode.TOP_PICKS_SHARED_TITLES,
+        ForYouDebugFixtureMode.TOP_PICKS_TRANSIENT_FAILURE,
+        -> setOf(SOURCE_A_ID, SOURCE_B_ID)
         ForYouDebugFixtureMode.INSTALLED_CORPUS,
         ForYouDebugFixtureMode.INSTALLED_CORPUS_SLOW_SOURCE,
         -> setOf(INSTALLED_ALPHA_SOURCE_ID, INSTALLED_BETA_SOURCE_ID)
     }
 
-    private fun page(prefix: String): suspend (String, FilterList) -> MangasPage = { query, filters ->
+    private fun page(prefix: String, shared: Boolean = false): suspend (String, FilterList) -> MangasPage = { query, filters ->
         val selections = filters
             .filterIsInstance<Filter.Group<*>>()
             .flatMap { it.state }
@@ -149,7 +182,8 @@ object ForYouDebugFixture {
                 val genre = FIXTURE_GENRES[(index - 1) % FIXTURE_GENRES.size]
                 SManga(
                     url = "/fixture/$prefix/$index",
-                    title = "Fixture $prefix manga $index",
+                    title = if (shared) "Fixture shared manga $index" else "Fixture $prefix manga $index",
+                    author = if (shared) "Fixture author" else null,
                     description = "Deterministic fixture candidate $index",
                     genre = genre,
                     status = SManga.ONGOING,

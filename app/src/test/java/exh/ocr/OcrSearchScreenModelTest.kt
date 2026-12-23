@@ -3,6 +3,7 @@ package exh.ocr
 import android.content.Context
 import eu.kanade.tachiyomi.source.Source
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
@@ -156,8 +157,13 @@ class OcrSearchScreenModelTest {
     fun `deleting a chapter removes only that chapter from visible results`() = runBlocking {
         val repository = mockk<OcrIndexRepository>(relaxed = true)
         coEvery { repository.getStats(any()) } returns emptyStats()
-        coEvery { repository.deleteByChapter(20L) } returns Unit
-        val model = OcrSearchScreenModel(mockk<Context>(relaxed = true), repository, mockk(relaxed = true))
+        coEvery { repository.deleteChapterWhenIdle(20L) } returns true
+        val model = OcrSearchScreenModel(
+            mockk<Context>(relaxed = true),
+            repository,
+            mockk(relaxed = true),
+            persistedWorkInfoProvider = { null },
+        )
 
         try {
             model.forceResults(listOf(result(20L), result(21L)))
@@ -174,8 +180,13 @@ class OcrSearchScreenModelTest {
     fun `deletion failure exposes a typed error without raw exception text`() = runBlocking {
         val repository = mockk<OcrIndexRepository>(relaxed = true)
         coEvery { repository.getStats(any()) } returns emptyStats()
-        coEvery { repository.deleteByChapter(20L) } throws IllegalStateException("/private/path/page.jpg")
-        val model = OcrSearchScreenModel(mockk<Context>(relaxed = true), repository, mockk(relaxed = true))
+        coEvery { repository.deleteChapterWhenIdle(20L) } throws IllegalStateException("/private/path/page.jpg")
+        val model = OcrSearchScreenModel(
+            mockk<Context>(relaxed = true),
+            repository,
+            mockk(relaxed = true),
+            persistedWorkInfoProvider = { null },
+        )
 
         try {
             model.deleteOcrForChapter(20L)
@@ -387,15 +398,17 @@ class OcrSearchScreenModelTest {
         val release = CompletableDeferred<Unit>()
         val finished = CompletableDeferred<Unit>()
         coEvery { repository.getStats(any()) } returns emptyStats()
-        coEvery { repository.deleteByChapter(20L) } coAnswers {
+        coEvery { repository.deleteChapterWhenIdle(20L) } coAnswers {
             entered.complete(Unit)
             withContext(NonCancellable) { release.await() }
             finished.complete(Unit)
+            true
         }
         val model = OcrSearchScreenModel(
             mockk<Context>(relaxed = true),
             repository,
             mockk(relaxed = true),
+            persistedWorkInfoProvider = { null },
         )
 
         try {
@@ -410,6 +423,29 @@ class OcrSearchScreenModelTest {
         } finally {
             model.onDispose()
             release.complete(Unit)
+        }
+    }
+
+    @Test
+    fun `stale confirmation cannot clear a result while indexing is queued`() = runBlocking {
+        val repository = mockk<OcrIndexRepository>(relaxed = true)
+        val work = mockk<androidx.work.WorkInfo>(relaxed = true) {
+            every { state } returns androidx.work.WorkInfo.State.ENQUEUED
+        }
+        val model = OcrSearchScreenModel(
+            mockk<Context>(relaxed = true),
+            repository,
+            mockk(relaxed = true),
+            persistedWorkInfoProvider = { work },
+        )
+
+        try {
+            model.forceResults(listOf(result(20L)))
+            model.deleteOcrForChapter(20L).join()
+            coVerify(exactly = 0) { repository.deleteChapterWhenIdle(any()) }
+            assertEquals(20L, model.state.value.results.single().chapterId)
+        } finally {
+            model.onDispose()
         }
     }
 

@@ -14,9 +14,9 @@
         <item quantity="other">Retrying %1$d failed pages…</item>
     </plurals>
     <plurals name="pref_tag_sorting_desc">
-        <item quantity="zero">No tags in sorting list. This adds a option in the library to sort by a priority based tag list, which means entries will be sorted in a way to prioritise the ones with the tags you want</item>
-        <item quantity="one">%1$d tag in sorting list. This adds a option in the library to sort by a priority based tag list, which means entries will be sorted in a way to prioritise the ones with the tags you want</item>
-        <item quantity="other">%1$d tags in sorting list. This adds a option in the library to sort by a priority based tag list, which means entries will be sorted in a way to prioritise the ones with the tags you want</item>
+        <item quantity="zero">Choose tags to put matching manga first when sorting by tag.</item>
+        <item quantity="one">%1$d priority tag. Sort by tag to show matching manga first.</item>
+        <item quantity="other">%1$d priority tags. Sort by tag to show matching manga first.</item>
     </plurals>
     <plurals name="migrate_entry">
         <item quantity="one">Migrate %1$d%2$s entry?</item>

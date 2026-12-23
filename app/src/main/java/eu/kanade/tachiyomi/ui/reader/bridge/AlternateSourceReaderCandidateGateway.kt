@@ -57,7 +57,11 @@ data class AlternateSourceReaderCandidateDiscovery(
     val candidates: List<AlternateSourceReaderMangaCandidate>,
     val failedSourceCount: Int,
     val unresolvedConfirmedCount: Int = 0,
+    // KMK: Share discovery coverage between the reader and the checker.
+    val searchedInstalledSources: Boolean = false,
 ) {
+    val incomplete: Boolean get() = failedSourceCount > 0 || unresolvedConfirmedCount > 0
+
     init {
         require(failedSourceCount >= 0)
     }
@@ -142,6 +146,7 @@ class AlternateSourceReaderCandidateGateway internal constructor(
         request: AlternateSourceReaderCandidateRequest,
         includeLiveSearch: Boolean,
         explicitRetry: Boolean = false,
+        searchIfEmpty: Boolean = false,
     ): AlternateSourceReaderCandidateDiscovery {
         val context = reads.resolveContext(request)
             ?: return AlternateSourceReaderCandidateDiscovery(emptyList(), 0)
@@ -219,7 +224,8 @@ class AlternateSourceReaderCandidateGateway internal constructor(
         }
 
         var failedSources = 0
-        if (includeLiveSearch) {
+        val searchInstalled = includeLiveSearch || (searchIfEmpty && candidates.isEmpty())
+        if (searchInstalled) {
             val liveResults = if (explicitRetry) reads.retryLiveSearch(context.origin) else reads.liveSearch(context.origin)
             liveResults.forEach { result ->
                 when (result) {
@@ -252,6 +258,7 @@ class AlternateSourceReaderCandidateGateway internal constructor(
                     .thenBy { it.manga.url },
             ),
             failedSourceCount = failedSources,
+            searchedInstalledSources = searchInstalled,
             unresolvedConfirmedCount = confirmedRecords.count { it !in candidates },
         )
     }

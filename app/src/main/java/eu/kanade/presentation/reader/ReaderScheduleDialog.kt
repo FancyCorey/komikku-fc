@@ -127,9 +127,11 @@ fun ReaderScheduleDialog(
                 if (initialEnabled != null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                        // KMK: Separate the schedule controls on narrow screens.
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .toggleable(
                                 value = enabled,
                                 role = Role.Switch,
@@ -163,8 +165,10 @@ fun ReaderScheduleDialog(
                 HorizontalDivider(modifier = Modifier.padding(vertical = MaterialTheme.padding.small))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .selectable(
                             selected = mode == ReaderScheduleMode.RESTRICTED,
                             role = Role.RadioButton,
@@ -176,8 +180,10 @@ fun ReaderScheduleDialog(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .selectable(
                             selected = mode == ReaderScheduleMode.ALLOWED,
                             role = Role.RadioButton,
@@ -422,10 +428,10 @@ private fun AddWindowFlow(initial: ReaderScheduleWindow?, onDone: (ReaderSchedul
             onDismissRequest = { onDone(null) },
             title = { Text(stringResource(KMR.strings.reading_schedule_weekdays)) },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-                        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                     ) {
                         DayOfWeek.entries.forEach { day ->
                             FilterChip(
@@ -437,14 +443,15 @@ private fun AddWindowFlow(initial: ReaderScheduleWindow?, onDone: (ReaderSchedul
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .toggleable(
                                 value = wholeDay,
                                 role = Role.Checkbox,
                                 onValueChange = { wholeDay = it },
-                            )
-                            .padding(top = MaterialTheme.padding.small),
+                            ),
                     ) {
                         Checkbox(checked = wholeDay, onCheckedChange = null)
                         Text(stringResource(KMR.strings.reading_schedule_whole_day))

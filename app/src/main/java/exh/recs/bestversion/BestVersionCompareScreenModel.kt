@@ -364,6 +364,9 @@ class BestVersionCompareScreenModel(
 
         // KMK v0.8.18: identity key for the origin/current manga, used to recognize origin rows
         // across selection, chapter-loading, and preview without repeating the source+url comparison.
+        internal fun comparisonChapter(key: MangaIdentityKey?): SChapter? =
+            key?.let { (candidateChapters[it] as? CandidateChapterState.Available)?.chapter }
+
         val originKey: MangaIdentityKey?
             get() = originManga?.let { MangaIdentityKey(it.source, it.url) }
 
@@ -761,7 +764,15 @@ class BestVersionCompareScreenModel(
                 ?: remoteChapter?.chapter_number?.toDouble()
             val originChapter = localChapter?.toSChapter() ?: remoteChapter
             val originChapterState = if (originChapter != null) {
-                CandidateChapterState.Available(originChapter, remoteOriginChapters?.size ?: originChapters.size)
+                CandidateChapterState.Available(
+                    originChapter,
+                    remoteOriginChapters?.size ?: originChapters.size,
+                    if (originChapter.url == requestedOriginUrl || (targetOriginId != null && localChapter?.id == targetOriginId)) {
+                        ChapterMatchDisclosure.Manual
+                    } else {
+                        ChapterMatchDisclosure.Exact
+                    },
+                )
             } else {
                 remoteOriginState.takeUnless { it is CandidateChapterState.Available } ?: CandidateChapterState.Unavailable
             }
@@ -916,7 +927,20 @@ class BestVersionCompareScreenModel(
             .orEmpty()
         val normalizedChapter = BestVersionChapterMatcher.normalizeChapter(chapter, mangaTitle)
         mutableState.update { current ->
+            val previous = current.candidateChapters[key] as? CandidateChapterState.Available
+            if (previous?.chapter?.url == normalizedChapter.url) {
+                return@update current.copy(
+                    candidateChapters = current.candidateChapters.put(
+                        key,
+                        previous.copy(matchDisclosure = ChapterMatchDisclosure.Manual),
+                    ),
+                )
+            }
             current.copy(
+                candidatePreviews = current.candidatePreviews.mutate { it.remove(key) },
+                candidatePreviewGenerations = current.candidatePreviewGenerations.mutate {
+                    it[key] = (it[key] ?: 0) + 1
+                },
                 candidateChapters = current.candidateChapters.mutate {
                     it[key] = CandidateChapterState.Available(
                         chapter = normalizedChapter,

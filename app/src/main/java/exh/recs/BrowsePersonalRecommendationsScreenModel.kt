@@ -21,7 +21,7 @@ import eu.kanade.tachiyomi.source.rethrowIfFatal
 import eu.kanade.tachiyomi.util.export.SafArtifactOutcome
 import eu.kanade.tachiyomi.util.export.SafExportCoordinator
 import eu.kanade.tachiyomi.util.system.DeviceUtil
-import eu.kanade.tachiyomi.util.system.isOnline
+import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.toast
 import exh.recs.evaluation.SourceAutoRecheckPolicy
 import exh.recs.links.AutomaticExactNameGroupJoin
@@ -257,6 +257,8 @@ internal class ForYouSearchSettings(preferences: SourcePreferences, constrained:
     val exploration = preferences.recommendationExplorationEnabled().get()
     val looser = preferences.recommendationLooserMatches().get()
     val enrichment = preferences.recommendationEnrichmentCap().get()
+    val exposureEnabled = preferences.recommendationExposureWindowEnabled().get()
+    val exposureDays = RecommendationExposurePolicy.validateWindowDays(preferences.recommendationExposureWindowDays().get())
     val saving = ForYouDataSavingPolicy.isActive(
         ForYouDataSaving.resolve(preferences.recommendationDataSaving().get()),
         constrained,
@@ -360,7 +362,8 @@ internal fun reconcileSourceOrder(
 class BrowsePersonalRecommendationsScreenModel internal constructor(
     // KMK --> v0.7.25: connectivity check before starting For You queries
     private val context: Context = Injekt.get<Application>(),
-    private val isOnline: () -> Boolean = { context.isOnline() },
+    private val isOnline: () -> Boolean = { context.activeNetworkState().isOnline },
+    private val hasConnection: () -> Boolean = isOnline,
     private val clock: () -> Long = System::currentTimeMillis,
     private val searchDispatcher: kotlinx.coroutines.CoroutineDispatcher =
         kotlinx.coroutines.Dispatchers.IO.limitedParallelism(5),
@@ -376,6 +379,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     // variant. Production callers retain the real build flag by default.
     private val isDebugBuild: Boolean = BuildConfig.DEBUG,
     private val naturalObservationSink: ((String) -> Unit)? = null,
+    // How many times a failed source retries by itself in each refresh. Host tests that count requests pass 0.
+    private val automaticRetryLimit: Int = ForYouAutomaticRetryPolicy.MAX_AUTOMATIC_RETRIES,
     // KMK <--
     private val getTasteProfile: GetTasteProfile = Injekt.get(),
     // KMK --> v0.8.24 recent-reading profile: explicit and nullable (the production tab passes it) so a
@@ -519,9 +524,28 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     }
 
     private var searchJob: Job? = null
+    // Only an unchanged, completed feed may survive a short visit to another screen.
+    private data class FeedSnapshot(
+        val fingerprint: String,
+        val query: String,
+        val sources: List<Long>,
+        val boosted: Set<Long>,
+        val liked: Set<Long>,
+        val installed: Map<Long, SourceAutoRecheckPolicy.InstalledSourceIdentity>?,
+        val separations: ForYouVersionSeparations,
+        val exposureEnabled: Boolean,
+        val exposureDays: Int,
+        val capturedAt: Long,
+    )
+
+    @Volatile private var recentFeed: FeedSnapshot? = null
     private var loadJob: Job? = null
     private val loadLaunchLock = Any()
     private var disposed = false
+
+    // KMK: automatic retries used in the current refresh, per source; guarded by loadLaunchLock
+    private val retryWindows by lazy { ForYouRetryWindow(sourcePreferences.forYouRetryWindows()) }
+    private var automaticRetryJob: Job? = null
     private val naturalObservation = ForYouRefreshTelemetry.naturalSession(
         enabled = ::naturalObservationEnabled,
         maxCacheContexts = MAX_SOURCE_ATTEMPTS,
@@ -543,6 +567,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             disposed = true
             loadJob?.cancel()
             searchJob?.cancel()
+            automaticRetryJob?.cancel()
             // The model has no remaining consumers; disposal only clears its last retry indicators.
             mutableState.value = mutableState.value.settled()
         }
@@ -597,8 +622,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
      */
     @Volatile private var currentRefreshTimestamp: Long = 0L
 
-    /** Guards [recordVisibleExposure] against firing twice for the same [State.resultGeneration]. */
-    @Volatile private var lastExposureRecordedGeneration: Long = -1L
+    /** Cards already recorded for one feed load (an automatic retry continues its parent's load). */
+    private var exposureBatchGeneration = -1L
+    private var exposedKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<Long, String>>()
     // KMK <--
 
     private val mutableShowBroaderResults = MutableStateFlow(false)
@@ -745,15 +771,26 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
      * ratings and hidden manga apply without searching every source again. Results older than a day are still searched.
      */
     fun reloadAfterNestedVisit() {
-        requestLoad(forceRefresh = false)
+        requestLoad(forceRefresh = false, afterVisit = true)
     }
     // KMK <--
 
     // KMK -->
+    fun onConnectionLost() {
+        synchronized(loadLaunchLock) {
+            val state = mutableState.value
+            if (!state.isOffline && !hasConnection() &&
+                (state.isLoading || state.queuedRetrySourceIds.isNotEmpty() || state.failedSourceIds().isNotEmpty())
+            ) {
+                requestLoad(forceRefresh = false)
+            }
+        }
+    }
+
     /** Pull to refresh or the toolbar button releases the shared runtime cooldown. */
     fun userRefresh() {
         eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry.releaseHeld()
-        refresh()
+        requestLoad(forceRefresh = true, allowUnvalidatedConnection = true)
     }
     // KMK <--
 
@@ -839,6 +876,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     private fun canAutoGroup(generation: Long): Boolean {
         val state = mutableState.value
         return !disposed && !state.isLoading && !state.loadFailed && !state.isOffline &&
+            state.queuedRetrySourceIds.isEmpty() && state.activeRetrySourceIds.isEmpty() &&
             generation == state.resultGeneration && generation != lastAutoGroupGeneration &&
             sourcePreferences.automaticExactNameGroupJoinEnabled().get()
     }
@@ -863,6 +901,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
+                    // Allow a later explicit presentation to try again. Never loop on a failing database.
+                    lastAutoGroupGeneration = null
                     logcat(LogPriority.WARN) { "Automatic grouping of For You titles did not finish" }
                     emptyList()
                 }
@@ -900,12 +940,19 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         synchronized(loadLaunchLock) {
             val state = mutableState.value
             if (disposed || generation != state.resultGeneration || state.isOffline || state.loadFailed) return
-            val requested = state.failedSourceIds().intersect(sourceIds) - state.activeRetrySourceIds - state.queuedRetrySourceIds
-            if (requested.isEmpty()) return
+            val failed = state.failedSourceIds().intersect(sourceIds) - state.activeRetrySourceIds -
+                state.waitingForServer(clock())
             if (state.isLoading) {
+                val requested = failed - state.queuedRetrySourceIds
+                if (requested.isEmpty()) return
                 mutableState.update { it.copy(queuedRetrySourceIds = it.queuedRetrySourceIds + requested) }
             } else {
-                requestLoad(forceRefresh = true, retrySourceIds = requested)
+                // Not loading: a tap on a source that is waiting for its automatic retry starts it now.
+                val requested = failed
+                if (requested.isEmpty()) return
+                // Sources waiting for an automatic retry join this run now; only the tapped ones count as manual.
+                val waiting = state.queuedRetrySourceIds.intersect(state.failedSourceIds())
+                requestLoad(forceRefresh = true, retrySourceIds = requested + waiting, manualRetrySourceIds = requested)
             }
         }
     }
@@ -913,15 +960,53 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     private fun State.failedSourceIds() = retryableRecommendationSourceIds(items.mapKeys { (source, _) -> source.id })
 
     /** Keep active and semaphore-queued sources in their original run until their results are saved. */
-    private fun finishSourceRun(generation: Long) {
+    private fun finishSourceRun(
+        generation: Long,
+        attempts: Map<Long, Int>,
+        persistRun: (automaticRetryIds: Set<Long>) -> Unit,
+    ) {
         synchronized(loadLaunchLock) {
             val state = mutableState.value
             if (disposed || generation != state.resultGeneration) return
             val pending = state.queuedRetrySourceIds.intersect(state.failedSourceIds())
-            if (pending.isEmpty()) {
-                mutableState.update { it.settled() }
-            } else {
+            if (pending.isNotEmpty()) {
+                persistRun(emptySet())
                 requestLoad(forceRefresh = true, retrySourceIds = pending)
+                return
+            }
+            val automatic = ForYouAutomaticRetryPolicy.sourcesToRetry(
+                failed = state.failedSourceIds().intersect(attempts.keys),
+                used = attempts,
+                limit = automaticRetryLimit,
+                canRetry = !state.isOffline && !state.loadFailed && isOnline(),
+            )
+            persistRun(automatic)
+            if (automatic.isEmpty()) {
+                mutableState.update { it.settled() }
+                return
+            }
+            val attempt = automatic.maxOf { attempts.getValue(it) + 1 }
+            // Show the rows as waiting to retry while the short pause runs.
+            mutableState.update { it.settled().copy(queuedRetrySourceIds = automatic) }
+            automaticRetryJob?.cancel()
+            // Only a pause: the retry itself starts through requestLoad on the load dispatcher.
+            automaticRetryJob = screenModelScope.launch {
+                delay(ForYouAutomaticRetryPolicy.delayMillis(attempt))
+                synchronized(loadLaunchLock) {
+                    val current = mutableState.value
+                    if (disposed || current.resultGeneration != generation || current.isOffline || current.loadFailed) {
+                        return@launch
+                    }
+                    val stillFailed = current.queuedRetrySourceIds.intersect(current.failedSourceIds())
+                    if (stillFailed.isEmpty()) return@launch
+                    automaticRetryJob = null
+                    if (!isOnline() && hasConnection()) {
+                        // Validation can drop during the backoff. Keep the current feed and let the user refresh.
+                        mutableState.update { it.settled() }
+                        return@launch
+                    }
+                    requestLoad(forceRefresh = true, retrySourceIds = stillFailed, manualRetrySourceIds = emptySet())
+                }
             }
         }
     }
@@ -1002,12 +1087,28 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     // KMK <--
 
     /** Serializes refresh requests so a superseded load cannot cancel a newer search job. */
-    private fun requestLoad(forceRefresh: Boolean, retrySourceIds: Set<Long>? = null) {
+    private fun requestLoad(
+        forceRefresh: Boolean,
+        afterVisit: Boolean = false,
+        retrySourceIds: Set<Long>? = null,
+        // Failed retries of these sources count toward hiding them; automatic retries never do.
+        manualRetrySourceIds: Set<Long>? = retrySourceIds,
+        allowUnvalidatedConnection: Boolean = false,
+    ) {
         synchronized(loadLaunchLock) {
             if (disposed) return
+            automaticRetryJob?.cancel()
+            automaticRetryJob = null
             val appliedFocus = ActiveFocusStore.parse(sourcePreferences.activeForYouFocus().get())
             val showBroader = mutableShowBroaderResults.value
-            val previousGeneration = mutableState.value.resultGeneration
+            val previous = mutableState.value
+            val previousGeneration = previous.resultGeneration
+            val reusable = recentFeed?.takeIf {
+                afterVisit && !forceRefresh &&
+                    !previous.isLoading && !previous.isOffline && !previous.loadFailed &&
+                    previous.queuedRetrySourceIds.isEmpty() && previous.items.isNotEmpty()
+            }
+            if (retrySourceIds == null) recentFeed = null
             naturalObservation.supersession(previousGeneration, previousGeneration + 1)
             ForYouRefreshTelemetry.superseded(previousGeneration)
             loadJob?.cancel()
@@ -1017,6 +1118,12 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             val refreshGeneration = mutableState.updateAndGet {
                 it.withoutLoadingRows().copy(
                     resultGeneration = it.resultGeneration + 1,
+                    retryDisplayParent = if (retrySourceIds == null) null else it.displayGeneration,
+                    automaticRetryParent = if (manualRetrySourceIds?.isEmpty() == true) {
+                        it.automaticRetryParent ?: it.resultGeneration
+                    } else {
+                        null
+                    },
                     queuedRetrySourceIds = emptySet(),
                     activeRetrySourceIds = retrySourceIds.orEmpty(),
                     waitingRetrySourceIds = retrySourceIds.orEmpty(),
@@ -1041,9 +1148,13 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     load(
                         forceRefresh = forceRefresh,
                         retrySourceIds = retrySourceIds,
+                        manualRetrySourceIds = manualRetrySourceIds,
                         refreshGeneration = refreshGeneration,
                         appliedFocus = appliedFocus,
                         showBroader = showBroader,
+                        reusable = reusable,
+                        allowUnvalidatedConnection = allowUnvalidatedConnection,
+                        interruptedLoad = previousGeneration > 0 && previous.isLoading,
                     )
                 } catch (e: CancellationException) {
                     throw e
@@ -1068,54 +1179,52 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     }
 
     /**
-     * Records that the current [State.resultGeneration]'s cards are actually visible on screen.
+     * Records cards of the current [State.resultGeneration] that are actually on screen.
      *
-     * Called from the Tab's own `LaunchedEffect`, keyed on `(resultGeneration, allSourcesFinished)`
-     * -- i.e. only once composition has actually rendered a loaded, non-empty, fully-settled result
-     * for this generation, never for loading/empty/error/partial states, and never merely because
-     * Compose recomposed. [lastExposureRecordedGeneration] is a second, defense-in-depth guard inside
-     * the ScreenModel itself against the same generation being recorded twice even if the Tab's key
-     * were ever wrong.
-     *
-     * A stale call (an old generation's coroutine still in flight when a new refresh starts) is not
-     * possible here because the Tab cancels and restarts its effect on generation change; this
-     * function is fire-and-forget from the Tab's perspective and launches its own
-     * [screenModelScope]-owned write, so a slow write can never block composition.
+     * The Tab reports cards once at least half of each has settled inside the feed and its row (see
+     * [ForYouCardVisibility]); loaded cards that were never on screen are not exposure. It may report
+     * several times for one load as the reader scrolls. Each title is written at most once per load:
+     * [exposedKeys] keeps the titles already recorded, and an automatic retry continues its parent's
+     * set, so retained cards are not counted again. A failed write releases its cards for a later
+     * report. A write runs on [screenModelScope] and never blocks composition.
      */
-    fun recordVisibleExposure() = recordVisibleExposure(mutableState.value)
-
-    private fun recordVisibleExposure(state: State) = recordVisibleExposure(
-        state,
-        state.dedupedItems().values.filterIsInstance<PersonalRecommendationResult.Success>().flatMap { it.result },
-    )
-
     internal fun recordVisibleExposure(state: State, cards: List<PersonalRecommendation>) {
-        if (state.resultGeneration != mutableState.value.resultGeneration) return
+        if (cards.isEmpty() || state.resultGeneration != mutableState.value.resultGeneration) return
         val generation = state.resultGeneration
-        val shouldRecord = RecommendationExposureCapturePolicy.shouldRecord(
+        val settled = RecommendationExposureCapturePolicy.isSettled(
             isLoading = state.isLoading,
             hasItems = state.items.isNotEmpty(),
             total = state.total,
             progress = state.progress,
-            generation = generation,
-            lastRecordedGeneration = lastExposureRecordedGeneration,
         )
-        if (!shouldRecord) return
-        lastExposureRecordedGeneration = generation
-
-        val mangaIds = cards.associate { rec ->
-            (rec.manga.source to rec.manga.url) to rec.manga.id.takeIf { it > 0L }
+        if (!settled) return
+        val recorded = synchronized(loadLaunchLock) {
+            if (generation != mutableState.value.resultGeneration) return
+            val batch = state.automaticRetryParent ?: generation
+            if (batch != exposureBatchGeneration) {
+                exposureBatchGeneration = batch
+                exposedKeys = java.util.concurrent.ConcurrentHashMap.newKeySet()
+            }
+            exposedKeys
         }
-        if (mangaIds.isEmpty()) return
 
-        screenModelScope.launch {
+        val shownAt = clock()
+        screenModelScope.launch(coroutineDispatcher) {
+            var newlyShown = emptyMap<Pair<Long, String>, Long?>()
             try {
-                recordRecommendationExposure.await(mangaIds.keys.toList(), mangaIds, clock())
+                val mangaIds = cards.associate { rec ->
+                    (rec.manga.source to rec.manga.url) to rec.manga.id.takeIf { it > 0L }
+                }
+                newlyShown = mangaIds.filterKeys { recorded.add(it) }
+                if (newlyShown.isEmpty()) return@launch
+                recordRecommendationExposure.await(newlyShown.keys.toList(), newlyShown, shownAt)
             } catch (e: CancellationException) {
+                // The screen is closing; the write may already have committed, so keep the cards.
                 throw e
             } catch (e: Exception) {
-                // A failed exposure write must never change or block the visible result -- it has
-                // already been shown by the time this runs.
+                // A failed exposure write must never change or block the visible result. Release the
+                // cards so the next time they are on screen they can be recorded.
+                recorded.removeAll(newlyShown.keys)
             }
         }
     }
@@ -1206,10 +1315,19 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val focusAliases: Map<String, String>? = null,
         val emptyProfile: Boolean = false,
         val failed: Boolean = false,
+        val restored: Map<Source, PersonalRecommendationResult> = emptyMap(),
     ) {
-        fun apply(state: State): State {
+        fun apply(current: State): State {
+            // A newer edit or refresh must win over disk reads that were still in flight.
+            val state = if (current.items.isEmpty() && restored.isNotEmpty() && current.combinedResult == null) {
+                current.copy(items = restored.toPersistentMap(), sourceOrder = restored.keys.toPersistentList())
+            } else {
+                current
+            }
             val present = state.items.keys.mapTo(HashSet()) { it.id }
-            val retained = present intersect sources
+            // Connection errors are not source failures. Do not offer WebView while offline.
+            val retained = state.items.filterValues { it is PersonalRecommendationResult.Success }
+                .keys.mapTo(HashSet()) { it.id } intersect sources
             val removed = (present + state.sourceStatuses.keys + state.searchContexts.keys) - retained
             val latest = state.withoutSourceRows(removed)
 
@@ -1244,6 +1362,22 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         }
     }
 
+    private suspend fun retainedCardsStillEligible(state: State): Boolean {
+        val retained = (state.items.values + listOfNotNull(state.combinedResult, state.combinedDetailResult))
+            .filterIsInstance<PersonalRecommendationResult.Success>()
+            .flatMap { it.result }
+            .map { it.manga }
+            .distinctBy { it.id }
+        if (retained.isEmpty()) return true
+        val currentById = retained.map { it.id }.chunked(500)
+            .flatMap { getMangaInteractor.await(it) }
+            .associateBy { it.id }
+        return retained.all { manga ->
+            val current = currentById[manga.id]
+            current != null && !current.favorite && current.source == manga.source && current.url == manga.url
+        }
+    }
+
     private suspend fun offlineEligibility(
         state: State,
         focus: RecommendationFocusPolicy.FocusCriteria,
@@ -1251,7 +1385,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val cards = (state.items.values + listOfNotNull(state.combinedResult, state.combinedDetailResult))
             .filterIsInstance<PersonalRecommendationResult.Success>()
             .flatMap { it.result }
-        if (cards.isEmpty()) return OfflineEligibility()
         val base = getTasteProfile.await()
         val aliases = tachiyomi.domain.taste.interactor.buildRecommendationTagAliasMap(getTagAliases.awaitAll())
         val profile = getRecentReadingTagWeights?.let { base.copy(recentTagWeights = it.await(base, aliases)) } ?: base
@@ -1264,22 +1397,74 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             baseAliases,
         )
         val focusAliases = FocusPickerLayout.withPluralMerges(baseAliases, groups)
-        if (topSearchTags(profile).isEmpty() && RecommendationFocusPolicy.Discovery(focus, focusAliases).tags.isEmpty()) {
+        val discovery = RecommendationFocusPolicy.Discovery(focus, focusAliases).takeIf { it.tags.isNotEmpty() }
+        val tags = discovery?.tags ?: topSearchTags(profile)
+        if (tags.isEmpty()) {
             return OfflineEligibility(emptyProfile = true)
         }
         val settings = ForYouSearchSettings(sourcePreferences, constrained = false)
-        val sources = RecommendationSourceSelector.select(
-            sourceManager.getVisibleSources(),
-            sourcePreferences.recommendationSourceLanguages().get(),
-            RecommendationSourceOrdering.parse(sourcePreferences.recommendationSourceOrder().get()),
-            effectiveDisabledSourceIds(),
-        ).mapTo(HashSet()) { it.id }
-        val ids = cards.map { it.manga.id }.distinct()
+        val languages = sourcePreferences.recommendationSourceLanguages().get()
+        val order = RecommendationSourceOrdering.parse(sourcePreferences.recommendationSourceOrder().get())
+        val disabled = effectiveDisabledSourceIds()
+        val enabled = RecommendationSourceSelector.select(sourceManager.getVisibleSources(), languages, order, disabled)
+        val sources = enabled.mapTo(HashSet()) { it.id }
         val tastes = getMangaTaste.awaitAll()
         val minimum = minChapterCount()
         val hideKnown = sourcePreferences.recommendationHideKnownManga().get()
+        val restored = linkedMapOf<Source, PersonalRecommendationResult.Success>()
+        // Cold offline open. Use the existing expiring cache, never run an extension or a retry.
+        if (state.items.isEmpty() && cards.isEmpty() && enabled.isNotEmpty()) {
+            val query = discovery?.queryKey ?: tags.sorted().joinToString(",")
+            val visibility = ratedVisibility()
+            val byKey = tastes.associateBy { MangaTasteKey(it.source, it.url) }
+            val seen = tastes.filter { it.rating == MangaRating.NOT_INTERESTED.value }
+                .mapTo(HashSet()) { SeenMangaKey(it.source, it.url) }
+            val budget = sourcePreferences.recommendationResultBudget().get()
+            // A previous online session may have been metered. Both variants must match today's taste.
+            fun fingerprintFor(policy: ForYouSearchSettings) = profileFingerprint(
+                policy.forYouCacheInputs(tastes, visibility), tags, profile, aliases, disabled, order, languages,
+                hideKnown, seen.size, minimum, budget, seen,
+            )
+            val fingerprint = fingerprintFor(settings)
+            val alternate = ForYouSearchSettings(sourcePreferences, constrained = true)
+                .takeIf { it.saving != settings.saving }?.let(::fingerprintFor)
+            val installed = readInstalledSourceIdentities()
+            val hidden = sourceRetryHistory.snapshot(installed).hidden
+            val skipped = loadAutomaticSourceCheck(installed).skipped
+            val rowLimit = if (isLowRamDevice || settings.saving) {
+                ForYouDataSavingPolicy.SAVING_MAX_VISIBLE_SOURCE_ROWS
+            } else {
+                MAX_VISIBLE_SOURCE_ROWS
+            }
+            for (source in enabled.take(MAX_SOURCE_ATTEMPTS)) {
+                if (restored.size >= rowLimit) break
+                currentCoroutineContext().ensureActive()
+                if (source.id in hidden || source.id in skipped) continue
+                val row = loadFromCacheObserved(
+                    source.id,
+                    query,
+                    fingerprint,
+                    byKey,
+                    visibility,
+                    false,
+                    seen,
+                    alternateFingerprint = alternate,
+                ).orEmpty().filter { it.manga.source == source.id }.take(ForYouResultBudgetPolicy.validate(budget))
+                if (row.isNotEmpty()) restored[source] = PersonalRecommendationResult.Success(row)
+            }
+        }
+        val ids = (if (restored.isEmpty()) cards else restored.values.flatMap { it.result })
+            .map { it.manga.id }.distinct()
+        if (ids.isEmpty()) return OfflineEligibility()
         val visible = filterVisibleCandidates(
-            candidates = getMangaInteractor.await(ids).filter { manga ->
+            candidates = (
+                if (restored.isEmpty()) {
+                    ids.chunked(500).flatMap { getMangaInteractor.await(it) }
+                } else {
+                    // Each restored card was just resolved from the local database.
+                    restored.values.flatMap { row -> row.result.map { it.manga } }
+                }
+                ).filter { manga ->
                 if (manga.source !in sources) return@filter false
                 manga.genre.orEmpty().none { genre ->
                     tachiyomi.domain.taste.interactor.resolveRecommendationTagGroup(genre, aliases) in profile.blockedGroups
@@ -1293,15 +1478,19 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             minChapterCount = minimum,
             chapterCounts = if (minimum > 0) knownChapterCounts(ids) else emptyMap(),
         ).associate { it.id to MangaTasteKey(it.source, it.url) }
-        return OfflineEligibility(sources, visible, settings, focusAliases)
+        return OfflineEligibility(sources, visible, settings, focusAliases, restored = restored)
     }
 
     private suspend fun load(
         forceRefresh: Boolean,
         retrySourceIds: Set<Long>? = null,
+        manualRetrySourceIds: Set<Long>? = retrySourceIds,
         refreshGeneration: Long,
         appliedFocus: RecommendationFocusPolicy.FocusCriteria,
         showBroader: Boolean,
+        reusable: FeedSnapshot?,
+        allowUnvalidatedConnection: Boolean,
+        interruptedLoad: Boolean,
     ) {
         if (activeRefreshGeneration.get() != refreshGeneration) return
         val retryOnly = retrySourceIds?.takeIf { it.isNotEmpty() }
@@ -1311,11 +1500,22 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         )
         ForYouRefreshTelemetry.begin(fixtureMode, refreshGeneration)
         ForYouStartupTrace.mark("load_start")
-        if (!ForYouDebugFixture.usesFixtureInputs(fixtureMode) && !isOnline()) {
-            val pending = mutableState.value
+        // Internet validation does not establish whether a particular source is reachable.
+        val canRequestSources = isOnline() || (allowUnvalidatedConnection && hasConnection())
+        if (!ForYouDebugFixture.usesFixtureInputs(fixtureMode) && !canRequestSources) {
+            val pending = mutableState.updateAndGet { state ->
+                if (state.resultGeneration == refreshGeneration) state.restoreInterruptedRows() else state
+            }
             if (pending.resultGeneration != refreshGeneration) return
             val eligibility = try {
-                offlineEligibility(pending, appliedFocus)
+                // Do not start a second copy of a stalled profile read after a disconnect.
+                if (interruptedLoad && pending.items.isEmpty() && pending.combinedResult == null &&
+                    pending.combinedDetailResult == null
+                ) {
+                    OfflineEligibility()
+                } else {
+                    offlineEligibility(pending, appliedFocus)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1459,31 +1659,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             }
         }
 
-        val completedSourceResults = linkedMapOf<Long, Pair<Source, List<PersonalRecommendation>>>()
-        val retryCombined: Pair<PersonalRecommendationResult?, PersonalRecommendationResult?>?
-        synchronized(accumulatorLock) {
-            combinedAccumulator.clear()
-            currentBoostedSourceIds = boostedSourceIds
-            currentLikedSourceIds = likedSourceIds // KMK
-            if (retryOnly != null) {
-                mutableState.value.items.forEach { (source, result) ->
-                    val topPicksEligible = (result as? PersonalRecommendationResult.Success)?.result?.filterNot { it.looser }.orEmpty()
-                    if (source.id !in retryOnly && topPicksEligible.isNotEmpty()) {
-                        completedSourceResults[source.id] = source to topPicksEligible
-                        combinedAccumulator.add(topPicksEligible, source.id)
-                    }
-                }
-            }
-            val detailRanked = combinedAccumulator.rankForDisplay(boostedSourceIds, TOP_PICKS_DETAIL_CAP, likedSourceIds)
-            val rowRanked = detailRanked.take(TOP_PICKS_ROW_CAP)
-            retryCombined = if (retryOnly == null) {
-                null
-            } else {
-                (rowRanked.takeIf { it.isNotEmpty() }?.let { PersonalRecommendationResult.Success(it) }) to
-                    (detailRanked.takeIf { it.isNotEmpty() }?.let { PersonalRecommendationResult.Success(it) })
-            }
-        }
-
         val strategyMap = RecommendationQueryPlanner.parseStrategies(
             sourcePreferences.recommendationSourceStrategies().get(),
         ).toMutableMap()
@@ -1552,6 +1727,69 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             seenKeys,
         )
         val queryKey = focusDiscovery?.queryKey ?: topTags.sorted().joinToString(",")
+        // These inputs are recomputed locally before showing any retained cards. History and
+        // chapter filters need fresh per-title lookups, so use the regular checked cache for them.
+        val eligibleIds = eligibleSources.map { it.id }
+        val snapshot = FeedSnapshot(
+            fingerprint,
+            queryKey,
+            eligibleIds,
+            boostedSourceIds,
+            likedSourceIds,
+            installed?.let { identities ->
+                eligibleIds.mapNotNull { id -> identities[id]?.let { id to it } }.toMap()
+            },
+            versionSeparations,
+            settings.exposureEnabled,
+            settings.exposureDays,
+            clock(),
+        )
+        val useWindows = automaticRetryLimit > 0 && fixtureMode == ForYouDebugFixtureMode.OFF
+        val retrySnapshot = if (useWindows) {
+            retryWindows.snapshot(snapshot.sources, installed.orEmpty(), snapshot.capturedAt)
+        } else {
+            ForYouRetryWindow.Snapshot()
+        }
+        val windows = retrySnapshot.active
+        val due = retrySnapshot.expired
+        if (reusable != null && !hideKnownManga && minChapterCount == 0 && due.isEmpty() &&
+            mutableState.value.failedSourceIds().all { windows[it]?.held(automaticRetryLimit) == true } &&
+            snapshot.capturedAt - reusable.capturedAt in 0L until 600_000L &&
+            reusable == snapshot.copy(capturedAt = reusable.capturedAt) &&
+            retainedCardsStillEligible(mutableState.value)
+        ) {
+            synchronized(loadLaunchLock) {
+                if (activeRefreshGeneration.get() != refreshGeneration || disposed) return
+                mutableState.update { it.settled() }
+                recentFeed = reusable
+            }
+            return
+        }
+        val completedSourceResults = linkedMapOf<Long, Pair<Source, List<PersonalRecommendation>>>()
+        val retryCombined: Pair<PersonalRecommendationResult?, PersonalRecommendationResult?>?
+        synchronized(accumulatorLock) {
+            combinedAccumulator.clear()
+            currentBoostedSourceIds = boostedSourceIds
+            currentLikedSourceIds = likedSourceIds // KMK
+            if (retryOnly != null) {
+                mutableState.value.items.forEach { (source, result) ->
+                    val topPicksEligible = (result as? PersonalRecommendationResult.Success)?.result?.filterNot { it.looser }.orEmpty()
+                    if (source.id !in retryOnly && topPicksEligible.isNotEmpty()) {
+                        completedSourceResults[source.id] = source to topPicksEligible
+                        combinedAccumulator.add(topPicksEligible, source.id)
+                    }
+                }
+            }
+            val detailRanked = combinedAccumulator.rankForDisplay(boostedSourceIds, TOP_PICKS_DETAIL_CAP, likedSourceIds)
+            val rowRanked = detailRanked.take(TOP_PICKS_ROW_CAP)
+            retryCombined = if (retryOnly == null) {
+                null
+            } else {
+                (rowRanked.takeIf { it.isNotEmpty() }?.let { PersonalRecommendationResult.Success(it) }) to
+                    (detailRanked.takeIf { it.isNotEmpty() }?.let { PersonalRecommendationResult.Success(it) })
+            }
+        }
+
         val matchProfile = focusDiscovery?.negativeTaste(scoringProfile) ?: scoringProfile
 
         val tasteByKey = allTastes.associate { MangaTasteKey(it.source, it.url) to it }
@@ -1616,9 +1854,14 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 val refreshFocus = focus
 
                 // Give one due source a recovery attempt out of the existing request allowance.
-                val recovery = if (retryOnly == null) eligibleSources.firstOrNull { it.id in sourceCheck.recovery } else null
+                val paused = eligibleSources.filter { source ->
+                    val entry = windows[source.id] ?: return@filter false
+                    entry.serverWait || (entry.held(automaticRetryLimit) && source.id !in manualRetrySourceIds.orEmpty())
+                }
+                val ready = eligibleSources - paused.toSet()
+                val recovery = if (retryOnly == null) ready.firstOrNull { it.id in sourceCheck.recovery } else null
                 val candidateSources = selectRecommendationCandidates(
-                    sources = if (recovery == null) eligibleSources else listOf(recovery) + eligibleSources.filter { it.id != recovery.id },
+                    sources = if (recovery == null) ready else listOf(recovery) + ready.filter { it.id != recovery.id },
                     retrySourceIds = retryOnly,
                     maxAttempts = MAX_SOURCE_ATTEMPTS,
                     sourceId = Source::id,
@@ -1672,9 +1915,21 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 mutableState.update { state ->
                     if (state.resultGeneration != refreshGeneration) return@update state
                     val base = if (retryOnly == null) {
+                        val held = paused.associateWith { source ->
+                            state.items[source] as? PersonalRecommendationResult.Error
+                                ?: PersonalRecommendationResult.Error(ForYouRetryWindow.Paused(windows.getValue(source.id).cause))
+                        }
                         state.copy(
-                            items = persistentMapOf(),
-                            sourceOrder = persistentListOf(),
+                            // Keep references to verified cards only while a refresh can be interrupted.
+                            refreshRows = if (forceRefresh && !state.checkingEligibility) {
+                                state.items.filter { (source, row) ->
+                                    source.id in scheduledIds && row is PersonalRecommendationResult.Success
+                                }
+                            } else {
+                                emptyMap()
+                            },
+                            items = held.toPersistentMap(),
+                            sourceOrder = paused.toPersistentList(),
                             inFlightSourceOrder = orderedEnabledSources.map { it.id },
                             combinedResult = null,
                             combinedDetailResult = null,
@@ -1682,12 +1937,13 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                             searchContexts = persistentMapOf(),
                         )
                     } else {
-                        state.withoutSourceRows(retryOnly - scheduledIds).copy(
+                        state.withoutSourceRows(retryOnly - scheduledIds - paused.map { it.id }.toSet()).copy(
                             combinedResult = retryCombined?.first,
                             combinedDetailResult = retryCombined?.second,
                         )
                     }
                     base.copy(
+                        serverWaitDeadlines = windows.filterValues { it.serverWait }.mapValues { it.value.until },
                         checkingEligibility = false,
                         focusAliasMap = focusAliasMap,
                         focusKnownGroups = focusKnownGroups,
@@ -1759,7 +2015,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                                         searchSource(
                                             source, queryKey, fingerprint, topTags, matchProfile, aliasMap, aliasCandidates,
                                             tasteByKey, visibility, hideKnownManga, seenKeys,
-                                            forceRefresh = forceRefresh || source.id in retryHistory.updated,
+                                            forceRefresh = forceRefresh || source.id in retryHistory.updated || source.id in due,
                                             source.id in boostedSourceIds,
                                             lastStrategy = if (focusDiscovery == null) strategyMap[source.id] else null,
                                             // KMK v0.8.13
@@ -1773,7 +2029,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                                             // KMK <--
                                             refreshGeneration = refreshGeneration,
                                             // A retry or new extension version should reach the provider.
-                                            bypassSourceFailureSuppression = retryOnly != null || source.id in retryHistory.updated,
+                                            bypassSourceFailureSuppression = retryOnly != null ||
+                                                source.id in retryHistory.updated || source.id in due,
                                             dataSaving = dataSaving,
                                         )
                                     }
@@ -1802,6 +2059,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     }
                 }
 
+                val attempts = mutableMapOf<Long, Int>()
                 var received = 0
                 while (received < candidateSources.size) {
                     val outcome = outcomeChannel.receive()
@@ -1816,10 +2074,28 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     val sourceId = outcome.source.id
                     allStatuses[sourceId] = outcome.status
                     val identity = installed?.get(sourceId)
+                    if (useWindows && !outcome.fromCache && isOnline()) {
+                        val error = (outcome.result as? PersonalRecommendationResult.Error)?.throwable
+                        val entry = synchronized(loadLaunchLock) {
+                            if (disposed || activeRefreshGeneration.get() != refreshGeneration) return@launch
+                            retryWindows.record(sourceId, identity, clock(), error)
+                        }
+                        if (entry?.automatic == true && sourceId !in manualRetrySourceIds.orEmpty()) {
+                            attempts[sourceId] = entry.failures - 1
+                        }
+                        mutableState.update { state ->
+                            if (state.resultGeneration != refreshGeneration) return@update state
+                            val waits = state.serverWaitDeadlines - sourceId
+                            state.copy(
+                                serverWaitDeadlines = if (entry?.serverWait == true) waits + (sourceId to entry.until) else waits,
+                            )
+                        }
+                    }
                     if (focusDiscovery == null && identity != null && !outcome.fromCache &&
                         (retryOnly != null || sourceId in retryHistory.recorded)
                     ) {
-                        val failedRetry = retryOnly != null && outcome.result is PersonalRecommendationResult.Error && isOnline()
+                        val failedRetry = retryOnly != null && sourceId in manualRetrySourceIds.orEmpty() &&
+                            outcome.result is PersonalRecommendationResult.Error && isOnline()
                         val hidden = synchronized(loadLaunchLock) {
                             if (!isActive || activeRefreshGeneration.get() != refreshGeneration) return@launch
                             val hide = sourceRetryHistory.recordResult(
@@ -1915,31 +2191,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 // overwrite the newer refresh's durable state.
                 if (!isActive) return@launch
 
-                if (focusDiscovery == null) {
-                    // Persist strategy map and source run statuses
-                    sourcePreferences.recommendationSourceStrategies().set(
-                        RecommendationQueryPlanner.serializeStrategies(strategyMap),
-                    )
-                    sourcePreferences.recommendationLastSourceRunStatuses().set(
-                        RecommendationSourceRunStatusStore.serialize(allStatuses.values),
-                    )
-                    // KMK --> v0.7.19: merge this run into rolling source fit stats
-                    val currentFitStats = SourceFitStatsStore.parse(sourcePreferences.recommendationSourceFitStats().get())
-                    // KMK --> v0.7.32: D2 — collect source IDs that ended up in the final Top Picks row
-                    val topPicksContributors = (mutableState.value.combinedResult as? PersonalRecommendationResult.Success)
-                        ?.result?.map { it.manga.source }?.toSet() ?: emptySet()
-                    // KMK <--
-                    val updatedFitStats = SourceFitStatsStore.mergeRun(
-                        currentFitStats,
-                        allStatuses.values,
-                        // KMK --> v0.7.32: D2
-                        topPicksContributors,
-                        // KMK <--
-                    )
-                    sourcePreferences.recommendationSourceFitStats().set(SourceFitStatsStore.serialize(updatedFitStats.values))
-                    // KMK <--
-                }
-
                 // KMK v0.8.25: after the page is shown, check the chapter counts of every shown pick whose count is unknown,
                 // or only the ones on screen while saving data, and take out the ones that are too short
                 if (minChapterCount > 0) {
@@ -1953,7 +2204,35 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     visibleCandidates = (mutableState.value.combinedResult as? PersonalRecommendationResult.Success)
                         ?.result?.size ?: 0,
                 )
-                finishSourceRun(refreshGeneration)
+                synchronized(loadLaunchLock) {
+                    if (activeRefreshGeneration.get() == refreshGeneration && retryOnly == null && !disposed) {
+                        recentFeed = snapshot
+                    }
+                }
+                finishSourceRun(refreshGeneration, attempts) { automaticRetryIds ->
+                    if (focusDiscovery == null) {
+                        sourcePreferences.recommendationSourceStrategies().set(
+                            RecommendationQueryPlanner.serializeStrategies(strategyMap),
+                        )
+                        val previousStatuses = if (retryOnly != null) {
+                            lastStatusMap
+                        } else {
+                            val enabledIds = orderedEnabledSources.mapTo(HashSet()) { it.id }
+                            lastStatusMap.filterKeys { it in enabledIds }
+                        }
+                        sourcePreferences.recommendationLastSourceRunStatuses().set(
+                            RecommendationSourceRunStatusStore.serialize((previousStatuses + allStatuses).values),
+                        )
+                        val settledStatuses = (allStatuses - automaticRetryIds).values
+                        if (settledStatuses.isNotEmpty()) {
+                            val current = SourceFitStatsStore.parse(sourcePreferences.recommendationSourceFitStats().get())
+                            val topPicks = (mutableState.value.combinedResult as? PersonalRecommendationResult.Success)
+                                ?.result.orEmpty().mapTo(HashSet()) { it.manga.source }
+                            val updated = SourceFitStatsStore.mergeRun(current, settledStatuses, topPicks)
+                            sourcePreferences.recommendationSourceFitStats().set(SourceFitStatsStore.serialize(updated.values))
+                        }
+                    }
+                }
             }
         }
     }
@@ -2103,8 +2382,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
 
         val displayLimit = ForYouResultBudgetPolicy.resolve(resultBudget, isBoosted) // KMK v0.8.2
         // KMK --> v0.7.34: enrichment cap is user-configurable; boosted sources always get 2×
-        val normalEnrichCap = searchSettings().enrichment.coerceIn(1, 20)
-        val enrichLimit = if (isBoosted) normalEnrichCap * 2 else normalEnrichCap
+        val enrichLimit = RecommendationEnrichmentCapPolicy.forSource(searchSettings().enrichment, isBoosted)
         // KMK <--
         val rawCap = displayLimit * RAW_CANDIDATE_MULTIPLIER
         val minUseful = if (isBoosted) {
@@ -2207,7 +2485,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
      * exceeding Android's compiler instruction limit while preserving the existing per-source
      * cancellation and recoverable-error boundaries.
      */
-    private data class LaterPageAllowance(var pages: Int, var candidates: Int)
+    private data class LaterPageAllowance(var pages: Int, var candidates: Int) {
+        val available: Boolean get() = pages > 0 && candidates > 0
+    }
 
     private data class PersonalizedPlanAttemptResult(
         val outcome: SourceSearchOutcome?,
@@ -2315,7 +2595,14 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 discoveryAllowance = discoveryAllowance,
             )
             hadRawResults = hadRawResults || attempt.hadRawResults
+            // A suppressed follow-up would hide the actual timeout or server response.
             lastError = attempt.lastError
+            val failure = lastError?.let(ForYouSourceFailurePolicy::original)
+            if (failure is java.io.IOException || failure is eu.kanade.tachiyomi.network.HttpException ||
+                failure is LinkageError || failure?.let(ForYouSourceFailurePolicy::cause) == ForYouSourceFailurePolicy.Cause.SITE_CHECK
+            ) {
+                break
+            }
             if (attempt.outcome != null) {
                 return PersonalizedPlanSearchOutcome(
                     outcome = attempt.outcome,
@@ -2467,7 +2754,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 "%02x".format(it)
             }
             val discoveryKey = "$queryKey:pages:$pageCursorDigest"
-            var currentProgressRecords = if (discoveryAllowance.pages == 0) {
+            var currentProgressRecords = if (!discoveryAllowance.available) {
                 emptyList()
             } else {
                 try {
@@ -2498,7 +2785,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
 
             // KMK v0.8.13: extracted -- identical raw-manga-to-scored-recommendations pipeline
             // used by both this plan loop and the catalogue fallback (see processRawCandidates).
-            val discoveryEnabled = discoveryAllowance.pages > 0 && discoveryAllowance.candidates > 0 &&
+            val discoveryEnabled = discoveryAllowance.available &&
                 page.hasNextPage &&
                 (currentProgressRecords.isEmpty() || RecommendationDiscoveryPlanner.nextPageToProbe(currentProgressRecords, clock()) != null)
             val pageOneEnrichLimit = if (discoveryEnabled) enrichLimit - enrichLimit / 2 else enrichLimit
@@ -3270,7 +3557,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             resolvedMemory, newResults, profile, aliasMap,
             tasteByKey, visibility, seenKeys, mergeKnownIds, displayLimit,
             minChapterCount, chapterCountsForMerge,
-            if (exposureContext.enabled) exposureContext.exposureByKey else emptyMap(),
+            exposureContext.exposureByKey,
             exposureContext.interactions,
             exposureContext.now,
             exposureContext.windowDays,
@@ -3420,7 +3707,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val interactions: RecommendationDisplayReranker.InteractionSignals,
         val now: Long,
         val windowDays: Int,
-        val enabled: Boolean,
     ) {
         companion object {
             val NONE = ExposureRerankContext(
@@ -3428,7 +3714,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 RecommendationDisplayReranker.InteractionSignals.NONE,
                 0L,
                 RecommendationExposurePolicy.DEFAULT_WINDOW_DAYS,
-                false,
             )
         }
     }
@@ -3461,7 +3746,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         candidates: List<PersonalRecommendation>,
         tasteByKey: Map<MangaTasteKey, MangaTaste>,
     ): ExposureRerankContext {
-        if (candidates.isEmpty()) return ExposureRerankContext.NONE
+        val settings = searchSettings()
+        if (candidates.isEmpty() || !settings.exposureEnabled) return ExposureRerankContext.NONE
         val keys = candidates.map { sourceId to it.manga.url }.distinct()
         val records = try {
             getRecommendationExposure.awaitBySourceUrls(keys)
@@ -3487,16 +3773,11 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
 
         val trackedState = resolveTrackedExposureKeys(sourceId, candidates)
 
-        val windowDays = RecommendationExposurePolicy.validateWindowDays(
-            sourcePreferences.recommendationExposureWindowDays().get(),
-        )
-        val enabled = sourcePreferences.recommendationExposureWindowEnabled().get()
         return ExposureRerankContext(
             exposureByKey,
             RecommendationDisplayReranker.InteractionSignals(libraryKeys, ratedKeys, trackedState),
             currentRefreshTimestamp,
-            windowDays,
-            enabled,
+            settings.exposureDays,
         )
     }
 
@@ -3738,7 +4019,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
 
     // --- Cache helpers ---
 
-    private suspend fun loadFromCache(
+    internal suspend fun loadFromCacheObserved(
         sourceId: Long,
         queryKey: String,
         fingerprint: String,
@@ -3751,33 +4032,15 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         // KMK --> v0.7.41: min-chapter context so cached results obey the same policy as live results
         minChapterCount: Int = 0,
         // KMK <--
-    ): List<PersonalRecommendation>? {
-        return loadFromCacheObserved(
-            sourceId, queryKey, fingerprint, tasteByKey, visibility, hideKnownManga, seenKeys, minChapterCount, null,
-        )
-    }
-
-    private suspend fun loadFromCacheObserved(
-        sourceId: Long,
-        queryKey: String,
-        fingerprint: String,
-        tasteByKey: Map<MangaTasteKey, MangaTaste>,
-        visibility: RatedMangaVisibility,
-        hideKnownManga: Boolean,
-        // KMK --> v0.6.20
-        seenKeys: Set<SeenMangaKey> = emptySet(),
-        // KMK <--
-        // KMK --> v0.7.41: min-chapter context so cached results obey the same policy as live results
-        minChapterCount: Int = 0,
-        // KMK <--
-        observationGeneration: Long?,
+        observationGeneration: Long? = null,
+        alternateFingerprint: String? = null,
     ): List<PersonalRecommendation>? {
         val cacheKey = cacheKey(sourceId, queryKey)
         val entry = getRecommendationCache.await(cacheKey) ?: return null
 
         val now = clock()
         if (entry.expiresAt < now) return null
-        if (entry.profileFingerprint != fingerprint) return null
+        if (entry.profileFingerprint != fingerprint && entry.profileFingerprint != alternateFingerprint) return null
 
         val ids = entry.resultMangaIds.split(",").mapNotNull { it.trim().toLongOrNull() }
         // KMK v0.8.24: an empty cached result is a miss, not a hit. Treating it as a hit kept a source whose search
@@ -4034,7 +4297,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
      * visibleCount/progressStatus/returned recommendations/candidate memory are all derived from
      * the fully filtered result — a known-only page is never recorded as successful/visible.
      */
-    private data class AdditionalPageResult(
+    internal data class AdditionalPageResult(
         val recommendations: List<PersonalRecommendation>,
         val page: Int,
         val consumedCandidates: Int,
@@ -4102,37 +4365,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         }
     }
 
-    private suspend fun discoverAdditionalPage(
-        source: Source,
-        // KMK --> v0.7.40: full progress records replace Set<Int> so planner can classify failures
-        progressRecords: List<RecommendationDiscoveryProgress>,
-        // KMK <--
-        queryKey: String,
-        topTags: List<String>,
-        fingerprint: String,
-        queryStrategy: String?,
-        searchParams: GenreFilterMapper.SearchParams,
-        tasteByKey: Map<MangaTasteKey, MangaTaste>,
-        visibility: RatedMangaVisibility,
-        seenKeys: Set<SeenMangaKey>,
-        profile: TasteProfile,
-        aliasMap: Map<String, String>,
-        minChapterCount: Int,
-        // KMK --> v0.7.41 follow-up: hide-known context so extra-page candidates use the same
-        // shared visibility policy as live page-one, cache, memory, and group recommendations
-        hideKnownManga: Boolean,
-        candidateBudget: Int,
-        // KMK <--
-    ): Triple<List<PersonalRecommendation>, Int, Int> {
-        val result = discoverAdditionalPageObserved(
-            source, progressRecords, queryKey, topTags, fingerprint, queryStrategy, searchParams,
-            tasteByKey, visibility, seenKeys, profile, aliasMap, minChapterCount, hideKnownManga,
-            candidateBudget, refreshGeneration = 0, observationQuery = "",
-        )
-        return Triple(result.recommendations, result.page, result.consumedCandidates)
-    }
-
-    private suspend fun discoverAdditionalPageObserved(
+    internal suspend fun discoverAdditionalPageObserved(
         source: Source,
         // KMK --> v0.7.40: full progress records replace Set<Int> so planner can classify failures
         progressRecords: List<RecommendationDiscoveryProgress>,
@@ -4819,6 +5052,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     @Immutable
     data class State(
         val items: PersistentMap<Source, PersonalRecommendationResult> = persistentMapOf(),
+        val refreshRows: Map<Source, PersonalRecommendationResult> = emptyMap(),
         val searchContexts: PersistentMap<Long, RecommendationSearchContext> = persistentMapOf(),
         // KMK -->
         /** Sources with rows from the active search. */
@@ -4854,6 +5088,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         // in-flight recording coroutine from a superseded refresh is cancelled, and recomposition
         // alone (no generation change) never re-records.
         val resultGeneration: Long = 0,
+        val automaticRetryParent: Long? = null,
+        val serverWaitDeadlines: Map<Long, Long> = emptyMap(),
+        val retryDisplayParent: Long? = null,
         // Shared focus-criteria alias map (see
         // buildFocusAliasMap) and the known-group universe (see buildFocusKnownGroups), both
         // computed once per refresh() from GetTagAliases -- not limited to whatever genres happen
@@ -4870,13 +5107,33 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val likedSources: Set<Long> = emptySet(),
         val checkingEligibility: Boolean = false,
     ) {
+        internal fun waitingForServer(now: Long): Set<Long> = serverWaitDeadlines.filterValues { it > now }.keys
+
+        internal fun restoreInterruptedRows(): State {
+            if (refreshRows.isEmpty()) return this
+            val completed = items.filterValues { it is PersonalRecommendationResult.Success }
+            val ids = completed.keys.mapTo(HashSet()) { it.id }
+            val restore = refreshRows.filterKeys { it.id !in ids }
+            return copy(
+                items = (restore + completed).toPersistentMap(),
+                sourceOrder = (sourceOrder + restore.keys).distinctBy { it.id }
+                    .sortedBy { inFlightSourceOrder.orEmpty().indexOf(it.id) }.toPersistentList(),
+                refreshRows = emptyMap(),
+                checkingEligibility = true,
+            )
+        }
+
         internal fun settled(): State = copy(
+            refreshRows = emptyMap(),
             checkingEligibility = false,
             isLoading = false,
             queuedRetrySourceIds = emptySet(),
             activeRetrySourceIds = emptySet(),
             waitingRetrySourceIds = emptySet(),
         )
+
+        // Keep the same rendered feed while individual rows retry. Network writes still use resultGeneration.
+        val displayGeneration: Long get() = retryDisplayParent ?: resultGeneration
 
         internal fun withoutLoadingRows(): State =
             withoutSourceRows(items.filterValues { it is PersonalRecommendationResult.Loading }.keys.mapTo(HashSet()) { it.id })

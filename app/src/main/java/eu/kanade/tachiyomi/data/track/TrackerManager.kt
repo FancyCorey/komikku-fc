@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.track
 
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.bangumi.Bangumi
+import eu.kanade.tachiyomi.data.track.comick.Comick
 import eu.kanade.tachiyomi.data.track.kavita.Kavita
 import eu.kanade.tachiyomi.data.track.kitsu.Kitsu
 import eu.kanade.tachiyomi.data.track.komga.Komga
@@ -23,6 +24,9 @@ class TrackerManager {
         // KMK v0.8.24: same ID as Mihon, so tracks survive backups moved between the apps
         const val MANGABAKA = 11L
 
+        // KMK v0.9.6: same ID as Mihon, so tracks survive backups moved between the apps
+        const val COMICK = 12L
+
         // SY --> Mangadex from Neko
         const val MDLIST = 60L
         // SY <--
@@ -43,6 +47,9 @@ class TrackerManager {
     // KMK v0.8.24
     val mangaBaka = MangaBaka(MANGABAKA)
 
+    // KMK v0.9.6
+    val comick = Comick(COMICK)
+
     val trackers =
         listOf(
             mdList,
@@ -57,6 +64,8 @@ class TrackerManager {
             suwayomi,
             // KMK v0.8.24
             mangaBaka,
+            // KMK v0.9.6
+            comick,
         )
 
     fun loggedInTrackers() = trackers.filter { it.isLoggedIn }

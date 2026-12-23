@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.util.formatChapterNumber
+import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderAheadChecker
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderCandidateRow
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderGenericLabelKind
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderLoadState
@@ -69,6 +71,8 @@ fun AlternateSourceReaderDialog(
     onConfirmProvisional: () -> Unit,
     onConfirmSkip: () -> Unit,
     onRetry: () -> Unit,
+    // KMK: opens the settings that control when and how this offer appears
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     when (presentation) {
         AlternateSourceReaderPresentation.Hidden -> Unit
@@ -81,9 +85,18 @@ fun AlternateSourceReaderDialog(
                     KMR.strings.alternate_source_reader_choose_source_title
                 },
             ),
-            subtitle = presentation.currentSourceLabel?.let {
-                stringResource(KMR.strings.alternate_source_reader_current_source, it)
-            },
+            subtitle = listOfNotNull(
+                presentation.currentSourceLabel?.let {
+                    stringResource(KMR.strings.alternate_source_reader_current_source, it)
+                },
+                when {
+                    presentation.checkingLater -> stringResource(KMR.strings.alternate_check_later)
+                    presentation.laterCoverage == null -> null
+                    (presentation.content as? AlternateSourceReaderLoadState.Content)?.items?.any { it.chaptersAhead > 0 } == true -> null
+                    presentation.laterCoverage == AlternateSourceReaderAheadChecker.Coverage.COMPLETE -> stringResource(KMR.strings.alternate_none_later)
+                    else -> stringResource(KMR.strings.alternate_partial_later)
+                },
+            ).joinToString("\n").ifEmpty { null },
             content = presentation.content,
             onDismiss = onDismiss,
             onSelect = onSelectSource,
@@ -91,10 +104,11 @@ fun AlternateSourceReaderDialog(
             onConfirm = onConfirmSource,
             confirmLabel = stringResource(KMR.strings.alternate_source_reader_use_source),
             sourceChoices = true,
-            extraAction = onSearchMore.takeUnless { presentation.continuation },
+            extraAction = onSearchMore.takeUnless { presentation.continuation || presentation.searchedInstalledSources },
             inAppAction = onSearchInApp.takeUnless { presentation.continuation },
-            compareAction = onCompareVersions,
+            compareAction = onCompareVersions.takeIf { presentation.content is AlternateSourceReaderLoadState.Content },
             retryAction = onRetry,
+            settingsAction = onOpenSettings,
         )
         is AlternateSourceReaderPresentation.ChoosingChapter -> SelectionDialog(
             title = stringResource(KMR.strings.alternate_source_reader_choose_chapter_title),
@@ -189,6 +203,7 @@ private fun SelectionDialog(
     retryAction: (() -> Unit)? = null,
     bringSelectedIntoView: Boolean = false,
     dismissLabel: String? = null,
+    settingsAction: (() -> Unit)? = null,
 ) {
     val selectedListState = rememberLazyListState()
     LaunchedEffect(bringSelectedIntoView, content) {
@@ -213,10 +228,21 @@ private fun SelectionDialog(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val compactTitle = LocalDensity.current.fontScale >= 1.5f
-                Text(
-                    title,
-                    style = if (compactTitle) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        title,
+                        style = if (compactTitle) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    settingsAction?.let {
+                        IconButton(onClick = it) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = stringResource(KMR.strings.kmk_alternate_source_settings),
+                            )
+                        }
+                    }
+                }
                 subtitle?.let {
                     Text(
                         text = it,

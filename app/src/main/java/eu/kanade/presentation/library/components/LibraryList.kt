@@ -40,6 +40,7 @@ internal fun LibraryList(
 
         items(
             items = items,
+            key = { it.id }, // KMK: Keep covers attached to their manga when the library reorders.
             contentType = { "library_list_item" },
         ) { libraryItem ->
             val manga = libraryItem.libraryManga.manga

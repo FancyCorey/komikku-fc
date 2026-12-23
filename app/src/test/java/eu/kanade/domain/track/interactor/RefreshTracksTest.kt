@@ -24,6 +24,8 @@ class RefreshTracksTest {
         val trackerManager = mockk<TrackerManager>()
         val getTracks = mockk<GetTracks>()
         val insertTrack = mockk<InsertTrack>(relaxed = true)
+        coEvery { insertTrack.isCurrent(any()) } returns true
+        coEvery { insertTrack.updateIfUnchanged(any(), any()) } returns true
         val syncProgress = mockk<SyncChapterProgressWithTrack>(relaxed = true)
         val localSync = mockk<SyncLocalTrackingFromExternal>(relaxed = true)
         val successfulTrack = domainTrack(trackerId = 10L)
@@ -31,8 +33,10 @@ class RefreshTracksTest {
 
         every { successfulTracker.id } returns 10L
         every { successfulTracker.isLoggedIn } returns true
+        every { successfulTracker.signInRevision } returns 1L
         every { failingTracker.id } returns 20L
         every { failingTracker.isLoggedIn } returns true
+        every { failingTracker.signInRevision } returns 1L
         every { trackerManager.get(10L) } returns successfulTracker
         every { trackerManager.get(20L) } returns failingTracker
         coEvery { getTracks.await(42L) } returns listOf(successfulTrack, failingTrack)
@@ -52,8 +56,8 @@ class RefreshTracksTest {
             failures.joinToString { it.second.toString() },
         )
         assertSame(failingTracker, failures.single().first)
-        coVerify(exactly = 1) { insertTrack.await(successfulTrack) }
-        coVerify(exactly = 0) { insertTrack.await(failingTrack) }
+        coVerify(exactly = 1) { insertTrack.updateIfUnchanged(successfulTrack, successfulTrack) }
+        coVerify(exactly = 0) { insertTrack.updateIfUnchanged(failingTrack, failingTrack) }
         coVerify(exactly = 1) { syncProgress.sync(42L, successfulTrack, successfulTracker) }
         coVerify(exactly = 1) { localSync.sync(successfulTrack, successfulTracker) }
         coVerify(exactly = 1) { localSync.synchronizeForMangaId(42L) }
@@ -66,11 +70,14 @@ class RefreshTracksTest {
         val trackerManager = mockk<TrackerManager>()
         val getTracks = mockk<GetTracks>()
         val insertTrack = mockk<InsertTrack>(relaxed = true)
+        coEvery { insertTrack.isCurrent(any()) } returns true
+        coEvery { insertTrack.updateIfUnchanged(any(), any()) } returns true
         val syncProgress = mockk<SyncChapterProgressWithTrack>(relaxed = true)
         val localSync = mockk<SyncLocalTrackingFromExternal>(relaxed = true)
         val track = domainTrack(trackerId = 10L)
         every { tracker.id } returns 10L
         every { tracker.isLoggedIn } returns true
+        every { tracker.signInRevision } returns 1L
         every { trackerManager.get(10L) } returns tracker
         coEvery { getTracks.await(42L) } returns listOf(track)
         coEvery { tracker.refresh(any()) } returns track.toDbTrack()
@@ -83,13 +90,61 @@ class RefreshTracksTest {
         )
 
         assertEquals(emptyList<Long>(), failures.map { it.first?.id })
-        coVerify(exactly = 1) { insertTrack.await(track) }
+        coVerify(exactly = 1) { insertTrack.updateIfUnchanged(track, track) }
         coVerify(exactly = 1) { syncProgress.sync(42L, track, tracker, true, false) }
         coVerify(exactly = 0) { syncProgress.sync(42L, track, tracker, true, true) }
         coVerify(exactly = 0) { syncProgress.await(any(), any(), any()) }
         coVerify(exactly = 0) { localSync.sync(any(), any()) }
     }
     // KMK <--
+
+    @Test
+    fun `a sign in change during refresh discards the response`() = runTest {
+        val track = domainTrack(10L)
+        val tracker = mockk<BaseTracker>()
+        val manager = mockk<TrackerManager>()
+        val getTracks = mockk<GetTracks>()
+        val insert = mockk<InsertTrack>()
+        val progress = mockk<SyncChapterProgressWithTrack>()
+        var revision = 1L
+        every { tracker.isLoggedIn } returns true
+        every { tracker.signInRevision } answers { revision }
+        every { manager.get(track.trackerId) } returns tracker
+        coEvery { getTracks.await(track.mangaId) } returns listOf(track)
+        coEvery { insert.isCurrent(track) } returns true
+        coEvery { tracker.refresh(any()) } coAnswers {
+            revision++
+            track.copy(lastChapterRead = 9.0).toDbTrack()
+        }
+
+        RefreshTracks(getTracks, manager, insert, progress).await(track.mangaId)
+
+        coVerify(exactly = 0) { insert.updateIfUnchanged(any(), any()) }
+        coVerify(exactly = 0) { progress.await(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a stale refresh cannot propagate progress after the compare and set loses`() = runTest {
+        val track = domainTrack(10L)
+        val tracker = mockk<BaseTracker>()
+        val manager = mockk<TrackerManager>()
+        val getTracks = mockk<GetTracks>()
+        val insert = mockk<InsertTrack>()
+        val progress = mockk<SyncChapterProgressWithTrack>()
+        val updated = track.copy(lastChapterRead = 9.0)
+        every { tracker.isLoggedIn } returns true
+        every { tracker.signInRevision } returns 1L
+        every { manager.get(track.trackerId) } returns tracker
+        coEvery { getTracks.await(track.mangaId) } returns listOf(track)
+        coEvery { insert.isCurrent(track) } returns true
+        coEvery { tracker.refresh(any()) } returns updated.toDbTrack()
+        coEvery { insert.updateIfUnchanged(track, updated) } returns false
+
+        RefreshTracks(getTracks, manager, insert, progress).await(track.mangaId)
+
+        coVerify(exactly = 0) { progress.await(any(), any(), any()) }
+        coVerify(exactly = 0) { getTracks.awaitByRemoteId(any(), any()) }
+    }
 
     private fun domainTrack(trackerId: Long) = Track(
         id = trackerId,

@@ -27,6 +27,7 @@ import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.InsertTrack
+import tachiyomi.domain.track.model.hasSameRemoteEntry
 import tachiyomi.domain.tracker.model.LocalTrackedSourceProgressPolicy
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
@@ -316,20 +317,25 @@ class MigrateMangaUseCase(
                         }
                         localTrackerRepository.migrateSourceRelationship(targetSource, targetProgress, updatedWork)
                     }
-                    getTracks.await(current.id).mapNotNull { track ->
-                        val updatedTrack = track.copy(mangaId = target.id)
-
-                        val service = enhancedServices
-                            .firstOrNull { it.isTrackFrom(updatedTrack, current, currentSource) }
-
-                        if (service != null) {
-                            service.migrateTrack(updatedTrack, target, targetSource)
-                        } else {
-                            updatedTrack
+                    val currentTracks = getTracks.getByMangaId(current.id)
+                    if (currentTracks.isNotEmpty()) {
+                        val existing = getTracks.getByMangaId(target.id).associateBy { it.trackerId }
+                        var conflict = false
+                        for (track in currentTracks) {
+                            val copy = track.copy(id = 0, mangaId = target.id)
+                            val service = enhancedServices.firstOrNull { it.isTrackFrom(track, current, currentSource) }
+                            val candidate = if (service == null) copy else service.migrateTrack(copy, target, targetSource)
+                            if (candidate == null) continue
+                            val saved = existing[candidate.trackerId]
+                            if (saved != null) {
+                                if (!saved.hasSameRemoteEntry(candidate)) conflict = true
+                            } else if (!insertTrack.insertIfAbsent(candidate)) {
+                                // A manual link added while migration was in progress wins.
+                                conflict = true
+                            }
                         }
+                        check(!conflict) { "A destination tracker link changed or points to another entry" }
                     }
-                        .takeIf { it.isNotEmpty() }
-                        ?.let { insertTrack.awaitAll(it) }
                 }
             }
 

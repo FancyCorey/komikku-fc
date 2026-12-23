@@ -388,22 +388,6 @@ class DownloadCache(
         notifyChanges()
     }
 
-    // SY -->
-    suspend fun removeFolders(folders: List<String>, manga: Manga) {
-        rootDownloadsDirMutex.withLock {
-            indexRevision++
-            val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
-            val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.ogTitle)] ?: return
-            folders.forEach { chapter ->
-                if (chapter in mangaDir.chapterDirs) {
-                    mangaDir.chapterDirs -= chapter
-                }
-            }
-        }
-    }
-
-    // SY <--
-
     /**
      * Removes a list of chapters that have been deleted from this cache.
      *
@@ -433,30 +417,17 @@ class DownloadCache(
         notifyChanges()
     }
 
-    /**
-     * Removes a manga that has been deleted from this cache.
-     *
-     * @param manga the manga to remove.
-     */
-    suspend fun removeManga(manga: Manga) {
+    /** Evict only folders whose deletion the storage provider confirmed. */
+    internal suspend fun removeMangaFolders(sourceId: Long, deletedUris: Set<Uri>) {
+        if (deletedUris.isEmpty()) return
         rootDownloadsDirMutex.withLock {
             indexRevision++
-            val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
-            val mangaDirName = provider.getMangaDirName(/* SY --> */ manga.ogTitle /* SY <-- */)
-            if (sourceDir.mangaDirs.containsKey(mangaDirName)) {
-                sourceDir.mangaDirs -= mangaDirName
+            val sourceDir = rootDownloadsDir.sourceDirs[sourceId]
+            if (sourceDir != null) {
+                sourceDir.mangaDirs = sourceDir.mangaDirs.filterValues { it.dir?.uri !in deletedUris }
             }
         }
-
-        notifyChanges()
-    }
-
-    suspend fun removeSource(source: Source) {
-        rootDownloadsDirMutex.withLock {
-            indexRevision++
-            rootDownloadsDir.sourceDirs -= source.id
-        }
-
+        // Historical paths use the provider rather than this index, but still need a UI update.
         notifyChanges()
     }
 

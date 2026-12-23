@@ -4,17 +4,7 @@ Komikku FC is an independent Android manga reader based on Komikku. It keeps the
 
 ## Choose the guide you need
 
-- [Recommendations](recommendations.md): find manga based on your preferences.
-- [Recommendation settings](recommendation-settings.md): change filters and recommendation choices.
-- [Ratings](ratings.md): rate manga and manage linked versions.
-- [Local tracking](local-tracking.md): remember chapter progress without a tracker account.
-- [Versions](versions.md): compare the same manga from different sources.
-- [Reading](reading.md): use reader controls and switch between sources.
-- [Source evaluation](source-evaluation.md): check source fit and search compatibility, by hand or on a schedule.
-- [Sources](sources.md) and [Extensions](extensions.md): find and manage places to read.
-- [Page-text search](ocr.md): search text extracted from manga pages.
-- [Backups](backups.md): save and restore supported app data.
-- [Sharing](sharing.md), [Safety](safety.md), and [Troubleshooting](troubleshooting.md): review privacy, permissions, and problems.
+Looking for a specific setting? [Browse all feature guides](README.md). For a first read, start with [Get manga](../user-guide.md#get-manga).
 
 ![Diagram for Choose the guide you need](../diagrams/guide-flows/overview/choose-the-guide-you-need.svg)
 

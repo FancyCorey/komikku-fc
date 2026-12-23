@@ -1,11 +1,41 @@
 package exh.recs.links
 
+import eu.kanade.tachiyomi.data.backup.models.Backup
+import eu.kanade.tachiyomi.data.backup.models.BackupCrossSourceMangaLink
+import eu.kanade.tachiyomi.data.sync.SyncBackupPolicy
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.protobuf.ProtoBuf
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class TrackedGroupsLibraryTest {
+    @Test
+    fun `categories round trip through file backups by confirmed edition and stay off sync`() {
+        val local = TrackedGroupCategories(
+            categories = listOf(TrackedGroupCategory("a", "Favorites")),
+            inherited = mapOf("undo" to InheritedGroupCategories("group", setOf("a"))),
+        )
+        val links = listOf(BackupCrossSourceMangaLink(1L, "/a", "group"), BackupCrossSourceMangaLink(2L, "/b", "group"))
+        val snapshot = Backup(
+            backupManga = emptyList(),
+            backupCrossSourceMangaLinks = links,
+            backupGroupCategories = TrackedGroupCategoryBackup.capture(local, links),
+        )
+        val bytes = ProtoBuf.encodeToByteArray(Backup.serializer(), snapshot)
+        val decoded = ProtoBuf.decodeFromByteArray(Backup.serializer(), bytes)
+        val existing = TrackedGroupCategories(categories = listOf(TrackedGroupCategory("existing", "favorites")))
+        val destinations = mapOf((1L to "/a") to "new", (2L to "/b") to "new")
+        val restored = TrackedGroupCategoryBackup.merge(existing, links, decoded.backupGroupCategories, destinations)
+        assertEquals(mapOf("new" to setOf("existing")), restored.effectiveMembership)
+        assertEquals(existing, TrackedGroupCategoryBackup.merge(existing, links, decoded.backupGroupCategories, destinations - (2L to "/b")))
+        assertEquals(existing, TrackedGroupCategoryBackup.merge(existing, links, emptyList(), destinations))
+        for (enabled in listOf(false, true)) {
+            assertTrue(SyncBackupPolicy.outgoing(decoded, enabled).backupGroupCategories.isEmpty())
+            assertTrue(SyncBackupPolicy.forRestore(decoded, enabled).backupGroupCategories.isEmpty())
+        }
+    }
+
     @Test
     fun `category assignments survive rename and serialization and deletion removes only that category`() {
         val initial = TrackedGroupCategories().saveName("Favorites").saveName("To revisit")

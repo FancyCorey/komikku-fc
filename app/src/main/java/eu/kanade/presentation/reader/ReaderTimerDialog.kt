@@ -170,6 +170,8 @@ private fun ReaderTimerSetupContent(
             val checked = minute in warnMinutesSelected
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                // KMK: Separate the warning intervals on narrow screens.
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -196,6 +198,7 @@ private fun ReaderTimerSetupContent(
         ReaderTimerSectionHeader(stringResource(KMR.strings.reading_timer_section_end))
         Row(
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
@@ -210,6 +213,7 @@ private fun ReaderTimerSetupContent(
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)

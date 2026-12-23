@@ -82,12 +82,14 @@ fun MarkdownRender(
     flavour: MarkdownFlavourDescriptor = SimpleMarkdownFlavourDescriptor,
     annotator: MarkdownAnnotator = remember { markdownAnnotator() },
     loadImages: Boolean = true,
+    // KMK: Allow long descriptions to render off the initial frame.
+    immediate: Boolean = true,
 ) {
     Markdown(
         markdownState = rememberMarkdownState(
             content = content,
             flavour = flavour,
-            immediate = true,
+            immediate = immediate,
         ),
         annotator = annotator,
         colors = getMarkdownColors(),

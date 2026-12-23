@@ -31,6 +31,7 @@ internal fun LibraryCompactGrid(
 
         items(
             items = items,
+            key = { it.id }, // KMK: Keep covers attached to their manga when the library reorders.
             contentType = { "library_compact_grid_item" },
         ) { libraryItem ->
             val manga = libraryItem.libraryManga.manga

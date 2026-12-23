@@ -215,6 +215,7 @@ class OcrSearchScreen : Screen() {
                                     OcrResultCard(
                                         result = result,
                                         canOpen = !checkingResult,
+                                        canClear = !state.isIndexRunning,
                                         onClick = {
                                             if (!checkingResult) {
                                                 checkingResult = true
@@ -275,6 +276,7 @@ class OcrSearchScreen : Screen() {
                             screenModel.deleteOcrForChapter(chapterId)
                             pendingClearChapterId = null
                         },
+                        enabled = !state.isIndexRunning,
                     ) {
                         Text(stringResource(KMR.strings.ocr_clear_index_confirm))
                     }
@@ -298,6 +300,7 @@ class OcrSearchScreen : Screen() {
                             screenModel.deleteOcrForManga(mangaId)
                             pendingClearMangaId = null
                         },
+                        enabled = !state.isIndexRunning,
                     ) {
                         Text(stringResource(KMR.strings.ocr_clear_index_confirm))
                     }
@@ -636,6 +639,7 @@ internal fun OcrResultCard(
     onClick: () -> Unit,
     onClearChapter: () -> Unit,
     onClearManga: () -> Unit,
+    canClear: Boolean = true,
 ) {
     val pageLabel = stringResource(KMR.strings.ocr_result_page, result.pageIndex + 1)
     Card(
@@ -655,7 +659,7 @@ internal fun OcrResultCard(
                 // KMK v0.7.46 Phase 3: compact overflow menu for per-chapter/per-manga OCR clearing
                 var menuExpanded by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(onClick = { menuExpanded = true }) {
+                    IconButton(enabled = canClear, onClick = { menuExpanded = true }) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
                             contentDescription = stringResource(
@@ -666,7 +670,7 @@ internal fun OcrResultCard(
                             ),
                         )
                     }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenu(expanded = menuExpanded && canClear, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(KMR.strings.ocr_clear_chapter)) },
                             onClick = {

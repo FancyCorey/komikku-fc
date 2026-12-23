@@ -110,6 +110,10 @@ object HomeScreen : Screen() {
         ) { tabNavigator ->
             // Provide usable navigator to content screen
             CompositionLocalProvider(LocalNavigator provides navigator) {
+                // KMK: Collect visibility events on tablets as well as phones.
+                val bottomNavVisible by produceState(initialValue = true) {
+                    showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
+                }
                 Scaffold(
                     startBar = {
                         if (isTabletUi()) {
@@ -126,9 +130,6 @@ object HomeScreen : Screen() {
                     },
                     bottomBar = {
                         if (!isTabletUi()) {
-                            val bottomNavVisible by produceState(initialValue = true) {
-                                showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
-                            }
                             AnimatedVisibility(
                                 visible = bottomNavVisible,
                                 enter = expandVertically(),

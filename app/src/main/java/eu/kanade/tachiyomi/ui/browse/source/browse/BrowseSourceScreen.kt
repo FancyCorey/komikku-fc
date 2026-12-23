@@ -57,7 +57,6 @@ import eu.kanade.presentation.more.settings.screen.SettingsEhScreen
 import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.BuildConfig
-import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.DebugBrowseFixtureSource
 import eu.kanade.tachiyomi.source.getHomeUrlOrNull
@@ -159,10 +158,14 @@ data class BrowseSourceScreen(
         screenModel.source.let {
             // KMK <--
             if (it is StubSource) {
-                MissingSourceScreen(
-                    source = it,
-                    navigateUp = navigateUp,
-                )
+                if (screenModel.isResolvingSource) {
+                    LoadingScreen()
+                } else {
+                    MissingSourceScreen(
+                        source = it,
+                        navigateUp = navigateUp,
+                    )
+                }
                 return
             }
         }
@@ -313,7 +316,8 @@ data class BrowseSourceScreen(
                                 Text(text = stringResource(MR.strings.popular))
                             },
                         )
-                        if ((screenModel.source as CatalogueSource).supportsLatest) {
+                        // KMK: The local source supports its own latest list.
+                        if (screenModel.source.supportsLatest) {
                             FilterChip(
                                 selected = state.listing == Listing.Latest,
                                 onClick = {

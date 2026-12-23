@@ -45,8 +45,6 @@ fun SourceIcon(
     source: Source,
     modifier: Modifier = Modifier,
 ) {
-    val icon = source.icon
-
     // KMK --> v0.8.19: evaluation mode replaces every source icon with the same generic
     // placeholder, so a screenshot/recording never reveals which extension is installed.
     if (rememberEvaluationModeEnabled()) {
@@ -59,6 +57,7 @@ fun SourceIcon(
     }
     // KMK <--
 
+    val icon = source.icon
     when {
         source.isStub && icon == null -> {
             Image(

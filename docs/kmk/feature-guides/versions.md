@@ -23,7 +23,9 @@ Choosing **Group and compare** saves the group even if you leave without copying
 <p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="280" alt="Reader source chooser with the Compare versions action"></p>
 <p align="center"><em>v0.8.25 development build · Compare versions was the label in the earlier reader source chooser.</em></p>
 
-Look for **Main version** to identify the group’s main edition. Check the chapter number and translation group on each source. If there is no match, tap **Choose chapter**. If the suggested chapter is wrong, tap **Change chapter**. Use **Retry** if a chapter list fails to load.
+Look for **Main version** to identify the group’s main edition. Check the chapter number and translation group on each source. If several teams released the same chapter, tap **Choose a version**. The list opens near that chapter and shows team names when available. For example, if two teams released chapter 42, pick one to start. You can try the other from **Versions** while comparing.
+
+Use **Change chapter** to return to your selection. If the nearest match has a different number, use **Choose chapter** to pick the right one. Use **Retry** if a chapter list fails to load.
 
 <p align="center"><img src="../visual-guide/v0.9.3/best-version-comparison-phone.png" width="300" alt="Source B has chapter 24. Source A lacks it and Source C offers chapter 23."></p>
 <p align="center"><em>v0.9.3 · Phone layout with sample chapters. Source B has chapter 24, while Source C offers nearby chapter 23.</em></p>

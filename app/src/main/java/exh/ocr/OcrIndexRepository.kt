@@ -21,9 +21,26 @@ class OcrIndexRepository(
 
     private val writeGate = Mutex()
     private var generation = 0L
+    private var activeRun: Long? = null
 
     suspend fun beginIndexing(): Long = writeGate.withLock {
-        ++generation
+        (++generation).also { activeRun = it }
+    }
+
+    internal suspend fun finishIndexing(run: Long) = writeGate.withLock {
+        if (activeRun == run) activeRun = null
+    }
+
+    internal suspend fun deleteMangaWhenIdle(mangaId: Long): Boolean = writeGate.withLock {
+        if (activeRun != null) return@withLock false
+        handler.await { ocr_indexed_pageQueries.deleteByManga(mangaId) }
+        true
+    }
+
+    internal suspend fun deleteChapterWhenIdle(chapterId: Long): Boolean = writeGate.withLock {
+        if (activeRun != null) return@withLock false
+        handler.await { ocr_indexed_pageQueries.deleteByChapter(chapterId) }
+        true
     }
 
     suspend fun <T> withInvalidatedGeneration(block: suspend () -> T): T = writeGate.withLock {
@@ -185,13 +202,6 @@ class OcrIndexRepository(
         writeGate.withLock {
             ++generation
             handler.await { ocr_indexed_pageQueries.deleteByManga(mangaId) }
-        }
-    }
-
-    suspend fun deleteByChapter(chapterId: Long) {
-        writeGate.withLock {
-            ++generation
-            handler.await { ocr_indexed_pageQueries.deleteByChapter(chapterId) }
         }
     }
 

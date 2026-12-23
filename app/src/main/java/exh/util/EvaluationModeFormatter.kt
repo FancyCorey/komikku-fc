@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import eu.kanade.domain.source.service.SourcePreferences
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.kmk.KMR
@@ -135,8 +136,11 @@ internal fun indexToLetters(index: Int): String {
 }
 
 /** Reads the current value of [SourcePreferences.evaluationMode] as Compose state. */
+internal val LocalEvaluationMode = staticCompositionLocalOf<Boolean?> { null }
+
 @Composable
 fun rememberEvaluationModeEnabled(): Boolean {
+    LocalEvaluationMode.current?.let { return it }
     val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
     val enabled by remember { sourcePreferences.evaluationMode() }.collectAsState()
     return enabled

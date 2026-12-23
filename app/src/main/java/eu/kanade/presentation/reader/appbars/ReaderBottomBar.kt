@@ -44,6 +44,8 @@ fun ReaderBottomBar(
     dualPageSplitEnabled: Boolean,
     doublePages: Boolean,
     onClickChapterList: () -> Unit,
+    // KMK: Announce the action that the source button performs.
+    returningToOriginal: Boolean,
     onClickAlternateSource: (() -> Unit)?,
     onClickWebView: (() -> Unit)?,
     onClickBrowser: (() -> Unit)?,
@@ -81,7 +83,13 @@ fun ReaderBottomBar(
             IconButton(onClick = onClick) {
                 Icon(
                     imageVector = Icons.Outlined.SwapHoriz,
-                    contentDescription = stringResource(tachiyomi.i18n.kmk.KMR.strings.alternate_source_reader_choose_source_title),
+                    contentDescription = stringResource(
+                        if (returningToOriginal) {
+                            tachiyomi.i18n.kmk.KMR.strings.alternate_source_reader_return
+                        } else {
+                            tachiyomi.i18n.kmk.KMR.strings.alternate_source_reader_choose_source_title
+                        },
+                    ),
                     tint = iconColor,
                 )
             }

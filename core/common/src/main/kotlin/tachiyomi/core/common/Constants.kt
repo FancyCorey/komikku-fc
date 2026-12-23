@@ -21,6 +21,8 @@ object Constants {
 
     // KMK -->
     const val SHORTCUT_LIBRARY_UPDATE_ERRORS = "eu.kanade.tachiyomi.SHOW_LIBRARY_UPDATE_ERRORS"
+    // KMK: with SHORTCUT_MANGA, the old library entry to offer in the Migrate / Copy dialog
+    const val MIGRATE_FROM_MANGA_EXTRA = "kmk_migrate_from_manga"
     const val OPEN_SOURCE_EVALUATION = "eu.kanade.tachiyomi.OPEN_SOURCE_EVALUATION"
     const val OPEN_READER_SCHEDULE_SETTINGS = "eu.kanade.tachiyomi.OPEN_READER_SCHEDULE_SETTINGS"
 

@@ -46,6 +46,28 @@ class SyncServiceMergeTest {
     }
 
     @Test
+    fun `repeated uploads preserve remote favorites before the first restore completes`() = runTest {
+        val local = Backup(backupManga = listOf(manga(true, 1, 5)))
+        var remote = Backup(backupManga = listOf(BackupManga(source = 2, url = "/other", title = "Other", favorite = true)))
+        repeat(2) {
+            service.transfer(
+                syncData = SyncData(deviceId = "device", backup = local),
+                tasteProfile = false,
+                remote = SyncRemoteSnapshot(remote, mergeOrdinary = needsDriveMerge(it > 0, local, remote), revision = "same-file"),
+            ) { upload, _ -> remote = checkNotNull(upload.backup) }
+            remote.backupManga.map { it.url }.toSet() shouldBe setOf("/manga/1", "/other")
+        }
+    }
+
+    @Test
+    fun `same-device category deletions stay deleted after ordinary restore`() {
+        val local = Backup(backupManga = listOf(manga(true, 1, 5)))
+        val remote = local.copy(backupCategories = categories)
+        needsDriveMerge(true, local, remote) shouldBe false
+        needsDriveMerge(false, local, remote) shouldBe true
+    }
+
+    @Test
     fun `a removal survives a later library update on the other device`() = runTest {
         // The other device refreshed the entry after this one removed it, so its version is higher
         val local = manga(favorite = false, version = 3, favoriteModifiedAt = 200)

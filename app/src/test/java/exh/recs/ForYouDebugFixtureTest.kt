@@ -83,6 +83,37 @@ class ForYouDebugFixtureTest {
     }
 
     @Test
+    fun `shared-title fixture gives both sources the same titles and author`() = runTest {
+        val sources = ForYouDebugFixture.sources(ForYouDebugFixtureMode.TOP_PICKS_SHARED_TITLES, emptyList())
+            .filterIsInstance<CatalogueSource>()
+        assertEquals(listOf("Fixture Source A", "Fixture Source B"), sources.map { it.name })
+
+        val (a, b) = sources.map { it.getSearchManga(1, "", it.getFilterList()).mangas }
+        assertEquals(a.map { it.title }, b.map { it.title })
+        assertTrue(a.all { it.title.startsWith("Fixture shared manga") && it.author == "Fixture author" })
+        // Same titles, different addresses: two editions of each manga.
+        assertTrue(a.map { it.url }.none { it in b.map { other -> other.url } })
+    }
+
+    @Test
+    fun `transient fixture fails source B twice and then answers, in every cycle of three loads`() = runTest {
+        val answers = (1..6).map {
+            val sources = ForYouDebugFixture.sources(ForYouDebugFixtureMode.TOP_PICKS_TRANSIENT_FAILURE, emptyList())
+                .filterIsInstance<CatalogueSource>()
+            val a = sources.single { it.name == "Fixture Source A" }
+            val b = sources.single { it.name == "Fixture Source B" }
+            assertTrue(a.getSearchManga(1, "", a.getFilterList()).mangas.isNotEmpty())
+            runCatching { b.getSearchManga(1, "", b.getFilterList()) }
+                .onFailure { assertTrue(it is java.io.IOException) }
+                .isSuccess
+        }
+        assertEquals(2, answers.count { it })
+        val first = answers.indexOf(true)
+        assertTrue(first in 0..2)
+        assertTrue(answers[first + 3])
+    }
+
+    @Test
     fun `installed corpus keeps only the matching real source identities`() {
         val alpha = mockk<eu.kanade.tachiyomi.source.Source>(relaxed = true)
         val beta = mockk<eu.kanade.tachiyomi.source.Source>(relaxed = true)

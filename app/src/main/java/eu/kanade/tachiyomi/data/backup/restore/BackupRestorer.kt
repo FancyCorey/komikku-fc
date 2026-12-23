@@ -255,6 +255,21 @@ class BackupRestorer(
             // TODO: optionally trigger online library + tracker update
         }
 
+        if (!isSync && options.tasteProfile && backup.backupGroupCategories.isNotEmpty()) {
+            try {
+                exh.recs.links.TrackedGroupCategoryBackup.restore(
+                    context,
+                    backup.backupCrossSourceMangaLinks,
+                    backup.backupGroupCategories,
+                    Injekt.get(),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                recordError(context.stringResource(MR.strings.unknown_error))
+            }
+        }
+
         // Replay uses the restored manga, identity rules and preferences to decide which chapters to mark.
         if (options.localTracker && backup.hasLocalTrackingData) {
             restoreLocalTracker(backup)

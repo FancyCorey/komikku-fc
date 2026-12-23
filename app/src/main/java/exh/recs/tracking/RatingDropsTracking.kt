@@ -48,7 +48,12 @@ class RatingDropsTracking(
                 val current = tastes.associateBy { it.mangaId }
                 val before = previous
                 previous = current
-                if (before == null || sourcePreferences.evaluationMode().get()) return@onEach
+                if (sourcePreferences.evaluationMode().get()) return@onEach
+                if (before == null) {
+                    // KMK: put back statuses an earlier undo could not restore, once the title is no longer disliked.
+                    retryPendingRestores(current)
+                    return@onEach
+                }
                 val changes = RatingDropDecision.changes(before, current, System.currentTimeMillis())
                 changes.toDrop.forEach { drop(it) }
                 changes.toRestore.forEach { restore(it) }
@@ -65,7 +70,16 @@ class RatingDropsTracking(
                 if (!tracker.isLoggedIn || track.status == tracker.getCompletionStatus()) return@forEach
                 val dropped = tracker.getStatusList().firstOrNull { tracker.getStatus(it) == MR.strings.dropped } ?: return@forEach
                 if (track.status == dropped) return@forEach
-                saved += RememberedStatus(taste.mangaId, RememberedStatus.Kind.TRACKER, track.trackerId.toString(), track.status.toString()).encode()
+                // KMK: key "trackerId/remoteId" so a later relink to another entry is never overwritten.
+                // URL-only adapters have no positive remote ID; their entry URL identifies the entry instead.
+                // With neither, save the tracker alone: such an entry is kept but never written back.
+                val entry = when {
+                    track.remoteId > 0 -> "/${track.remoteId}"
+                    track.remoteUrl.isNotBlank() -> "/$URL_PREFIX${track.remoteUrl}"
+                    else -> ""
+                }
+                val key = "${track.trackerId}$entry"
+                saved += RememberedStatus(taste.mangaId, RememberedStatus.Kind.TRACKER, key, track.status.toString()).encode()
                 guarded { tracker.setRemoteStatus(track.toDbTrack(), dropped) }
             }
         }
@@ -77,36 +91,79 @@ class RatingDropsTracking(
             localTrackerRepository.upsertWork(work.copy(status = LocalTrackedWorkStatus.DROPPED, updatedAt = System.currentTimeMillis()))
         }
         if (saved.isNotEmpty()) {
-            remembered.set(remembered.get().filterNot { RememberedStatus.decode(it)?.mangaId == taste.mangaId }.toSet() + saved)
+            // KMK: keep earlier unresolved entries (e.g. a logged-out tracker) that this drop did not replace.
+            val replaced = saved.mapNotNullTo(mutableSetOf()) { RememberedStatus.decode(it)?.slot }
+            remembered.set(
+                remembered.get().filterNot { raw ->
+                    RememberedStatus.decode(raw)?.let { it.mangaId == taste.mangaId && it.slot in replaced } ?: false
+                }.toSet() + saved,
+            )
         }
     }
 
+    private suspend fun retryPendingRestores(current: Map<Long, MangaTaste>) {
+        remembered.get()
+            .mapNotNullTo(mutableSetOf()) { RememberedStatus.decode(it)?.mangaId }
+            .filter { current[it]?.rating !in RatingDropDecision.dropping }
+            .forEach { restore(it) }
+    }
+
+    // KMK: keep each saved status until it is put back or no longer applies, so a failed tracker can be retried.
     private suspend fun restore(mangaId: Long) {
-        val all = remembered.get()
-        val mine = all.mapNotNull(RememberedStatus::decode).filter { it.mangaId == mangaId }
+        val mine = remembered.get().mapNotNull(RememberedStatus::decode).filter { it.mangaId == mangaId }
         if (mine.isEmpty()) return
-        remembered.set(all.filterNot { RememberedStatus.decode(it)?.mangaId == mangaId }.toSet())
-        var tracks = emptyList<tachiyomi.domain.track.model.Track>()
-        guarded { tracks = getTracks.await(mangaId) }
-        mine.forEach { entry ->
-            guarded {
-                when (entry.kind) {
-                    RememberedStatus.Kind.TRACKER -> {
-                        val trackerId = entry.key.toLongOrNull() ?: return@guarded
-                        val tracker = trackerManager.get(trackerId) ?: return@guarded
-                        val track = tracks.firstOrNull { it.trackerId == trackerId } ?: return@guarded
-                        val dropped = tracker.getStatusList().firstOrNull { tracker.getStatus(it) == MR.strings.dropped }
-                        if (!tracker.isLoggedIn || track.status != dropped) return@guarded
-                        tracker.setRemoteStatus(track.toDbTrack(), entry.previous.toLongOrNull() ?: return@guarded)
-                    }
-                    RememberedStatus.Kind.LOCAL -> {
-                        val work = localTrackerRepository.getWork(entry.key) ?: return@guarded
-                        if (work.status != LocalTrackedWorkStatus.DROPPED) return@guarded
-                        val status = LocalTrackedWorkStatus.entries.firstOrNull { it.name == entry.previous } ?: return@guarded
-                        localTrackerRepository.upsertWork(work.copy(status = status, updatedAt = System.currentTimeMillis()))
-                    }
+        var tracks: List<tachiyomi.domain.track.model.Track>? = null
+        // KMK: getByMangaId propagates a lookup failure; await() would turn it into "no links" and forget the entries.
+        guarded { tracks = getTracks.getByMangaId(mangaId) }
+        val loaded = tracks
+        // KMK: local works never need the online lookup, so a failed lookup only keeps the tracker entries.
+        val unresolved = mine.filterNot { entry ->
+            if (loaded == null) entry.kind == RememberedStatus.Kind.LOCAL && resolved(entry, emptyList()) else resolved(entry, loaded)
+        }
+        remembered.set(
+            remembered.get().filterNot { RememberedStatus.decode(it)?.mangaId == mangaId }.toSet() +
+                unresolved.map(RememberedStatus::encode),
+        )
+    }
+
+    /** True once [entry] needs no more work: its status was put back, or it is no longer Dropped. */
+    private suspend fun resolved(entry: RememberedStatus, tracks: List<tachiyomi.domain.track.model.Track>): Boolean {
+        try {
+            when (entry.kind) {
+                RememberedStatus.Kind.TRACKER -> {
+                    val trackerId = entry.key.substringBefore('/').toLongOrNull() ?: return true
+                    val saved = entry.key.substringAfter('/', "") // empty for entries saved by 0.9.5
+                    val remoteId = saved.toLongOrNull()?.takeIf { it > 0 }
+                    val remoteUrl = saved.takeIf { it.startsWith(URL_PREFIX) }?.removePrefix(URL_PREFIX)?.takeIf { it.isNotBlank() }
+                    // A suffix that names no valid entry cannot be matched safely; forget it.
+                    if (saved.isNotEmpty() && remoteId == null && remoteUrl == null) return true
+                    val tracker = trackerManager.get(trackerId) ?: return true
+                    // KMK: an entry that names no remote entry (0.9.5) may now be linked to a different one, so
+                    // never write to it; keep it while that link stays Dropped.
+                    val verified = remoteId != null || remoteUrl != null
+                    val track = tracks.firstOrNull {
+                        it.trackerId == trackerId &&
+                            (!verified || if (remoteId != null) it.remoteId == remoteId else it.remoteId <= 0 && it.remoteUrl == remoteUrl)
+                    } ?: return true
+                    val dropped = tracker.getStatusList().firstOrNull { tracker.getStatus(it) == MR.strings.dropped }
+                    if (track.status != dropped) return true
+                    if (!verified) return false
+                    if (!tracker.isLoggedIn) return false
+                    tracker.setRemoteStatus(track.toDbTrack(), entry.previous.toLongOrNull() ?: return true)
+                }
+                RememberedStatus.Kind.LOCAL -> {
+                    val work = localTrackerRepository.getWork(entry.key) ?: return true
+                    if (work.status != LocalTrackedWorkStatus.DROPPED) return true
+                    val status = LocalTrackedWorkStatus.entries.firstOrNull { it.name == entry.previous } ?: return true
+                    localTrackerRepository.upsertWork(work.copy(status = status, updatedAt = System.currentTimeMillis()))
                 }
             }
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Could not restore a tracking status after a rating change" }
+            return false
         }
     }
 
@@ -121,11 +178,16 @@ class RatingDropsTracking(
     }
 }
 
+private const val URL_PREFIX = "url:"
+
 /** A status Dropped replaced, kept so taking the reaction back can restore it. */
 internal data class RememberedStatus(val mangaId: Long, val kind: Kind, val key: String, val previous: String) {
     enum class Kind { TRACKER, LOCAL }
 
     fun encode(): String = listOf(mangaId, kind.name, key, previous).joinToString(SEPARATOR)
+
+    /** KMK: the tracker or local work this entry restores, ignoring which remote entry it was. */
+    val slot: String get() = "${kind.name}:${key.substringBefore('/')}"
 
     companion object {
         private const val SEPARATOR = "\u001F"
@@ -145,7 +207,7 @@ internal object RatingDropDecision {
     const val FRESH_WINDOW_MS = 2 * 60 * 1000L
     const val MAX_CHANGES = 50
 
-    private val dropping = setOf(MangaRating.DISLIKE.value, MangaRating.NOT_INTERESTED.value)
+    internal val dropping = setOf(MangaRating.DISLIKE.value, MangaRating.NOT_INTERESTED.value)
 
     data class Changes(val toDrop: List<MangaTaste>, val toRestore: List<Long>)
 

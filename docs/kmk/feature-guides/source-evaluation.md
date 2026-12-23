@@ -4,17 +4,17 @@ Source evaluation helps you decide which manga sources are worth using for recom
 
 ## Where you find it
 
-Open **Settings > For You** and choose the check you need.
+Open **Settings > Recommendations** and choose the check you need.
 
 | Job | Where it is |
 | --- | --- |
-| Check sources you have not installed against your taste | **Settings > For You > Find new sources > Check new sources against your taste**. You can also open it from settings search or the For You menu. Here you choose what to check, see progress, and review past results. |
-| **Refresh suggestions** (check saved results again) | On **Settings > For You > Find new sources**, directly under **Suggested for you**. |
-| How checks install extensions | At the bottom of **Settings > For You > Find new sources**. |
-| Check For You searches for sources with saved evaluations (**Source match**) | In **Settings > For You > Your taste**, above **Languages for recommendations**. |
-| Browse suggested extensions and choose which to install | **Settings > For You > Find new sources > Suggested for you**. |
-| Schedule checks of installed sources | **Settings > For You > Automatic checks**. |
-| Diagnostics and **Reset and clear** | **Settings > For You > Troubleshooting**, at the top and directly below. |
+| Check sources you have not installed against your taste | **Settings > Recommendations > Find new sources > Check sources against your taste**. You can also open it from settings search or the For You menu. Here you choose what to check, see progress, and review past results. |
+| **Refresh suggestions** (check saved results again) | On **Settings > Recommendations > Find new sources**, directly under **Suggested sources for you**. |
+| How checks install extensions | At the bottom of **Settings > Recommendations > Find new sources**. |
+| Check For You searches for sources with saved evaluations (**Source match**) | In **Settings > Recommendations > Your taste**, above **Languages for recommendations**. |
+| Browse suggested extensions and choose which to install | **Settings > Recommendations > Find new sources > Suggested sources for you**. |
+| Schedule checks of installed sources | **Settings > Recommendations > Automatic checks**. |
+| Diagnostics and **Reset and clear** | **Settings > Recommendations > Troubleshooting**, at the top and directly below. |
 
 <p align="center"><img src="../visual-guide/v0.9.0/find-new-sources.png" width="300" alt="Find new sources with shortcuts for checking new sources and viewing suggestions"></p>
 <p align="center"><em>Find new sources in the v0.9.0 development build.</em></p>
@@ -25,10 +25,10 @@ Open **Settings > For You** and choose the check you need.
 
 ## Start a check
 
-1. Open **Check new sources against your taste**. For a short first check, set **Sources to check at once** to **10**.
+1. Open **Check sources against your taste**. For a short first check, set **Sources to check at once** to **10**.
 2. To change which sources to try, open **More setup options**. **Skip sources already checked** leaves out sources with saved results. **Include explicit and hentai sources** adds sources marked as sexually explicit to this check. For You still uses its own content settings.
 3. In **Find new sources > How checks install extensions**, review how extensions will be installed and removed. If the installer is already ready, the row shows the one in use, for example **Installer: Private (recommended)**. Tap it to change it. Android may ask you to confirm installs or removals. Every source check uses the installer you choose there. Komikku doesn't save this choice: after Android fully closes the app, checks go back to **Private**. If you pick an installer other than Private, Komikku asks you to confirm again before the next check. In **Shizuku setup**, **Use for this run** uses Shizuku for the next check you start on that page only, and asks you to confirm first. The row then reads **Installer for the next check: Shizuku**.
-4. Back on **Check new sources against your taste**, tap **Check N sources** for one batch. The button shows how many sources it can check in that batch. To check all remaining eligible sources in successive batches, choose the separate **Run all eligible sources** button instead.
+4. Back on **Check new sources**, tap **Check N sources** for one batch. The button shows how many sources it can check in that batch. To check all remaining eligible sources in successive batches, choose the separate **Run all eligible sources** button instead.
 
 You can leave the page while the check runs. Tap the check notification to return to its progress, or open the page again to tap **Cancel**.
 
@@ -55,7 +55,7 @@ If **Check N sources** is disabled, read the message below it or check for an ex
 
 ## Refresh suggestions
 
-On **Find new sources**, tap **Refresh suggestions**, directly under **Suggested for you**. The dialog shows what can be checked again. The row is unavailable while a check runs (it says **Available when the current check ends.**) and when none of the three choices has anything to check (**Nothing to refresh right now.**). When your rated-title count increases or decreases by 20% of the count at evaluation, rounded up to at least one title, the row says **Your suggestions may be out of date.** You can refresh at any time before that.
+On **Find new sources**, tap **Refresh suggestions**, directly under **Suggested sources for you**. The dialog shows what can be checked again. The row is unavailable while a check runs (it says **Available when the current check ends.**) and when none of the three choices has anything to check (**Nothing to refresh right now.**). When your rated-title count increases or decreases by 20% of the count at evaluation, rounded up to at least one title, the row says **Your suggestions may be out of date.** You can refresh at any time before that.
 
 | Choice | When you can use it | What it does |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ On **Find new sources**, tap **Refresh suggestions**, directly under **Suggested
 | Check newer extension versions | Extensions you checked have been updated since their result. | Checks only those updated extensions again. |
 | Recheck outdated results | Some saved results have reached the age limit for a recheck. | Checks those extensions in batches. If a batch stops, the choice reads **Continue checking outdated results** with the number left, and **Start over** begins again from the first. |
 
-Results appear in **Check new sources against your taste**, and **Suggested for you** may change. Checks install extensions temporarily, and Android may ask you to confirm each removal. If the installer is not ready, the dialog shows **Set up installer**, which scrolls the page to **How checks install extensions**. If a check stops early, **Retry** on its summary repeats the same kind of check: an outdated-results check continues with the extensions it had not reached. When every outdated result has been checked, the page says **Finished checking outdated results.** Tap **Dismiss** to hide it.
+Results appear in **Check new sources**, and **Suggested sources for you** may change. Checks install extensions temporarily, and Android may ask you to confirm each removal. If the installer is not ready, the dialog shows **Set up installer**, which scrolls the page to **How checks install extensions**. If a check stops early, **Retry** on its summary repeats the same kind of check: an outdated-results check continues with the extensions it had not reached. When every outdated result has been checked, the page says **Finished checking outdated results.** Tap **Dismiss** to hide it.
 
 When a previously checked extension has a newer version, the evaluation page offers **Check newer extension versions**. Tap it to open **Refresh suggestions** and review the available checks.
 
@@ -74,7 +74,7 @@ When a previously checked extension has a newer version, the evaluation page off
 
 ## Source match
 
-In **Your taste**, find **Source match** above **Languages for recommendations**. It tests whether For You searches find manga that fit your taste, using sources with eligible saved evaluations. It probes installed extensions directly and can temporarily install a missing extension when Private installer is available. If there are no saved checks that Source match can use, choose **Check new sources against your taste**.
+In **Your taste**, find **Source match** above **Languages for recommendations**. It tests whether For You searches find manga that fit your taste, using sources with eligible saved evaluations. It probes installed extensions directly and can temporarily install a missing extension when Private installer is available. If there are no saved checks that Source match can use, choose **Check sources against your taste**.
 
 <p align="center"><img src="../visual-guide/v0.8.25/your-taste-source-match.png" width="260" alt="Your taste scrolled to its Source match section"></p>
 <p align="center"><em>v0.8.25 · Earlier layout showing Source match when no saved checks are eligible.</em></p>
@@ -98,18 +98,18 @@ For a source that keeps failing in For You, [Check source](recommendations.md#wh
 
 ## Automatic check
 
-In **Settings > For You > Automatic checks**, turn on **Check sources automatically** to test For You searches on a schedule. It is off by default. Choose every 7, 14, or 30 days, or set an interval from 1 to 90 days. Only installed sources with eligible saved evaluations are included. **How often** shows when Android can next run the check. If it is due and Android has yet to run it, the row says **Waiting to check**. To update saved extension suggestions yourself, use **Refresh suggestions** in **Find new sources**.
+In **Settings > Recommendations > Automatic checks**, turn on **Recheck installed sources automatically** to test For You searches on a schedule. It is off by default. Choose every 7, 14, or 30 days, or set an interval from 1 to 90 days. Only installed sources with eligible saved evaluations are included. **How often** shows when Android can next run the check. If it is due and Android has yet to run it, the row says **Waiting to check**. To update saved extension suggestions yourself, use **Refresh suggestions** in **Find new sources**.
 
 On a scheduled run, Komikku tests a source if its For You search result is missing or out of date, the installed extension version changed, or the number of rated titles went up or down by at least 100 since the last automatic check. A source whose searches found nothing or all failed can also be retried after 24 hours. Komikku stores the last rated-title count on your device.
 
-By default, the check waits for a connection Android treats as not counting data, such as most Wi-Fi networks, and for the battery not to be low. It stops if either requirement changes while it runs. A later check can pick up sources it missed. Turning **Check sources automatically** off also stops an active check. These settings apply only to scheduled checks, which use installed sources and leave your source order as it is.
+By default, the check waits for a connection Android treats as not counting data, such as most Wi-Fi networks, and for the battery not to be low. It stops if either requirement changes while it runs. A later check can pick up sources it missed. Turning **Recheck installed sources automatically** off also stops an active check. These settings apply only to scheduled checks, which use installed sources and leave your source order as it is.
 
 With **Skip sources that find nothing** on, For You skips a source only when two things are both true:
 
 - its latest check found no matches, or every search failed;
 - For You has shown nothing from it in at least three recent refreshes.
 
-**Settings > For You > Troubleshooting** lists sources skipped by this setting. Turn **Skip sources that find nothing** off to stop this automatic skipping. Your other source choices and content filters still apply. If skipping would leave no sources at all, the app keeps them available.
+**Settings > Recommendations > Troubleshooting** lists sources skipped by this setting. Turn **Skip sources that find nothing** off to stop this automatic skipping. Your other source choices and content filters still apply. If skipping would leave no sources at all, the app keeps them available.
 
 ![Automatic check: wait for requirements, check sources, then decide whether For You may skip a source.](../diagrams/source-evaluation/automatic-check.svg)
 
@@ -149,7 +149,7 @@ If too few manga appear, check your minimum chapter count, blocked tags, languag
 
 ## Taste and source-quality diagnostics
 
-**Settings > For You > Troubleshooting** also shows your rating counts, suggestions based on repeated ratings, how much manga information a source provides, and its past results. A suggestion needs support from more than one rated manga; one rating does not automatically create a rule for an entire genre.
+**Settings > Recommendations > Troubleshooting** also shows your rating counts, suggestions based on repeated ratings, how much manga information a source provides, and its past results. A suggestion needs support from more than one rated manga; one rating does not automatically create a rule for an entire genre.
 
 <p align="center"><img src="../visual-guide/source-quality-diagnostics.png" width="260" alt="Source quality diagnostics"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Source quality information for one source.</em></p>
@@ -173,7 +173,7 @@ Sort by Best fit, Newest, Source name, Extension name, For You compatibility, or
 
 ## Reset and clear
 
-Open **Settings > For You > Troubleshooting**, then scroll below the diagnostics. Read what the action clears before confirming. Cancel the confirmation if you want to keep the saved information.
+Open **Settings > Recommendations > Troubleshooting**, then scroll below the diagnostics. Read what the action clears before confirming. Cancel the confirmation if you want to keep the saved information.
 
 | Action | What it clears or resets |
 | --- | --- |
@@ -191,11 +191,11 @@ None of these actions repairs an unavailable source or guarantees that new recom
 
 ## Diagnostics
 
-Open **Settings > For You > Troubleshooting**, then find **Source diagnostics** above [Reset and clear](#reset-and-clear). **View evaluation warning** shows the installation and cleanup warning again without starting a check.
+Open **Settings > Recommendations > Troubleshooting**, then find **Source diagnostics** above [Reset and clear](#reset-and-clear). **View evaluation warning** shows the installation and cleanup warning again without starting a check.
 
 **Copy Diagnostics** puts a short report on your clipboard; it does not send it anywhere. The report includes the app version, time, evaluation options, counts, current job stage, and Shizuku setup status. Source and extension names can appear when name hiding is off. Name hiding replaces those names with generic labels. This report uses error categories rather than raw errors and does not include extension package names or signature hashes. Read the copied text before sharing it; this does not describe the contents of other logs or screenshots.
 
-If a source-loading warning appears under Source diagnostics, open **Details**. Sources that failed to load are listed here, on **Settings > For You > Troubleshooting**. The available actions depend on the problem:
+If a source-loading warning appears under Source diagnostics, open **Details**. Sources that failed to load are listed here, on **Settings > Recommendations > Troubleshooting**. The available actions depend on the problem:
 
 | Action | What it does |
 | --- | --- |

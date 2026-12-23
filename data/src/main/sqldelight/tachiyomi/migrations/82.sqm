@@ -1,0 +1,14 @@
+-- KMK: upstream 49 adapted for FC. Keep explicit sync events, including unsent removals.
+UPDATE mangas
+SET favorite_modified_at = min(max(date_added / 1000, 0), CAST(strftime('%s', 'now') AS INTEGER))
+WHERE favorite = 1 AND favorite_modified_at IS NULL;
+
+DROP TRIGGER IF EXISTS insert_favorite_modified_at_mangas;
+CREATE TRIGGER insert_favorite_modified_at_mangas
+AFTER INSERT ON mangas
+WHEN new.favorite = 1 AND new.favorite_modified_at IS NULL
+BEGIN
+  UPDATE mangas
+  SET favorite_modified_at = min(max(new.date_added / 1000, 0), CAST(strftime('%s', 'now') AS INTEGER))
+  WHERE _id = new._id;
+END;

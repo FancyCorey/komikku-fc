@@ -96,6 +96,12 @@ class ExtensionManager(
 
     private val iconMap = mutableMapOf<String, Drawable>()
 
+    // KMK: one drawable per built-in icon, so Source.icon can reuse its rasterized bitmap.
+    private val builtInIconMap = mutableMapOf<Int, Drawable>()
+
+    private fun builtInIcon(resId: Int): Drawable? =
+        builtInIconMap[resId] ?: ContextCompat.getDrawable(context, resId)?.also { builtInIconMap[resId] = it }
+
     private val installedExtensionMapFlow = MutableStateFlow(emptyMap<String, Extension.Installed>())
     val installedExtensionsFlow = installedExtensionMapFlow.mapExtensions(scope)
 
@@ -162,11 +168,14 @@ class ExtensionManager(
     internal fun isPackageDefinitelyAbsent(packageName: String): Boolean =
         isInitialized.value && ExtensionLoader.isPackageDefinitelyAbsent(context, packageName)
 
+    // KMK: resolve names and icons from the same immutable installation snapshot.
+    private val sourceOwners = SourceOwnerIndex()
+
+    internal fun installedExtensionForSource(sourceId: Long): Extension.Installed? =
+        sourceOwners.lookup(installedExtensionMapFlow.value, sourceId)
+
     fun getExtensionPackage(sourceId: Long): String? {
-        return installedExtensionMapFlow.value.values.find { extension ->
-            extension.sources.any { it.id == sourceId }
-        }
-            ?.pkgName
+        return installedExtensionForSource(sourceId)?.pkgName
     }
 
     fun getExtensionPackageAsFlow(sourceId: Long): Flow<String?> {
@@ -190,10 +199,10 @@ class ExtensionManager(
         // SY -->
         return when (sourceId) {
             // KMK -->
-            in EHENTAI_EXT_SOURCES -> ContextCompat.getDrawable(context, R.mipmap.ic_ehentai_source)
-            in EXHENTAI_EXT_SOURCES -> ContextCompat.getDrawable(context, R.mipmap.ic_exhentai_source)
+            in EHENTAI_EXT_SOURCES -> builtInIcon(R.mipmap.ic_ehentai_source)
+            in EXHENTAI_EXT_SOURCES -> builtInIcon(R.mipmap.ic_exhentai_source)
+            MERGED_SOURCE_ID -> builtInIcon(R.mipmap.ic_merged_source)
             // KMK <--
-            MERGED_SOURCE_ID -> ContextCompat.getDrawable(context, R.mipmap.ic_merged_source)
             else -> null
         }
         // SY <--
@@ -532,6 +541,7 @@ class ExtensionManager(
         }
         // SY <--
 
+        iconMap.remove(extension.pkgName) // KMK: a reinstall or update may ship a new icon.
         installedExtensionMapFlow.value += extension
     }
 
@@ -549,6 +559,7 @@ class ExtensionManager(
         }
         // SY <--
 
+        iconMap.remove(extension.pkgName) // KMK: a reinstall or update may ship a new icon.
         installedExtensionMapFlow.value += extension
     }
 
@@ -559,6 +570,7 @@ class ExtensionManager(
      * @param pkgName The package name of the uninstalled application.
      */
     private fun unregisterExtension(pkgName: String) {
+        iconMap.remove(pkgName) // KMK: release the removed package's icon.
         installedExtensionMapFlow.value -= pkgName
         untrustedExtensionMapFlow.value -= pkgName
     }

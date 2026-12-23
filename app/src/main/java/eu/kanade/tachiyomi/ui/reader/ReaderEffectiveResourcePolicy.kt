@@ -39,7 +39,8 @@ internal object ReaderEffectiveResourcePolicy {
         rawArchiveReaderMode: Int,
     ): ReaderEffectiveResourceConfig {
         val workerCount = rawWorkerCount.coerceIn(MIN_WORKER_COUNT, MAX_WORKER_COUNT)
-        val preloadSize = rawPreloadSize.coerceIn(MIN_PRELOAD_SIZE, MAX_PRELOAD_SIZE)
+        // KMK: zero explicitly disables preloading. Clamp invalid restored values as before.
+        val preloadSize = if (rawPreloadSize == 0) 0 else rawPreloadSize.coerceIn(MIN_PRELOAD_SIZE, MAX_PRELOAD_SIZE)
         val cacheSizeMb = effectiveCacheSizeMb(rawCacheSizeMb)
 
         return ReaderEffectiveResourceConfig(

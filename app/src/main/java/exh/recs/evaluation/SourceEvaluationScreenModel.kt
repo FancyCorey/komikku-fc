@@ -236,6 +236,7 @@ class SourceEvaluationScreenModel(
         // KMK <--
         // KMK --> v0.7.45: non-installed probes skipped because Private installer was unavailable
         val recQualityNonInstalledSkippedCount: Int = 0,
+        val recQualityDeferredCount: Int = 0,
         // KMK <--
         // KMK <--
         // KMK --> v0.7.11: pre-run consent dialog and pending action
@@ -438,6 +439,7 @@ class SourceEvaluationScreenModel(
                         recQualityTotal = jobQueueState?.totalCount ?: 0,
                         recQualityCurrentSourceName = jobQueueState?.currentSourceName,
                         recQualityNonInstalledSkippedCount = jobQueueState?.nonInstalledSkippedCount ?: 0,
+                        recQualityDeferredCount = jobQueueState?.deferredCount ?: 0,
                     )
                 }
                 if (jobQueueState?.isTerminal == true) {

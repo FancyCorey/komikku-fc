@@ -21,7 +21,6 @@ import eu.kanade.tachiyomi.data.sync.service.WebDavSyncService
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -85,7 +84,6 @@ class SyncManager(
         val service = SyncService.fromInt(syncPreferences.syncService.get())
         if (service == SyncService.GOOGLE_DRIVE) {
             Injekt.get<GoogleDriveService>().withConnection {
-                check(!BackupRestoreJob.hasPendingRestore(context)) { "A backup restore is still pending" }
                 syncData(service)
             }
         } else {
@@ -94,6 +92,7 @@ class SyncManager(
     }
 
     private suspend fun syncData(service: SyncService) {
+        check(!BackupRestoreJob.hasPendingRestore(context)) { "A backup restore is still pending" }
         // Reset isSyncing in case it was left over or failed syncing during restore.
         handler.await(inTransaction = true) {
             mangasQueries.resetIsSyncing()
@@ -235,17 +234,12 @@ class SyncManager(
                 it.copy(prefs = it.prefs.withoutPrivate(syncOptions))
             },
         )
-        val backupUri = writeSyncDataToCache(context, newSyncData)
-            ?: throw IOException("Failed to prepare sync data for restore")
-        logcat(LogPriority.DEBUG) { "Sync backup cache prepared" }
         currentCoroutineContext().ensureActive()
-        if (service == SyncService.GOOGLE_DRIVE) {
-            // Commit the queued restore to WorkManager before releasing the Drive connection lock.
-            withContext(NonCancellable) {
-                BackupRestoreJob.start(context, backupUri, sync = true, options = options).result.await()
-            }
-        } else {
-            BackupRestoreJob.start(context, backupUri, sync = true, options = options)
+        // KMK: each accepted restore owns its input. Wait for enqueue before releasing the Drive lock.
+        withContext(NonCancellable) {
+            val backupUri = writeSyncDataToCache(context, newSyncData)
+                ?: throw IOException("Failed to prepare sync data for restore")
+            BackupRestoreJob.enqueueSync(context, backupUri, options)
         }
     }
 
@@ -275,13 +269,14 @@ class SyncManager(
     // KMK <--
 
     private fun writeSyncDataToCache(context: Context, backup: Backup): Uri? {
-        val cacheFile = File(context.cacheDir, "tachiyomi_sync_data.proto.gz")
+        val cacheFile = File.createTempFile("kmk_sync_", ".proto.gz", context.cacheDir)
         return try {
             cacheFile.outputStream().use { output ->
                 output.write(ProtoBuf.encodeToByteArray(Backup.serializer(), backup))
                 Uri.fromFile(cacheFile)
             }
         } catch (e: IOException) {
+            cacheFile.delete()
             logcat(LogPriority.ERROR) { "Failed to write sync data to cache" }
             null
         }

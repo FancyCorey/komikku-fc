@@ -1,6 +1,10 @@
 package eu.kanade.presentation.reader
 
+import android.content.Context
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,11 +20,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.ProvideTextStyle
@@ -32,9 +38,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -477,6 +487,7 @@ private fun NextFromLinkedVersionRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
+            .keepsTapsFromReader(LocalReaderButtonPress.current)
             .clickable(role = Role.Button) { if (introSeenPreference.get()) onClick() else showIntro = true },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -509,7 +520,7 @@ private fun NextFromLinkedVersionRow(
 private fun AlternateSourceIntroDialog(onDismiss: () -> Unit, onContinue: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(KMR.strings.alternate_source_intro_title)) },
+        title = { AlternateSourceIntroTitle() },
         text = { Text(stringResource(KMR.strings.alternate_source_intro_message)) },
         confirmButton = {
             TextButton(onClick = onContinue) { Text(stringResource(KMR.strings.alternate_source_intro_continue)) }
@@ -532,17 +543,24 @@ private fun AlternateSourceGapAction(action: () -> Unit, modifier: Modifier = Mo
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        TextButton(
-            onClick = { if (introSeenPreference.get()) action() else showIntro = true },
-            modifier = Modifier.height(48.dp),
+        Row(
+            modifier = Modifier.keepsTapsFromReader(LocalReaderButtonPress.current),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(KMR.strings.alternate_source_reader_gap_action))
+            TextButton(
+                onClick = { if (introSeenPreference.get()) action() else showIntro = true },
+                modifier = Modifier.height(48.dp),
+            ) {
+                Text(stringResource(KMR.strings.alternate_source_reader_gap_action))
+            }
+            // KMK: the gear opens Settings > Reader > Alternate sources; Back returns to this page
+            AlternateSourceSettingsButton()
         }
     }
     if (showIntro) {
         AlertDialog(
             onDismissRequest = { showIntro = false },
-            title = { Text(stringResource(KMR.strings.alternate_source_intro_title)) },
+            title = { AlternateSourceIntroTitle() },
             text = { Text(stringResource(KMR.strings.alternate_source_intro_message)) },
             confirmButton = {
                 TextButton(onClick = {
@@ -558,5 +576,56 @@ private fun AlternateSourceGapAction(action: () -> Unit, modifier: Modifier = Mo
             },
         )
     }
+}
+
+@Composable
+private fun AlternateSourceIntroTitle() {
+    val context = LocalContext.current
+    eu.kanade.presentation.components.TitleWithSettings(
+        title = stringResource(KMR.strings.alternate_source_intro_title),
+        settingsDescription = stringResource(KMR.strings.kmk_alternate_source_settings),
+        onSettingsClick = { context.openAlternateSourceSettings() },
+    )
+}
+
+@Composable
+private fun AlternateSourceSettingsButton() {
+    val context = LocalContext.current
+    IconButton(onClick = { context.openAlternateSourceSettings() }) {
+        Icon(
+            imageVector = Icons.Outlined.Settings,
+            contentDescription = stringResource(KMR.strings.kmk_alternate_source_settings),
+        )
+    }
+}
+
+/**
+ * Told when a button on this page is pressed and released. The paged reader also reads every tap on the page as
+ * page navigation, so without this a tap on a button near an edge would also turn the page.
+ */
+val LocalReaderButtonPress = staticCompositionLocalOf<((pressed: Boolean) -> Unit)?> { null }
+
+private fun Modifier.keepsTapsFromReader(onPress: ((pressed: Boolean) -> Unit)?): Modifier {
+    if (onPress == null) return this
+    return pointerInput(onPress) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            onPress(true)
+            try {
+                waitForUpOrCancellation(PointerEventPass.Initial)
+            } finally {
+                onPress(false)
+            }
+        }
+    }
+}
+
+private fun Context.openAlternateSourceSettings() {
+    startActivity(
+        eu.kanade.tachiyomi.ui.setting.InContextSettingsActivity.intent(
+            this,
+            eu.kanade.tachiyomi.ui.setting.InContextSettingsActivity.Target.ALTERNATE_SOURCES,
+        ),
+    )
 }
 // KMK <--
