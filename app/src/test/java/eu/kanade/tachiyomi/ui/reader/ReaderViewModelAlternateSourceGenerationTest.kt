@@ -546,15 +546,17 @@ class ReaderViewModelAlternateSourceGenerationTest {
             assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
             val pages = requireNotNull(requireNotNull(current.viewModel.state.value.viewerChapters).currChapter.pages)
 
+            val previousJobs = scopeJobs(current)
             // Both saves are held: the last page, then page 2. The reader presses Back and the screen closes
             // before either save runs.
             current.viewModel.onPageSelected(pages[2], "3/3", false)
             current.viewModel.onPageSelected(pages[1], "2/3", false)
             awaitReal(5_000) { gate.held.await() }
             current.viewModel.onActivityFinish()
+            val saves = scopeJobs(current) - previousJobs
             store.clear()
             gate.release.complete(Unit)
-            awaitReal(5_000) { while (saved.none { it.id == FIRST_CHAPTER_ID && it.read == true }) delay(10) }
+            awaitReal(5_000) { saves.joinAll() }
 
             val chapterSaves = saved.filter { it.id == FIRST_CHAPTER_ID }
             assertEquals("completion saved once: $saved", 1, chapterSaves.count { it.read == true })
@@ -627,7 +629,8 @@ class ReaderViewModelAlternateSourceGenerationTest {
             val pages = requireNotNull(requireNotNull(current.viewModel.state.value.viewerChapters).currChapter.pages)
             val existingJobs = scopeJobs(current)
 
-            // Another route may have saved this chapter as read meanwhile; a page save leaves the read flag alone.
+            // Even a chapter already marked read must not emit another completion on a normal page turn.
+            requireNotNull(current.viewModel.state.value.viewerChapters).currChapter.chapter.read = true
             current.viewModel.onPageSelected(pages[1], "2/3", false)
             awaitNewWorkCompletion(current, existingJobs)
 
@@ -1107,8 +1110,16 @@ class ReaderViewModelAlternateSourceGenerationTest {
             DownloadPreferences(current.preferenceStore).removeAfterReadSlots.set(0)
             current.viewModel.unsettledDownloadRetryIntervalMs = 0
             // Storage unavailable for the first attempt.
-            var available = false
-            val removals = removalRecorder(current) { available }
+            val firstAttempt = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val removals = removalRecorder(current) {
+                if (firstAttempt.complete(Unit)) {
+                    withTimeout(5_000) { resume.await() }
+                    false
+                } else {
+                    true
+                }
+            }
             var onScreen: ReaderChapter? = null
             screen = readerScreen(current) { onScreen }
             assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
@@ -1119,8 +1130,9 @@ class ReaderViewModelAlternateSourceGenerationTest {
             val second = requireNotNull(current.viewModel.state.value.viewerChapters).currChapter
             onScreen = second
             assertEquals(setOf(FIRST_CHAPTER_ID), awaitReal(5_000) { removals.receive() })
-            available = true
+            awaitReal(5_000) { firstAttempt.await() }
             current.viewModel.onPageSelected(requireNotNull(second.pages)[1], "2/3", false)
+            resume.complete(Unit)
             assertEquals(setOf(FIRST_CHAPTER_ID), awaitReal(5_000) { removals.receive() })
             // Settled now: further page turns don't try again.
             current.viewModel.onPageSelected(requireNotNull(second.pages)[2], "3/3", false)
@@ -1296,7 +1308,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
      * Queues every finished chapter (no exclusions) and records the ids of each removal while reading, which
      * settles them; Back's full drain (no ids) isn't recorded.
      */
-    private fun removalRecorder(current: Fixture, settles: () -> Boolean = { true }): Channel<Set<Long>> {
+    private fun removalRecorder(current: Fixture, settles: suspend () -> Boolean = { true }): Channel<Set<Long>> {
         val removals = Channel<Set<Long>>(Channel.UNLIMITED)
         coEvery { current.downloadManager.enqueueChaptersToDelete(any(), any(), any(), any()) } answers { firstArg() }
         coEvery { current.downloadManager.deletePendingChapters(any(), any()) } coAnswers {

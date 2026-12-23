@@ -3309,8 +3309,10 @@ class ReaderViewModel @JvmOverloads constructor(
         eventChannel.trySend(Event.PageChanged)
         // KMK: a finished chapter kept because its pages were still on screen is retried as reading goes on.
         val now = System.currentTimeMillis()
+        val passRunning = finishedDownloadRemoval.isLocked
         val retryDue = unsettledFinishedDownloads.keys.any { it in route.finishedDownloads && unsettledRetryDue(it, now) }
-        if (finishedDownloadKeptOnScreen || retryDue) {
+        // A page turn can arrive before the running pass has recorded a storage failure.
+        if (finishedDownloadKeptOnScreen || retryDue || passRunning) {
             scheduleFinishedDownloadRemoval(route)
         }
     }
@@ -3499,7 +3501,7 @@ class ReaderViewModel @JvmOverloads constructor(
                         id = chapterId,
                         // A page save only ever marks a chapter read. Another route's copy of this chapter
                         // may have been saved as read meanwhile, so unread is never written here.
-                        read = true.takeIf { readerChapter.chapter.read },
+                        read = true.takeIf { chapterCompleted },
                         lastPageRead = readerChapter.chapter.last_page_read.toLong(),
                     ),
                 )
