@@ -47,15 +47,15 @@ object KmkRecsReleaseNotes {
 
         ##### Improve
 
-        - **Automatic retry:** For You retries temporary failures up to three times, then waits an hour before trying that source again. Reopening the feed keeps that wait. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md)
-        - **Add to library:** While you read another source, tap the heart in the top bar to add it to your library. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md)
+        - **Automatic retry:** For You retries temporary failures up to three times, then waits an hour before trying that source again. Reopening the feed keeps that wait. This update also addresses a crash during refresh. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md)
+        - **Add to library:** While reading another source, tap the heart to add it to your library. Tap the filled heart to undo. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md)
         - **Settings wording:** Many settings have plainer names and descriptions. For You settings are now called Recommendation settings. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendation-settings.md)
         - **MangaBaka:** If you use MangaBaka, Komikku FC encrypts your sign-in details on this device. Signing out clears them here and asks MangaBaka to end the session. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md)
 
         ##### Fix
 
-        - **Group details:** An open group keeps showing its sources while the list updates. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md)
-        - **Reader buttons:** Tapping Find another source or the next linked chapter at the end of a chapter no longer also turns the page or opens the menu. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md)
+        - **Group details:** An open group keeps showing its sources while the list updates. New group now shows a single search box on tablets. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md)
+        - **Reader buttons:** You can open the reader controls while a chapter loads. Tapping Find another source or the next linked chapter at the end of a chapter no longer also turns the page or opens the menu. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md)
         - **Local source:** Browsing the Local source no longer closes the app. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/sources.md)
         - **Opening a manga:** A manga page no longer shows its title on a black screen while it loads. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md)
         - **Crash reports:** The crash screen asks you to share the crash log file with your report. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md)

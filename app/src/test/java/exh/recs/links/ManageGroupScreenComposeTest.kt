@@ -219,8 +219,7 @@ class ManageGroupScreenComposeTest {
             }
         }
         mount()
-        val search = compose.onNode(hasSetTextAction())
-        waitFor(hasSetTextAction())
+        val search = openSearch()
         search.performTextReplacement("searchable")
         waitFor(hasText("Group paged-00") and hasClickAction())
         val list = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
@@ -264,6 +263,20 @@ class ManageGroupScreenComposeTest {
         org.junit.Assert.assertTrue(compose.onAllNodes(row).fetchSemanticsNodes().size >= 2)
     }
 
+    // KMK 0.9.6: with the new-group form beside the list, the list keeps one search field (not the toolbar's as well)
+    @Test
+    @Config(qualifiers = "en-rUS-w1000dp-h600dp-xxhdpi")
+    fun wideScreenNewGroupKeepsASingleSearchField() {
+        mount()
+        waitFor(hasText(primary.title) and hasClickAction())
+        openSearch().performTextReplacement(primary.title)
+        compose.onNodeWithText("New group", useUnmergedTree = true).performClick()
+        val listSearch = hasSetTextAction() and hasText("Search titles and aliases")
+        waitFor(listSearch)
+        compose.onNode(listSearch).assertIsDisplayed()
+        assertEquals(1, compose.onAllNodes(hasSetTextAction() and hasText(primary.title)).fetchSemanticsNodes().size)
+    }
+
     @Test
     fun catalogueSearchFindsANonPrimaryEditionAndBackRestoresTheFilter() {
         mount()
@@ -271,7 +284,7 @@ class ManageGroupScreenComposeTest {
         waitFor(groupRow)
         compose.onNodeWithText(otherGroup.title).assertIsDisplayed()
 
-        val search = compose.onNode(hasSetTextAction())
+        val search = openSearch()
         search.performTextReplacement("No fixture title matches this")
         waitFor(hasText("No matching groups"))
         compose.onNodeWithText("No matching groups").assertIsDisplayed()
@@ -290,7 +303,7 @@ class ManageGroupScreenComposeTest {
         compose.onNodeWithContentDescription("Navigate up").performClick()
         waitFor(groupRow)
 
-        compose.onNodeWithText("Tracked manga groups").assertIsDisplayed()
+        // The toolbar search stays open with the query after returning from the group.
         compose.onNode(hasSetTextAction() and hasText(edition.title)).assertIsDisplayed()
         compose.onNode(groupRow).assertIsDisplayed()
         compose.onNodeWithText(otherGroup.title).assertDoesNotExist()
@@ -415,7 +428,7 @@ class ManageGroupScreenComposeTest {
                 assertEquals(emptyList<MangaCover>(), starts.toList())
 
                 compose.onNodeWithContentDescription("Navigate up").performClick()
-                waitFor(hasSetTextAction())
+                waitFor(groupRow)
                 compose.runOnIdle {
                     hideCovers.enabled = false
                     preferences.evaluationMode().set(true)
@@ -942,6 +955,15 @@ class ManageGroupScreenComposeTest {
     }
 
     private fun persistedLinks(): Set<CrossSourceMangaLink> = runBlocking { links.awaitAll().toSet() }
+
+    // KMK 0.9.6: the catalogue searches from its toolbar, as the library does.
+    private fun openSearch(): androidx.compose.ui.test.SemanticsNodeInteraction {
+        val button = hasContentDescription("Search") and hasClickAction()
+        waitFor(button)
+        compose.onAllNodes(button).onFirst().performClick()
+        waitFor(hasSetTextAction())
+        return compose.onNode(hasSetTextAction())
+    }
 
     private fun waitFor(matcher: SemanticsMatcher, description: String = matcher.description, unmerged: Boolean = false) {
         // Under a full test run the background reads here can take several seconds.

@@ -2641,6 +2641,48 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         )
     }
 
+    /**
+     * One strategy attempt's inputs. The attempt runs as several small functions on this object, so each
+     * pause saves only a few values. A single function holding every input and local grew to over 18,000
+     * instructions with hundreds of registers, too large for Android's compilers, and ran only in the
+     * fallback interpreter (tablet crash on refresh, 2026-12-22).
+     */
+    private class PersonalizedPlanRequest(
+        val source: Source,
+        val queryKey: String,
+        val fingerprint: String,
+        val topTags: List<String>,
+        val profile: TasteProfile,
+        val aliasMap: Map<String, String>,
+        val aliasCandidates: Map<String, List<String>>,
+        val tasteByKey: Map<MangaTasteKey, MangaTaste>,
+        val visibility: RatedMangaVisibility,
+        val hideKnownManga: Boolean,
+        val seenKeys: Set<SeenMangaKey>,
+        val forceRefresh: Boolean,
+        val isBoosted: Boolean,
+        val lastStrategy: RecommendationQueryStrategyType?,
+        val lastRunStatus: RecommendationSourceRunStatus?,
+        val minChapterCount: Int,
+        val resultBudget: Int,
+        val latestBudgetState: LatestExplorationBudgetState,
+        val refreshGeneration: Long,
+        val bypassSourceFailureSuppression: Boolean,
+        val dataSaving: Boolean,
+        val remembered: List<RecommendationCandidateMemoryEntry>,
+        val displayLimit: Int,
+        val enrichLimit: Int,
+        val rawCap: Int,
+        val minUseful: Int,
+        val plan: RecommendationQueryPlan,
+        val isLastPlan: Boolean,
+        val admitted: MutableMap<Pair<Long, String>, PersonalRecommendation>,
+        val contributions: MutableList<ForYouNaturalRequestObservation.Contribution>,
+        val discoveryAllowance: LaterPageAllowance,
+    ) {
+        var hadRawResults = false
+    }
+
     private suspend fun executePersonalizedPlan(
         source: Source,
         queryKey: String,
@@ -2673,9 +2715,42 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         admitted: MutableMap<Pair<Long, String>, PersonalRecommendation>,
         contributions: MutableList<ForYouNaturalRequestObservation.Contribution>,
         discoveryAllowance: LaterPageAllowance,
-    ): PersonalizedPlanAttemptResult {
+    ): PersonalizedPlanAttemptResult = PersonalizedPlanRequest(
+        source,
+        queryKey,
+        fingerprint,
+        topTags,
+        profile,
+        aliasMap,
+        aliasCandidates,
+        tasteByKey,
+        visibility,
+        hideKnownManga,
+        seenKeys,
+        forceRefresh,
+        isBoosted,
+        lastStrategy,
+        lastRunStatus,
+        minChapterCount,
+        resultBudget,
+        latestBudgetState,
+        refreshGeneration,
+        bypassSourceFailureSuppression,
+        dataSaving,
+        remembered,
+        displayLimit,
+        enrichLimit,
+        rawCap,
+        minUseful,
+        plan,
+        isLastPlan,
+        admitted,
+        contributions,
+        discoveryAllowance,
+    ).runPlan()
+
+    private suspend fun PersonalizedPlanRequest.runPlan(): PersonalizedPlanAttemptResult {
         var lastError: Throwable? = null
-        var hadRawResults = false
         if (!currentCoroutineContext().isActive) {
             return PersonalizedPlanAttemptResult(
                 outcome = SourceSearchOutcome(
@@ -2691,395 +2766,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             )
         }
         try {
-            // KMK v0.8.10-fix4: routed through SourceRuntime instead of a local
-            // try/catch(Exception) -- a recoverable failure (ordinary Exception or an extension
-            // LinkageError such as the confirmed Asura Scans NoClassDefFoundError) now also
-            // gets recorded in SourceRuntimeFailureRegistry, not just silently swallowed.
-            val filterListResult = SourceRuntime.run(
-                source,
-                SourceRuntimeOperation.FilterList,
-                coroutineDispatcher,
-                bypassSuppression = bypassSourceFailureSuppression,
-            ) {
-                getFilterList()
-            }
-            // KMK C3 (E4.3): free byproduct of the FilterList fetch this call site already makes
-            // for search-query purposes -- records this source's genre-like filter labels into
-            // the process-lifetime focus criterion catalog cache, no extra network call. See
-            // SourceGenreCatalogCache's own doc for why this is "not limited to currently loaded
-            // recommendation results."
-            //
-            // KMK F2-03 corrective slice B: passes the raw Result (not an already-collapsed
-            // FilterList) so record() can distinguish a genuinely successful empty extraction
-            // (prunes stale labels) from a fetch failure (retains the last known-good labels) --
-            // see SourceGenreCatalogCache.record's own doc. refreshGeneration is this whole
-            // refresh()'s own resultGeneration, captured once before any per-source search began
-            // (see refresh()'s own comment on refreshGeneration), so a stale, superseded refresh's
-            // late-arriving result can never overwrite a newer refresh's fresher one for the same
-            // source.
-            exh.recs.sources.SourceGenreCatalogCache.record(source.id, refreshGeneration, filterListResult)
-            val filterList = filterListResult.getOrElse { FilterList() }
-            val searchParams = GenreFilterMapper.buildSearch(
-                filterList,
-                plan.tags,
-                aliasCandidates,
-                plan.forceTextOnly,
-                // KMK --> v0.7.0: Phase 7 — push blocked tags as exclusion filters
-                blockedGenres = profile.blockedGroups.toList(),
-                aliasMap = aliasMap,
-                // KMK <--
-            )
-
-            val filtersJson = serializeRecommendationFilters(searchParams.filters, filterSerializer)
-            if (currentCoroutineContext().isActive) {
-                mutableState.update { state ->
-                    val current = state.searchContexts[source.id]
-                    if (state.resultGeneration != refreshGeneration || current == null) return@update state
-                    val search = current.copy(textQuery = searchParams.textQuery, topTags = plan.tags, filtersJson = filtersJson)
-                    state.copy(searchContexts = state.searchContexts.mutate { it[source.id] = search })
-                }
-            }
-
-            // KMK v0.8.10-fix7: routed through SourceRuntime instead of a raw call inside
-            // withContext -- getOrThrowSourceRuntimeException() converts a recoverable failure
-            // (which may be a raw LinkageError, an Error not an Exception) into
-            // RecoverableSourceRuntimeException so the existing outer catch(Exception) below
-            // records it as lastError through the primary containment path, not the defensive
-            // catch(Error) below. A genuinely fatal error or CancellationException still
-            // propagates directly out of SourceRuntime.run() itself, before ever reaching this
-            // line.
-            val concreteQuery = plan.type.name + ":" + searchParams.textQuery + ":" + filtersJson
-            val observationQuery = if (naturalObservationEnabled()) concreteQuery else ""
-            val pageCursorDigest = MessageDigest.getInstance("SHA-256").digest(concreteQuery.toByteArray()).joinToString("") {
-                "%02x".format(it)
-            }
-            val discoveryKey = "$queryKey:pages:$pageCursorDigest"
-            var currentProgressRecords = if (!discoveryAllowance.available) {
-                emptyList()
-            } else {
-                try {
-                    progressStore.progressRecords(source.id, discoveryKey)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    emptyList()
-                }
-            }
-            val pageRequest = naturalObservation.requestStart(
-                refreshGeneration,
-                source.id,
-                observationQuery,
-                fingerprint,
-                1,
-            )
-            val page = runObservedPersonalizedSearch(
-                source,
-                searchParams,
-                1,
-                pageRequest,
-                bypassSourceFailureSuppression,
-            )
-
-            val rawSMangas = RecommendationRawCandidatePolicy.distinctWithinLimit(page.mangas, rawCap) { it.url }
-            if (rawSMangas.isNotEmpty()) hadRawResults = true
-
-            // KMK v0.8.13: extracted -- identical raw-manga-to-scored-recommendations pipeline
-            // used by both this plan loop and the catalogue fallback (see processRawCandidates).
-            val discoveryEnabled = discoveryAllowance.available &&
-                page.hasNextPage &&
-                (currentProgressRecords.isEmpty() || RecommendationDiscoveryPlanner.nextPageToProbe(currentProgressRecords, clock()) != null)
-            val pageOneEnrichLimit = if (discoveryEnabled) enrichLimit - enrichLimit / 2 else enrichLimit
-            val processed = processRawCandidates(
-                source, rawSMangas, tasteByKey, visibility, seenKeys, minChapterCount,
-                hideKnownManga, pageOneEnrichLimit, displayLimit, profile, aliasMap,
-            )
-            val localized = processed.localized
-            val knownIds = processed.knownIds
-            val scoredCount = processed.scoredCount
-            val recommendations = processed.recommendations
-
-            // KMK --> v0.7.38: upsert page-1 results to memory + try additional page
-            // memoryStore.upsertBatch already rethrows CancellationException and swallows
-            // ordinary exceptions internally (RecommendationCandidateMemoryStore); this
-            // try/catch only guards against a future change to that internal contract.
-            try {
-                memoryStore.upsertBatch(
-                    sourceId = source.id,
-                    querySignature = queryKey,
-                    queryTags = topTags,
-                    queryStrategy = plan.type.name,
-                    page = 1,
-                    profileFingerprint = fingerprint,
-                    recommendations = recommendations,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-            }
-            for (recommendation in recommendations) {
-                val key = recommendation.manga.source to recommendation.manga.url
-                admitted.merge(key, recommendation) { previous, current ->
-                    if (current.score > previous.score) current else previous
-                }
-            }
-            pageRequest?.let {
-                contributions += ForYouNaturalRequestObservation.Contribution(
-                    it,
-                    recommendations.map { rec -> rec.manga.source to rec.manga.url }.toSet(),
-                )
-            }
-            // Retain short results for the next strategy. When a viable later page is available,
-            // let this strategy use the reserved enrichment allowance before moving on.
-            val separateFocusQueries = currentCoroutineContext()[RecommendationFocusPolicy.Discovery]?.usesSeparateQueries == true
-            val underfilled = (admitted.size < minUseful || separateFocusQueries) && !isLastPlan
-            if (underfilled && (!discoveryEnabled || rawSMangas.isEmpty())) {
-                return PersonalizedPlanAttemptResult(null, hadRawResults, null, shouldContinue = true)
-            }
-            try {
-                progressStore.recordProgress(
-                    sourceId = source.id,
-                    querySignature = queryKey,
-                    queryTags = topTags,
-                    queryStrategy = plan.type.name,
-                    page = 1,
-                    profileFingerprint = fingerprint,
-                    rawCount = rawSMangas.size,
-                    localizedCount = localized.size,
-                    scoredCount = scoredCount,
-                    visibleCount = recommendations.size,
-                    filteredCount = rawSMangas.size - localized.size,
-                    status = when {
-                        recommendations.isNotEmpty() -> RecommendationDiscoveryProgress.STATUS_SUCCESS
-                        rawSMangas.isNotEmpty() -> RecommendationDiscoveryProgress.STATUS_FILTERED
-                        else -> RecommendationDiscoveryProgress.STATUS_EMPTY
-                    },
-                )
-                // Keep the planner's local snapshot in step with the page-1 write. Without
-                // this, a fresh query has an empty pre-refresh snapshot and cannot schedule
-                // its first additional page until a later refresh, regardless of the user's
-                // configured discovery effort.
-                currentProgressRecords = currentProgressRecords
-                    .filterNot { it.page == 1 }
-                    .plus(
-                        RecommendationDiscoveryProgress(
-                            sourceId = source.id,
-                            querySignature = discoveryKey,
-                            queryTagsJson = topTags.joinToString(","),
-                            queryStrategy = plan.type.name,
-                            page = 1,
-                            evaluatedAt = clock(),
-                            rawCount = rawSMangas.size,
-                            localizedCount = localized.size,
-                            scoredCount = scoredCount,
-                            visibleCount = recommendations.size,
-                            filteredCount = rawSMangas.size - localized.size,
-                            status = when {
-                                recommendations.isNotEmpty() -> RecommendationDiscoveryProgress.STATUS_SUCCESS
-                                rawSMangas.isNotEmpty() -> RecommendationDiscoveryProgress.STATUS_FILTERED
-                                else -> RecommendationDiscoveryProgress.STATUS_EMPTY
-                            },
-                            errorMessage = null,
-                            profileFingerprint = fingerprint,
-                        ),
-                    )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-            }
-            // KMK <--
-
-            // A refresh shares one page and candidate allowance across this source's strategies.
-            // Recheck the request's frontier after each page to respect backoff and the last page.
-            val additionalPageResults = mutableListOf<PersonalRecommendation>()
-            val additionalContributions = mutableListOf<ForYouNaturalRequestObservation.Contribution>()
-            if (
-                discoveryEnabled &&
-                RecommendationAdditionalPagePolicy.shouldDiscoverAdditionalPage(
-                    planType = plan.type,
-                    pageOneRawCount = rawSMangas.size,
-                    pageOneVisibleCount = recommendations.size,
-                    lastError = null,
-                )
-            ) {
-                val plannedPages = RecommendationDiscoveryPlanner.planAdditionalPages(
-                    progressRecords = currentProgressRecords,
-                    maxAdditionalPages = discoveryAllowance.pages,
-                    nowMs = clock(),
-                )
-                for ((iteration, plannedPage) in plannedPages.withIndex()) {
-                    if (!currentCoroutineContext().isActive) break
-                    // The planner assumes each earlier probe succeeds. Reconcile that plan
-                    // against the persisted frontier before each probe so a retryable,
-                    // blocked, or exhausted result never causes a later page to be probed.
-                    val nextPage = RecommendationDiscoveryPlanner.nextPageToProbe(
-                        currentProgressRecords,
-                        clock(),
-                    ) ?: break
-                    if (nextPage != plannedPage) break
-                    val additionalPage = discoverAdditionalPageObserved(
-                        source = source,
-                        progressRecords = currentProgressRecords,
-                        queryKey = discoveryKey,
-                        topTags = topTags,
-                        fingerprint = fingerprint,
-                        queryStrategy = plan.type.name,
-                        searchParams = searchParams,
-                        tasteByKey = tasteByKey,
-                        visibility = visibility,
-                        seenKeys = seenKeys,
-                        profile = profile,
-                        aliasMap = aliasMap,
-                        minChapterCount = minChapterCount,
-                        // KMK --> v0.7.41 follow-up
-                        hideKnownManga = hideKnownManga,
-                        // KMK <--
-                        candidateBudget = discoveryAllowance.candidates,
-                        refreshGeneration = refreshGeneration,
-                        observationQuery = observationQuery,
-                        enrichLimit = enrichLimit,
-                    )
-                    val (pageResults, probedPage, consumedCandidateCount) = additionalPage
-                    additionalPage.observation?.let(additionalContributions::add)
-                    if (probedPage == 0) break
-                    discoveryAllowance.pages--
-                    discoveryAllowance.candidates -= consumedCandidateCount
-                    if (pageResults.isNotEmpty()) {
-                        additionalPageResults += pageResults
-                        // memoryStore.upsertBatch already rethrows CancellationException and
-                        // swallows ordinary exceptions internally; this try/catch only guards
-                        // against a future change to that internal contract.
-                        try {
-                            memoryStore.upsertBatch(
-                                sourceId = source.id,
-                                querySignature = queryKey,
-                                queryTags = topTags,
-                                queryStrategy = plan.type.name,
-                                page = probedPage,
-                                profileFingerprint = fingerprint,
-                                recommendations = pageResults,
-                            )
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                        }
-                    }
-                    // The candidate budget is an aggregate per-refresh bound. Do not continue
-                    // probing planned pages after the bound is exhausted; a zero budget would
-                    // otherwise still create a page probe with no candidates to process. The
-                    // check follows the memory upsert so the final allowed page is retained.
-                    if (discoveryAllowance.candidates <= 0 || !additionalPage.mayAdvance) break
-                    if (iteration + 1 < plannedPages.size) {
-                        currentProgressRecords = try {
-                            val pageOne = currentProgressRecords.filter { it.page == 1 }
-                            pageOne + progressStore.progressRecords(source.id, discoveryKey).filter { it.page > 1 }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            currentProgressRecords
-                        }
-                    }
-                }
-            }
-            for (rec in additionalPageResults) admitted.putIfAbsent(rec.manga.source to rec.manga.url, rec)
-            contributions.addAll(additionalContributions)
-            if (underfilled && admitted.size < minUseful) {
-                return PersonalizedPlanAttemptResult(null, hadRawResults, null, shouldContinue = true)
-            }
-            // KMK <--
-            try {
-                memoryStore.pruneIfNeeded(source.id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-            }
-
-            // KMK v0.8.13: extracted -- identical remembered+fresh merge pipeline used by both
-            // this plan loop and the catalogue fallback (see mergeFreshAndRememberedCandidates).
-            // Every admitted page competes in the same merge and final visibility check.
-            val allNew = admitted.values.toList()
-            // Bounded additive
-            // Latest augmentation -- see tryAdditiveLatestAugmentation's KDoc for why this is the
-            // structural fix for "Latest does not run when personalized results already exist".
-            // Only ever reached from this success path (mutually exclusive with the
-            // hadRawResults == false rescue path further below), and shares the same per-refresh
-            // budget pool, so total Latest source-touches per refresh stay bounded either way.
-            val latestAdditive = tryAdditiveLatestAugmentation(
-                source, queryKey, fingerprint, topTags, profile, aliasMap, tasteByKey, visibility,
-                seenKeys, hideKnownManga, minChapterCount, enrichLimit, displayLimit, rawCap,
-                latestBudgetState = latestBudgetState,
-                excludeMangaIds = allNew.mapNotNull { it.manga.id.takeIf { id -> id != 0L } }.toSet(),
-            )
-            // Bounded soft
-            // reordering by local exposure history -- see ExposureRerankContext/
-            // RecommendationDisplayReranker. Batched once per source (not once per card); a
-            // failed lookup fails open to no reordering (ExposureRerankContext.NONE), never to
-            // hiding results. "Interacted" is derived live from favorite + existing taste data
-            // already loaded for this refresh -- not a stored copy -- so it is always current.
-            // KMK v0.8.25: a few "because you loved" / "something different" cards, bounded per refresh
-            val explorationAdditive = tryAdditiveExplorationAugmentation(
-                source, queryKey, fingerprint, topTags, profile, aliasMap, tasteByKey, visibility,
-                seenKeys, hideKnownManga, minChapterCount, enrichLimit, displayLimit, rawCap,
-                state = latestBudgetState,
-                excludeMangaIds = (allNew + latestAdditive).mapNotNull { it.manga.id.takeIf { id -> id != 0L } }.toSet(),
-            )
-            val candidatePool = allNew + latestAdditive + explorationAdditive
-            val exposureContext = buildExposureRerankContext(source.id, candidatePool, tasteByKey)
-            val mergedRecommendations = mergeFreshAndRememberedCandidates(
-                remembered, candidatePool, profile, aliasMap, tasteByKey, visibility, seenKeys,
-                knownIds, displayLimit, minChapterCount, hideKnownManga, exposureContext,
-                dataSaving = dataSaving,
-            )
-
-            // KMK v0.8.24: nothing to show yet. Previously the last search step returned its empty result here, so the
-            // Latest lane and the Popular fallback after the search chain never ran for a source whose searches found
-            // nothing. Hand back to the chain instead; searchSource then tries them and decides the final status.
-            if (mergedRecommendations.isEmpty()) {
-                return PersonalizedPlanAttemptResult(
-                    outcome = null,
-                    hadRawResults = hadRawResults,
-                    lastError = null,
-                    shouldContinue = true,
-                )
-            }
-
-            val singleQueryResult = contributions.size == 1 && mergedRecommendations.all { shown ->
-                recommendations.any { it.manga.id == shown.manga.id }
-            }
-            saveQualifiedSlate(source.id, queryKey, fingerprint, mergedRecommendations, pageRequest.takeIf { singleQueryResult })
-            val status = RecommendationSourceRunStatus(
-                sourceId = source.id,
-                status = if (mergedRecommendations.isNotEmpty()) {
-                    RecommendationSourceStatus.Shown
-                } else if (hadRawResults) {
-                    RecommendationSourceStatus.FilteredOut
-                } else {
-                    RecommendationSourceStatus.NoMatches
-                },
-                visibleCount = mergedRecommendations.size,
-                evaluatedCount = progressStore.progressRecords(source.id, queryKey)
-                    .sumOf { it.rawCount }
-                    .coerceAtLeast(0),
-            )
-            return PersonalizedPlanAttemptResult(
-                outcome = SourceSearchOutcome(
-                    source = source,
-                    result = PersonalRecommendationResult.Success(mergedRecommendations),
-                    // KMK --> v0.7.44 Phase D.3: only persist this strategy as "successful" when it
-                    // actually produced a visible result. Previously this was set unconditionally
-                    // once the last plan in the chain was reached, so a source could get "locked"
-                    // onto a strategy that produced zero results just because it was tried last.
-                    successfulStrategy = plan.type.takeIf {
-                        recommendations.any { current -> mergedRecommendations.any { it.manga.id == current.manga.id } }
-                    },
-                    // KMK <--
-                    status = status,
-                    isUseful = mergedRecommendations.isNotEmpty(),
-                    observation = contributions.toList(),
-                ),
-                hadRawResults = hadRawResults,
-                lastError = lastError,
-                shouldContinue = false,
-            )
+            return searchPlan()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -3110,6 +2797,420 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             outcome = null,
             hadRawResults = hadRawResults,
             lastError = lastError,
+            shouldContinue = false,
+        )
+    }
+
+    private suspend fun PersonalizedPlanRequest.searchPlan(): PersonalizedPlanAttemptResult {
+        // KMK v0.8.10-fix4: routed through SourceRuntime instead of a local
+        // try/catch(Exception) -- a recoverable failure (ordinary Exception or an extension
+        // LinkageError such as the confirmed Asura Scans NoClassDefFoundError) now also
+        // gets recorded in SourceRuntimeFailureRegistry, not just silently swallowed.
+        val filterListResult = SourceRuntime.run(
+            source,
+            SourceRuntimeOperation.FilterList,
+            coroutineDispatcher,
+            bypassSuppression = bypassSourceFailureSuppression,
+        ) {
+            getFilterList()
+        }
+        // KMK C3 (E4.3): free byproduct of the FilterList fetch this call site already makes
+        // for search-query purposes -- records this source's genre-like filter labels into
+        // the process-lifetime focus criterion catalog cache, no extra network call. See
+        // SourceGenreCatalogCache's own doc for why this is "not limited to currently loaded
+        // recommendation results."
+        //
+        // KMK F2-03 corrective slice B: passes the raw Result (not an already-collapsed
+        // FilterList) so record() can distinguish a genuinely successful empty extraction
+        // (prunes stale labels) from a fetch failure (retains the last known-good labels) --
+        // see SourceGenreCatalogCache.record's own doc. refreshGeneration is this whole
+        // refresh()'s own resultGeneration, captured once before any per-source search began
+        // (see refresh()'s own comment on refreshGeneration), so a stale, superseded refresh's
+        // late-arriving result can never overwrite a newer refresh's fresher one for the same
+        // source.
+        exh.recs.sources.SourceGenreCatalogCache.record(source.id, refreshGeneration, filterListResult)
+        val filterList = filterListResult.getOrElse { FilterList() }
+        val searchParams = GenreFilterMapper.buildSearch(
+            filterList,
+            plan.tags,
+            aliasCandidates,
+            plan.forceTextOnly,
+            // KMK --> v0.7.0: Phase 7 — push blocked tags as exclusion filters
+            blockedGenres = profile.blockedGroups.toList(),
+            aliasMap = aliasMap,
+            // KMK <--
+        )
+
+        val filtersJson = serializeRecommendationFilters(searchParams.filters, filterSerializer)
+        if (currentCoroutineContext().isActive) {
+            mutableState.update { state ->
+                val current = state.searchContexts[source.id]
+                if (state.resultGeneration != refreshGeneration || current == null) return@update state
+                val search = current.copy(textQuery = searchParams.textQuery, topTags = plan.tags, filtersJson = filtersJson)
+                state.copy(searchContexts = state.searchContexts.mutate { it[source.id] = search })
+            }
+        }
+
+        // KMK v0.8.10-fix7: routed through SourceRuntime instead of a raw call inside
+        // withContext -- getOrThrowSourceRuntimeException() converts a recoverable failure
+        // (which may be a raw LinkageError, an Error not an Exception) into
+        // RecoverableSourceRuntimeException so the existing outer catch(Exception) below
+        // records it as lastError through the primary containment path, not the defensive
+        // catch(Error) below. A genuinely fatal error or CancellationException still
+        // propagates directly out of SourceRuntime.run() itself, before ever reaching this
+        // line.
+        val concreteQuery = plan.type.name + ":" + searchParams.textQuery + ":" + filtersJson
+        val observationQuery = if (naturalObservationEnabled()) concreteQuery else ""
+        val pageCursorDigest = MessageDigest.getInstance("SHA-256").digest(concreteQuery.toByteArray()).joinToString("") {
+            "%02x".format(it)
+        }
+        val discoveryKey = "$queryKey:pages:$pageCursorDigest"
+        var currentProgressRecords = if (!discoveryAllowance.available) {
+            emptyList()
+        } else {
+            try {
+                progressStore.progressRecords(source.id, discoveryKey)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        val pageRequest = naturalObservation.requestStart(
+            refreshGeneration,
+            source.id,
+            observationQuery,
+            fingerprint,
+            1,
+        )
+        val page = runObservedPersonalizedSearch(
+            source,
+            searchParams,
+            1,
+            pageRequest,
+            bypassSourceFailureSuppression,
+        )
+
+        val rawSMangas = RecommendationRawCandidatePolicy.distinctWithinLimit(page.mangas, rawCap) { it.url }
+        if (rawSMangas.isNotEmpty()) hadRawResults = true
+
+        // KMK v0.8.13: extracted -- identical raw-manga-to-scored-recommendations pipeline
+        // used by both this plan loop and the catalogue fallback (see processRawCandidates).
+        val discoveryEnabled = discoveryAllowance.available &&
+            page.hasNextPage &&
+            (currentProgressRecords.isEmpty() || RecommendationDiscoveryPlanner.nextPageToProbe(currentProgressRecords, clock()) != null)
+        val pageOneEnrichLimit = if (discoveryEnabled) enrichLimit - enrichLimit / 2 else enrichLimit
+        val processed = processRawCandidates(
+            source, rawSMangas, tasteByKey, visibility, seenKeys, minChapterCount,
+            hideKnownManga, pageOneEnrichLimit, displayLimit, profile, aliasMap,
+        )
+        val localized = processed.localized
+        val knownIds = processed.knownIds
+        val scoredCount = processed.scoredCount
+        val recommendations = processed.recommendations
+
+        // KMK --> v0.7.38: upsert page-1 results to memory + try additional page
+        // memoryStore.upsertBatch already rethrows CancellationException and swallows
+        // ordinary exceptions internally (RecommendationCandidateMemoryStore); this
+        // try/catch only guards against a future change to that internal contract.
+        try {
+            memoryStore.upsertBatch(
+                sourceId = source.id,
+                querySignature = queryKey,
+                queryTags = topTags,
+                queryStrategy = plan.type.name,
+                page = 1,
+                profileFingerprint = fingerprint,
+                recommendations = recommendations,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+        }
+        for (recommendation in recommendations) {
+            val key = recommendation.manga.source to recommendation.manga.url
+            admitted.merge(key, recommendation) { previous, current ->
+                if (current.score > previous.score) current else previous
+            }
+        }
+        pageRequest?.let {
+            contributions += ForYouNaturalRequestObservation.Contribution(
+                it,
+                recommendations.map { rec -> rec.manga.source to rec.manga.url }.toSet(),
+            )
+        }
+        // Retain short results for the next strategy. When a viable later page is available,
+        // let this strategy use the reserved enrichment allowance before moving on.
+        val separateFocusQueries = currentCoroutineContext()[RecommendationFocusPolicy.Discovery]?.usesSeparateQueries == true
+        val underfilled = (admitted.size < minUseful || separateFocusQueries) && !isLastPlan
+        if (underfilled && (!discoveryEnabled || rawSMangas.isEmpty())) {
+            return PersonalizedPlanAttemptResult(null, hadRawResults, null, shouldContinue = true)
+        }
+        try {
+            progressStore.recordProgress(
+                sourceId = source.id,
+                querySignature = queryKey,
+                queryTags = topTags,
+                queryStrategy = plan.type.name,
+                page = 1,
+                profileFingerprint = fingerprint,
+                rawCount = rawSMangas.size,
+                localizedCount = localized.size,
+                scoredCount = scoredCount,
+                visibleCount = recommendations.size,
+                filteredCount = rawSMangas.size - localized.size,
+                status = when {
+                    recommendations.isNotEmpty() -> RecommendationDiscoveryProgress.STATUS_SUCCESS
+                    rawSMangas.isNotEmpty() -> RecommendationDiscoveryProgress.STATUS_FILTERED
+                    else -> RecommendationDiscoveryProgress.STATUS_EMPTY
+                },
+            )
+            // Keep the planner's local snapshot in step with the page-1 write. Without
+            // this, a fresh query has an empty pre-refresh snapshot and cannot schedule
+            // its first additional page until a later refresh, regardless of the user's
+            // configured discovery effort.
+            currentProgressRecords = currentProgressRecords
+                .filterNot { it.page == 1 }
+                .plus(
+                    RecommendationDiscoveryProgress(
+                        sourceId = source.id,
+                        querySignature = discoveryKey,
+                        queryTagsJson = topTags.joinToString(","),
+                        queryStrategy = plan.type.name,
+                        page = 1,
+                        evaluatedAt = clock(),
+                        rawCount = rawSMangas.size,
+                        localizedCount = localized.size,
+                        scoredCount = scoredCount,
+                        visibleCount = recommendations.size,
+                        filteredCount = rawSMangas.size - localized.size,
+                        status = when {
+                            recommendations.isNotEmpty() -> RecommendationDiscoveryProgress.STATUS_SUCCESS
+                            rawSMangas.isNotEmpty() -> RecommendationDiscoveryProgress.STATUS_FILTERED
+                            else -> RecommendationDiscoveryProgress.STATUS_EMPTY
+                        },
+                        errorMessage = null,
+                        profileFingerprint = fingerprint,
+                    ),
+                )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+        }
+        // KMK <--
+
+        discoverLaterPlanPages(searchParams, discoveryKey, observationQuery, currentProgressRecords, discoveryEnabled, rawSMangas, recommendations)
+        if (underfilled && admitted.size < minUseful) {
+            return PersonalizedPlanAttemptResult(null, hadRawResults, null, shouldContinue = true)
+        }
+        // KMK <--
+        return finishPlan(recommendations, knownIds, pageRequest)
+    }
+
+    /** Probes later pages and adds what they find to [PersonalizedPlanRequest.admitted] and its contributions. */
+    private suspend fun PersonalizedPlanRequest.discoverLaterPlanPages(
+        searchParams: GenreFilterMapper.SearchParams,
+        discoveryKey: String,
+        observationQuery: String,
+        pageOneProgress: List<RecommendationDiscoveryProgress>,
+        discoveryEnabled: Boolean,
+        rawSMangas: List<SManga>,
+        recommendations: List<PersonalRecommendation>,
+    ) {
+        // A refresh shares one page and candidate allowance across this source's strategies.
+        // Recheck the request's frontier after each page to respect backoff and the last page.
+        var currentProgressRecords = pageOneProgress
+        val additionalPageResults = mutableListOf<PersonalRecommendation>()
+        val additionalContributions = mutableListOf<ForYouNaturalRequestObservation.Contribution>()
+        if (
+            discoveryEnabled &&
+            RecommendationAdditionalPagePolicy.shouldDiscoverAdditionalPage(
+                planType = plan.type,
+                pageOneRawCount = rawSMangas.size,
+                pageOneVisibleCount = recommendations.size,
+                lastError = null,
+            )
+        ) {
+            val plannedPages = RecommendationDiscoveryPlanner.planAdditionalPages(
+                progressRecords = currentProgressRecords,
+                maxAdditionalPages = discoveryAllowance.pages,
+                nowMs = clock(),
+            )
+            for ((iteration, plannedPage) in plannedPages.withIndex()) {
+                if (!currentCoroutineContext().isActive) break
+                // The planner assumes each earlier probe succeeds. Reconcile that plan
+                // against the persisted frontier before each probe so a retryable,
+                // blocked, or exhausted result never causes a later page to be probed.
+                val nextPage = RecommendationDiscoveryPlanner.nextPageToProbe(
+                    currentProgressRecords,
+                    clock(),
+                ) ?: break
+                if (nextPage != plannedPage) break
+                val additionalPage = discoverAdditionalPageObserved(
+                    source = source,
+                    progressRecords = currentProgressRecords,
+                    queryKey = discoveryKey,
+                    topTags = topTags,
+                    fingerprint = fingerprint,
+                    queryStrategy = plan.type.name,
+                    searchParams = searchParams,
+                    tasteByKey = tasteByKey,
+                    visibility = visibility,
+                    seenKeys = seenKeys,
+                    profile = profile,
+                    aliasMap = aliasMap,
+                    minChapterCount = minChapterCount,
+                    // KMK --> v0.7.41 follow-up
+                    hideKnownManga = hideKnownManga,
+                    // KMK <--
+                    candidateBudget = discoveryAllowance.candidates,
+                    refreshGeneration = refreshGeneration,
+                    observationQuery = observationQuery,
+                    enrichLimit = enrichLimit,
+                )
+                val (pageResults, probedPage, consumedCandidateCount) = additionalPage
+                additionalPage.observation?.let(additionalContributions::add)
+                if (probedPage == 0) break
+                discoveryAllowance.pages--
+                discoveryAllowance.candidates -= consumedCandidateCount
+                if (pageResults.isNotEmpty()) {
+                    additionalPageResults += pageResults
+                    // memoryStore.upsertBatch already rethrows CancellationException and
+                    // swallows ordinary exceptions internally; this try/catch only guards
+                    // against a future change to that internal contract.
+                    try {
+                        memoryStore.upsertBatch(
+                            sourceId = source.id,
+                            querySignature = queryKey,
+                            queryTags = topTags,
+                            queryStrategy = plan.type.name,
+                            page = probedPage,
+                            profileFingerprint = fingerprint,
+                            recommendations = pageResults,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                    }
+                }
+                // The candidate budget is an aggregate per-refresh bound. Do not continue
+                // probing planned pages after the bound is exhausted; a zero budget would
+                // otherwise still create a page probe with no candidates to process. The
+                // check follows the memory upsert so the final allowed page is retained.
+                if (discoveryAllowance.candidates <= 0 || !additionalPage.mayAdvance) break
+                if (iteration + 1 < plannedPages.size) {
+                    currentProgressRecords = try {
+                        val pageOne = currentProgressRecords.filter { it.page == 1 }
+                        pageOne + progressStore.progressRecords(source.id, discoveryKey).filter { it.page > 1 }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        currentProgressRecords
+                    }
+                }
+            }
+        }
+        for (rec in additionalPageResults) admitted.putIfAbsent(rec.manga.source to rec.manga.url, rec)
+        contributions.addAll(additionalContributions)
+    }
+
+    private suspend fun PersonalizedPlanRequest.finishPlan(
+        recommendations: List<PersonalRecommendation>,
+        knownIds: Set<Long>,
+        pageRequest: ForYouNaturalRequestObservation.Request?,
+    ): PersonalizedPlanAttemptResult {
+        try {
+            memoryStore.pruneIfNeeded(source.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+        }
+
+        // KMK v0.8.13: extracted -- identical remembered+fresh merge pipeline used by both
+        // this plan loop and the catalogue fallback (see mergeFreshAndRememberedCandidates).
+        // Every admitted page competes in the same merge and final visibility check.
+        val allNew = admitted.values.toList()
+        // Bounded additive
+        // Latest augmentation -- see tryAdditiveLatestAugmentation's KDoc for why this is the
+        // structural fix for "Latest does not run when personalized results already exist".
+        // Only ever reached from this success path (mutually exclusive with the
+        // hadRawResults == false rescue path further below), and shares the same per-refresh
+        // budget pool, so total Latest source-touches per refresh stay bounded either way.
+        val latestAdditive = tryAdditiveLatestAugmentation(
+            source, queryKey, fingerprint, topTags, profile, aliasMap, tasteByKey, visibility,
+            seenKeys, hideKnownManga, minChapterCount, enrichLimit, displayLimit, rawCap,
+            latestBudgetState = latestBudgetState,
+            excludeMangaIds = allNew.mapNotNull { it.manga.id.takeIf { id -> id != 0L } }.toSet(),
+        )
+        // Bounded soft
+        // reordering by local exposure history -- see ExposureRerankContext/
+        // RecommendationDisplayReranker. Batched once per source (not once per card); a
+        // failed lookup fails open to no reordering (ExposureRerankContext.NONE), never to
+        // hiding results. "Interacted" is derived live from favorite + existing taste data
+        // already loaded for this refresh -- not a stored copy -- so it is always current.
+        // KMK v0.8.25: a few "because you loved" / "something different" cards, bounded per refresh
+        val explorationAdditive = tryAdditiveExplorationAugmentation(
+            source, queryKey, fingerprint, topTags, profile, aliasMap, tasteByKey, visibility,
+            seenKeys, hideKnownManga, minChapterCount, enrichLimit, displayLimit, rawCap,
+            state = latestBudgetState,
+            excludeMangaIds = (allNew + latestAdditive).mapNotNull { it.manga.id.takeIf { id -> id != 0L } }.toSet(),
+        )
+        val candidatePool = allNew + latestAdditive + explorationAdditive
+        val exposureContext = buildExposureRerankContext(source.id, candidatePool, tasteByKey)
+        val mergedRecommendations = mergeFreshAndRememberedCandidates(
+            remembered, candidatePool, profile, aliasMap, tasteByKey, visibility, seenKeys,
+            knownIds, displayLimit, minChapterCount, hideKnownManga, exposureContext,
+            dataSaving = dataSaving,
+        )
+
+        // KMK v0.8.24: nothing to show yet. Previously the last search step returned its empty result here, so the
+        // Latest lane and the Popular fallback after the search chain never ran for a source whose searches found
+        // nothing. Hand back to the chain instead; searchSource then tries them and decides the final status.
+        if (mergedRecommendations.isEmpty()) {
+            return PersonalizedPlanAttemptResult(
+                outcome = null,
+                hadRawResults = hadRawResults,
+                lastError = null,
+                shouldContinue = true,
+            )
+        }
+
+        val singleQueryResult = contributions.size == 1 && mergedRecommendations.all { shown ->
+            recommendations.any { it.manga.id == shown.manga.id }
+        }
+        saveQualifiedSlate(source.id, queryKey, fingerprint, mergedRecommendations, pageRequest.takeIf { singleQueryResult })
+        val status = RecommendationSourceRunStatus(
+            sourceId = source.id,
+            status = if (mergedRecommendations.isNotEmpty()) {
+                RecommendationSourceStatus.Shown
+            } else if (hadRawResults) {
+                RecommendationSourceStatus.FilteredOut
+            } else {
+                RecommendationSourceStatus.NoMatches
+            },
+            visibleCount = mergedRecommendations.size,
+            evaluatedCount = progressStore.progressRecords(source.id, queryKey)
+                .sumOf { it.rawCount }
+                .coerceAtLeast(0),
+        )
+        return PersonalizedPlanAttemptResult(
+            outcome = SourceSearchOutcome(
+                source = source,
+                result = PersonalRecommendationResult.Success(mergedRecommendations),
+                // KMK --> v0.7.44 Phase D.3: only persist this strategy as "successful" when it
+                // actually produced a visible result. Previously this was set unconditionally
+                // once the last plan in the chain was reached, so a source could get "locked"
+                // onto a strategy that produced zero results just because it was tried last.
+                successfulStrategy = plan.type.takeIf {
+                    recommendations.any { current -> mergedRecommendations.any { it.manga.id == current.manga.id } }
+                },
+                // KMK <--
+                status = status,
+                isUseful = mergedRecommendations.isNotEmpty(),
+                observation = contributions.toList(),
+            ),
+            hadRawResults = hadRawResults,
+            lastError = null,
             shouldContinue = false,
         )
     }

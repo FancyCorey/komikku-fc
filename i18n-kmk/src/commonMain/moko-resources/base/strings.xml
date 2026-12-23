@@ -1990,6 +1990,7 @@
     <string name="alternate_source_reader_main_saved_library_failed">Main source updated. Couldn’t add to the library. Try adding it again.</string>
     <string name="tracker_binding_changed">The tracker link changed. Reopen tracking and try again.</string>
     <string name="alternate_source_reader_add_failed">Couldn’t add to library. Try again.</string>
+    <string name="alternate_source_reader_remove_failed">Couldn’t remove from library. Try again.</string>
     <string name="alternate_source_reader_main_failed">Couldn’t change the main source.</string>
     <!-- KMK --> <string name="alternate_source_reader_return">Back to original source</string>
     <!-- KMK --> <string name="alternate_source_reader_correct">Save this chapter as the match</string>

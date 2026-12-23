@@ -333,7 +333,10 @@ open class ReaderActivity : BaseActivity() {
 
         viewModel.state
             .map { it.manga }
-            .distinctUntilChanged()
+            // KMK: adding or removing the library entry from the reader doesn't rebuild the viewer (or close the menus)
+            .distinctUntilChanged { old, new ->
+                old?.copy(favorite = false, dateAdded = 0L) == new?.copy(favorite = false, dateAdded = 0L)
+            }
             .filterNotNull()
             .onEach { updateViewer() }
             .launchIn(lifecycleScope)
@@ -383,6 +386,9 @@ open class ReaderActivity : BaseActivity() {
                     // KMK Confirmed Blocker Remediation follow-up Phase 2 -->
                     is ReaderViewModel.Event.LibraryAddResult -> {
                         toast(if (event.saved) MR.strings.manga_added_library else KMR.strings.alternate_source_reader_add_failed)
+                    }
+                    is ReaderViewModel.Event.LibraryRemoveResult -> {
+                        toast(if (event.removed) MR.strings.manga_removed_library else KMR.strings.alternate_source_reader_remove_failed)
                     }
                     is ReaderViewModel.Event.MainSourceSaved -> {
                         toast(
@@ -472,10 +478,24 @@ open class ReaderActivity : BaseActivity() {
 
                 ContentOverlay(state = state)
 
+                // KMK: Page discovery precedes viewer creation, including on slow connections. While loading, the
+                // screen sits under the menus so reader settings stay usable; a failure covers them with its choices.
+                if (!isBlockedBySchedule && opening && failure == null) {
+                    ReaderOpeningOverlay(
+                        failure = null,
+                        retry = {},
+                        alternate = null,
+                        back = { finish() },
+                        onTap = {
+                            menusShownForOpening = false
+                            setMenuVisibility(!viewModel.state.value.menuVisible)
+                        },
+                    )
+                }
+
                 AppBars(state = state)
 
-                // KMK: Page discovery precedes viewer creation, including on slow connections.
-                if (!isBlockedBySchedule && (opening || failure != null)) {
+                if (!isBlockedBySchedule && failure != null) {
                     ReaderOpeningOverlay(
                         failure = failure,
                         retry = { retryOpen?.invoke() },
@@ -1006,6 +1026,9 @@ open class ReaderActivity : BaseActivity() {
     private var retryOpen: (() -> Unit)? = null
     private var alternateOpen: (() -> Unit)? = null
 
+    // KMK: menus opened for the loading screen close again once the chapter shows, unless the reader changed them.
+    private var menusShownForOpening = false
+
     private fun launchReaderIntent(
         route: ReaderRouteIntent,
         preview: Boolean,
@@ -1017,6 +1040,10 @@ open class ReaderActivity : BaseActivity() {
         opening = true
         retryOpen = null
         alternateOpen = null
+        if (!viewModel.state.value.menuVisible) {
+            setMenuVisibility(true)
+            menusShownForOpening = true
+        }
         openingJob = lifecycleScope.launch {
             val result = try {
                 withTimeoutOrNull(45_000L) { withContext(Dispatchers.IO) { open() } }
@@ -1032,7 +1059,13 @@ open class ReaderActivity : BaseActivity() {
             }
             if (!isActive || isFinishing || isDestroyed) return@launch
             opening = false
-            if (result.getOrDefault(false)) return@launch
+            if (result.getOrDefault(false)) {
+                if (menusShownForOpening) {
+                    menusShownForOpening = false
+                    setMenuVisibility(false)
+                }
+                return@launch
+            }
 
             val error = result.exceptionOrNull() ?: NoSuchElementException()
             val category = ReaderInitialChapterLoadFailurePolicy.category(error, offline = !activeNetworkState().isConnected)
@@ -1234,6 +1267,7 @@ open class ReaderActivity : BaseActivity() {
         val isHttpSource = viewModel.getSource() is HttpSource
         val mainSourceGroup by viewModel.mainSourceGroup.collectAsStateWithLifecycle()
         val alternateSourceActions by viewModel.alternateSourceContextActions.collectAsStateWithLifecycle()
+        val addedHere by viewModel.addedToLibraryHere.collectAsStateWithLifecycle()
         // KMK: Use as main on a source that isn't grouped yet
         val sameMangaPrompt by viewModel.sameMangaPrompt.collectAsStateWithLifecycle()
         sameMangaPrompt?.let { prompt ->
@@ -1332,6 +1366,10 @@ open class ReaderActivity : BaseActivity() {
             },
             onAddAlternateSourceToLibrary = viewModel::addCurrentMangaToLibrary.takeIf {
                 alternateSourceActions.addToLibrary && state.manga?.favorite != true
+            },
+            // KMK: only a title added from this reader can be removed again here
+            onRemoveAlternateSourceFromLibrary = viewModel::removeCurrentMangaFromLibrary.takeIf {
+                alternateSourceActions.addToLibrary && state.manga?.favorite == true && state.manga?.id in addedHere
             },
 
             viewer = state.viewer,

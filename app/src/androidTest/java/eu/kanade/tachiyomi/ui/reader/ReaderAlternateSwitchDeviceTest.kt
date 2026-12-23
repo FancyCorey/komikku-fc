@@ -152,6 +152,23 @@ class ReaderAlternateSwitchDeviceTest {
             }
             assertFalse("Second confirmation for an edition already saved", repeatToast)
             assertTrue(runBlocking { Injekt.get<MangaRepository>().getMangaById(a.id).favorite })
+
+            // KMK 0.9.6: a title saved from the reader keeps a filled heart, and a second tap removes it again.
+            val removeLabel = context.stringResource(MR.strings.remove_from_library)
+            val filled = device.wait(Until.findObject(By.desc(removeLabel)), 5_000)
+            assertTrue("Remove from library heart missing", filled != null)
+            val removed = context.stringResource(MR.strings.manga_removed_library)
+            instrumentation.uiAutomation.executeAndWaitForEvent(
+                { filled!!.click() },
+                { event ->
+                    event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED &&
+                        event.text.any { it?.toString() == removed }
+                },
+                10_000,
+            )
+            waitFor("edition B removed again") { runBlocking { !Injekt.get<MangaRepository>().getMangaById(b.id).favorite } }
+            assertTrue("Add heart back after removing", device.wait(Until.hasObject(By.desc(addLabel)), 5_000))
+            assertTrue("Edition A untouched", runBlocking { Injekt.get<MangaRepository>().getMangaById(a.id).favorite })
         }
     }
 

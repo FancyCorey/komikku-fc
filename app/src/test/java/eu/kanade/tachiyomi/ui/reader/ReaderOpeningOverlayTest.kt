@@ -21,7 +21,7 @@ class ReaderOpeningOverlayTest {
     val compose = createComposeRule()
 
     @Test
-    fun failureCanRetryCompareOrLeaveAndLoadingCanAlwaysExit() {
+    fun loadingShowsLoadingAndTapsTheMenusAndAFailureCanRetryCompareOrLeave() {
         val failure = mutableStateOf<ReaderInitialChapterLoadFailurePolicy.Category?>(null)
         val choices = mutableListOf<String>()
         compose.setContent {
@@ -31,16 +31,20 @@ class ReaderOpeningOverlayTest {
                     retry = { choices.add("retry") },
                     alternate = { choices.add("compare") },
                     back = { choices.add("back") },
+                    onTap = { choices.add("menus") },
                 )
             }
         }
-        compose.onNodeWithText("Back").assertIsDisplayed().performClick()
+        // Loading shows Loading, not a Back button; system Back still leaves. A tap toggles the reader menus.
+        compose.onNodeWithText("Loading…").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Back").assertDoesNotExist()
         compose.onNodeWithText("Retry").assertDoesNotExist()
         compose.runOnIdle { failure.value = ReaderInitialChapterLoadFailurePolicy.Category.OFFLINE }
+        compose.onNodeWithText("Loading…").assertDoesNotExist()
         compose.onNodeWithText("Retry").assertIsDisplayed().performClick()
         compose.onNodeWithText("Try another source").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Back").performClick()
-        assertEquals(listOf("back", "retry", "compare", "back"), choices)
+        compose.onNodeWithText("Back").assertIsDisplayed().performClick()
+        assertEquals(listOf("menus", "retry", "compare", "back"), choices)
     }
 
     @Test

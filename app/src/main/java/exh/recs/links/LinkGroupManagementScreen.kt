@@ -134,6 +134,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
 
         var selectedId by rememberSaveable { mutableStateOf(focusedGroupId) }
         var query by rememberSaveable { mutableStateOf("") }
+        var searchOpen by rememberSaveable { mutableStateOf(false) }
         // KMK v0.9.0: Manga groups works like the library: a cover grid or a list, status filters, and long-press to select
         val gridPreference = remember { Injekt.get<eu.kanade.domain.source.service.SourcePreferences>().mangaGroupsGridView() }
         val gridView by gridPreference.collectAsState()
@@ -352,6 +353,59 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
 
         Scaffold(topBar = { scroll ->
             if (createOpen && !wideLayout) return@Scaffold
+            @Composable
+            fun ListActions() {
+                val active = category != null || filter != GroupListFilter.ALL || sort != TrackedGroupSort.RELEVANCE
+                IconButton(
+                    onClick = { optionsOpen = true },
+                    modifier = Modifier.semantics { this.selected = active },
+                ) {
+                    Icon(
+                        Icons.Outlined.FilterList,
+                        contentDescription = androidString(R.string.kmk_groups_options),
+                        tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { gridPreference.set(!gridView) }) {
+                    Icon(
+                        if (gridView) {
+                            androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ViewList
+                        } else {
+                            androidx.compose.material.icons.Icons.Outlined.GridView
+                        },
+                        contentDescription = stringResource(
+                            if (gridView) KMR.strings.manga_groups_view_list else KMR.strings.manga_groups_view_grid,
+                        ),
+                    )
+                }
+            }
+            // KMK 0.9.6: the list searches from the toolbar, as the library does, instead of a box of its own
+            // (with the new-group form open beside the list, the list keeps its own field instead)
+            if (focusedGroupId == null && selectedId == null && !createOpen && catalogue != null && picked.isEmpty()) {
+                eu.kanade.presentation.components.SearchToolbar(
+                    titleContent = {
+                        eu.kanade.presentation.components.AppBarTitle(
+                            if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) {
+                                stringResource(KMR.strings.group_picker_results)
+                            } else {
+                                androidString(R.string.kmk_manage_catalogue)
+                            },
+                        )
+                    },
+                    searchQuery = query.takeIf { searchOpen || it.isNotEmpty() },
+                    onChangeSearchQuery = {
+                        searchOpen = it != null
+                        query = it.orEmpty()
+                        picked = emptyList()
+                        focusRow = null
+                    },
+                    navigateUp = ::back,
+                    placeholderText = androidString(R.string.kmk_groups_search),
+                    actions = { ListActions() },
+                    scrollBehavior = scroll,
+                )
+                return@Scaffold
+            }
             AppBar(
                 title = when {
                     selectedId != null -> stringResource(KMR.strings.rated_manga_action_manage_group)
@@ -370,31 +424,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                     }
                 },
                 actions = {
-                    if (focusedGroupId == null && selectedId == null && catalogue != null) {
-                        val active = category != null || filter != GroupListFilter.ALL || sort != TrackedGroupSort.RELEVANCE
-                        IconButton(
-                            onClick = { optionsOpen = true },
-                            modifier = Modifier.semantics { this.selected = active },
-                        ) {
-                            Icon(
-                                Icons.Outlined.FilterList,
-                                contentDescription = androidString(R.string.kmk_groups_options),
-                                tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        IconButton(onClick = { gridPreference.set(!gridView) }) {
-                            Icon(
-                                if (gridView) {
-                                    androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ViewList
-                                } else {
-                                    androidx.compose.material.icons.Icons.Outlined.GridView
-                                },
-                                contentDescription = stringResource(
-                                    if (gridView) KMR.strings.manga_groups_view_list else KMR.strings.manga_groups_view_grid,
-                                ),
-                            )
-                        }
-                    }
+                    if (focusedGroupId == null && selectedId == null && catalogue != null) ListActions()
                     selected?.takeIf { selectedName != null }?.let { group ->
                         OverflowMenu(stringResource(KMR.strings.link_group_management_group_actions)) { close ->
                             DropdownMenuItem(
@@ -604,17 +634,32 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                         }
                                     }
                                     Column(if (splitView) Modifier.width(320.dp) else Modifier.fillMaxWidth()) {
-                                        OutlinedTextField(
-                                            value = query,
-                                            onValueChange = {
-                                                query = it
-                                                picked = emptyList()
-                                                focusRow = null
-                                            },
-                                            singleLine = true,
-                                            label = { Text(androidString(R.string.kmk_groups_search)) },
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                        )
+                                        // KMK 0.9.6: with a group open beside the list, the toolbar belongs to the group,
+                                        // so the list keeps its own search field there
+                                        if (splitView) {
+                                            OutlinedTextField(
+                                                value = query,
+                                                onValueChange = {
+                                                    query = it
+                                                    picked = emptyList()
+                                                    focusRow = null
+                                                },
+                                                singleLine = true,
+                                                label = { Text(androidString(R.string.kmk_groups_search)) },
+                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                            )
+                                        }
+                                        if (focusedGroupId == null) {
+                                            GroupFilterChips(
+                                                filter,
+                                                onSelect = {
+                                                    filter = it
+                                                    picked = emptyList()
+                                                    focusRow = null
+                                                },
+                                                Modifier.padding(vertical = 4.dp),
+                                            )
+                                        }
                                         category?.let {
                                             Text(it.name, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), maxLines = 1)
                                         }
@@ -762,6 +807,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                             focusRow = result.groupId
                                             focusGroup = true
                                             query = ""
+                                            searchOpen = false
                                             filter = GroupListFilter.ALL
                                             categoryId = null
                                             sharingIncompleteGroup = result.groupId.takeIf { result.sharing == LinkGroupSharing.INCOMPLETE }

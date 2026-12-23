@@ -2304,6 +2304,10 @@ class ReaderViewModel @JvmOverloads constructor(
 
     private val pendingLibraryAdds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
+    // KMK: titles added from this reader. The heart stays on them so a second tap can undo a mistaken add.
+    private val mutableAddedToLibraryHere = MutableStateFlow<Set<Long>>(emptySet())
+    val addedToLibraryHere: StateFlow<Set<Long>> = mutableAddedToLibraryHere.asStateFlow()
+
     fun addCurrentMangaToLibrary() {
         val currentManga = manga ?: return
         val alternateState = alternateSourceReaderState.value
@@ -2332,6 +2336,7 @@ class ReaderViewModel @JvmOverloads constructor(
                     } catch (_: Exception) {
                         null // The write succeeded even if the updated row could not be read.
                     }
+                    mutableAddedToLibraryHere.update { it + id }
                     if (stored?.favorite == true) {
                         mutableState.update { state ->
                             val current = state.manga
@@ -2353,6 +2358,34 @@ class ReaderViewModel @JvmOverloads constructor(
             }
             viewModelScope.launch {
                 if (manga?.id == id) eventChannel.send(Event.LibraryAddResult(saved))
+            }
+        }
+    }
+
+    /** Undoes [addCurrentMangaToLibrary] for a title added from this reader. */
+    fun removeCurrentMangaFromLibrary() {
+        val currentManga = manga ?: return
+        val id = currentManga.id
+        if (!currentManga.favorite || id !in mutableAddedToLibraryHere.value || !pendingLibraryAdds.add(id)) return
+        viewModelScope.launchNonCancellable {
+            val removed = try {
+                updateManga.awaitUpdateFavorite(id, false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            } finally {
+                pendingLibraryAdds.remove(id)
+            }
+            if (removed) {
+                mutableAddedToLibraryHere.update { it - id }
+                mutableState.update { state ->
+                    val current = state.manga
+                    if (current?.id == id) state.copy(manga = current.copy(favorite = false, dateAdded = 0L)) else state
+                }
+            }
+            viewModelScope.launch {
+                if (manga?.id == id) eventChannel.send(Event.LibraryRemoveResult(removed))
             }
         }
     }
@@ -4527,6 +4560,7 @@ class ReaderViewModel @JvmOverloads constructor(
         // non-cancellation) -- the prompt stays open rather than closing as if the action succeeded.
         data class MainSourceSaved(val result: ReaderMainSourceSaveResult) : Event
         data class LibraryAddResult(val saved: Boolean) : Event
+        data class LibraryRemoveResult(val removed: Boolean) : Event
         data object ChapterCompletionActionFailed : Event
 
         data class ArchiveReaderDegraded(val reason: ArchiveReaderDegradation) : Event

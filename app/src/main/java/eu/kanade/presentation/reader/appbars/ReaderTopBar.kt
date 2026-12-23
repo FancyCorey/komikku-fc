@@ -2,6 +2,7 @@ package eu.kanade.presentation.reader.appbars
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -31,6 +32,7 @@ fun ReaderTopBar(
     onCorrectAlternateSourceMapping: (() -> Unit)?,
     onSkipAlternateSourceChapter: (() -> Unit)?,
     onAddAlternateSourceToLibrary: (() -> Unit)?,
+    onRemoveAlternateSourceFromLibrary: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     AppBar(
@@ -119,12 +121,22 @@ fun ReaderTopBar(
                                 ),
                             )
                         }
-                        // KMK: an icon, shown only while this source isn't in the library
+                        // KMK: an outline heart adds this source to the library. Once added here, a filled heart
+                        // stays so a second tap can undo it.
                         onAddAlternateSourceToLibrary?.let {
                             add(
                                 AppBar.Action(
                                     title = stringResource(MR.strings.add_to_library),
                                     icon = Icons.Outlined.FavoriteBorder,
+                                    onClick = it,
+                                ),
+                            )
+                        }
+                        onRemoveAlternateSourceFromLibrary?.let {
+                            add(
+                                AppBar.Action(
+                                    title = stringResource(MR.strings.remove_from_library),
+                                    icon = Icons.Filled.Favorite,
                                     onClick = it,
                                 ),
                             )

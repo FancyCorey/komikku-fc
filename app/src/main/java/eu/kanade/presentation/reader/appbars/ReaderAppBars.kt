@@ -69,6 +69,7 @@ fun ReaderAppBars(
     onCorrectAlternateSourceMapping: (() -> Unit)?,
     onSkipAlternateSourceChapter: (() -> Unit)?,
     onAddAlternateSourceToLibrary: (() -> Unit)?,
+    onRemoveAlternateSourceFromLibrary: (() -> Unit)?,
 
     viewer: Viewer?,
     onNextChapter: () -> Unit,
@@ -154,6 +155,7 @@ fun ReaderAppBars(
                     onCorrectAlternateSourceMapping = onCorrectAlternateSourceMapping,
                     onSkipAlternateSourceChapter = onSkipAlternateSourceChapter,
                     onAddAlternateSourceToLibrary = onAddAlternateSourceToLibrary,
+                    onRemoveAlternateSourceFromLibrary = onRemoveAlternateSourceFromLibrary,
                 )
                 // SY -->
                 ExhUtils(

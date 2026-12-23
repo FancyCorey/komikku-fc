@@ -3,6 +3,7 @@ package exh.recs.links
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,11 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -87,6 +90,23 @@ internal fun GroupListFilter.label(): String = when (this) {
     GroupListFilter.LIKE -> stringResource(KMR.strings.rated_manga_rating_like)
     GroupListFilter.DISLIKE -> stringResource(KMR.strings.rated_manga_rating_dislike)
     GroupListFilter.NOT_INTERESTED -> stringResource(KMR.strings.rated_manga_rating_not_interested)
+}
+
+/** KMK 0.9.6: status and rating filters as chips across the top of the list (owner preferred them to a menu). */
+@Composable
+internal fun GroupFilterChips(current: GroupListFilter, onSelect: (GroupListFilter) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        GroupListFilter.entries.forEach { filter ->
+            FilterChip(
+                selected = current == filter,
+                onClick = { onSelect(filter) },
+                label = { Text(filter.label()) },
+            )
+        }
+    }
 }
 
 /** One row of the cover grid: [groups] side by side, [columns] wide, sharing one list item so covers load as it scrolls in. */
