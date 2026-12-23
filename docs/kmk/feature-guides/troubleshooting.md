@@ -90,6 +90,12 @@ For downloaded-page text searches, check that the pages are still downloaded and
 <p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="280" alt="If the reader cannot find an alternate source, use Compare versions to check other editions."></p>
 <p align="center"><em>v0.8.25 development build · If the reader cannot find an alternate source, use Compare versions to check other editions.</em></p>
 
+## Free up space without losing ratings or tracking
+
+**Settings > Advanced > Clean up non-library manga** removes saved data for manga outside your library from the sources you choose. It keeps every manga you rated, grouped or tracked, on this device or with a tracker, so ratings, groups and tracker links stay. Turn off **Keep entries with read chapters** only if you also want to remove reading progress for the other manga.
+
+It doesn’t clear cached pages or delete downloaded chapters. To clear cached pages, use **Clear chapter cache** in **Settings > Data and storage**.
+
 ## The app closes or an action stops partway through
 
 A recoverable source error may leave other results available, but not every crash can be caught. If the app closes, reopen it and inspect the current state before repeating a restore, migration, or bulk installation. Some work may already have completed.

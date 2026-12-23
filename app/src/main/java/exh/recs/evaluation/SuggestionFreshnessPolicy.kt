@@ -36,5 +36,9 @@ internal object SuggestionFreshnessPolicy {
         ratedAtStart?.takeIf { status == SourceEvaluationQueueState.Status.Completed }
 
     fun needsReevaluation(ratedNow: Int, ratedAtEvaluation: Int): Boolean =
-        kotlin.math.abs(ratedNow.toLong() - ratedAtEvaluation) >= threshold(ratedAtEvaluation)
+        changeCount(ratedNow, ratedAtEvaluation) >= threshold(ratedAtEvaluation)
+
+    /** Net rating changes since the baseline, shown next to the threshold. */
+    fun changeCount(ratedNow: Int, ratedAtEvaluation: Int): Int =
+        kotlin.math.abs(ratedNow.toLong() - ratedAtEvaluation).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 }

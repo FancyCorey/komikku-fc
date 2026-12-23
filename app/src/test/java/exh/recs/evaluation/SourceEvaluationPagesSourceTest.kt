@@ -171,7 +171,10 @@ class SourceEvaluationPagesSourceTest {
         assertEquals("Recheck outdated results", value("source_evaluation_update_results_check_outdated"))
         assertEquals("Continue checking outdated results", value("source_evaluation_update_results_continue_outdated"))
         assertEquals("Start over", value("source_evaluation_stale_reassess_restart"))
-        assertEquals("Your suggestions may be out of date.", value("source_evaluation_refresh_suggestions_stale"))
+        assertEquals(
+            "Your ratings have changed since the last check. Suggestions may be out of date.",
+            value("source_evaluation_refresh_suggestions_stale"),
+        )
         assertEquals("See results in Check new sources. Your suggestions may change.", value("source_evaluation_refresh_results_where"))
         assertEquals("Checks install extensions temporarily. Android may ask you to confirm removal.", value("source_evaluation_refresh_temporary_installs"))
         assertEquals("An extension from a check may still be installed.", value("source_evaluation_leftover_warning"))

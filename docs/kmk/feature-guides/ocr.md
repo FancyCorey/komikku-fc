@@ -103,7 +103,7 @@ The search index is the saved text, not the downloaded page images. You can clea
 
 These actions do not delete your downloaded pages. You can recognize the text again later.
 
-Removing a manga from your library does not automatically clear its saved OCR text. Use the chapter or manga cleanup action when you want to remove it. **Clean up non-library manga** also removes OCR entries for non-library manga it deletes, and restoring library entries cleans up OCR entries that no longer match a manga or chapter. Neither action deletes the downloaded page files through OCR cleanup.
+Removing a manga from your library does not automatically clear its saved OCR text. Use the chapter or manga cleanup action when you want to remove it. **Clean up non-library manga** also removes OCR entries for the non-library manga it deletes (it keeps rated, grouped and tracked manga), and restoring library entries cleans up OCR entries that no longer match a manga or chapter. Neither action deletes the downloaded page files through OCR cleanup.
 
 Recognized text stays on the device and is excluded from Komikku FC backup and sync. The recognition SDK can still send technical usage information; see [Privacy and data](../privacy-and-data.md#ocr-and-google-ml-kit).
 

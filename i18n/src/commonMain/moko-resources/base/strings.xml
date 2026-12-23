@@ -535,7 +535,7 @@
     <string name="pref_auto_update_manga_sync">Send progress after reading</string>
     <string name="pref_auto_update_manga_on_mark_read">Send progress when you mark chapters as read</string>
     <string name="services">Trackers</string>
-    <string name="tracking_info">Use Tracking on a manga’s page to link it to a tracker. Choose which changes to share below.</string>
+    <string name="tracking_info">Use Tracking on a manga’s page to link it to a tracker. Choose which changes to share above.</string>
     <string name="enhanced_services">Enhanced trackers</string>
     <string name="enhanced_services_not_installed">Available but source not installed: %s</string>
     <string name="enhanced_tracking_info">Provides enhanced features for specific sources. Entries are automatically tracked when added to your library.</string>
@@ -621,12 +621,12 @@
     <string name="pref_invalidate_download_cache_summary">Force app to recheck downloaded chapters</string>
     <string name="download_cache_invalidated">Recreating download index</string>
     <string name="pref_clear_database">Clean up non-library manga</string>
-    <string name="pref_clear_database_summary">Choose sources, then remove saved manga data and history for titles outside your library.</string>
+    <string name="pref_clear_database_summary">Remove saved data for manga outside your library. Rated, grouped and tracked manga are kept. It doesn’t clear cached pages or downloads.</string>
     <string name="clear_database_source_item_count">%1$d non-library entries in database</string>
-    <string name="clear_database_text">You’re about to remove entries from the database</string>
-    <string name="clear_database_history_warning">Read chapters and progress of non-library entries will be lost</string>
+    <string name="clear_database_text">Saved data for the selected sources will be removed. Rated, grouped and tracked manga are kept.</string>
+    <string name="clear_database_history_warning">Reading progress for these manga will also be removed.</string>
     <string name="clear_db_exclude_read">Keep entries with read chapters</string>
-    <string name="clear_database_completed">Entries deleted</string>
+    <string name="clear_database_completed">Removed</string>
     <string name="database_clean">Nothing to clear</string>
     <string name="pref_clear_webview_data">Clear WebView data</string>
     <string name="webview_data_deleted">WebView data cleared</string>

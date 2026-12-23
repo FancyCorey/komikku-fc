@@ -205,7 +205,7 @@ class SourceEvaluationActionsComposeTest {
         showRefreshRow(
             readyState.copy(savedResultsCandidates = listOf(candidate()), currentRatedCount = 59, reassessmentBaselineCount = 50),
         ) { opens++ }
-        compose.onNodeWithText("Your suggestions may be out of date.").assertDoesNotExist()
+        compose.onNodeWithText("Your ratings have changed since the last check. Suggestions may be out of date.").assertDoesNotExist()
         compose.onNode(hasText("Refresh suggestions") and hasText("Check extensions again so your suggestions stay current."))
             .assertIsEnabled()
             .performClick()
@@ -217,7 +217,7 @@ class SourceEvaluationActionsComposeTest {
         showRefreshRow(
             readyState.copy(savedResultsCandidates = listOf(candidate()), currentRatedCount = 60, reassessmentBaselineCount = 50),
         )
-        compose.onNode(hasText("Refresh suggestions") and hasText("Your suggestions may be out of date.")).assertIsEnabled()
+        compose.onNode(hasText("Refresh suggestions") and hasText("Your ratings have changed since the last check. Suggestions may be out of date.")).assertIsEnabled()
         compose.onNodeWithText("10", substring = true).assertDoesNotExist()
     }
 

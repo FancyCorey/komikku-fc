@@ -20,5 +20,5 @@
     <string name="kmk_manage_undo_primary">Undo main change</string>
     <string name="kmk_manage_move">Move to another group</string>
     <string name="kmk_manage_remove">Remove from group</string>
-    <string name="kmk_manage_primary_hint">Use this source’s title and cover for the group.</string>
+    <string name="kmk_manage_primary_hint">Make this the group’s main source. Its title and cover represent the group.</string>
 </resources>

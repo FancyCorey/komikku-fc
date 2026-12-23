@@ -64,6 +64,7 @@ object KmkRecsReleaseNotes {
         - **Retry:** After you reconnect, Retry loads a chapter whose pages failed to load while you were offline. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md)
         - **Undo Dislike:** If a tracker can’t be reached when you undo Dislike, the earlier status is kept and restored later. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md)
         - **Lower repeated picks:** For You counts a manga as shown only after its card has been on screen, not when a row loads it, so cards you never scroll to don’t move lower. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#why-repeated-cards-can-move-lower)
+        - **Clean up non-library manga:** Cleaning up manga outside your library keeps manga you rated, grouped or tracked, along with their ratings and tracker links. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md#free-up-space-without-losing-ratings-or-tracking)
 
         [All changes since v0.9.5](https://github.com/FancyCorey/komikku-fc/compare/v0.9.5...v0.9.6)
 

@@ -290,7 +290,7 @@
     <string name="source_evaluation_update_results_check_outdated">Recheck outdated results</string>
     <string name="source_evaluation_update_results_continue_outdated">Continue checking outdated results</string>
     <!-- KMK v0.9.2: Refresh suggestions says where results appear and what a check does -->
-    <string name="source_evaluation_refresh_suggestions_stale">Your suggestions may be out of date.</string>
+    <string name="source_evaluation_refresh_suggestions_stale">Your ratings have changed since the last check. Suggestions may be out of date.</string>
     <string name="source_evaluation_refresh_results_where">See results in Check new sources. Your suggestions may change.</string>
     <string name="source_evaluation_refresh_temporary_installs">Checks install extensions temporarily. Android may ask you to confirm removal.</string>
     <string name="source_evaluation_setup_installer">Set up installer</string>

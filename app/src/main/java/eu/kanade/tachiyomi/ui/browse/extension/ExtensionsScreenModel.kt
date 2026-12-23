@@ -175,6 +175,7 @@ class ExtensionsScreenModel(
                     SuggestionFreshness(
                         threshold = SuggestionFreshnessPolicy.threshold(it),
                         needsReevaluation = SuggestionFreshnessPolicy.needsReevaluation(ratedNow, it),
+                        changed = SuggestionFreshnessPolicy.changeCount(ratedNow, it),
                     )
                 }
             }
@@ -582,7 +583,7 @@ class ExtensionsScreenModel(
     // KMK <--
 
     @Immutable
-    data class SuggestionFreshness(val threshold: Int, val needsReevaluation: Boolean)
+    data class SuggestionFreshness(val threshold: Int, val needsReevaluation: Boolean, val changed: Int = 0)
 
     @Immutable
     data class State(

@@ -523,7 +523,7 @@ private fun ExtensionContent(
                                 text = if (freshness.needsReevaluation) {
                                     stringResource(KMR.strings.source_evaluation_refresh_suggestions_stale)
                                 } else {
-                                    androidStringResource(R.string.kmk_suggestion_rating_threshold, freshness.threshold)
+                                    androidStringResource(R.string.kmk_suggestion_rating_threshold, freshness.changed, freshness.threshold)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                             )

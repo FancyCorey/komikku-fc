@@ -86,6 +86,75 @@ class OcrRepositoryDeletionIntegrationTest {
         assertEquals(1L, driver.longScalar("SELECT COUNT(*) FROM ocr_indexed_page WHERE manga_id = 2"))
     }
 
+    // KMK: cleaning up non-library manga must never remove ratings, tracker links, groups or local tracking.
+    @Test
+    fun `non-library cleanup keeps rated, tracked, grouped and locally tracked manga`() = runTest {
+        for (keepReadManga in listOf(true, false)) {
+            val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+            Database.Schema.create(driver)
+            driver.execute(null, "PRAGMA foreign_keys = ON", 0)
+            (1L..5L).forEach { insertManga(driver, mangaId = it) }
+            (1L..5L).forEach { insertOcrRow(driver, mangaId = it, chapterId = it * 10) }
+            driver.execute(
+                null,
+                "INSERT INTO manga_taste(manga_id, source, url, title, rating, created_at, updated_at) " +
+                    "VALUES (1, 1, '/manga/1', 'Manga 1', 2, 1, 1)",
+                0,
+            )
+            driver.execute(
+                null,
+                "INSERT INTO manga_sync(manga_id, sync_id, remote_id, title, last_chapter_read, total_chapters, " +
+                    "status, score, remote_url, start_date, finish_date) " +
+                    "VALUES (2, 1, 99, 'Manga 2', 0, 0, 1, 0, 'https://tracker/99', 0, 0)",
+                0,
+            )
+            driver.execute(
+                null,
+                "INSERT INTO manga_cross_source_link(source, url, group_id, title, created_at, updated_at) " +
+                    "VALUES (1, '/manga/3', 'group', 'Manga 3', 1, 1)",
+                0,
+            )
+            driver.execute(
+                null,
+                "INSERT INTO local_tracked_work(id, title, normalized_title, status, created_at, updated_at) " +
+                    "VALUES ('work', 'Manga 4', 'manga 4', 'READING', 1, 1)",
+                0,
+            )
+            driver.execute(
+                null,
+                "INSERT INTO local_tracked_work_source(work_id, source, url, title, confidence, confirmation, " +
+                    "created_at, updated_at) VALUES ('work', 1, '/manga/4', 'Manga 4', 100, 'USER_CONFIRMED', 1, 1)",
+                0,
+            )
+            val database = Database(
+                driver = driver,
+                historyAdapter = History.Adapter(last_readAdapter = DateColumnAdapter),
+                mangasAdapter = Mangas.Adapter(
+                    genreAdapter = StringListColumnAdapter,
+                    update_strategyAdapter = UpdateStrategyColumnAdapter,
+                    memoAdapter = MemoColumnAdapter,
+                ),
+                chaptersAdapter = Chapters.Adapter(memoAdapter = MemoColumnAdapter),
+            )
+            val counts = database.mangasQueries.getSourceIdsWithNonLibraryManga().executeAsList()
+            assertEquals(listOf(1L), counts.map { it.manga_count })
+
+            clearNonLibraryMangaAndOcrRows(
+                database = AndroidDatabaseHandler(database, driver),
+                ocrIndexRepository = OcrIndexRepository(AndroidDatabaseHandler(database, driver)),
+                sourceIds = listOf(1),
+                keepReadManga = keepReadManga,
+            )
+
+            assertEquals(4L, driver.longScalar("SELECT COUNT(*) FROM mangas WHERE _id IN (1, 2, 3, 4)"))
+            assertEquals(0L, driver.longScalar("SELECT COUNT(*) FROM mangas WHERE _id = 5"))
+            assertEquals(1L, driver.longScalar("SELECT COUNT(*) FROM manga_taste"))
+            assertEquals(1L, driver.longScalar("SELECT COUNT(*) FROM manga_sync"))
+            assertEquals(4L, driver.longScalar("SELECT COUNT(*) FROM ocr_indexed_page WHERE manga_id IN (1, 2, 3, 4)"))
+            assertEquals(0L, driver.longScalar("SELECT COUNT(*) FROM ocr_indexed_page WHERE manga_id = 5"))
+        }
+    }
+
     @Test
     fun `late OCR write is ignored after its chapter is deleted`() = runTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)

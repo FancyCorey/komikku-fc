@@ -45,6 +45,7 @@ Choose an APK for your device on the [Releases page](https://github.com/FancyCor
 - **[Retry](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md).** After you reconnect, Retry loads a chapter whose pages failed to load while you were offline.
 - **[Undo Dislike](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md).** If a tracker can’t be reached when you undo Dislike, the earlier status is kept and restored later.
 - **[Lower repeated picks](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#why-repeated-cards-can-move-lower).** For You counts a manga as shown only after its card has been on screen, not when a row loads it, so cards you never scroll to don’t move lower.
+- **[Clean up non-library manga](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md#free-up-space-without-losing-ratings-or-tracking).** Cleaning up manga outside your library keeps manga you rated, grouped or tracked, along with their ratings and tracker links.
 
 ## What changed in v0.9.5
 

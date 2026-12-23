@@ -31,6 +31,14 @@ class SuggestionFreshnessPolicyTest {
     }
 
     @Test
+    fun `the shown change count is the net difference from the baseline`() {
+        assertEquals(0, SuggestionFreshnessPolicy.changeCount(2040, 2040))
+        assertEquals(37, SuggestionFreshnessPolicy.changeCount(2077, 2040))
+        assertEquals(10, SuggestionFreshnessPolicy.changeCount(40, 50))
+        assertEquals(Int.MAX_VALUE, SuggestionFreshnessPolicy.changeCount(Int.MAX_VALUE, -1))
+    }
+
+    @Test
     fun `completed reassessment takes precedence including a zero rating baseline`() {
         assertEquals(50, SuggestionFreshnessPolicy.baseline(-2, 0, 0L, 50))
         assertEquals(0, SuggestionFreshnessPolicy.baseline(-2, 0, 1L, 50))

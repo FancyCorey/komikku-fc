@@ -248,19 +248,28 @@ UPDATE mangas
 SET is_syncing = 0
 WHERE is_syncing = 1;
 
+-- KMK: never count or remove manga the user rated, grouped, tracked locally or linked to a tracker.
 getSourceIdsWithNonLibraryManga:
 SELECT source, COUNT(*) AS manga_count
 FROM mangas
 WHERE favorite = 0
+AND NOT EXISTS (SELECT 1 FROM manga_taste WHERE manga_taste.manga_id = mangas._id)
+AND NOT EXISTS (SELECT 1 FROM manga_sync WHERE manga_sync.manga_id = mangas._id)
+AND NOT EXISTS (SELECT 1 FROM manga_cross_source_link WHERE manga_cross_source_link.source = mangas.source AND manga_cross_source_link.url = mangas.url)
+AND NOT EXISTS (SELECT 1 FROM local_tracked_work_source WHERE local_tracked_work_source.source = mangas.source AND local_tracked_work_source.url = mangas.url)
 GROUP BY source;
 
 deleteOcrRowsForNonLibraryManga:
 DELETE FROM ocr_indexed_page
 WHERE manga_id IN (
     SELECT _id
-    FROM mangas
+    FROM mangas AS candidate
     WHERE favorite = 0
     AND source IN :sourceIds
+    AND NOT EXISTS (SELECT 1 FROM manga_taste WHERE manga_taste.manga_id = candidate._id)
+    AND NOT EXISTS (SELECT 1 FROM manga_sync WHERE manga_sync.manga_id = candidate._id)
+    AND NOT EXISTS (SELECT 1 FROM manga_cross_source_link WHERE manga_cross_source_link.source = candidate.source AND manga_cross_source_link.url = candidate.url)
+    AND NOT EXISTS (SELECT 1 FROM local_tracked_work_source WHERE local_tracked_work_source.source = candidate.source AND local_tracked_work_source.url = candidate.url)
     AND (
         :keepReadManga = 0
         OR _id NOT IN (
@@ -278,6 +287,10 @@ deleteNonLibraryManga:
 DELETE FROM mangas
 WHERE favorite = 0
 AND source IN :sourceIds
+AND NOT EXISTS (SELECT 1 FROM manga_taste WHERE manga_taste.manga_id = mangas._id)
+AND NOT EXISTS (SELECT 1 FROM manga_sync WHERE manga_sync.manga_id = mangas._id)
+AND NOT EXISTS (SELECT 1 FROM manga_cross_source_link WHERE manga_cross_source_link.source = mangas.source AND manga_cross_source_link.url = mangas.url)
+AND NOT EXISTS (SELECT 1 FROM local_tracked_work_source WHERE local_tracked_work_source.source = mangas.source AND local_tracked_work_source.url = mangas.url)
 AND (
     :keepReadManga = 0
     OR _id NOT IN (
